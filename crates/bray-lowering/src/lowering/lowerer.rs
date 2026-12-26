@@ -571,7 +571,7 @@ mod tests {
     #[test]
     fn lowering_panics_with_the_missing_checked_expression_identity() {
         let mut fixture = lowering_fixture(101, BoundOperator::Add);
-        let missing = fixture.types.entries()[0].expression();
+        let missing = fixture.types.entries().next().expect("the fixture has expressions").expression();
 
         fixture.types = CheckedExpressionTypes::new(fixture.unit.unit(), fixture.unit.key().kind(), []);
 
@@ -1682,7 +1682,6 @@ mod tests {
             Vec::new(),
             types
                 .entries()
-                .iter()
                 .map(|entry| entry.result().ty())
                 .collect::<std::collections::BTreeSet<_>>()
                 .into_iter()

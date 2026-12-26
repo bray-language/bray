@@ -271,7 +271,7 @@ pub(in crate::compilation) fn trait_view_borrows<'a>(
 ) -> impl Iterator<Item = BoundExpressionId> + 'a {
     use bray_symbols::TypeData;
 
-    types.entries().iter().filter_map(move |entry| {
+    types.entries().filter_map(move |entry| {
         let expression = entry.expression();
 
         if entry.result().is_recovered() || !matches!(unit.view().expression(expression), Some(BoundExpression::Structured(borrow)) if borrow.kind() == BoundStructuredExpressionKind::Borrow) {
