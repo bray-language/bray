@@ -129,15 +129,9 @@ impl PromiseScan<'_> {
                 return BTreeSet::from([exit]);
             };
 
-            let mut state = None;
+            let state = results.state_before(&analysis, self.unit, self.facts, exit);
 
-            results.replay(&analysis, self.unit, self.facts.block(exit), |location, current| {
-                if location == exit {
-                    state = Some(current.own_state(path));
-                }
-            });
-
-            match state.expect("a value ends where control reaches") {
+            match state.own_state(path) {
                 (true, true) => found.extend(initialized_before(self.unit, self.facts, &analysis, results, exit, path)),
                 _ => return BTreeSet::from([exit]),
             }

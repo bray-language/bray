@@ -282,7 +282,7 @@ where
     /// Checks one source constant expression embedded in a type template.
     pub(crate) fn checked_constant_expression(
         self,
-        occurrence: bray_symbols::ConstantExpressionOccurrence,
+        occurrence: &bray_symbols::ConstantExpressionOccurrence,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>, C::UpstreamError> {
         self.context.checked_constant_expression(occurrence)
     }

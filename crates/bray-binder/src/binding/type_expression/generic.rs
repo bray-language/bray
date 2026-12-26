@@ -4,8 +4,8 @@ use bray_compiler_known::RepresentationRole;
 use bray_source::{SourceSnapshot, TextRange};
 use bray_symbols::{
     CallableContractSymbolId, ConstantExpressionExpectedType, GenericArgument, GenericArgumentTemplate, GenericOwnerId,
-    GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionShapeError, MemberLookupResult,
-    NamedTypeSymbolId, StructSymbolId, TypeData, TypeExpressionTemplate, TypeId,
+    GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError,
+    MemberLookupResult, NamedTypeSymbolId, StructSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{
     GenericArgumentListSyntax, GenericArgumentSyntax, PathSyntax, SourceSyntaxNode, TypeExpressionSyntax,
@@ -16,11 +16,13 @@ use super::core::TypeExpressionBinder;
 use crate::{BindingError, BindingQueryError, BindingQueryResult};
 
 impl<Upstream> TypeExpressionBinder<'_, Upstream> {
-    /// Binds explicit call arguments against one candidate's generic parameter list.
+    /// Binds explicit call arguments against one candidate's generic parameter list. `inherited` gives the arguments of
+    /// the type or the trait that a member belongs to.
     pub fn bind_call_generic_arguments(
         mut self,
         arguments: &[GenericArgumentSyntax],
         parameters: &[GenericParameterSymbolId],
+        inherited: Option<GenericSubstitutionId>,
     ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<Vec<GenericArgumentTemplate>>, Upstream> {
         self.check_cancellation()?;
 
@@ -33,7 +35,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             )));
         };
 
-        let arguments = self.bind_generic_argument_syntaxes(arguments, parameters)?;
+        let arguments = self.bind_generic_argument_syntaxes(arguments, parameters, inherited)?;
 
         self.check_cancellation()?;
 
@@ -383,13 +385,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let arguments = arguments.generic_arguments().collect::<Vec<_>>();
 
-        self.bind_generic_argument_syntaxes(&arguments, parameters)
+        self.bind_generic_argument_syntaxes(&arguments, parameters, None)
     }
 
     fn bind_generic_argument_syntaxes(
         &mut self,
         arguments: &[GenericArgumentSyntax],
         parameters: &[GenericParameterSymbolId],
+        inherited: Option<GenericSubstitutionId>,
     ) -> BindingQueryResult<Vec<GenericArgumentTemplate>, Upstream> {
         if arguments.len() != parameters.len() {
             return Err(BindingQueryError::Binding(BindingError::GenericSubstitution(
@@ -400,35 +403,48 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             )));
         }
 
-        arguments
-            .iter()
-            .zip(parameters.iter().copied())
-            .map(|(argument, parameter)| match parameter {
-                GenericParameterSymbolId::Type(_) => {
-                    let ty = if let Some(ty) = argument.type_expressions().next() {
-                        self.bind_type(&ty)?
-                    } else {
-                        self.diagnostics.add(
-                            super::diagnostic::generic_diagnostic(
-                                argument.source(),
-                                argument.range(),
-                                bray_diagnostics::DiagnosticKind::BindingGenericArgumentMustBeType,
-                            )
-                            .with_note(bray_diagnostics::DiagnosticNote::new(
-                                bray_diagnostics::DiagnosticNoteKind::GenericArgumentRequiresType,
-                            )),
-                        );
+        let mut bound = Vec::with_capacity(arguments.len());
 
-                        self.error_type_template()?
+        for (argument, parameter) in arguments.iter().zip(parameters.iter().copied()) {
+            let template = match parameter {
+                GenericParameterSymbolId::Type(_) => GenericArgumentTemplate::Type(self.bind_type_argument(argument)?),
+                GenericParameterSymbolId::Const(parameter) => {
+                    let expected = ConstantExpressionExpectedType::GenericParameter {
+                        parameter,
+                        inherited,
+                        arguments: Arc::from(bound.as_slice()),
                     };
 
-                    Ok(GenericArgumentTemplate::Type(ty))
+                    GenericArgumentTemplate::Constant(self.bind_constant_argument(argument, expected)?)
                 }
-                GenericParameterSymbolId::Const(parameter) => self
-                    .bind_constant_argument(argument, ConstantExpressionExpectedType::GenericParameter(parameter))
-                    .map(GenericArgumentTemplate::Constant),
-            })
-            .collect()
+            };
+
+            bound.push((parameter, template));
+        }
+
+        Ok(bound.into_iter().map(|(_, template)| template).collect())
+    }
+
+    fn bind_type_argument(
+        &mut self,
+        argument: &GenericArgumentSyntax,
+    ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
+        if let Some(ty) = argument.type_expressions().next() {
+            return self.bind_type(&ty);
+        }
+
+        self.diagnostics.add(
+            super::diagnostic::generic_diagnostic(
+                argument.source(),
+                argument.range(),
+                bray_diagnostics::DiagnosticKind::BindingGenericArgumentMustBeType,
+            )
+            .with_note(bray_diagnostics::DiagnosticNote::new(
+                bray_diagnostics::DiagnosticNoteKind::GenericArgumentRequiresType,
+            )),
+        );
+
+        self.error_type_template()
     }
 }
 

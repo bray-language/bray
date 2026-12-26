@@ -49,8 +49,8 @@ impl Lowerer<'_> {
         self.active_scopes
             .iter()
             .rev()
-            .flat_map(|scope| self.scope_owners.get(scope).into_iter().flatten().rev())
-            .filter(|(identity, phases)| {
+            .flat_map(|scope| self.scope_owners.get(scope).into_iter().flat_map(|owners| owners.iter()).rev())
+            .filter(|(identity, _, phases)| {
                 let needed = match phase {
                     MirCleanupPhase::TaskCancellation => phases.includes_cancellation(),
                     MirCleanupPhase::LifecycleResolution => phases.includes_lifecycle(),
@@ -61,7 +61,7 @@ impl Lowerer<'_> {
                         .identity(*identity)
                         .is_some_and(|record| record.is_initialized_at_entry())
             })
-            .filter_map(|(identity, _)| storage.root_access(*identity))
+            .map(|(_, access, _)| *access)
             .collect()
     }
 

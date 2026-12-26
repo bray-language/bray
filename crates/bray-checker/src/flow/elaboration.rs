@@ -1,5 +1,5 @@
 use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bray_ir::{
     MirCleanupExit, MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction,
@@ -86,27 +86,21 @@ pub fn mutually_borrowing_owners(
     for block in facts.order() {
         for (_, run) in candidate_runs(unit, *block) {
             let exit = run[0].0;
-            let at = BodyLocation::Operation(exit);
+            let state = held.state_before(&loan_analysis, unit, facts, BodyLocation::Operation(exit));
+            let mut owners = run.iter().map(|(_, owner)| owner.storage()).collect::<Vec<_>>();
 
-            held.replay(&loan_analysis, unit, *block, |location, state| {
-                if location == at {
-                    let mut owners = run.iter().map(|(_, owner)| owner.storage()).collect::<Vec<_>>();
+            owners.sort();
+            owners.dedup();
 
-                    owners.sort();
-                    owners.dedup();
+            let ends_with_code =
+                |owner: &MirStorageId| needs_cleanup(unit.storage(*owner).expect("an owner belongs to its body").ty());
 
-                    let ends_with_code = |owner: &MirStorageId| {
-                        needs_cleanup(unit.storage(*owner).expect("an owner belongs to its body").ty())
-                    };
-
-                    found.extend(
-                        mutual_borrows(loans, state, &owners)
-                            .into_iter()
-                            .filter(|pair| pair.iter().any(ends_with_code))
-                            .map(|owners| MutualBorrow { exit, owners }),
-                    );
-                }
-            });
+            found.extend(
+                mutual_borrows(loans, &state, &owners)
+                    .into_iter()
+                    .filter(|pair| pair.iter().any(ends_with_code))
+                    .map(|owners| MutualBorrow { exit, owners }),
+            );
         }
     }
 
@@ -167,57 +161,42 @@ pub fn cleanup_plan(
         for (phase, run) in candidate_runs(unit, *block) {
             let first = run[0].0;
             let at = BodyLocation::Operation(first);
-            let mut decided = Vec::new();
-            let mut order = Vec::new();
+
+            let places = run
+                .iter()
+                .map(|(_, place)| (place.storage(), place))
+                .collect::<BTreeMap<_, _>>();
+
+            assert_eq!(places.len(), run.len(), "the candidates of one exit end different storages");
 
             ends.exit = Some(ScopeExit { first, succeeds: OnceCell::new() });
 
-            initialized.replay(&initialization, unit, *block, |location, state| {
-                if location == at {
-                    let paths = facts.move_paths();
-
-                    decided = run
-                        .iter()
-                        .map(|(_, place)| {
-                            paths.holding(place.storage(), place.projections()).map(|path| {
-                                let cleanup = PathCleanup::decide(paths, state, path);
-
-                                // The destructor of the receiver is this body. A part of it that the body replaces
-                                // ends as any other value.
-                                if is_destructor_receiver(unit, place) {
-                                    (path, cleanup.by_parts())
-                                } else {
-                                    (path, cleanup)
-                                }
-                            })
-                        })
-                        .collect();
-                }
-            });
-
-            held.replay(&loan_analysis, unit, *block, |location, state| {
-                if location == at {
-                    let mut owners = run.iter().map(|(_, owner)| owner.storage()).collect::<Vec<_>>();
-
-                    owners.sort();
-                    order = cleanup_order(loans, state, &owners);
-                }
-            });
-
+            let paths = facts.move_paths();
+            let state = initialized.state_before(&initialization, unit, facts, at);
+            let owners = places.keys().copied().collect::<Vec<_>>();
+            let order = cleanup_order(loans, &held.state_before(&loan_analysis, unit, facts, at), &owners);
             let mut exit = Vec::new();
 
             for owner in order {
-                let index = run
-                    .iter()
-                    .position(|(_, candidate)| candidate.storage() == owner)
-                    .expect("the order lists the exit's owners");
+                let place = places[&owner];
 
-                let place = &run[index].1;
+                let Some(path) = paths.holding(place.storage(), place.projections()) else {
+                    ends.push(at, phase, place, None, &mut exit)?;
 
-                match &decided[index] {
-                    Some((path, cleanup)) => ends.resolve(at, phase, place, *path, cleanup, &mut exit)?,
-                    None => ends.push(at, phase, place, None, &mut exit)?,
-                }
+                    continue;
+                };
+
+                let cleanup = PathCleanup::decide(paths, &state, path);
+
+                // The destructor of the receiver is this body. A part of it that the body replaces ends as any other
+                // value.
+                let cleanup = if is_destructor_receiver(unit, place) {
+                    cleanup.by_parts()
+                } else {
+                    cleanup
+                };
+
+                ends.resolve(at, phase, place, path, &cleanup, &mut exit)?;
             }
 
             exits.push(MirExitCleanup::new(run.iter().map(|(candidate, _)| *candidate), exit));

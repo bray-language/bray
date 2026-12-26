@@ -312,7 +312,7 @@ fn check_diagnostics_request_embedded_constant_expressions() {
         .unwrap_or_else(|| panic!("array type must retain its length expression"));
 
     let checked = compilation
-        .embedded_constant_term(occurrence)
+        .embedded_constant_term(&occurrence)
         .unwrap_or_else(|error| panic!("embedded constant must recover: {error:?}"));
 
     assert!(!checked.diagnostics().is_empty());
@@ -356,7 +356,7 @@ fn bare_generic_constant_arguments_bind_as_embedded_values() {
         .unwrap_or_else(|| panic!("generic argument must retain its constant expression"));
 
     let checked = compilation
-        .embedded_constant_term(occurrence)
+        .embedded_constant_term(&occurrence)
         .unwrap_or_else(|error| panic!("embedded constant must bind: {error:?}"));
 
     let term = compilation
@@ -403,6 +403,25 @@ func main()
     bray_testing::assert_goal_state_diagnostic_kind(
         compilation.check_diagnostics(),
         DiagnosticKind::CheckingNoApplicableCandidate,
+    );
+}
+
+#[test]
+fn compound_assignments_reject_a_borrow_as_their_binary_operators_do() {
+    let compilation = compilation(
+        r#"
+module app;
+
+func add(pos total: &mut u64, pos value: &u64)
+{
+    total.* += value;
+}
+"#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingIncompatibleExpressionType,
     );
 }
 

@@ -106,6 +106,28 @@ impl<S: Clone> ForwardResults<S> {
 
         visit(BodyLocation::Terminator(block), &state);
     }
+
+    /// Returns the state before one operation or terminator.
+    pub fn state_before<A: ForwardAnalysis<State = S>>(
+        &self,
+        analysis: &A,
+        unit: &MirUnit,
+        facts: &BodyFacts,
+        at: BodyLocation,
+    ) -> S {
+        let block = facts.block(at);
+        let mut state = self.entry(block).clone();
+
+        for operation in body_block(unit, block).operations() {
+            if at == BodyLocation::Operation(*operation) {
+                break;
+            }
+
+            analysis.apply_operation(&mut state, *operation, body_operation(unit, *operation));
+        }
+
+        state
+    }
 }
 
 /// The state of a solved backward analysis at every block entry.

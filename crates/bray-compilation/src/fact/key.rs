@@ -590,8 +590,8 @@ impl CompilationFactKey {
         Some(1 << index)
     }
 
-    pub(crate) const fn has_stable_snapshot_identity(&self) -> bool {
-        !matches!(
+    pub(crate) fn has_stable_snapshot_identity(&self) -> bool {
+        let names_symbols = matches!(
             self,
             Self::ModuleContributionGate(_)
                 | Self::CallableTypeDirectives(_)
@@ -610,7 +610,9 @@ impl CompilationFactKey {
                 | Self::TypeFields(..)
                 | Self::DeclaredTypeRequirements(_)
                 | Self::Symbol(_)
-        )
+        );
+
+        !names_symbols && !self.bound_unit_key().is_some_and(BoundUnitKey::holds_type)
     }
 
     pub(crate) const fn bound_unit_key(&self) -> Option<&BoundUnitKey> {
@@ -699,12 +701,14 @@ impl From<SymbolQueryKey> for CompilationFactKey {
 
 #[cfg(test)]
 mod tests {
-    use bray_symbols::{AnySymbolId, FunctionSymbolId, SymbolId, SymbolQueryKind};
+    use bray_bound_tree::BoundUnitKey;
+    use bray_symbols::{AnySymbolId, FunctionSymbolId, SemanticValueStore, SymbolId, SymbolQueryKind, TypeData};
 
     use super::{
         CompilationFactKey, ConstantCallDependencyKey, ConstantCallQueryKey, ConstantInstanceQueryKey,
         ImportedSemanticRecordKey, SymbolQueryKey,
     };
+    use crate::test_support::callable_body_key;
 
     #[test]
     fn symbol_semantic_keys_keep_exact_identity_and_category() {
@@ -715,6 +719,26 @@ mod tests {
         assert_eq!(key.kind(), SymbolQueryKind::CallableSignature);
 
         assert_eq!(CompilationFactKey::from(key), CompilationFactKey::Symbol(key));
+    }
+
+    #[test]
+    fn a_unit_key_with_a_type_belongs_to_one_snapshot() {
+        let values = SemanticValueStore::try_new().expect("a store is created");
+        let expected = values.intern_type(TypeData::Error).expect("a type interns");
+        let body = callable_body_key(0);
+        let source = body.source();
+
+        let nested = |expected| {
+            let constant = BoundUnitKey::embedded_constant(body.declared_owner().clone(), source, expected)
+                .expect("a function can contain a constant expression");
+
+            let callable = BoundUnitKey::anonymous_callable(constant.clone(), source);
+
+            [constant, callable].map(|key| CompilationFactKey::BoundUnit(key).has_stable_snapshot_identity())
+        };
+
+        assert_eq!(nested(None), [true, true]);
+        assert_eq!(nested(Some(expected)), [false, false]);
     }
 
     #[test]

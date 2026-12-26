@@ -433,7 +433,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
 
         let checked = self
             .compilation
-            .embedded_constant_term_with_cancellation(occurrence, self.cancellation)
+            .embedded_constant_term_with_cancellation(&occurrence, self.cancellation)
             .map_err(checker_query_error)?;
 
         let value = self
@@ -463,7 +463,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
 
         let checked = self
             .compilation
-            .embedded_constant_term_with_cancellation(occurrence, self.cancellation)
+            .embedded_constant_term_with_cancellation(&occurrence, self.cancellation)
             .map_err(checker_query_error)?;
 
         let value = self

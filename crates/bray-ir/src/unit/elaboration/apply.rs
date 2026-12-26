@@ -8,8 +8,10 @@ use crate::{
 use bray_mir_construction::MirConstructionCapability;
 
 use super::super::MirCapacityError;
+use super::super::reconstruction::reconstruct_with_shared_blocks;
 use super::flags::{FlagMatch, FlagStore, flag_type, match_flag};
 use super::plan::{MirCleanupPlan, MirCleanupScalars};
+use super::share::shared_blocks;
 
 /// Adds the operations that reach the target of the owned indirection in a place to the end of a block, and returns the
 /// target's place.
@@ -46,6 +48,8 @@ pub type MakeEndCalls<'context> = &'context dyn Fn(
 /// pointers address, so later passes may forward or drop an owner freely.
 ///
 /// What is left of an owned indirection's target ends through a pointer that `reach_target` makes.
+///
+/// Exits whose last ends are equal share the blocks of those ends.
 ///
 /// With `end_calls`, the result is a body for proofs about what the ends run. Each end comes after the calls that it
 /// makes, and the body still states which places its pointers address and where its scopes end.
@@ -127,14 +131,19 @@ pub fn elaborate_cleanup(
         panic!("cleanup elaboration must produce a valid unit for {:?}: {error}", unit.key());
     }
 
-    if plan.flags().is_empty() {
+    // A proof about what the ends run may know more at one exit than at another, so there each exit keeps its own ends.
+    let shared = if end_calls.is_none() {
+        shared_blocks(&elaborated)
+    } else {
+        BTreeMap::new()
+    };
+
+    if plan.flags().is_empty() && shared.is_empty() {
         return Ok(elaborated);
     }
 
     // The flag stores stand between the body's own effects, so the operations are numbered again.
-    let (numbered, _) = super::super::reconstruct_reachable(capability, &elaborated)?;
-
-    Ok(numbered)
+    reconstruct_with_shared_blocks(capability, &elaborated, &shared)
 }
 
 /// A point between the operations of a block: the block and how many of its operations come before.

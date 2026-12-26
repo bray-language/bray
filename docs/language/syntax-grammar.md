@@ -1193,6 +1193,9 @@ type-form-argument =
     | constant-expression ;
 ```
 
+A generic argument in brackets is an array value when the brackets contain several elements or when the first element can
+only be an expression. So `[3, 2, 1]` and `[0; 16]` are values. `[T]` and `[T; 16]` are types.
+
 Prefix type forms consume a complete type expression as their subject. Postfix type operations bind to the nearest
 primary type expression. For example, `box[Heap] Point?` is a box whose subject is `Point?`. `(box[Heap] Point)?` is a
 nullable box.

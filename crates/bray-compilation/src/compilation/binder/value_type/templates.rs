@@ -27,8 +27,6 @@ pub(in crate::compilation) fn bind_declared_value_type_templates(
 
     let mut binding = DeclaredValueTypeBinding::new(context, unit, owner);
 
-    binding.bind_visible_generic_const_parameters()?;
-
     if unit.key().has_local_inputs() {
         let header = super::super::symbol::clause_header(context, unit.key())?;
 
@@ -284,10 +282,6 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
         right: DeclaredValueTypeTerm,
     ) {
         self.constraints.push(DeclaredValueTypeConstraint::new(kind, left, right));
-    }
-
-    pub(super) fn check_cancellation(&self) -> BindingQueryResult<()> {
-        self.context.cancellation.check().map_err(binder_error)
     }
 
     fn finish(self) -> DiagnosticResult<DeclaredValueTypeTemplates> {

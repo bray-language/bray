@@ -8,6 +8,6 @@ pub use evaluation::{
 };
 pub use resolution::{
     CheckedConstantTerms, CheckedConstantTermsBuildError, resolve_callable_signature_template,
-    resolve_trait_application_template, resolve_type_expression_template,
+    resolve_generic_argument_templates, resolve_trait_application_template, resolve_type_expression_template,
 };
 pub(crate) use resolution::{checked_constant_terms, checked_substituted_type};

@@ -15,7 +15,8 @@ use crate::{
     normalize_callable_signature, resolve_callable_signature_template, resolve_type_expression_template,
 };
 use bray_bound_tree::{
-    CallableCandidateTemplateState, CallableDeclarationCandidateTemplate, PredicateCandidateTemplate,
+    CallableCandidateTemplate, CallableCandidateTemplateState, CallableDeclarationCandidateTemplate,
+    PredicateCandidateTemplate,
 };
 
 pub(crate) enum TemplateResolution<T> {
@@ -30,26 +31,6 @@ impl<T> TemplateResolution<T> {
             Self::Unsupported => None,
         }
     }
-}
-
-pub(super) fn resolve_predicate_candidate<C>(
-    request: crate::CheckerUnitView<'_, C>,
-    template: &PredicateCandidateTemplate,
-    diagnostics: &mut DiagnosticBag,
-) -> Result<TemplateResolution<CallableCandidate>, CheckerQueryError<C::UpstreamError>>
-where
-    C: crate::CheckerRequestContext + ?Sized,
-{
-    if template.generic_arguments().len() != template.generic().parameters().len() {
-        return Ok(TemplateResolution::Unsupported);
-    }
-
-    let arguments = match resolve_generic_arguments(request, template.generic_arguments(), diagnostics)? {
-        TemplateResolution::Resolved(arguments) => arguments,
-        TemplateResolution::Unsupported => return Ok(TemplateResolution::Unsupported),
-    };
-
-    resolve_predicate_candidate_with_arguments(request, template, arguments, [], diagnostics)
 }
 
 pub(super) fn resolve_open_predicate_candidate<C>(
@@ -221,26 +202,6 @@ where
     arguments.extend(open_generic_arguments(request, remaining));
 
     arguments
-}
-
-pub(super) fn resolve_declaration_candidate<C>(
-    request: crate::CheckerUnitView<'_, C>,
-    template: &CallableDeclarationCandidateTemplate,
-    diagnostics: &mut DiagnosticBag,
-) -> CheckerQueryResult<Option<TemplateResolution<CallableCandidate>>, C::UpstreamError>
-where
-    C: crate::CheckerRequestContext + ?Sized,
-{
-    if template.generic_arguments().len() != template.generic().parameters().len() {
-        return Ok(Some(TemplateResolution::Unsupported));
-    }
-
-    let arguments = match resolve_generic_arguments(request, template.generic_arguments(), diagnostics)? {
-        TemplateResolution::Resolved(arguments) => arguments,
-        TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
-    };
-
-    resolve_declaration_candidate_with_arguments(request, template, arguments, [], diagnostics)
 }
 
 pub(super) fn resolve_open_declaration_candidate<C>(
@@ -442,7 +403,7 @@ where
                 resolved.push(GenericArgument::Type(ty));
             }
             bray_symbols::GenericArgumentTemplate::Constant(occurrence) => {
-                let result = match request.checked_constant_expression(*occurrence) {
+                let result = match request.checked_constant_expression(occurrence) {
                     Ok(result) => result,
                     Err(CheckerQueryError::Cancelled) => {
                         return Ok(TemplateResolution::Unsupported);
@@ -464,6 +425,51 @@ where
     }
 
     Ok(TemplateResolution::Resolved(resolved))
+}
+
+type ResolvedArguments = TemplateResolution<Vec<GenericArgument>>;
+
+/// Resolves the generic arguments that a call writes for each of its candidates. A candidate that they don't fit has none.
+///
+/// When they fit no candidate, every candidate keeps its arguments, and `diagnostics` gets the errors for all of them.
+pub(super) fn resolve_candidate_arguments<'template, C>(
+    request: crate::CheckerUnitView<'_, C>,
+    candidates: impl IntoIterator<Item = &'template CallableCandidateTemplate>,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<Vec<Option<ResolvedArguments>>, C::UpstreamError>
+where
+    C: crate::CheckerRequestContext + ?Sized,
+{
+    let resolved = candidates
+        .into_iter()
+        .map(|candidate| {
+            let arguments = match candidate {
+                CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
+                CallableCandidateTemplate::Predicate(template) => template.generic_arguments(),
+                CallableCandidateTemplate::Value(_) => &[],
+            };
+
+            let mut errors = DiagnosticBag::new();
+            let arguments = resolve_generic_arguments(request, arguments, &mut errors)?;
+
+            Ok((arguments, errors))
+        })
+        .collect::<CheckerQueryResult<Vec<_>, C::UpstreamError>>()?;
+
+    let fits_none = resolved.iter().all(|(_, errors)| errors.has_errors());
+
+    Ok(resolved
+        .into_iter()
+        .map(|(arguments, errors)| {
+            if errors.has_errors() && !fits_none {
+                return None;
+            }
+
+            diagnostics.extend(errors);
+
+            Some(arguments)
+        })
+        .collect())
 }
 
 /// Resolves one declaration application from checked generic-argument templates.
@@ -496,7 +502,7 @@ where
 
     for template in templates {
         for occurrence in template.constant_expressions() {
-            let result = match request.checked_constant_expression(occurrence) {
+            let result = match request.checked_constant_expression(&occurrence) {
                 Ok(result) => result,
                 Err(CheckerQueryError::Cancelled) => {
                     return Ok(TemplateResolution::Unsupported);

@@ -1,0 +1,148 @@
+module app;
+
+func sum_of(pos values: &[u64], pos start: u64) -> u64
+{
+    let mut total: u64 = start;
+
+    for value in values.*
+    {
+        total += value.*;
+    }
+
+    return total;
+}
+
+func balance_after(pos values: &[i32], pos start: i32) -> i32
+{
+    let mut balance: i32 = start;
+
+    for value in values.*
+    {
+        balance += value.*;
+    }
+
+    return balance;
+}
+
+func rest_of(pos values: &[i32], pos start: i64) -> i64
+{
+    let mut remaining: i64 = start;
+
+    for value in values.*
+    {
+        remaining -= value.* as i64;
+    }
+
+    return remaining;
+}
+
+// Adds and counts the values above a limit in the same loop.
+func total_above(pos values: &[u64], pos limit: u64, pos counted: u32) -> (u64, u32)
+{
+    let mut total: u64 = 0;
+    let mut count: u32 = counted;
+
+    for value in values.*
+    {
+        if value.* > limit
+        {
+            total += value.*;
+            count += 1;
+        }
+    }
+
+    return (total, count);
+}
+
+func total_of_first(pos values: &[u64], pos count: usize) -> u64
+{
+    let mut total: u64 = 0;
+
+    for index in 0..count
+    {
+        total += values[index];
+    }
+
+    return total;
+}
+
+func total_overflows(pos values: &[u64], pos start: u64) -> bool
+{
+    let result: Result<u64, PanicReport> = catch sum_of(values, start);
+
+    return result matches Error(_);
+}
+
+func balance_overflows(pos values: &[i32], pos start: i32) -> bool
+{
+    let result: Result<i32, PanicReport> = catch balance_after(values, start);
+
+    return result matches Error(_);
+}
+
+func remaining_overflows(pos values: &[i32], pos start: i64) -> bool
+{
+    let result: Result<i64, PanicReport> = catch rest_of(values, start);
+
+    return result matches Error(_);
+}
+
+func count_overflows(pos values: &[u64], pos counted: u32) -> bool
+{
+    let result: Result<(u64, u32), PanicReport> = catch total_above(values, 1, counted);
+
+    return result matches Error(_);
+}
+
+func reads_past_end(pos values: &[u64]) -> bool
+{
+    let result: Result<u64, PanicReport> = catch total_of_first(values, values.length() + 1);
+
+    return result matches Error(_);
+}
+
+func main()
+{
+    let mut values: [u64; 3000] = [1; 3000];
+    let mut changes: [i32; 3000] = [1; 3000];
+    let full: u64 = 18446744073709551615;
+    let most: i32 = 2147483647;
+    let least: i32 = -2147483648;
+    let lowest: i64 = -9223372036854775808;
+
+    let thirds: usize = 1000;
+
+    for index in 0..thirds
+    {
+        values[index * 3] = 0;
+        values[index * 3 + 1] = 2;
+    }
+
+    assert(sum_of(&values[..], 5) == 3005, "every value counts once");
+    assert(sum_of(&values[..], full - 3000) == full, "a sum can reach the maximum");
+    assert(total_overflows(&values[..], full - 2999), "a sum can't pass the maximum in the last round");
+
+    assert(total_above(&values[..], 1, 7).0 == 2000, "a sum adds only the values that count");
+    assert(total_above(&values[..], 1, 7).1 == 1007, "a loop can have two sums");
+    assert(count_overflows(&values[..], 4294966296), "each sum of a loop has its own check");
+    assert(!count_overflows(&values[..], 4294966295), "each sum of a loop can reach its maximum");
+
+    assert(total_of_first(&values[..], 2999) == 2999, "a loop can stop before the last value");
+    assert(reads_past_end(&values[..]), "a loop can't read past the last value");
+
+    assert(balance_after(&changes[..], most - 3000) == most, "a signed sum can reach the maximum");
+    assert(balance_overflows(&changes[..], most - 2999), "a signed sum can't pass the maximum");
+    assert(rest_of(&changes[..], lowest + 3000) == lowest, "a difference can reach the minimum");
+    assert(remaining_overflows(&changes[..], lowest + 2999), "a difference can't pass the minimum");
+
+    changes[2000] = most;
+    changes[2001] = least;
+
+    assert(balance_after(&changes[..], -2000) == 997, "large values count too");
+    assert(balance_overflows(&changes[..], 0), "a later value can't make up for an overflow");
+
+    values[1501] = full - 3000;
+
+    assert(sum_of(&values[..], 2) == full, "a large value can lead to the maximum");
+    assert(total_overflows(&values[..], 3), "a large value can lead past the maximum");
+}

@@ -17,8 +17,8 @@ use super::fixtures::{
     PRODUCT_NAME, RANGE_FIXTURE, REFINED_OPERATIONS_FIXTURE, REFINED_VIEWS_FIXTURE, RETURNED_PANIC_REPORT_FIXTURE,
     SEQUENCE_ITERATION_FIXTURE, STANDARD_CHARACTER_SOURCE, STANDARD_MEMORY_SOURCE, STANDARD_POINTER_SOURCE,
     STANDARD_RUN_SOURCE, STANDARD_STRING_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, STARTUP_FIXTURE,
-    SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE, TRAIT_POSTCONDITIONS_FIXTURE,
-    TRAIT_REQUIREMENTS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
+    SUMS_IN_LOOPS_FIXTURE, SYNC_CATCH_PROPAGATION_FIXTURE, SYNC_PANIC_FIXTURE, TEXT_CURSOR_FIXTURE,
+    TRAIT_POSTCONDITIONS_FIXTURE, TRAIT_REQUIREMENTS_FIXTURE, VALUE_REPLACEMENT_FIXTURE,
 };
 use super::hello::audit_standard_hello_world;
 use super::index_checks::audit_index_checks;
@@ -137,6 +137,7 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
             "bray-native-conditional-additions-",
             "additions under a condition",
         ),
+        (SUMS_IN_LOOPS_FIXTURE, "bray-native-sums-", "sums in loops"),
     ] {
         xtask::progress::run(&format!("Checking {name}"), || {
             audit_repeatable_fixture(native, prefix, fixture, 0, name, &[])

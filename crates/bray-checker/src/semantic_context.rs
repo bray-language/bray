@@ -210,7 +210,7 @@ pub fn semantic_unit_context(symbols: &SymbolGraph, unit: &BoundUnit) -> Semanti
         (BoundUnitKeyData::ConstantTemplate(_), BoundUnitRoot::Expression(_)) => {
             SemanticUnitContext::ConstantTemplate(declared_entry(symbols, unit))
         }
-        (BoundUnitKeyData::EmbeddedConstant(_), BoundUnitRoot::Expression(_)) => {
+        (BoundUnitKeyData::EmbeddedConstant { .. }, BoundUnitRoot::Expression(_)) => {
             SemanticUnitContext::EmbeddedConstant(declared_entry(symbols, unit))
         }
         (BoundUnitKeyData::PredicateDefinition(_), BoundUnitRoot::Expression(_)) => {

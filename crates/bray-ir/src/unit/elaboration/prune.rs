@@ -69,6 +69,7 @@ pub fn prune_cleanup(
         unit: &unit,
         terminators: &joined,
         omitted: &omitted,
+        ..Edits::none(&unit)
     })?;
 
     Ok(joined.unwrap_or(unit))

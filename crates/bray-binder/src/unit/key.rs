@@ -39,10 +39,10 @@ fn local_region_key_parts(key: &BoundUnitKey) -> (SymbolKey, LocalSymbolRegionRo
             LocalSymbolRegionRole::DeclarationQuery(SymbolQueryKind::ConstantDefinition),
             vec![unit.source()],
         ),
-        BoundUnitKeyData::EmbeddedConstant(unit) => (
-            shared_symbol_key(unit.owner()),
+        BoundUnitKeyData::EmbeddedConstant { declaration, .. } => (
+            shared_symbol_key(declaration.owner()),
             LocalSymbolRegionRole::EmbeddedConstant,
-            vec![unit.source()],
+            vec![declaration.source()],
         ),
         BoundUnitKeyData::PredicateDefinition(unit) => (
             shared_symbol_key(unit.owner()),

@@ -1,7 +1,5 @@
 //! What an arm of a branch does before both arms meet again.
 
-use std::collections::HashMap;
-
 use bray_codegen::CodegenFailure;
 use inkwell::IntPredicate;
 use inkwell::basic_block::BasicBlock;
@@ -13,6 +11,7 @@ use inkwell::values::{
     AsValueRef, BasicValue, BasicValueEnum, CallSiteValue, FunctionValue, InstructionOpcode, InstructionValue, IntValue,
 };
 
+use super::choice::Predecessors;
 use crate::translation::llvm;
 
 /// The most instructions of an arm that are worth running where its condition does not hold.
@@ -34,7 +33,7 @@ pub(super) struct CheckedAddition<'context> {
     /// The operation of LLVM that returns the result and whether it overflows.
     pub(super) intrinsic: &'static str,
     pub(super) operands: [IntValue<'context>; 2],
-    /// The instructions of the arm that compute the result.
+    /// The instructions that compute the result.
     pub(super) results: Vec<InstructionValue<'context>>,
 }
 
@@ -47,10 +46,7 @@ pub(super) enum Added {
 
 impl<'context> Arm<'context> {
     /// Returns the arm that starts with a block, unless it does something that has to depend on the condition.
-    pub(super) fn starting_at(
-        start: BasicBlock<'context>,
-        predecessors: &HashMap<BasicBlock<'context>, usize>,
-    ) -> Option<Self> {
+    pub(super) fn starting_at(start: BasicBlock<'context>, predecessors: &Predecessors<'context>) -> Option<Self> {
         let mut arm = Self {
             blocks: Vec::new(),
             additions: Vec::new(),
@@ -58,8 +54,9 @@ impl<'context> Arm<'context> {
         };
 
         let mut work = 0;
+        let mut belongs = predecessors.leading_to(start).len() == 1;
 
-        while predecessors.get(&arm.join) == Some(&1) {
+        while belongs {
             let block = arm.join;
 
             for instruction in block.get_instructions().filter(|instruction| !instruction.is_terminator()) {
@@ -72,23 +69,18 @@ impl<'context> Arm<'context> {
 
             arm.blocks.push(block);
 
-            arm.join = match branch(block)? {
-                Branch::Always(next) => next,
+            (arm.join, belongs) = match branch(block)? {
+                Branch::Always(next) => (next, predecessors.leading_to(next).len() == 1),
                 Branch::If { condition, fails: next, .. } => {
                     arm.additions.push(CheckedAddition::new(block, condition)?);
 
-                    next
+                    (next, predecessors.only_follow_check(next, block))
                 }
             };
         }
 
         for addition in &mut arm.additions {
-            addition.results = arm
-                .blocks
-                .iter()
-                .flat_map(|block| block.get_instructions())
-                .filter(|instruction| addition.is_computed_by(*instruction))
-                .collect();
+            addition.find_results(&arm.blocks);
         }
 
         Some(arm)
@@ -135,7 +127,7 @@ impl<'context> Arm<'context> {
 
 impl<'context> CheckedAddition<'context> {
     /// Recognizes the check of an addition from the condition under which it fails.
-    fn new(block: BasicBlock<'context>, condition: IntValue<'context>) -> Option<Self> {
+    pub(super) fn new(block: BasicBlock<'context>, condition: IntValue<'context>) -> Option<Self> {
         let condition = condition.as_instruction_value()?;
 
         if condition.get_parent() != Some(block) {
@@ -169,6 +161,15 @@ impl<'context> CheckedAddition<'context> {
         })
     }
 
+    /// Collects the instructions of the blocks that compute the result.
+    pub(super) fn find_results(&mut self, blocks: &[BasicBlock<'context>]) {
+        self.results = blocks
+            .iter()
+            .flat_map(|block| block.get_instructions())
+            .filter(|instruction| self.is_computed_by(*instruction))
+            .collect();
+    }
+
     /// Whether an instruction computes the sum or the difference that the check is about.
     fn is_computed_by(&self, instruction: InstructionValue<'context>) -> bool {
         let [value, step] = self.operands;
@@ -194,7 +195,7 @@ impl<'context> CheckedAddition<'context> {
         }
     }
 
-    fn returns(&self, value: BasicValueEnum<'context>) -> bool {
+    pub(super) fn returns(&self, value: BasicValueEnum<'context>) -> bool {
         value
             .as_instruction_value()
             .is_some_and(|instruction| self.results.contains(&instruction))
@@ -244,20 +245,36 @@ impl<'context> CheckedAddition<'context> {
 
         for previous in &self.results {
             previous.replace_all_uses_with(&result);
+            previous.erase_from_basic_block();
         }
 
-        let replaced = self
-            .block
-            .get_terminator()
-            .expect("the check of an addition ends its block")
-            .set_operand(0, overflows);
+        let terminator = self.block.get_terminator().expect("the check of an addition ends its block");
+        let previous = operand(terminator, 0).and_then(|condition| condition.as_instruction_value());
+        let replaced = terminator.set_operand(0, overflows);
 
         assert!(replaced, "a conditional branch has a condition");
+
+        // Nothing needs the old check any more, unless something else has the same condition.
+        for unused in previous.into_iter().chain([self.check]) {
+            if unused.get_first_use().is_some() {
+                break;
+            }
+
+            unused.erase_from_basic_block();
+
+            if unused == self.check {
+                break;
+            }
+        }
 
         Ok(())
     }
 
-    fn adds(&self) -> bool {
+    pub(super) fn is_signed(&self) -> bool {
+        matches!(self.intrinsic, SIGNED_ADD | SIGNED_SUBTRACT)
+    }
+
+    pub(super) fn adds(&self) -> bool {
         matches!(self.intrinsic, UNSIGNED_ADD | SIGNED_ADD)
     }
 }
@@ -292,7 +309,7 @@ fn step_intrinsic(limit: IntValue<'_>) -> Option<&'static str> {
 }
 
 /// Whether an instruction only computes a value and is as cheap as an addition.
-fn is_harmless(instruction: InstructionValue<'_>) -> bool {
+pub(super) fn is_harmless(instruction: InstructionValue<'_>) -> bool {
     match instruction.get_opcode() {
         InstructionOpcode::Add
         | InstructionOpcode::Sub
@@ -346,11 +363,11 @@ fn called_function(instruction: InstructionValue<'_>) -> Option<FunctionValue<'_
     CallSiteValue::try_from(instruction).ok()?.get_called_fn_value()
 }
 
-fn operand(instruction: InstructionValue<'_>, index: u32) -> Option<BasicValueEnum<'_>> {
+pub(super) fn operand(instruction: InstructionValue<'_>, index: u32) -> Option<BasicValueEnum<'_>> {
     instruction.get_operand(index)?.value()
 }
 
-fn int_operand(instruction: InstructionValue<'_>, index: u32) -> Option<IntValue<'_>> {
+pub(super) fn int_operand(instruction: InstructionValue<'_>, index: u32) -> Option<IntValue<'_>> {
     match operand(instruction, index)? {
         BasicValueEnum::IntValue(value) => Some(value),
         _ => None,

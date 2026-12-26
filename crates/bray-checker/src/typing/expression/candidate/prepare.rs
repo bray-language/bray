@@ -6,7 +6,10 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery};
 
 use super::super::built_in_operator::PreparedBuiltInOperator;
-use super::super::template::{TemplateResolution, resolve_declaration_candidate, resolve_predicate_candidate};
+use super::super::template::{
+    TemplateResolution, resolve_candidate_arguments, resolve_declaration_candidate_with_arguments,
+    resolve_predicate_candidate_with_arguments,
+};
 use crate::typing::inference::SessionProgress;
 use crate::{
     CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerRequestContext,
@@ -169,11 +172,17 @@ where
                 let mut defer_call = false;
                 let mut rejection_hint = None;
 
+                let arguments = resolve_candidate_arguments(request, candidates.iter(), &mut diagnostics)?;
+
                 // Deferred inference retains these Arc-backed templates after this borrowed input.
-                for candidate in candidates.iter() {
+                for (candidate, arguments) in candidates.iter().zip(arguments) {
                     if request.is_cancelled() {
                         return Ok(SessionProgress::Cancelled);
                     }
+
+                    let Some(arguments) = arguments else {
+                        continue;
+                    };
 
                     match candidate {
                         CallableCandidateTemplate::Declaration(candidate)
@@ -182,15 +191,22 @@ where
                             generic_candidates.push(CallableCandidateTemplate::Declaration(candidate.clone()));
                         }
                         CallableCandidateTemplate::Declaration(candidate) => {
-                            let materialized = match dependency_progress(resolve_declaration_candidate(
-                                request,
-                                candidate,
-                                &mut diagnostics,
-                            ))? {
-                                SessionProgress::Complete(materialized) => materialized,
-                                SessionProgress::Cancelled => {
-                                    return Ok(SessionProgress::Cancelled);
+                            let materialized = match arguments {
+                                TemplateResolution::Resolved(arguments) => {
+                                    match dependency_progress(resolve_declaration_candidate_with_arguments(
+                                        request,
+                                        candidate,
+                                        arguments,
+                                        [],
+                                        &mut diagnostics,
+                                    ))? {
+                                        SessionProgress::Complete(materialized) => materialized,
+                                        SessionProgress::Cancelled => {
+                                            return Ok(SessionProgress::Cancelled);
+                                        }
+                                    }
                                 }
+                                TemplateResolution::Unsupported => Some(TemplateResolution::Unsupported),
                             };
 
                             let Some(materialized) = materialized else {
@@ -211,7 +227,16 @@ where
                             generic_candidates.push(CallableCandidateTemplate::Predicate(candidate.clone()));
                         }
                         CallableCandidateTemplate::Predicate(candidate) => {
-                            let materialized = resolve_predicate_candidate(request, candidate, &mut diagnostics)?;
+                            let materialized = match arguments {
+                                TemplateResolution::Resolved(arguments) => resolve_predicate_candidate_with_arguments(
+                                    request,
+                                    candidate,
+                                    arguments,
+                                    [],
+                                    &mut diagnostics,
+                                )?,
+                                TemplateResolution::Unsupported => TemplateResolution::Unsupported,
+                            };
 
                             defer_call |= prepare_resolved_candidate(
                                 request,

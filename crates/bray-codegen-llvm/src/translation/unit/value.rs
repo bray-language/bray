@@ -59,14 +59,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.read_place(source, place.ty(), "move")
             }
             MirOperand::Constant { value, ty } => self.constant_as(*value, *ty),
-            MirOperand::ConstantTerm { term, ty } => {
+            MirOperand::ConstantTerm { term, .. } => {
                 let value = self
                     .request
                     .mappings()
                     .constant_term(self.instance.key(), *term)
                     .expect("checked MIR term operand requires a concrete mapping");
 
-                self.constant_as(value, *ty)
+                // The type of the operand can contain parameters. The value has the concrete type.
+                self.constant(value)
             }
         }
     }

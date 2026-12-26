@@ -290,7 +290,12 @@ impl Compilation {
         };
 
         let inherited_substitution = if uses_trait_default {
-            application_data.substitution()
+            values
+                .with_requirement_self(
+                    application_data.substitution(),
+                    ImplementationRequirementKey::new(subject_type, application),
+                )
+                .map_err(FactQueryError::SemanticValueStore)?
         } else {
             implementation.substitution()
         };
