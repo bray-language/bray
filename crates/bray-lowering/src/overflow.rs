@@ -1,18 +1,7 @@
 //! What an integer operator does where its exact result is outside the operand type.
 
-use bray_compiler_known::IntegerRepresentation;
 use bray_ir::{MirBinaryOperator, MirOperand};
 use bray_symbols::{IntegerConstant, IntegerSign, TypeId};
-
-/// The bit count of an integer type, and whether it is signed.
-pub(crate) const fn integer_shape(representation: IntegerRepresentation, pointer_width: u16) -> (u16, bool) {
-    match representation {
-        IntegerRepresentation::Signed(bits) => (bits, true),
-        IntegerRepresentation::Unsigned(bits) => (bits, false),
-        IntegerRepresentation::TargetSigned => (pointer_width, true),
-        IntegerRepresentation::TargetUnsigned => (pointer_width, false),
-    }
-}
 
 /// Returns the minimum and the maximum of an integer type.
 pub(crate) fn integer_limits((bits, signed): (u16, bool)) -> (IntegerConstant, IntegerConstant) {

@@ -1,8 +1,8 @@
 use bray_bound_tree::BoundOperator;
-use bray_compiler_known::RepresentationRole;
-use bray_symbols::{ConstantValueKind, IntegerConstant, RealConstantBits};
+use bray_compiler_known::{IntegerRepresentation, RepresentationRole, RoundingRule};
+use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign, NumericDomain, RealConstantBits};
 use rustc_apfloat::ieee::{Double, Half, Quad, Single};
-use rustc_apfloat::{Float, FloatConvert, Status};
+use rustc_apfloat::{Float, FloatConvert, Round, Status};
 
 use super::integer::to_big_integer;
 use super::operation::ConstantOperationError;
@@ -61,8 +61,8 @@ pub(super) fn fold_complex_binary(
                 _ => unreachable!("complex helper operator is established above"),
             };
 
-            let left = [real_bits(left_real), real_bits(left_imaginary)];
-            let right = [real_bits(right_real), real_bits(right_imaginary)];
+            let left = [left_real.to_bits(), left_imaginary.to_bits()];
+            let right = [right_real.to_bits(), right_imaginary.to_bits()];
 
             let [real, imaginary] = operation(format, left, right);
 
@@ -96,15 +96,6 @@ fn complex_format(bits: RealConstantBits) -> (bray_numeric::BinaryFormat, Repres
     }
 }
 
-fn real_bits(bits: RealConstantBits) -> u128 {
-    match bits {
-        RealConstantBits::Binary16(bits) => u128::from(bits),
-        RealConstantBits::Binary32(bits) => u128::from(bits),
-        RealConstantBits::Binary64(bits) => u128::from(bits),
-        RealConstantBits::Binary128(bits) => u128::from_be_bytes(bits),
-    }
-}
-
 fn arithmetic(
     operator: BoundOperator,
     left: RealConstantBits,
@@ -127,6 +118,38 @@ fn compare(
     };
 
     Ok(result)
+}
+
+/// Whether a numeric policy with this domain accepts a value.
+pub(super) fn in_domain(value: &ConstantValueKind, domain: NumericDomain) -> bool {
+    let holds = |operator, bound: Option<RealConstantBits>| {
+        let ConstantValueKind::Real(value) = value else {
+            panic!("a domain of real numbers has a real source, actual: {value:?}");
+        };
+
+        compare(operator, *value, bound.unwrap_or(*value)).expect("real numbers of one format compare")
+    };
+
+    match domain {
+        NumericDomain::All => true,
+        // Only NaN isn't equal to itself.
+        NumericDomain::NotNan => holds(BoundOperator::Equal, None),
+        NumericDomain::Range(range) => {
+            let above = if range.minimum_inclusive {
+                BoundOperator::GreaterEqual
+            } else {
+                BoundOperator::Greater
+            };
+
+            let below = if range.maximum_inclusive {
+                BoundOperator::LessEqual
+            } else {
+                BoundOperator::Less
+            };
+
+            holds(above, Some(range.minimum)) && holds(below, Some(range.maximum))
+        }
+    }
 }
 
 fn fold_float<F>(
@@ -174,108 +197,138 @@ where
     encode(value.to_bits()).map(ConstantValueKind::Real)
 }
 
+/// Converts a real number to a type that holds its exact value.
 pub(super) fn convert_real(
     value: RealConstantBits,
     target: RepresentationRole,
 ) -> Result<RealConstantBits, ConstantOperationError> {
-    match (value, target) {
-        (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR16) => Ok(RealConstantBits::Binary16(bits)),
-        (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR32) => {
-            convert_float::<Half, Single>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR32, bits))
-        }
-        (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR64) => {
-            convert_float::<Half, Double>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR64, bits))
-        }
-        (RealConstantBits::Binary16(bits), RepresentationRole::ScalarR128) => {
-            convert_float::<Half, Quad>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR128, bits))
-        }
-        (RealConstantBits::Binary32(bits), RepresentationRole::ScalarR32) => Ok(RealConstantBits::Binary32(bits)),
-        (RealConstantBits::Binary32(bits), RepresentationRole::ScalarR64) => {
-            convert_float::<Single, Double>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR64, bits))
-        }
-        (RealConstantBits::Binary32(bits), RepresentationRole::ScalarR128) => {
-            convert_float::<Single, Quad>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR128, bits))
-        }
-        (RealConstantBits::Binary64(bits), RepresentationRole::ScalarR64) => Ok(RealConstantBits::Binary64(bits)),
-        (RealConstantBits::Binary64(bits), RepresentationRole::ScalarR128) => {
-            convert_float::<Double, Quad>(u128::from(bits), |bits| encode_real(RepresentationRole::ScalarR128, bits))
-        }
-        (RealConstantBits::Binary128(bits), RepresentationRole::ScalarR128) => Ok(RealConstantBits::Binary128(bits)),
-        _ => Err(ConstantOperationError::Invalid),
+    let (converted, exact) = narrow(widen(value), target, Round::NearestTiesToEven)?;
+
+    if exact {
+        Ok(converted)
+    } else {
+        Err(ConstantOperationError::NotRepresentable)
     }
 }
 
+/// Converts a real number to the neighboring value of another real type that the rule selects.
+pub(super) fn round_real(value: RealConstantBits, target: RepresentationRole, rule: RoundingRule) -> RealConstantBits {
+    let value = widen(value);
+
+    narrow(value, target, rounding(rule, value.is_negative()))
+        .expect("checked rounding has a real target")
+        .0
+}
+
+/// Returns the exact value in the widest format.
+fn widen(value: RealConstantBits) -> Quad {
+    fn convert<F: Float + FloatConvert<Quad>>(bits: u128) -> Quad {
+        F::from_bits(bits).convert(&mut false).value
+    }
+
+    match value {
+        RealConstantBits::Binary16(_) => convert::<Half>(value.to_bits()),
+        RealConstantBits::Binary32(_) => convert::<Single>(value.to_bits()),
+        RealConstantBits::Binary64(_) => convert::<Double>(value.to_bits()),
+        RealConstantBits::Binary128(_) => Quad::from_bits(value.to_bits()),
+    }
+}
+
+/// Converts from the widest format, and tells whether the result has the same value.
+fn narrow(
+    value: Quad,
+    target: RepresentationRole,
+    round: Round,
+) -> Result<(RealConstantBits, bool), ConstantOperationError> {
+    fn convert<F: Float>(value: Quad, round: Round) -> (u128, bool)
+    where
+        Quad: FloatConvert<F>,
+    {
+        let mut loses_information = false;
+        let converted: F = value.convert_r(round, &mut loses_information).value;
+
+        (converted.to_bits(), !loses_information)
+    }
+
+    let (bits, exact) = match target {
+        RepresentationRole::ScalarR16 => convert::<Half>(value, round),
+        RepresentationRole::ScalarR32 => convert::<Single>(value, round),
+        RepresentationRole::ScalarR64 => convert::<Double>(value, round),
+        RepresentationRole::ScalarR128 => (value.to_bits(), true),
+        _ => return Err(ConstantOperationError::Invalid),
+    };
+
+    Ok((encode_real(target, bits)?, exact))
+}
+
+/// Converts an integer to a real type that holds its exact value.
 pub(crate) fn integer_to_real(
     value: &IntegerConstant,
     target: RepresentationRole,
 ) -> Result<RealConstantBits, ConstantOperationError> {
-    match target {
-        RepresentationRole::ScalarR16 => {
-            integer_to_float::<Half>(value, |bits| encode_real(RepresentationRole::ScalarR16, bits))
-        }
-        RepresentationRole::ScalarR32 => {
-            integer_to_float::<Single>(value, |bits| encode_real(RepresentationRole::ScalarR32, bits))
-        }
-        RepresentationRole::ScalarR64 => {
-            integer_to_float::<Double>(value, |bits| encode_real(RepresentationRole::ScalarR64, bits))
-        }
-        RepresentationRole::ScalarR128 => {
-            integer_to_float::<Quad>(value, |bits| encode_real(RepresentationRole::ScalarR128, bits))
-        }
-        _ => Err(ConstantOperationError::Invalid),
+    let (converted, status) = real_from_integer(value, target, Round::NearestTiesToEven)?;
+
+    if status == Status::OK {
+        Ok(converted)
+    } else {
+        Err(ConstantOperationError::NotRepresentable)
     }
 }
 
-fn convert_float<F, T>(
-    bits: u128,
-    encode: impl FnOnce(u128) -> Result<RealConstantBits, ConstantOperationError>,
-) -> Result<RealConstantBits, ConstantOperationError>
-where
-    F: Float + FloatConvert<T>,
-    T: Float,
-{
-    let mut loses_information = false;
-    let converted = F::from_bits(bits).convert(&mut loses_information);
-
-    if loses_information {
-        return Err(ConstantOperationError::NotRepresentable);
-    }
-
-    encode(converted.value.to_bits())
-}
-
-fn integer_to_float<F>(
+/// Converts an integer to the neighboring value of a real type that the rule selects.
+pub(super) fn round_integer(
     value: &IntegerConstant,
-    encode: impl FnOnce(u128) -> Result<RealConstantBits, ConstantOperationError>,
-) -> Result<RealConstantBits, ConstantOperationError>
-where
-    F: Float,
-{
+    target: RepresentationRole,
+    rule: RoundingRule,
+) -> RealConstantBits {
+    let negative = value.sign() == IntegerSign::Negative;
+
+    real_from_integer(value, target, rounding(rule, negative))
+        .expect("checked rounding converts an integer to a real type")
+        .0
+}
+
+fn real_from_integer(
+    value: &IntegerConstant,
+    target: RepresentationRole,
+    round: Round,
+) -> Result<(RealConstantBits, Status), ConstantOperationError> {
     let value = to_big_integer(value);
 
+    let (bits, status) = match target {
+        RepresentationRole::ScalarR16 => float_from_integer::<Half>(value, round),
+        RepresentationRole::ScalarR32 => float_from_integer::<Single>(value, round),
+        RepresentationRole::ScalarR64 => float_from_integer::<Double>(value, round),
+        RepresentationRole::ScalarR128 => float_from_integer::<Quad>(value, round),
+        _ => return Err(ConstantOperationError::Invalid),
+    }?;
+
+    Ok((encode_real(target, bits)?, status))
+}
+
+fn float_from_integer<F: Float>(
+    value: num_bigint::BigInt,
+    round: Round,
+) -> Result<(u128, Status), ConstantOperationError> {
     let converted = if value.sign() == num_bigint::Sign::Minus {
         let value = i128::try_from(value).map_err(|_| ConstantOperationError::NotRepresentable)?;
 
-        F::from_i128(value)
+        F::from_i128_r(value, round)
     } else {
         let value = u128::try_from(value).map_err(|_| ConstantOperationError::NotRepresentable)?;
 
-        F::from_u128(value)
+        F::from_u128_r(value, round)
     };
 
-    if converted.status != Status::OK {
-        return Err(ConstantOperationError::NotRepresentable);
-    }
-
-    encode(converted.value.to_bits())
+    Ok((converted.value.to_bits(), converted.status))
 }
 
 pub(super) fn truncate_real(
     value: RealConstantBits,
-    target: bray_compiler_known::IntegerRepresentation,
+    target: IntegerRepresentation,
     pointer_width: std::num::NonZeroU16,
 ) -> Result<ConstantValueKind, ConstantOperationError> {
-    let (status, integer) = convert_to_integer(value, target, pointer_width);
+    let (status, integer) = integer_from_real(value, target, pointer_width, Round::TowardZero);
 
     if status.contains(Status::INVALID_OP) {
         return Err(ConstantOperationError::NotRepresentable);
@@ -287,54 +340,66 @@ pub(super) fn truncate_real(
 /// Converts a real number other than NaN toward zero, or returns the nearest limit of the integer type.
 pub(super) fn saturate_real(
     value: RealConstantBits,
-    target: bray_compiler_known::IntegerRepresentation,
+    target: IntegerRepresentation,
     pointer_width: std::num::NonZeroU16,
 ) -> ConstantValueKind {
-    convert_to_integer(value, target, pointer_width).1
+    integer_from_real(value, target, pointer_width, Round::TowardZero).1
 }
 
-/// Converts a real number toward zero. The status is invalid when the integer type can't hold the result, which is then
-/// the nearest limit of the type.
-fn convert_to_integer(
+/// Converts a real number between the limits of an integer type to the neighboring integer that the rule selects.
+pub(super) fn round_to_integer(
     value: RealConstantBits,
-    target: bray_compiler_known::IntegerRepresentation,
+    target: IntegerRepresentation,
     pointer_width: std::num::NonZeroU16,
-) -> (Status, ConstantValueKind) {
-    match value {
-        RealConstantBits::Binary16(bits) => float_to_integer::<Half>(u128::from(bits), target, pointer_width),
-        RealConstantBits::Binary32(bits) => float_to_integer::<Single>(u128::from(bits), target, pointer_width),
-        RealConstantBits::Binary64(bits) => float_to_integer::<Double>(u128::from(bits), target, pointer_width),
-        RealConstantBits::Binary128(bits) => float_to_integer::<Quad>(u128::from_be_bytes(bits), target, pointer_width),
-    }
+    rule: RoundingRule,
+) -> ConstantValueKind {
+    let round = rounding(rule, widen(value).is_negative());
+
+    let (status, integer) = integer_from_real(value, target, pointer_width, round);
+
+    assert!(
+        !status.contains(Status::INVALID_OP),
+        "checked rounding requirement establishes that the integer type holds the result"
+    );
+
+    integer
 }
 
-fn float_to_integer<F: Float>(
-    bits: u128,
-    target: bray_compiler_known::IntegerRepresentation,
+/// Converts a real number to an integer. The status is invalid when the integer type can't hold the result, which is
+/// then the nearest limit of the type.
+fn integer_from_real(
+    value: RealConstantBits,
+    target: IntegerRepresentation,
     pointer_width: std::num::NonZeroU16,
+    round: Round,
 ) -> (Status, ConstantValueKind) {
-    use bray_compiler_known::IntegerRepresentation;
+    let (width, signed) = target.shape(pointer_width.get());
 
-    let (width, signed) = match target {
-        IntegerRepresentation::Signed(bits) => (bits, true),
-        IntegerRepresentation::Unsigned(bits) => (bits, false),
-        IntegerRepresentation::TargetSigned => (pointer_width.get(), true),
-        IntegerRepresentation::TargetUnsigned => (pointer_width.get(), false),
-    };
-
-    let value = F::from_bits(bits);
+    let value = widen(value);
 
     let (status, integer) = if signed {
-        let converted = value.to_i128(usize::from(width));
+        let converted = value.to_i128_r(usize::from(width), round, &mut false);
 
         (converted.status, num_bigint::BigInt::from(converted.value))
     } else {
-        let converted = value.to_u128(usize::from(width));
+        let converted = value.to_u128_r(usize::from(width), round, &mut false);
 
         (converted.status, num_bigint::BigInt::from(converted.value))
     };
 
     (status, ConstantValueKind::Integer(super::integer::from_big_integer(integer)))
+}
+
+/// Returns the direction of a rule for a number of the given sign.
+const fn rounding(rule: RoundingRule, negative: bool) -> Round {
+    match rule {
+        RoundingRule::NearestEven => Round::NearestTiesToEven,
+        RoundingRule::TowardZero => Round::TowardZero,
+        RoundingRule::TowardNegativeInfinity => Round::TowardNegative,
+        RoundingRule::TowardPositiveInfinity => Round::TowardPositive,
+        RoundingRule::AwayFromZero if negative => Round::TowardNegative,
+        RoundingRule::AwayFromZero => Round::TowardPositive,
+    }
 }
 
 fn encode_real(role: RepresentationRole, bits: u128) -> Result<RealConstantBits, ConstantOperationError> {
@@ -413,10 +478,9 @@ mod tests {
 
 #[cfg(test)]
 mod truncation_tests {
-    use super::{fold_real_binary, truncate_real};
-    use bray_bound_tree::BoundOperator;
+    use super::truncate_real;
     use bray_compiler_known::RepresentationRole;
-    use bray_symbols::{ConstantValueKind, NumericTruncation, RealConstantBits};
+    use bray_symbols::{ConstantValueKind, NumericDomain, NumericTruncation, RealConstantBits};
     use rustc_apfloat::ieee::Half;
     use rustc_apfloat::{Float, Status};
 
@@ -428,13 +492,9 @@ mod truncation_tests {
             RepresentationRole::ScalarI16,
             RepresentationRole::ScalarU32,
         ] {
-            let NumericTruncation::RealToInteger {
-                target: integer,
-                minimum,
-                minimum_inclusive,
-                maximum,
-            } = NumericTruncation::for_roles(RepresentationRole::ScalarR16, target, 64)
-                .expect("fixture `NumericTruncation::for_roles` call must succeed")
+            let NumericTruncation::RealToInteger { target: integer, range } =
+                NumericTruncation::for_roles(RepresentationRole::ScalarR16, target, 64)
+                    .expect("fixture `NumericTruncation::for_roles` call must succeed")
             else {
                 unreachable!()
             };
@@ -457,21 +517,7 @@ mod truncation_tests {
                     "every binary16 bit pattern widens: {bits:x}"
                 );
 
-                let compare = |operator, bound| match fold_real_binary(operator, value, bound)
-                    .expect("fixture `fold_real_binary` call must succeed")
-                {
-                    ConstantValueKind::Boolean(value) => value,
-                    _ => unreachable!(),
-                };
-
-                let valid = compare(
-                    if minimum_inclusive {
-                        BoundOperator::GreaterEqual
-                    } else {
-                        BoundOperator::Greater
-                    },
-                    minimum,
-                ) && compare(BoundOperator::Less, maximum);
+                let valid = super::in_domain(&ConstantValueKind::Real(value), NumericDomain::Range(range));
 
                 assert_eq!(valid, !expected.contains(Status::INVALID_OP), "{target:?} {bits:x}");
 
@@ -502,18 +548,15 @@ mod truncation_tests {
             RepresentationRole::ScalarI128,
             RepresentationRole::ScalarU128,
         ] {
-            let NumericTruncation::RealToInteger {
-                target: integer,
-                minimum,
-                minimum_inclusive,
-                maximum,
-            } = NumericTruncation::for_roles(RepresentationRole::ScalarR64, target, 64)
-                .expect("fixture `NumericTruncation::for_roles` call must succeed")
+            let NumericTruncation::RealToInteger { target: integer, range } =
+                NumericTruncation::for_roles(RepresentationRole::ScalarR64, target, 64)
+                    .expect("fixture `NumericTruncation::for_roles` call must succeed")
             else {
                 unreachable!()
             };
 
-            let (RealConstantBits::Binary64(lower), RealConstantBits::Binary64(upper)) = (minimum, maximum) else {
+            let (RealConstantBits::Binary64(lower), RealConstantBits::Binary64(upper)) = (range.minimum, range.maximum)
+            else {
                 unreachable!()
             };
 
@@ -551,21 +594,7 @@ mod truncation_tests {
                     _ => unreachable!(),
                 };
 
-                let compare = |operator, bound| match fold_real_binary(operator, value, bound)
-                    .expect("fixture `fold_real_binary` call must succeed")
-                {
-                    ConstantValueKind::Boolean(value) => value,
-                    _ => unreachable!(),
-                };
-
-                let valid = compare(
-                    if minimum_inclusive {
-                        BoundOperator::GreaterEqual
-                    } else {
-                        BoundOperator::Greater
-                    },
-                    minimum,
-                ) && compare(BoundOperator::Less, maximum);
+                let valid = super::in_domain(&ConstantValueKind::Real(value), NumericDomain::Range(range));
 
                 assert_eq!(valid, !expected.contains(Status::INVALID_OP), "{target:?} {bits:x}");
 

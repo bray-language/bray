@@ -127,4 +127,6 @@ impl MirBinaryOperator {
 pub enum MirNumericConversionKind {
     /// Discards source precision or high-order integer bits as required by the target type.
     Truncate,
+    /// Reads the bits of a real number as an integer of the same width, or the other way around.
+    Reinterpret,
 }

@@ -561,16 +561,40 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, kind))?
         }
+        (hook, [argument]) if let Some(rule) = hook.rounding_rule() => {
+            let argument = values.constant_value_data(values.observed_constant_value(*argument));
+
+            let target = context
+                .available_compiler_known_symbols()
+                .type_representation(values, result_type)
+                .expect("checked rounding has a numeric target");
+
+            let kind = match (argument.kind(), target.integer_representation()) {
+                (ConstantValueKind::Real(value), Some(target)) => {
+                    super::floating::round_to_integer(*value, target, budget.pointer_width_bits(context), rule)
+                }
+                (ConstantValueKind::Real(value), None) => {
+                    ConstantValueKind::Real(super::floating::round_real(*value, target, rule))
+                }
+                (ConstantValueKind::Integer(value), None) => {
+                    ConstantValueKind::Real(super::floating::round_integer(value, target, rule))
+                }
+                (kind, _) => panic!("checked rounding has an integer or a real source, actual: {kind:?}"),
+            };
+
+            values.intern_constant_value(ConstantValueData::new(result_type, kind))?
+        }
         // The other policies that branch aren't `const` functions.
         (hook, _) if hook.branches() => return Ok(None),
         (hook, []) if hook.is_numeric_support_query() => {
-            let supported = bray_symbols::NumericTruncation::is_supported(
+            let supported = bray_symbols::NumericDomain::for_instance(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
                 hook,
                 budget.pointer_width_bits(context).get(),
-            );
+            )
+            .is_some();
 
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(supported)))?
         }
@@ -605,55 +629,18 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, value))?
         }
-        (ImplementationHook::NumericSaturationDomain, [argument]) => {
-            let argument = values.constant_value_data(values.observed_constant_value(*argument));
-
-            // Only NaN isn't equal to itself.
-            let valid = match argument.kind() {
-                ConstantValueKind::Real(value) => {
-                    super::floating::fold_real_binary(bray_bound_tree::BoundOperator::Equal, *value, *value)
-                        .expect("every real number compares with itself")
-                }
-                _ => ConstantValueKind::Boolean(true),
-            };
-
-            values.intern_constant_value(ConstantValueData::new(result_type, valid))?
-        }
-        (ImplementationHook::NumericTruncationDomain, [argument]) => {
-            let plan = bray_symbols::NumericTruncation::for_instance(
+        (hook, [argument]) if hook.is_numeric_domain_query() => {
+            let domain = bray_symbols::NumericDomain::for_instance(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
+                hook,
                 budget.pointer_width_bits(context).get(),
             )
             .expect("checked domain query satisfies its scalar type constraint");
 
             let argument = values.constant_value_data(values.observed_constant_value(*argument));
-
-            let valid = match plan {
-                bray_symbols::NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } => {
-                    let ConstantValueKind::Real(value) = argument.kind() else {
-                        panic!("checked real domain query retains a real source");
-                    };
-
-                    let compare = |operator, bound| match super::floating::fold_real_binary(operator, *value, bound)
-                        .expect("same-format ordered comparison is defined for every real bit pattern")
-                    {
-                        ConstantValueKind::Boolean(result) => result,
-                        _ => unreachable!("ordered real comparison returns a Boolean"),
-                    };
-
-                    compare(
-                        if minimum_inclusive {
-                            bray_bound_tree::BoundOperator::GreaterEqual
-                        } else {
-                            bray_bound_tree::BoundOperator::Greater
-                        },
-                        minimum,
-                    ) && compare(bray_bound_tree::BoundOperator::Less, maximum)
-                }
-                _ => true,
-            };
+            let valid = super::floating::in_domain(argument.kind(), domain);
 
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(valid)))?
         }

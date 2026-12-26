@@ -7,6 +7,7 @@ use bray_symbols::{
     AvailableCompilerKnownSymbols, CallableInstanceData, NumericTruncation, SemanticValueStore, TypeId,
 };
 
+use crate::synthetic::scalar::ScalarBody;
 use crate::{EntryCheck, SyntheticLoweringError};
 
 /// Realizes a demanded numeric policy, scalar operator, string comparison or `Ordering` method as a normal callable
@@ -107,10 +108,7 @@ pub fn lower_numeric_callable(
             .expect("a checked conversion returns a Result");
 
         crate::synthetic::integer::IntegerPolicy {
-            builder: &mut builder,
-            values,
-            symbols,
-            source,
+            body: ScalarBody { builder: &mut builder, values, symbols, source },
             ty,
             result,
             representation: representation(ty),
@@ -133,16 +131,28 @@ pub fn lower_numeric_callable(
             .expect("checked numeric policy satisfies its supported scalar type constraint");
 
         crate::synthetic::integer::IntegerPolicy {
-            builder: &mut builder,
-            values,
-            symbols,
-            source,
+            body: ScalarBody { builder: &mut builder, values, symbols, source },
             ty,
             result,
             representation,
             pointer_width,
         }
         .convert_saturating(entry, value, conversion)?;
+
+        return Ok(builder.finish(entry));
+    }
+
+    if let Some(rule) = hook.rounding_rule() {
+        let [(value, ty)] = <[_; 1]>::try_from(inputs).expect("a rounding conversion has one input");
+
+        crate::synthetic::rounding::lower(
+            ScalarBody { builder: &mut builder, values, symbols, source },
+            entry,
+            (value, ty),
+            result,
+            rule,
+            pointer_width,
+        )?;
 
         return Ok(builder.finish(entry));
     }
@@ -154,10 +164,7 @@ pub fn lower_numeric_callable(
             .expect("integer arithmetic policy holds only for integer types");
 
         crate::synthetic::integer::IntegerPolicy {
-            builder: &mut builder,
-            values,
-            symbols,
-            source,
+            body: ScalarBody { builder: &mut builder, values, symbols, source },
             ty,
             result,
             representation,

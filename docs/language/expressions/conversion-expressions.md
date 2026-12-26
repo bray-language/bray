@@ -239,7 +239,7 @@ using std.numeric;
 let rounded: r32 = std.numeric.round_to<r32>(value, rule = NearestEven);
 let truncated: i32 = std.numeric.truncate_to<i32>(value);
 let saturated: u8 = std.numeric.saturate_to<u8>(value);
-let wrapped: u8 = std.numeric.wrap_to<u8>(value);
+let wrapped: u8 = std.numeric.wrap_to<u8>(count);
 ```
 
 The target type is always syntactically present.

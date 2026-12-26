@@ -1,0 +1,31 @@
+@target(target.scalar.R128)
+module bray.standard_library_tests.rounding_real128;
+
+using std.numeric;
+using std.testing;
+
+@test
+func the_widest_real_type_rounds()
+{
+    let one: r128 = 1.0;
+    let three: r128 = 3.0;
+    let third = one / three;
+
+    let nearest = std.numeric.round_to<r64>(third);
+    let farther = std.numeric.round_to<r64>(third, rule = AwayFromZero);
+
+    assert(nearest == 1.0 / 3.0);
+    assert(nearest as r128 < third);
+    assert(farther as r128 > third);
+
+    let value: r128 = 1000000000000000000000000000000.5;
+
+    assert(value > 0.0 && value < 2.0e30);
+    assert(std.numeric.round_to<u128>(value) == 1000000000000000000000000000000);
+    assert(std.numeric.round_to<u128>(value, rule = AwayFromZero) == 1000000000000000000000000000001);
+
+    let below: r128 = 340282366920938463463374607431768211456.0 - 32768.0;
+
+    assert(std.numeric.round_to<r128>(std.numeric.U128_MAX) == below + 32768.0);
+    assert(std.numeric.round_to<r128>(std.numeric.U128_MAX, rule = TowardZero) == below);
+}

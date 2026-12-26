@@ -2,7 +2,9 @@ use super::super::core::UnitTranslator;
 use super::super::packed::PlacePointer;
 use super::super::support::{extract_value, insert_value, int_value, llvm, nonzero_integer, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenSymbolKey, CodegenTypeBehavior, CodegenTypeKind};
-use bray_ir::{MirAsyncOperation, MirHelperReference, MirOperation, MirOperationKind, MirPlace};
+use bray_ir::{
+    MirAsyncOperation, MirHelperReference, MirNumericConversionKind, MirOperation, MirOperationKind, MirPlace,
+};
 use inkwell::values::BasicValueEnum;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -124,12 +126,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 Some(converted)
             }
-            MirOperationKind::NumericConversion { operand, .. } => {
+            MirOperationKind::NumericConversion { kind, operand, .. } => {
                 let source = self.operand_type(operand);
                 let target = self.operation_result_type(operation);
                 let operand = self.operand(operand)?;
 
-                Some(self.convert(operand, source, target)?)
+                Some(match kind {
+                    MirNumericConversionKind::Truncate => self.convert(operand, source, target)?,
+                    MirNumericConversionKind::Reinterpret => {
+                        let target = self.types.map(target)?;
+
+                        llvm(self.builder.build_bit_cast(operand, target, "convert.bits"))?
+                    }
+                })
             }
             MirOperationKind::NullableQuery(query) => {
                 let operand = self.operand(query.operand())?;

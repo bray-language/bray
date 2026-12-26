@@ -17,17 +17,178 @@ pub enum NumericTruncation {
     },
     /// Every source value converts without information loss.
     Lossless,
-    /// Real inputs must lie in this ordered interval before rounding toward zero.
+    /// Real inputs must lie in this range before rounding toward zero.
     RealToInteger {
         /// Target integer representation.
         target: IntegerRepresentation,
-        /// Lower source-format bound.
-        minimum: RealConstantBits,
-        /// Whether the lower bound itself belongs to the domain.
-        minimum_inclusive: bool,
-        /// Exclusive upper source-format bound.
-        maximum: RealConstantBits,
+        /// The inputs whose integer part the target type can hold.
+        range: RealRange,
     },
+}
+
+/// The real numbers between two bounds of the same format.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct RealRange {
+    /// The lower bound.
+    pub minimum: RealConstantBits,
+    /// Whether the lower bound itself belongs to the range.
+    pub minimum_inclusive: bool,
+    /// The upper bound.
+    pub maximum: RealConstantBits,
+    /// Whether the upper bound itself belongs to the range.
+    pub maximum_inclusive: bool,
+}
+
+/// The values that a numeric policy accepts, for a pair of types that it supports.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NumericDomain {
+    /// Every value.
+    All,
+    /// Every real number except NaN.
+    NotNan,
+    /// The real numbers of a range.
+    Range(RealRange),
+}
+
+impl NumericDomain {
+    /// Returns the domain of the policy that `hook` asks about, for the Target and Source types of its instance, or
+    /// nothing when the policy doesn't support these types.
+    pub fn for_instance(
+        values: &SemanticValueStore,
+        symbols: &AvailableCompilerKnownSymbols,
+        callable: crate::CallableInstanceData,
+        hook: ImplementationHook,
+        pointer_width: u16,
+    ) -> Option<Self> {
+        let (source, target) = instance_types(values, callable);
+
+        Self::for_roles(
+            hook,
+            symbols.type_representation(values, source)?,
+            symbols.type_representation(values, target)?,
+            pointer_width,
+        )
+    }
+
+    /// Returns the domain of the policy that `hook` asks about, or nothing when the policy doesn't support the types.
+    pub fn for_roles(
+        hook: ImplementationHook,
+        source: RepresentationRole,
+        target: RepresentationRole,
+        pointer_width: u16,
+    ) -> Option<Self> {
+        match hook {
+            ImplementationHook::NumericTruncationSupported | ImplementationHook::NumericTruncationDomain => {
+                Some(match NumericTruncation::for_roles(source, target, pointer_width)? {
+                    NumericTruncation::Integer { .. } | NumericTruncation::Lossless => Self::All,
+                    NumericTruncation::RealToInteger { range, .. } => Self::Range(range),
+                })
+            }
+            ImplementationHook::NumericSaturationSupported | ImplementationHook::NumericSaturationDomain => {
+                match NumericTruncation::for_roles(source, target, pointer_width)? {
+                    NumericTruncation::Integer { .. } => Some(Self::All),
+                    NumericTruncation::RealToInteger { .. } => Some(Self::NotNan),
+                    // Only an integer type has limits that a value can stop at.
+                    NumericTruncation::Lossless => None,
+                }
+            }
+            ImplementationHook::NumericRoundingSupported | ImplementationHook::NumericRoundingDomain => {
+                match (source.numeric_kind()?, target.numeric_kind()?) {
+                    (NumericRepresentationKind::Real, NumericRepresentationKind::Integer) => {
+                        Some(Self::Range(limits(source, target, pointer_width)?))
+                    }
+                    (
+                        NumericRepresentationKind::Integer | NumericRepresentationKind::Real,
+                        NumericRepresentationKind::Real,
+                    ) => Some(Self::All),
+                    _ => None,
+                }
+            }
+            _ => panic!("{hook:?} doesn't ask about a numeric policy"),
+        }
+    }
+}
+
+/// Returns the Source and the Target type of an instance of a recognized numeric policy.
+fn instance_types(values: &SemanticValueStore, callable: crate::CallableInstanceData) -> (TypeId, TypeId) {
+    let substitution = values.generic_substitution_data(callable.substitution());
+
+    let [target, source] = substitution.bindings() else {
+        panic!("recognized numeric policy retains its Target and Source type arguments");
+    };
+
+    let (crate::GenericArgument::Type(target), crate::GenericArgument::Type(source)) =
+        (target.argument(), source.argument())
+    else {
+        panic!("recognized numeric policy arguments are types");
+    };
+
+    (source, target)
+}
+
+/// Returns the positive power of two of a real type, which is infinity when the type has no such value.
+///
+/// # Panics
+///
+/// Panics when the type isn't real, or when the power is below the smallest normal exponent.
+pub fn real_power_of_two(role: RepresentationRole, power: i16) -> RealConstantBits {
+    let (width, precision) = role.real_format().expect("a real type has a format");
+
+    let exponent_bits = width - precision;
+    let bias = (1_i16 << (exponent_bits - 1)) - 1;
+
+    let exponent = if power > bias {
+        (1_u128 << exponent_bits) - 1
+    } else {
+        u128::try_from(power + bias).expect("the power has a normal exponent")
+    };
+
+    RealConstantBits::from_bits(role, exponent << (precision - 1)).expect("a power of two fits its IEEE format")
+}
+
+/// Returns the values of a real type between the minimum and the maximum of an integer type.
+fn limits(source: RepresentationRole, target: RepresentationRole, pointer_width: u16) -> Option<RealRange> {
+    let (_, precision) = source.real_format()?;
+
+    let (bits, signed) = target.integer_representation()?.shape(pointer_width);
+
+    let power = |power: u16| real_power_of_two(source, i16::try_from(power).expect("an integer width is small"));
+
+    let magnitude = bits - u16::from(signed);
+    let above = power(magnitude);
+
+    // The maximum is one less than a power of two. A type with fewer digits has no value between the two.
+    let (maximum, maximum_inclusive) = if magnitude <= precision {
+        let maximum = above.to_bits() - (1_u128 << (precision - magnitude));
+
+        (
+            RealConstantBits::from_bits(source, maximum).expect("the maximum has the format of its successor"),
+            true,
+        )
+    } else {
+        (above, false)
+    };
+
+    let (minimum, minimum_inclusive) = if signed {
+        // A minimum that the type can't hold gives negative infinity, which isn't an integer.
+        (above.negated(), above != infinity(source))
+    } else {
+        (
+            RealConstantBits::from_bits(source, 0).expect("zero fits every IEEE format"),
+            true,
+        )
+    };
+
+    Some(RealRange {
+        minimum,
+        minimum_inclusive,
+        maximum,
+        maximum_inclusive,
+    })
+}
+
+fn infinity(role: RepresentationRole) -> RealConstantBits {
+    real_power_of_two(role, i16::MAX)
 }
 
 /// Returns the integer representation of `T` in an instance of a recognized integer policy, which has the one type
@@ -58,39 +219,9 @@ impl NumericTruncation {
         callable: crate::CallableInstanceData,
         pointer_width: u16,
     ) -> Option<Self> {
-        let substitution = values.generic_substitution_data(callable.substitution());
-
-        let [target, source] = substitution.bindings() else {
-            panic!("recognized numeric policy retains its Target and Source type arguments");
-        };
-
-        let (crate::GenericArgument::Type(target), crate::GenericArgument::Type(source)) =
-            (target.argument(), source.argument())
-        else {
-            panic!("recognized numeric policy arguments are types");
-        };
+        let (source, target) = instance_types(values, callable);
 
         Self::for_types(values, symbols, source, target, pointer_width)
-    }
-
-    /// Answers a query whether the policy of `hook` supports the Target and Source types of its instance.
-    pub fn is_supported(
-        values: &SemanticValueStore,
-        symbols: &AvailableCompilerKnownSymbols,
-        callable: crate::CallableInstanceData,
-        hook: ImplementationHook,
-        pointer_width: u16,
-    ) -> bool {
-        let truncation = Self::for_instance(values, symbols, callable, pointer_width);
-
-        match hook {
-            ImplementationHook::NumericTruncationSupported => truncation.is_some(),
-            // Only an integer type has limits that a value can stop at.
-            ImplementationHook::NumericSaturationSupported => {
-                matches!(truncation, Some(Self::Integer { .. } | Self::RealToInteger { .. }))
-            }
-            _ => panic!("{hook:?} doesn't ask which types a numeric policy supports"),
-        }
     }
 
     /// Classifies checked source and target types for the selected pointer width.
@@ -114,58 +245,39 @@ impl NumericTruncation {
             return Some(Self::Integer { source, target });
         }
 
-        if let (Some((width, precision)), Some(integer)) = (source.real_format(), target.integer_representation()) {
-            let (bits, signed) = match integer {
-                IntegerRepresentation::Signed(bits) => (bits, true),
-                IntegerRepresentation::Unsigned(bits) => (bits, false),
-                IntegerRepresentation::TargetSigned => (pointer_width, true),
-                IntegerRepresentation::TargetUnsigned => (pointer_width, false),
-            };
+        if let (Some((_, precision)), Some(integer)) = (source.real_format(), target.integer_representation()) {
+            let (bits, signed) = integer.shape(pointer_width);
 
-            let exponent_bits = width - precision;
-            let bias = (1_u16 << (exponent_bits - 1)) - 1;
-            let infinity = ((1_u128 << exponent_bits) - 1) << (precision - 1);
+            let magnitude = bits - u16::from(signed);
 
-            let power_bits = |power: u16| {
-                if power > bias {
-                    infinity
-                } else {
-                    u128::from(power + bias) << (precision - 1)
-                }
-            };
+            let power =
+                |power: u16| real_power_of_two(source, i16::try_from(power).expect("an integer width is small"));
 
-            let upper_power = bits - u16::from(signed);
-            let maximum = power_bits(upper_power);
+            let maximum = power(magnitude);
 
-            let (minimum, minimum_inclusive) = if signed {
-                let power = bits - 1;
-                let minimum = power_bits(power);
+            let (minimum, minimum_inclusive) = if !signed {
+                (power(0), false)
+            } else if magnitude < precision {
+                // The value one below the minimum is exact only when the source type has a digit for it.
+                let below = maximum.to_bits() | (1_u128 << (precision - 1 - magnitude));
 
-                if minimum == infinity {
-                    (minimum, false)
-                } else if power < precision {
-                    // -2^power-1 is exact only when the source significand can retain the unit.
-                    (minimum | (1_u128 << (precision - 1 - power)), false)
-                } else {
-                    // No source value between this inclusive bound and its predecessor truncates to the minimum.
-                    (minimum, true)
-                }
+                (
+                    RealConstantBits::from_bits(source, below).expect("the bound has the format of its power"),
+                    false,
+                )
             } else {
-                (power_bits(0), false)
-            };
-
-            let minimum = minimum | (1_u128 << (width - 1));
-
-            let encode = |bits| {
-                RealConstantBits::from_bits(source, bits)
-                    .expect("derived truncation bound fits its selected IEEE format")
+                // No source value between this inclusive bound and its predecessor truncates to the minimum.
+                (maximum, maximum != infinity(source))
             };
 
             return Some(Self::RealToInteger {
                 target: integer,
-                minimum: encode(minimum),
-                minimum_inclusive,
-                maximum: encode(maximum),
+                range: RealRange {
+                    minimum: minimum.negated(),
+                    minimum_inclusive,
+                    maximum,
+                    maximum_inclusive: false,
+                },
             });
         }
 
@@ -220,28 +332,21 @@ mod tests {
                     (RepresentationRole::ScalarIsize, signed),
                     (RepresentationRole::ScalarUsize, unsigned),
                 ] {
-                    let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } =
+                    let NumericTruncation::RealToInteger { range, .. } =
                         NumericTruncation::for_roles(source, target, width)
                             .expect("fixture `NumericTruncation::for_roles` call must succeed")
                     else {
                         unreachable!()
                     };
 
-                    let NumericTruncation::RealToInteger {
-                        minimum: fixed_minimum,
-                        minimum_inclusive: fixed_inclusive,
-                        maximum: fixed_maximum,
-                        ..
-                    } = NumericTruncation::for_roles(source, fixed, width)
-                        .expect("fixture `NumericTruncation::for_roles` call must succeed")
+                    let NumericTruncation::RealToInteger { range: fixed_range, .. } =
+                        NumericTruncation::for_roles(source, fixed, width)
+                            .expect("fixture `NumericTruncation::for_roles` call must succeed")
                     else {
                         unreachable!()
                     };
 
-                    assert_eq!(
-                        (minimum, minimum_inclusive, maximum),
-                        (fixed_minimum, fixed_inclusive, fixed_maximum)
-                    );
+                    assert_eq!(range, fixed_range);
                 }
             }
         }

@@ -24,6 +24,7 @@ mod owned_transfers;
 mod platform;
 mod requirements;
 mod returned_dependencies;
+mod rounding;
 mod saturation;
 mod standard_library;
 mod targets;

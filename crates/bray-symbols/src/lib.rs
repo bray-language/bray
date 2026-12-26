@@ -191,11 +191,12 @@ pub use value::{
     ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind, ConstraintChoice,
     ConstraintReference, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData,
     GenericSubstitutionId, GenericSubstitutionShapeError, IdMap, ImplementationInstanceData, ImplementationInstanceId,
-    InferredChoices, IntegerConstant, IntegerSign, NumericTruncation, PredicateInstanceData, RealConstantBits,
-    SatisfiedConstraint, SelfTypeContext, SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticReference,
-    SemanticValue, SemanticValueKind, SemanticValueStore, SemanticValueStoreCreateError, SemanticValueStoreError,
-    SemanticValueStoreId, SemanticVisitor, StaticReferenceId, SymbolIds, TargetSizedIntegerType, TraitApplicationData,
-    TraitApplicationId, TypeData, TypeId, TypeWalk, UncheckedIds, integer_policy_representation,
+    InferredChoices, IntegerConstant, IntegerSign, NumericDomain, NumericTruncation, PredicateInstanceData,
+    RealConstantBits, RealRange, SatisfiedConstraint, SelfTypeContext, SemanticDecoder, SemanticFamily, SemanticId,
+    SemanticIds, SemanticReference, SemanticValue, SemanticValueKind, SemanticValueStore,
+    SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor, StaticReferenceId,
+    SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId, TypeWalk,
+    UncheckedIds, integer_policy_representation, real_power_of_two,
 };
 pub use version::PackageVersion;
 
