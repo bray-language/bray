@@ -1,4 +1,5 @@
 use bray_codegen::{CodegenOptions, DebugInformationMode, OptimizationLevel, RuntimeObservationMode, SizePreference};
+use bray_symbols::ProductKind;
 
 impl super::Compilation {
     pub(super) fn package_implementation_configuration(
@@ -32,8 +33,6 @@ pub enum BuildConfiguration {
     Development,
     /// Favor generated-code performance and omit debug information.
     Release,
-    /// Favor generated-code performance while retaining independently linked native objects.
-    ObjectRelease,
     /// Preserve release behavior while observing generated memory work.
     ObservedRelease,
     /// Preserve release behavior while observing repeated executable-entry work.
@@ -49,7 +48,6 @@ impl BuildConfiguration {
         match self {
             Self::Development => "debug",
             Self::Release => "release",
-            Self::ObjectRelease => "object_release",
             Self::ObservedRelease => "observed_release",
             Self::TimedRelease { .. } => "timed_release",
         }
@@ -72,7 +70,7 @@ impl BuildConfiguration {
                 bray_codegen::ReproducibilityLevel::ByteForByte,
                 RuntimeObservationMode::None,
             ),
-            Self::Release | Self::ObjectRelease => CodegenOptions::new(
+            Self::Release => CodegenOptions::new(
                 OptimizationLevel::Full,
                 SizePreference::None,
                 DebugInformationMode::None,
@@ -100,8 +98,16 @@ impl BuildConfiguration {
         matches!(self, Self::Development)
     }
 
-    pub(super) const fn uses_thin_lto(self) -> bool {
-        matches!(self, Self::Release | Self::ObservedRelease | Self::TimedRelease { .. })
+    /// Returns whether the linker optimizes the units of the product together.
+    ///
+    /// A library publishes its units as native objects, because its consumers link them without optimizing them again.
+    pub(super) const fn uses_thin_lto(self, product: ProductKind) -> bool {
+        match self {
+            Self::Development => false,
+            Self::Release | Self::ObservedRelease | Self::TimedRelease { .. } => {
+                !matches!(product, ProductKind::Library)
+            }
+        }
     }
 }
 
@@ -109,13 +115,14 @@ impl BuildConfiguration {
 mod tests {
     use bray_codegen::{DebugInformationMode, OptimizationLevel};
 
+    use bray_symbols::ProductKind;
+
     use super::BuildConfiguration;
 
     #[test]
     fn configurations_select_distinct_codegen_policy() {
         let development = BuildConfiguration::Development.codegen_options();
         let release = BuildConfiguration::Release.codegen_options();
-        let object_release = BuildConfiguration::ObjectRelease.codegen_options();
         let observed = BuildConfiguration::ObservedRelease.codegen_options();
 
         let timed = BuildConfiguration::TimedRelease { inner_iterations: std::num::NonZeroU64::MIN }.codegen_options();
@@ -126,10 +133,10 @@ mod tests {
 
         assert_eq!(release.optimization(), OptimizationLevel::Full);
         assert_eq!(release.debug_information(), DebugInformationMode::None);
-        assert_eq!(object_release, release);
 
-        assert!(BuildConfiguration::Release.uses_thin_lto());
-        assert!(!BuildConfiguration::ObjectRelease.uses_thin_lto());
+        assert!(BuildConfiguration::Release.uses_thin_lto(ProductKind::Executable));
+        assert!(!BuildConfiguration::Release.uses_thin_lto(ProductKind::Library));
+        assert!(!BuildConfiguration::Development.uses_thin_lto(ProductKind::Executable));
 
         assert_eq!(observed.runtime_observations(), bray_codegen::RuntimeObservationMode::Memory);
 

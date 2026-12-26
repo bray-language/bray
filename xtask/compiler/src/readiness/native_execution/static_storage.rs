@@ -261,8 +261,6 @@ pub(super) fn build_library(
         "package-interface",
         "--artifact",
         "package-implementation",
-        "--artifact",
-        "package-native-implementation",
     ]);
 
     if artifact == "static-library" {
@@ -278,10 +276,6 @@ pub(super) fn build_library(
         for (argument, kind) in [
             ("--dependency-interface", bray_emitter::ArtifactKind::PackageInterface),
             ("--dependency-implementation", bray_emitter::ArtifactKind::PackageImplementation),
-            (
-                "--native-implementation",
-                bray_emitter::ArtifactKind::PackageNativeImplementation,
-            ),
         ] {
             command
                 .arg(argument)

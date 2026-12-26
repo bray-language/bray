@@ -10,6 +10,7 @@ use bray_native_artifact::{NativeContentDigest, NativeUnitKind};
 use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 use tempfile::{Builder, TempDir};
 
+use super::archive::object_archive;
 use crate::artifact::content::validate_staged_content;
 use crate::{
     ArtifactContribution, ArtifactId, ArtifactKind, ArtifactProducer, EmissionPlan, OutputSink, PlannedArtifact,
@@ -135,11 +136,17 @@ impl LinkStaging {
         };
 
         let name = TargetOutputName::for_native(target.object_format(), output_kind)
-            .file_name(&format!("imported-{ordinal}"))
+            .file_name(&format!("{}-{ordinal}", Self::IMPORTED_UNIT))
             .expect("generated imported unit name must be valid");
 
         self.write_native_input(&name, bytes, cancellation)
     }
+
+    /// Start of the file stem of a dependency's unit that is staged on its own.
+    pub const IMPORTED_UNIT: &'static str = "imported";
+
+    /// Start of the file stem of an archive that holds the packed objects of one dependency.
+    pub const PACKAGE_OBJECT_ARCHIVE: &'static str = "package-objects";
 
     /// File stem of the archive that holds a product's packed runtime objects.
     pub const RUNTIME_OBJECT_ARCHIVE: &'static str = "runtime-objects";
@@ -257,38 +264,6 @@ pub enum LinkStagingError {
         artifact: ArtifactId,
         kind: io::ErrorKind,
     },
-}
-
-/// Encodes objects in the GNU archive format, which LLVM's linkers read for ELF and COFF.
-fn object_archive(objects: &[(String, &[u8])]) -> Vec<u8> {
-    fn member(archive: &mut Vec<u8>, name: &str, contents: &[u8]) {
-        // Fixed times, owners and permissions keep the archive reproducible.
-        let header = format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", 0, 0, 0, 644, contents.len());
-
-        assert_eq!(header.len(), 60, "archive member {name} must fit the fixed header fields");
-
-        archive.extend_from_slice(header.as_bytes());
-        archive.extend_from_slice(contents);
-
-        // Members start at even offsets.
-        if !contents.len().is_multiple_of(2) {
-            archive.push(b'\n');
-        }
-    }
-
-    let names = objects.iter().fold(String::new(), |names, (name, _)| names + name + "/\n");
-    let mut archive = b"!<arch>\n".to_vec();
-    let mut name_offset = 0;
-
-    member(&mut archive, "//", names.as_bytes());
-
-    for (name, contents) in objects {
-        member(&mut archive, &format!("/{name_offset}"), contents);
-
-        name_offset += name.len() + "/\n".len();
-    }
-
-    archive
 }
 
 fn contributions_by_id(
@@ -460,7 +435,6 @@ const fn linked_kind(kind: ArtifactKind) -> Option<LinkedArtifactKind> {
         | ArtifactKind::ExecutableModule
         | ArtifactKind::DebugCompanion
         | ArtifactKind::PackageInterface
-        | ArtifactKind::PackageNativeImplementation
         | ArtifactKind::PackageImplementation
         | ArtifactKind::DependencyMetadata
         | ArtifactKind::TestCatalog => None,
@@ -594,27 +568,6 @@ mod tests {
             linked_kind(ArtifactKind::LinkedCompanion),
             Some(bray_linker::LinkedArtifactKind::DebugCompanion)
         );
-    }
-
-    #[test]
-    fn object_archives_keep_order_names_and_even_offsets() {
-        let archive = super::object_archive(&[
-            ("first-long-object-name.o".to_owned(), b"odd".as_slice()),
-            ("second.o".to_owned(), b"even".as_slice()),
-        ]);
-
-        let expected = [
-            "!<arch>\n",
-            "//              0           0     0     644     36        `\n",
-            "first-long-object-name.o/\nsecond.o/\n",
-            "/0              0           0     0     644     3         `\n",
-            "odd\n",
-            "/26             0           0     0     644     4         `\n",
-            "even",
-        ]
-        .concat();
-
-        assert_eq!(String::from_utf8(archive).expect("the fixture archive is text"), expected);
     }
 
     #[test]

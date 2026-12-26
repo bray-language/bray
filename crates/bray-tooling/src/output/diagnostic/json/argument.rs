@@ -399,15 +399,6 @@ impl DiagnosticNativeProductFailureJson {
             NativeFailureKind::RuntimeSelectionIncompatible(detail) => native_product_detail_context(detail),
             NativeFailureKind::RuntimeSelectionMissingRoleOwner(detail)
             | NativeFailureKind::RuntimeSelectionMissingCapabilityOwner(detail)
-            | NativeFailureKind::CodegenBackendUnsupportedArtifact(detail)
-            | NativeFailureKind::CodegenBackendUnbuiltTarget(detail)
-            | NativeFailureKind::CodegenBackendTargetLimit(detail)
-            | NativeFailureKind::CodegenBackendInvalidConfigurationDetail(detail)
-            | NativeFailureKind::CodegenBackendLibraryFailure(detail)
-            | NativeFailureKind::CodegenBackendToolFailure(detail)
-            | NativeFailureKind::CodegenBackendArtifactConstruction(detail)
-            | NativeFailureKind::CodegenBackendResourceLimit(detail)
-            | NativeFailureKind::CodegenBackendArtifactContentLimit(detail)
             | NativeFailureKind::CodegenUnsupportedType(detail)
             | NativeFailureKind::CodegenLayoutOverflow(detail) => native_product_detail_context(detail),
             NativeFailureKind::CodegenExactIntegerCapacity { minimum_bits, maximum_bits } => {
@@ -428,9 +419,6 @@ impl DiagnosticNativeProductFailureJson {
             | NativeFailureKind::EvaluationCancelled
             | NativeFailureKind::EvaluationSemanticValueStoreCreate
             | NativeFailureKind::CodegenTargetUnsupportedProfile
-            | NativeFailureKind::CodegenBackendUnsupportedTarget
-            | NativeFailureKind::CodegenBackendTargetMachineUnavailable
-            | NativeFailureKind::CodegenBackendInvalidConfiguration
             | NativeFailureKind::CodegenBackendUnavailable
             | NativeFailureKind::CodegenMirCapacityExceeded
             | NativeFailureKind::CodegenInvalidAbiMapping(None) => Vec::new(),

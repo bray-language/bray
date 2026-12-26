@@ -121,55 +121,6 @@ pub(crate) fn format_english_native_product_failure(
                 detail.presented_values(),
             );
         }
-        Kind::CodegenBackendUnsupportedTarget => "the native-code generator does not support the selected target",
-        Kind::CodegenBackendUnbuiltTarget(detail) => {
-            return format_failure_detail(
-                "the native-code generator was built without support for the selected target",
-                detail.presented_values(),
-            );
-        }
-        Kind::CodegenBackendTargetMachineUnavailable => {
-            "the native-code generator could not create a target machine for the selected target"
-        }
-        Kind::CodegenBackendTargetLimit(detail) => {
-            return format_failure_detail(
-                "native code generation cannot compile for the selected target",
-                detail.presented_values(),
-            );
-        }
-        Kind::CodegenBackendUnsupportedArtifact(_) => "native code generation cannot produce a requested artifact",
-        Kind::CodegenBackendInvalidConfiguration => "native-code configuration is internally inconsistent",
-        Kind::CodegenBackendInvalidConfigurationDetail(detail) => {
-            return format_failure_detail(
-                "native-code configuration is internally inconsistent",
-                detail.presented_values(),
-            );
-        }
-        Kind::CodegenBackendArtifactContentLimit(detail) => {
-            return format_failure_detail(
-                "native code generation cannot produce a requested artifact",
-                detail.presented_values(),
-            );
-        }
-        Kind::CodegenBackendResourceLimit(detail) => {
-            return format_failure_detail(
-                "native code generation exceeded an available resource budget",
-                detail.presented_values(),
-            );
-        }
-        Kind::CodegenBackendLibraryFailure(detail) => {
-            return format_failure_detail(
-                "backend-library processing failed for valid native-code input",
-                detail.presented_values(),
-            );
-        }
-        Kind::CodegenBackendToolFailure(_) => "native code generation received an unsuccessful support-program result",
-        Kind::CodegenBackendArtifactConstruction(detail) => {
-            return format_failure_detail(
-                "a requested native artifact could not be constructed",
-                detail.presented_values(),
-            );
-        }
         Kind::CodegenBackendUnavailable => "no native-code generator is available",
         Kind::CodegenMirCapacityExceeded => "generated executable code exceeded the compiler implementation capacity",
         Kind::CodegenInvalidAbiMapping(Some(detail)) => {
@@ -396,18 +347,6 @@ pub(in crate::catalog::english::argument) fn format_failure_detail(
             Value::InterfaceValidation(failure) => {
                 output.push_str(". ");
                 output.push_str(&super::super::interface::format_english_interface_validation_failure(failure));
-
-                continue;
-            }
-            Value::BackendReport(report) => {
-                output.push_str(". the native-code generator reported ");
-                output.push_str(&super::super::source::format_english_foreign_text(report));
-
-                continue;
-            }
-            Value::CodegenLimit(limit) => {
-                output.push_str(". ");
-                output.push_str(&format_english_codegen_limit(*limit));
 
                 continue;
             }

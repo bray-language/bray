@@ -1,4 +1,3 @@
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_symbols::InterfaceSymbolId;
@@ -22,7 +21,7 @@ use crate::implementation::{
 use super::{
     ARTIFACT_HASH_OFFSET, BYTE_ORDER_MARKER, CONTENT_HASH_OFFSET, DIRECTORY_ENTRY_LENGTH, HEADER_LENGTH,
     ImplementationDirectoryEntry, ImplementationPayloadKind, MAGIC, REQUIRED_FLAGS, constant_discriminator,
-    executable_discriminator, native_index_discriminator,
+    executable_discriminator,
 };
 
 #[expect(
@@ -121,69 +120,7 @@ pub(super) fn encode_artifact(
     encode_payloads(identity.language_revision(), payloads)
 }
 
-/// Reuses the package container for additional native representations produced after export.
-pub(super) fn encode_with_native_variants(
-    language_revision: InterfaceLanguageRevision,
-    original: &super::PackageImplementationArtifact,
-    indexes: &[(bray_native_artifact::NativeUnitKind, &[u8])],
-    units: &[([u8; 32], Arc<[u8]>)],
-) -> Result<Arc<[u8]>, PackageImplementationArtifactBuildError> {
-    let mut payloads = original
-        .directory
-        .iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let kind = entry.kind.expect("compiler-produced implementation has known payload kinds");
-
-            let decoded = original
-                .payload(index, entry)
-                .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
-
-            Ok(EncodedImplementationPayload::new(
-                entry.owner,
-                kind,
-                entry.discriminator,
-                entry.family_size,
-                decoded.to_vec(),
-            )
-            .with_platform_service(entry.platform_service))
-        })
-        .collect::<Result<Vec<_>, PackageImplementationArtifactBuildError>>()?;
-
-    for &(kind, bytes) in indexes {
-        payloads.push(EncodedImplementationPayload::new(
-            InterfaceSymbolId::new(0),
-            ImplementationPayloadKind::NativeIndex,
-            native_index_discriminator(kind),
-            0,
-            bytes.to_vec(),
-        ));
-    }
-
-    let mut embedded = payloads
-        .iter()
-        .filter(|payload| payload.kind == ImplementationPayloadKind::NativeUnit)
-        .map(|payload| payload.discriminator)
-        .collect::<BTreeSet<_>>();
-
-    for (digest, bytes) in units {
-        if !embedded.insert(*digest) {
-            continue;
-        }
-
-        payloads.push(EncodedImplementationPayload::new(
-            InterfaceSymbolId::new(0),
-            ImplementationPayloadKind::NativeUnit,
-            *digest,
-            0,
-            bytes.to_vec(),
-        ));
-    }
-
-    encode_payloads(language_revision, payloads)
-}
-
-fn encode_payloads(
+pub(super) fn encode_payloads(
     language_revision: InterfaceLanguageRevision,
     mut payloads: Vec<EncodedImplementationPayload>,
 ) -> Result<Arc<[u8]>, PackageImplementationArtifactBuildError> {
@@ -313,7 +250,7 @@ fn encode_directory_entry(encoder: &mut WireEncoder, entry: &ImplementationDirec
     encoder.write_bytes(&entry.content_hash);
 }
 
-struct EncodedImplementationPayload {
+pub(super) struct EncodedImplementationPayload {
     owner: InterfaceSymbolId,
     kind: ImplementationPayloadKind,
     discriminator: [u8; 32],
@@ -323,7 +260,7 @@ struct EncodedImplementationPayload {
 }
 
 impl EncodedImplementationPayload {
-    const fn new(
+    pub(super) const fn new(
         owner: InterfaceSymbolId,
         kind: ImplementationPayloadKind,
         discriminator: [u8; 32],

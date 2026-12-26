@@ -41,8 +41,7 @@ possible while keeping the failure reproducible.
 ## Set up a development checkout
 
 Install Rust and Cargo through `rustup`. The checkout pins its Rust release in
-[`rust-toolchain.toml`](rust-toolchain.toml), and `rustup` installs it on first use. The
-[LLVM guide](docs/contributing/llvm.md#rust-toolchain) explains why the pin follows the bundled LLVM.
+[`rust-toolchain.toml`](rust-toolchain.toml), and `rustup` installs it on first use.
 
 Clone the repository and create a branch from `develop`:
 

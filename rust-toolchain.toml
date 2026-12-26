@@ -1,5 +1,3 @@
-# The Rust release's LLVM major version must match the LLVM in toolchains/llvm.json.
-# See docs/contributing/llvm.md#rust-toolchain.
 [toolchain]
 channel = "1.100.1"
 profile = "minimal"

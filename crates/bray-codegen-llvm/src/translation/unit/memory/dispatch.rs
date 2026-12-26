@@ -465,7 +465,7 @@ mod tests {
 
             module.verify().expect("native spin hint has its exact intrinsic signature");
 
-            crate::serialization::serialize_artifact(
+            let object = crate::serialization::serialize_artifact(
                 &machine,
                 &module,
                 bray_codegen::BackendArtifactKind::RelocatableObject,
@@ -473,10 +473,8 @@ mod tests {
             )
             .expect("native spin hint emits its target instruction");
 
-            let bytes = crate::bitcode::bitcode_bytes(&module);
-
-            let summary = crate::summary::inspect_bitcode_unit_summary(&bytes, target)
-                .expect("native memory bitcode has a summary");
+            let summary = bray_native_artifact::scan_object_unit_summary(object.bytes())
+                .expect("a native memory object has a summary");
 
             assert!(
                 matches!(summary, bray_native_artifact::NativeUnitSummary::Exact { .. }),

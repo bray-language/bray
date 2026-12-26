@@ -71,7 +71,6 @@ impl Compilation {
         &self,
         key: &CodegenInstanceKey,
         options: CodegenOptions,
-        allow_bitcode: bool,
         cancellation: &CancellationToken,
     ) -> Result<Option<SelectedNativeUnit>, NativeProductPlanningError> {
         let MirUnitKey::ImportedExecutable(imported) = key.template() else {
@@ -189,7 +188,7 @@ impl Compilation {
             }
         }
 
-        let libraries = self.native_libraries(options, allow_bitcode)?;
+        let libraries = self.native_libraries()?;
 
         if !libraries.contains(implementation.identity().interface()) {
             return Ok(None);

@@ -9,7 +9,7 @@ use bray_driver::{
     BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverDependencyInterface, DriverInspectionArtifact,
     DriverOptions, DriverProductConfiguration, OutputFormat, run_build_request,
 };
-use bray_emitter::ArtifactKind;
+use bray_emitter::{ArtifactKind, resolve_published_artifact};
 use bray_package_interface::InterfaceProductIdentity;
 use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, load_project_graph};
 use bray_runtime_interface::{RuntimeAbiRole, RuntimeRoleSourceBinding};
@@ -256,16 +256,18 @@ fn build_components(
         };
 
         xtask::progress::run(&format!("Building the {} product", component.product()), || {
-            build_component(
+            let product = build_component(
                 &workspace,
                 &graph,
                 &standard_library,
                 target,
                 *component,
-                destination,
+                destination.parent().expect("a runtime archive is published into a directory"),
                 &output,
                 inspections,
-            )
+            )?;
+
+            publish_outputs(product, &output, destination)
         })?;
 
         if !inspections.is_empty() {
@@ -280,20 +282,50 @@ fn build_components(
     Ok(())
 }
 
+/// Compiles the runtime to one bitcode file for each of its units, for a test that changes its code.
+pub(super) fn compile_bitcode(root: &Path, target: NativeTarget, output: &Path) -> Result<Vec<PathBuf>, String> {
+    let workspace = root.join("runtime");
+
+    let graph =
+        load_project_graph(&workspace).map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
+
+    let product = build_component(
+        &workspace,
+        &graph,
+        &standard_library_directory(root, target),
+        target,
+        BrayRuntimeComponent::Bootstrap,
+        output,
+        output,
+        &[DriverInspectionArtifact::BackendBitcode],
+    )?;
+
+    let units = (0..)
+        .map_while(|ordinal| {
+            resolve_published_artifact(output, product.identity(), ArtifactKind::BackendBitcode, ordinal).ok()
+        })
+        .map(|artifact| artifact.path().to_path_buf())
+        .collect::<Vec<_>>();
+
+    assert!(!units.is_empty(), "the runtime has generated code");
+
+    Ok(units)
+}
+
 #[expect(
     clippy::too_many_arguments,
-    reason = "the single caller loops over runtime components, and no other function takes these inputs together"
+    reason = "the callers choose the component, its directories and its inspection files independently"
 )]
-fn build_component(
+fn build_component<'graph>(
     workspace: &Path,
-    graph: &ProjectGraph,
+    graph: &'graph ProjectGraph,
     standard_library: &Path,
     target: NativeTarget,
     component: BrayRuntimeComponent,
-    destination: &Path,
+    packages: &Path,
     output: &Path,
     inspections: &[DriverInspectionArtifact],
-) -> Result<(), String> {
+) -> Result<&'graph ProjectProduct, String> {
     let (package, product) = selected_product(graph, target, component)?;
 
     let sources = product
@@ -313,7 +345,7 @@ fn build_component(
         package.version().clone(),
         product.kind(),
         target,
-        dependencies(product, target, destination)?,
+        dependencies(product, target, packages)?,
         product.platform_services().to_vec(),
         native_links,
     )
@@ -327,13 +359,12 @@ fn build_component(
         OutputFormat::Text,
         compilation,
         Some(standard_library),
-        Vec::new(),
         PackageSourceAuthority::Ordinary,
     );
 
     let build = DriverProductConfiguration::new(
         DriverBackend::Llvm,
-        BuildConfiguration::ObjectRelease,
+        BuildConfiguration::Release,
         None,
         Vec::new(),
         output.to_path_buf(),
@@ -363,7 +394,7 @@ fn build_component(
         return Err(format!("{} product build failed:\n{detail}", component.product()));
     }
 
-    publish_outputs(product, output, destination)
+    Ok(product)
 }
 
 fn selected_product(
@@ -393,14 +424,12 @@ fn selected_product(
     selected.ok_or_else(|| format!("runtime project has no {} root product", component.product()))
 }
 
-/// Returns the interfaces of the runtime packages that a product depends on. They were published beside its archive.
+/// Returns the interfaces of the runtime packages that a product depends on, from the directory they were published to.
 fn dependencies(
     product: &ProjectProduct,
     target: NativeTarget,
-    destination: &Path,
+    packages: &Path,
 ) -> Result<Vec<DriverDependencyInterface>, String> {
-    let output = destination.parent().expect("runtime archive must have an output directory");
-
     product
         .dependencies()
         .iter()
@@ -412,7 +441,7 @@ fn dependencies(
                     format!("runtime project has no component {}", dependency.product().package().as_str())
                 })?;
 
-            let artifact = |kind| component.artifact_path(output, target, kind);
+            let artifact = |kind| component.artifact_path(packages, target, kind);
 
             Ok(DriverDependencyInterface::new(
                 dependency.product().package().clone(),
@@ -435,15 +464,12 @@ fn runtime_bindings(component: BrayRuntimeComponent) -> Vec<RuntimeRoleSourceBin
 
 fn publish_outputs(product: &ProjectProduct, output: &Path, archive_destination: &Path) -> Result<(), String> {
     for kind in product.outputs() {
-        let artifact =
-            bray_emitter::resolve_published_artifact(output, product.identity(), ArtifactKind::from(*kind), 0)
-                .map_err(|error| format!("could not resolve bootstrap output {kind:?}: {error:?}"))?;
+        let artifact = resolve_published_artifact(output, product.identity(), ArtifactKind::from(*kind), 0)
+            .map_err(|error| format!("could not resolve bootstrap output {kind:?}: {error:?}"))?;
 
         let destination = match kind {
             TargetOutputKind::StaticLibrary => archive_destination.to_path_buf(),
-            TargetOutputKind::PackageInterface
-            | TargetOutputKind::PackageImplementation
-            | TargetOutputKind::PackageNativeImplementation => {
+            TargetOutputKind::PackageInterface | TargetOutputKind::PackageImplementation => {
                 archive_destination.parent().unwrap_or_else(|| Path::new("")).join(
                     artifact
                         .path()

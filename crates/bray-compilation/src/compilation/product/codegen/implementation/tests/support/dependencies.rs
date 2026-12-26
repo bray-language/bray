@@ -304,7 +304,7 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         }
 
         if let Some(kind) = opaque {
-            let opaque_bytes: Arc<[u8]> = Arc::from(b"opaque package bitcode".as_slice());
+            let opaque_bytes: Arc<[u8]> = Arc::from(b"opaque package archive".as_slice());
 
             let opaque_digest = NativeContentDigest::new(
                 bray_base::sha256_reader(opaque_bytes.as_ref()).expect("in-memory opaque hash cannot fail"),

@@ -1,5 +1,4 @@
 use super::support::compilation::{codegen_compilation, source_request_with_runtime, test_product_identity};
-use super::support::linker::{test_linked_product, test_linker};
 use crate::{CompilationOptions, PackageInterfaceExportRequest, ProductEmissionInputs, SelectedTarget, WorkerBudget};
 use bray_emitter::{
     ArtifactKind, ArtifactRequirement, EmissionRequest, EmissionStatus, ReplacementPolicy, RequestedArtifact,
@@ -9,11 +8,11 @@ use bray_package_interface::{
     InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
 };
 use bray_symbols::ProductKind;
-use bray_target::{TargetOutputDescription, TargetOutputKind, TargetOutputName};
+use bray_target::{NativeTarget, TargetOutputDescription, TargetOutputKind};
 
 #[test]
 #[ignore = "tier:native"]
-fn a_library_without_generated_code_publishes_its_native_implementation() {
+fn a_library_without_generated_code_publishes_its_implementation() {
     let identity = PackageInterfaceIdentity::try_new(
         crate::test_support::package_identity(),
         crate::test_support::package_version(),
@@ -31,27 +30,17 @@ fn a_library_without_generated_code_publishes_its_native_implementation() {
 
     let (_, compilation) = codegen_compilation(request);
 
-    let linker = test_linker();
-
     let plan = compilation
-        .native_product_plan(
-            test_product_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            Some((&linker, test_linked_product(ProductKind::Library))),
-        )
+        .native_product_plan(test_product_identity(), crate::BuildConfiguration::Development, None, [], None)
         .expect("a library without generated code must have a native plan");
 
     assert!(plan.units().is_empty());
 
-    let profile = compilation.selected_target().profile().clone();
+    let kind = TargetOutputKind::PackageImplementation;
+    let target = compilation.selected_target().profile().identity().clone();
 
-    let name = TargetOutputName::try_new(TargetOutputKind::PackageNativeImplementation, "", "-native.brayimpl")
-        .expect("native implementation name must be valid");
-
-    let outputs =
-        TargetOutputDescription::try_new(profile.clone(), [name]).expect("native implementation output must be valid");
+    let native = NativeTarget::for_identity(&target).expect("the baseline target must be supported");
+    let outputs = TargetOutputDescription::for_native(native, [kind]);
 
     let destination = bray_testing::temporary_directory();
 
@@ -59,38 +48,35 @@ fn a_library_without_generated_code_publishes_its_native_implementation() {
         test_product_identity(),
         ProductKind::Library,
         None,
-        profile.identity().clone(),
+        target,
         RequestedArtifactDestination::FilesystemDirectory(destination.path().into()),
         [RequestedArtifact::new(
-            ArtifactKind::PackageNativeImplementation,
+            ArtifactKind::from(kind),
             ArtifactRequirement::Required,
         )],
         ReplacementPolicy::RequireAbsent,
     )
-    .expect("native implementation request must be valid");
-
-    let mut inputs = ProductEmissionInputs::new(&outputs).with_native_codegen(&plan);
-
-    if let Some(linking) = plan.link() {
-        inputs = inputs.with_linking(&linker, linking);
-    }
+    .expect("library request must be valid");
 
     let outcome = compilation
-        .emit_product(request, inputs)
-        .expect("a library without generated code must emit its native implementation");
+        .emit_product(request, ProductEmissionInputs::new(&outputs).with_native_codegen(&plan))
+        .expect("a library without generated code must emit its implementation");
 
     assert!(matches!(outcome.status(), EmissionStatus::Complete));
 
+    let generation = outcome
+        .generation()
+        .expect("a filesystem destination must publish a generation");
+
     let [artifact] = outcome.artifacts().artifacts() else {
-        panic!("only the native implementation must be published");
+        panic!("only the implementation must be published");
     };
 
-    assert_eq!(artifact.id().kind(), ArtifactKind::PackageNativeImplementation);
+    assert_eq!(artifact.id().kind(), ArtifactKind::from(kind));
 
-    let path = outcome
-        .generation()
-        .and_then(|generation| generation.artifact_path(artifact.id()))
-        .expect("the published native implementation must have a path");
+    let path = generation
+        .artifact_path(artifact.id())
+        .expect("a published artifact must have a path");
 
     assert!(path.is_file());
 }

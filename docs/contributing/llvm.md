@@ -85,11 +85,8 @@ If you use a separately managed LLVM installation, add its `bin` folder instead.
 
 ## Rust toolchain
 
-`rust-toolchain.toml` pins the Rust release for local builds and CI. Its bundled LLVM major version must match the
-bundled LLVM in `toolchains/llvm.json`. The platform providers are Rust crates built with `-Clinker-plugin-lto`, so
-they reach Bray's ThinLTO link as bitcode. An LLVM cannot read bitcode from a newer major version, so Rust must not
-move ahead of the bundled LLVM. Equal major versions keep both sides on one LLVM release line. Check a release's LLVM version with
-`rustc --version --verbose`.
+`rust-toolchain.toml` pins the Rust release, so that local builds and CI use the same compiler. The platform providers
+are Rust crates that reach a Bray link as native objects, so the Rust pin and the LLVM package can move independently.
 
-Move the Rust pin and the LLVM package together in one change. That change also moves the `inkwell` features and the
-versioned `llvm-sys` prefix variable in `.cargo/config.toml` to the new LLVM major version.
+A change that moves the LLVM package also moves the `inkwell` features and the versioned `llvm-sys` prefix variable in
+`.cargo/config.toml` to the new LLVM major version.

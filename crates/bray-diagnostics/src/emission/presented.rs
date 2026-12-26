@@ -5,8 +5,6 @@
 pub enum DiagnosticPresentedValue {
     /// Exact report from the host or an external library.
     HostReport(crate::DiagnosticForeignText),
-    /// Exact report from the native-code generator.
-    BackendReport(crate::DiagnosticForeignText),
     /// Observed count, index, size or value that exceeded what the operation supports.
     ActualValue(u128),
     /// Largest value the compiler supports for the requested quantity.
@@ -29,8 +27,6 @@ pub enum DiagnosticPresentedValue {
     ExpectedParameters(Box<[[u8; 32]]>),
     /// Parameter type identities of the supplied signature.
     ActualParameters(Box<[[u8; 32]]>),
-    /// Exact limit that stopped native code generation.
-    CodegenLimit(crate::DiagnosticCodegenLimit),
     /// Runtime role that the failure concerns.
     RuntimeRole(crate::DiagnosticRuntimeRole),
     /// Platform-service role in the spelling its binding used.
@@ -60,7 +56,7 @@ impl DiagnosticPresentedValue {
     /// Returns the stable machine-readable name of this value.
     pub const fn key(&self) -> &'static str {
         match self {
-            Self::HostReport(_) | Self::BackendReport(_) => "report",
+            Self::HostReport(_) => "report",
             Self::ActualValue(_) => "actual",
             Self::SupportedLimit(_) => "maximum",
             Self::RequestedProduct(_) => "requested_product",
@@ -72,7 +68,6 @@ impl DiagnosticPresentedValue {
             Self::ActualPanicReportContext(_) => "actual_panic_report_context",
             Self::ExpectedParameters(_) => "expected_parameters",
             Self::ActualParameters(_) => "actual_parameters",
-            Self::CodegenLimit(_) => "codegen_limit",
             Self::RuntimeRole(_) => "runtime_role",
             Self::PlatformRole(_) => "platform_role",
             Self::RuntimeCapability(_) => "runtime_capability",

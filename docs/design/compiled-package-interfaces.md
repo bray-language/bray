@@ -104,8 +104,7 @@ The semantic content hash commits to every consumer-relevant record and support 
 identifies the exact stored bytes, including provenance. It covers the header and the directory, and the directory holds
 the content hash of each section. Consumers authenticate a section when they first request it. Packed implementation
 metadata commits to the framing and to each payload's encoded checksum and decoded content identity. Consumers validate
-bounded metadata before reading and authenticating only demanded templates, native indexes and physical units. Object
-and bitcode representations share this contract and remain independently demandable.
+bounded metadata before reading and authenticating only demanded templates, native indexes and physical units.
 
 Resource limits follow the loading strategy. Eager package interfaces retain a complete-file byte ceiling. Packed
 implementations bound directory storage, retained metadata, individual payloads and demanded decoding allocations,

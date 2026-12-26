@@ -104,27 +104,15 @@ pub(crate) fn native_unit(
 ) -> Option<bray_native_artifact::NativeUnit> {
     use bray_native_artifact::{NativeContentDigest, NativeUnit, NativeUnitKind, scan_object_unit_summary};
 
-    let kind = match kind {
-        BackendArtifactKind::BackendBitcode => NativeUnitKind::Bitcode,
-        BackendArtifactKind::RelocatableObject => NativeUnitKind::Object,
-        _ => return None,
-    };
+    if kind != BackendArtifactKind::RelocatableObject {
+        return None;
+    }
 
     let bytes = content.bytes();
     let digest = bray_base::sha256_reader(bytes).expect("hashing immutable memory cannot fail");
 
-    let summary = match kind {
-        NativeUnitKind::Bitcode => crate::summary::inspect_bitcode_unit_summary(
-            bytes,
-            bray_target::NativeTarget::for_identity(target.identity()).expect("LLVM native target must be supported"),
-        )
-        .unwrap_or_else(|error| panic!("final compiler-produced bitcode must be readable: {error:?}")),
-        NativeUnitKind::Object => scan_object_unit_summary(bytes)
-            .unwrap_or_else(|error| panic!("final compiler-produced object must be readable: {error}")),
-        NativeUnitKind::OpaqueArchive => {
-            unreachable!("backend serializes native units, not archives")
-        }
-    };
+    let summary = scan_object_unit_summary(bytes)
+        .unwrap_or_else(|error| panic!("final compiler-produced object must be readable: {error}"));
 
     // Native targets use hosted C ABIs. LLVM can introduce runtime calls during
     // optimization and object emission, after the IR's declarations are known.
@@ -143,7 +131,12 @@ pub(crate) fn native_unit(
         )
     });
 
-    Some(NativeUnit::new(NativeContentDigest::new(digest), kind, summary, native_link))
+    Some(NativeUnit::new(
+        NativeContentDigest::new(digest),
+        NativeUnitKind::Object,
+        summary,
+        native_link,
+    ))
 }
 
 fn artifact_serialization_failure(artifact: BackendArtifactKind, failure: CodegenFailure) -> CodegenFailure {

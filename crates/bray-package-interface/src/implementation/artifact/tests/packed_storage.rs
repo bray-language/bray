@@ -1,14 +1,10 @@
-use bray_native_artifact::{NativeArtifactIndex, NativeUnitKind};
 use bray_symbols::InterfaceSymbolId;
-use bray_target::NativeTarget;
 
-use crate::{
-    InterfaceConstantCallableBody, InterfaceValidationError, InterfaceValidationLimits, encode_package_interface,
-};
+use crate::{InterfaceConstantCallableBody, InterfaceValidationError, InterfaceValidationLimits};
 
+use super::super::PackageImplementationArtifact;
 use super::super::encoding::encode_artifact;
-use super::super::{ImplementationPayloadKind, PackageImplementationArtifact};
-use super::support::{artifact_fixture, native_digest};
+use super::support::artifact_fixture;
 
 #[test]
 fn packed_file_reads_only_metadata_and_demanded_bodies_and_shares_parallel_cache() {
@@ -156,87 +152,6 @@ fn open_file_snapshot_survives_path_replacement_and_new_input_detects_corruption
     );
 
     assert!(crate::PackageArtifactInput::file(&path, None).load_implementation().is_err());
-}
-
-#[test]
-fn object_only_selection_leaves_bitcode_payloads_untouched() {
-    let fixture = artifact_fixture();
-
-    let interface = encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
-
-    let artifact = PackageImplementationArtifact::try_from_export_bundle(
-        &interface,
-        &fixture.bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
-
-    let target = NativeTarget::for_identity(artifact.identity().configuration().target())
-        .expect("fixture `NativeTarget::for_identity` call must succeed");
-
-    let producer = native_digest(b"producer");
-
-    let object = NativeArtifactIndex::try_new(target, producer, [], [])
-        .expect("fixture native artifact index must be valid")
-        .encode()
-        .expect("fixture artifact must encode");
-
-    let bitcode = NativeArtifactIndex::try_new(target, producer, [], [])
-        .expect("fixture native artifact index must be valid")
-        .with_bitcode_toolchain("llvm-test")
-        .encode()
-        .expect("fixture artifact must encode");
-
-    let variants = artifact
-        .try_native_only_artifact(
-            &[
-                (NativeUnitKind::Object, &object),
-                (NativeUnitKind::Bitcode, &bitcode),
-            ],
-            &[],
-        )
-        .expect("fixture native only artifact must succeed");
-
-    let directory = bray_testing::temporary_directory();
-    let path = directory.path().join("library.brayimpl");
-
-    let mut bytes = variants
-        .shared_bytes()
-        .expect("fixture `shared_bytes` call must succeed")
-        .to_vec();
-
-    let bitcode_entry = variants
-        .directory
-        .iter()
-        .find(|entry| entry.kind == Some(ImplementationPayloadKind::NativeIndex) && entry.discriminator[0] == 2)
-        .expect("fixture lookup must find its expected value");
-
-    bytes[bitcode_entry.payload.start] ^= 1;
-    std::fs::write(&path, bytes).expect("fixture contents must be written");
-
-    let input = crate::PackageArtifactInput::packed_file(&path, *variants.artifact_hash());
-
-    let loaded = input.load_implementation().expect("fixture implementation must load");
-
-    assert_eq!(
-        loaded
-            .native_representation(None)
-            .expect("fixture `native_representation` call must succeed")
-            .expect("successful fixture query must contain its expected result")
-            .0,
-        NativeUnitKind::Object
-    );
-
-    assert!(loaded.native_indexes[2].get().is_none());
-
-    assert!(matches!(
-        loaded.native_representation(Some("llvm-test")),
-        Err(crate::PackageNativeArtifactError::Validation(
-            InterfaceValidationError::PayloadChecksumMismatch { .. }
-        ))
-    ));
-
-    assert!(loaded.verify_all().is_err());
 }
 
 #[test]

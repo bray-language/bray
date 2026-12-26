@@ -2,13 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
-use bray_codegen::{
-    BackendArtifactKind, BackendBitcodeOptimizationOutcome, CodegenSpecialization, CodegenSymbolKey, CodegenTarget,
-    CodegenUnitKey,
-};
-use bray_emitter::{
-    ArtifactKind, ArtifactRole, EmissionPlan, LinkStaging, LinkStagingError, ProductLinkInputs, StagedArtifact,
-};
+use bray_codegen::{BackendArtifactKind, CodegenSpecialization, CodegenSymbolKey, CodegenUnitKey};
+use bray_emitter::{ArtifactKind, EmissionPlan, LinkStaging, LinkStagingError, ProductLinkInputs, StagedArtifact};
 use bray_linker::{LinkInputMode, LinkInputProvenance, LinkInputSource, LinkInputSpec};
 use bray_native_artifact::{
     NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind, NativeUnitSummary,
@@ -22,19 +17,11 @@ use bray_symbols::SymbolKeyData;
 use bray_target::{NativeTarget, ObjectFormat};
 
 use super::diagnostics::ProductEmissionErrorKind;
-use crate::compilation::product::codegen::reuse::SelectedNativePayload;
 use crate::compilation::{Compilation, NativeProductPlan};
 use crate::fact::CancellationToken;
 
-/// Most bitcode bytes that one merged library module holds.
-///
-/// Thin link-time optimization starts one pipeline and writes one cache entry for each module, which costs more than
-/// optimizing a small module. A limit keeps large selections parallel and their unchanged parts cached.
-const MERGED_BITCODE_LIMIT: usize = 256 * 1024;
-
 /// Stages the selected package and runtime units and adds them to the product's link inputs.
 pub(super) fn stage_native_link_inputs(
-    compilation: &Compilation,
     plan: &EmissionPlan,
     native: &NativeProductPlan,
     inputs: ProductLinkInputs,
@@ -56,38 +43,22 @@ pub(super) fn stage_native_link_inputs(
         .filter(|unit| seen.insert((&unit.package, unit.digest)))
         .collect::<Vec<_>>();
 
-    let (bitcode, others) = selected
+    let (packed, separate) = selected
         .iter()
         .copied()
-        .partition::<Vec<_>, _>(|unit| unit.kind == NativeUnitKind::Bitcode);
-
-    let (packed, separate) = others
-        .into_iter()
         .partition::<Vec<_>, _>(|unit| packs_objects && unit.kind == NativeUnitKind::Object);
-
-    let groups = bitcode_groups(&bitcode, MERGED_BITCODE_LIMIT);
-
-    let separate = groups
-        .iter()
-        .zip(merged_library_bitcode(compilation, native.target(), &groups, cancellation)?)
-        .map(|(group, bytes)| (&group[0].package, NativeUnitKind::Bitcode, bytes))
-        .chain(
-            separate
-                .into_iter()
-                .map(|unit| (&unit.package, unit.kind, Arc::clone(&unit.bytes))),
-        );
 
     let mut native_inputs = Vec::new();
 
-    for (ordinal, (package, kind, bytes)) in separate.enumerate() {
+    for (ordinal, unit) in separate.into_iter().enumerate() {
         let path = staging
-            .stage_imported_native_unit(ordinal, kind.into(), target, &bytes, cancellation)
+            .stage_imported_native_unit(ordinal, unit.kind.into(), target, &unit.bytes, cancellation)
             .map_err(product_staging_error)?;
 
         let input = LinkInputSpec::try_new(
-            kind.into(),
+            unit.kind.into(),
             LinkInputSource::file(path),
-            LinkInputProvenance::Package(package.clone()),
+            LinkInputProvenance::Package(unit.package.clone()),
             LinkInputMode::Ordinary,
         )
         .map_err(|error| {
@@ -108,7 +79,12 @@ pub(super) fn stage_native_link_inputs(
 
     for (ordinal, (package, objects)) in packages.into_iter().enumerate() {
         let archive = staging
-            .stage_object_archive(&format!("objects-{ordinal}"), target, objects, cancellation)
+            .stage_object_archive(
+                &format!("{}-{ordinal}", LinkStaging::PACKAGE_OBJECT_ARCHIVE),
+                target,
+                objects,
+                cancellation,
+            )
             .map_err(product_staging_error)?;
 
         native_inputs.push(LinkInputSpec::whole_archive(
@@ -145,67 +121,6 @@ pub(super) fn stage_native_link_inputs(
         .with_runtime_object_archive(archive))
 }
 
-/// Merges each group of library bitcode into one module.
-fn merged_library_bitcode(
-    compilation: &Compilation,
-    target: &CodegenTarget,
-    groups: &[Vec<&SelectedNativePayload>],
-    cancellation: &CancellationToken,
-) -> Result<Vec<Arc<[u8]>>, ProductEmissionErrorKind> {
-    compilation
-        .state
-        .fact_runtime
-        .map_indexed(groups.len(), |index| {
-            let group = groups[index].as_slice();
-
-            if let [unit] = group {
-                return Ok(Arc::clone(&unit.bytes));
-            }
-
-            let codegen = compilation
-                .state
-                .codegen
-                .as_ref()
-                .expect("selected library bitcode requires a code generation backend");
-
-            let units = group.iter().map(|unit| unit.bytes.as_ref()).collect::<Vec<_>>();
-
-            match codegen
-                .merge_bitcode(target, &units, cancellation)
-                .map_err(ProductEmissionErrorKind::LibraryBitcode)?
-            {
-                BackendBitcodeOptimizationOutcome::Complete(merged) => Ok(merged.shared_bytes()),
-                BackendBitcodeOptimizationOutcome::Cancelled => Err(ProductEmissionErrorKind::Cancelled),
-            }
-        })
-        .map_err(ProductEmissionErrorKind::Query)?
-        .into_iter()
-        .collect()
-}
-
-/// Splits the selected bitcode into groups of one package each and keeps the selection order within a package.
-fn bitcode_groups<'units>(
-    units: &[&'units SelectedNativePayload],
-    limit: usize,
-) -> Vec<Vec<&'units SelectedNativePayload>> {
-    let mut groups = Vec::<Vec<&SelectedNativePayload>>::new();
-
-    for &unit in units {
-        let open = groups
-            .iter_mut()
-            .rev()
-            .find(|group| group[0].package == unit.package)
-            .filter(|group| group.iter().map(|unit| unit.bytes.len()).sum::<usize>() + unit.bytes.len() <= limit);
-
-        match open {
-            Some(group) => group.push(unit),
-            None => groups.push(vec![unit]),
-        }
-    }
-
-    groups
-}
-
 pub(super) fn product_staging_error(error: LinkStagingError) -> ProductEmissionErrorKind {
     if error == LinkStagingError::Cancelled {
         ProductEmissionErrorKind::Cancelled
@@ -228,26 +143,17 @@ pub(super) fn package_native_implementation(
     bundle: &PackageInterfaceExportBundle,
     linking: Option<(&bray_linker::Linker, &bray_emitter::ProductLinkInputs)>,
     cancellation: &CancellationToken,
-) -> Result<Vec<(ArtifactKind, PackageImplementationArtifact)>, ProductEmissionErrorKind> {
+) -> Result<PackageImplementationArtifact, ProductEmissionErrorKind> {
     let target = NativeTarget::ALL
         .into_iter()
         .find(|target| target.as_str() == native.target().profile().identity().as_str())
         .expect("native product target must be one of the toolchain's supported targets");
 
     let mut units = Vec::new();
-    let mut primary_members = Vec::new();
+    let mut members = Vec::new();
     let mut opaque_keys = Vec::new();
-    let mut primary_is_opaque = false;
-    let mut primary_has_bitcode = false;
     let mut payloads = Vec::new();
     let mut unit_digests = BTreeMap::new();
-
-    let wants_bitcode = plan.request().artifact(ArtifactKind::PackageNativeImplementation).is_some();
-
-    let mut bitcode_units = Vec::new();
-    let mut bitcode_payloads = Vec::new();
-    let mut bitcode_members = Vec::new();
-    let mut bitcode_is_opaque = false;
 
     let contributions: BTreeMap<_, _> = contributions
         .into_iter()
@@ -285,31 +191,9 @@ pub(super) fn package_native_implementation(
 
         let digest = unit.digest();
 
-        if wants_bitcode && unit.kind() == NativeUnitKind::Bitcode {
-            bitcode_members.push(staged.clone());
-
-            if matches!(unit.summary(), NativeUnitSummary::Opaque { .. }) {
-                bitcode_is_opaque = true;
-            } else {
-                bitcode_units.push(unit.clone());
-                bitcode_payloads.push((digest.bytes(), Arc::clone(&bytes)));
-            }
-        }
-
-        if plan
-            .artifact(staged.artifact())
-            .expect("staged native artifact must be planned")
-            .role()
-            != ArtifactRole::LinkInput
-        {
-            continue;
-        }
-
-        primary_members.push(staged.clone());
-        primary_has_bitcode |= unit.kind() == NativeUnitKind::Bitcode;
+        members.push(staged.clone());
 
         if matches!(unit.summary(), NativeUnitSummary::Opaque { .. }) {
-            primary_is_opaque = true;
             opaque_keys.push(key);
         } else {
             units.push(unit);
@@ -320,25 +204,15 @@ pub(super) fn package_native_implementation(
 
     // An opaque member can refer to any member in its producer. Preserve a lazy archive
     // of the complete representation so the native linker can finish that unknown closure.
-    let primary_archive = primary_is_opaque
-        .then(|| {
-            package_opaque_archive(
-                compilation,
-                plan,
-                staging,
-                &primary_members,
-                linking,
-                cancellation,
-                &contributions,
-            )
-        })
-        .transpose()?
-        .map(|(unit, bytes)| (unit.with_statics(native.native_statics().iter().cloned()), bytes));
+    if !opaque_keys.is_empty() {
+        let (unit, bytes) =
+            package_opaque_archive(compilation, plan, staging, &members, linking, cancellation, &contributions)?;
 
-    if let Some((unit, bytes)) = &primary_archive {
+        let unit = unit.with_statics(native.native_statics().iter().cloned());
+
         unit_digests.extend(opaque_keys.into_iter().map(|key| (key, unit.digest())));
-        payloads.push((unit.digest().bytes(), Arc::clone(bytes)));
-        units.push(unit.clone());
+        payloads.push((unit.digest().bytes(), bytes));
+        units.push(unit);
     }
 
     let producer = crate::compilation::product::native_producer_identity(
@@ -350,12 +224,6 @@ pub(super) fn package_native_implementation(
 
     let index = NativeArtifactIndex::try_new(target, producer, units, [])
         .expect("compiler-produced native unit set must form a valid index");
-
-    let index = if primary_has_bitcode {
-        index.with_bitcode_toolchain(native.backend().identity().toolchain_revision())
-    } else {
-        index
-    };
 
     let index_bytes = match index.encode() {
         Ok(bytes) => bytes,
@@ -381,48 +249,7 @@ pub(super) fn package_native_implementation(
         .native_artifact()
         .expect("compiler-produced native package must authenticate before publication");
 
-    let mut artifacts = Vec::new();
-
-    if wants_bitcode {
-        if bitcode_is_opaque {
-            let (unit, bytes) = match primary_archive.filter(|_| primary_members == bitcode_members) {
-                Some(archive) => archive,
-                None => package_opaque_archive(
-                    compilation,
-                    plan,
-                    staging,
-                    &bitcode_members,
-                    linking,
-                    cancellation,
-                    &contributions,
-                )?,
-            };
-
-            bitcode_payloads.push((unit.digest().bytes(), bytes));
-            bitcode_units.push(unit.with_statics(native.native_statics().iter().cloned()));
-        }
-
-        let index = NativeArtifactIndex::try_new(target, producer, bitcode_units, [])
-            .expect("compiler-produced bitcode variant must form a valid index")
-            .with_bitcode_toolchain(native.backend().identity().toolchain_revision());
-
-        let bytes = index.encode().map_err(|error| match error {
-            NativeIndexError::SizeLimitExceeded => ProductEmissionErrorKind::NativeIndexSizeLimitExceeded,
-            error => panic!("compiler-produced bitcode index must encode: {error:?}"),
-        })?;
-
-        let bitcode = artifact
-            .try_native_only_artifact(&[(NativeUnitKind::Bitcode, &bytes)], &bitcode_payloads)
-            .map_err(ProductEmissionErrorKind::from)?;
-
-        artifacts.push((ArtifactKind::PackageNativeImplementation, bitcode));
-    }
-
-    if plan.request().artifact(ArtifactKind::PackageImplementation).is_some() {
-        artifacts.push((ArtifactKind::PackageImplementation, artifact));
-    }
-
-    Ok(artifacts)
+    Ok(artifact)
 }
 
 fn package_opaque_archive(
@@ -621,10 +448,7 @@ fn native_contribution_unit(
         return Ok(None);
     };
 
-    if !matches!(
-        artifact.kind(),
-        BackendArtifactKind::RelocatableObject | BackendArtifactKind::BackendBitcode
-    ) {
+    if artifact.kind() != BackendArtifactKind::RelocatableObject {
         return Ok(None);
     }
 
@@ -651,39 +475,9 @@ mod tests {
     use bray_native_artifact::{
         NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind, NativeUnitSummary,
     };
-    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence, PackageIdentity};
+    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
 
-    use super::{bitcode_groups, exact_native_binding_symbol};
-    use crate::compilation::product::codegen::reuse::SelectedNativePayload;
-
-    #[test]
-    fn bitcode_groups_keep_packages_apart_and_respect_the_limit() {
-        let unit = |package: &str, name: u8, length: usize| SelectedNativePayload {
-            package: PackageIdentity::try_new(package).expect("fixture package identity must be valid"),
-            digest: NativeContentDigest::new([name; 32]),
-            kind: NativeUnitKind::Bitcode,
-            bytes: vec![name; length].into(),
-            native_links: [].into(),
-        };
-
-        let units = [
-            unit("std", 1, 6),
-            unit("other", 2, 3),
-            unit("std", 3, 4),
-            unit("std", 4, 1),
-            unit("other", 5, 3),
-            unit("std", 6, 20),
-            unit("std", 7, 1),
-        ];
-
-        let groups = bitcode_groups(&units.iter().collect::<Vec<_>>(), 10)
-            .into_iter()
-            .map(|group| group.into_iter().map(|unit| unit.bytes[0]).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
-
-        // A unit above the limit stays alone, and a new group follows a full one.
-        assert_eq!(groups, [vec![1, 3], vec![2, 5], vec![4], vec![6], vec![7]]);
-    }
+    use super::exact_native_binding_symbol;
 
     #[test]
     fn anonymous_native_symbols_do_not_bind_the_enclosing_declaration() {

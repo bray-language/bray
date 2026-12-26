@@ -17,10 +17,9 @@ use super::corpus::{
 use super::model::{
     ArtifactDependencies, ArtifactKind, ArtifactReport, CompilationBuildReport, CompilationComparability,
     CompilationEvidenceReport, CompilationIncomparability, CompilationKind, CompilationLanguage,
-    CompilationReuseEvidence, LibraryReuse, LinkerInvocationReport, LinkerMapReport, Observation,
-    OptimizationArtifactReport, PeerBatching, PeerLanguage, PeerReport, PerformanceReport, ReportIdentity,
-    RuntimeLinkage, SCHEMA_REVISION, ToolInvocationReport, WorkloadBatching, WorkloadCategory,
-    WorkloadCompilationReport, WorkloadObservations, WorkloadReport,
+    CompilationReuseEvidence, LibraryReuse, LinkerInvocationReport, LinkerMapReport, Observation, PeerBatching,
+    PeerLanguage, PeerReport, PerformanceReport, ReportIdentity, RuntimeLinkage, SCHEMA_REVISION, ToolInvocationReport,
+    WorkloadBatching, WorkloadCategory, WorkloadCompilationReport, WorkloadObservations, WorkloadReport,
 };
 use super::process::Timing;
 use super::retention::{bounded_retained_inputs_for_test, retained_inputs_for_test, sections_for_test};
@@ -1075,13 +1074,6 @@ pub(super) fn report(corpus: &str, median: u64, mad: u64) -> PerformanceReport {
         },
         library_compilation,
         application_compilation,
-        optimization_artifacts: vec![OptimizationArtifactReport {
-            partition: "std".to_owned(),
-            path: "targets/x86_64-pc-windows-msvc/1.0/std_optimization.lib".to_owned(),
-            bytes: 2048,
-            fallback: "targets/x86_64-pc-windows-msvc/1.0/std.lib".to_owned(),
-            selected_by_workloads: vec!["small_output".to_owned()],
-        }],
         workloads: vec![WorkloadReport {
             id: "small_output".to_owned(),
             peer_contract: "start and complete an empty program once".to_owned(),

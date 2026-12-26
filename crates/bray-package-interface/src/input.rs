@@ -373,7 +373,7 @@ mod tests {
         .expect("fixture artifact must encode");
 
         let replacement = artifact
-            .try_native_only_artifact(&[(bray_native_artifact::NativeUnitKind::Object, &index)], &[])
+            .try_native_only_artifact(&index, &[])
             .expect("fixture native only artifact must succeed")
             .shared_bytes()
             .expect("fixture `shared_bytes` call must succeed");

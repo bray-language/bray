@@ -32,7 +32,6 @@ pub enum DiagnosticFailureValue {
     IdentityList(Box<[[u8; 32]]>),
     /// Exact nested evaluation failure retained without hashing its payload.
     Evaluation(Box<super::DiagnosticEmissionEvaluationFailure>),
-    ExternalToolExit(crate::DiagnosticExternalToolExit),
     /// Exact package-interface declaration identity.
     InterfaceSymbolIdentity(crate::DiagnosticInterfaceSymbolIdentity),
     /// Exact package-interface symbol graph problem.

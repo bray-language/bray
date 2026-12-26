@@ -9,9 +9,7 @@ use bray_linker::{
 };
 use bray_native_artifact::NativeUnit;
 use bray_runtime_interface::{BinarySymbolName, ExecutableHostContract, RuntimeArtifactPlan, RuntimeArtifactSelection};
-#[cfg(test)]
-use bray_symbols::ProductKind;
-use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolPresence};
+use bray_symbols::{NativeLinkKind, NativeLinkRequirement, NativeSymbolBinding, NativeSymbolPresence, ProductKind};
 
 use super::super::super::Compilation;
 use super::error::{NativeLinkInputPlanningError, NativeProductPlanningError};
@@ -22,8 +20,6 @@ struct NativeLibraryLinkSelection {
     payloads: Vec<super::reuse::SelectedNativePayload>,
     /// Imports of the product and its selected package units that may have no definition.
     optional_symbols: BTreeSet<BinarySymbolName>,
-    optimization_modules: u64,
-    optimization_bytes: u64,
     runtime: Option<RuntimeArtifactSelection>,
 }
 
@@ -69,7 +65,12 @@ impl Compilation {
 
         let policy = product_link_policy(product, configuration, target.machine().object_format());
 
-        let policy = if configuration.uses_thin_lto() && product != LinkedProductKind::StaticLibrary {
+        let uses_thin_lto = configuration.uses_thin_lto(match product {
+            LinkedProductKind::Executable => ProductKind::Executable,
+            LinkedProductKind::StaticLibrary | LinkedProductKind::SharedLibrary => ProductKind::Library,
+        });
+
+        let policy = if uses_thin_lto {
             policy.with_optimization(bray_linker::LinkTimeOptimizationPolicy::ThinLto {
                 jobs: self.worker_budget().nonzero(),
             })
@@ -122,7 +123,6 @@ impl Compilation {
             optional_symbols,
             &provided_symbols,
             target,
-            configuration,
             runtime,
             product_host,
         )?;
@@ -158,14 +158,10 @@ impl Compilation {
             preservation_roots.insert(host.native_entry().clone());
         }
 
-        if configuration.uses_thin_lto()
-            && let Some(profile) = self.state.fact_runtime.profile()
-        {
+        if uses_thin_lto && let Some(profile) = self.state.fact_runtime.profile() {
             use bray_profile::ProfileMetricKind as Metric;
 
             for (metric, value) in [
-                (Metric::OptimizationModules, libraries.optimization_modules),
-                (Metric::OptimizationInputBytes, libraries.optimization_bytes),
                 (
                     Metric::OptimizationWorkers,
                     u64::try_from(self.worker_budget().get()).unwrap_or(u64::MAX),
@@ -205,7 +201,7 @@ impl Compilation {
 
     #[expect(
         clippy::too_many_arguments,
-        reason = "library selection matches the product's imported and provided symbols against its native links, runtime and host for one target and configuration"
+        reason = "library selection matches the product's imported and provided symbols against its native links, runtime and host for one target"
     )]
     fn native_library_link_selection(
         &self,
@@ -215,7 +211,6 @@ impl Compilation {
         mut optional_symbols: BTreeSet<BinarySymbolName>,
         provided_symbols: &BTreeMap<Cow<'_, str>, NativeSymbolBinding>,
         target: &CodegenTarget,
-        configuration: crate::BuildConfiguration,
         runtime: Option<RuntimeArtifactPlan>,
         product_host: Option<&bray_codegen::CodegenProductHostMapping>,
     ) -> Result<NativeLibraryLinkSelection, NativeProductPlanningError> {
@@ -223,13 +218,11 @@ impl Compilation {
             return Ok(NativeLibraryLinkSelection {
                 payloads: Vec::new(),
                 optional_symbols: BTreeSet::new(),
-                optimization_modules: 0,
-                optimization_bytes: 0,
                 runtime: None,
             });
         }
 
-        let libraries = self.native_libraries(configuration.codegen_options(), configuration.uses_thin_lto())?;
+        let libraries = self.native_libraries()?;
 
         let target = bray_target::NativeTarget::for_identity(target.identity())
             .expect("native selection requires a supported native target");
@@ -284,45 +277,31 @@ impl Compilation {
             target,
         );
 
-        let mut modules = 0;
-        let mut bytes = 0;
-        let mut artifacts = BTreeMap::new();
-
-        for (&location, payload) in package_units.iter().zip(&payloads) {
-            let entry = artifacts.entry(libraries.path(location)).or_insert((0_u32, 0_u64));
-
-            if payload.kind == bray_native_artifact::NativeUnitKind::Bitcode {
-                entry.0 += 1;
-
-                entry.1 += u64::try_from(payload.bytes.len()).expect("payload length must fit profile counter");
-            }
-        }
-
-        let artifacts = artifacts
-            .into_iter()
-            .map(|(path, (count, size))| {
-                modules += u64::from(count);
-                bytes += size;
-
-                bray_profile::CompilationProfileLibraryArtifact {
-                    path: path.display().to_string(),
-                    modules: count,
-                    bytes: size,
-                }
-            })
-            .collect();
-
         if let Some(profile) = self.state.fact_runtime.profile() {
-            profile.set_library_artifacts(artifacts);
+            let mut artifacts = BTreeMap::new();
+
+            for (&location, payload) in package_units.iter().zip(&payloads) {
+                let path = libraries.path(location).display().to_string();
+
+                let (units, bytes) = artifacts.entry(path).or_insert((0_u32, 0_u64));
+
+                *units += 1;
+                *bytes += u64::try_from(payload.bytes.len()).expect("payload length must fit profile counter");
+            }
+
+            profile.set_library_artifacts(
+                artifacts
+                    .into_iter()
+                    .map(|(path, (units, bytes))| bray_profile::CompilationProfileLibraryArtifact {
+                        path,
+                        units,
+                        bytes,
+                    })
+                    .collect(),
+            );
         }
 
-        Ok(NativeLibraryLinkSelection {
-            payloads,
-            optional_symbols,
-            optimization_modules: modules,
-            optimization_bytes: bytes,
-            runtime,
-        })
+        Ok(NativeLibraryLinkSelection { payloads, optional_symbols, runtime })
     }
 
     #[cfg(test)]
@@ -356,7 +335,6 @@ impl Compilation {
             BTreeSet::new(),
             &provided,
             &target,
-            crate::BuildConfiguration::Development,
             None,
             None,
         )
@@ -450,7 +428,6 @@ fn product_link_policy(
         }
         crate::BuildConfiguration::Development => DebugLinkPolicy::Embedded,
         crate::BuildConfiguration::Release
-        | crate::BuildConfiguration::ObjectRelease
         | crate::BuildConfiguration::ObservedRelease
         | crate::BuildConfiguration::TimedRelease { .. } => DebugLinkPolicy::None,
     };
@@ -464,7 +441,6 @@ fn product_link_policy(
             match configuration {
                 crate::BuildConfiguration::Development => DebugLinkPolicy::Embedded,
                 crate::BuildConfiguration::Release
-                | crate::BuildConfiguration::ObjectRelease
                 | crate::BuildConfiguration::ObservedRelease
                 | crate::BuildConfiguration::TimedRelease { .. } => DebugLinkPolicy::None,
             },

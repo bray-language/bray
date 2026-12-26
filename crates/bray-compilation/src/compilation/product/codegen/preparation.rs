@@ -44,7 +44,7 @@ pub(super) struct NativeCodegenPreparation {
 impl Compilation {
     #[expect(
         clippy::too_many_arguments,
-        reason = "host closure extends the shared source reachability for one product's entry roots, runtime and capabilities under its target, codegen options and bitcode route"
+        reason = "host closure extends the shared source reachability for one product's entry roots, runtime and capabilities under its target and codegen options"
     )]
     pub(super) fn close_executable_host(
         &self,
@@ -57,7 +57,6 @@ impl Compilation {
         required_capabilities: impl IntoIterator<Item = RuntimeCapability>,
         target: &CodegenTarget,
         options: bray_codegen::CodegenOptions,
-        allow_bitcode: bool,
         cancellation: &CancellationToken,
     ) -> Result<ExecutableHostClosure, NativeProductPlanningError> {
         let required_capabilities = required_capabilities.into_iter().collect::<Vec<_>>();
@@ -163,7 +162,7 @@ impl Compilation {
             };
 
             let (demands, selected) =
-                self.select_product_native_units(&current, options, runtime_plan.as_ref(), allow_bitcode, target)?;
+                self.select_product_native_units(&current, options, runtime_plan.as_ref(), target)?;
 
             symbols = Some((platform_overrides, current));
 
@@ -232,7 +231,6 @@ impl Compilation {
         required_capabilities: impl IntoIterator<Item = RuntimeCapability>,
         target: &CodegenTarget,
         options: CodegenOptions,
-        allow_bitcode: bool,
         cancellation: &CancellationToken,
     ) -> Result<NativeCodegenPreparation, NativeProductPlanningError> {
         if source_roots.is_empty() && kind != ProductKind::Test {
@@ -256,7 +254,7 @@ impl Compilation {
             // Reachability owns its Arc-backed roots while preparation retains them for host MIR.
             let reachability = self
                 .profile_native_product_operation(bray_profile::ProfileOperation::NativeReachability, || {
-                    self.codegen_reachability(source_roots.clone(), None, target, options, allow_bitcode, cancellation)
+                    self.codegen_reachability(source_roots.clone(), None, target, options, cancellation)
                 })?;
 
             Some(reachability)
@@ -273,7 +271,6 @@ impl Compilation {
                 required_capabilities,
                 target,
                 options,
-                allow_bitcode,
                 cancellation,
             )?;
 
@@ -299,7 +296,6 @@ impl Compilation {
                             (host_mir, source_roots),
                             target,
                             options,
-                            allow_bitcode,
                             cancellation,
                         ),
                         None => self.codegen_reachability(
@@ -310,7 +306,6 @@ impl Compilation {
                             Some((host_mir, source_roots)),
                             target,
                             options,
-                            allow_bitcode,
                             cancellation,
                         ),
                     }
@@ -656,14 +651,7 @@ mod tests {
         let keys = roots.iter().map(|root| root.key().clone()).collect();
 
         let graph = compilation
-            .codegen_reachability(
-                roots,
-                None,
-                &target,
-                bray_codegen::CodegenOptions::default(),
-                false,
-                cancellation,
-            )
+            .codegen_reachability(roots, None, &target, bray_codegen::CodegenOptions::default(), cancellation)
             .expect("fixture product must resolve code-generation reachability");
 
         let product = bray_symbols::ProductIdentity::try_new(crate::test_support::package_identity(), "test")

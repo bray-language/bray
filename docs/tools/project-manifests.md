@@ -316,7 +316,6 @@ external output categories. Output category names correspond to `bray-emitter`'s
 - `debug_companion`,
 - `package_interface`,
 - `package_implementation`,
-- `package_native_implementation`,
 - `dependency_metadata`,
 - `executable`,
 - `static_library`,

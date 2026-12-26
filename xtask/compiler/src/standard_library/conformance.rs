@@ -25,13 +25,7 @@ pub(super) fn verify(scratch: &Path) -> Result<(), BuildError> {
     let first = scratch.join("first");
     let second = scratch.join("second");
     let source = scratch.join("source");
-    let root = xtask::workspace::root().map_err(BuildError::Workspace)?;
 
-    let target = NativeTarget::current().ok_or_else(|| {
-        BuildError::conformance("production-build", "the compiler host has no supported native target")
-    })?;
-
-    super::optimization::verify_relocated_native_modules(&root, scratch, target)?;
     write_synthetic_project(&source)?;
     build(&source, &first)?;
     build(&source, &second)?;
@@ -133,70 +127,29 @@ fn verify_native_indexes(
             .target_artifacts(target.target(), target.runtime_abi())
             .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?;
 
-        let read = |kind| {
-            for input in inputs.iter() {
-                let artifact_kind = input.metadata().kind();
+        let input = inputs
+            .iter()
+            .find(|input| {
+                input.metadata().kind() == bray_standard_library::StandardLibraryArtifactKind::PackageImplementation
+            })
+            .expect("a validated manifest has a package implementation for every target");
 
-                if !matches!(
-                    artifact_kind,
-                    bray_standard_library::StandardLibraryArtifactKind::PackageImplementation
-                        | bray_standard_library::StandardLibraryArtifactKind::NativeImplementation
-                ) {
-                    continue;
-                }
+        let index = bray_package_interface::PackageImplementationArtifact::try_from_bytes(
+            input.shared_bytes(),
+            bray_package_interface::InterfaceValidationLimits::default(),
+        )
+        .map_err(bray_package_interface::PackageNativeArtifactError::Validation)
+        .and_then(|package| package.native_artifact())
+        .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
+        .ok_or_else(|| BuildError::conformance("native-index", "the index is missing"))?;
 
-                let package = bray_package_interface::PackageImplementationArtifact::try_from_bytes(
-                    input.shared_bytes(),
-                    bray_package_interface::InterfaceValidationLimits::default(),
-                )
-                .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?;
-
-                if package.identity().interface().package().as_str() != PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY {
-                    continue;
-                }
-
-                if let Some(index) = package
-                    .native_variant(kind)
-                    .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
-                {
-                    return Ok(index);
-                }
-
-                if kind == NativeUnitKind::Object
-                    && artifact_kind == bray_standard_library::StandardLibraryArtifactKind::PackageImplementation
-                    && let Some(index) = package
-                        .native_artifact()
-                        .map_err(|error| BuildError::conformance("native-index", format!("{error:?}")))?
-                {
-                    return Ok(index);
-                }
-            }
-
-            Err(BuildError::conformance("native-index", format!("{kind:?} index is missing")))
-        };
-
-        let objects = read(NativeUnitKind::Object)?;
-        let bitcode = read(NativeUnitKind::Bitcode)?;
-
-        for (name, index, kind) in [
-            ("object", objects, NativeUnitKind::Object),
-            ("bitcode", bitcode, NativeUnitKind::Bitcode),
-        ] {
-            let units = index.units();
-
-            if !units
-                .iter()
-                .any(|unit| unit.kind() == kind && matches!(unit.summary(), NativeUnitSummary::Exact { .. }))
-                && !units.iter().any(|unit| unit.kind() == NativeUnitKind::OpaqueArchive)
-            {
-                return Err(BuildError::conformance(
-                    "native-index",
-                    format!(
-                        "{} {name} index has no exact units or fallback archive",
-                        target.target().as_str()
-                    ),
-                ));
-            }
+        if !index.units().iter().any(|unit| {
+            unit.kind() == NativeUnitKind::OpaqueArchive || matches!(unit.summary(), NativeUnitSummary::Exact { .. })
+        }) {
+            return Err(BuildError::conformance(
+                "native-index",
+                format!("the {} index has no exact units or fallback archive", target.target().as_str()),
+            ));
         }
     }
 

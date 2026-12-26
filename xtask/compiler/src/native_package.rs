@@ -20,9 +20,7 @@ use bray_target::NativeTarget;
 pub(crate) fn publish(
     name: &str,
     configuration: PackageImplementationConfiguration,
-    toolchain: &str,
     archive: &[u8],
-    bitcode: Option<&[u8]>,
     links: &[NativeLinkRequirement],
 ) -> Result<Vec<u8>, String> {
     let target = NativeTarget::for_identity(configuration.target()).ok_or("foreign library target is unsupported")?;
@@ -54,14 +52,9 @@ pub(crate) fn publish(
     "foreign native package".hash(&mut producer);
     name.hash(&mut producer);
     configuration.hash(&mut producer);
-    toolchain.hash(&mut producer);
     links.hash(&mut producer);
 
     producer.write(archive);
-
-    if let Some(modules) = bitcode {
-        modules.hash(&mut producer);
-    }
 
     let producer = NativeContentDigest::new(producer.finalize());
 
@@ -83,47 +76,22 @@ pub(crate) fn publish(
     )
     .map_err(|error| format!("foreign implementation encoding failed: {error:?}"))?;
 
-    let archive_digest = digest(archive);
+    let archive_digest =
+        NativeContentDigest::new(bray_base::sha256_reader(archive).expect("hashing memory cannot fail"));
 
-    let object_unit = NativeUnit::new(
+    let unit = NativeUnit::new(
         archive_digest,
         NativeUnitKind::OpaqueArchive,
         bray_native_artifact::scan_object_archive_summary(archive).expect("foreign producer native archive must parse"),
         links.iter().cloned(),
     );
 
-    let mut payloads = vec![(archive_digest.bytes(), Arc::<[u8]>::from(archive))];
-    let object = index(target, producer, None, vec![object_unit.clone()])?;
-    let mut variants = vec![(NativeUnitKind::Object, object)];
-
-    if let Some(archive) = bitcode {
-        let archive_digest = digest(archive);
-
-        // Foreign archives retain their lazy extraction boundary in every representation.
-        let optimized = NativeUnit::new(
-            archive_digest,
-            NativeUnitKind::OpaqueArchive,
-            object_unit.summary().clone(),
-            links.iter().cloned(),
-        );
-
-        if archive_digest != object_unit.digest() {
-            payloads.push((archive_digest.bytes(), Arc::from(archive)));
-        }
-
-        variants.push((
-            NativeUnitKind::Bitcode,
-            index(target, producer, Some(toolchain), vec![optimized])?,
-        ));
-    }
-
-    let variants = variants
-        .iter()
-        .map(|(kind, bytes)| (*kind, bytes.as_slice()))
-        .collect::<Vec<_>>();
+    let index = NativeArtifactIndex::try_new(target, producer, [unit], [])
+        .and_then(|index| index.encode())
+        .map_err(|error| format!("foreign native index is invalid: {error:?}"))?;
 
     implementation
-        .try_native_only_artifact(&variants, &payloads)
+        .try_native_only_artifact(&index, &[(archive_digest.bytes(), Arc::from(archive))])
         .and_then(|artifact| {
             artifact
                 .verify_all()
@@ -198,8 +166,8 @@ fn dependency_inputs(
         .iter()
         .chain(dependencies)
         .enumerate()
-        .filter_map(|(ordinal, artifact)| match artifact.native_representation(None) {
-            Ok(Some((_, index))) => Some(Ok((artifact, index))),
+        .filter_map(|(ordinal, artifact)| match artifact.native_artifact() {
+            Ok(Some(index)) => Some(Ok((artifact, index))),
             Ok(None) => {
                 assert!(
                     ordinal >= owned.len(),
@@ -261,12 +229,6 @@ fn dependency_inputs(
             if owner.is_some() && !fallback {
                 return Ok(None);
             }
-
-            assert_ne!(
-                unit.kind(),
-                NativeUnitKind::Bitcode,
-                "foreign host requires linkable package inputs"
-            );
 
             let bytes = artifacts[location.artifact]
                 .native_unit_bytes(location.digest.bytes())
@@ -340,25 +302,6 @@ fn with_unowned_providers(
     units
 }
 
-fn index(
-    target: NativeTarget,
-    producer: NativeContentDigest,
-    toolchain: Option<&str>,
-    units: Vec<NativeUnit>,
-) -> Result<Vec<u8>, String> {
-    NativeArtifactIndex::try_new(target, producer, units, [])
-        .map(|index| match toolchain {
-            Some(revision) => index.with_bitcode_toolchain(revision),
-            None => index,
-        })
-        .and_then(|index| index.encode())
-        .map_err(|error| format!("foreign native index is invalid: {error:?}"))
-}
-
-fn digest(bytes: &[u8]) -> NativeContentDigest {
-    NativeContentDigest::new(bray_base::sha256_reader(bytes).expect("hashing memory cannot fail"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::publish;
@@ -370,9 +313,7 @@ mod tests {
         let bytes = publish(
             "provider",
             bray_package_interface::test_support::implementation_configuration(),
-            "llvm-test-revision",
             b"!<arch>\n",
-            Some(b"!<arch>\n"),
             &[],
         )
         .expect("fixture `publish` call must succeed");
@@ -383,8 +324,8 @@ mod tests {
         assert_eq!(artifact.identity().interface().package().as_str(), "native.provider");
 
         let index = artifact
-            .native_variant(NativeUnitKind::Object)
-            .expect("fixture `native_variant` call must succeed")
+            .native_artifact()
+            .expect("fixture `native_artifact` call must succeed")
             .expect("successful fixture query must contain its expected result");
 
         assert_eq!(index.units().len(), 1);
@@ -395,43 +336,6 @@ mod tests {
             .expect("successful fixture query must contain its expected result");
 
         assert_eq!(payload.as_ref(), b"!<arch>\n");
-
-        let optimized = artifact
-            .native_variant(NativeUnitKind::Bitcode)
-            .expect("fixture `native_variant` call must succeed")
-            .expect("successful fixture query must contain its expected result");
-
-        assert_eq!(optimized.units().len(), 1);
-        assert_eq!(optimized.units()[0].kind(), NativeUnitKind::OpaqueArchive);
-        assert_eq!(optimized.units()[0].digest(), index.units()[0].digest());
-        assert_eq!(index.bitcode_toolchain(), None);
-        assert_eq!(optimized.bitcode_toolchain(), Some("llvm-test-revision"));
-
-        assert_eq!(
-            artifact
-                .native_representation(None)
-                .expect("fixture `native_representation` call must succeed")
-                .expect("successful fixture query must contain its expected result")
-                .0,
-            NativeUnitKind::Object
-        );
-
-        assert_eq!(
-            artifact
-                .native_representation(Some("llvm-test-revision"))
-                .expect("fixture `native_representation` call must succeed")
-                .expect("successful fixture query must contain its expected result")
-                .0,
-            NativeUnitKind::Bitcode
-        );
-
-        assert_eq!(
-            artifact
-                .native_representation(Some("other-llvm"))
-                .expect("fixture `native_representation` call must succeed")
-                .expect("successful fixture query must contain its expected result")
-                .0,
-            NativeUnitKind::Object
-        );
+        assert_eq!(index.units()[0].kind(), NativeUnitKind::OpaqueArchive);
     }
 }

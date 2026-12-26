@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::hash::Hash;
 use std::sync::{Arc, Mutex};
 
-use bray_base::{Cancellation, StableDigestHasher, lowercase_hex};
+use bray_base::{StableDigestHasher, lowercase_hex};
 use bray_codegen::{
     ArtifactContent, AssemblySyntaxKind, BackendArtifactContribution, BackendArtifactKind, BackendArtifactRequirement,
     BackendBitcodeOptimizationOutcome, BackendBitcodeOptimizer, BackendCapabilities, BackendCapabilityRevision,
@@ -20,7 +20,7 @@ use bray_target::{CodeModel, NativeTarget, RelocationModel, TargetArchitecture};
 use inkwell::context::Context;
 use inkwell::module::Module;
 
-use crate::bitcode::{merge_modules, thin_lto_bitcode};
+use crate::bitcode::thin_lto_bitcode;
 use crate::machine::LlvmTargetMachine;
 use crate::mapping::{LlvmTypeMappings, create_debug_metadata, declare_symbols};
 use crate::optimization::optimize_module;
@@ -279,22 +279,6 @@ impl LlvmCodeGenerator {
         Ok(CodegenOutcome::complete(contributions, diagnostics))
     }
 
-    fn thin_lto_bitcode(
-        &self,
-        target: &CodegenTarget,
-        machine: &LlvmTargetMachine,
-        module: &Module<'_>,
-        cancellation: &dyn Cancellation,
-    ) -> Result<BackendBitcodeOptimizationOutcome, CodegenFailure> {
-        thin_lto_bitcode(
-            machine,
-            module,
-            target.machine().object_format(),
-            self.bitcode_optimizer.as_deref(),
-            cancellation,
-        )
-    }
-
     fn serialize_artifact(
         &self,
         request: CodegenRequest<'_>,
@@ -311,7 +295,13 @@ impl LlvmCodeGenerator {
 
             assume_empty_entry_outcomes(&module, request.mappings())?;
 
-            match self.thin_lto_bitcode(request.target(), machine, &module, request.cancellation())? {
+            match thin_lto_bitcode(
+                machine,
+                &module,
+                request.target().machine().object_format(),
+                self.bitcode_optimizer.as_deref(),
+                request.cancellation(),
+            )? {
                 BackendBitcodeOptimizationOutcome::Complete(content) => content,
                 BackendBitcodeOptimizationOutcome::Cancelled => return Ok(None),
             }
@@ -346,23 +336,6 @@ impl CodeGenerator for LlvmCodeGenerator {
         machine.validate_contract(target, &context);
 
         Ok(())
-    }
-
-    fn merge_bitcode(
-        &self,
-        target: &CodegenTarget,
-        units: &[&[u8]],
-        cancellation: &dyn Cancellation,
-    ) -> Result<BackendBitcodeOptimizationOutcome, CodegenFailure> {
-        let session = self.session(target, OptimizationLevel::None)?;
-        let machine = LlvmTargetMachine::create_for_session(&session)?;
-        let context = Context::create();
-
-        let Some(module) = merge_modules(units, &context, cancellation)? else {
-            return Ok(BackendBitcodeOptimizationOutcome::Cancelled);
-        };
-
-        self.thin_lto_bitcode(target, &machine, &module, cancellation)
     }
 
     fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome {
@@ -910,7 +883,13 @@ mod tests {
         assert_eq!(artifacts.len(), 2);
 
         for contribution in artifacts {
-            let unit = contribution.native_unit().expect("fixture `native_unit` call must succeed");
+            // Only machine code can be part of a library.
+            if contribution.id().kind() == BackendArtifactKind::BackendBitcode {
+                assert_eq!(contribution.native_unit(), None);
+                continue;
+            }
+
+            let unit = contribution.native_unit().expect("an object must describe its native unit");
 
             let bytes = contribution.content().shared_bytes();
 
@@ -930,8 +909,6 @@ mod tests {
                 unit.digest().bytes()
             );
         }
-
-        assert_eq!(artifacts[0].native_unit(), artifacts[1].native_unit());
     }
 
     #[test]

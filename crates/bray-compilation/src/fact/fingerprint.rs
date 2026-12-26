@@ -25,7 +25,7 @@ pub(crate) enum CompilationInputKey {
     PackageInterfaceExport,
     CodegenConfiguration,
     StandardLibrary,
-    NativeImplementations,
+    NativeDependencies,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -77,7 +77,7 @@ impl CompilationInputKey {
         Self::PackageInterfaceExport,
         Self::CodegenConfiguration,
         Self::StandardLibrary,
-        Self::NativeImplementations,
+        Self::NativeDependencies,
     ];
 
     pub(super) const fn fixed_bit(&self) -> Option<u32> {
@@ -95,7 +95,7 @@ impl CompilationInputKey {
             Self::PackageInterfaceExport => 10,
             Self::CodegenConfiguration => 11,
             Self::StandardLibrary => 12,
-            Self::NativeImplementations => 13,
+            Self::NativeDependencies => 13,
             Self::Source(_) | Self::DependencyInterface(_) | Self::DependencyImplementation(_) => {
                 return None;
             }
@@ -140,11 +140,11 @@ mod tests {
     fn provider_artifacts_do_not_change_the_semantic_identity_namespace() {
         let mut first = CompilationInputs::default();
 
-        first.insert(CompilationInputKey::NativeImplementations, &"providers-a");
+        first.insert(CompilationInputKey::NativeDependencies, &"providers-a");
 
         let mut second = CompilationInputs::default();
 
-        second.insert(CompilationInputKey::NativeImplementations, &"providers-b");
+        second.insert(CompilationInputKey::NativeDependencies, &"providers-b");
 
         assert!(first.has_same_identity_namespace(&second, |_| false));
 

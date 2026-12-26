@@ -538,7 +538,7 @@ pub(super) mod tests {
         let compilation = Compilation::load(request);
 
         assert_eq!(compilation.dependency_interfaces(), &[explicit]);
-        assert!(compilation.native_implementation_inputs().is_empty());
+        assert!(compilation.state.native_dependencies.is_empty());
         assert!(compilation.source_diagnostics().is_empty());
     }
 
