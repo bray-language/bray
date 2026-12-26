@@ -538,15 +538,41 @@ impl Lowerer<'_> {
         let source = self.expression_source(id);
         let operand_type = destination.ty();
 
-        // A built-in operator takes the value from before the right operand runs. An implementation borrows the place.
-        let destination = match selection {
-            OperatorTarget::BuiltIn(_) => self.materialize_synthetic_place(
-                current,
-                Self::retained_source(&source),
-                MirOperand::Copy(destination),
-                operand_type,
-            )?,
-            OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => destination,
+        // The operator works on the destination from before its right operand runs.
+        let left = match selection {
+            OperatorTarget::BuiltIn(_) => {
+                let captured = self.materialize_synthetic_place(
+                    current,
+                    Self::retained_source(&source),
+                    MirOperand::Copy(destination),
+                    operand_type,
+                )?;
+
+                MirOperand::Copy(captured)
+            }
+            OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => {
+                let borrow_type = self
+                    .input
+                    .semantic_values()
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: operand_type })?;
+
+                let borrow = self.push_typed_value_operation(
+                    id,
+                    current,
+                    Self::retained_source(&source),
+                    MirOperationKind::Borrow { kind: BorrowKind::Shared, place: destination },
+                    borrow_type,
+                )?;
+
+                if self.later_evaluation_may_change_block([value]) {
+                    let held =
+                        self.materialize_synthetic_place(current, Self::retained_source(&source), borrow, borrow_type)?;
+
+                    MirOperand::Copy(held)
+                } else {
+                    borrow
+                }
+            }
         };
 
         let right = self.lower_operator_operand(id, value, selection, current)?;
@@ -557,25 +583,6 @@ impl Lowerer<'_> {
 
         let Some(right) = right.value else {
             panic!("lowering contract violation: MissingOperationResult {value:?}", value = value);
-        };
-
-        // The right operand can end in another block, where a borrow from before it isn't available.
-        let left = match selection {
-            OperatorTarget::BuiltIn(_) => MirOperand::Copy(destination),
-            OperatorTarget::Trait { .. } | OperatorTarget::TraitConstraint { .. } => {
-                let borrow_type = self
-                    .input
-                    .semantic_values()
-                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: operand_type })?;
-
-                self.push_typed_value_operation(
-                    id,
-                    current,
-                    Self::retained_source(&source),
-                    MirOperationKind::Borrow { kind: BorrowKind::Shared, place: destination },
-                    borrow_type,
-                )?
-            }
         };
 
         let (current, value) = self.lower_binary_operation(

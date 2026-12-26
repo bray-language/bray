@@ -1350,11 +1350,11 @@ implementation overload rules as method calls.
 Operand types, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), and the operator trait
 member name can select an implementation arm.
 
-A numeric literal as the right operand matches every implementation for the left operand's type whose operand type it can
-[adapt to](../expressions/literal-expressions.md#literal-adaptation), as it matches a
+A numeric literal as the right operand matches every implementation for the left operand's type whose operand type is a
+number type that it can [adapt to](../expressions/literal-expressions.md#literal-adaptation), as it matches a
 [parameter](../expressions/arguments.md#argument-type-matching) in a call. If one implementation remains, the literal
-gets its operand type. When the left operand is a number or a nullable number, its built-in operator gives the literal a
-type instead.
+gets its operand type. When the type of the left operand, or the type inside a nullable one, has the operator built in,
+that operator gives the literal its type instead.
 
 ```bray
 impl MetersScale = Meters(Multiply<r32>)

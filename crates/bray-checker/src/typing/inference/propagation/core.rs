@@ -6,6 +6,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{GenericArgument, TypeData, TypeId};
 
 use crate::representation::{representation_union_type, type_representation};
+use crate::typing::selection::representation_supports_operator;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::box_view::{expect_of_join, expects_view, view_box};
@@ -13,8 +14,8 @@ use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::context::{
     ExpectationOrigin, ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext, TypeSite,
 };
-use super::super::dependencies::{ExpressionTypeDependencies, numeric_kind};
-use super::super::literal::{contextual_numeric_kind, numeric_literal_accepts_type};
+use super::super::dependencies::ExpressionTypeDependencies;
+use super::super::literal::numeric_literal_accepts_type;
 use super::super::region::ExpressionTypeRegions;
 use super::super::variables::NodeVariables;
 use super::aggregate::{
@@ -616,12 +617,12 @@ fn propagate_assignment<C>(
     let expected_data = request.semantic_values().type_data(expected);
     let expected = ExpectedType::of_place(expected);
 
-    if assignment.operator().binary_operator().is_some() {
-        // The operator of a type that isn't a number gives a literal its type.
-        let is_literal_operand =
-            contextual_numeric_kind(request, *value).is_some() && numeric_kind(request, expected.ty).is_none();
+    if let Some(operator) = assignment.operator().binary_operator() {
+        // An implementation of the operator can take a right operand of another type.
+        let is_built_in = type_representation(request, expected.ty)
+            .is_some_and(|role| representation_supports_operator(role, operator, false));
 
-        if actual.is_none() && !is_literal_operand {
+        if actual.is_none() && is_built_in {
             add_operand_expectation(request, Some(*value), Some(expected), variables, inference);
         }
 

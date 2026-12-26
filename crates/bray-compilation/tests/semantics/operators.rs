@@ -178,7 +178,7 @@ fn addable(operands: &[&str]) -> String {
         String::new()
     };
 
-    format!("module app; @copy struct Meters {{ value: i32; }} {implementations} {family}")
+    format!("module app; @copy struct Meters {{ mut value: i32; }} {implementations} {family}")
 }
 
 #[test]
@@ -288,4 +288,79 @@ fn a_compound_assignment_with_an_implementation_accepts_a_checked_right_operand(
     );
 
     assert_eq!(source_errors(&source), [], "{source}");
+}
+
+#[test]
+fn a_compound_assignment_accepts_the_right_operands_of_its_operator() {
+    let declarations = addable(&["u8"]);
+
+    for (body, expected) in [
+        ("b += given();", None),
+        ("b = b + given();", None),
+        ("b += { yield given(); };", None),
+        ("count += given();", None),
+        ("rest %= 3.0;", None),
+        ("rest = rest % 3.0;", None),
+        // The operator borrows the target while its right operand runs.
+        (
+            "b += { b = other; yield given(); };",
+            Some((DiagnosticKind::CheckingConflictingBorrow, "b")),
+        ),
+        (
+            "b += { bump(&mut b); yield given(); };",
+            Some((DiagnosticKind::CheckingConflictingBorrow, "b")),
+        ),
+    ] {
+        let source = format!(
+            "{declarations}
+            impl RealRemainder = r64(Remainder<r32>)
+            {{
+                type Output = r64;
+                func remainder(pos rhs: &r32) -> Output {{ return self; }}
+            }}
+            func given() -> u8 {{ return 3; }}
+            func bump(pos length: &mut Meters) {{ length.value = 1; }}
+            func change(pos start: Meters, pos other: Meters) -> (Meters, u8, r64)
+            {{
+                let mut b = start;
+                let mut count: u8 = 1;
+                let mut rest: r64 = 1.0;
+
+                count = 2;
+                rest = 2.0;
+                b = other;
+                {body}
+
+                return (b, count, rest);
+            }}"
+        );
+
+        let expected = expected.map(|(kind, text)| (kind, text.to_owned()));
+
+        assert_eq!(source_errors(&source), Vec::from_iter(expected), "{body}");
+    }
+}
+
+#[test]
+fn a_constant_function_can_use_a_compound_assignment_with_an_implementation() {
+    let source = "module app;
+        @copy struct Meters { value: usize; }
+        impl Meters(Add<u8>)
+        {
+            type Output = Meters;
+            const func add(pos rhs: &u8) -> Output { return { value = self.value + (rhs.* as usize) }; }
+        }
+        struct Pair { mut first: Meters; second: Meters; }
+        const func sum() -> usize
+        {
+            let mut total: Meters = { value = 1 };
+            let mut pair = Pair { first = { value = 10 }, second = { value = 20 } };
+            total += 2;
+            pair.first += 3;
+            return (total + 1).value + pair.first.value;
+        }
+        const SUM: usize = sum();
+        func filled(pos values: [u8; 17]) -> [u8; SUM] { return values; }";
+
+    assert_eq!(source_errors(source), []);
 }

@@ -325,6 +325,7 @@ where
             let purpose = self.operator_operand_purpose(id, *destination);
 
             self.plan_invocation_input((*destination).into(), *destination, purpose)?;
+            self.consume_expression_value(id.into(), self.value_consumer_phase(id), *destination, purpose);
 
             if let Some(SemanticSelection::Operation(SelectedOperation::CompoundAssignment(operator))) =
                 self.selections.expression(id)
