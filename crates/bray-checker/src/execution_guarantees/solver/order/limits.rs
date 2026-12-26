@@ -102,6 +102,10 @@ impl Comparison {
         }
     }
 
+    pub(super) const fn is_integer(&self) -> bool {
+        self.integer
+    }
+
     /// The answer of an integer comparison of a value with itself.
     pub(in crate::execution_guarantees::solver) fn constant(&self) -> Option<bool> {
         (self.integer && self.left == self.right).then(|| self.limit.offset >= BigInt::ZERO)

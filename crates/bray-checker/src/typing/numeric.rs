@@ -6,7 +6,7 @@ use bray_symbols::{
 
 use crate::{CheckerQueryError, CheckerRequestContext};
 
-/// Instantiates the fixed numerical meaning of ordinary truncation requirements.
+/// Instantiates the fixed numerical meaning of ordinary truncation and saturation requirements.
 /// This publishes value conditions before callers perform their ordinary contract analysis.
 pub fn normalize_numeric_requirements<C: CheckerRequestContext + ?Sized>(
     request: &C,
@@ -51,7 +51,7 @@ pub fn normalize_numeric_phase_requirements<C: CheckerRequestContext + ?Sized>(
 
     for (index, requirement) in original.iter().enumerate() {
         let condition = match (requirement.domain(), requirement.condition()) {
-            (PredicateDomain::Value, Some(term)) => Some(normalize_domain_condition(request, term)?),
+            (PredicateDomain::Value, Some(term)) => Some(normalize_numeric_condition(request, term)?),
             _ => requirement.condition(),
         };
 
@@ -85,7 +85,9 @@ pub fn normalize_numeric_phase_requirements<C: CheckerRequestContext + ?Sized>(
     Ok(Some(phases.clone().with_predicates(requirements, guarantees)))
 }
 
-fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
+/// Returns what a condition that asks for the domain of a numeric policy says about the value, and every other condition
+/// as it is.
+pub fn normalize_numeric_condition<C: CheckerRequestContext + ?Sized>(
     request: &C,
     original: ConstantTermId,
 ) -> Result<ConstantTermId, CheckerQueryError<C::UpstreamError>> {
@@ -101,9 +103,14 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
                 let callable = values.callable_instance_data(*callable);
                 let hook = request.implementation_hook(callable.definition().symbol())?;
 
-                if !hook.is_some_and(|hook| {
-                    hook.is_available() && hook.hook() == ImplementationHook::NumericTruncationDomain
-                }) {
+                let Some(hook) = hook.filter(|hook| hook.is_available()).map(|hook| hook.hook()) else {
+                    return Ok(original);
+                };
+
+                if !matches!(
+                    hook,
+                    ImplementationHook::NumericTruncationDomain | ImplementationHook::NumericSaturationDomain
+                ) {
                     return Ok(original);
                 }
 
@@ -145,6 +152,15 @@ fn normalize_domain_condition<C: CheckerRequestContext + ?Sized>(
                             .expect("derived Boolean belongs to its semantic store"),
                     )));
                 };
+
+                if hook == ImplementationHook::NumericSaturationDomain {
+                    // Only NaN isn't equal to itself.
+                    return Ok(intern(ConstantTermData::Binary {
+                        operation: ConstantBinaryOperation::Equal,
+                        left: argument,
+                        right: argument,
+                    }));
+                }
 
                 let substitution = values.generic_substitution_data(callable.substitution());
 

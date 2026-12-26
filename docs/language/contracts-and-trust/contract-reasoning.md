@@ -131,7 +131,8 @@ A condition satisfies a requirement exactly when the rules below establish it.
 
    For real numbers, `a == b` means `a <= b && b <= a`. Their comparisons combine in chains with values and literals,
    but nothing is added to them. `a < b` being false doesn't mean that `b <= a` is true, because both are false for NaN.
-   For the same reason, `a <= a` isn't known.
+   For the same reason, `a <= a` is only known when `a` is a side of another known comparison, because a comparison with
+   NaN is false. `a != b` doesn't count, because it holds for NaN.
 5. **Arithmetic.** These rules are for integers.
    - **Sums.** Sums and differences are the same when they have the same terms in any order. `(a + b) + c` is the same
      as `c + (b + a)`, and `a + b - b` is the same as `a`.

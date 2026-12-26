@@ -186,10 +186,19 @@ impl Limits {
         }
 
         for (comparison, holds) in facts {
-            if let Some((left, right, limit)) = comparison.fact(holds)
-                && !self.add(left, right, &limit)
-            {
+            let Some((left, right, limit)) = comparison.fact(holds) else {
+                continue;
+            };
+
+            if !self.add(left, right, &limit) {
                 return Learned::Impossible;
+            }
+
+            // Neither side of a comparison that holds is NaN, so each one equals itself.
+            if !comparison.is_integer() {
+                for side in [left, right] {
+                    self.link(side, side, &Limit::new(BigInt::ZERO));
+                }
             }
         }
 

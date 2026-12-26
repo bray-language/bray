@@ -59,7 +59,7 @@ func convert_with_policy(text: string, measured: i32, real: r64) -> Result<Port,
     let rounded: r32 = std.numeric.round_to<r32>(real, rule = NearestEven);
     let truncated: i32 = std.numeric.truncate_to<i32>(real);
     let saturated: u8 = std.numeric.saturate_to<u8>(real);
-    let wrapped: u8 = std.numeric.wrap_to<u8>(real);
+    let wrapped: u8 = std.numeric.wrap_to<u8>(measured);
 
     return try std.convert<Port>(text);
 }

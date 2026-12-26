@@ -361,3 +361,95 @@ func checked_integer_conversion_preserves_values_and_rejects_out_of_range()
 
     assert(std.testing.assert_error<i128, ConversionError>(rejected_signed) matches ConversionError.OutOfRange);
 }
+
+@test
+func saturated_integers()
+{
+    assert(std.numeric.saturate_to<u8>(300 as i32) == 255);
+    assert(std.numeric.saturate_to<u8>(-1 as i32) == 0);
+    assert(std.numeric.saturate_to<u8>(200 as i32) == 200);
+    assert(std.numeric.saturate_to<i8>(200 as u8) == 127);
+    assert(std.numeric.saturate_to<i8>(std.numeric.I64_MIN) == std.numeric.I8_MIN);
+    assert(std.numeric.saturate_to<i128>(std.numeric.U128_MAX) == std.numeric.I128_MAX);
+    assert(std.numeric.saturate_to<u128>(std.numeric.I128_MIN) == 0);
+    assert(std.numeric.saturate_to<u128>(std.numeric.U128_MAX) == std.numeric.U128_MAX);
+    assert(std.numeric.saturate_to<isize>(std.numeric.USIZE_MAX) == std.numeric.ISIZE_MAX);
+}
+
+func byte_of(pos value: r64) -> u8
+{
+    // Only NaN isn't equal to itself.
+    if value == value
+    {
+        return std.numeric.saturate_to<u8>(value);
+    }
+
+    return 7;
+}
+
+@test
+func saturated_reals()
+{
+    let large: r64 = 1.0e300;
+    let infinity = large * large;
+    let nan = infinity - infinity;
+
+    assert(byte_of(255.0) == 255);
+    assert(byte_of(255.9) == 255);
+    assert(byte_of(256.0) == 255);
+    assert(byte_of(254.9) == 254);
+    assert(byte_of(-0.9) == 0);
+    assert(byte_of(-1.0) == 0);
+    assert(byte_of(5.0e-324) == 0);
+    assert(byte_of(infinity) == 255);
+    assert(byte_of(-infinity) == 0);
+    assert(byte_of(nan) == 7);
+
+    assert(!std.numeric.in_saturation_domain<u8>(nan));
+    assert(std.numeric.in_saturation_domain<u8>(infinity));
+}
+
+func long_of(pos value: r64) -> i64
+    requires(value == value)
+{
+    return std.numeric.saturate_to<i64>(value);
+}
+
+func wide_of(pos value: r32) -> u128
+    requires(value == value)
+{
+    return std.numeric.saturate_to<u128>(value);
+}
+
+@test
+func saturated_reals_at_the_limits_of_wide_integers()
+{
+    assert(long_of(9223372036854774784.0) == 9223372036854774784);
+    assert(long_of(9223372036854775808.0) == std.numeric.I64_MAX);
+    assert(long_of(-9223372036854775808.0) == std.numeric.I64_MIN);
+    assert(long_of(-1.0e300) == std.numeric.I64_MIN);
+
+    let largest: r32 = 3.4028235e38;
+
+    // Every finite value of the type fits.
+    assert(wide_of(3.4028235e38) == 340282346638528859811704183484516925440);
+
+    assert(wide_of(-1.0) == 0);
+
+    let infinity = largest * largest;
+
+    if infinity > largest
+    {
+        assert(wide_of(infinity) == std.numeric.U128_MAX);
+    }
+}
+
+@test
+func wrapped_integers()
+{
+    assert(std.numeric.wrap_to<u8>(300 as i32) == 44);
+    assert(std.numeric.wrap_to<u8>(-1 as i32) == 255);
+    assert(std.numeric.wrap_to<i8>(200 as u8) == -56);
+    assert(std.numeric.wrap_to<i64>(-5 as i8) == -5);
+    assert(std.numeric.wrap_to<u128>(-1 as i8) == std.numeric.U128_MAX);
+}

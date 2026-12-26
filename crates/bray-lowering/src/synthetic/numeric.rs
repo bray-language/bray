@@ -3,7 +3,9 @@ use bray_ir::{
     MirBlockKind, MirOperand, MirPlace, MirSourceAnchor, MirStorageKind, MirTargetContract, MirTerminatorKind, MirUnit,
     MirUnitBuilder, MirUnitId,
 };
-use bray_symbols::{AvailableCompilerKnownSymbols, CallableInstanceData, SemanticValueStore, TypeId};
+use bray_symbols::{
+    AvailableCompilerKnownSymbols, CallableInstanceData, NumericTruncation, SemanticValueStore, TypeId,
+};
 
 use crate::{EntryCheck, SyntheticLoweringError};
 
@@ -115,6 +117,32 @@ pub fn lower_numeric_callable(
             pointer_width,
         }
         .convert(entry, value, (target, representation(target)))?;
+
+        return Ok(builder.finish(entry));
+    }
+
+    if hook == ImplementationHook::NumericSaturate {
+        let [(value, ty)] = <[_; 1]>::try_from(inputs).expect("a saturating conversion has one input");
+
+        let representation = symbols
+            .type_representation(values, result)
+            .and_then(|representation| representation.integer_representation())
+            .expect("a saturating conversion has an integer target");
+
+        let conversion = NumericTruncation::for_instance(values, symbols, callable, pointer_width)
+            .expect("checked numeric policy satisfies its supported scalar type constraint");
+
+        crate::synthetic::integer::IntegerPolicy {
+            builder: &mut builder,
+            values,
+            symbols,
+            source,
+            ty,
+            result,
+            representation,
+            pointer_width,
+        }
+        .convert_saturating(entry, value, conversion)?;
 
         return Ok(builder.finish(entry));
     }
