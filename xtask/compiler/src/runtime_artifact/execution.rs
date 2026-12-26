@@ -198,10 +198,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 )));
             }
 
-            if matches!(
-                name,
-                "async-refused-allocation" | "sync-async-finalizers" | "async-failing-finalizers" | "foreign-owners"
-            ) {
+            if matches!(name, "sync-async-finalizers" | "async-failing-finalizers" | "foreign-owners") {
                 refuse_each_allocation(name, executable.path(), mode, 0, reports)?;
             }
 
@@ -209,7 +206,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 verify_restricted_start(executable.path(), directory, mode)?;
             }
 
-            if matches!(name, "async-refused-records" | "thread-refused-allocation") {
+            if matches!(
+                name,
+                "async-refused-allocation" | "async-refused-records" | "thread-refused-allocation"
+            ) {
                 for held in 0..HELD_RECORD_COUNTS {
                     refuse_each_allocation(name, executable.path(), mode, held, reports)?;
                 }
@@ -292,10 +292,10 @@ fn refuse_each_allocation(
     // The boundary of a C callback reports the refusal, and the entry then misses the callback's value.
     let boundary_reports = usize::from(name == "foreign-owners");
 
-    // Without any more memory, each of these fails on its own: the entry, its child task, the finalizers of their two
-    // live sessions, and the static that misses them.
+    // Without any more memory, each of these fails on its own: the entry, its child task, and the finalizers of their
+    // two live sessions.
     for (variable, refuses_later, failures) in [
-        ("BRAY_ALLOCATION_PROBE_REJECT", true, 5),
+        ("BRAY_ALLOCATION_PROBE_REJECT", true, 4),
         ("BRAY_ALLOCATION_PROBE_REJECT_ONE", false, 1),
     ] {
         for attempt in 1..=attempts {

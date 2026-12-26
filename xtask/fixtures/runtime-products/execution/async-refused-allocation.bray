@@ -2,12 +2,16 @@
 trusted module async_refused_allocation;
 
 using core.atomic;
+using std.collection;
+using std.memory;
 using std.task;
 using std.time;
 
 static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
-static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+static STARTED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static ENDED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 // The call also makes the linker take the allocator of the probe instead of the one of the C library.
 @abi(c)
@@ -15,15 +19,21 @@ static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 extern trusted func allocation_attempts(pos before: u32) -> u32
     uses(foreign_call);
 
-// The program ends its statics after it has taken the outcome of `main`.
+@abi(c)
+@symbol(name = "bray_allocation_probe_held_records")
+extern trusted func held_records() -> u32
+    uses(foreign_call);
+
+// The program ends its statics after it has taken the outcome of `main`. Without memory, the body of a finalizer can
+// fail at its own call. The finalizer still starts, and its value ends after it.
 struct Witness
 {
     destruct()
     {
-        assert(
-            core.atomic.load<usize, 1>(&OPENED) == core.atomic.load<usize, 1>(&FINALIZED),
-            "main ended before its cleanup"
-        );
+        let opened = core.atomic.load<usize, 1>(&OPENED);
+
+        assert(core.atomic.load<usize, 1>(&STARTED) == opened, "a finalizer did not start");
+        assert(core.atomic.load<usize, 1>(&ENDED) == opened, "main ended before its cleanup");
     }
 }
 
@@ -33,10 +43,45 @@ struct Session
 {
     async finalize()
     {
-        await std.task.yield_now();
+        _ = core.atomic.fetch_add<usize, 3>(&STARTED, value = 1);
 
-        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+        await std.task.yield_now();
     }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&ENDED, value = 1);
+    }
+}
+
+// Its destructor can panic, so each live value holds one report record.
+struct Held
+{
+    value: usize;
+
+    destruct()
+    {
+        assert(self.value != 0, "a held value was lost");
+    }
+}
+
+// Each count leaves a different number of free records, so every admission, also one in the body of a
+// finalizer, has to grow the pool in one of the runs.
+func hold(pos count: usize) -> Result<std.collection.List<Held>, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<Held> = std.collection.List<Held>();
+
+    for _ in 0..count
+    {
+        try values.push(
+            Held
+            {
+                value = 1
+            }
+        );
+    }
+
+    return Ok(values);
 }
 
 func open() -> Session
@@ -67,6 +112,10 @@ async func timed_wait() -> Result<unit, std.time.ClockError>
 trusted async func main()
     uses(foreign_call)
 {
+    let held = hold(trusted held_records() as usize);
+
+    assert(held matches Ok(_), "the values were not held");
+
     let first = open();
     let started = child(3).start();
 
