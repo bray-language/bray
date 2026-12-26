@@ -241,7 +241,7 @@ impl Compilation {
 
             let mut selector = self.reference_selector(unit, binding_context, cancellation)?;
 
-            let Some(substitution) = selector.written_substitution(definition.symbol(), site)? else {
+            let Some(substitution) = selector.written_substitution(definition.symbol(), site, None)? else {
                 continue;
             };
 
@@ -340,7 +340,7 @@ impl ReferenceSelector<'_, '_> {
         site: ReferenceSite,
         declaration: StaticSymbolId,
     ) -> Result<Option<SemanticSelection>, FactQueryError> {
-        let Some(substitution) = self.written_substitution(declaration.into(), site)? else {
+        let Some(substitution) = self.written_substitution(declaration.into(), site, None)? else {
             return Ok(None);
         };
 
@@ -398,7 +398,7 @@ impl ReferenceSelector<'_, '_> {
         site: ReferenceSite,
         definition: CallableDefinitionId,
     ) -> Result<Option<SelectedCallableReference>, FactQueryError> {
-        let Some(substitution) = self.written_substitution(definition.symbol(), site)? else {
+        let Some(substitution) = self.written_substitution(definition.symbol(), site, None)? else {
             return Ok(None);
         };
 
@@ -455,7 +455,7 @@ impl ReferenceSelector<'_, '_> {
         let instance = target.callable_instance().expect("only a member function is a value");
         let symbol = instance.definition().symbol();
 
-        let Some(written) = self.written_substitution(symbol, site)? else {
+        let Some(written) = self.written_substitution(symbol, site, Some(instance.substitution()))? else {
             return Ok(None);
         };
 
@@ -618,11 +618,13 @@ impl ReferenceSelector<'_, '_> {
     }
 
     /// Returns the generic arguments that a path is written with, for the declaration's own generic parameters. Returns
-    /// `None` when they don't fit. A call can also infer them, so only another use reports missing ones.
+    /// `None` when they don't fit. A call can also infer them, so only another use reports missing ones. `inherited` has
+    /// the arguments of the type or the trait that a member belongs to.
     fn written_substitution(
         &mut self,
         symbol: AnySymbolId,
         site: ReferenceSite,
+        inherited: Option<GenericSubstitutionId>,
     ) -> Result<Option<GenericSubstitutionId>, FactQueryError> {
         let generic_owner = GenericOwnerId::try_new(symbol).ok_or_else(|| {
             crate::compilation::SemanticQueryFailure::contract(
@@ -658,7 +660,7 @@ impl ReferenceSelector<'_, '_> {
 
                 let bound_arguments = type_binder(self.binding_context, self.owner)
                     .map_err(binding_query_error)?
-                    .bind_call_generic_arguments(&arguments, parameters, &[])
+                    .bind_call_generic_arguments(&arguments, parameters, inherited)
                     .map_err(binding_query_error)?;
 
                 let (bound_arguments, argument_diagnostics) = bound_arguments.into_parts();

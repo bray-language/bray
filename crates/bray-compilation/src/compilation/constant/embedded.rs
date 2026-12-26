@@ -70,10 +70,10 @@ impl Compilation {
         occurrence: &ConstantExpressionOccurrence,
         cancellation: &CancellationToken,
     ) -> Result<TypeId, FactQueryError> {
-        let (parameter, parameters, arguments) = match occurrence.expected_type() {
+        let (parameter, inherited, parameters, arguments) = match occurrence.expected_type() {
             ConstantExpressionExpectedType::Resolved(ty) => return Ok(*ty),
-            ConstantExpressionExpectedType::GenericParameter { parameter, parameters, arguments } => {
-                (*parameter, parameters, arguments)
+            ConstantExpressionExpectedType::GenericParameter { parameter, inherited, parameters, arguments } => {
+                (*parameter, *inherited, parameters, arguments)
             }
         };
 
@@ -85,7 +85,7 @@ impl Compilation {
 
         match declared.value() {
             Some(ty) if !declared.diagnostics().has_errors() => {
-                if arguments.is_empty() || values.type_is_concrete(*ty) {
+                if arguments.is_empty() && inherited.is_none() || values.type_is_concrete(*ty) {
                     return Ok(*ty);
                 }
             }
@@ -110,7 +110,16 @@ impl Compilation {
             .expect("a const parameter has a symbol")
             .owner();
 
-        let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
+        let inherited = inherited.map(|inherited| values.generic_substitution_data(inherited));
+
+        let (parameters, arguments): (Vec<_>, Vec<_>) = inherited
+            .iter()
+            .flat_map(|inherited| inherited.bindings())
+            .map(|binding| (binding.parameter(), binding.argument()))
+            .chain(parameters.iter().copied().zip(arguments))
+            .unzip();
+
+        let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
             .expect("each argument was bound for its parameter");
 
         let substitution = values

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_compiler_known::RepresentationRole;
 use bray_source::{SourceSnapshot, TextRange};
 use bray_symbols::{
-    CallableContractSymbolId, ConstantExpressionExpectedType, GenericArgument, GenericArgumentTemplate, GenericBinding,
-    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionShapeError,
+    CallableContractSymbolId, ConstantExpressionExpectedType, GenericArgument, GenericArgumentTemplate,
+    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError,
     MemberLookupResult, NamedTypeSymbolId, StructSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{
@@ -22,7 +22,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         mut self,
         arguments: &[GenericArgumentSyntax],
         parameters: &[GenericParameterSymbolId],
-        inherited: &[GenericBinding],
+        inherited: Option<GenericSubstitutionId>,
     ) -> BindingQueryResult<bray_diagnostics::DiagnosticResult<Vec<GenericArgumentTemplate>>, Upstream> {
         self.check_cancellation()?;
 
@@ -385,14 +385,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let arguments = arguments.generic_arguments().collect::<Vec<_>>();
 
-        self.bind_generic_argument_syntaxes(&arguments, parameters, &[])
+        self.bind_generic_argument_syntaxes(&arguments, parameters, None)
     }
 
     fn bind_generic_argument_syntaxes(
         &mut self,
         arguments: &[GenericArgumentSyntax],
         parameters: &[GenericParameterSymbolId],
-        inherited: &[GenericBinding],
+        inherited: Option<GenericSubstitutionId>,
     ) -> BindingQueryResult<Vec<GenericArgumentTemplate>, Upstream> {
         if arguments.len() != parameters.len() {
             return Err(BindingQueryError::Binding(BindingError::GenericSubstitution(
@@ -403,18 +403,16 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             )));
         }
 
-        let (mut known_parameters, mut bound): (Vec<_>, Vec<_>) = inherited
-            .iter()
-            .map(|binding| (binding.parameter(), GenericArgumentTemplate::Resolved(binding.argument())))
-            .unzip();
+        let mut bound = Vec::with_capacity(arguments.len());
 
-        for (argument, parameter) in arguments.iter().zip(parameters.iter().copied()) {
+        for (index, (argument, parameter)) in arguments.iter().zip(parameters.iter().copied()).enumerate() {
             let template = match parameter {
                 GenericParameterSymbolId::Type(_) => GenericArgumentTemplate::Type(self.bind_type_argument(argument)?),
                 GenericParameterSymbolId::Const(parameter) => {
                     let expected = ConstantExpressionExpectedType::GenericParameter {
                         parameter,
-                        parameters: Arc::from(known_parameters.as_slice()),
+                        inherited,
+                        parameters: Arc::from(&parameters[..index]),
                         arguments: Arc::from(bound.as_slice()),
                     };
 
@@ -422,11 +420,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 }
             };
 
-            known_parameters.push(parameter);
             bound.push(template);
         }
 
-        Ok(bound.split_off(inherited.len()))
+        Ok(bound)
     }
 
     fn bind_type_argument(

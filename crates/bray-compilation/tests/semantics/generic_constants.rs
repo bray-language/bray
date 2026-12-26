@@ -379,6 +379,8 @@ const DEPENDENT: &str = "
 
     trait Reads<T, const N: usize>
     {
+        static const func first<const VALUE: T>() -> usize;
+
         const func at<const PLACES: [T; N]>() -> usize;
     }
 
@@ -386,6 +388,8 @@ const DEPENDENT: &str = "
 
     impl LowReads = Low(Reads<usize, 2>)
     {
+        static const func first<const VALUE: usize>() -> usize { return VALUE; }
+
         const func at<const PLACES: [usize; 2]>() -> usize { return PLACES[1]; }
     }
 
@@ -416,8 +420,17 @@ const DEPENDENT: &str = "
     const func referenced() -> usize
     {
         let read: const func() -> usize = pick<usize, 12>;
+        let sum: const func() -> usize = Holder<u8, 2>.sum<[8, 9]>;
+        let first: const func() -> usize = Low.first<4>;
 
-        return read();
+        return read() + sum() + first() + referenced_through<Low>();
+    }
+
+    const func referenced_through<T>() -> usize with(T: Reads<usize, 2>)
+    {
+        let first: const func() -> usize = T.first<5>;
+
+        return first();
     }
 ";
 
@@ -430,7 +443,7 @@ fn a_constant_argument_has_the_declared_type_for_the_arguments_before_it() {
         ("through_all<3, [1, 2, 3]>()", 3),
         ("Holder<u8, 2>.sum<[8, 9]>()", 17),
         ("constructed()", 25),
-        ("referenced()", 12),
+        ("referenced()", 38),
         ("at(&Low {})", 9),
     ] {
         let source = format!("{DEPENDENT} func check() {{ let bytes: [u8; {value}] = [0; {expected}]; }}");
@@ -476,6 +489,12 @@ fn a_constant_argument_of_another_type_is_reported_with_the_declared_type_for_th
             "true",
             "i32",
             "bool",
+        ),
+        (
+            "func check() { let sum: func() -> usize = Holder<u8, 4>.sum<[1, 2]>; }",
+            "[1, 2]",
+            "[usize; 4]",
+            "[usize; 2]",
         ),
         ("func check<T, const VALUE: T>() { pick<i32, VALUE>(); }", "VALUE", "i32", "T"),
         ("func check<T>() with(T: Copyable) { pick<T, 5>(); }", "5", "T", "i32"),

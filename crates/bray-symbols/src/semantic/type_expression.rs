@@ -43,6 +43,8 @@ pub enum ConstantExpressionExpectedType {
     GenericParameter {
         /// The const parameter that the expression is an argument for.
         parameter: GenericConstParameterSymbolId,
+        /// The arguments of the type or the trait that the parameter's declaration belongs to.
+        inherited: Option<GenericSubstitutionId>,
         /// The parameters before it, which its declared type can name.
         parameters: Arc<[GenericParameterSymbolId]>,
         /// The arguments for these parameters.

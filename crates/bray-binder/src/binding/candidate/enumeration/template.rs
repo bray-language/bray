@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
-    CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericBinding, GenericDeclarationTemplate,
+    CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericDeclarationTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey,
     PredicateSignatureTemplateQuery, TraitPredicateMemberSymbolId,
 };
@@ -38,7 +38,7 @@ pub(super) fn bind_generic_arguments<C>(
     context: &C,
     call: CallGenericContext<'_>,
     declaration: &GenericDeclarationTemplate,
-    inherited: &[GenericBinding],
+    inherited: Option<GenericSubstitutionId>,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<Option<BoundGenericArguments>, C::UpstreamError>
 where
@@ -257,27 +257,27 @@ where
     C: BindingQueryContext,
     C::SymbolSemantics: SymbolQueryProvider<GenericDeclarationTemplateQuery>,
 {
-    let inherited = context.semantic_values().generic_substitution_data(inherited);
+    let inherited_arguments = context.semantic_values().generic_substitution_data(inherited);
 
     let (inherited_declaration, inherited_diagnostics) =
-        resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, inherited.owner())?;
+        resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, inherited_arguments.owner())?;
 
     let (direct_declaration, direct_diagnostics) =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
 
     let generic = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
 
-    if inherited.bindings().len() != inherited_declaration.parameters().len() {
+    if inherited_arguments.bindings().len() != inherited_declaration.parameters().len() {
         return Err(BindingQueryError::DependencyUnavailable);
     }
 
     let Some(direct_arguments) =
-        bind_generic_arguments(context, call, &direct_declaration, inherited.bindings(), diagnostics)?
+        bind_generic_arguments(context, call, &direct_declaration, Some(inherited), diagnostics)?
     else {
         return Ok(None);
     };
 
-    let generic_arguments = inherited
+    let generic_arguments = inherited_arguments
         .bindings()
         .iter()
         .map(|binding| GenericArgumentTemplate::Resolved(binding.argument()))
