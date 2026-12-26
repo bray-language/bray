@@ -143,14 +143,18 @@ impl Compilation {
         };
 
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
-        let unread = self.unread_store_warnings(key, &mir, cancellation)?;
+        let mut unread = DiagnosticBag::new();
 
-        Ok(
-            match self.check_lowered_body(mir, key, storage.result().value(), cancellation, derive)? {
-                Ok(body) => (Some(body), diagnostics.merged(&unread)),
-                Err(errors) => (None, diagnostics.merged(&errors)),
-            },
-        )
+        let checked = self.check_lowered_body(mir, key, storage.result().value(), cancellation, |proofs, cleanup| {
+            unread = self.unread_store_warnings(key, proofs.ownership, cancellation)?;
+
+            derive(proofs, cleanup)
+        })?;
+
+        Ok(match checked {
+            Ok(body) => (Some(body), diagnostics.merged(&unread)),
+            Err(errors) => (None, diagnostics.merged(&errors)),
+        })
     }
 
     fn compute_lowered_unit(
