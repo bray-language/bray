@@ -386,7 +386,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let blocks = create_blocks(context, function, unit, Some(&reachable_blocks));
         let checked_call_operations = checked_call_operations(unit);
-        let forwarded_reports = super::forwarding::forwarded_reports(unit, is_report);
+        let forwarded_reports = super::forwarding::forwarded_reports(unit, is_report, resident_report.as_ref());
 
         // Units without an incoming outcome run every call through one local outcome.
         let local_outcome_aliases = if signature.has_panic_report_context() {

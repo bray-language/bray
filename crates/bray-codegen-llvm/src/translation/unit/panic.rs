@@ -172,7 +172,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         report: &MirOperand,
         runtime: bray_ir::MirRuntimeReference,
     ) -> Result<bool, CodegenFailure> {
-        let MirOperand::Move(place) = report else {
+        let slot = match report {
+            MirOperand::Move(place) => Some(place.clone()),
+            MirOperand::Value(value) => self.forwarded_reports.parameter(*value).cloned(),
+            _ => None,
+        };
+
+        let Some(place) = &slot else {
             return Ok(false);
         };
 
