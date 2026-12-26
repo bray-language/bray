@@ -17,8 +17,7 @@ pub(crate) enum Dependence {
 }
 
 pub(super) fn declaration_key(name: &str) -> CompilerKnownDeclarationKey {
-    CompilerKnownDeclarationKey::try_new(name)
-        .expect("the key of a declaration of the language is valid")
+    CompilerKnownDeclarationKey::try_new(name).expect("the key of a declaration of the language is valid")
 }
 
 /// One of the language's own predicates about raw memory.

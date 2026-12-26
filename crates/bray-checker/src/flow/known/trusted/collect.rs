@@ -582,7 +582,9 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         // A predicate of the program may observe anything that its arguments lead to.
         let known = match claimed.kind() {
-            ExecutionConditionKind::Predicate(predicate, _) => types.predicates.memory_predicate(predicate.definition()),
+            ExecutionConditionKind::Predicate(predicate, _) => {
+                types.predicates.memory_predicate(predicate.definition())
+            }
             _ => None,
         };
 
@@ -650,7 +652,12 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             return None;
         };
 
-        let known = self.premises.groups.types().predicates.memory_predicate(predicate.definition())?;
+        let known = self
+            .premises
+            .groups
+            .types()
+            .predicates
+            .memory_predicate(predicate.definition())?;
 
         let [left, left_count, right, right_count] = arguments.as_ref() else {
             return None;

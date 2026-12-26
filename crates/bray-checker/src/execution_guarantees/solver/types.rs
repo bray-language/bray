@@ -5,8 +5,8 @@ use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, 
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, GenericSubstitutionId,
-    NamedTypeSymbolId, PredicateDefinitionSymbolId, SemanticValueStore, TypeData, TypeId,
-    UnionSymbolId, UnionVariantSymbolId,
+    NamedTypeSymbolId, PredicateDefinitionSymbolId, SemanticValueStore, TypeData, TypeId, UnionSymbolId,
+    UnionVariantSymbolId,
 };
 use num_bigint::BigInt;
 

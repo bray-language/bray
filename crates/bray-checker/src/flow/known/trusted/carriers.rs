@@ -137,9 +137,13 @@ impl TrustedConditions<'_, '_> {
     pub(super) fn speaks_of_memory(&self, condition: &ExecutionCondition) -> bool {
         match condition.kind() {
             ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
-                ExecutionConditionKind::Predicate(predicate, _) => {
-                    self.premises.groups.types().predicates.memory_predicate(predicate.definition()).is_some()
-                }
+                ExecutionConditionKind::Predicate(predicate, _) => self
+                    .premises
+                    .groups
+                    .types()
+                    .predicates
+                    .memory_predicate(predicate.definition())
+                    .is_some(),
                 _ => false,
             },
             _ => condition.children().all(|child| self.speaks_of_memory(child)),

@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
-use bray_checker::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution, LanguagePredicates};
+use bray_checker::{
+    CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution,
+    LanguagePredicates,
+};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{

@@ -1,6 +1,6 @@
 use crate::{
-    LanguagePredicates,
-    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, SemanticUnitContext,
+    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, LanguagePredicates,
+    SemanticUnitContext,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_source::SourceSnapshot;
