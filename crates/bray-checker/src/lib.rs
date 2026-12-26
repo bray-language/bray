@@ -16,7 +16,9 @@ mod outcome;
 pub use portable_condition::portable_condition;
 pub use predicate::predicate_block_diagnostics;
 pub use storage::{closed_type_is_copyable, takes_place_value, type_is_copyable, type_is_copyable_in_context};
-pub use typing::numeric::{normalize_numeric_phase_requirements, normalize_numeric_requirements};
+pub use typing::numeric::{
+    normalize_numeric_condition, normalize_numeric_phase_requirements, normalize_numeric_requirements,
+};
 mod portable_condition;
 mod predicate;
 mod representation;

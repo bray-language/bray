@@ -9,7 +9,8 @@ use bray_ir::{
 };
 use bray_symbols::{
     AvailableCompilerKnownSymbols, ConstantValueData, ConstantValueKind, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStore, StructSymbolId, TypeData, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId,
+    NumericTruncation, RealConstantBits, SemanticValueStore, StructSymbolId, TypeData, TypeId,
+    UnionPayloadFieldSymbolId, UnionVariantSymbolId,
 };
 
 use crate::SyntheticLoweringError;
@@ -217,30 +218,11 @@ impl IntegerPolicy<'_> {
             .conversion_out_of_range()
             .expect("a checked conversion has the ConversionError representation");
 
-        let target_shape = integer_shape(target_representation, self.pointer_width);
+        let shapes = (self.shape(), integer_shape(target_representation, self.pointer_width));
 
-        // Every value of both types fits one bit wider than the wider type, signed.
-        let wide_bits = self.shape().0.max(target_shape.0) + 1;
-
-        let wide = self
-            .values
-            .intern_type(TypeData::ExactInteger {
-                bits: NonZeroU16::new(wide_bits).expect("a wide integer has bits"),
-                signed: true,
-            })
-            .map_err(SyntheticLoweringError::SemanticValue)?;
-
-        let exact = self.push(entry, truncate(value.clone()), wide)?;
+        let (below, above) = self.outside(entry, value.clone(), shapes)?;
 
         let boolean = self.boolean()?;
-
-        let (minimum, maximum) = integer_limits(target_shape);
-
-        let minimum = self.integer(wide, &minimum)?;
-        let maximum = self.integer(wide, &maximum)?;
-
-        let below = self.binary(entry, MirBinaryOperator::LessThan, exact.clone(), minimum, boolean)?;
-        let above = self.binary(entry, MirBinaryOperator::GreaterThan, exact, maximum, boolean)?;
         let outside = self.binary(entry, MirBinaryOperator::BitwiseOr, below, above, boolean)?;
 
         let failed = self.block()?;
@@ -264,6 +246,98 @@ impl IntegerPolicy<'_> {
         self.ret(fits, success);
 
         Ok(())
+    }
+
+    /// Converts the operand to the integer type of the result, or gives the nearest limit of that type when the value
+    /// doesn't fit. The representation is the one of the result.
+    pub(super) fn convert_saturating(
+        mut self,
+        entry: MirBlockId,
+        value: MirOperand,
+        conversion: NumericTruncation,
+    ) -> Result<(), SyntheticLoweringError> {
+        let (below, above) = match conversion {
+            NumericTruncation::Integer { source, .. } => {
+                let shapes = (integer_shape(source, self.pointer_width), self.shape());
+
+                self.outside(entry, value.clone(), shapes)?
+            }
+            NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } => {
+                let boolean = self.boolean()?;
+                let minimum = self.real(minimum)?;
+                let maximum = self.real(maximum)?;
+
+                // The minimum belongs to the values that fit when it is inclusive. The maximum never does.
+                let operator = if minimum_inclusive {
+                    MirBinaryOperator::LessThan
+                } else {
+                    MirBinaryOperator::LessThanOrEqual
+                };
+
+                let below = self.binary(entry, operator, value.clone(), minimum, boolean)?;
+
+                let above =
+                    self.binary(entry, MirBinaryOperator::GreaterThanOrEqual, value.clone(), maximum, boolean)?;
+
+                (below, above)
+            }
+            NumericTruncation::Lossless => panic!("a saturating conversion has an integer target"),
+        };
+
+        let (minimum, maximum) = integer_limits(self.shape());
+
+        let minimum = self.integer(self.result, &minimum)?;
+        let maximum = self.integer(self.result, &maximum)?;
+
+        let to_minimum = self.block()?;
+        let not_below = self.block()?;
+        let to_maximum = self.block()?;
+        let fits = self.block()?;
+
+        self.branch(entry, below, to_minimum, not_below);
+        self.branch(not_below, above, to_maximum, fits);
+
+        self.ret(to_minimum, minimum);
+        self.ret(to_maximum, maximum);
+
+        let converted = self.push(fits, truncate(value), self.result)?;
+
+        self.ret(fits, converted);
+
+        Ok(())
+    }
+
+    /// Returns whether an integer is below the minimum and whether it is above the maximum of the target type.
+    fn outside(
+        &mut self,
+        block: MirBlockId,
+        value: MirOperand,
+        (source, target): ((u16, bool), (u16, bool)),
+    ) -> Result<(MirOperand, MirOperand), SyntheticLoweringError> {
+        // Every value of both types fits one bit wider than the wider type, signed.
+        let wide_bits = source.0.max(target.0) + 1;
+
+        let wide = self
+            .values
+            .intern_type(TypeData::ExactInteger {
+                bits: NonZeroU16::new(wide_bits).expect("a wide integer has bits"),
+                signed: true,
+            })
+            .map_err(SyntheticLoweringError::SemanticValue)?;
+
+        let exact = self.push(block, truncate(value), wide)?;
+
+        let boolean = self.boolean()?;
+
+        let (minimum, maximum) = integer_limits(target);
+
+        let minimum = self.integer(wide, &minimum)?;
+        let maximum = self.integer(wide, &maximum)?;
+
+        let below = self.binary(block, MirBinaryOperator::LessThan, exact.clone(), minimum, boolean)?;
+        let above = self.binary(block, MirBinaryOperator::GreaterThan, exact, maximum, boolean)?;
+
+        Ok((below, above))
     }
 
     /// Constructs a `Result` variant with its one payload.
@@ -377,6 +451,16 @@ impl IntegerPolicy<'_> {
         Ok(MirOperand::Constant { value, ty })
     }
 
+    /// A constant of the operand type.
+    fn real(&self, value: RealConstantBits) -> Result<MirOperand, SyntheticLoweringError> {
+        let value = self
+            .values
+            .intern_constant_value(ConstantValueData::new(self.ty, ConstantValueKind::Real(value)))
+            .map_err(SyntheticLoweringError::SemanticValue)?;
+
+        Ok(MirOperand::Constant { value, ty: self.ty })
+    }
+
     fn block(&mut self) -> Result<MirBlockId, SyntheticLoweringError> {
         self.builder
             .push_block(self.source.clone(), MirBlockKind::Ordinary)
@@ -416,7 +500,8 @@ impl IntegerPolicy<'_> {
     }
 }
 
-/// Converts an integer to another integer type of any width, keeping its low bits.
+/// Converts an integer to another integer type of any width, keeping its low bits, or a real number that fits toward
+/// zero.
 pub(super) const fn truncate(operand: MirOperand) -> MirOperationKind {
     MirOperationKind::NumericConversion {
         kind: MirNumericConversionKind::Truncate,

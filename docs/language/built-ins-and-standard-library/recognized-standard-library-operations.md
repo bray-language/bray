@@ -22,6 +22,19 @@ belong to an explicitly named rounding policy. Boolean, character, complex and a
 `std.numeric.supports_truncation<Target, Source>()` reports the supported type domain, and
 `std.numeric.in_truncation_domain<Target, Source>(source)` observes the value domain for a supported pair.
 
+`std.numeric.saturate_to` exposes `const`. The target is an integer type, and the source is an integer or a real type. It
+returns the source, without the fraction of a real number, when the target type can hold that value, and otherwise the
+minimum or maximum value of the target type that is nearest to it. Positive infinity gives the maximum and negative
+infinity the minimum. NaN has no nearest value, so the ordinary requirement rejects it.
+`std.numeric.supports_saturation<Target, Source>()` reports the supported type domain, and
+`std.numeric.in_saturation_domain<Target, Source>(source)` observes the value domain for a supported pair. It holds for
+every integer, and for a real `source` when `source == source`.
+
+`std.numeric.wrap_to` exposes `const` and has
+[`with(integer<Target>(), integer<Source>())`](../contracts-and-trust/static-constraints.md#integer-types). It returns
+the source reduced modulo two to the power of the bit width of the target type, read in the two's complement range of
+that type. It accepts every source value.
+
 Ordinary calls, callable values, constant evaluation and imported contracts use the same domains. Predicate calls must
 establish the selected input requirements. The `const` modifier does not itself confer totality.
 

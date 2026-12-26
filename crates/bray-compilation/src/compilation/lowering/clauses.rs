@@ -118,9 +118,12 @@ impl Compilation {
         } else if let Some(callable) = self.body_callable(key)? {
             let clauses = self.own_predicate_clauses(callable, own.group, cancellation)?;
 
+            let checker = self.checker_context(cancellation)?;
+
             own.requires = predicates(&clauses, CallableContractClauseKind::Requires)
                 .filter_map(|(_, predicate)| predicate.condition())
-                .collect();
+                .map(|condition| bray_checker::normalize_numeric_condition(&checker, condition))
+                .collect::<Result<_, _>>()?;
 
             let promises = predicates(&clauses, CallableContractClauseKind::Ensures).map(|(_, predicate)| predicate);
 

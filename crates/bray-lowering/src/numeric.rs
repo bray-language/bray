@@ -33,12 +33,16 @@ pub(crate) fn lower_numeric_value<E>(
         ty: result,
     };
 
-    if hook == ImplementationHook::NumericTruncationSupported {
+    if hook.is_numeric_support_query() {
         assert!(input.is_none(), "numeric type query has no value arguments");
 
-        let truncation = NumericTruncation::for_instance(values, symbols, callable, pointer_width);
-
-        return Ok(boolean(truncation.is_some()));
+        return Ok(boolean(NumericTruncation::is_supported(
+            values,
+            symbols,
+            callable,
+            hook,
+            pointer_width,
+        )));
     }
 
     let Some((input, ty)) = input else {
@@ -56,7 +60,13 @@ pub(crate) fn lower_numeric_value<E>(
         );
     }
 
-    assert_eq!(hook, ImplementationHook::NumericTruncationDomain);
+    assert!(
+        matches!(
+            hook,
+            ImplementationHook::NumericTruncationDomain | ImplementationHook::NumericSaturationDomain
+        ),
+        "{hook:?} asks whether a numeric policy accepts a value"
+    );
 
     let plan = NumericTruncation::for_instance(values, symbols, callable, pointer_width)
         .expect("checked numeric policy satisfies its supported scalar type constraint");
@@ -64,6 +74,18 @@ pub(crate) fn lower_numeric_value<E>(
     let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } = plan else {
         return Ok(boolean(true));
     };
+
+    if hook == ImplementationHook::NumericSaturationDomain {
+        // Only NaN isn't equal to itself.
+        return emit(
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::Equal,
+                left: input.clone(),
+                right: input,
+            },
+            result,
+        );
+    }
 
     let bound = |bits| {
         values

@@ -1,4 +1,6 @@
-use bray_compiler_known::{IntegerRepresentation, NumericRepresentationKind, RepresentationRole, ScalarShape};
+use bray_compiler_known::{
+    ImplementationHook, IntegerRepresentation, NumericRepresentationKind, RepresentationRole, ScalarShape,
+};
 
 use super::RealConstantBits;
 use crate::{AvailableCompilerKnownSymbols, SemanticValueStore, TypeId};
@@ -69,6 +71,26 @@ impl NumericTruncation {
         };
 
         Self::for_types(values, symbols, source, target, pointer_width)
+    }
+
+    /// Answers a query whether the policy of `hook` supports the Target and Source types of its instance.
+    pub fn is_supported(
+        values: &SemanticValueStore,
+        symbols: &AvailableCompilerKnownSymbols,
+        callable: crate::CallableInstanceData,
+        hook: ImplementationHook,
+        pointer_width: u16,
+    ) -> bool {
+        let truncation = Self::for_instance(values, symbols, callable, pointer_width);
+
+        match hook {
+            ImplementationHook::NumericTruncationSupported => truncation.is_some(),
+            // Only an integer type has limits that a value can stop at.
+            ImplementationHook::NumericSaturationSupported => {
+                matches!(truncation, Some(Self::Integer { .. } | Self::RealToInteger { .. }))
+            }
+            _ => panic!("{hook:?} doesn't ask which types a numeric policy supports"),
+        }
     }
 
     /// Classifies checked source and target types for the selected pointer width.

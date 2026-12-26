@@ -17,6 +17,27 @@ extern const func truncate_to<Target, Source>(pos source: Source) -> Target
     requires(in_truncation_domain<Target, Source>(source))
     executes(pure, total);
 
+/// Whether the scalar type pair supports the saturation policy: an integer target, and an integer or a real source.
+extern const func supports_saturation<Target, Source>() -> bool
+    executes(pure, total);
+
+/// Whether source has a nearest value in the target type. Only NaN has none.
+extern const func in_saturation_domain<Target, Source>(pos source: Source) -> bool
+    with(Source: Copyable, supports_saturation<Target, Source>())
+    executes(pure, total);
+
+/// Converts a number to an integer type, or returns the nearest limit of that type when the value doesn't fit.
+/// A real source loses its fraction and must not be NaN.
+extern const func saturate_to<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_saturation<Target, Source>())
+    requires(in_saturation_domain<Target, Source>(source))
+    executes(pure, total);
+
+/// Converts an integer to another integer type, reduced modulo two to the power of the target's bit width.
+extern const func wrap_to<Target, Source>(pos source: Source) -> Target
+    with(integer<Target>(), integer<Source>())
+    executes(pure, total);
+
 /// Returns the exact result of `left + right` reduced to the bit width of `T`.
 extern func wrapping_add<T>(pos left: T, pos right: T) -> T
     with(integer<T>())

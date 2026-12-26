@@ -286,6 +286,12 @@ define_catalog_enum! {
         NumericTruncationSupported => "NumericTruncationSupported",
         /// Observes whether a scalar value belongs to its selected truncation domain.
         NumericTruncationDomain => "NumericTruncationDomain",
+        /// Converts a number to an integer type, giving the nearest limit where the value doesn't fit.
+        NumericSaturate => "NumericSaturate",
+        /// Checks the supported scalar type domain of numeric saturation.
+        NumericSaturationSupported => "NumericSaturationSupported",
+        /// Observes whether a scalar value belongs to its selected saturation domain.
+        NumericSaturationDomain => "NumericSaturationDomain",
         /// Adds two integers, wrapping the result to the type's bit width.
         IntegerWrappingAdd => "IntegerWrappingAdd",
         /// Subtracts two integers, wrapping the result to the type's bit width.
@@ -406,14 +412,24 @@ impl ImplementationHook {
             Self::NumericTruncate
                 | Self::NumericTruncationSupported
                 | Self::NumericTruncationDomain
+                | Self::NumericSaturate
+                | Self::NumericSaturationSupported
+                | Self::NumericSaturationDomain
                 | Self::IntegerCheckedConvert
         ) || self.is_integer_arithmetic()
             || self.is_integer_bit_operation()
     }
 
+    /// Whether this hook asks which types a numeric policy supports.
+    pub const fn is_numeric_support_query(self) -> bool {
+        matches!(self, Self::NumericTruncationSupported | Self::NumericSaturationSupported)
+    }
+
     /// Whether this operation branches on its inputs, so every call runs its compiler-provided body.
     pub const fn branches(self) -> bool {
-        self.is_integer_arithmetic() || self.is_ordering_method() || matches!(self, Self::IntegerCheckedConvert)
+        self.is_integer_arithmetic()
+            || self.is_ordering_method()
+            || matches!(self, Self::IntegerCheckedConvert | Self::NumericSaturate)
     }
 
     /// Whether this hook is an integer operation that gives a result where the operator has an asserted requirement.
@@ -716,6 +732,9 @@ mod tests {
             ImplementationHook::NumericTruncate,
             ImplementationHook::NumericTruncationSupported,
             ImplementationHook::NumericTruncationDomain,
+            ImplementationHook::NumericSaturate,
+            ImplementationHook::NumericSaturationSupported,
+            ImplementationHook::NumericSaturationDomain,
             ImplementationHook::IntegerWrappingAdd,
             ImplementationHook::IntegerWrappingSubtract,
             ImplementationHook::IntegerWrappingMultiply,

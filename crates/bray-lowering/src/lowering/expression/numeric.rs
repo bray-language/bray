@@ -21,16 +21,24 @@ impl Lowerer<'_> {
             return Ok(None);
         };
 
-        if hook == ImplementationHook::NumericTruncationSupported {
-            return Ok(self.lower_truncation_query(id, current, source, contract.callable()));
+        if hook.is_numeric_support_query() {
+            return Ok(self.lower_support_query(id, current, source, contract.callable(), hook));
         }
 
-        if hook != ImplementationHook::NumericTruncate {
+        let is_domain_query = matches!(
+            hook,
+            ImplementationHook::NumericTruncationDomain | ImplementationHook::NumericSaturationDomain
+        );
+
+        // The comparisons of a domain query show the flow checker what its answer says about the value.
+        if !(hook == ImplementationHook::NumericTruncate
+            || is_domain_query && self.names_concrete_types(contract.callable()))
+        {
             return Ok(None);
         }
 
         let [argument @ SelectedArgument::Explicit { .. }] = selection.arguments() else {
-            panic!("a checked truncation has one explicit scalar input");
+            panic!("a checked numeric conversion or its domain query has one explicit scalar input");
         };
 
         let lowered = self.lower_selected_argument_input(id, argument, current, &source)?;
@@ -42,6 +50,27 @@ impl Lowerer<'_> {
         current = block;
 
         let operand = lowered.value.expect("checked numeric input retains its staged scalar value");
+
+        if is_domain_query {
+            let ty = self.builder.operand_type(&operand);
+            let result = self.expression_type(id);
+
+            let value = crate::numeric::lower_numeric_value(
+                self.input.semantic_values(),
+                self.input.available_compiler_known_symbols(),
+                contract.callable(),
+                hook,
+                self.input.target().machine().pointer_width_bits().get(),
+                Some((operand, ty)),
+                result,
+                |operation, ty| {
+                    self.push_typed_value_operation(id, current, Self::retained_source(&source), operation, ty)
+                },
+                LoweringError::from,
+            )?;
+
+            return Ok(Some(LoweredExpression::continuing(current, Some(value), source)));
+        }
 
         current = self.lower_primitive_requirements(id, current, &source, selection, std::slice::from_ref(&operand))?;
 
@@ -60,29 +89,33 @@ impl Lowerer<'_> {
         Ok(Some(LoweredExpression::continuing(current, Some(value), source)))
     }
 
-    /// Answers whether one type truncates to another, when the call names both.
-    fn lower_truncation_query(
+    fn names_concrete_types(&self, callable: CallableInstanceData) -> bool {
+        self.input.semantic_values().substitution_is_concrete(callable.substitution())
+    }
+
+    /// Answers whether a policy converts one type to another, when the call names both.
+    fn lower_support_query(
         &self,
         id: BoundExpressionId,
         current: MirBlockId,
         source: MirSourceAnchor,
         callable: CallableInstanceData,
+        hook: ImplementationHook,
     ) -> Option<LoweredExpression> {
-        let values = self.input.semantic_values();
-
-        if !values.substitution_is_concrete(callable.substitution()) {
+        if !self.names_concrete_types(callable) {
             return None;
         }
 
-        let truncation = NumericTruncation::for_instance(
-            values,
+        let supported = NumericTruncation::is_supported(
+            self.input.semantic_values(),
             self.input.available_compiler_known_symbols(),
             callable,
+            hook,
             self.input.target().machine().pointer_width_bits().get(),
         );
 
         let value = MirOperand::Immediate {
-            value: MirImmediateValue::Boolean(truncation.is_some()),
+            value: MirImmediateValue::Boolean(supported),
             ty: self.expression_type(id),
         };
 
