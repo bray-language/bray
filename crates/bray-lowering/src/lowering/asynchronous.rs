@@ -143,7 +143,7 @@ impl Lowerer<'_> {
         let resume = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         let retention = self.frame_retention(source)?;
-        let cancellation = self.suspension_cleanup_edge(source, retention.clone())?;
+        let cancellation = self.suspension_cleanup_edge(source)?;
 
         let dispatch = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
@@ -177,8 +177,7 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         mut value: Option<MirOperand>,
     ) -> Result<(MirBlockId, Option<MirOperand>), LoweringError> {
-        let retention = self.frame_retention(source)?;
-        let cancellation = self.suspension_cleanup_edge(source, retention)?;
+        let cancellation = self.suspension_cleanup_edge(source)?;
 
         let resume = self
             .builder
@@ -200,7 +199,7 @@ impl Lowerer<'_> {
         source: MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
         let retention = self.frame_retention(&source)?;
-        let cancellation = self.suspension_cleanup_edge(&source, retention.clone())?;
+        let cancellation = self.suspension_cleanup_edge(&source)?;
 
         self.drive_frame(frame_value, completion, current, source, retention, cancellation)
     }

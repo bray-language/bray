@@ -15,6 +15,9 @@ use crate::result::CompileTimeUnit;
 use super::requirements::{InvokedDeclarations, RestatedMembers, TraitMemberCall};
 use super::storage::temporary_storage_indices;
 
+/// The owners that each scope ends, in declaration order, each with its root access and the cleanup phases its type needs.
+pub(crate) type ScopeOwners = BTreeMap<StorageScope, Arc<[(StorageIdentityId, StorageAccessId, AsyncCleanupPhases)]>>;
+
 /// A borrowed view of the checked HIR and direct lookup state required by lowering.
 ///
 /// The checker publishes the semantic analyses before this object is constructed. Lowering keeps
@@ -222,20 +225,21 @@ impl<'unit> LoweringInput<'unit> {
         }
     }
 
-    /// Returns the owners each scope ends, in declaration order, with the cleanup phases their types need. A value
-    /// that transfers out of the unit ends in no scope of it.
-    pub(crate) fn scope_owners(&self) -> BTreeMap<StorageScope, Vec<(StorageIdentityId, AsyncCleanupPhases)>> {
+    /// Returns the owners that each scope ends. A value that transfers out of the unit ends in no scope of it, and neither
+    /// does one that nothing accesses.
+    pub(crate) fn scope_owners(&self) -> ScopeOwners {
         let mut owners = BTreeMap::<_, Vec<_>>::new();
 
         for requirement in self.cleanup.requirements() {
             if let (Some(scope), false, AsyncStorageCleanupRequirement::Cleanup(phases)) =
                 (requirement.owner(), requirement.transfers(), requirement.cleanup())
+                && let Some(access) = self.storage.root_access(requirement.identity())
             {
-                owners.entry(scope).or_default().push((requirement.identity(), phases));
+                owners.entry(scope).or_default().push((requirement.identity(), access, phases));
             }
         }
 
-        owners
+        owners.into_iter().map(|(scope, owners)| (scope, owners.into())).collect()
     }
 
     /// Returns the storage that belongs to each scope, in declaration order. A value that transfers out of the unit

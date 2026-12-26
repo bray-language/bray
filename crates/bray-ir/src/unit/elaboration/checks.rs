@@ -137,7 +137,10 @@ const fn is_slice_length(operation: &MirOperationKind) -> bool {
 }
 
 /// Returns the values that the terminators and the chosen operations of a body read.
-fn read_values(unit: &MirUnit, counts: impl Fn(MirOperationId, &MirOperationKind) -> bool) -> BTreeSet<MirValueId> {
+pub(super) fn read_values(
+    unit: &MirUnit,
+    counts: impl Fn(MirOperationId, &MirOperationKind) -> bool,
+) -> BTreeSet<MirValueId> {
     let mut read = BTreeSet::new();
 
     for (id, operation) in unit.operations_with_ids() {
