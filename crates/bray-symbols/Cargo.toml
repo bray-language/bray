@@ -18,8 +18,9 @@ bray-source = { path = "../bray-source" }
 bray-symbols-derive = { path = "../bray-symbols-derive" }
 bray-syntax = { path = "../bray-syntax" }
 bray-target = { path = "../bray-target" }
-# The interning index hashes by the content digest each value ID already carries.
-hashbrown = { version = "0.17.1", default-features = false, features = ["inline-more"] }
+# The interning index hashes by the content digest each value ID already carries. The hasher for other maps is faster
+# than the standard one for their small ids, and `inline-more` keeps hot lookups inlined.
+hashbrown = { version = "0.17.1", default-features = false, features = ["default-hasher", "inline-more"] }
 semver = "1"
 
 [dev-dependencies]

@@ -307,6 +307,7 @@ dependencies = [
  "bray-target",
  "bray-test-protocol",
  "bray-testing",
+ "hashbrown 0.17.1",
  "serde",
  "serde_json",
  "spec-grammar",
@@ -421,6 +422,7 @@ dependencies = [
  "bray-symbols",
  "bray-target",
  "bray-testing",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]
@@ -465,6 +467,7 @@ dependencies = [
  "bray-symbols",
  "bray-target",
  "bray-testing",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]

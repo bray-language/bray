@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use hashbrown::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_package_interface::{InterfaceLanguageRevision, InterfaceValidationPolicy};

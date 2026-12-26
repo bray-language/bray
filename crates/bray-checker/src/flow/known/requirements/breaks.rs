@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use hashbrown::HashSet;
+use std::collections::{BTreeSet, VecDeque};
 
 use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirTerminatorKind, MirUnit};
@@ -428,7 +429,7 @@ fn failure_between(unit: &MirUnit, change: MirBlockId, block: MirBlockId) -> Opt
 /// Returns the blocks that a block leads to without a failure, the nearest first, starting with itself.
 fn normal_blocks(unit: &MirUnit, start: MirBlockId) -> impl Iterator<Item = MirBlockId> {
     let mut pending = VecDeque::from([start]);
-    let mut followed = HashSet::from([start]);
+    let mut followed = HashSet::<_>::from([start]);
 
     std::iter::from_fn(move || {
         let block = pending.pop_front()?;

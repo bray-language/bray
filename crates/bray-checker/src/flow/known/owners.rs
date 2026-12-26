@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use hashbrown::HashMap;
 
 use bray_ir::{MirAsyncOperation, MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirValueId};
 use bray_symbols::{SemanticValueStoreError, TypeData};

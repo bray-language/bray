@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use bray_ir::MirBlockId;
 use bray_symbols::{SemanticValueStoreError, TypeData};

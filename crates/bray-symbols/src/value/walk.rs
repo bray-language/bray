@@ -1,6 +1,6 @@
 //! Walks through the types of a value's parts, and finds types that contain ever larger versions of themselves.
 
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use super::{
     CallImplementation, ConstantTermData, GenericArgument, GenericSubstitutionId, SemanticReference, SemanticValue,

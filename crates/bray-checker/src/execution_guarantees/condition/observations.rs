@@ -1,7 +1,7 @@
 use super::ExecutionCondition;
 use super::traversal::{NodeIdentity, visit_once};
 use crate::execution_guarantees::ExecutionObservationKind as ObservationKind;
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 impl ExecutionCondition {
     /// Reading a stored reference preserves its own referent instead of rebasing it on the container.

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use hashbrown::HashSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundUnitKey;

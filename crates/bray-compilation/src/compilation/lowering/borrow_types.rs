@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashSet};
+use hashbrown::HashSet;
+use std::collections::BTreeSet;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_compiler_known::RepresentationRole;

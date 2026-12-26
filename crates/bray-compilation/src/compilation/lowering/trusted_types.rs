@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use hashbrown::HashMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_checker::flow::{BodyClauses, BodyTypes, KnownCallees, PredicateCondition, trusted_predicates};

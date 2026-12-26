@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use hashbrown::{HashMap, HashSet};
 
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirStorageId, MirUnit, MirValueId};
 

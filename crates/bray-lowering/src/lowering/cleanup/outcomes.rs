@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use hashbrown::HashMap;
 
 use bray_bound_tree::StorageScope;
 use bray_compiler_known::RepresentationRole;

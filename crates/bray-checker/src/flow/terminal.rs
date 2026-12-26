@@ -1,6 +1,6 @@
 //! What a destructor's body can't do to its receiver, because destruction ends the receiver's graceful cleanup.
 
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{
@@ -308,7 +308,7 @@ impl PointerValues {
 
 /// Returns the storages whose every value is a constant, or comes from another such storage.
 fn constant_storages(unit: &MirUnit) -> HashSet<MirStorageId> {
-    let mut sources = std::collections::HashMap::<MirStorageId, Vec<Option<MirStorageId>>>::new();
+    let mut sources = hashbrown::HashMap::<MirStorageId, Vec<Option<MirStorageId>>>::new();
 
     for (_, operation) in unit.operations_with_ids() {
         if let MirOperationKind::Store { destination, value, .. } = operation.kind()

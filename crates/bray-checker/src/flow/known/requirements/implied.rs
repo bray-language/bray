@@ -1,5 +1,5 @@
+use hashbrown::{HashMap, HashSet};
 use std::cell::{OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
@@ -225,7 +225,7 @@ impl BodyPremises<'_> {
         }
 
         let owners = self.terms.of_owners();
-        let mut seen = HashSet::from([name]);
+        let mut seen = HashSet::<_>::from([name]);
         let mut pending = vec![name];
         let mut is_kept = true;
 

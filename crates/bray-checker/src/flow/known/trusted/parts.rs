@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use bray_symbols::{PredicateDefinitionSymbolId, SemanticValueStoreError};
 

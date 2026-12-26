@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use hashbrown::HashMap;
 
 use bray_bound_tree::{CheckedMemoryOperationKind, MemoryOffsetUnit};
 use bray_ir::{

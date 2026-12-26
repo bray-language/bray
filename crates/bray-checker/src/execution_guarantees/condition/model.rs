@@ -1,7 +1,7 @@
 use bray_bound_tree::BoundOperator;
 use bray_symbols::ConstantValueData;
+use hashbrown::HashSet;
 use std::cmp::Ordering;
-use std::collections::HashSet;
 use std::sync::{Arc, OnceLock};
 
 use super::operands::ExecutionOperands;
@@ -543,7 +543,7 @@ impl ExecutionCondition {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use hashbrown::HashSet;
 
     use bray_bound_tree::BoundOperator::LogicalOr;
     use bray_symbols::{SymbolId, UnionVariantSymbolId};
@@ -575,6 +575,8 @@ mod tests {
             seen.len() <= 41,
             "unknown detection follows the graph rather than its expanded tree"
         );
+
+        drop(seen);
 
         let qualified = C::new(K::Trusted(C::unknown()));
 

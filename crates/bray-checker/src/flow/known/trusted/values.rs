@@ -1,5 +1,5 @@
+use hashbrown::HashMap;
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};

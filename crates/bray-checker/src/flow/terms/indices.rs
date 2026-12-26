@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashMap};
+use hashbrown::HashMap;
+use std::collections::BTreeSet;
 
 use bray_ir::{MirOperand, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
 

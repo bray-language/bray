@@ -1,7 +1,8 @@
 //! Whether a type condition holds for a type. A condition follows from the parts of the type, and from what the
 //! enclosing generic declarations state about the types that are still open.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use hashbrown::HashSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::SymbolQueryProvider;
 use bray_compiler_known::{ImplementationHook, RepresentationRole};

@@ -1,5 +1,6 @@
+use hashbrown::{HashMap, HashSet};
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
@@ -721,7 +722,7 @@ pub(super) fn replace(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use hashbrown::HashSet;
 
     use super::{Fact, still_equal, used_as_index};
     use crate::{ExecutionCondition, ExecutionConditionKind};

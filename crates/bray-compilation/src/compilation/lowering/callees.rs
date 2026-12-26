@@ -1,6 +1,6 @@
 //! The declarations behind the calls of a body.
 
-use std::collections::HashMap;
+use hashbrown::HashMap;
 use std::sync::Arc;
 
 use bray_ir::{

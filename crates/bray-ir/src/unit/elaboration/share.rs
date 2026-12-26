@@ -1,7 +1,7 @@
+use hashbrown::{HashMap, hash_map::Entry};
 use std::borrow::Cow;
 use std::cell::OnceCell;
-use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::checks::read_values;
 use crate::unit::local_id_remap::{MirLocalIdMapping, remap_operation, remap_terminator};

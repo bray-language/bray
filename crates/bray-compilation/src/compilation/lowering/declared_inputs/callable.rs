@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+use hashbrown::{HashMap, hash_map::Entry};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;

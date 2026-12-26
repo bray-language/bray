@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use hashbrown::{HashMap, HashSet};
 
 use bray_ir::{
     MirBlockId, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirStorageId,
@@ -217,7 +217,7 @@ impl BodyTerms<'_> {
 
                 let more = through
                     .iter()
-                    .filter(|(id, _)| !used.contains(id))
+                    .filter(|(id, _)| !used.contains(*id))
                     .filter(|(_, through)| {
                         through.iter().any(|borrow| match borrow {
                             Through::Loan(loan) => state.holders(loans, *loan).iter().any(is_used),

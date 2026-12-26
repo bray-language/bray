@@ -137,8 +137,8 @@ pub(super) struct Lowerer<'unit> {
     /// The receiver of the destructor being lowered, which the destructor's owner ends after the body.
     pub(super) consumed_receiver: Option<StorageIdentityId>,
     pub(super) abnormal_cleanup_machine: Option<super::cleanup::AbnormalCleanupMachine>,
-    pub(super) terminal_state_blocks: std::collections::HashMap<super::cleanup::TerminalState, MirBlockId>,
-    pub(super) cleanup_transfer_places: std::collections::HashMap<(bray_ir::MirStorageKind, TypeId), bray_ir::MirPlace>,
+    pub(super) terminal_state_blocks: hashbrown::HashMap<super::cleanup::TerminalState, MirBlockId>,
+    pub(super) cleanup_transfer_places: hashbrown::HashMap<(bray_ir::MirStorageKind, TypeId), bray_ir::MirPlace>,
 }
 
 /// Lowers one complete checked semantic unit into validated backend-independent MIR.
@@ -213,8 +213,8 @@ impl<'unit> Lowerer<'unit> {
             cleanup_exit: bray_ir::MirCleanupExit::Successful,
             consumed_receiver,
             abnormal_cleanup_machine: None,
-            terminal_state_blocks: std::collections::HashMap::new(),
-            cleanup_transfer_places: std::collections::HashMap::new(),
+            terminal_state_blocks: hashbrown::HashMap::new(),
+            cleanup_transfer_places: hashbrown::HashMap::new(),
         }
     }
 

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use hashbrown::HashMap;
 
 use bray_ir::{MirPlace, MirPlaceEffect, MirProjection, MirStorageKind, MirUnit};
 use bray_symbols::{ConstantTermId, SemanticValueStoreError};

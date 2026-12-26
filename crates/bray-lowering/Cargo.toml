@@ -15,6 +15,9 @@ bray-runtime-interface = { path = "../bray-runtime-interface" }
 bray-ir = { path = "../bray-ir" }
 bray-symbols = { path = "../bray-symbols" }
 bray-target = { path = "../bray-target" }
+# Its hasher is faster than the standard one for the small ids that the maps use as keys, and `inline-more` keeps their
+# hot lookups inlined.
+hashbrown = { version = "0.17.1", default-features = false, features = ["default-hasher", "inline-more"] }
 
 [dev-dependencies]
 bray-symbols = { path = "../bray-symbols", features = ["test-support"] }
