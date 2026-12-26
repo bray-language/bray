@@ -3,12 +3,11 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundPatternKind, BoundUnitKey};
-use bray_checker::flow::unread_stores;
+use bray_checker::flow::{BodyOwnership, unread_stores};
 use bray_diagnostics::{
     Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
 };
-use bray_ir::MirUnit;
 
 use super::super::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -17,11 +16,11 @@ impl Compilation {
     pub(super) fn unread_store_warnings(
         &self,
         key: &BoundUnitKey,
-        mir: &MirUnit,
+        ownership: &BodyOwnership<'_>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let mut warnings = DiagnosticBag::new();
-        let stores = unread_stores(mir);
+        let stores = unread_stores(ownership);
 
         if stores.is_empty() {
             return Ok(warnings);
