@@ -165,7 +165,10 @@ impl Lowerer<'_> {
             source,
             MirMemoryOperation::new(
                 CheckedMemoryOperationKind::RawBufferGrow { element },
-                [MirOperand::Copy(Self::retained_place(buffer)), MirOperand::Copy(grown)],
+                [
+                    MirOperand::Copy(Self::retained_place(buffer)),
+                    MirOperand::Copy(grown),
+                ],
                 [buffer.ty(), integer],
                 Some(boolean),
             ),

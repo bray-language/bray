@@ -26,7 +26,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             MemoryLayoutQueryKind::Alignment => self.layout_integer_result(operation, layout.alignment().get()),
             MemoryLayoutQueryKind::Layout => self.translate_allocation_layout(operation, memory, layout),
-            MemoryLayoutQueryKind::GrownCapacity => self.translate_grown_capacity(operation_id, operation, memory, layout),
+            MemoryLayoutQueryKind::GrownCapacity => {
+                self.translate_grown_capacity(operation_id, operation, memory, layout)
+            }
             MemoryLayoutQueryKind::Trailing => self.translate_trailing_layout(operation, memory, ty, layout),
         }
     }

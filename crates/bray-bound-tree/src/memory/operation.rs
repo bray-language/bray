@@ -146,8 +146,7 @@ pub enum MemoryLayoutQueryKind {
     Stride,
     /// Allocation layout for a requested element count.
     Layout,
-    /// Capacity that a full buffer of the requested capacity grows to, or zero when no allocation holds one more element.
-    /// Only the compiler asks for it.
+    /// Internal query for the next capacity of a full buffer, or zero when no allocation holds one more element.
     GrownCapacity,
     /// Allocation layout for one flexible product prefix and a requested trailing count.
     Trailing,
