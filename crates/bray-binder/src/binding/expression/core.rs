@@ -517,7 +517,7 @@ mod tests {
     use crate::query::test_support::TestFixture;
     use bray_bound_tree::{
         BoundAssignmentOperator, BoundControlTransferKind, BoundExpression, BoundLiteralKind, BoundOperator,
-        BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, walk_bound_tree,
+        BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, walk_bound_unit_view,
     };
 
     #[test]
@@ -628,7 +628,7 @@ mod tests {
         let mut saw_mutable_borrow = false;
         let mut saw_with_pattern = false;
 
-        walk_bound_tree(result.unit().tree(), block, |event| {
+        walk_bound_unit_view(result.unit().view(), block, |event| {
             let BoundWalkEvent::Enter(node) = event else {
                 return BoundWalkControl::Continue;
             };
@@ -944,7 +944,7 @@ mod tests {
         let mut generator_region = None;
         let mut yield_target = None;
 
-        walk_bound_tree(result.unit().tree(), block, |event| {
+        walk_bound_unit_view(result.unit().view(), block, |event| {
             let BoundWalkEvent::Enter(node) = event else {
                 return BoundWalkControl::Continue;
             };
