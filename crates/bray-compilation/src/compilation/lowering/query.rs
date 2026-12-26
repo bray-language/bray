@@ -145,11 +145,12 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let mut unread = DiagnosticBag::new();
 
-        let checked = self.check_lowered_body(mir, key, storage.result().value(), cancellation, |proofs, cleanup| {
-            unread = self.unread_store_warnings(key, proofs.ownership, cancellation)?;
+        let checked =
+            self.check_lowered_body(mir, key, storage.result().value(), cancellation, |proofs, cleanup| {
+                unread = self.unread_store_warnings(key, proofs.ownership, cancellation)?;
 
-            derive(proofs, cleanup)
-        })?;
+                derive(proofs, cleanup)
+            })?;
 
         Ok(match checked {
             Ok(body) => (Some(body), diagnostics.merged(&unread)),
