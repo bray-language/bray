@@ -34,6 +34,11 @@ impl CheckedConstantTerms {
         Ok(checked)
     }
 
+    /// Adds the checked term for one exact source occurrence.
+    pub fn insert(&mut self, occurrence: ConstantExpressionOccurrenceKey, term: ConstantTermId) {
+        self.terms.insert(occurrence, term);
+    }
+
     /// Returns the checked term for one exact source occurrence.
     pub fn term(&self, occurrence: ConstantExpressionOccurrenceKey) -> Option<ConstantTermId> {
         self.terms.get(&occurrence).copied()

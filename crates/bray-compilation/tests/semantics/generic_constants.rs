@@ -560,3 +560,24 @@ fn the_type_of_a_const_parameter_is_checked_at_its_declaration() {
         }
     }
 }
+
+#[test]
+fn many_constant_arguments_can_depend_on_the_arguments_before_them() {
+    const COUNT: usize = 40;
+
+    let parameters = (0..COUNT).map(|index| format!(", const A{index}: T")).collect::<String>();
+    let arguments = ", 0".repeat(COUNT);
+    let nested = (0..COUNT).fold("i32".to_owned(), |inner, _| format!("Link<{inner}, 1, [0]>"));
+
+    assert_eq!(
+        source_errors(&format!(
+            "module app;
+
+            struct Link<T, const N: usize, const VALUE: [i32; N]> {{ inner: T; }}
+
+            func list<T{parameters}>() {{}}
+            func check(pos value: &{nested}) {{ list<i32{arguments}>(); }}"
+        )),
+        []
+    );
+}

@@ -40,6 +40,14 @@ impl Compilation {
     ) -> Result<BoundUnitKey, FactQueryError> {
         let expected = self.expected_constant_type(occurrence, cancellation)?;
 
+        self.embedded_constant_key_of_type(occurrence, expected)
+    }
+
+    fn embedded_constant_key_of_type(
+        &self,
+        occurrence: &ConstantExpressionOccurrence,
+        expected: TypeId,
+    ) -> Result<BoundUnitKey, FactQueryError> {
         let owner = self.symbol_graph()?.symbol_key(occurrence.key().owner()).ok_or_else(|| {
             SemanticQueryFailure::contract(
                 SemanticQueryContext::Symbol(occurrence.key().owner()),
@@ -70,6 +78,17 @@ impl Compilation {
         occurrence: &ConstantExpressionOccurrence,
         cancellation: &CancellationToken,
     ) -> Result<TypeId, FactQueryError> {
+        self.expected_constant_type_after(occurrence, &mut CheckedConstantTerms::new(), cancellation)
+    }
+
+    /// Returns the expected type with the terms of the constants before the expression. The types of these constants can
+    /// depend on each other in the same way, so each of them is checked once and its term goes into `terms`.
+    fn expected_constant_type_after(
+        &self,
+        occurrence: &ConstantExpressionOccurrence,
+        terms: &mut CheckedConstantTerms,
+        cancellation: &CancellationToken,
+    ) -> Result<TypeId, FactQueryError> {
         let (parameter, inherited, parameters, arguments) = match occurrence.expected_type() {
             ConstantExpressionExpectedType::Resolved(ty) => return Ok(*ty),
             ConstantExpressionExpectedType::GenericParameter { parameter, inherited, parameters, arguments } => {
@@ -92,16 +111,24 @@ impl Compilation {
             _ => return error(),
         }
 
-        let constants = self.checked_constant_terms_for_occurrences(
-            GenericArgumentTemplate::constant_expressions(arguments),
-            cancellation,
-        )?;
+        for constant in GenericArgumentTemplate::constant_expressions(arguments) {
+            if terms.term(constant.key()).is_some() {
+                continue;
+            }
 
-        if constants.diagnostics().has_errors() {
-            return error();
+            let term = self
+                .expected_constant_type_after(&constant, terms, cancellation)
+                .and_then(|expected| self.embedded_constant_key_of_type(&constant, expected))
+                .and_then(|key| self.embedded_unit_term(key, cancellation));
+
+            match term {
+                Ok(term) if !term.diagnostics().has_errors() => terms.insert(constant.key(), *term.value()),
+                Ok(_) | Err(FactQueryError::Cycle(_)) => return error(),
+                Err(error) => return Err(error),
+            }
         }
 
-        let arguments = resolve_generic_argument_templates(values, arguments, constants.value())
+        let arguments = resolve_generic_argument_templates(values, arguments, terms)
             .expect("every constant expression in the arguments has been checked");
 
         let owner = binding
