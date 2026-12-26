@@ -267,7 +267,7 @@ struct ControlledLinkHost {
     /// The directory of the runtime's own objects, for targets that link them one by one.
     runtime: PathBuf,
     directory: PathBuf,
-    /// The archives that take the place of the runtime and of the standard library.
+    /// The archives that take the place of the runtime and of the standard library, in this order.
     archives: [PathBuf; 2],
 }
 
@@ -275,14 +275,14 @@ impl ControlledLinkHost {
     fn response_file(&self, file: &ExternalToolResponseFile) -> ExternalToolResponseFile {
         let contents = str::from_utf8(file.contents()).expect("linker arguments are UTF-8");
         let mut arguments = Vec::new();
-        let mut replaces_runtime = false;
+        let mut runtime = None;
         let mut replaces_library = false;
 
         for (index, line) in contents.lines().enumerate() {
             let path = PathBuf::from(line.trim_matches('"').replace(r"\\", r"\"));
 
             if path.starts_with(&self.runtime) || is_staged(&path, LinkStaging::RUNTIME_OBJECT_ARCHIVE) {
-                replaces_runtime = true;
+                runtime = Some(controlled_runtime(line, &self.archives[0]));
                 continue;
             }
 
@@ -301,12 +301,14 @@ impl ControlledLinkHost {
             }
         }
 
+        let runtime = runtime.expect("a program that links the usual runtime runs outside the controller");
+
         assert!(
-            replaces_runtime && replaces_library,
-            "a program that links the usual runtime or standard library runs outside the controller"
+            replaces_library,
+            "a program that links the usual standard library runs outside the controller"
         );
 
-        arguments.extend(self.archives.iter().map(|archive| argument(archive)));
+        arguments.extend([runtime, argument(&self.archives[1])]);
 
         ExternalToolResponseFile::try_new(file.path(), arguments.join("\n").into_bytes())
             .expect("the response file keeps its path")
@@ -325,6 +327,19 @@ fn is_staged(path: &Path, stem: &str) -> bool {
     path.file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.strip_prefix("lib").unwrap_or(name).starts_with(stem))
+}
+
+/// Returns the argument that links the controlled runtime in place of a usual input. On Windows, the runtime names the
+/// platform functions it brings along only in linker directives. The linker reads those from the files it loads, so it
+/// must load every file of the runtime, as it does for the usual input.
+fn controlled_runtime(usual: &str, archive: &Path) -> String {
+    const WHOLE: &str = "/wholearchive:";
+
+    if usual.trim_start_matches('"').starts_with(WHOLE) {
+        argument(Path::new(&format!("{WHOLE}{}", archive.display())))
+    } else {
+        argument(archive)
+    }
 }
 
 fn argument(path: &Path) -> String {
@@ -360,16 +375,22 @@ mod tests {
 
     #[test]
     fn the_controlled_archives_replace_the_usual_inputs_on_every_naming_scheme() {
-        for inputs in [
-            [
-                "staging/libruntime-objects.a",
-                "staging/libpackage-objects-0.a",
-            ],
-            [
-                "/wholearchive:staging/runtime-objects.lib",
-                "/wholearchive:staging/package-objects-0.lib",
-            ],
-            ["runtime/native/unit.o", "staging/imported-1.o"],
+        for (inputs, runtime) in [
+            (
+                [
+                    "staging/libruntime-objects.a",
+                    "staging/libpackage-objects-0.a",
+                ],
+                "controlled-runtime.a",
+            ),
+            (
+                [
+                    "/wholearchive:staging/runtime-objects.lib",
+                    "/wholearchive:staging/package-objects-0.lib",
+                ],
+                "/wholearchive:controlled-runtime.a",
+            ),
+            (["runtime/native/unit.o", "staging/imported-1.o"], "controlled-runtime.a"),
         ] {
             let host = ControlledLinkHost {
                 native: NativeExternalToolHost::default(),
@@ -388,7 +409,7 @@ mod tests {
 
             assert_eq!(
                 String::from_utf8_lossy(host.response_file(&file).contents()),
-                "\"program.o\"\n\"staging/libimported-0.a\"\n\"controlled-runtime.a\"\n\"controlled-library.a\"",
+                format!("\"program.o\"\n\"staging/libimported-0.a\"\n\"{runtime}\"\n\"controlled-library.a\""),
                 "{inputs:?}"
             );
         }
