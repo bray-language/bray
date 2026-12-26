@@ -5,7 +5,7 @@ use bray_bound_tree::BoundOperator;
 use bray_ir::MirBlockId;
 
 use super::flow::EvidenceFlow;
-use super::kept::{MergeCondition, body_name};
+use super::kept::{MergeCondition, SearchedConditions, body_name};
 use super::model::{AssumptionId, EvidenceId, FoundEvidence, Goal, Standing, TrustedConditions};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis};
 use crate::flow::dense::DenseIndex;
@@ -16,8 +16,9 @@ use crate::flow::terms::{BodyTerms, BodyValueName};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
 /// What a goal requires at each point before its call.
+#[derive(Default)]
 struct EarlierConditions {
-    conditions: HashSet<MergeCondition>,
+    conditions: Vec<MergeCondition>,
     /// The writes that leave a new value in what the conditions speak of.
     writes: Vec<ConditionWrite>,
 }
@@ -112,13 +113,15 @@ impl EvidenceFlow<'_, '_> {
             return BTreeSet::new();
         }
 
-        // Each part of a condition before and after a write to what it speaks of.
+        // Each part of a condition that a write changes, before and after it.
         let written = writes
             .iter()
             .flat_map(|write| {
                 let parts = trusted_parts(&write.before).into_iter().zip(trusted_parts(&write.after));
 
-                parts.map(|(before, after)| (write.location, before, after))
+                parts
+                    .filter(|(before, after)| before != after)
+                    .map(|(before, after)| (write.location, before, after))
             })
             .collect::<Vec<_>>();
 
@@ -266,55 +269,65 @@ impl EvidenceFlow<'_, '_> {
 
 impl TrustedConditions<'_, '_> {
     /// Returns what a goal requires at its location and, with the names that values have there, before each write to them.
+    ///
+    /// The search follows each written value once for each requirement, because a loop can write to a value without end.
     fn conditions_before(
         &self,
         location: BodyLocation,
         required: &[&ExecutionCondition],
         owners: &BodyTerms<'_>,
     ) -> EarlierConditions {
-        let mut conditions = HashSet::new();
+        let mut earlier = EarlierConditions::default();
 
-        self.add_goal_conditions(location, required.iter().copied(), &mut conditions, &mut Vec::new());
+        for required in required {
+            let mut searched = SearchedConditions::default();
 
-        let mut pending = conditions.iter().cloned().collect::<Vec<_>>();
-        let mut followed = HashSet::new();
-        let mut writes = Vec::new();
+            self.add_goal_conditions(location, [*required], &mut searched, &mut Vec::new());
 
-        while let Some((_, condition)) = pending.pop() {
-            let mut written = Vec::new();
+            let mut followed = HashSet::new();
+            let mut next = 0;
 
-            add_written(&condition, &mut written);
+            // The search adds to the list that this walks over, so it shares each condition.
+            while let Some((_, condition)) = searched.ordered.get(next).cloned() {
+                next += 1;
 
-            for (name, location, path) in written {
-                if !followed.insert(name.clone()) {
-                    continue;
+                let mut written = Vec::new();
+
+                for part in trusted_parts(&condition) {
+                    add_written(part.condition, &mut written);
                 }
 
-                let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), path);
+                for (name, location, path) in written {
+                    // The set shares the name with the list of written values.
+                    if !followed.insert(name.clone()) {
+                        continue;
+                    }
 
-                let held = owners.at(location, |terms| terms.place(&place)).as_owner();
-                let earlier = replace(&condition, &|term| (*term == name).then(|| held.clone()));
-                let mut before = HashSet::new();
+                    let place = self.premises.facts.move_paths().place(self.premises.unit.unit(), path);
 
-                self.add_merge_conditions(
-                    &earlier,
-                    self.premises.facts.block(location),
-                    &mut before,
-                    &mut Vec::new(),
-                    &mut Vec::new(),
-                );
+                    let held = owners.at(location, |terms| terms.place(&place)).as_owner();
+                    let before = replace(&condition, &|term| (*term == name).then(|| held.clone()));
 
-                pending.extend(before.into_iter().filter(|found| conditions.insert(found.clone())));
+                    self.add_merge_conditions(
+                        &before,
+                        self.premises.facts.block(location),
+                        &mut searched,
+                        &mut Vec::new(),
+                        &mut Vec::new(),
+                    );
 
-                writes.push(ConditionWrite {
-                    location,
-                    before: earlier,
-                    after: condition.clone(),
-                });
+                    earlier.writes.push(ConditionWrite {
+                        location,
+                        before,
+                        after: condition.clone(),
+                    });
+                }
             }
+
+            earlier.conditions.extend(searched.ordered);
         }
 
-        EarlierConditions { conditions, writes }
+        earlier
     }
 }
 

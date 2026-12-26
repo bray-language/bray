@@ -19,6 +19,29 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 /// A condition that evidence has to show on each path into a block where paths meet.
 pub(super) type MergeCondition = (MirBlockId, ExecutionCondition);
 
+/// The conditions that a search went through, each once and in the order of the search.
+#[derive(Default)]
+pub(super) struct SearchedConditions {
+    pub(super) ordered: Vec<MergeCondition>,
+    known: HashSet<MergeCondition>,
+}
+
+impl SearchedConditions {
+    /// Adds a condition. Returns whether it is new.
+    fn insert(&mut self, block: MirBlockId, condition: &ExecutionCondition) -> bool {
+        // The list and the set share the condition with the search.
+        let condition = (block, condition.clone());
+
+        let is_new = self.known.insert(condition.clone());
+
+        if is_new {
+            self.ordered.push(condition);
+        }
+
+        is_new
+    }
+}
+
 impl TrustedConditions<'_, '_> {
     /// Finds the evidence again with what the merges of the body keep, to prove goals that `found` doesn't prove.
     ///
@@ -97,7 +120,7 @@ impl TrustedConditions<'_, '_> {
     /// Returns what merges would have to keep for the goals to hold.
     fn merge_conditions(&self, goals: &[usize]) -> HashMap<MirBlockId, Vec<ExecutionCondition>> {
         let mut wanted = Vec::new();
-        let mut seen = HashSet::new();
+        let mut seen = SearchedConditions::default();
 
         for goal in self.goals_of(goals) {
             self.add_goal_conditions(goal.location, &goal.required, &mut seen, &mut wanted);
@@ -117,7 +140,7 @@ impl TrustedConditions<'_, '_> {
         &self,
         location: BodyLocation,
         required: impl IntoIterator<Item = &'a ExecutionCondition>,
-        seen: &mut HashSet<MergeCondition>,
+        seen: &mut SearchedConditions,
         wanted: &mut Vec<MergeCondition>,
     ) {
         let block = self.premises.facts.block(location);
@@ -200,11 +223,11 @@ impl TrustedConditions<'_, '_> {
         &self,
         condition: &ExecutionCondition,
         mut block: MirBlockId,
-        seen: &mut HashSet<MergeCondition>,
+        seen: &mut SearchedConditions,
         inside: &mut Vec<MirBlockId>,
         wanted: &mut Vec<MergeCondition>,
     ) {
-        if condition.contains_unknown() || !seen.insert((block, condition.clone())) {
+        if condition.contains_unknown() || !seen.insert(block, condition) {
             return;
         }
 
