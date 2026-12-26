@@ -98,9 +98,12 @@ impl Compilation {
 
     /// Returns the language's own predicates on the selected target.
     pub(in crate::compilation) fn language_predicates(&self) -> &Arc<LanguagePredicates> {
+        // Every request asks for the symbols, so that each query records that it depends on the target.
+        let symbols = self.available_compiler_known_symbols();
+
         self.state
             .language_predicates
-            .get_or_init(|| Arc::new(LanguagePredicates::new(self.available_compiler_known_symbols())))
+            .get_or_init(|| Arc::new(LanguagePredicates::new(symbols)))
     }
 
     /// Returns the loaded source snapshots.
