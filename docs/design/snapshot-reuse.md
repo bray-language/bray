@@ -53,7 +53,9 @@ use one where it needs the other.
 
 ## Unit identity
 
-A bound unit is identified by its owner, its kind and its anchor. Compact unit numbers are local to a chain of snapshots.
+A bound unit is identified by its owner, its kind and its anchor. A constant expression in a type or a generic argument
+is also identified by the type that it is checked against, because the arms of an overload can declare different types
+for one argument. Compact unit numbers are local to a chain of snapshots.
 A revised snapshot inherits the numbers of the units that still exist and gives new numbers to new ones. A number is
 never given to a second unit in the same chain.
 

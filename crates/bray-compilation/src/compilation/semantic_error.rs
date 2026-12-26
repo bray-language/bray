@@ -219,10 +219,6 @@ pub(crate) enum SemanticQueryViolation {
         target: TypeId,
         role: bray_compiler_known::CompilerKnownOperationRole,
     },
-    ConstantExpectationMismatch {
-        expected: bray_symbols::ConstantExpressionExpectedType,
-        actual: bray_symbols::ConstantExpressionExpectedType,
-    },
     ImportedRecordKindMismatch {
         expected: bray_package_interface::InterfaceSemanticRecordKind,
         actual: bray_package_interface::InterfaceSemanticRecordKind,

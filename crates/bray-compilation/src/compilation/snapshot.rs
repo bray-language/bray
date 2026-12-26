@@ -154,9 +154,9 @@ fn reuse_resolved_queries(previous: &super::state::CompilationState, updated: &m
             .lock()
             .expect("no thread panics while it holds the source of the constant code")
             .iter()
-            .filter(|(_, unit)| keeps_unit(&edits, &updated.sources, unit.source()))
+            .filter(|(_, units)| units.values().all(|unit| keeps_unit(&edits, &updated.sources, unit.source())))
             // The snapshots share the Arc-backed keys.
-            .map(|(code, unit)| (*code, unit.clone()))
+            .map(|(code, units)| (*code, units.clone()))
             .collect();
 
         updated.constant_code_units = std::sync::Mutex::new(code);

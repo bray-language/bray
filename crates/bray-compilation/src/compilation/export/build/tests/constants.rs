@@ -285,6 +285,53 @@ fn imported_constant_code_runs_with_the_arguments_of_its_user() {
 }
 
 #[test]
+fn constant_arguments_of_imported_declarations_depend_on_the_arguments_before_them() {
+    let provider = compilation(
+        "
+        module api;
+        struct Tagged<T, const VALUE: T> { inner: T; }
+        struct Holder<T, const N: usize> { items: [T; N]; }
+        impl Holder<E, COUNT>
+        {
+            static const func pick<const PLACES: [usize; COUNT]>() -> usize with(COUNT > 1) { return PLACES[1]; }
+        }
+        const func pick<T, const VALUE: T>() -> T with(T: Copyable) { return VALUE; }
+        const func last<const N: usize, const VALUES: [usize; N]>() -> usize with(N > 0) { return VALUES[N - 1]; }
+        overload choose = { choose_small, choose_large }
+        const func choose_small<const N: u8>(pos value: i32) -> usize { return 1; }
+        const func choose_large<const N: usize>(pos value: bool) -> usize { return N; }
+    ",
+    );
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let dependency = implementation_dependency(export(&provider));
+
+    for (main, expected) in [
+        ("let bytes: [u8; example.package.api.pick<usize, 5>()] = [0; 5];", 0),
+        ("let bytes: [u8; example.package.api.last<2, [7, 8]>()] = [0; 8];", 0),
+        ("let bytes: [u8; example.package.api.Holder<u8, 2>.pick<[3, 4]>()] = [0; 4];", 0),
+        ("let bytes: [u8; example.package.api.choose<300>(true)] = [0; 300];", 0),
+        ("let tagged = example.package.api.Tagged<bool, true> { inner = false };", 0),
+        ("example.package.api.pick<usize, true>();", 1),
+        ("example.package.api.last<2, [7, 8, 9]>();", 1),
+        ("example.package.api.Holder<u8, 2>.pick<[3, 4, 5]>();", 1),
+    ] {
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &format!("module app; using example.package.api; func main() -> i32 {{ {main} return 0; }}"),
+            [dependency.clone()],
+        );
+
+        assert_eq!(
+            consumer.check_diagnostics().errors().count(),
+            expected,
+            "{main}: {:?}",
+            consumer.check_diagnostics()
+        );
+    }
+}
+
+#[test]
 fn an_imported_constant_can_have_a_built_in_union_type() {
     assert_imported_constant(
         "const SHARED: Ordering = Ordering.Less;",

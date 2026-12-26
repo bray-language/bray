@@ -548,7 +548,7 @@ where
             scope: call.scope,
         };
 
-        let Some(arguments) = bind_generic_arguments(context, call, &declaration, diagnostics)? else {
+        let Some(arguments) = bind_generic_arguments(context, call, &declaration, None, diagnostics)? else {
             return Ok(None);
         };
 
@@ -574,7 +574,7 @@ where
 
     let combined_call = CallGenericContext { arguments: &argument_syntax, scope: call.scope };
 
-    let Some(arguments) = bind_generic_arguments(context, combined_call, &declaration, diagnostics)? else {
+    let Some(arguments) = bind_generic_arguments(context, combined_call, &declaration, None, diagnostics)? else {
         return Ok(None);
     };
 

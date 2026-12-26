@@ -82,7 +82,6 @@ impl FactRuntimeFailure {
 pub(crate) enum SynchronizationComponent {
     CancellationInterests,
     CellMap,
-    EmbeddedConstantExpectations,
     FactCell,
     RuntimeDependencies,
     RuntimeWaits,

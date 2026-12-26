@@ -5,7 +5,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
 use super::super::generic_inference::infer_call_generic_arguments;
-use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_generic_arguments};
+use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_candidate_arguments};
 use crate::typing::inference::SessionProgress;
 use crate::{
     CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
@@ -125,18 +125,13 @@ where
     // With several candidates, the reason of one of them doesn't say what is wrong with the call.
     let is_only_candidate = templates.len() == 1 && candidates.is_empty() && prepared.values.is_empty();
 
+    let arguments = resolve_candidate_arguments(request, templates, &mut diagnostics)?;
+
     // Nothing else uses the call while it is checked.
     let mut resolved = prepared.resolved.borrow_mut();
 
-    for (position, template) in templates.iter().enumerate() {
-        let arguments = match template {
-            CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
-            CallableCandidateTemplate::Predicate(template) => template.generic_arguments(),
-            CallableCandidateTemplate::Value(_) => panic!("a value has no generic arguments"),
-        };
-
-        let TemplateResolution::Resolved(explicit) = resolve_generic_arguments(request, arguments, &mut diagnostics)?
-        else {
+    for (position, (template, explicit)) in templates.iter().zip(arguments).enumerate() {
+        let Some(TemplateResolution::Resolved(explicit)) = explicit else {
             continue;
         };
 

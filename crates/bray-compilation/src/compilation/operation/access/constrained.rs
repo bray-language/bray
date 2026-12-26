@@ -297,8 +297,12 @@ impl Compilation {
             return Ok(None);
         };
 
-        callable.template =
-            self.bind_trait_callable_member_template(site, member.into(), application.substitution(), diagnostics)?;
+        let inherited = binding_context
+            .semantic_values()
+            .with_requirement_self(application.substitution(), requirement)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        callable.template = self.bind_trait_callable_member_template(site, member.into(), inherited, diagnostics)?;
 
         let trait_context = SelfTypeContext::Trait(application.definition());
 

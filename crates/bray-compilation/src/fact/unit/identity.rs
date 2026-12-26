@@ -12,8 +12,9 @@ use super::super::{FactQueryError, FactRuntimeFailure};
 /// The identities that a snapshot has given to units.
 ///
 /// The first snapshot takes an identity from the position of the unit's node, so it does not depend on which unit is
-/// asked for first. A revised snapshot inherits identities, because the results it keeps contain them. Its other units
-/// get identities that no snapshot before it has used.
+/// asked for first. A constant expression that is checked against several types has a unit for each of them, and only one
+/// of these units can take that identity. A revised snapshot inherits identities, because the results it keeps contain
+/// them. Its other units, and the other units of such an expression, get identities that no snapshot before it has used.
 #[derive(Debug)]
 pub(crate) struct BoundUnitIdentityMap {
     claimed: Mutex<ClaimedUnits>,
@@ -131,16 +132,22 @@ impl BoundUnitIdentityMap {
             return Ok(*unit);
         }
 
-        let unit = identity()?;
+        let mut unit = identity()?;
 
-        if !claimed.used.insert(unit) {
-            panic!(
-                "query runtime UnitIdentityCollision contract failed: identity={:?}, expected={:?}, actual={:?}",
-                unit,
-                claimed.identities.iter().find(|(_, used)| **used == unit),
-                key
+        if claimed.used.contains(&unit) {
+            let holder = claimed.identities.iter().find(|(_, used)| **used == unit);
+
+            assert!(
+                holder.is_some_and(|(holder, _)| {
+                    holder.declared_owner() == key.declared_owner() && holder.source() == key.source()
+                }),
+                "query runtime UnitIdentityCollision contract failed: identity={unit:?}, expected={holder:?}, actual={key:?}"
             );
+
+            unit = self.next_unit(key)?;
         }
+
+        claimed.used.insert(unit);
 
         // The registry shares the key's Arc-backed immutable identity.
         claimed.identities.insert(key.clone(), unit);
@@ -160,7 +167,8 @@ fn positioned_unit(key: &BoundUnitKey, base: u32, source_ordinal: u32) -> Result
 
 const UNIT_KIND_COUNT: u32 = 9;
 
-/// The first identity for a unit that a revised snapshot adds. The first snapshot uses the identities below it.
+/// The first identity for a unit that doesn't take the one of its node. The first snapshot uses the identities below it
+/// for the others.
 const REVISED_UNIT_BASE: u32 = 1 << 30;
 
 /// The first identity of a unit in generated syntax. Package syntax uses the identities below it.

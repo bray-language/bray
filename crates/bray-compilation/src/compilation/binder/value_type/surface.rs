@@ -9,17 +9,17 @@ use bray_checker::resolve_type_expression_template;
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     AnyLocalSymbolId, AnySymbolId, CallableParameterSymbolId, CallableSignatureQuery, CallableSignatureTemplate,
-    CallableSymbolId, ConstantDeclaredTypeQuery, ConstantExpressionExpectedType, ConstantExpressionOccurrenceKey,
-    ConstantSymbolId, GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery, GenericParameterSymbolId,
-    ImplementationSubjectQuery, LocalConstantSymbolId, LocalScopeBoundary, NamedTypeSymbolId,
-    PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
-    SymbolProvider, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TypeExpressionTemplate, UnionPayloadFieldTypeQuery,
+    CallableSymbolId, ConstantDeclaredTypeQuery, ConstantSymbolId, GenericArgumentTemplate,
+    GenericConstParameterDeclaredTypeQuery, GenericParameterSymbolId, ImplementationSubjectQuery,
+    LocalConstantSymbolId, LocalScopeBoundary, NamedTypeSymbolId, PredicateDefinitionSymbolId,
+    PredicateSignatureTemplateQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolProvider, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TypeExpressionTemplate,
+    UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{ConstantDeclarationSyntax, LambdaExpressionSyntax, StaticDeclarationSyntax, syntax_node_view};
 use bray_target::TargetPropertyKind;
 
-use super::super::symbol::{binder_error, type_binder, visible_generic_const_parameters};
+use super::super::symbol::{binder_error, type_binder};
 use super::super::{CompilationBindingContext, semantic_contract_binding_error as binding_contract};
 use super::templates::{DeclaredValueTypeBinding, local_value};
 use crate::compilation::substitution::contextual_self_type;
@@ -27,20 +27,6 @@ use crate::compilation::trait_refinement::{enclosing_refinement, type_inside_ref
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation, SemanticSymbolCategory};
 
 impl DeclaredValueTypeBinding<'_> {
-    pub(super) fn bind_visible_generic_const_parameters(&mut self) -> BindingQueryResult<()> {
-        for parameter in visible_generic_const_parameters(self.context.symbols(), self.owner) {
-            self.check_cancellation()?;
-
-            let result = self
-                .context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstParameterDeclaredTypeQuery>::new(parameter))?;
-
-            self.add_evidence(surface_value(parameter.into()), owned_template(result.value()));
-        }
-
-        Ok(())
-    }
-
     pub(super) fn bind_unit_surface(&mut self) -> BindingQueryResult<()> {
         match self.unit.key().kind() {
             BoundUnitKind::CallableBody => self.bind_callable_surface(self.owner, true),
@@ -373,7 +359,13 @@ impl DeclaredValueTypeBinding<'_> {
         let template = if self.unit.key().is_block_constant() {
             self.block_constant_type(source)?
         } else {
-            self.embedded_constant_type(source)?
+            let expected = self
+                .unit
+                .key()
+                .expected_type()
+                .expect("a constant expression that is checked has an expected type");
+
+            TypeExpressionTemplate::Resolved(expected)
         };
 
         self.add_evidence(DeclaredValueTypeTerm::ConstantResult, template);
@@ -385,27 +377,6 @@ impl DeclaredValueTypeBinding<'_> {
         );
 
         Ok(())
-    }
-
-    fn embedded_constant_type(
-        &self,
-        source: bray_declarations::SyntaxAnchor,
-    ) -> BindingQueryResult<TypeExpressionTemplate> {
-        let occurrence = ConstantExpressionOccurrenceKey::new(self.owner, source);
-
-        let expected = self
-            .context
-            .compilation()
-            .embedded_constant_expected_type(occurrence)
-            .map_err(super::super::symbol::binder_error)?;
-
-        Ok(match expected {
-            ConstantExpressionExpectedType::Resolved(ty) => TypeExpressionTemplate::Resolved(ty),
-            ConstantExpressionExpectedType::GenericParameter(parameter) => self
-                .context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstParameterDeclaredTypeQuery>::new(parameter))
-                .map(|result| owned_template(result.value()))?,
-        })
     }
 
     fn bind_predicate_surface(&mut self) -> BindingQueryResult<()> {
@@ -570,10 +541,7 @@ impl DeclaredValueTypeBinding<'_> {
 
                 Some(static_reference_type(self.context, static_symbol, declared)?)
             }
-            // A parameter of the trait that the refinement around this unit refines.
-            AnySymbolId::GenericConstParameter(parameter)
-                if !visible_generic_const_parameters(self.context.symbols(), self.owner).contains(&parameter) =>
-            {
+            AnySymbolId::GenericConstParameter(parameter) => {
                 let declared = self.context.resolve_symbol_query(SymbolQueryRequest::<
                     GenericConstParameterDeclaredTypeQuery,
                 >::new(parameter))?;

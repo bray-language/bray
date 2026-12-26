@@ -411,3 +411,84 @@ fn an_absent_value_matches_only_the_arms_with_a_nullable_parameter() {
         );
     }
 }
+
+/// Overloads whose arms have const parameters of different types.
+const CONSTANT_ARMS: &str = "
+    module app;
+
+    overload pick = { small, large, text }
+
+    const func small<const N: u8>(pos value: i32) -> usize { return if N == 3 { yield 30; } else { yield 1; }; }
+    const func large<const N: usize>(pos value: bool) -> usize { return N; }
+    const func text<const N: [u8; 2]>(pos value: char) -> usize { return 3; }
+
+    overload inferred = { inferred_one, inferred_two }
+
+    const func inferred_one<const N: [u8; 2], T>(pos value: &T) -> usize { return 1; }
+    const func inferred_two<const N: [u8; 3], T>(pos value: &T, pos other: &T) -> usize { return 2; }
+
+    const func half(pos value: usize) -> usize { return value / 2; }
+    const func open<const N: usize>() -> usize { return pick<half(N)>(true); }
+
+    const func large_from_code<const N: usize>() -> usize { return pick<CODE>(true); }
+    const func small_from_code<const N: usize>() -> usize { return pick<CODE>(2); }
+";
+
+/// Code whose value is 3 for an odd `N`, for every integer type.
+const CODE: &str = "
+    if N > 0
+    {
+        let mut is_odd = false;
+        for index in 0..N { is_odd = !is_odd; }
+        yield if is_odd { yield 3; } else { yield 5; };
+    }
+    else { yield 4; }";
+
+#[test]
+fn an_argument_is_checked_against_the_const_parameter_of_each_arm() {
+    for (value, expected) in [
+        ("pick<5>(2)", 1),
+        ("pick<5>(true)", 5),
+        ("pick<300>(true)", 300),
+        ("pick<[1, 2]>('a')", 3),
+        ("inferred<[1, 2, 3]>(&1, &2)", 2),
+        ("large_from_code<3>()", 3),
+        ("large_from_code<4>()", 5),
+        ("small_from_code<3>()", 30),
+        ("small_from_code<4>()", 1),
+        ("open<8>()", 4),
+    ] {
+        let source = format!("{CONSTANT_ARMS} func check() {{ let bytes: [u8; {value}] = [0; {expected}]; }}")
+            .replace("CODE", CODE);
+
+        assert_eq!(source_errors(&source), [], "{value}");
+    }
+}
+
+#[test]
+fn an_argument_that_fits_no_arm_is_reported() {
+    for (call, expected) in [
+        (
+            "pick<missing>(true)",
+            vec![(DiagnosticKind::BindingUnresolvedName, "missing".to_owned())],
+        ),
+        (
+            "pick<true>(true)",
+            vec![(DiagnosticKind::CheckingIncompatibleExpressionType, "true".to_owned()); 3],
+        ),
+    ] {
+        assert_eq!(
+            source_errors(&format!("{CONSTANT_ARMS} func check() {{ {call}; }}").replace("CODE", CODE)),
+            expected,
+            "{call}"
+        );
+    }
+
+    // The argument fits one arm, but the value doesn't.
+    let errors = source_errors(&format!("{CONSTANT_ARMS} func check() {{ pick<300>(2); }}").replace("CODE", CODE));
+
+    assert!(
+        errors.iter().all(|(_, place)| place != "300") && !errors.is_empty(),
+        "{errors:?}"
+    );
+}

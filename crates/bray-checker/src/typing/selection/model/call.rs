@@ -242,16 +242,9 @@ impl CallableCandidate {
         self.resolution = self.resolution.with_trait_dispatch(dispatch);
 
         if let Some(substitution) = self.generic_substitution {
-            let trait_definition = values.trait_application_data(dispatch.trait_application()).definition();
-
-            let substitution = values
-                .generic_substitution_data(substitution)
-                .clone()
-                .with_contextual_self(bray_symbols::SelfTypeContext::Trait(trait_definition), dispatch.subject());
-
             self.generic_substitution = Some(
                 values
-                    .intern_generic_substitution(substitution)
+                    .with_requirement_self(substitution, dispatch)
                     .expect("a dispatched member's substitution interns with its receiver type"),
             );
         }

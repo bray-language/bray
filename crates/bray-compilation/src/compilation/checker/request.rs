@@ -353,7 +353,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
 
     fn checked_constant_expression(
         &self,
-        occurrence: bray_symbols::ConstantExpressionOccurrence,
+        occurrence: &bray_symbols::ConstantExpressionOccurrence,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
         self.binding_context
             .compilation()

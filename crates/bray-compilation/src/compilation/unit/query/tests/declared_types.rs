@@ -34,8 +34,6 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
         Err(error) => panic!("declared value types must publish: {error:?}"),
     };
 
-    assert!(has_value_kind(analysis.value(), SymbolKind::GenericConstParameter));
-
     assert!(has_value_kind(analysis.value(), SymbolKind::CallableParameter));
 
     assert!(has_value_kind(analysis.value(), SymbolKind::LocalConstant));
@@ -101,8 +99,6 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
     };
 
     assert!(has_value_kind(nested_templates.value(), SymbolKind::AnonymousCallableParameter));
-
-    assert!(has_value_kind(nested_templates.value(), SymbolKind::GenericConstParameter));
 
     assert!(matches!(
         nested_templates.value().callable_result(),

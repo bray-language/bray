@@ -24,11 +24,10 @@ const GENERIC_PARAMETER_LIST_TERMINATORS: [SyntaxKind; 10] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 11] = [
+const GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 10] = [
     SyntaxKind::CommaToken,
     SyntaxKind::GreaterToken,
     SyntaxKind::GreaterGreaterToken,
-    SyntaxKind::OpenParenToken,
     SyntaxKind::CloseParenToken,
     SyntaxKind::WithKeyword,
     SyntaxKind::EqualsToken,
@@ -160,7 +159,10 @@ impl Parser {
     }
 
     fn at_generic_const_parameter_type_boundary(&mut self) -> bool {
-        self.at_generic_close() || self.at_any(&GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS)
+        self.at_generic_close()
+            || self.at_any(&GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS)
+            // The parameters of a callable follow a list without its `>`.
+            || self.at(SyntaxKind::OpenParenToken) && !self.scan_ahead(Parser::scan_trait_qualification)
     }
 
     fn at_generic_parameter_list_end(&mut self) -> bool {
@@ -271,16 +273,14 @@ impl Parser {
     }
 
     fn should_parse_generic_argument_as_expression(&mut self, terminators: &[SyntaxKind]) -> bool {
-        if at_generic_argument_expression_only_start(self.peek().kind()) {
-            return true;
-        }
-
-        self.scan_ahead(|scan| scan.scan_generic_argument_has_expression_operator(terminators))
+        self.scan_ahead(|scan| scan.scan_generic_argument_is_expression(terminators))
     }
 
-    fn scan_generic_argument_has_expression_operator(&mut self, terminators: &[SyntaxKind]) -> bool {
+    /// Reads the argument once and stops at the first part that no type can have: an operator, the start of an operand
+    /// that is only an expression, or a second element in the brackets of an array.
+    fn scan_generic_argument_is_expression(&mut self, terminators: &[SyntaxKind]) -> bool {
         let mut depth = DelimiterDepth::default();
-        let mut groups = 0usize;
+        let mut open = Vec::new();
         let mut prefix = SyntaxKind::OpenParenToken;
 
         loop {
@@ -303,6 +303,7 @@ impl Parser {
                 let expects_operand = matches!(
                     prefix,
                     SyntaxKind::OpenParenToken
+                        | SyntaxKind::OpenBracketToken
                         | SyntaxKind::CommaToken
                         | SyntaxKind::AmpersandToken
                         | SyntaxKind::AmpersandAmpersandToken
@@ -311,16 +312,37 @@ impl Parser {
                         | SyntaxKind::ArrowToken
                 );
 
-                if kind == SyntaxKind::OpenParenToken && expects_operand {
-                    groups += 1;
+                if expects_operand && self.at_operand_of_expression_only() {
+                    return true;
+                }
+
+                // The brackets after `box` hold a storage policy.
+                let opens_group = kind == SyntaxKind::OpenParenToken
+                    || kind == SyntaxKind::OpenBracketToken && prefix != SyntaxKind::BoxKeyword;
+
+                if opens_group && expects_operand {
                     prefix = self.consume().kind();
+                    open.push(prefix);
                     continue;
                 }
 
-                if kind == SyntaxKind::CloseParenToken && groups > 0 {
-                    groups -= 1;
-                    prefix = self.consume().kind();
-                    continue;
+                match (open.last(), kind) {
+                    (Some(SyntaxKind::OpenParenToken), SyntaxKind::CloseParenToken)
+                    | (Some(SyntaxKind::OpenBracketToken), SyntaxKind::CloseBracketToken) => {
+                        open.pop();
+                        prefix = self.consume().kind();
+                        continue;
+                    }
+                    (Some(SyntaxKind::OpenBracketToken), SyntaxKind::CommaToken) => return true,
+                    // The length of an array is an expression in a type too, so the scan skips it.
+                    (Some(SyntaxKind::OpenBracketToken), SyntaxKind::SemicolonToken) => {
+                        open.pop();
+                        depth.observe_grouping(SyntaxKind::OpenBracketToken);
+                        prefix = SyntaxKind::CloseBracketToken;
+                        self.consume();
+                        continue;
+                    }
+                    _ => {}
                 }
 
                 // Only an expression has parentheses or brackets after a name, except in `T(Trait).Member`. The prefix
@@ -335,7 +357,7 @@ impl Parser {
                     }
                 }
 
-                if groups == 0 && (kind == SyntaxKind::CommaToken || terminators.contains(&kind)) {
+                if open.is_empty() && (kind == SyntaxKind::CommaToken || terminators.contains(&kind)) {
                     return false;
                 }
 
@@ -355,10 +377,17 @@ impl Parser {
             depth.observe_grouping_or_angle(self.consume().kind());
         }
     }
-}
 
-impl Parser {
+    fn at_operand_of_expression_only(&mut self) -> bool {
+        // A callable type can start with `const` too.
+        at_generic_argument_expression_only_start(self.peek().kind())
+            || self.at(SyntaxKind::ConstKeyword) && self.lookahead(1).kind() == SyntaxKind::LambdaKeyword
+    }
+
     /// Whether the next parentheses name the trait of a member, as in `T(Trait).Member`.
+    ///
+    /// This doesn't parse the arguments of the trait. Each of them can name another trait, so nested ones would be parsed
+    /// again at every level.
     fn scan_trait_qualification(&mut self) -> bool {
         self.consume();
 
@@ -366,7 +395,13 @@ impl Parser {
             return false;
         }
 
-        self.parse_trait_application();
+        while self.at_any(&[SyntaxKind::IdentifierToken, SyntaxKind::DotToken]) {
+            self.consume();
+        }
+
+        if self.at(SyntaxKind::LessToken) && !self.skip_generic_argument_list() {
+            return false;
+        }
 
         if !self.at(SyntaxKind::CloseParenToken) {
             return false;
@@ -375,6 +410,47 @@ impl Parser {
         self.consume();
 
         self.at(SyntaxKind::DotToken)
+    }
+
+    /// Moves behind the `>` that matches the `<` at the cursor, and returns whether there is one before the end of what
+    /// surrounds the `<`. A `<` or `>` inside other delimiters doesn't count.
+    fn skip_generic_argument_list(&mut self) -> bool {
+        let mut groups = DelimiterDepth::default();
+        let mut lists = 0usize;
+
+        while !self.at(SyntaxKind::EndOfFileToken) {
+            if groups.is_at_root() && self.at_generic_close() {
+                self.consume_type_punctuation();
+                lists -= 1;
+
+                if lists == 0 {
+                    return true;
+                }
+
+                continue;
+            }
+
+            if groups.is_at_root()
+                && self.at_any(&[
+                    SyntaxKind::CloseParenToken,
+                    SyntaxKind::CloseBracketToken,
+                    SyntaxKind::CloseBraceToken,
+                    SyntaxKind::SemicolonToken,
+                ])
+            {
+                return false;
+            }
+
+            let kind = self.consume().kind();
+
+            if groups.is_at_root() && kind == SyntaxKind::LessToken {
+                lists += 1;
+            }
+
+            groups.observe_grouping(kind);
+        }
+
+        false
     }
 }
 
@@ -421,6 +497,9 @@ fn at_generic_argument_expression_only_start(kind: SyntaxKind) -> bool {
             kind,
             SyntaxKind::BangToken
                 | SyntaxKind::FalseKeyword
+                | SyntaxKind::IfKeyword
+                | SyntaxKind::LambdaKeyword
+                | SyntaxKind::MatchKeyword
                 | SyntaxKind::MinusToken
                 | SyntaxKind::NoneKeyword
                 | SyntaxKind::SelfValueKeyword
@@ -518,6 +597,29 @@ mod tests {
             ("pair().right", false),
             ("pair(left, right).right", false),
             ("T(Iterable).Element", true),
+            ("[3, 2, 1, 0]", false),
+            ("[first, second]", false),
+            ("[0; 16]", false),
+            ("[count(); 16]", false),
+            ("[[1, 2], [3, 4]]", false),
+            ("lambda() -> T { return first < second; }", false),
+            ("const lambda() -> T { return first; }", false),
+            ("if first { yield 1; } else { yield 2; }", false),
+            ("[const lambda() -> T { return first; }, second]", false),
+            ("const func() -> T", true),
+            ("[const func() -> T; 2]", true),
+            ("([1, 2], [3, 4])", false),
+            ("[(first, second), third]", false),
+            ("[[first; 2], second]", false),
+            ("[T(Convert<(1 > 2)>).Output, second]", false),
+            ("[T(Convert<(1 > 2)>).Output]", true),
+            ("box[Heap] [T; 2]", true),
+            ("[[T; 1 + 2]; 1 > 2]", true),
+            ("[T]", true),
+            ("[T; 16]", true),
+            ("[(T, T); 16]", true),
+            ("[Map<T, T>]", true),
+            ("[[T; 2]; 16]", true),
             ("T(Convert<U>).Output", true),
             ("List<T>(Iterable).Element", true),
             ("func(pos value: T) -> List<T>", true),
@@ -533,6 +635,102 @@ mod tests {
             assert_eq!(arguments[0].expressions().count(), usize::from(!is_type), "{text}");
             assert_eq!(list.full_text(), text);
             assert!(parser.finish().is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn nested_array_arguments_are_read_once() {
+        const LEVELS: usize = 40;
+
+        for (open, close, is_type) in [
+            ("[T(X<", ">).E]", true),
+            ("T(X<", ">).E", true),
+            ("[f<", ">(), first]", false),
+        ] {
+            let text = format!("<{}T{}>", open.repeat(LEVELS), close.repeat(LEVELS));
+            let sources = source_store([text.as_str()]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let list = parser.parse_generic_argument_list();
+            let arguments = list.generic_arguments().collect::<Vec<_>>();
+
+            assert_eq!(arguments.len(), 1, "{text}");
+            assert_eq!(arguments[0].type_expressions().count(), usize::from(is_type), "{text}");
+            assert_eq!(list.full_text(), text);
+        }
+
+        let text = format!("<{}u8{}>", "[".repeat(100_000), "]".repeat(100_000));
+        let sources = source_store([text.as_str()]);
+        let mut parser = Parser::new(source(&sources, 0));
+
+        parser.parse_generic_argument_list();
+
+        assert!(diagnostic_kinds(&parser.finish()).contains(&DiagnosticKind::SyntaxNestingLimitExceeded));
+    }
+
+    #[test]
+    fn a_comparison_inside_a_call_is_no_trait_with_arguments() {
+        for (text, is_type) in [
+            ("<T(limit < 3).Output>", false),
+            ("<T(limit < 3)>", false),
+            ("<T(Convert<U>).Output>", true),
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let list = parser.parse_generic_argument_list();
+
+            assert_eq!(
+                list.generic_arguments()
+                    .map(|argument| argument.type_expressions().count())
+                    .sum::<usize>(),
+                usize::from(is_type),
+                "{text}"
+            );
+        }
+
+        let functions = "func f() { let x = a < limit(b < 3); }".repeat(40_000);
+        let sources = source_store([format!("module app; {functions}").as_str()]);
+
+        assert!(crate::parse_source_unit(&source(&sources, 0)).diagnostics().is_empty());
+    }
+
+    #[test]
+    fn const_parameters_have_types_with_parentheses() {
+        for text in [
+            "<T, const V: T(Shown).Item>",
+            "<T, const V: &T(Shown<i32, 2>).Item?, U>",
+            "<T, const V: (T(Shown).Item, i32)>",
+            "<T, const V: Cell<T(Shown).Item>>",
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let list = parser.parse_generic_parameter_list();
+
+            assert_eq!(list.full_text(), text);
+            assert_eq!(list.generic_const_parameters().count(), 1, "{text}");
+            assert!(parser.finish().is_empty(), "{text}");
+        }
+
+        let sources = source_store(["<const N: usize(pos value: i32)"]);
+        let mut parser = Parser::new(source(&sources, 0));
+
+        assert_eq!(parser.parse_generic_parameter_list().full_text(), "<const N: usize");
+    }
+
+    #[test]
+    fn malformed_array_arguments_are_reported() {
+        for text in [
+            "<[]>", "<[,]>", "<[1,,2]>", "<[1 2]>", "<[1, 2>", "<[1; ]>", "<[; 2]>", "<[1, 2", "<[",
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let list = parser.parse_generic_argument_list();
+
+            assert_eq!(list.full_text(), text);
+            assert!(!parser.finish().is_empty(), "{text}");
         }
     }
 

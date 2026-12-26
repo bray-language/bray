@@ -230,7 +230,7 @@ impl CheckerRequestContext for TestCheckerContext {
 
     fn checked_constant_expression(
         &self,
-        _occurrence: bray_symbols::ConstantExpressionOccurrence,
+        _occurrence: &bray_symbols::ConstantExpressionOccurrence,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
         panic!(
             "Canonical semantic value construction or lookup failed without an available store cause. in checked_constant_expression"

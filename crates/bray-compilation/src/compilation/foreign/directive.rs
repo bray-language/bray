@@ -373,7 +373,7 @@ fn directive_string_argument(
         ConstantExpressionExpectedType::Resolved(string_type?),
     );
 
-    let key = compilation.embedded_constant_key(occurrence)?;
+    let key = compilation.embedded_constant_key(&occurrence, cancellation)?;
     let value = compilation.embedded_constant_evaluation(key, cancellation)?;
     let value = value.result();
 

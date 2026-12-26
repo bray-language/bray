@@ -293,9 +293,9 @@ fn bind_directive_argument_diagnostics(
             }
 
             // Each bound argument unit owns the stable Arc-backed declaration identity.
-            let key = BoundUnitKey::embedded_constant(owner_key.clone(), syntax).ok_or(BindingQueryError::Binding(
-                BindingError::InvalidUnitKey { source: syntax, owner },
-            ))?;
+            let key = BoundUnitKey::embedded_constant(owner_key.clone(), syntax, None).ok_or(
+                BindingQueryError::Binding(BindingError::InvalidUnitKey { source: syntax, owner }),
+            )?;
 
             let bound = context
                 .compilation()
