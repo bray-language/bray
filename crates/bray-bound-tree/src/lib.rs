@@ -102,7 +102,7 @@ pub use template::{
 };
 pub use tree::{
     BoundTree, BoundTreeBuildError, BoundTreeBuilder, BoundTreeCheckpoint, BoundWalkControl, BoundWalkEvent,
-    BoundWalkOutcome, walk_bound_tree, walk_bound_unit_view,
+    BoundWalkOutcome, walk_bound_unit_view,
 };
 pub use typing::{CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus};
 pub use unit::{BoundUnitId, BoundUnitIdentity, BoundUnitKey, BoundUnitKeyData, BoundUnitKind};

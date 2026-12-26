@@ -209,7 +209,7 @@ impl BoundExpression {
     }
 
     /// Returns direct expression children in semantic evaluation order.
-    pub fn child_expressions(&self) -> impl Iterator<Item = BoundExpressionId> + '_ {
+    pub fn child_expressions(&self) -> impl DoubleEndedIterator<Item = BoundExpressionId> + '_ {
         let children = match self {
             Self::Unary(expression) => expression.operands(),
             Self::Binary(expression) => expression.operands(),
@@ -251,29 +251,21 @@ impl BoundExpression {
     }
 
     /// Returns direct block children in source-semantic order.
-    pub fn child_blocks(&self) -> impl Iterator<Item = BoundBlockId> + '_ {
-        let block = match self {
-            Self::Block(expression) => Some(expression.block()),
-            Self::Structured(expression) => expression.blocks().first().copied(),
-            Self::For(expression) => expression.blocks().first().copied(),
-            Self::Match(expression) => expression.blocks().first().copied(),
-            Self::Generator(expression) => expression.blocks().first().copied(),
-            _ => None,
-        };
-
-        let remaining = match self {
-            Self::Structured(expression) => expression.blocks().get(1..).unwrap_or_default(),
-            Self::For(expression) => expression.blocks().get(1..).unwrap_or_default(),
-            Self::Match(expression) => expression.blocks().get(1..).unwrap_or_default(),
-            Self::Generator(expression) => expression.blocks().get(1..).unwrap_or_default(),
+    pub fn child_blocks(&self) -> impl DoubleEndedIterator<Item = BoundBlockId> + '_ {
+        match self {
+            Self::Block(expression) => std::slice::from_ref(&expression.block),
+            Self::Structured(expression) => expression.blocks(),
+            Self::For(expression) => expression.blocks(),
+            Self::Match(expression) => expression.blocks(),
+            Self::Generator(expression) => expression.blocks(),
             _ => &[],
-        };
-
-        block.into_iter().chain(remaining.iter().copied())
+        }
+        .iter()
+        .copied()
     }
 
     /// Returns direct pattern children in source-semantic order.
-    pub fn child_patterns(&self) -> impl Iterator<Item = BoundPatternId> + '_ {
+    pub fn child_patterns(&self) -> impl DoubleEndedIterator<Item = BoundPatternId> + '_ {
         match self {
             Self::Structured(expression) => expression.patterns(),
             Self::For(expression) => expression.patterns(),
