@@ -837,6 +837,19 @@ scope StandardRuntimeMemory at std.runtime.memory {
                 executes(total);
         }
     }
+
+    declaration StandardRuntimeMemoryGrownCapacity {
+        identity name grown_capacity;
+        availability Allocation;
+
+        surface {
+            func grown_capacity(
+                pos capacity: usize,
+                pos limit: usize,
+            ) -> usize
+                executes(total);
+        }
+    }
 }
 
 scope StandardFunctionMemory at std.memory.function {

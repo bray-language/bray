@@ -2,7 +2,7 @@ use bray_bound_tree::{BoundExpressionId, CheckedMemoryOperationKind, MemoryLayou
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirMemoryOperation, MirOperand, MirOperationKind,
-    MirPanicCause, MirPlace, MirSourceAnchor, MirTerminatorKind, MirUnaryOperator,
+    MirPanicCause, MirPlace, MirSourceAnchor, MirTerminatorKind,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -75,11 +75,7 @@ impl Lowerer<'_> {
             },
         );
 
-        let capacity = self.generator_growth_capacity(expression, grow, source, &capacity)?;
-
-        let (grown, capacity) = capacity;
-
-        let grown = self.grow_generator_buffer(expression, grown, source, &buffer, element, capacity)?;
+        let grown = self.grow_generator_buffer(expression, grow, source, &buffer, element, capacity)?;
 
         self.builder.set_terminator(
             grown,
@@ -106,157 +102,7 @@ impl Lowerer<'_> {
         Ok(ready)
     }
 
-    fn generator_growth_capacity(
-        &mut self,
-        expression: BoundExpressionId,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        capacity: &MirPlace,
-    ) -> Result<(MirBlockId, MirOperand), LoweringError> {
-        let integer = capacity.ty();
-        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
-
-        let constant = |value| crate::operand::integer_constant(self.input.semantic_values(), integer, value);
-
-        let zero = constant(0)?;
-        let one = constant(1)?;
-        let four = constant(4)?;
-
-        let maximum = self.push_typed_value_operation(
-            expression,
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Unary {
-                operator: MirUnaryOperator::BitwiseNot,
-                operand: zero,
-            },
-            integer,
-        )?;
-
-        let maximum = self.materialize_synthetic_place(block, Self::retained_source(source), maximum, integer)?;
-
-        let exhausted = self.push_typed_value_operation(
-            expression,
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Equal,
-                left: MirOperand::Copy(Self::retained_place(capacity)),
-                right: MirOperand::Copy(Self::retained_place(&maximum)),
-            },
-            boolean,
-        )?;
-
-        let failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        let available = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        self.builder.set_terminator(
-            block,
-            Self::retained_source(source),
-            MirTerminatorKind::Branch {
-                condition: exhausted,
-                then_edge: MirEdge::new(failure, []),
-                else_edge: MirEdge::new(available, []),
-            },
-        );
-
-        self.generator_growth_failure(expression, failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
-
-        let small = self.push_typed_value_operation(
-            expression,
-            available,
-            Self::retained_source(source),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::LessThan,
-                left: MirOperand::Copy(Self::retained_place(capacity)),
-                right: Self::retained_operand(&four),
-            },
-            boolean,
-        )?;
-
-        let larger = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        let join = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        let result = self
-            .builder
-            .push_block_parameter(join, Self::retained_source(source), integer)?;
-
-        self.builder.set_terminator(
-            available,
-            Self::retained_source(source),
-            MirTerminatorKind::Branch {
-                condition: small,
-                then_edge: MirEdge::new(join, [four]),
-                else_edge: MirEdge::new(larger, []),
-            },
-        );
-
-        let remaining = self.push_typed_value_operation(
-            expression,
-            larger,
-            Self::retained_source(source),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Subtract,
-                left: MirOperand::Copy(maximum),
-                right: MirOperand::Copy(Self::retained_place(capacity)),
-            },
-            integer,
-        )?;
-
-        let doubles = self.push_typed_value_operation(
-            expression,
-            larger,
-            Self::retained_source(source),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::LessThanOrEqual,
-                left: MirOperand::Copy(Self::retained_place(capacity)),
-                right: remaining,
-            },
-            boolean,
-        )?;
-
-        let doubled = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        let exact = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        self.builder.set_terminator(
-            larger,
-            Self::retained_source(source),
-            MirTerminatorKind::Branch {
-                condition: doubles,
-                then_edge: MirEdge::new(doubled, []),
-                else_edge: MirEdge::new(exact, []),
-            },
-        );
-
-        for (block, additional) in [
-            (doubled, MirOperand::Copy(Self::retained_place(capacity))),
-            (exact, one),
-        ] {
-            let grown = self.push_typed_value_operation(
-                expression,
-                block,
-                Self::retained_source(source),
-                MirOperationKind::Binary {
-                    operator: MirBinaryOperator::Add,
-                    left: MirOperand::Copy(Self::retained_place(capacity)),
-                    right: additional,
-                },
-                integer,
-            )?;
-
-            self.builder.set_terminator(
-                block,
-                Self::retained_source(source),
-                MirTerminatorKind::Goto(MirEdge::new(join, [grown])),
-            );
-        }
-
-        Ok((join, MirOperand::Value(result)))
-    }
-
+    /// Gives a full buffer more memory, and returns the block that continues with a free slot.
     fn grow_generator_buffer(
         &mut self,
         expression: BoundExpressionId,
@@ -264,40 +110,72 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         buffer: &MirPlace,
         element: TypeId,
-        capacity: MirOperand,
+        capacity: MirPlace,
     ) -> Result<MirBlockId, LoweringError> {
-        let integer = self.representation_type(RepresentationRole::ScalarUsize)?;
-
-        let capacity = self.materialize_synthetic_place(block, Self::retained_source(source), capacity, integer)?;
-
-        let block = self.check_generator_layout(expression, block, source, element, &capacity)?;
-
+        let integer = capacity.ty();
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+        let zero = crate::operand::integer_constant(self.input.semantic_values(), integer, 0)?;
 
         let grown = self.generator_memory_value(
             expression,
             block,
             source,
             MirMemoryOperation::new(
-                CheckedMemoryOperationKind::RawBufferGrow { element },
-                [
-                    MirOperand::Copy(Self::retained_place(buffer)),
-                    MirOperand::Copy(capacity),
-                ],
-                [buffer.ty(), integer],
-                Some(boolean),
+                CheckedMemoryOperationKind::LayoutQuery {
+                    ty: element,
+                    kind: MemoryLayoutQueryKind::GrownCapacity,
+                },
+                [MirOperand::Copy(capacity)],
+                [integer],
+                Some(integer),
             ),
         )?;
 
-        let ready = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let grown = self.materialize_synthetic_place(block, Self::retained_source(source), grown, integer)?;
 
+        let possible = self.push_typed_value_operation(
+            expression,
+            block,
+            Self::retained_source(source),
+            MirOperationKind::Binary {
+                operator: MirBinaryOperator::NotEqual,
+                left: MirOperand::Copy(Self::retained_place(&grown)),
+                right: zero,
+            },
+            boolean,
+        )?;
+
+        let allocate = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+        let ready = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
         let failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         self.builder.set_terminator(
             block,
             Self::retained_source(source),
             MirTerminatorKind::Branch {
-                condition: grown,
+                condition: possible,
+                then_edge: MirEdge::new(allocate, []),
+                else_edge: MirEdge::new(failure, []),
+            },
+        );
+
+        let allocated = self.generator_memory_value(
+            expression,
+            allocate,
+            source,
+            MirMemoryOperation::new(
+                CheckedMemoryOperationKind::RawBufferGrow { element },
+                [MirOperand::Copy(Self::retained_place(buffer)), MirOperand::Copy(grown)],
+                [buffer.ty(), integer],
+                Some(boolean),
+            ),
+        )?;
+
+        self.builder.set_terminator(
+            allocate,
+            Self::retained_source(source),
+            MirTerminatorKind::Branch {
+                condition: allocated,
                 then_edge: MirEdge::new(ready, []),
                 else_edge: MirEdge::new(failure, []),
             },
@@ -307,102 +185,17 @@ impl Lowerer<'_> {
 
         // The standard library reports a failed allocation with the same words.
         let message = crate::operand::text_constant(self.input.semantic_values(), text, "memory allocation failed")?;
+        let report_type = self.representation_type(RepresentationRole::PanicReport)?;
 
-        self.generator_growth_failure(expression, failure, source, MirPanicCause::Assertion(Some(message)))?;
-
-        Ok(ready)
-    }
-
-    fn check_generator_layout(
-        &mut self,
-        expression: BoundExpressionId,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        element: TypeId,
-        capacity: &MirPlace,
-    ) -> Result<MirBlockId, LoweringError> {
-        let integer = capacity.ty();
-        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
-        let zero = crate::operand::integer_constant(self.input.semantic_values(), integer, 0)?;
-        let one = crate::operand::integer_constant(self.input.semantic_values(), integer, 1)?;
-
-        let status = self.generator_memory_value(
-            expression,
-            block,
-            source,
-            MirMemoryOperation::new(
-                CheckedMemoryOperationKind::LayoutQuery {
-                    ty: element,
-                    kind: MemoryLayoutQueryKind::LayoutStatus,
-                },
-                [MirOperand::Copy(Self::retained_place(capacity))],
-                [integer],
-                Some(integer),
-            ),
-        )?;
-
-        let status = self.materialize_synthetic_place(block, Self::retained_source(source), status, integer)?;
-
-        let valid = self.push_typed_value_operation(
-            expression,
-            block,
-            Self::retained_source(source),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Equal,
-                left: MirOperand::Copy(Self::retained_place(&status)),
-                right: zero,
-            },
-            boolean,
-        )?;
-
-        let ready = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        let failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        self.builder.set_terminator(
-            block,
-            Self::retained_source(source),
-            MirTerminatorKind::Branch {
-                condition: valid,
-                then_edge: MirEdge::new(ready, []),
-                else_edge: MirEdge::new(failure, []),
-            },
-        );
-
-        let overflow = self.push_typed_value_operation(
+        let report = self.push_panic_report(
             expression,
             failure,
-            Self::retained_source(source),
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Equal,
-                left: MirOperand::Copy(status),
-                right: one,
-            },
-            boolean,
-        )?;
-
-        let size_failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        let alignment_failure = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
-
-        self.builder.set_terminator(
-            failure,
-            Self::retained_source(source),
-            MirTerminatorKind::Branch {
-                condition: overflow,
-                then_edge: MirEdge::new(size_failure, []),
-                else_edge: MirEdge::new(alignment_failure, []),
-            },
-        );
-
-        self.generator_growth_failure(expression, size_failure, source, MirPanicCause::MemoryLayoutSizeOverflow)?;
-
-        self.generator_growth_failure(
-            expression,
-            alignment_failure,
             source,
-            MirPanicCause::MemoryLayoutUnsupportedAlignment,
+            MirPanicCause::Assertion(Some(message)),
+            report_type,
         )?;
+
+        self.finish_panic_to_active_catch(failure, source, report, report_type)?;
 
         Ok(ready)
     }
@@ -448,18 +241,5 @@ impl Lowerer<'_> {
             MirOperationKind::Memory(Box::new(memory)),
             ty,
         )
-    }
-
-    fn generator_growth_failure(
-        &mut self,
-        expression: BoundExpressionId,
-        block: MirBlockId,
-        source: &MirSourceAnchor,
-        cause: MirPanicCause,
-    ) -> Result<(), LoweringError> {
-        let ty = self.representation_type(RepresentationRole::PanicReport)?;
-        let report = self.push_panic_report(expression, block, source, cause, ty)?;
-
-        self.finish_panic_to_active_catch(block, source, report, ty)
     }
 }

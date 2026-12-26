@@ -58,7 +58,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CheckedMemoryOperationKind::Write { .. }
             | CheckedMemoryOperationKind::Copy { .. }) => self.translate_pointer_memory(operation, memory, kind),
             CheckedMemoryOperationKind::LayoutQuery { ty, kind } => {
-                self.translate_layout_query(operation, memory, ty, kind).map(Some)
+                self.translate_layout_query(id, operation, memory, ty, kind).map(Some)
             }
             CheckedMemoryOperationKind::RawAllocate => {
                 self.translate_raw_memory_allocation(id, operation, memory).map(Some)
@@ -1131,7 +1131,7 @@ mod tests {
             &source,
             CheckedMemoryOperationKind::LayoutQuery {
                 ty: types.value,
-                kind: MemoryLayoutQueryKind::LayoutStatus,
+                kind: MemoryLayoutQueryKind::GrownCapacity,
             },
             [MirOperand::Value(size)],
             [types.usize],

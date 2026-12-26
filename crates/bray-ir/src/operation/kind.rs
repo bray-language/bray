@@ -31,10 +31,6 @@ pub enum MirPanicCause {
     Assertion(Option<MirOperand>),
     /// An explicit test failure with its evaluated message.
     ExplicitTestFailure(MirOperand),
-    /// A requested allocation layout cannot fit the target's address size.
-    MemoryLayoutSizeOverflow,
-    /// A requested allocation layout requires unsupported alignment.
-    MemoryLayoutUnsupportedAlignment,
 }
 
 /// Local cleanup obligations secured by one outgoing reservation.

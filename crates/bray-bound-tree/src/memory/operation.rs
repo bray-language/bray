@@ -146,8 +146,9 @@ pub enum MemoryLayoutQueryKind {
     Stride,
     /// Allocation layout for a requested element count.
     Layout,
-    /// Internal allocation layout check: zero is valid, one is size overflow, and two is unsupported alignment.
-    LayoutStatus,
+    /// Capacity that a full buffer of the requested capacity grows to, or zero when no allocation holds one more element.
+    /// Only the compiler asks for it.
+    GrownCapacity,
     /// Allocation layout for one flexible product prefix and a requested trailing count.
     Trailing,
 }
@@ -609,7 +610,7 @@ impl CheckedMemoryOperationKind {
             Self::BorrowRangeFrom { .. } => 4,
             Self::LayoutQuery {
                 kind:
-                    MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::LayoutStatus | MemoryLayoutQueryKind::Trailing,
+                    MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::GrownCapacity | MemoryLayoutQueryKind::Trailing,
                 ..
             } => 1,
             Self::InlineAssembly { .. } => 1,
@@ -659,7 +660,7 @@ impl CheckedMemoryOperationKind {
             | Self::FromExposedAddress { .. }
             | Self::LayoutQuery {
                 kind:
-                    MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::LayoutStatus | MemoryLayoutQueryKind::Trailing,
+                    MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::GrownCapacity | MemoryLayoutQueryKind::Trailing,
                 ..
             } => {
                 if ordinal == 0 {

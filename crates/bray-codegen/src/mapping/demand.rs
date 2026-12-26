@@ -270,7 +270,6 @@ fn collect_panic_values(cause: &MirPanicCause, demands: &mut ConstantDemands) {
                 collect_operand_value(message, demands);
             }
         }
-        MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
     }
 }
 

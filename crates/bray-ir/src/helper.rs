@@ -245,6 +245,10 @@ fn collect_memory_helpers(memory: &crate::MirMemoryOperation, helpers: &mut Vec<
         bray_bound_tree::CheckedMemoryOperationKind::RawBufferGrow { .. } => {
             Some(MirStandardLibraryHelper::MemoryReallocate)
         }
+        bray_bound_tree::CheckedMemoryOperationKind::LayoutQuery {
+            kind: bray_bound_tree::MemoryLayoutQueryKind::GrownCapacity,
+            ..
+        } => Some(MirStandardLibraryHelper::MemoryGrownCapacity),
         bray_bound_tree::CheckedMemoryOperationKind::RawDeallocate
         | bray_bound_tree::CheckedMemoryOperationKind::Deallocate
         | bray_bound_tree::CheckedMemoryOperationKind::RawBufferRelease { .. } => {
@@ -293,6 +297,8 @@ pub enum MirStandardLibraryHelper {
     MemoryReallocate,
     /// Release manually managed storage.
     MemoryDeallocate,
+    /// Choose the capacity that a full buffer grows to.
+    MemoryGrownCapacity,
     /// Count Unicode scalar values in UTF-8 text.
     StringScalarCount,
     /// Compare two UTF-8 byte sequences.
@@ -323,10 +329,11 @@ pub enum MirStandardLibraryHelper {
 
 impl MirStandardLibraryHelper {
     /// Every standard-library helper in stable order.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::MemoryAllocate,
         Self::MemoryReallocate,
         Self::MemoryDeallocate,
+        Self::MemoryGrownCapacity,
         Self::StringScalarCount,
         Self::StringEquals,
         Self::StringCompare,

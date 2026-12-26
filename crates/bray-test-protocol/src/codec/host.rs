@@ -222,9 +222,7 @@ fn encode_outcome(encoder: &mut Encoder, outcome: &TestOutcome) -> Result<(), Te
                 TestPanicCause::RuntimePanic => 3,
                 TestPanicCause::AllocationFailure => 4,
                 TestPanicCause::EntryFailure => 5,
-                TestPanicCause::WorkerFormationFailure(_) => 8,
-                TestPanicCause::MemoryLayoutSizeOverflow => 6,
-                TestPanicCause::MemoryLayoutUnsupportedAlignment => 7,
+                TestPanicCause::WorkerFormationFailure(_) => 6,
             });
 
             if let TestPanicCause::WorkerFormationFailure(failure) = report.cause() {
@@ -314,9 +312,7 @@ fn decode_panic_cause(decoder: &mut Decoder<'_>) -> Result<TestPanicCause, TestP
         3 => TestPanicCause::RuntimePanic,
         4 => TestPanicCause::AllocationFailure,
         5 => TestPanicCause::EntryFailure,
-        6 => TestPanicCause::MemoryLayoutSizeOverflow,
-        7 => TestPanicCause::MemoryLayoutUnsupportedAlignment,
-        8 => {
+        6 => {
             let stage = decoder.u32(Field::WorkerStage)?;
 
             if !(1..=4).contains(&stage) {
@@ -811,8 +807,6 @@ mod tests {
             TestPanicCause::RuntimePanic,
             TestPanicCause::AllocationFailure,
             TestPanicCause::EntryFailure,
-            TestPanicCause::MemoryLayoutSizeOverflow,
-            TestPanicCause::MemoryLayoutUnsupportedAlignment,
             TestPanicCause::WorkerFormationFailure(bray_runtime_abi::NativeWorkerFailure {
                 stage: 2,
                 category: 12,

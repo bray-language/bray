@@ -1,6 +1,6 @@
 use bray_bound_tree::MemoryLayoutQueryKind;
 use bray_codegen::{CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
-use bray_ir::{MirMemoryOperation, MirOperation};
+use bray_ir::{MirMemoryOperation, MirOperation, MirOperationId, MirStandardLibraryHelper};
 use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::BasicValueEnum;
@@ -12,6 +12,7 @@ use crate::translation::clear_storage;
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn translate_layout_query(
         &mut self,
+        operation_id: MirOperationId,
         operation: &MirOperation,
         memory: &MirMemoryOperation,
         ty: bray_symbols::TypeId,
@@ -24,8 +25,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.layout_integer_result(operation, layout.size())
             }
             MemoryLayoutQueryKind::Alignment => self.layout_integer_result(operation, layout.alignment().get()),
-            MemoryLayoutQueryKind::Layout => self.translate_allocation_layout(operation, memory, layout, false),
-            MemoryLayoutQueryKind::LayoutStatus => self.translate_allocation_layout(operation, memory, layout, true),
+            MemoryLayoutQueryKind::Layout => self.translate_allocation_layout(operation, memory, layout),
+            MemoryLayoutQueryKind::GrownCapacity => self.translate_grown_capacity(operation_id, operation, memory, layout),
             MemoryLayoutQueryKind::Trailing => self.translate_trailing_layout(operation, memory, ty, layout),
         }
     }
@@ -49,9 +50,42 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation: &MirOperation,
         memory: &MirMemoryOperation,
         layout: bray_target::TargetValueLayout,
-        status_only: bool,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.translate_layout_components(operation, memory, 0, layout.size(), layout.alignment().get(), status_only)
+        self.translate_layout_components(operation, memory, 0, layout.size(), layout.alignment().get())
+    }
+
+    /// Asks the standard library for the capacity that a full buffer grows to.
+    fn translate_grown_capacity(
+        &mut self,
+        operation_id: MirOperationId,
+        operation: &MirOperation,
+        memory: &MirMemoryOperation,
+        layout: bray_target::TargetValueLayout,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let [capacity] = memory.operands() else {
+            panic!("a grown capacity depends on the current one: {memory:?}");
+        };
+
+        let target = self.request.target().profile();
+        let maximum_alignment = target.properties().alignments().max_allocation().get();
+
+        // No allocation holds an element with an unsupported alignment.
+        if layout.alignment().get() > maximum_alignment {
+            return self.layout_integer_result(operation, 0);
+        }
+
+        let limit = bray_target::allocation_count_limit(0, layout.size(), target.machine().size_limit())
+            .expect("an allocation without a prefix can hold no elements");
+
+        let capacity = self.pointer_sized_memory_operand(capacity)?;
+        let limit = self.pointer_integer_type().const_int(limit, false);
+
+        self.call_total_memory_helper(
+            operation_id,
+            MirStandardLibraryHelper::MemoryGrownCapacity,
+            &[capacity.into(), limit.into()],
+        )
+        .map(|grown| grown.expect("the function that chooses a capacity returns it"))
     }
 
     fn translate_trailing_layout(
@@ -69,7 +103,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let stride = self.memory_layout(element).size();
 
-        self.translate_layout_components(operation, memory, offset, stride, layout.alignment().get(), false)
+        self.translate_layout_components(operation, memory, offset, stride, layout.alignment().get())
     }
 
     fn translate_layout_components(
@@ -79,7 +113,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         base: u64,
         stride: u64,
         alignment: u64,
-        status_only: bool,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let [count] = memory.operands() else {
             panic!("checked MIR memory translation violated an established compiler contract");
@@ -96,10 +129,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let maximum_alignment = self.request.target().profile().properties().alignments().max_allocation().get();
 
         if alignment > maximum_alignment {
-            if status_only {
-                return self.layout_integer_result(operation, 2);
-            }
-
             return self.allocation_layout_error(result, 1);
         }
 
@@ -132,19 +161,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.builder
                 .build_int_add(tail, integer.const_int(base, false), "memory.layout.bytes"),
         )?;
-
-        if status_only {
-            let BasicTypeEnum::IntType(status_type) = self.types.map(result)? else {
-                panic!("checked allocation layout status has an integer result");
-            };
-
-            return llvm(self.builder.build_select(
-                overflow,
-                status_type.const_int(1, false),
-                status_type.const_zero(),
-                "memory.layout.status",
-            ));
-        }
 
         let layout_type = self.union_payload_type(result, 0)?;
 

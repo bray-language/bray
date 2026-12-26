@@ -112,8 +112,8 @@ where
         MemoryLayoutQueryKind::Size | MemoryLayoutQueryKind::Stride => Some(layout.size()),
         MemoryLayoutQueryKind::Alignment => Some(layout.alignment().get()),
         MemoryLayoutQueryKind::Layout | MemoryLayoutQueryKind::Trailing => None,
-        MemoryLayoutQueryKind::LayoutStatus => {
-            unreachable!("layout status is a synthesized MIR operation")
+        MemoryLayoutQueryKind::GrownCapacity => {
+            unreachable!("only lowered code asks for a grown capacity")
         }
     };
 

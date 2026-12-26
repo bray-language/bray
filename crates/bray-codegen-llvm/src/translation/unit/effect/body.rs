@@ -367,18 +367,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 bray_runtime_abi::NativePanicCause::EXPLICIT_TEST_FAILURE,
                 self.native_string_view(message)?,
             ),
-            bray_ir::MirPanicCause::MemoryLayoutSizeOverflow => (
-                bray_runtime_abi::NativePanicCause::MEMORY_LAYOUT_SIZE_OVERFLOW,
-                crate::native::string_view_type(self.types.context(), self.request.target())
-                    .const_zero()
-                    .into(),
-            ),
-            bray_ir::MirPanicCause::MemoryLayoutUnsupportedAlignment => (
-                bray_runtime_abi::NativePanicCause::MEMORY_LAYOUT_UNSUPPORTED_ALIGNMENT,
-                crate::native::string_view_type(self.types.context(), self.request.target())
-                    .const_zero()
-                    .into(),
-            ),
         };
 
         let cause = self.types.context().i32_type().const_int(u64::from(cause.code()), false).into();
