@@ -1,4 +1,4 @@
-use crate::support::fixtures::custom_index_storage_compilation;
+use crate::support::fixtures::{custom_index_storage_compilation, source_errors};
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
 use bray_bound_tree::{
     BoundExpression, ConversionTarget, IndexTarget, SelectedOperation, SemanticSelection, StorageAccessRoot,
@@ -316,4 +316,154 @@ fn a_built_in_index_of_another_integer_type_is_an_error() {
             DiagnosticKind::CheckingIncompatibleExpressionType,
         );
     }
+}
+
+/// Declares a type with an element contract for each selector type and a slice contract for each bound type.
+fn indexed(selectors: &[&str], bounds: &[&str]) -> String {
+    let elements = selectors.iter().map(|selector| {
+        format!(
+            "impl Element_{selector} = Values(ElementIndex<{selector}>)
+            {{
+                type Output = i32;
+                func index(pos selector: &{selector}) -> &i32 {{ return &self.value; }}
+            }}"
+        )
+    });
+
+    let slices = bounds.iter().map(|bound| {
+        format!(
+            "impl Slice_{bound} = Values(SliceIndex<{bound}>)
+            {{
+                type Output = i32;
+                func slice(pos start: {bound}?, pos end: {bound}?) -> &i32 {{ return &self.value; }}
+            }}"
+        )
+    });
+
+    let contracts = elements.chain(slices).collect::<String>();
+
+    let families = [("Element", selectors), ("Slice", bounds)].map(|(name, types)| {
+        let members = types.iter().map(|ty| format!("{name}_{ty}")).collect::<Vec<_>>();
+
+        if members.len() > 1 {
+            format!("overload Values({name}Index) = {{ {} }}", members.join(", "))
+        } else {
+            String::new()
+        }
+    });
+
+    format!("module app; struct Values {{ value: i32; }} {contracts} {}", families.concat())
+}
+
+#[test]
+fn a_literal_index_gets_the_selector_type_of_the_only_contract() {
+    for (selector, index) in [
+        ("usize", "3"),
+        ("u8", "1 + 2"),
+        ("i64", "-1"),
+        ("i32", "3"),
+        ("r32", "1.5"),
+    ] {
+        let source = format!(
+            "{} func read(pos values: &Values) -> i32 {{ return values[{index}]; }}",
+            indexed(&[selector], &[])
+        );
+
+        assert_eq!(source_errors(&source), [], "{source}");
+    }
+}
+
+#[test]
+fn a_literal_index_that_fits_several_contracts_is_ambiguous() {
+    let declarations = indexed(&["i32", "usize"], &["i32", "usize"]);
+
+    for (index, is_ambiguous) in [
+        ("values[3]", true),
+        ("values[1..3]", true),
+        ("values[at]", false),
+        ("values[at..3]", false),
+        ("values[..at]", false),
+    ] {
+        let source = format!("{declarations} func read(pos values: &Values, pos at: usize) {{ _ = {index}; }}");
+
+        let expected = is_ambiguous.then(|| (DiagnosticKind::CheckingAmbiguousCandidate, index.to_owned()));
+
+        assert_eq!(source_errors(&source), Vec::from_iter(expected), "{source}");
+    }
+}
+
+#[test]
+fn a_literal_bound_gets_the_bound_type_of_the_contract() {
+    let declarations = indexed(&[], &["usize"]);
+
+    for index in ["1..3", "1..", "..3", "at..3", "1..at"] {
+        let source = format!(
+            "{declarations} func read(pos values: &Values, pos at: usize) -> i32 {{ return values[{index}]; }}"
+        );
+
+        assert_eq!(source_errors(&source), [], "{source}");
+    }
+}
+
+#[test]
+fn a_literal_index_that_no_contract_takes_is_an_error() {
+    for (selector, index) in [("usize", "1.5"), ("r64", "3"), ("bool", "1")] {
+        let source = format!(
+            "{} func read(pos values: &Values) {{ _ = values[{index}]; }}",
+            indexed(&[selector], &[])
+        );
+
+        assert_eq!(
+            source_errors(&source),
+            [(DiagnosticKind::CheckingNoApplicableCandidate, format!("values[{index}]"))],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn a_literal_index_keeps_its_own_type_for_a_generic_contract() {
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Values
+        {
+            value: i32;
+        }
+
+        impl Values(ElementIndex<Selector>)
+        {
+            type Output = i32;
+
+            func index(pos selector: &Selector) -> &i32
+            {
+                return &self.value;
+            }
+        }
+
+        func read(pos values: &Values) -> i32
+        {
+            return values[3];
+        }
+        "#,
+    );
+
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+}
+
+#[test]
+fn a_literal_index_gets_the_selector_type_of_a_constraint() {
+    let source = "module app;
+        func read<T>(pos values: &T) with(T: ElementIndex<usize>) { _ = &values[3]; }
+        func either<T>(pos values: &T) with(T: ElementIndex<usize>) with(T: ElementIndex<u8>) { _ = &values[3]; }";
+
+    assert_eq!(
+        source_errors(source),
+        [(DiagnosticKind::CheckingAmbiguousCandidate, "values[3]".to_owned())]
+    );
 }

@@ -147,6 +147,23 @@ trusted internal func swap_slots<T>(pos slots: &mut RawBuffer<T>, left: usize, r
     write_slot<T>(&mut slots.*, previous, index = right);
 }
 
+/// Moves an element to another slot. The elements from the new slot up to the old one move by one slot to make room.
+trusted internal func relocate_slot<T>(pos slots: &mut RawBuffer<T>, from: usize, to: usize)
+{
+    let value: T = take_slot<T>(&mut slots.*, index = from);
+
+    if from < to
+    {
+        shift_slots<T>(&mut slots.*, from = from + 1, to = from, count = to - from);
+    }
+    else
+    {
+        shift_slots<T>(&mut slots.*, from = to, to = to + 1, count = from - to);
+    }
+
+    write_slot<T>(&mut slots.*, value, index = to);
+}
+
 /// Vouches that the elements of a prefix are where they were, because the slots that changed lie behind it.
 trusted internal func keep_prefix<T>(pos first: DataPointer<T>, count: usize)
     ensures(trusted core.memory.initialized_range_as<T>(pointer = first, count = count))

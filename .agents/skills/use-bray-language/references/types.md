@@ -467,7 +467,7 @@ Built-in traits connect ordinary implementations to selected language forms:
 | Element indexing  | [`ElementIndex<Selector>` and `MutableElementIndex<Selector>`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/index-access-expressions.md) select shared or mutable element projection and their associated `Output`.                                                                |
 | Slice indexing    | [`SliceIndex<Bound>` and `MutableSliceIndex<Bound>`](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/index-access-expressions.md) select shared or mutable range projection and their associated `Output`.                                                                            |
 
-Indexing selects an exact contract from the subject type, requested access capability, selector shape, and selector expression types, then takes the reached type from the selected `Output`.
+Indexing selects an exact contract from the subject type, requested access capability, selector shape, and selector expression types, then takes the reached type from the selected `Output`. A numeric literal gets the selector type of the only contract that it fits, and is ambiguous when several fit.
 
 ## Operator contracts
 

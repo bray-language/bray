@@ -172,6 +172,14 @@ impl OperationCandidate {
         Self::construction(key.into(), target, result_type, inputs, state)
     }
 
+    /// Returns the operand types of a candidate that isn't a construction.
+    pub(in crate::typing::selection) fn operand_types(&self) -> Option<&[TypeId]> {
+        match &self.plan {
+            OperationCandidatePlan::Exact { operand_types, .. } => Some(operand_types),
+            OperationCandidatePlan::Construction { .. } => None,
+        }
+    }
+
     /// Returns the inputs that a construction candidate accepts. Other candidates have none.
     pub(in crate::typing::selection) fn construction_inputs(&self) -> &[ConstructionInputSurface] {
         match &self.plan {
