@@ -501,28 +501,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let target = *target;
         let result_type = *result_type;
 
-        let (callable, dispatch) = match target {
-            OperatorTarget::BuiltIn(_) => {
-                return match operands {
-                    [_] => self.unary(operator, operands),
-                    [_, _] => self.binary(operator, operands),
-                    _ => panic!("checked operator {id:?} retains unary or binary operands"),
-                };
-            }
-            OperatorTarget::Trait { fulfillment, witness, .. } => {
-                let (implementation, substitution) = self.implementation_reference(witness);
-
-                (
-                    fulfillment,
-                    bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution),
-                )
-            }
-            OperatorTarget::TraitConstraint { member, requirement, .. } => {
-                (member, bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
-            }
-        };
-
-        let (callable, substitution) = (callable.definition().symbol(), callable.substitution());
+        if let OperatorTarget::BuiltIn(_) = target {
+            return match operands {
+                [_] => self.unary(operator, operands),
+                [_, _] => self.binary(operator, operands),
+                _ => panic!("checked operator {id:?} retains unary or binary operands"),
+            };
+        }
 
         let mut arguments = operands
             .iter()
@@ -534,12 +519,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             arguments[1] = self.converted(arguments[1], present)?;
         }
 
-        let call = CheckedTemplateOperation::call(callable, substitution, arguments, Some(dispatch));
-
         let relation = operator.ordering_test((), ()).is_some();
 
         if !relation && operator != BoundOperator::NotEqual {
-            return self.called(call, result_type);
+            return self.operator_call(target, arguments, result_type);
         }
 
         let ordering = relation.then(|| {
@@ -551,7 +534,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         });
 
         let Some(ordering) = ordering else {
-            let call = self.called(call, result_type)?;
+            let call = self.operator_call(target, arguments, result_type)?;
             let call_id = self.push_node(call, result_type);
 
             return Ok(CheckedTemplateOperation::Unary {
@@ -568,7 +551,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let call_type = values.intern_type(bray_symbols::TypeData::Nullable(ordering_type))?;
 
-        let call = self.called(call, call_type)?;
+        let call = self.operator_call(target, arguments, call_type)?;
         let call_id = self.push_node(call, call_type);
 
         let present = self.nullable_test(call_id, call_type, true)?;
@@ -600,5 +583,52 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             left: present,
             right: test,
         })
+    }
+
+    /// Builds the call of the implementation that an operator selected.
+    pub(super) fn operator_call(
+        &mut self,
+        target: bray_bound_tree::OperatorTarget,
+        arguments: Vec<CheckedTemplateNodeId>,
+        result_type: bray_symbols::TypeId,
+    ) -> Result<CheckedTemplateOperation, FactQueryError> {
+        use bray_bound_tree::OperatorTarget;
+
+        let (callable, dispatch) = match target {
+            OperatorTarget::BuiltIn(operator) => panic!("a built-in operator {operator:?} has no implementation"),
+            OperatorTarget::Trait { fulfillment, witness, .. } => {
+                let (implementation, substitution) = self.implementation_reference(witness);
+
+                (
+                    fulfillment,
+                    bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution),
+                )
+            }
+            OperatorTarget::TraitConstraint { member, requirement, .. } => {
+                (member, bray_bound_tree::CheckedTemplateDispatch::Requirement(requirement))
+            }
+        };
+
+        // An implementation of an operator borrows its operands.
+        let arguments = arguments
+            .into_iter()
+            .map(|operand| {
+                let kind = bray_symbols::BorrowKind::Shared;
+                let target = self.node_type(operand);
+
+                let ty = self
+                    .context
+                    .semantic_values()
+                    .intern_type(bray_symbols::TypeData::Borrow { kind, target })?;
+
+                Ok(self.push_node(CheckedTemplateOperation::Borrow { kind, operand }, ty))
+            })
+            .collect::<Result<Vec<_>, FactQueryError>>()?;
+
+        let (callable, substitution) = (callable.definition().symbol(), callable.substitution());
+
+        let call = CheckedTemplateOperation::call(callable, substitution, arguments, Some(dispatch));
+
+        self.called(call, result_type)
     }
 }
