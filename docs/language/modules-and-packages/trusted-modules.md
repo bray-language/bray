@@ -32,6 +32,9 @@ A non-trusted module cannot contain trusted declarations.
 
 A trusted lambda counts as a trusted declaration for these rules.
 
+A build accepts a trusted module only from the standard library and from packages whose trusted code it accepts
+explicitly.
+
 A module declaration can combine `trusted` with module visibility.
 
 ```bray

@@ -11,8 +11,8 @@
     { "name": "x86-64-windows", "identity": "x86_64-pc-windows-msvc" }
   ],
   "packages": [
-    { "path": "bootstrap", "role": "root" },
-    { "path": "observation", "role": "root" },
-    { "path": "test_host", "role": "root" }
+    { "path": "bootstrap", "role": "root", "trusted": true },
+    { "path": "observation", "role": "root", "trusted": true },
+    { "path": "test_host", "role": "root", "trusted": true }
   ]
 }

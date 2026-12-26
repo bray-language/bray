@@ -88,6 +88,7 @@ pub struct DriverCompilationConfiguration {
     platform_services: Vec<PlatformServiceBinding>,
     runtime_roles: Vec<RuntimeRoleSourceBinding>,
     native_link_inputs: Vec<NativeLinkRequirement>,
+    accepts_trusted_code: bool,
 }
 
 impl DriverCompilationConfiguration {
@@ -126,7 +127,15 @@ impl DriverCompilationConfiguration {
             platform_services,
             runtime_roles: Vec::new(),
             native_link_inputs,
+            accepts_trusted_code: false,
         }
+    }
+
+    /// Accepts trusted modules in the source inputs.
+    pub const fn with_accepted_trusted_code(mut self, accepts_trusted_code: bool) -> Self {
+        self.accepts_trusted_code = accepts_trusted_code;
+
+        self
     }
 
     /// Supplies trusted runtime-artifact source role bindings for this build.
@@ -148,6 +157,11 @@ impl DriverCompilationConfiguration {
     /// Returns the package identity assigned to declarations in the source inputs.
     pub const fn source_package(&self) -> &PackageIdentity {
         &self.source_package
+    }
+
+    /// Returns whether this build accepts trusted modules in the source inputs.
+    pub const fn accepts_trusted_code(&self) -> bool {
+        self.accepts_trusted_code
     }
 
     /// Returns the semantic version of the selected package.
@@ -203,6 +217,8 @@ pub(crate) struct CliCompilationOptions {
         help = help::SOURCE_PACKAGE
     )]
     source_package: Option<CommandLineText>,
+    #[arg(long = "accept-trusted-code", global = true, help = help::ACCEPT_TRUSTED_CODE)]
+    accept_trusted_code: bool,
     #[arg(
         long = "package-version",
         global = true,
@@ -363,7 +379,8 @@ impl CliCompilationOptions {
             dependencies,
             platform_services,
             self.native_link_inputs,
-        ))
+        )
+        .with_accepted_trusted_code(self.accept_trusted_code))
     }
 }
 

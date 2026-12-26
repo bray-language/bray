@@ -249,6 +249,7 @@ pub struct ProjectPackage {
     identity: PackageIdentity,
     version: PackageVersion,
     role: PackageRole,
+    accepts_trusted_code: bool,
     path: ProjectPath,
     declared_features: Arc<[FeatureName]>,
     enabled_features: Arc<[FeatureName]>,
@@ -299,6 +300,7 @@ impl ProjectPackage {
         identity: PackageIdentity,
         version: PackageVersion,
         role: PackageRole,
+        accepts_trusted_code: bool,
         path: ProjectPath,
         declared_features: Arc<[FeatureName]>,
         enabled_features: Arc<[FeatureName]>,
@@ -310,6 +312,7 @@ impl ProjectPackage {
             identity,
             version,
             role,
+            accepts_trusted_code,
             path,
             declared_features,
             enabled_features,
@@ -332,6 +335,11 @@ impl ProjectPackage {
     /// Returns whether this is a root or exact vendored package.
     pub const fn role(&self) -> PackageRole {
         self.role
+    }
+
+    /// Returns whether the workspace accepts trusted code from this package.
+    pub const fn accepts_trusted_code(&self) -> bool {
+        self.accepts_trusted_code
     }
 
     /// Returns the package directory relative to the workspace.

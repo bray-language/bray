@@ -77,6 +77,7 @@ impl Default for CompilationOptions {
 pub struct CompilationRequest {
     package_identity: PackageIdentity,
     package_source_authority: PackageSourceAuthority,
+    refused_trusted_package: Option<PackageIdentity>,
     standard_library_root: Option<bray_standard_library::StandardLibraryRoot>,
     native_implementations: Vec<bray_package_interface::PackageArtifactInput>,
     options: CompilationOptions,
@@ -299,6 +300,7 @@ impl DependencyInterfaceInput {
 type CompilationRequestParts = (
     PackageIdentity,
     PackageSourceAuthority,
+    Option<PackageIdentity>,
     Option<bray_standard_library::StandardLibraryRoot>,
     Vec<bray_package_interface::PackageArtifactInput>,
     CompilationOptions,
@@ -326,6 +328,7 @@ impl CompilationRequest {
         Self {
             package_identity,
             package_source_authority: PackageSourceAuthority::Ordinary,
+            refused_trusted_package: None,
             standard_library_root: None,
             native_implementations: Vec::new(),
             options,
@@ -350,6 +353,16 @@ impl CompilationRequest {
     /// binding, checking, trusted capability, or artifact validation rules.
     pub const fn with_standard_library_source_authority(mut self) -> Self {
         self.package_source_authority = PackageSourceAuthority::StandardLibrary;
+
+        self
+    }
+
+    /// Returns a copy that refuses the trusted modules in its sources, which belong to `package` of the project.
+    ///
+    /// Whoever builds a project decides which packages may contain trusted code. The compiler accepts it unless that
+    /// decision says otherwise.
+    pub fn with_refused_trusted_code(mut self, package: PackageIdentity) -> Self {
+        self.refused_trusted_package = Some(package);
 
         self
     }
@@ -484,6 +497,7 @@ impl CompilationRequest {
         (
             self.package_identity,
             self.package_source_authority,
+            self.refused_trusted_package,
             self.standard_library_root,
             self.native_implementations,
             self.options,

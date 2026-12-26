@@ -335,8 +335,8 @@ define_diagnostic_categories! {
     ConflictingModuleDeclaration,
     /// Label for a trusted declaration of a module that is not declared trusted.
     TrustedDeclaration,
-    /// Label for a trusted module that contains no trusted declaration.
-    ModuleWithoutTrustedDeclaration,
+    /// Label for the header of a trusted module.
+    TrustedModule,
 }
 
 impl DiagnosticLabelKind {
@@ -481,7 +481,7 @@ impl DiagnosticLabelKind {
             Self::RedundantTrustBoundary => "redundant_trust_boundary",
             Self::ConflictingModuleDeclaration => "conflicting_module_declaration",
             Self::TrustedDeclaration => "trusted_declaration",
-            Self::ModuleWithoutTrustedDeclaration => "module_without_trusted_declaration",
+            Self::TrustedModule => "trusted_module",
         }
     }
 }

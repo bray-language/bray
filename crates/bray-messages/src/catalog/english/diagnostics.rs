@@ -419,6 +419,12 @@ const PROJECT_MANIFEST_MISSING_ROOT_PACKAGE: &[MessageTemplatePart] = &[
 ];
 project_manifest_selection_message!(PROJECT_MANIFEST_UNDECLARED_FEATURE, "undeclared package feature ");
 project_manifest_selection_message!(PROJECT_MANIFEST_UNKNOWN_SOURCE_ROOT, "unknown package source root ");
+const PROJECT_MANIFEST_UNNEEDED_TRUST: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+    MessageTemplatePart::Text(" accepts trusted code from package "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualPackageIdentity),
+    MessageTemplatePart::Text(", but this package has no trusted module"),
+];
 const PROJECT_MANIFEST_UNKNOWN_TARGET: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("target "),
     MessageTemplatePart::Arg(DiagnosticArgName::TargetTriple),
@@ -1706,6 +1712,13 @@ const DECLARATION_TRUSTED_MODULE_WITHOUT_TRUSTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" contains no trusted declaration"),
 ];
 
+const DECLARATION_TRUSTED_MODULE_NOT_ACCEPTED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("this build does not accept the trusted module "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(" of package "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualPackageIdentity),
+];
+
 const DECLARATION_DUPLICATE_MODIFIER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("duplicate "),
     MessageTemplatePart::Arg(DiagnosticArgName::ModifierKind),
@@ -2812,6 +2825,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::MoveConditionToType
         | DiagnosticNoteKind::AddTrustedToModule
         | DiagnosticNoteKind::RemoveTrustedFromModule
+        | DiagnosticNoteKind::AcceptTrustedCode
+        | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
         | DiagnosticNoteKind::ContainSameOrSmallerTypes
         | DiagnosticNoteKind::DropTotalOrTakeAnotherType
         | DiagnosticNoteKind::KeepSharedOwnerOutside
@@ -2929,6 +2944,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(PROJECT_MANIFEST_MISSING_ROOT_PACKAGE)
         }
         DiagnosticKind::ProjectManifestUndeclaredFeature => MessageTemplate::new(PROJECT_MANIFEST_UNDECLARED_FEATURE),
+        DiagnosticKind::ProjectManifestUnneededTrust => MessageTemplate::new(PROJECT_MANIFEST_UNNEEDED_TRUST),
         DiagnosticKind::ProjectManifestUnknownSourceRoot => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_SOURCE_ROOT),
         DiagnosticKind::ProjectManifestUnknownTarget => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_TARGET),
         DiagnosticKind::ProjectManifestUnknownCpu => MessageTemplate::new(PROJECT_MANIFEST_UNKNOWN_CPU),
@@ -3025,6 +3041,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::DeclarationTrustedModuleWithoutTrusted => {
             MessageTemplate::new(DECLARATION_TRUSTED_MODULE_WITHOUT_TRUSTED)
+        }
+        DiagnosticKind::DeclarationTrustedModuleNotAccepted => {
+            MessageTemplate::new(DECLARATION_TRUSTED_MODULE_NOT_ACCEPTED)
         }
         DiagnosticKind::DeclarationDuplicateModifier => MessageTemplate::new(DECLARATION_DUPLICATE_MODIFIER),
         DiagnosticKind::DeclarationIncompatibleModifiers => MessageTemplate::new(DECLARATION_INCOMPATIBLE_MODIFIERS),
@@ -3848,7 +3867,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::StandardLibraryDependencyRequired
         | DiagnosticNoteKind::AddTrustedToModule
-        | DiagnosticNoteKind::RemoveTrustedFromModule => module_note_template(kind),
+        | DiagnosticNoteKind::RemoveTrustedFromModule
+        | DiagnosticNoteKind::AcceptTrustedCode
+        | DiagnosticNoteKind::RemoveTrustedFromPackageEntry => module_note_template(kind),
         DiagnosticNoteKind::PanicRequiresOneMessage => MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE),
         DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
             MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
@@ -4104,6 +4125,12 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::RemoveTrustedFromModule => MessageTemplate::new(&[MessageTemplatePart::Text(
             "mark the declaration that needs a trusted capability with `trusted`, or remove `trusted` from every header of this module",
+        )]),
+        DiagnosticNoteKind::AcceptTrustedCode => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "if you trust this package, add `\"trusted\": true` to its entry in `bray-workspace.json`, or pass `--accept-trusted-code` to `brayc`",
+        )]),
+        DiagnosticNoteKind::RemoveTrustedFromPackageEntry => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "remove `\"trusted\": true` from the entry of this package",
         )]),
         _ => panic!("only a note about modules has a template here"),
     }

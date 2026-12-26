@@ -317,6 +317,7 @@ fn build_component(
         product.platform_services().to_vec(),
         native_links,
     )
+    .with_accepted_trusted_code(package.accepts_trusted_code())
     .with_runtime_roles(runtime_bindings(component));
 
     let standard_library = StandardLibraryRoot::try_new(standard_library)

@@ -452,9 +452,13 @@ pub(super) fn compilation_request(
 
     let sources = source_inputs_from_file_arguments(files).map_err(SourceInputError::into_diagnostic_bag)?;
 
+    let accepts_trusted_code =
+        configuration.accepts_trusted_code() || options.package_source_authority().is_standard_library();
+
     let inputs = ProductCompilationInputs::new(
         configuration.source_package().clone(),
         options.package_source_authority(),
+        (!accepts_trusted_code).then(|| configuration.product().package().clone()),
         options.standard_library_root().cloned(),
         configuration.platform_services().to_vec(),
     );
@@ -626,6 +630,26 @@ mod tests {
             result.diagnostics(),
             DiagnosticKind::ProjectCommandSelectionInvalid,
         );
+    }
+
+    #[test]
+    fn a_direct_compiler_call_accepts_trusted_modules_only_with_the_option() {
+        let file = TemporaryFile::write("main.bray", b"trusted module app;\n\ntrusted func hello()\n{\n}\n");
+
+        let check = |options: &[&str]| {
+            let arguments = ["brayc", "check"].iter().chain(options).map(OsString::from);
+
+            run_result(arguments.chain([file.path().as_os_str().to_os_string()]))
+        };
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            check(&[]).diagnostics(),
+            DiagnosticKind::DeclarationTrustedModuleNotAccepted,
+        );
+
+        let accepted = check(&["--accept-trusted-code"]);
+
+        assert!(!accepted.diagnostics().has_errors(), "{:?}", accepted.diagnostics());
     }
 
     #[test]

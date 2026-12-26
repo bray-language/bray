@@ -74,6 +74,8 @@ impl<'project> ProjectCompiler<'project> {
 
         if inputs.source_authority().is_standard_library() {
             request.arg("--standard-library-source");
+        } else if inputs.accepts_trusted_code() {
+            request.arg("--accept-trusted-code");
         }
 
         for binding in inputs.platform_services() {

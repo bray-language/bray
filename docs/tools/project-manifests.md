@@ -101,6 +101,21 @@ from this object.
 Every package is listed exactly once by directory. A `root` package is an independently selected workspace build root. A
 `vendored` package is an exact project-owned dependency input. At least one root package is required.
 
+A package entry with `"trusted": true` accepts the trusted code of that package. Without it, the package can't contain a
+trusted module, and the build fails with an error that names the package and the module. The same applies to root and
+vendored packages. The flag is rejected on a package that has no trusted module. The standard library needs no entry.
+
+```json
+{
+  "path": "vendor/math",
+  "role": "vendored",
+  "trusted": true
+}
+```
+
+A direct call of `brayc` has no workspace manifest. It accepts the trusted modules in its sources with
+`--accept-trusted-code`.
+
 The workspace records the complete enabled feature set for each package. Feature selection is not unified, inferred,
 propagated, or solved from dependency edges. A selected feature must be declared by that package's manifest. The
 resulting graph therefore contains one visible feature configuration for every package node.

@@ -13,7 +13,8 @@
   "packages": [
     {
       "path": ".",
-      "role": "root"
+      "role": "root",
+      "trusted": true
     }
   ]
 }

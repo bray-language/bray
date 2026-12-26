@@ -46,6 +46,7 @@ pub struct Compilation {
 pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) package_identity: PackageIdentity,
     pub(in crate::compilation) package_source_authority: crate::PackageSourceAuthority,
+    pub(in crate::compilation) refused_trusted_package: Option<PackageIdentity>,
     pub(in crate::compilation) standard_library: Option<bray_standard_library::StandardLibraryResolver>,
     pub(in crate::compilation) native_implementations: Vec<bray_package_interface::PackageArtifactInput>,
     pub(in crate::compilation) native_libraries:
