@@ -6,6 +6,7 @@ use bray_compiler_known::{
 };
 
 use super::CompilerKnownSymbolBuildError;
+use super::table::KnownSymbolTable;
 use crate::{
     AnySymbolId, ExactSymbolId, NamedTypeSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeMemberSymbolId,
     UnionPayloadFieldSymbolId, UnionVariantSymbolId,
@@ -284,10 +285,10 @@ impl CompilerKnownOperationContract {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CompilerKnownSymbolRoleRegistry {
     representations: BTreeMap<RepresentationRole, RepresentationTarget>,
-    symbol_representations: BTreeMap<AnySymbolId, RepresentationRole>,
+    symbol_representations: KnownSymbolTable<RepresentationRole>,
     value_representations: BTreeMap<CompilerKnownValueId, RepresentationRole>,
     implementations: BTreeMap<ImplementationHook, Box<[AnySymbolId]>>,
-    symbol_implementations: BTreeMap<AnySymbolId, ImplementationHook>,
+    symbol_implementations: KnownSymbolTable<ImplementationHook>,
     operations: BTreeMap<CompilerKnownOperationRole, CompilerKnownOperationContract>,
     iteration: Option<CompilerKnownIterationProtocol>,
 }
@@ -298,7 +299,7 @@ impl CompilerKnownSymbolRoleRegistry {
         declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
     ) -> Result<Self, CompilerKnownSymbolBuildError> {
         let mut representations = BTreeMap::new();
-        let mut symbol_representations = BTreeMap::new();
+        let mut symbol_representations = Vec::new();
         let mut value_representations = BTreeMap::new();
 
         for binding in catalog.role_registry().representations() {
@@ -306,7 +307,7 @@ impl CompilerKnownSymbolRoleRegistry {
                 CompilerKnownRepresentationTarget::Declaration(declaration) => {
                     let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
 
-                    symbol_representations.insert(symbol, binding.role());
+                    symbol_representations.push((symbol, binding.role()));
 
                     RepresentationTarget::Symbol(symbol)
                 }
@@ -321,7 +322,7 @@ impl CompilerKnownSymbolRoleRegistry {
         }
 
         let mut implementations = BTreeMap::<ImplementationHook, Vec<AnySymbolId>>::new();
-        let mut symbol_implementations = BTreeMap::new();
+        let mut symbol_implementations = Vec::new();
 
         for binding in catalog.role_registry().implementations() {
             let declaration = binding.declaration();
@@ -329,7 +330,7 @@ impl CompilerKnownSymbolRoleRegistry {
 
             implementations.entry(binding.hook()).or_default().push(symbol);
 
-            symbol_implementations.insert(symbol, binding.hook());
+            symbol_implementations.push((symbol, binding.hook()));
         }
 
         let mut operations = BTreeMap::new();
@@ -373,13 +374,13 @@ impl CompilerKnownSymbolRoleRegistry {
 
         Ok(Self {
             representations,
-            symbol_representations,
+            symbol_representations: symbol_representations.into_iter().collect(),
             value_representations,
             implementations: implementations
                 .into_iter()
                 .map(|(hook, symbols)| (hook, symbols.into_boxed_slice()))
                 .collect(),
-            symbol_implementations,
+            symbol_implementations: symbol_implementations.into_iter().collect(),
             operations,
             iteration,
         })
@@ -405,7 +406,7 @@ impl CompilerKnownSymbolRoleRegistry {
 
     /// Returns the representation role carried by an exact compiler-known symbol.
     pub fn symbol_representation<I: ExactSymbolId>(&self, symbol: I) -> Option<RepresentationRole> {
-        self.symbol_representations.get(&symbol.into()).copied()
+        self.symbol_representations.get(symbol.into()).copied()
     }
 
     /// Returns the representation role carried by a compiler-known special value.
@@ -427,7 +428,7 @@ impl CompilerKnownSymbolRoleRegistry {
 
     /// Returns the implementation hook carried by a compiler-known symbol.
     pub fn symbol_implementation(&self, symbol: impl Into<AnySymbolId>) -> Option<ImplementationHook> {
-        self.symbol_implementations.get(&symbol.into()).copied()
+        self.symbol_implementations.get(symbol.into()).copied()
     }
 
     /// Resolves the exact symbols assigned to one expression operation role.
