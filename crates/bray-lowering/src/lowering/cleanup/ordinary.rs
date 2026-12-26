@@ -7,7 +7,7 @@ use bray_ir::{
 use bray_symbols::TypeId;
 
 use super::control::{CleanupDestination, ParameterScopeCleanup, TerminalState};
-use crate::cleanup_outcome::CleanupFailure;
+use crate::cleanup_outcome::{CleanupFailure, CleanupOutcome};
 use crate::lowering::LoweringError;
 use crate::lowering::inputs::InputExit;
 use crate::lowering::lowerer::Lowerer;
@@ -123,7 +123,7 @@ impl Lowerer<'_> {
         }
 
         let continued = self.builder.block_kind(current);
-        let outcome = self.create_cleanup_outcome(current, source)?;
+        let outcome = self.begin_ordinary_outcome(current, source)?;
         let broadcast = self.begin_cleanup_broadcast(current, source)?;
         let previous = self.cleanup_outcome.replace(outcome);
 
@@ -217,6 +217,30 @@ impl Lowerer<'_> {
         );
 
         Ok(next)
+    }
+
+    /// Starts the collection of an ordinary exit. All of them use one, so exits that end the same values do so with equal
+    /// operations. An exit inside the cleanup of another one needs a collection of its own.
+    fn begin_ordinary_outcome(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<CleanupOutcome, LoweringError> {
+        if self.cleanup_outcome.is_some() {
+            return self.create_cleanup_outcome(block, source);
+        }
+
+        let outcome = match self.ordinary_outcome.take() {
+            Some(outcome) => outcome,
+            None => self.allocate_cleanup_outcome(source)?,
+        };
+
+        outcome.begin(&mut self.builder, block, source)?;
+
+        // The exit adds its own retention to its copy.
+        self.ordinary_outcome = Some(outcome.clone());
+
+        Ok(outcome)
     }
 
     fn cleanup_transfer_place(

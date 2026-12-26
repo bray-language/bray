@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, BinaryHeap, HashSet};
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageId, MirUnit};
@@ -165,23 +165,39 @@ fn value_end((initialized, uninitialized): (bool, bool), path: MovePathId) -> Va
 /// The flow checker rejects owners that may hold borrows of each other where the end of either may run code, so the
 /// ends of owners in such a circle do nothing.
 pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<MirStorageId> {
-    let depends_on = dependencies(loans, state, owners);
+    let borrowed = borrowed_owners(loans, state, owners);
 
-    let mut ended = vec![false; owners.len()];
+    // An owner may end once no pending owner still holds a borrow of it.
+    let mut holders = vec![0_usize; owners.len()];
+
+    for owner in borrowed.iter().flatten() {
+        holders[*owner] += 1;
+    }
+
+    let mut ready = (0..owners.len())
+        .filter(|owner| holders[*owner] == 0)
+        .collect::<BinaryHeap<_>>();
+
+    let mut pending = (0..owners.len()).collect::<BTreeSet<_>>();
     let mut order = Vec::with_capacity(owners.len());
 
-    while order.len() < owners.len() {
-        // An owner may end once no pending owner still holds a borrow of it.
-        let next = (0..owners.len())
-            .rev()
-            .find(|candidate| {
-                !ended[*candidate] && (0..owners.len()).all(|holder| ended[holder] || !depends_on[holder][*candidate])
-            })
-            .or_else(|| (0..owners.len()).rev().find(|candidate| !ended[*candidate]))
-            .expect("an owner is still pending");
+    while let Some(last) = pending.last().copied() {
+        let next = ready.pop().unwrap_or(last);
 
-        ended[next] = true;
+        // An owner of a circle that ended before its holders can become ready later.
+        if !pending.remove(&next) {
+            continue;
+        }
+
         order.push(owners[next]);
+
+        for owner in &borrowed[next] {
+            holders[*owner] -= 1;
+
+            if holders[*owner] == 0 {
+                ready.push(*owner);
+            }
+        }
     }
 
     order
@@ -190,18 +206,22 @@ pub fn cleanup_order(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageI
 /// Returns the pairs of owners that end at one scope exit and may hold borrows of each other that the body made.
 /// `owners` lists the owners in declaration order, and each pair is in that order.
 pub fn mutual_borrows(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<[MirStorageId; 2]> {
-    let depends_on = dependencies(loans, state, owners);
+    let borrowed = borrowed_owners(loans, state, owners);
 
-    (0..owners.len())
-        .flat_map(|first| ((first + 1)..owners.len()).map(move |second| (first, second)))
-        .filter(|(first, second)| depends_on[*first][*second] && depends_on[*second][*first])
+    borrowed
+        .iter()
+        .enumerate()
+        .flat_map(|(first, others)| others.iter().map(move |second| (first, *second)))
+        .filter(|(first, second)| first < second && borrowed[*second].contains(first))
         .map(|(first, second)| [owners[first], owners[second]])
         .collect()
 }
 
-/// Returns for each owner whether it may hold a borrow that the body made of each other owner, directly or through what
-/// it borrows.
-fn dependencies(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<Vec<bool>> {
+/// Returns for each owner the positions of the other owners that it may hold a borrow of which the body made, directly
+/// or through what it borrows. The positions are in order.
+fn borrowed_owners(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -> Vec<BTreeSet<usize>> {
+    assert!(owners.is_sorted(), "owners are listed in declaration order: {owners:?}");
+
     owners
         .iter()
         .map(|owner| {
@@ -210,16 +230,10 @@ fn dependencies(loans: &Loans<'_>, state: &LoanState, owners: &[MirStorageId]) -
             state.add_storage_loans(loans, *owner, &mut held);
             state.close_over_referents(loans, &mut held);
 
-            owners
-                .iter()
-                .map(|other| {
-                    other != owner
-                        && held.iter().any(|loan| {
-                            let loan = loans.loan(loan);
-
-                            loan.is_made_by_body() && loan.place().storage() == *other
-                        })
-                })
+            held.iter()
+                .map(|loan| loans.loan(loan))
+                .filter(|loan| loan.is_made_by_body() && loan.place().storage() != *owner)
+                .filter_map(|loan| owners.binary_search(&loan.place().storage()).ok())
                 .collect()
         })
         .collect()

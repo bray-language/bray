@@ -115,14 +115,16 @@ impl Elaboration<'_> {
             };
 
             assert!(
-                shared.is_none_or(|shared| shared == (phase, collection)),
-                "the candidates of one exit share their phase and collection"
+                shared.is_none_or(|shared| shared == phase),
+                "the candidates of one exit share their phase"
             );
 
-            shared = Some((phase, collection));
+            shared = Some(phase);
 
             assert!(
-                owners.insert(place.storage(), (place, operation.source())).is_none(),
+                owners
+                    .insert(place.storage(), (place, collection, operation.source()))
+                    .is_none(),
                 "the candidates of one exit end different storages"
             );
 
@@ -130,7 +132,7 @@ impl Elaboration<'_> {
             builder.remove_operation(*candidate);
         }
 
-        let (phase, collection) = shared.expect("an exit has a candidate");
+        let phase = shared.expect("an exit has a candidate");
 
         let mut operations = builder.block_operations(block).to_vec();
 
@@ -155,17 +157,37 @@ impl Elaboration<'_> {
         let mut current = block;
         let mut done = BTreeMap::new();
 
-        for (step, end) in exit.ends().iter().enumerate() {
-            let owner = end.place().storage();
+        let ends = exit
+            .ends()
+            .chunk_by(|end, next| end.place().storage() == next.place().storage());
 
-            let (_, source) = owners
+        for (step, ends) in ends.enumerate() {
+            let owner = ends[0].place().storage();
+
+            let (place, collection, source) = owners
                 .get(&owner)
-                .unwrap_or_else(|| panic!("value end {end:?} belongs to an owner of its exit"));
+                .unwrap_or_else(|| panic!("the value ends {ends:?} belong to an owner of their exit"));
 
             let context = EndContext { phase: *phase, collection, kind, source };
 
-            current = self.end(builder, current, context, None, end)?;
-            done.insert(owner, (step + 1, (current, builder.operation_count(current))));
+            for end in ends {
+                current = self.end(builder, current, context, None, end)?;
+            }
+
+            // An owner that ends whole clears its flags itself. The ends of an owner's parts leave the flags of the rest
+            // of the value, of parts whose pattern didn't match and of elements that didn't end. They clear before the
+            // next owner ends, so exits that end the same owners last have equal blocks for them.
+            if *phase == MirCleanupPhase::LifecycleResolution
+                && !ends.iter().any(|end| end.place() == *place && !end.action().ends_parts())
+            {
+                for store in self.clears(source, &self.named(place)) {
+                    store.push(builder, current, self.scalars.flag)?;
+                }
+            }
+
+            let previous = done.insert(owner, (step + 1, (current, builder.operation_count(current))));
+
+            assert!(previous.is_none(), "the ends of one owner follow each other: {:?}", exit.ends());
         }
 
         let mut latest = (0, start);
@@ -178,22 +200,6 @@ impl Elaboration<'_> {
                 (candidate, latest.1)
             })
             .collect();
-
-        if *phase == MirCleanupPhase::LifecycleResolution {
-            for (storage, (place, source)) in owners {
-                let mut ends = exit.ends().iter().filter(|end| end.place().storage() == storage).peekable();
-
-                // An owner that ends whole clears its flags itself. The ends of an owner's parts leave the flags of the
-                // rest of the value, of parts whose pattern didn't match and of elements that didn't end.
-                if ends.peek().is_none() || ends.any(|end| end.place() == place && !end.action().ends_parts()) {
-                    continue;
-                }
-
-                for store in self.clears(source, &self.named(place)) {
-                    store.push(builder, current, self.scalars.flag)?;
-                }
-            }
-        }
 
         builder.set_terminator(current, terminator.source().clone(), terminator.kind);
 

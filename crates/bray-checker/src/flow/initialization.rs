@@ -301,15 +301,9 @@ pub(super) fn initialized_before(
         }
 
         let end = BodyLocation::Terminator(block);
-        let mut state = None;
+        let state = results.state_before(analysis, unit, facts, end);
 
-        results.replay(analysis, unit, block, |location, current| {
-            if location == end {
-                state = Some(current.own_state(path));
-            }
-        });
-
-        match state.expect("a reached block has a terminator") {
+        match state.own_state(path) {
             (true, false) => found.push(end),
             (true, true) => pending.extend(facts.predecessors(block)),
             (false, _) => {}

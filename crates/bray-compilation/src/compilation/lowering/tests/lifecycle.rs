@@ -1102,8 +1102,9 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
 
     let mir = lowered_mir(&lowered);
 
-    // The finalizer runs in the lifecycle helpers of the replaced value, of the scope's exit, and of the exits that a
-    // failed replacement and a failed default of the new value take. Each keeps a reachable route that propagates the cancellation.
+    // The finalizer runs in the lifecycle helpers of the replaced value, of the scope's exit, and of the exit that a
+    // failed replacement and a failed default of the new value share. Each keeps a reachable route that propagates the
+    // cancellation.
     let resolutions = mir
         .blocks_with_ids()
         .filter(|(_, block)| {
@@ -1120,7 +1121,7 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
         .map(|(id, _)| id)
         .collect::<Vec<_>>();
 
-    assert_eq!(resolutions.len(), 4, "{mir:?}");
+    assert_eq!(resolutions.len(), 3, "{mir:?}");
 
     for resolution in resolutions {
         assert!(

@@ -72,7 +72,7 @@ impl Lowerer<'_> {
 
             self.synchronous_disposal = self.synchronous_disposal(&source)?;
 
-            let cancellation = self.suspension_cleanup_edge(&source, self.initial_frame_retention())?;
+            let cancellation = self.suspension_cleanup_edge(&source)?;
 
             let resume = self
                 .builder

@@ -83,12 +83,14 @@ impl MirLocalIdMapping for MirReconstructionMappings {
     }
 }
 
-/// A unit with other terminators for some blocks and without some operations.
+/// A unit with other terminators for some blocks, without some operations and with one block in place of equal ones.
 #[derive(Clone, Copy)]
 pub(super) struct Edits<'edit> {
     pub(super) unit: &'edit MirUnit,
     pub(super) terminators: &'edit BTreeMap<MirBlockId, MirTerminatorKind>,
     pub(super) omitted: &'edit BTreeSet<MirOperationId>,
+    /// The block that stands in for each block with an equal one. It stands for itself.
+    pub(super) shared: &'edit BTreeMap<MirBlockId, MirBlockId>,
 }
 
 impl<'edit> Edits<'edit> {
@@ -97,11 +99,17 @@ impl<'edit> Edits<'edit> {
             unit,
             terminators: const { &BTreeMap::new() },
             omitted: const { &BTreeSet::new() },
+            shared: const { &BTreeMap::new() },
         }
     }
 
     pub(super) fn is_empty(&self) -> bool {
-        self.terminators.is_empty() && self.omitted.is_empty()
+        self.terminators.is_empty() && self.omitted.is_empty() && self.shared.is_empty()
+    }
+
+    /// Returns the block that runs where the unit names `block`.
+    fn shared_block(&self, block: MirBlockId) -> MirBlockId {
+        self.shared.get(&block).copied().unwrap_or(block)
     }
 
     pub(super) fn block(&self, block: MirBlockId) -> &'edit MirBlock {
@@ -158,7 +166,11 @@ pub fn reconstruct_with_edits(
     omitted_operations: &BTreeSet<MirOperationId>,
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    let edits = Edits { unit, terminators, omitted: omitted_operations };
+    let edits = Edits {
+        terminators,
+        omitted: omitted_operations,
+        ..Edits::none(unit)
+    };
 
     let aliases = value_aliases
         .iter()
@@ -176,7 +188,11 @@ pub(super) fn reconstruct_without_entries(
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
     omitted_operations: &BTreeSet<MirOperationId>,
 ) -> Result<MirUnit, MirCapacityError> {
-    let edits = Edits { unit, terminators, omitted: omitted_operations };
+    let edits = Edits {
+        terminators,
+        omitted: omitted_operations,
+        ..Edits::none(unit)
+    };
 
     let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), &BTreeMap::new())?;
 
@@ -195,6 +211,21 @@ pub(super) fn reconstruct_with_slots(
     let edits = Edits { omitted: omitted_operations, ..Edits::none(unit) };
 
     let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), joined)?;
+
+    Ok(unit)
+}
+
+/// Rebuilds a unit in which the block that `shared` names stands in for each block with an equal one.
+///
+/// Callers must ensure that the blocks do the same wherever the unit names them.
+pub(super) fn reconstruct_with_shared_blocks(
+    _capability: MirConstructionCapability,
+    unit: &MirUnit,
+    shared: &BTreeMap<MirBlockId, MirBlockId>,
+) -> Result<MirUnit, MirCapacityError> {
+    let edits = Edits { shared, ..Edits::none(unit) };
+
+    let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), &BTreeMap::new())?;
 
     Ok(unit)
 }
@@ -308,6 +339,11 @@ fn keep_marks(
         .collect::<BTreeMap<_, _>>();
 
     let scope_end = |end: &MirScopeEnd| {
+        // The block that stands in for this one states its own ends.
+        if edits.shared.contains_key(&end.block()) {
+            return None;
+        }
+
         let block = mappings.block(end.block())?;
         let run = &runs[block.to_index()?];
         let earlier = run.iter().take_while(|block| **block != end.block());
@@ -373,6 +409,7 @@ fn reachable_with_edits(
     let mut retained = vec![false; unit.blocks().len()];
 
     while let Some(block) = pending.pop() {
+        let block = edits.shared_block(block);
         let index = local_index(unit, block.unit(), block.to_index(), retained.len(), "block");
 
         if retained[index] {
@@ -491,6 +528,18 @@ fn build_mappings(
                 }
             }
         }
+    }
+
+    let block_index = |block: MirBlockId| local_index(unit, block.unit(), block.to_index(), blocks.len(), "block");
+
+    let shared = edits
+        .shared
+        .iter()
+        .map(|(block, shared)| (block_index(*block), block_index(*shared)))
+        .collect::<Vec<_>>();
+
+    for (block, shared) in shared {
+        blocks[block] = blocks[shared];
     }
 
     MirReconstructionMappings {

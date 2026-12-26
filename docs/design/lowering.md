@@ -75,7 +75,8 @@ that it stands for. A `for` loop over a range or over borrowed elements needs no
 Its rounds count a position, so the check sees which element each round has.
 
 Lowering places cleanup candidates. After the flow checker has run, cleanup elaboration decides from its initialization
-and move results which candidates run, under which guards and in which order.
+and move results which candidates run, under which guards and in which order. Exits whose last ends are equal then share
+the blocks of those ends, so the size of a body grows with its values and its exits, not with their product.
 [Cleanup storage and reports](cleanup-storage-and-reports.md) describes the shared realization used by elaboration and
 specialization. The graph makes cleanup and report ownership explicit enough for MIR validation and code generation.
 

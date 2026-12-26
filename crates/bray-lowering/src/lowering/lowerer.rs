@@ -109,9 +109,7 @@ pub(super) struct Lowerer<'unit> {
     /// An entry outside every guarded group has none.
     pub(super) postcondition_guards: Vec<Option<MirPlace>>,
     pub(super) active_scopes: Vec<bray_bound_tree::StorageScope>,
-    /// The owners each scope ends, in declaration order, with the cleanup phases their types need.
-    pub(super) scope_owners:
-        BTreeMap<bray_bound_tree::StorageScope, Vec<(StorageIdentityId, bray_bound_tree::AsyncCleanupPhases)>>,
+    pub(super) scope_owners: crate::input::ScopeOwners,
     pub(super) scope_ends: super::cleanup::ScopeEnds,
     /// The with expression whose body each scope is.
     pub(super) scoped_uses: BTreeMap<bray_bound_tree::StorageScope, bray_bound_tree::BoundExpressionId>,
@@ -132,6 +130,8 @@ pub(super) struct Lowerer<'unit> {
     pub(super) synchronous_cleanup: bool,
     pub(super) broadcast_outcome: Option<(crate::cleanup_outcome::CleanupOutcome, MirBlockId)>,
     pub(super) cleanup_outcome: Option<crate::cleanup_outcome::CleanupOutcome>,
+    /// The collection that the cleanup of ordinary exits shares.
+    pub(super) ordinary_outcome: Option<crate::cleanup_outcome::CleanupOutcome>,
     /// How control leaves at the cleanup candidates being placed.
     pub(super) cleanup_exit: bray_ir::MirCleanupExit,
     /// The receiver of the destructor being lowered, which the destructor's owner ends after the body.
@@ -209,6 +209,7 @@ impl<'unit> Lowerer<'unit> {
             synchronous_cleanup: false,
             broadcast_outcome: None,
             cleanup_outcome: None,
+            ordinary_outcome: None,
             cleanup_exit: bray_ir::MirCleanupExit::Successful,
             consumed_receiver,
             abnormal_cleanup_machine: None,

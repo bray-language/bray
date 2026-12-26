@@ -203,14 +203,14 @@ impl Lowerer<'_> {
         // The owner of a destructor's receiver ends it after the body, but the body cancels its tasks.
         let receiver = self.consumed_receiver.filter(|_| phase == MirCleanupPhase::LifecycleResolution);
 
-        for (identity, phases) in self.scope_owners.get(&scope).cloned().unwrap_or_default().into_iter().rev() {
+        let Some(scope_owners) = self.scope_owners.get(&scope).map(Arc::clone) else {
+            return Ok(owners);
+        };
+
+        for (identity, access, phases) in scope_owners.iter().copied().rev() {
             let needed = match phase {
                 MirCleanupPhase::TaskCancellation => phases.includes_cancellation(),
                 MirCleanupPhase::LifecycleResolution => phases.includes_lifecycle(),
-            };
-
-            let Some(access) = self.input.storage_plan().root_access(identity).filter(|_| needed) else {
-                continue;
             };
 
             // An owner holds no value before lowering first reaches its storage, unless it holds one from entry.
@@ -220,7 +220,8 @@ impl Lowerer<'_> {
                 .identity(identity)
                 .is_some_and(|record| record.is_initialized_at_entry());
 
-            if receiver == Some(identity)
+            if !needed
+                || receiver == Some(identity)
                 || (!initialized_at_entry && !self.storages.contains_key(&identity))
                 || !self.covers_cleanup(access, coverage)
                 || self.input.elides_generator_storage(access)
@@ -293,24 +294,29 @@ impl Lowerer<'_> {
             .clone()
             .expect("cleanup candidates run inside their exit's collection");
 
-        let retention = match phase {
-            MirCleanupPhase::TaskCancellation => None,
-            MirCleanupPhase::LifecycleResolution => {
-                let suspends = owners.iter().any(|owner| self.end_may_suspend(owner.ty()));
+        let suspends = phase == MirCleanupPhase::LifecycleResolution
+            && owners.iter().any(|owner| self.end_may_suspend(owner.ty()));
 
-                self.cleanup_retention(source, suspends)?
-            }
-        };
+        let collection = outcome.collection();
 
-        let collection = outcome.with_retention(retention).collection();
+        let suspending = self
+            .cleanup_retention(source, suspends)?
+            .map(|retention| outcome.with_retention(Some(retention)).collection());
 
         for owner in owners {
+            // Only an end that may suspend says what the frame keeps, so exits can share the other ends.
+            let collection = suspending
+                .as_ref()
+                .filter(|_| self.end_may_suspend(owner.ty()))
+                .unwrap_or(&collection);
+
             self.builder.push_operation(
                 block,
                 Self::retained_source(source),
                 MirOperationKind::Cleanup {
                     phase,
                     place: Self::retained_place(owner),
+                    // Each candidate owns its collection, whose parts are small or shared.
                     collection: Some(Box::new(collection.clone())),
                 },
                 None,

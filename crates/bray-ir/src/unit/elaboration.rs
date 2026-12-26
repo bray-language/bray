@@ -6,6 +6,7 @@ mod flags;
 mod merge;
 mod plan;
 mod prune;
+mod share;
 #[cfg(test)]
 mod tests;
 

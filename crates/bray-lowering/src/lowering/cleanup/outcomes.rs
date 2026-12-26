@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use bray_bound_tree::StorageScope;
 use bray_compiler_known::RepresentationRole;
@@ -13,8 +12,11 @@ use crate::lowering::LoweringError;
 use crate::lowering::inputs::{InputExit, InputTemporary};
 use crate::lowering::lowerer::Lowerer;
 
+#[derive(Clone, Copy)]
 pub(in crate::lowering) enum CleanupStart {
     Broadcast,
+    /// The cancellation of a frame that waits. Its first block already belongs to the broadcast.
+    Suspension,
     Lifecycle,
     /// A failure in the cleanup of an ordinary exit, which has already cleaned the scopes
     /// deeper than `depth`.
@@ -81,10 +83,10 @@ impl Lowerer<'_> {
         Ok(outcome)
     }
 
+    /// Returns the edge that a cancelled suspension takes. It leaves every active scope as a failure of the body does.
     pub(in crate::lowering) fn suspension_cleanup_edge(
         &mut self,
         source: &MirSourceAnchor,
-        retention: bray_ir::MirFrameRetention,
     ) -> Result<MirCleanupEdge, LoweringError> {
         let scopes = self.exit_scopes(0..self.active_scopes.len());
 
@@ -92,26 +94,15 @@ impl Lowerer<'_> {
             .builder
             .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-        let outcome = self
-            .create_cleanup_outcome(entry, source)?
-            .with_retention(Some(Arc::new(retention)));
-
-        let broadcast = self.seed_failure(&outcome, entry, source, CleanupFailure::Cancellation(None))?;
-
-        self.cleanup_outcome = Some(outcome);
-
-        let temporaries = self.input_cleanup(InputExit::All);
-
-        let lifecycle = self.with_cleanup_exit(bray_ir::MirCleanupExit::Failing, |lowerer| {
-            lowerer.resolve_cleanup(broadcast, source, &scopes, &temporaries, None)
-        })?;
-
-        let outcome = self
-            .cleanup_outcome
-            .take()
-            .expect("the cleanup of a suspension keeps its collection");
-
-        self.leave_after_cleanup(lifecycle, source, &outcome)?;
+        self.finish_abnormal_cleanup(
+            CleanupStart::Suspension,
+            entry,
+            source,
+            CleanupFailure::Cancellation(None),
+            CleanupDestination::PropagateCancellation,
+            &scopes,
+            None,
+        )?;
 
         Ok(MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, MirEdge::new(entry, [])))
     }
@@ -190,8 +181,6 @@ impl Lowerer<'_> {
 
         let mut temporaries = self.input_cleanup(input_exit);
 
-        let lifecycle_only = matches!(&start, CleanupStart::Lifecycle);
-
         let mut lifecycle_steps = match start {
             CleanupStart::AfterExit { depth } => {
                 temporaries.retain(|temporary| temporary.scope_depth <= depth);
@@ -213,13 +202,14 @@ impl Lowerer<'_> {
 
                 steps
             }
-            CleanupStart::Broadcast | CleanupStart::Lifecycle => self.abnormal_cleanup_steps(
-                source,
-                MirCleanupPhase::LifecycleResolution,
-                scopes,
-                &temporaries,
-                abandoned,
-            )?,
+            CleanupStart::Broadcast | CleanupStart::Suspension | CleanupStart::Lifecycle => self
+                .abnormal_cleanup_steps(
+                    source,
+                    MirCleanupPhase::LifecycleResolution,
+                    scopes,
+                    &temporaries,
+                    abandoned,
+                )?,
         };
 
         let caught = match destination {
@@ -245,7 +235,7 @@ impl Lowerer<'_> {
             end,
         )?;
 
-        if lifecycle_only {
+        if matches!(start, CleanupStart::Lifecycle) {
             self.builder.set_terminator(
                 current,
                 Self::retained_source(source),
@@ -273,12 +263,17 @@ impl Lowerer<'_> {
             cancellation_continuation,
         )?;
 
-        let cleanup = MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, MirEdge::new(broadcast, []));
+        let broadcast = MirEdge::new(broadcast, []);
+        let cleanup = |broadcast| MirCleanupEdge::new(MirCleanupPhase::TaskCancellation, broadcast);
 
-        let terminator = if panicking {
-            MirTerminatorKind::Panic { report: machine.outcome.report(), cleanup }
-        } else {
-            MirTerminatorKind::CancelCurrentRun { cleanup }
+        let terminator = match start {
+            // The edge into the cancellation of a suspension starts the cleanup.
+            CleanupStart::Suspension => MirTerminatorKind::Goto(broadcast),
+            _ if panicking => MirTerminatorKind::Panic {
+                report: machine.outcome.report(),
+                cleanup: cleanup(broadcast),
+            },
+            _ => MirTerminatorKind::CancelCurrentRun { cleanup: cleanup(broadcast) },
         };
 
         self.builder.set_terminator(current, Self::retained_source(source), terminator);

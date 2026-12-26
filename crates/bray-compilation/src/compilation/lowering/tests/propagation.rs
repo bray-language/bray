@@ -479,3 +479,44 @@ fn propagation_does_not_leave_the_consumed_container_available() {
         bray_diagnostics::DiagnosticKind::CheckingUseOfMovedStorage,
     );
 }
+
+#[test]
+fn each_fallible_step_adds_the_same_amount_of_cleanup() {
+    for (declaration, call, lifecycle) in [
+        ("func make", "make()", "destruct()"),
+        ("async func make", "await make()", "destruct()"),
+        ("async func make", "await make()", "async finalize()"),
+    ] {
+        let blocks = |steps: usize| {
+            let body = (0..steps)
+                .map(|step| format!("let value_{step} = try {call};\n"))
+                .collect::<String>();
+
+            let run = declaration.replace("make", "run");
+
+            let source = format!(
+                r#"
+                module app;
+                struct Owner {{ status: u32; {lifecycle} {{ if self.status == 0 {{ panic("empty"); }} }} }}
+                {declaration}() -> Result<Owner, i32> {{ return Ok({{ status = 1 }}); }}
+                {run}() -> Result<i32, i32> {{ {body} return Ok(1); }}
+            "#
+            );
+
+            let compilation = compilation(&source);
+            let lowered = crate::test_support::source_function_lowering(&compilation, "run");
+
+            assert!(!lowered.diagnostics().has_errors(), "{source}: {lowered:#?}");
+
+            lowered_mir(&lowered).blocks().len()
+        };
+
+        let [few, more, many] = [8, 16, 32].map(blocks);
+
+        assert_eq!(
+            many - more,
+            2 * (more - few),
+            "{declaration} with {lifecycle}: {few}, {more} and {many} blocks"
+        );
+    }
+}
