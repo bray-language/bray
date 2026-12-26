@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use bray_base::shared_slice;
@@ -35,7 +37,10 @@ impl ConstantExpressionOccurrenceKey {
 }
 
 /// The type expectation applied when an embedded constant expression is checked.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+///
+/// A comparison leaves out the arguments before a const parameter. The expression and the parameter determine them, and
+/// they can hold expressions with arguments of their own, so comparing them would take exponential time.
+#[derive(Clone, Debug)]
 pub enum ConstantExpressionExpectedType {
     /// A canonical type fixes the expectation directly.
     Resolved(TypeId),
@@ -48,6 +53,47 @@ pub enum ConstantExpressionExpectedType {
         /// The parameters before it, which its declared type can name, with their arguments.
         arguments: Arc<[(GenericParameterSymbolId, GenericArgumentTemplate)]>,
     },
+}
+
+impl ConstantExpressionExpectedType {
+    fn compared(
+        &self,
+    ) -> (
+        Option<TypeId>,
+        Option<GenericConstParameterSymbolId>,
+        Option<GenericSubstitutionId>,
+    ) {
+        match self {
+            Self::Resolved(ty) => (Some(*ty), None, None),
+            Self::GenericParameter { parameter, inherited, .. } => (None, Some(*parameter), *inherited),
+        }
+    }
+}
+
+impl PartialEq for ConstantExpressionExpectedType {
+    fn eq(&self, other: &Self) -> bool {
+        self.compared() == other.compared()
+    }
+}
+
+impl Eq for ConstantExpressionExpectedType {}
+
+impl Ord for ConstantExpressionExpectedType {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.compared().cmp(&other.compared())
+    }
+}
+
+impl PartialOrd for ConstantExpressionExpectedType {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Hash for ConstantExpressionExpectedType {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.compared().hash(state);
+    }
 }
 
 /// One source constant expression retained for later semantic checking.

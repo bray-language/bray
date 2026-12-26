@@ -616,8 +616,12 @@ fn the_type_of_a_const_parameter_is_checked_at_its_declaration() {
 fn many_constant_arguments_can_depend_on_the_arguments_before_them() {
     const COUNT: usize = 40;
 
-    let parameters = (0..COUNT).map(|index| format!(", const A{index}: T")).collect::<String>();
-    let arguments = ", 0".repeat(COUNT);
+    let parameters = (0..COUNT)
+        .map(|index| format!("const A{index}: T"))
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    let arguments = vec!["0"; COUNT].join(", ");
     let nested = (0..COUNT).fold("i32".to_owned(), |inner, _| format!("Link<{inner}, 1, [0]>"));
 
     assert_eq!(
@@ -625,9 +629,21 @@ fn many_constant_arguments_can_depend_on_the_arguments_before_them() {
             "module app;
 
             struct Link<T, const N: usize, const VALUE: [i32; N]> {{ inner: T; }}
+            struct List<T, {parameters}> {{ first: T; }}
+            trait Listed<T> {{ func listed<{parameters}>() -> i32; }}
 
-            func list<T{parameters}>() {{}}
-            func check(pos value: &{nested}) {{ list<i32{arguments}>(); }}"
+            func list<T, {parameters}>() {{}}
+            func both(pos left: &List<i32, {arguments}>, pos right: &List<i32, {arguments}>) {{}}
+            func linked(pos left: &{nested}, pos right: &{nested}) {{}}
+
+            func check(pos list_value: &List<i32, {arguments}>, pos link: &{nested})
+            {{
+                list<i32, {arguments}>();
+                both(list_value, list_value);
+                linked(link, link);
+            }}
+
+            func member<U>(pos value: &U) -> i32 with(U: Listed<i32>) {{ return value.listed<{arguments}>(); }}"
         )),
         []
     );
