@@ -157,6 +157,10 @@ define_diagnostic_categories! {
     AddTrustedToModule,
     /// Remove the promise of a module that contains no trusted declaration.
     RemoveTrustedFromModule,
+    /// Accept the trusted code of a package in the build.
+    AcceptTrustedCode,
+    /// Stop accepting trusted code from a package that has none.
+    RemoveTrustedFromPackageEntry,
     /// Recovery guidance for a type that contains ever larger versions of a type.
     ContainSameOrSmallerTypes,
     /// Recovery guidance for a type that contains a `total` function value that takes the same type.
@@ -508,6 +512,8 @@ impl DiagnosticNoteKind {
             Self::MoveConditionToType => "move_condition_to_type",
             Self::AddTrustedToModule => "add_trusted_to_module",
             Self::RemoveTrustedFromModule => "remove_trusted_from_module",
+            Self::AcceptTrustedCode => "accept_trusted_code",
+            Self::RemoveTrustedFromPackageEntry => "remove_trusted_from_package_entry",
             Self::ContainSameOrSmallerTypes => "contain_same_or_smaller_types",
             Self::DropTotalOrTakeAnotherType => "drop_total_or_take_another_type",
             Self::KeepSharedOwnerOutside => "keep_shared_owner_outside",

@@ -26,6 +26,7 @@ pub(crate) enum CompilationInputKey {
     CodegenConfiguration,
     StandardLibrary,
     NativeDependencies,
+    RefusedTrustedPackage,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -63,7 +64,7 @@ impl CompilationInputs {
 }
 
 impl CompilationInputKey {
-    pub(super) const FIXED: [Self; 14] = [
+    pub(super) const FIXED: [Self; 15] = [
         Self::PackageIdentity,
         Self::PackageSourceAuthority,
         Self::SourceSet,
@@ -78,6 +79,7 @@ impl CompilationInputKey {
         Self::CodegenConfiguration,
         Self::StandardLibrary,
         Self::NativeDependencies,
+        Self::RefusedTrustedPackage,
     ];
 
     pub(super) const fn fixed_bit(&self) -> Option<u32> {
@@ -96,6 +98,7 @@ impl CompilationInputKey {
             Self::CodegenConfiguration => 11,
             Self::StandardLibrary => 12,
             Self::NativeDependencies => 13,
+            Self::RefusedTrustedPackage => 14,
             Self::Source(_) | Self::DependencyInterface(_) | Self::DependencyImplementation(_) => {
                 return None;
             }

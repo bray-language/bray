@@ -120,6 +120,7 @@ fn input_digest(
         package.identity().hash(&mut hasher);
         package.version().hash(&mut hasher);
         package.role().hash(&mut hasher);
+        package.accepts_trusted_code().hash(&mut hasher);
         package.path().hash(&mut hasher);
         package.enabled_features().hash(&mut hasher);
         product.hash(&mut hasher);

@@ -6,7 +6,9 @@ use bray_diagnostics::{
     DiagnosticBag, DiagnosticIoErrorKind, DiagnosticProjectCommandFailure, DiagnosticProjectOperation,
 };
 use bray_messages::DiagnosticRenderer;
-use bray_tooling::{OutputFormat, load_workspace_graph, write_diagnostic_groups, write_diagnostics};
+use bray_tooling::{
+    OutputFormat, load_workspace_graph, unneeded_trust_diagnostics, write_diagnostic_groups, write_diagnostics,
+};
 
 use super::product::{run_build, run_check, run_inspect, run_one};
 use super::standalone::{run_format, run_language_server};
@@ -306,6 +308,12 @@ fn execute_invocation_with_progress(
             stdin,
             protocol_output,
         );
+    }
+
+    let unneeded_trust = unneeded_trust_diagnostics(&graph, &workspace_root);
+
+    if !unneeded_trust.is_empty() {
+        return failure(unneeded_trust, output_format);
     }
 
     let compiler = ProjectCompiler::new(
@@ -734,6 +742,57 @@ mod tests {
         );
 
         assert!(executor.requests().is_empty());
+    }
+
+    #[test]
+    fn the_workspace_decides_whether_a_package_may_have_trusted_code() {
+        let workspace = ProjectWorkspace::basic();
+
+        let check = || {
+            let executor = RecordingExecutor::default();
+
+            let result = run_tack_result_with_input(
+                [
+                    OsString::from("bray"),
+                    OsString::from("--workspace"),
+                    workspace.path().as_os_str().to_os_string(),
+                    OsString::from("check"),
+                ],
+                &executor,
+                Cursor::new(Vec::new()),
+            );
+
+            let accepts = executor
+                .requests()
+                .iter()
+                .map(|request| request.arguments.contains(&OsString::from("--accept-trusted-code")))
+                .collect::<Vec<_>>();
+
+            (result, accepts)
+        };
+
+        workspace.write(
+            "app/src/main.bray",
+            "trusted module app;\n\ntrusted func hello()\n{\n}\n\nfunc main()\n{\n}\n",
+        );
+
+        assert_eq!(check().1, [false]);
+
+        workspace.replace(
+            "bray-workspace.json",
+            r#""role": "root","#,
+            r#""role": "root", "trusted": true,"#,
+        );
+
+        assert_eq!(check().1, [true]);
+
+        // The word alone is no trusted module.
+        workspace.write("app/src/main.bray", "// Not trusted.\nmodule app;\n\nfunc main()\n{\n}\n");
+
+        let (result, requests) = check();
+
+        assert!(requests.is_empty());
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::ProjectManifestUnneededTrust);
     }
 
     #[test]

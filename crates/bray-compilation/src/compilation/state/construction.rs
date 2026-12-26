@@ -49,6 +49,7 @@ impl Compilation {
         let (
             package_identity,
             package_source_authority,
+            refused_trusted_package,
             standard_library_root,
             options,
             source_inputs,
@@ -152,6 +153,7 @@ impl Compilation {
         fact_runtime.set_inputs(crate::compilation::input::compilation_inputs(
             &package_identity,
             package_source_authority,
+            refused_trusted_package.as_ref(),
             standard_library.as_ref(),
             &native_dependencies,
             &options,
@@ -176,6 +178,7 @@ impl Compilation {
             state: Arc::new(CompilationState {
                 package_identity,
                 package_source_authority,
+                refused_trusted_package,
                 standard_library,
                 native_dependencies,
                 native_libraries: Mutex::new(None),

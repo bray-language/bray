@@ -92,6 +92,7 @@ fn expect_rejection(
 
     command.current_dir(root).args([
         "check",
+        "--accept-trusted-code",
         "--format",
         "json",
         "--product-kind",

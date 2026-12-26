@@ -236,6 +236,7 @@ pub(super) fn build_library(
 
     command.current_dir(native.root).args([
         "build",
+        "--accept-trusted-code",
         "--product-kind",
         "library",
         "--product",

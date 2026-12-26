@@ -244,7 +244,20 @@ Our crates have a one-byte code on the side. Nobody needs a pointer to read it, 
 trusted module app;
 ```
 
-A module says up front that it contains trusted declarations. Add this import above `using std.io;`:
+A module says up front that it contains trusted declarations. Whoever builds the program also has to accept them, and that covers dependencies too, so no package can bring in trusted code unnoticed. In `bray-workspace.json`, add `"trusted": true` to the entry of our package:
+
+```json
+"packages": [
+  {
+    "path": ".",
+    "role": "root",
+    "features": [],
+    "trusted": true
+  }
+]
+```
+
+Add this import above `using std.io;`:
 
 ```bray
 using core.memory;

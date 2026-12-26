@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use bray_declarations::{
     DeclarationChunkResult, DeclarationId, DeclarationKind, DeclarationTable, ModulePartId, SyntaxAnchor,
-    merge_selected_declaration_chunks, trusted_module_diagnostics,
+    merge_selected_declaration_chunks, trusted_module_diagnostics, unaccepted_trusted_module_diagnostics,
 };
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{DiagnosticBag, DiagnosticName};
 use bray_source::SourceSnapshot;
 use bray_symbols::{AnySymbolId, ModuleContributionGate, ProductKind, SymbolGraph};
 
@@ -145,7 +145,8 @@ impl Compilation {
         ))
     }
 
-    /// Reports each module whose headers and trusted code disagree about `trusted`.
+    /// Reports each module whose headers and trusted code disagree about `trusted`, and each trusted module that this
+    /// build doesn't accept.
     ///
     /// This reads the bodies, because a lambda can be trusted. The source graph depends only on the surface.
     pub(super) fn trusted_module_diagnostics(&self) -> Result<DiagnosticBag, FactQueryError> {
@@ -166,11 +167,17 @@ impl Compilation {
             sources.push((chunk, self.trusted_lambdas(chunk.source_id())?));
         }
 
-        Ok(trusted_module_diagnostics(sources, |part| {
+        let unaccepted = self.refused_trusted_package().map_or_else(DiagnosticBag::new, |package| {
+            unaccepted_trusted_module_diagnostics(sources.iter().map(|(chunk, _)| *chunk), DiagnosticName::of(package))
+        });
+
+        let mismatched = trusted_module_diagnostics(sources, |part| {
             source_graph
                 .contribution_gate(part.syntax_anchor())
                 .is_some_and(ModuleContributionGate::is_enabled)
-        }))
+        });
+
+        Ok(unaccepted.merged(&mismatched))
     }
 
     /// Returns the declarations of each source, in source order.
@@ -191,12 +198,12 @@ mod tests {
     use bray_declarations::DeclarationName;
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind};
     use bray_source::{SourceIdentity, SourceInput, SourceVersion};
-    use bray_symbols::{ProductKind, SymbolOrigin};
+    use bray_symbols::{PackageIdentity, ProductKind, SymbolOrigin};
     use bray_syntax::SyntaxKind;
 
     use super::ProductSourceGraph;
-    use crate::WorkerBudget;
     use crate::test_support::compilation_with_sources_product_and_worker_budget;
+    use crate::{CompilationRequest, WorkerBudget};
 
     #[test]
     fn product_source_graphs_are_send_and_sync() {
@@ -573,6 +580,32 @@ mod tests {
                 .state
                 .product_source_graph
                 .shares_storage_with(&updated.state.product_source_graph)
+        );
+    }
+
+    #[test]
+    fn a_build_can_refuse_trusted_modules() {
+        let source = "trusted module app; trusted func hello() {}";
+        let package = PackageIdentity::try_new("example.application").expect("the package identity is valid");
+
+        let compilation = |refused: Option<&PackageIdentity>| {
+            let source = SourceInput::virtual_text(SourceIdentity::new(0), "main.bray", SourceVersion::new(0), source);
+            let request = CompilationRequest::new(package.clone(), vec![source]);
+
+            crate::Compilation::load(match refused {
+                Some(package) => request.with_refused_trusted_code(package.clone()),
+                None => request,
+            })
+        };
+
+        assert_eq!(errors_of(&compilation(None)), []);
+
+        assert_eq!(
+            errors_of(&compilation(Some(&package))),
+            [(
+                DiagnosticKind::DeclarationTrustedModuleNotAccepted,
+                "trusted module app;".to_owned()
+            )]
         );
     }
 

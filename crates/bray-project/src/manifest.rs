@@ -83,6 +83,8 @@ pub(crate) struct WorkspacePackageManifest {
     pub role: PackageRoleManifest,
     #[serde(default)]
     pub features: Vec<ProjectDocumentText>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trusted: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]

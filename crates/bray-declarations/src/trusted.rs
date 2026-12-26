@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
@@ -42,6 +42,42 @@ pub fn trusted_module_diagnostics<'source>(
     DiagnosticBag::from(diagnostics)
 }
 
+/// Reports each trusted module in `sources`, for a build that accepts no trusted code from `package`.
+///
+/// A contribution counts even where this build doesn't enable it, so every target gives the same answer.
+pub fn unaccepted_trusted_module_diagnostics<'source>(
+    sources: impl IntoIterator<Item = &'source DeclarationChunk>,
+    package: DiagnosticName,
+) -> DiagnosticBag {
+    let mut reported = BTreeSet::new();
+
+    let diagnostics = sources
+        .into_iter()
+        .flat_map(DeclarationChunk::module_parts)
+        .filter(|part| part.is_trusted() && reported.insert(part.path()))
+        .map(|part| {
+            diagnostic(
+                part.path(),
+                part.syntax_anchor(),
+                DiagnosticKind::DeclarationTrustedModuleNotAccepted,
+                DiagnosticLabelKind::TrustedModule,
+                DiagnosticNoteKind::AcceptTrustedCode,
+            )
+            // Each diagnostic owns its arguments.
+            .with_arg(DiagnosticArg::actual_package_identity(package.clone()))
+        })
+        .collect::<Vec<_>>();
+
+    DiagnosticBag::from(diagnostics)
+}
+
+impl DiscoveredModulePart {
+    /// Returns whether this part's header is `trusted`.
+    pub fn is_trusted(&self) -> bool {
+        is_trusted(self.surface())
+    }
+}
+
 /// One contribution to a module, with the first trusted declaration or lambda in it.
 struct Contribution<'source> {
     part: &'source DiscoveredModulePart,
@@ -69,10 +105,10 @@ fn trusted_module_diagnostic(path: &ModulePath, contributions: &[Contribution<'_
     let enabled = || contributions.iter().filter(|contribution| contribution.is_enabled);
 
     let first = enabled().next()?.part;
-    let trusted_module = is_trusted(first.surface());
+    let trusted_module = first.is_trusted();
 
     // Parts that disagree have an error of their own.
-    if enabled().any(|contribution| is_trusted(contribution.part.surface()) != trusted_module) {
+    if enabled().any(|contribution| contribution.part.is_trusted() != trusted_module) {
         return None;
     }
 
@@ -103,7 +139,7 @@ fn trusted_module_diagnostic(path: &ModulePath, contributions: &[Contribution<'_
             path,
             first.syntax_anchor(),
             DiagnosticKind::DeclarationTrustedModuleWithoutTrusted,
-            DiagnosticLabelKind::ModuleWithoutTrustedDeclaration,
+            DiagnosticLabelKind::TrustedModule,
             DiagnosticNoteKind::RemoveTrustedFromModule,
         )
     })
@@ -156,7 +192,7 @@ fn diagnostic(
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticNoteKind};
+    use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticName, DiagnosticNoteKind};
     use bray_source::SourceSpan;
     use bray_testing::{
         assert_goal_state_diagnostic_kind, test_source_at as source, test_source_store as source_store,
@@ -164,8 +200,8 @@ mod tests {
 
     use crate::test_support::parse_source_unit_for_test;
     use crate::{
-        DeclarationKind, DiscoveredModulePart, discover_source_unit_declarations, merge_selected_declaration_chunks,
-        trusted_module_diagnostics,
+        DeclarationChunkResult, DeclarationKind, DiscoveredModulePart, ModulePath, discover_source_unit_declarations,
+        merge_selected_declaration_chunks, trusted_module_diagnostics, unaccepted_trusted_module_diagnostics,
     };
 
     #[test]
@@ -210,6 +246,34 @@ mod tests {
             assert_eq!(primary_text(text, diagnostic), "trusted module app;");
             assert_eq!(note_kinds(diagnostic), [DiagnosticNoteKind::RemoveTrustedFromModule]);
         }
+    }
+
+    #[test]
+    fn a_build_that_refuses_a_package_reports_each_of_its_trusted_modules_once() {
+        let first = "trusted module app; trusted func read() {} module plain;";
+        let second = "trusted module app; @target(false) trusted module raw { trusted func write() {} }";
+        let store = source_store([first, second]);
+
+        let chunks = store
+            .iter()
+            .map(|source| discover_source_unit_declarations(&parse_source_unit_for_test(source)))
+            .collect::<Vec<_>>();
+
+        let package = ModulePath::new(["example", "application"]);
+
+        let diagnostics = unaccepted_trusted_module_diagnostics(
+            chunks.iter().map(DeclarationChunkResult::chunk),
+            DiagnosticName::of(&package),
+        );
+
+        assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::DeclarationTrustedModuleNotAccepted);
+
+        let modules = diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.primary_span().expect("the error has a place").source_id().raw())
+            .collect::<Vec<_>>();
+
+        assert_eq!(modules, [0, 1]);
     }
 
     #[test]

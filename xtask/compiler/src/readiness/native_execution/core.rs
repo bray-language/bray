@@ -490,6 +490,7 @@ pub(super) fn fixture_build_command(native: NativeAuditTarget<'_>, output: &Path
 
     command.current_dir(native.root).args([
         "build",
+        "--accept-trusted-code",
         "--product-kind",
         "executable",
         "--target",

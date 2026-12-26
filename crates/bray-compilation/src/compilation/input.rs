@@ -14,6 +14,7 @@ use crate::request::{CompilationOptions, DependencyInterfaceInput, PackageInterf
 pub(super) fn compilation_inputs(
     package_identity: &PackageIdentity,
     package_source_authority: crate::PackageSourceAuthority,
+    refused_trusted_package: Option<&PackageIdentity>,
     standard_library: Option<&bray_standard_library::StandardLibraryResolver>,
     native_dependencies: &[bray_package_interface::PackageArtifactInput],
     options: &CompilationOptions,
@@ -34,6 +35,8 @@ pub(super) fn compilation_inputs(
         standard_library,
         native_dependencies,
     );
+
+    inputs.insert(CompilationInputKey::RefusedTrustedPackage, &refused_trusted_package);
 
     insert_source_inputs(&mut inputs, sources, source_diagnostics);
     insert_option_inputs(&mut inputs, options);
@@ -147,6 +150,13 @@ impl Compilation {
         self.record_input(CompilationInputKey::ProductKind);
 
         self.state.options.product_kind()
+    }
+
+    /// Returns the package whose trusted code this build refuses.
+    pub(super) fn refused_trusted_package(&self) -> Option<&PackageIdentity> {
+        self.record_input(CompilationInputKey::RefusedTrustedPackage);
+
+        self.state.refused_trusted_package.as_ref()
     }
 
     pub(super) fn requested_target(&self) -> &crate::SelectedTarget {

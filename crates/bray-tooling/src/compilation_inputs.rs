@@ -23,21 +23,26 @@ use bray_target::BuildTarget;
 pub struct ProductCompilationInputs {
     source_package: PackageIdentity,
     source_authority: PackageSourceAuthority,
+    refused_trusted_package: Option<PackageIdentity>,
     standard_library_root: Option<StandardLibraryRoot>,
     platform_services: Vec<PlatformServiceBinding>,
 }
 
 impl ProductCompilationInputs {
     /// Creates inputs from values that a command boundary has already selected.
+    ///
+    /// `refused_trusted_package` is the package of the sources when the build accepts no trusted code from it.
     pub const fn new(
         source_package: PackageIdentity,
         source_authority: PackageSourceAuthority,
+        refused_trusted_package: Option<PackageIdentity>,
         standard_library_root: Option<StandardLibraryRoot>,
         platform_services: Vec<PlatformServiceBinding>,
     ) -> Self {
         Self {
             source_package,
             source_authority,
+            refused_trusted_package,
             standard_library_root,
             platform_services,
         }
@@ -58,9 +63,14 @@ impl ProductCompilationInputs {
             .filter(|_| !source_authority.is_standard_library() && consumes_standard_library(product.identity()))
             .cloned();
 
+        let package = product.identity().package();
+
+        let refused_trusted_package = (!accepts_trusted_code(graph, package)).then(|| package.clone());
+
         Self {
             source_package: source_package(product),
             source_authority,
+            refused_trusted_package,
             standard_library_root,
             platform_services: product.platform_services().to_vec(),
         }
@@ -74,6 +84,11 @@ impl ProductCompilationInputs {
     /// Returns which package identities the product's sources may declare.
     pub const fn source_authority(&self) -> PackageSourceAuthority {
         self.source_authority
+    }
+
+    /// Returns whether the build accepts trusted code from the product's package.
+    pub const fn accepts_trusted_code(&self) -> bool {
+        self.refused_trusted_package.is_none()
     }
 
     /// Returns the standard library bundle the product compiles against.
@@ -97,6 +112,11 @@ impl ProductCompilationInputs {
             request = request.with_standard_library_source_authority();
         }
 
+        if let Some(package) = &self.refused_trusted_package {
+            // The request keeps the package that its diagnostics name.
+            request = request.with_refused_trusted_code(package.clone());
+        }
+
         if let Some(root) = &self.standard_library_root {
             // The request keeps the selected immutable bundle-root identity.
             request = request.with_standard_library_root(root.clone());
@@ -104,6 +124,17 @@ impl ProductCompilationInputs {
 
         request
     }
+}
+
+/// Returns whether a build of `graph` accepts trusted code from `package`.
+///
+/// The packages of the standard library need no permission, and no other package can have their authority.
+fn accepts_trusted_code(graph: &ProjectGraph, package: &PackageIdentity) -> bool {
+    graph.source_authority().is_standard_library()
+        || graph
+            .package(package)
+            .unwrap_or_else(|| panic!("validated project graph must contain package {package:?}"))
+            .accepts_trusted_code()
 }
 
 /// Loads the workspace at `workspace_root` with the package source authority that the command selected.
@@ -282,6 +313,7 @@ mod tests {
             ProductCompilationInputs::new(
                 PackageIdentity::try_new("example.application").expect("the package identity is valid"),
                 PackageSourceAuthority::Ordinary,
+                Some(product.identity().package().clone()),
                 Some(bundle),
                 Vec::new(),
             )
@@ -303,6 +335,7 @@ mod tests {
 
         assert_eq!(inputs.source_package().as_str(), "std.tests.api");
         assert_eq!(inputs.source_authority(), PackageSourceAuthority::StandardLibrary);
+        assert!(inputs.accepts_trusted_code());
         assert_eq!(inputs.standard_library_root(), None);
     }
 

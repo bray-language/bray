@@ -218,6 +218,8 @@ All split contributions to one logical module agree on public or internal visibi
 
 A `trusted lambda` also needs a trusted module. Mark a module `trusted` only when one of its contributions contains a trusted declaration or a trusted lambda. A contribution that the current build leaves out, such as an `@test` block, counts too.
 
+A build accepts a trusted module only from the standard library and from packages whose trusted code it accepts explicitly. Set [`"trusted": true`](https://github.com/lejmer/bray/blob/develop/docs/tools/project-manifests.md#workspace-manifest) in the package's entry in `bray-workspace.json`. The flag is an error on a package without a trusted module.
+
 Module bodies contain declarations and have no runtime initialization phase. Runtime work belongs in functions, constructors, lifecycle declarations, tasks, tests, and other executable bodies.
 
 ## Conditional module contributions

@@ -82,6 +82,8 @@ define_diagnostic_categories! {
     ProjectManifestMissingRootPackage,
     /// A Bray project selects a feature not declared by its package.
     ProjectManifestUndeclaredFeature,
+    /// A workspace accepts trusted code from a package that has no trusted module.
+    ProjectManifestUnneededTrust,
     /// A Bray product selects a source root not declared by its package.
     ProjectManifestUnknownSourceRoot,
     /// A Bray product selects a target not declared by its workspace.
@@ -206,6 +208,8 @@ define_diagnostic_categories! {
     DeclarationTrustedOutsideTrustedModule,
     /// A trusted module contains no trusted declaration.
     DeclarationTrustedModuleWithoutTrusted,
+    /// A trusted module belongs to a package whose trusted code the build doesn't accept.
+    DeclarationTrustedModuleNotAccepted,
     /// A declaration repeats one modifier.
     DeclarationDuplicateModifier,
     /// A declaration combines modifiers that cannot apply together.
@@ -918,6 +922,7 @@ impl DiagnosticKind {
             Self::ProjectManifestMissingSelection => 1223,
             Self::ProjectManifestMissingRootPackage => 1224,
             Self::ProjectManifestUndeclaredFeature => 1225,
+            Self::ProjectManifestUnneededTrust => 1242,
             Self::ProjectManifestUnknownSourceRoot => 1226,
             Self::ProjectManifestUnknownTarget => 1227,
             Self::ProjectManifestUnknownCpu => 1241,
@@ -980,6 +985,7 @@ impl DiagnosticKind {
             Self::DeclarationConflictingModuleTrust => 4003,
             Self::DeclarationTrustedOutsideTrustedModule => 7201,
             Self::DeclarationTrustedModuleWithoutTrusted => 7202,
+            Self::DeclarationTrustedModuleNotAccepted => 7204,
             Self::DeclarationDuplicateModifier => 4004,
             Self::DeclarationIncompatibleModifiers => 4005,
             Self::DeclarationBodyRequired => 4006,
@@ -1358,6 +1364,7 @@ impl DiagnosticKind {
             Self::ProjectManifestMissingSelection => "project_manifest_missing_selection",
             Self::ProjectManifestMissingRootPackage => "project_manifest_missing_root_package",
             Self::ProjectManifestUndeclaredFeature => "project_manifest_undeclared_feature",
+            Self::ProjectManifestUnneededTrust => "project_manifest_unneeded_trust",
             Self::ProjectManifestUnknownSourceRoot => "project_manifest_unknown_source_root",
             Self::ProjectManifestUnknownTarget => "project_manifest_unknown_target",
             Self::ProjectManifestUnknownCpu => "project_manifest_unknown_cpu",
@@ -1422,6 +1429,7 @@ impl DiagnosticKind {
             Self::DeclarationConflictingModuleTrust => "declaration_conflicting_module_trust",
             Self::DeclarationTrustedOutsideTrustedModule => "declaration_trusted_outside_trusted_module",
             Self::DeclarationTrustedModuleWithoutTrusted => "declaration_trusted_module_without_trusted",
+            Self::DeclarationTrustedModuleNotAccepted => "declaration_trusted_module_not_accepted",
             Self::DeclarationDuplicateModifier => "declaration_duplicate_modifier",
             Self::DeclarationIncompatibleModifiers => "declaration_incompatible_modifiers",
             Self::DeclarationBodyRequired => "declaration_body_required",

@@ -231,7 +231,7 @@ const UNESTABLISHED_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::T
 
 const TRUSTED_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this needs a trusted module")];
 
-const MODULE_WITHOUT_TRUSTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+const TRUSTED_MODULE_HEADER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this module is declared `trusted`",
 )];
 
@@ -534,6 +534,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::RedundantTrustBoundary => MessageTemplate::new(REDUNDANT_TRUST_BOUNDARY),
         DiagnosticLabelKind::ConflictingModuleDeclaration => MessageTemplate::new(CONFLICTING_MODULE_DECLARATION),
         DiagnosticLabelKind::TrustedDeclaration => MessageTemplate::new(TRUSTED_DECLARATION),
-        DiagnosticLabelKind::ModuleWithoutTrustedDeclaration => MessageTemplate::new(MODULE_WITHOUT_TRUSTED),
+        DiagnosticLabelKind::TrustedModule => MessageTemplate::new(TRUSTED_MODULE_HEADER),
     }
 }

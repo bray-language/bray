@@ -26,6 +26,8 @@ mod status;
 mod test_support;
 #[cfg(feature = "compiler")]
 mod toolchain;
+#[cfg(feature = "analysis")]
+mod trusted_code;
 
 #[cfg(feature = "build-identity")]
 pub use build_identity::reusable_build_identity_mismatch_diagnostics;
@@ -63,3 +65,5 @@ pub use source::{SourceInputError, source_input_digest, source_inputs_from_file_
 pub use status::exit_code_from_diagnostics;
 #[cfg(feature = "compiler")]
 pub use toolchain::{LlvmToolPathError, llvm_tool_path};
+#[cfg(feature = "analysis")]
+pub use trusted_code::unneeded_trust_diagnostics;

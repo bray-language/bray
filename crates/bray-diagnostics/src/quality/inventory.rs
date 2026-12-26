@@ -311,6 +311,13 @@ impl DiagnosticKind {
                 &[FilePath, ProjectManifestField, ReferencedName],
                 primary_components!(&[FilePath, ProjectManifestField, ReferencedName]),
             ),
+            Self::ProjectManifestUnneededTrust => Self::quality_external(
+                &[FilePath, ActualPackageIdentity],
+                note_components!(
+                    &[FilePath, ActualPackageIdentity],
+                    [DiagnosticNoteKind::RemoveTrustedFromPackageEntry]
+                ),
+            ),
             Self::ProjectManifestUnknownTarget => Self::quality_external(
                 &[FilePath, ProjectManifestField, TargetTriple],
                 primary_components!(&[FilePath, ProjectManifestField, TargetTriple]),
@@ -547,6 +554,13 @@ impl DiagnosticKind {
             Self::DeclarationTrustedModuleWithoutTrusted => Self::quality_source(
                 &[DeclarationName],
                 note_components!(&[DeclarationName], [DiagnosticNoteKind::RemoveTrustedFromModule]),
+            ),
+            Self::DeclarationTrustedModuleNotAccepted => Self::quality_source(
+                &[DeclarationName, ActualPackageIdentity],
+                note_components!(
+                    &[DeclarationName, ActualPackageIdentity],
+                    [DiagnosticNoteKind::AcceptTrustedCode]
+                ),
             ),
             Self::DeclarationDuplicateLifecycleSlot => {
                 Self::quality_source(&[], related_components!(&[], DiagnosticRelatedLocationKind::FirstDeclaration))
