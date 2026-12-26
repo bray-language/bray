@@ -7,6 +7,8 @@ use inkwell::module::{Linkage, Module};
 use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
 
 use super::choice::add_without_jumps;
+use super::elements::remove_statements;
+use super::sum::add_in_groups;
 use crate::machine::LlvmTargetMachine;
 
 pub(crate) fn optimize_module(
@@ -18,11 +20,16 @@ pub(crate) fn optimize_module(
         return Ok(());
     };
 
-    if request.options().size_preference() == SizePreference::None {
+    if optimizes_for_speed(*request.options()) {
         return optimize_for_speed(module, machine, pipeline);
     }
 
     machine.run_passes(module, pipeline)
+}
+
+/// Whether the backend may let a program grow so that it runs faster.
+pub(crate) fn optimizes_for_speed(options: CodegenOptions) -> bool {
+    options.runs_backend_optimizations() && options.size_preference() == SizePreference::None
 }
 
 /// The most instructions of a function that is worth copying into its callers, whatever it calls.
@@ -53,6 +60,8 @@ fn optimize_for_speed(module: &Module<'_>, machine: &LlvmTargetMachine, pipeline
 
     machine.run_passes(module, INLINING)?;
     add_without_jumps(module)?;
+    add_in_groups(module)?;
+    remove_statements(module);
 
     // LLVM removes the copy of another unit's function when it has inlined all calls of it.
     let called = module
@@ -96,12 +105,14 @@ fn link_time_optimization_follows(request: CodegenRequest<'_>) -> bool {
 }
 
 /// Inlines calls from the innermost functions to the outermost, and simplifies each function before its callers see it.
+///
+/// Simplifying the branches between the other steps joins the two conditions that signed additions check after an overflow.
 macro_rules! inlining {
     () => {
         concat!(
             "inferattrs,",
             "cgscc(inline,function-attrs,function(",
-            "simplifycfg,sroa,early-cse<memssa>,instcombine<no-verify-fixpoint>,dse,simplifycfg",
+            "simplifycfg,sroa,early-cse<memssa>,simplifycfg,instcombine<no-verify-fixpoint>,dse,simplifycfg",
             "))",
         )
     };

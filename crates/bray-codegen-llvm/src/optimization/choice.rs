@@ -20,7 +20,7 @@ const CHEAP_SELECTIONS: usize = 2;
 /// costs more than the addition. Adding zero never overflows, so the program still fails in exactly the same cases.
 pub(super) fn add_without_jumps(module: &Module<'_>) -> Result<(), CodegenFailure> {
     for function in module.get_functions() {
-        let predecessors = predecessors(function);
+        let predecessors = Predecessors::of(function);
 
         for block in function.get_basic_blocks() {
             if let Some(choice) = Choice::made_by(block, &predecessors) {
@@ -32,17 +32,40 @@ pub(super) fn add_without_jumps(module: &Module<'_>) -> Result<(), CodegenFailur
     Ok(())
 }
 
-/// Counts how many branches lead to each block.
-fn predecessors(function: FunctionValue<'_>) -> HashMap<BasicBlock<'_>, usize> {
-    let mut predecessors = HashMap::new();
+/// The blocks that lead to each block of a function, once for each branch.
+pub(super) struct Predecessors<'context> {
+    sources: HashMap<BasicBlock<'context>, Vec<BasicBlock<'context>>>,
+}
 
-    for terminator in function.get_basic_block_iter().filter_map(BasicBlock::get_terminator) {
-        for successor in terminator.get_operands().filter_map(|operand| operand?.block()) {
-            *predecessors.entry(successor).or_default() += 1;
+impl<'context> Predecessors<'context> {
+    pub(super) fn of(function: FunctionValue<'context>) -> Self {
+        let mut sources = HashMap::<_, Vec<_>>::new();
+
+        for block in function.get_basic_block_iter() {
+            let Some(terminator) = block.get_terminator() else {
+                continue;
+            };
+
+            for successor in terminator.get_operands().filter_map(|operand| operand?.block()) {
+                sources.entry(successor).or_default().push(block);
+            }
         }
+
+        Self { sources }
     }
 
-    predecessors
+    pub(super) fn leading_to(&self, block: BasicBlock<'context>) -> &[BasicBlock<'context>] {
+        self.sources.get(&block).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether a block only runs after the check of an addition, directly or after a second look at an overflow.
+    ///
+    /// A signed addition looks again when only one direction of an overflow is a failure.
+    pub(super) fn only_follow_check(&self, block: BasicBlock<'context>, check: BasicBlock<'context>) -> bool {
+        self.leading_to(block)
+            .iter()
+            .all(|source| *source == check || self.leading_to(*source) == [check])
+    }
 }
 
 /// A branch whose arms only add before they meet again.
@@ -64,7 +87,7 @@ enum Merged {
 
 impl<'context> Choice<'context> {
     /// Returns the choice at the end of a block, if running both of its arms is likely faster.
-    fn made_by(block: BasicBlock<'context>, predecessors: &HashMap<BasicBlock<'context>, usize>) -> Option<Self> {
+    fn made_by(block: BasicBlock<'context>, predecessors: &Predecessors<'context>) -> Option<Self> {
         let Branch::If { condition, holds, fails } = branch(block)? else {
             return None;
         };
@@ -208,7 +231,7 @@ fn continue_with<'context>(
 }
 
 /// Puts another branch at the end of a block, and keeps what the old one says about its likely direction.
-fn replace_terminator<'context>(
+pub(super) fn replace_terminator<'context>(
     builder: &Builder<'context>,
     block: BasicBlock<'context>,
     build: impl FnOnce(&Builder<'context>) -> Result<InstructionValue<'context>, BuilderError>,
@@ -231,7 +254,7 @@ fn replace_terminator<'context>(
     Ok(())
 }
 
-fn incoming<'context>(phi: PhiValue<'context>, block: BasicBlock<'context>) -> BasicValueEnum<'context> {
+pub(super) fn incoming<'context>(phi: PhiValue<'context>, block: BasicBlock<'context>) -> BasicValueEnum<'context> {
     phi.get_incomings()
         .find_map(|(value, source)| (source == block).then_some(value))
         .expect("a value of a join has a source for each block that leads there")
@@ -239,20 +262,13 @@ fn incoming<'context>(phi: PhiValue<'context>, block: BasicBlock<'context>) -> B
 
 #[cfg(test)]
 mod tests {
-    use bray_codegen::CodegenTarget;
-    use bray_target::NativeTarget;
-    use inkwell::context::Context;
-    use inkwell::memory_buffer::MemoryBuffer;
-    use inkwell::values::AnyValue;
-
     use super::add_without_jumps;
-    use crate::machine::LlvmTargetMachine;
+    use crate::optimization::fixture;
 
-    /// Checked additions of LLVM and the failure of an overflow.
-    const DECLARATIONS: &str = "
-        declare { i64, i1 } @llvm.uadd.with.overflow.i64(i64, i64)
-        declare void @fail() noreturn
-    ";
+    /// Returns the instructions of a function after the rewrite, without those that lost their use.
+    fn rewritten(function: &str) -> Vec<String> {
+        fixture::rewritten(function, add_without_jumps)
+    }
 
     #[test]
     fn a_checked_sum_under_a_condition_adds_zero_where_it_does_not_hold() {
@@ -382,6 +398,51 @@ mod tests {
     }
 
     #[test]
+    fn a_signed_sum_that_looks_at_its_overflow_again_runs_always() {
+        // Only an overflow of a sum that is not negative fails here.
+        let source = |continues: &str| {
+            format!(
+                "declare {{ i64, i1 }} @llvm.sadd.with.overflow.i64(i64, i64)
+
+                define i64 @total(i64 %total, i64 %value, i1 %counts) {{
+                    br i1 %counts, label %adds, label %joins
+                adds:
+                    %checked = call {{ i64, i1 }} @llvm.sadd.with.overflow.i64(i64 %total, i64 %value)
+                    %sum = extractvalue {{ i64, i1 }} %checked, 0
+                    %overflows = extractvalue {{ i64, i1 }} %checked, 1
+                    {continues}
+                fails:
+                    call void @fail()
+                    unreachable
+                }}"
+            )
+        };
+
+        for continues in [
+            "br i1 %overflows, label %again, label %continues
+            again:
+                %negative = icmp slt i64 %total, 0
+                br i1 %negative, label %continues, label %fails
+            continues:
+                br label %joins
+            joins:
+                %next = phi i64 [ %total, %0 ], [ %sum, %continues ]
+                ret i64 %next",
+            "br i1 %overflows, label %again, label %joins
+            again:
+                %negative = icmp slt i64 %total, 0
+                br i1 %negative, label %joins, label %fails
+            joins:
+                %next = phi i64 [ %total, %0 ], [ %sum, %adds ], [ %sum, %again ]
+                ret i64 %next",
+        ] {
+            let instructions = rewritten(&source(continues));
+
+            assert_eq!(instructions[0], "br label %adds", "{instructions:#?}");
+        }
+    }
+
+    #[test]
     fn a_value_that_only_the_arm_changes_is_selected() {
         let instructions = rewritten(
             "define i64 @count(i64 %count, i64 %last, i64 %value, i1 %counts) {
@@ -470,29 +531,5 @@ mod tests {
         );
 
         assert!(instructions[0].starts_with("br i1 %counts"), "{instructions:#?}");
-    }
-
-    /// Returns the instructions of a function after the rewrite, without those that lost their use.
-    fn rewritten(function: &str) -> Vec<String> {
-        let context = Context::create();
-        let source = format!("{DECLARATIONS}{function}");
-        let buffer = MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "fixture");
-        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
-        let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
-        let machine = LlvmTargetMachine::create(&target).expect("native target is supported");
-
-        machine.configure_module(&module);
-        add_without_jumps(&module).expect("the fixture can be rewritten");
-
-        machine
-            .run_passes(&module, "verify,dce")
-            .expect("the rewrite keeps the module valid");
-
-        module
-            .get_functions()
-            .flat_map(|function| function.get_basic_blocks())
-            .flat_map(|block| block.get_instructions())
-            .map(|instruction| instruction.print_to_string().to_string().trim().to_owned())
-            .collect()
     }
 }
