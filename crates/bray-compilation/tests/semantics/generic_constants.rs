@@ -321,3 +321,29 @@ fn a_constant_from_an_array_length_is_the_constant_of_a_type() {
         assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), None, &source);
     }
 }
+
+#[test]
+fn a_parameter_of_array_type_takes_an_array_of_its_length() {
+    let declarations = |argument: &str| {
+        format!(
+            r#"
+    module app;
+
+    const PAIR: [usize; 2] = [5, 6];
+
+    func second<const VALUES: [usize; 2]>() -> usize {{ return VALUES[1]; }}
+
+    func use() -> usize {{ return second<{argument}>(); }}
+"#
+        )
+    };
+
+    for argument in ["PAIR", "[5, 6]", "[7; 2]"] {
+        assert_eq!(source_errors(&declarations(argument)), [], "{argument}");
+    }
+
+    assert_eq!(
+        source_errors(&declarations("[5, 6, 7]")),
+        [(DiagnosticKind::CheckingIncompatibleExpressionType, "[5, 6, 7]".to_owned())]
+    );
+}

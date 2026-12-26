@@ -19,7 +19,7 @@ use bray_symbols::{
 use bray_syntax::{ConstantDeclarationSyntax, LambdaExpressionSyntax, StaticDeclarationSyntax, syntax_node_view};
 use bray_target::TargetPropertyKind;
 
-use super::super::symbol::{binder_error, type_binder, visible_generic_const_parameters};
+use super::super::symbol::{binder_error, type_binder};
 use super::super::{CompilationBindingContext, semantic_contract_binding_error as binding_contract};
 use super::templates::{DeclaredValueTypeBinding, local_value};
 use crate::compilation::substitution::contextual_self_type;
@@ -27,20 +27,6 @@ use crate::compilation::trait_refinement::{enclosing_refinement, type_inside_ref
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryViolation, SemanticSymbolCategory};
 
 impl DeclaredValueTypeBinding<'_> {
-    pub(super) fn bind_visible_generic_const_parameters(&mut self) -> BindingQueryResult<()> {
-        for parameter in visible_generic_const_parameters(self.context.symbols(), self.owner) {
-            self.check_cancellation()?;
-
-            let result = self
-                .context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstParameterDeclaredTypeQuery>::new(parameter))?;
-
-            self.add_evidence(surface_value(parameter.into()), owned_template(result.value()));
-        }
-
-        Ok(())
-    }
-
     pub(super) fn bind_unit_surface(&mut self) -> BindingQueryResult<()> {
         match self.unit.key().kind() {
             BoundUnitKind::CallableBody => self.bind_callable_surface(self.owner, true),
@@ -570,10 +556,7 @@ impl DeclaredValueTypeBinding<'_> {
 
                 Some(static_reference_type(self.context, static_symbol, declared)?)
             }
-            // A parameter of the trait that the refinement around this unit refines.
-            AnySymbolId::GenericConstParameter(parameter)
-                if !visible_generic_const_parameters(self.context.symbols(), self.owner).contains(&parameter) =>
-            {
+            AnySymbolId::GenericConstParameter(parameter) => {
                 let declared = self.context.resolve_symbol_query(SymbolQueryRequest::<
                     GenericConstParameterDeclaredTypeQuery,
                 >::new(parameter))?;

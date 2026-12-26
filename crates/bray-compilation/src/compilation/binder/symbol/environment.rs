@@ -107,19 +107,6 @@ pub(in crate::compilation) fn symbol_ancestry(symbols: &SymbolGraph, symbol: Any
     ancestry
 }
 
-pub(in crate::compilation) fn visible_generic_const_parameters(
-    symbols: &SymbolGraph,
-    symbol: AnySymbolId,
-) -> Vec<GenericConstParameterSymbolId> {
-    visible_generic_parameters(symbols, symbol)
-        .into_iter()
-        .filter_map(|parameter| match parameter {
-            GenericParameterSymbolId::Const(parameter) => Some(parameter),
-            GenericParameterSymbolId::Type(_) => None,
-        })
-        .collect()
-}
-
 pub(in crate::compilation) fn visible_generic_parameters(
     symbols: &SymbolGraph,
     symbol: AnySymbolId,
