@@ -4,6 +4,7 @@ mod facts;
 mod graph;
 mod interned;
 mod order;
+mod predicates;
 mod range;
 mod types;
 
@@ -12,7 +13,9 @@ mod types;
 mod tests;
 
 pub(crate) use facts::{FactGroups, Facts};
+pub use predicates::LanguagePredicates;
+pub(crate) use predicates::{Dependence, Reach};
 pub(crate) use range::Range;
 #[cfg(test)]
 pub(crate) use types::ScalarType;
-pub(crate) use types::{Dependence, Reach, ValueTypes, is_arithmetic, literal_integer, only_type_argument};
+pub(crate) use types::{ValueTypes, is_arithmetic, literal_integer, only_type_argument};

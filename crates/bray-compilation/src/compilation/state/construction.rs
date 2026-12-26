@@ -200,6 +200,7 @@ impl Compilation {
                 product_semantics: FactCell::new(),
                 test_discoveries: FactCellMap::new(),
                 available_compiler_known_symbols: OnceLock::new(),
+                language_predicates: OnceLock::new(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
                 bound_unit_identities: BoundUnitIdentityMap::default(),

@@ -8,6 +8,7 @@ use bray_compiler_known::{
 };
 
 use super::role::RepresentationTarget;
+use super::table::KnownSymbolTable;
 use super::{
     CompilerKnownIterationProtocol, CompilerKnownOperationContract, CompilerKnownOrderingRepresentation,
     CompilerKnownResultRepresentation, CompilerKnownRunResultRepresentation, CompilerKnownSymbolProvider,
@@ -24,7 +25,7 @@ use crate::{AnySymbolId, ExactSymbolId, GenericArgument, NamedTypeSymbolId, Sema
 pub struct AvailableCompilerKnownSymbols {
     provider: Arc<CompilerKnownSymbolProvider>,
     declarations: Box<[AnySymbolId]>,
-    declaration_ids: BTreeSet<AnySymbolId>,
+    available: KnownSymbolTable<()>,
     value_ids: BTreeSet<CompilerKnownValueId>,
 }
 
@@ -68,7 +69,7 @@ impl AvailableCompilerKnownSymbols {
             .collect::<Vec<_>>()
             .into_boxed_slice();
 
-        let declaration_ids = declarations.iter().copied().collect();
+        let available = declarations.iter().map(|symbol| (*symbol, ())).collect();
 
         let value_ids = catalog
             .compiler_known_values()
@@ -77,7 +78,7 @@ impl AvailableCompilerKnownSymbols {
             .map(|value| value.id())
             .collect();
 
-        Self { provider, declarations, declaration_ids, value_ids }
+        Self { provider, declarations, available, value_ids }
     }
 
     /// Returns the complete immutable provider underlying this filtered view.
@@ -92,7 +93,7 @@ impl AvailableCompilerKnownSymbols {
 
     /// Returns whether an exact compiler-known declaration participates in this view.
     pub fn contains(&self, symbol: AnySymbolId) -> bool {
-        self.declaration_ids.contains(&symbol)
+        self.available.get(symbol).is_some()
     }
 
     pub(super) fn contains_value(&self, value: CompilerKnownValueId) -> bool {
