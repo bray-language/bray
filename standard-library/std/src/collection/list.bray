@@ -1,6 +1,5 @@
 trusted module std.collection;
 
-using core.memory;
 using std.memory;
 using std.order;
 
@@ -132,14 +131,7 @@ struct List<T>
 
         internal std.memory.initialize_spare<T>(&mut self.storage, value);
 
-        let mut current: usize = current_length;
-
-        while current > index
-        {
-            swap_at<T>(&mut self, left = current - 1, right = current);
-
-            current -= 1;
-        }
+        internal std.memory.relocate_slot<T>(&mut self.storage, from = current_length, to = index);
 
         return Ok(true);
     }
@@ -156,10 +148,7 @@ struct List<T>
             return none;
         }
 
-        for current in index..current_length - 1
-        {
-            swap_at<T>(&mut self, left = current, right = current + 1);
-        }
+        internal std.memory.relocate_slot<T>(&mut self.storage, from = index, to = current_length - 1);
 
         return self.pop();
     }
@@ -194,24 +183,6 @@ trusted internal func take_last<T>(pos list: &mut List<T>) -> T
     ensures(list.length() == old.list.length() - 1)
 {
     return internal std.memory.take_last<T>(&mut list.storage);
-}
-
-trusted internal func swap_at<T>(pos list: &mut List<T>, left: usize, right: usize) -> unit
-    ensures(list.length() == old.list.length())
-    uses(raw_memory)
-{
-    internal std.memory.swap_elements<T>(
-        trusted std.memory.initialized_slice_mut<T>(&mut list.storage),
-        left = left,
-        right = right,
-    );
-
-    // Both elements hold a value again, so the storage is initialized as before.
-    let authorize = trusted lambda(pos pointer: DataPointer<T>, pos count: usize)
-        ensures(trusted core.memory.initialized_range_as<T>(pointer = pointer, count = count))
-        executes(pure, total) {};
-
-    authorize(list.storage.pointer.address, list.storage.initialized);
 }
 
 trusted internal func reverse_values<T>(pos values: &mut [T])
@@ -270,6 +241,18 @@ impl ListElementIndex = List<T>(ElementIndex<usize>)
     }
 }
 
+impl ListMutableElementIndex = List<T>(MutableElementIndex<usize>)
+{
+    type Output = T;
+
+    mut func index(pos selector: &usize) -> &mut T
+    {
+        let index: usize = copied_index(selector);
+
+        return &mut self.as_slice_mut()[index];
+    }
+}
+
 impl ListSliceIndex = List<T>(SliceIndex<usize>)
 {
     type Output = [T];
@@ -281,6 +264,19 @@ impl ListSliceIndex = List<T>(SliceIndex<usize>)
         let upper: usize = slice_end(end, self.storage.initialized);
 
         return &values[lower..upper];
+    }
+}
+
+impl ListMutableSliceIndex = List<T>(MutableSliceIndex<usize>)
+{
+    type Output = [T];
+
+    mut func slice(pos start: usize?, pos end: usize?) -> &mut [T]
+    {
+        let lower: usize = slice_start(start);
+        let upper: usize = slice_end(end, self.storage.initialized);
+
+        return &mut self.as_slice_mut()[lower..upper];
     }
 }
 
@@ -309,7 +305,7 @@ impl ListOrderedSequence = List<T>(std.order.OrderedSequence)
 
     mut func swap_indices(pos left: usize, pos right: usize)
     {
-        swap_at<T>(&mut self, left = left, right = right);
+        internal std.memory.swap_elements<T>(self.as_slice_mut(), left = left, right = right);
     }
 
     mut func sort_stable()

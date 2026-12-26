@@ -9,9 +9,9 @@ use bray_ir::{
 };
 use bray_symbols::TypeId;
 
-use super::dataflow::{BackwardAnalysis, BodyLocation, body_operation, solve_backward};
+use super::accesses::BodyOwnership;
+use super::dataflow::{BackwardAnalysis, body_block, body_operation, solve_backward};
 use super::dense::{DenseIndex, DenseSet};
-use super::facts::BodyFacts;
 use super::loans::is_behind_reference;
 
 /// A store into a variable whose value is replaced or dropped before anything reads it.
@@ -31,39 +31,35 @@ pub struct UnreadStore {
 ///
 /// A borrow can read a value at any later time, so a borrowed variable has no such store. A variable that nothing
 /// reads at all has none either, because the whole variable is unread then.
-pub fn unread_stores(unit: &MirUnit) -> Vec<UnreadStore> {
+pub fn unread_stores(ownership: &BodyOwnership<'_>) -> Vec<UnreadStore> {
+    let BodyOwnership { unit, facts, .. } = *ownership;
     let candidates = repeatedly_written(unit);
 
     if candidates.is_empty() {
         return Vec::new();
     }
 
-    let facts = BodyFacts::new(unit);
     let analysis = ReadAnalysis { unit };
-    let results = solve_backward(unit, &facts, &analysis);
+    let results = solve_backward(unit, facts, &analysis);
 
     // Lowering can write one store of the source into several blocks. The value is unread when none of them needs it.
     let mut stores = BTreeMap::new();
 
     for block in facts.order() {
-        let mut after = None;
+        // The state before a location is the state after the operation before it.
+        let mut before = body_block(unit, *block).operations().iter().rev();
 
-        results.replay(&analysis, unit, &facts, *block, |location, state| {
-            if let BodyLocation::Operation(id) = location
-                && let operation = body_operation(unit, id)
+        results.replay(&analysis, unit, facts, *block, |_, after| {
+            if let Some(id) = before.next()
+                && let operation = body_operation(unit, *id)
                 && let MirOperationKind::Store { destination, .. } = operation.kind()
                 && let MirSourceAnchor::Source(origin) = operation.source()
                 && !is_behind_reference(destination.projections())
                 && let slot = Slot(destination.storage().slot())
                 && candidates.contains(&slot)
             {
-                let after: &DenseSet<Slot> = after.as_ref().expect("a terminator follows every operation");
-                let is_read = after.contains(slot);
-
-                *stores.entry((*origin, destination.storage())).or_insert(false) |= is_read;
+                *stores.entry((*origin, destination.storage())).or_insert(false) |= after.contains(slot);
             }
-
-            after = Some(state.clone());
         });
     }
 

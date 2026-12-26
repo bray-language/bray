@@ -8,7 +8,7 @@ use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use crate::representation::{representation_type, type_representation};
+use crate::representation::{available_representation_type, representation_type, type_representation};
 use crate::typing::expression::is_boolean_result_operator;
 
 use super::context::{InferenceTypeId, TypeInferenceContext};
@@ -79,6 +79,34 @@ where
         }
         _ => None,
     }
+}
+
+/// Returns the types that an expression of numeric literals can get, or nothing for another expression.
+///
+/// The first one is the type that it has where nothing expects another one.
+pub fn numeric_literal_types<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Vec<TypeId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(kind) = contextual_numeric_kind(request, expression) else {
+        return Vec::new();
+    };
+
+    let default = match kind {
+        NumericRepresentationKind::Integer => RepresentationRole::ScalarI32,
+        NumericRepresentationKind::Real => RepresentationRole::ScalarR64,
+        NumericRepresentationKind::Complex => RepresentationRole::ScalarC128,
+    };
+
+    let others = RepresentationRole::ALL
+        .iter()
+        .copied()
+        .filter(|role| *role != default && role.numeric_kind() == Some(kind));
+
+    std::iter::once(default)
+        .chain(others)
+        .filter_map(|role| available_representation_type(request.context(), role))
+        .collect()
 }
 
 /// Whether an argument is made of numeric literals that can't get the type of the parameter.

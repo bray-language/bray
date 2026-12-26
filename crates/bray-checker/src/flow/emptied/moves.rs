@@ -127,7 +127,7 @@ where
         return Ok(moved.map(|ty| (&memory.operands()[0], ty)).into_iter().collect());
     }
 
-    let Some(call) = ContractCall::of(operation).filter(|_| !terms.other_code(id).is_nothing()) else {
+    let Some(call) = ContractCall::of(operation) else {
         return Ok(Vec::new());
     };
 
@@ -138,7 +138,8 @@ where
 
     let arguments = call.arguments();
 
-    if !arguments.iter().flatten().any(|argument| pointee(argument).is_some()) {
+    // What other code reaches takes a pass over the whole body, so only a call that gets a raw pointer asks for it.
+    if !arguments.iter().flatten().any(|argument| pointee(argument).is_some()) || terms.other_code(id).is_nothing() {
         return Ok(Vec::new());
     }
 

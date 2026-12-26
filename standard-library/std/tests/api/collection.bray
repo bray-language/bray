@@ -712,9 +712,8 @@ trusted func borrowed_list_iteration_preserves_access() -> Result<unit, std.memo
     try values.push(4);
     try values.push(5);
 
-    let index: usize = 1;
-    let selected: &i32 = &values[index];
-    let suffix: &[i32] = &values[index..];
+    let selected: &i32 = &values[1];
+    let suffix: &[i32] = &values[1..];
 
     assert(selected == 5);
     assert(suffix[0] == 5);

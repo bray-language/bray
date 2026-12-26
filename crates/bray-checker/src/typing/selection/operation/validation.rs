@@ -1,11 +1,11 @@
 use bray_bound_tree::{
-    BoundExpression, BoundStructuredExpressionKind, ConversionTarget, ExpressionTypeResult, IndexTarget,
-    OperatorTarget, SelectedConversion, SelectedOperation,
+    BoundExpression, BoundStructuredExpressionKind, ConversionTarget, IndexTarget, OperatorTarget, SelectedConversion,
+    SelectedOperation,
 };
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_symbols::{
-    CallableInstanceData, CallableSignature, GenericArgument, ImplementationRequirementKey, ImplementationSelection,
-    ReceiverMode, TypeData, TypeId,
+    CallableInstanceData, CallableSignature, ImplementationRequirementKey, ImplementationSelection, ReceiverMode,
+    TypeData, TypeId,
 };
 
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -135,7 +135,7 @@ pub(super) fn compiler_known_operations_match<C>(
     request: CheckerUnitView<'_, C>,
     operation: &SelectedOperation,
     expression: &BoundExpression,
-    actual_types: &[ExpressionTypeResult],
+    operand_types: &[TypeId],
     evidence: &[CompilerKnownOperationEvidence],
 ) -> bool
 where
@@ -143,7 +143,7 @@ where
 {
     let mut required = Vec::new();
 
-    collect_compiler_known_operations(request, operation, expression, actual_types, &mut required);
+    collect_compiler_known_operations(request, operation, expression, operand_types, &mut required);
 
     required.sort_unstable_by_key(|operation| operation.requirement());
     required.dedup();
@@ -217,7 +217,7 @@ fn collect_compiler_known_operations<C>(
     request: CheckerUnitView<'_, C>,
     operation: &SelectedOperation,
     expression: &BoundExpression,
-    actual_types: &[ExpressionTypeResult],
+    operand_types: &[TypeId],
     required: &mut Vec<RequiredTraitOperation>,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -226,7 +226,7 @@ fn collect_compiler_known_operations<C>(
         if let OperatorTarget::Trait { operator, member, requirement, .. }
         | OperatorTarget::TraitConstraint { operator, member, requirement, .. } = target
         {
-            let Some((receiver, parameter_types)) = actual_types.split_first() else {
+            let Some((receiver, parameter_types)) = operand_types.split_first() else {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in collect_compiler_known_operations"
                 );
@@ -244,10 +244,10 @@ fn collect_compiler_known_operations<C>(
                 role,
                 requirement,
                 callable: member,
-                receiver: receiver.ty(),
+                receiver: *receiver,
                 parameter_types: parameter_types
                     .iter()
-                    .map(|result| target.present_right_operand().unwrap_or(result.ty()))
+                    .map(|operand| target.present_right_operand().unwrap_or(*operand))
                     .collect(),
                 callable_result,
                 receiver_mode: ReceiverMode::Shared,
@@ -260,11 +260,11 @@ fn collect_compiler_known_operations<C>(
     match operation {
         SelectedOperation::Index {
             target:
-                IndexTarget::Custom { borrow_kind, member, requirement, .. }
-                | IndexTarget::TraitConstraint { borrow_kind, member, requirement, .. },
+                target @ (IndexTarget::Custom { borrow_kind, member, requirement, .. }
+                | IndexTarget::TraitConstraint { borrow_kind, member, requirement, .. }),
             result_type,
         } => {
-            let Some((receiver, parameter_types)) = actual_types.split_first() else {
+            let Some((receiver, parameter_types)) = operand_types.split_first() else {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in collect_compiler_known_operations"
                 );
@@ -297,9 +297,18 @@ fn collect_compiler_known_operations<C>(
 
             let parameter_types = match role {
                 CompilerKnownOperationRole::SliceIndex | CompilerKnownOperationRole::MutableSliceIndex => {
-                    custom_slice_parameter_types(request, *requirement)
+                    let bound = target
+                        .custom_selector(request.semantic_values())
+                        .expect("a custom slice must have a bound type");
+
+                    let bound = request
+                        .semantic_values()
+                        .intern_type(TypeData::Nullable(bound))
+                        .unwrap_or_else(|error| panic!("the bound type of a custom slice must be valid: {error:?}"));
+
+                    vec![bound; 2]
                 }
-                _ => parameter_types.iter().map(|result| result.ty()).collect(),
+                _ => parameter_types.to_vec(),
             };
 
             let callable_result = request
@@ -309,7 +318,7 @@ fn collect_compiler_known_operations<C>(
                     target: *result_type,
                 }).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in collect_compiler_known_operations: {error:?}"));
 
-            let mut receiver_type = receiver.ty();
+            let mut receiver_type = *receiver;
 
             while let TypeData::Borrow { target, .. } = request.semantic_values().type_data(receiver_type) {
                 receiver_type = *target;
@@ -445,44 +454,9 @@ fn signature_matches(
             .eq(parameter_types.iter().copied())
 }
 
-fn custom_slice_parameter_types<C>(
-    request: CheckerUnitView<'_, C>,
-    requirement: ImplementationRequirementKey,
-) -> Vec<TypeId>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let application = request
-        .semantic_values()
-        .trait_application_data(requirement.trait_application());
-
-    let substitution = request.semantic_values().generic_substitution_data(application.substitution());
-
-    let [binding] = substitution.bindings() else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in custom_slice_parameter_types"
-        );
-    };
-
-    let GenericArgument::Type(bound) = binding.argument() else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in custom_slice_parameter_types"
-        );
-    };
-
-    let nullable = request
-        .semantic_values()
-        .intern_type(TypeData::Nullable(bound)).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in custom_slice_parameter_types: {error:?}"));
-
-    vec![nullable, nullable]
-}
-
 #[cfg(test)]
 mod tests {
-    use bray_bound_tree::{
-        BoundUnit, BoundUnitId, ConversionTarget, ExpressionTypeResult, ExpressionTypeStatus, SelectedConversion,
-        SelectedOperation,
-    };
+    use bray_bound_tree::{BoundUnit, BoundUnitId, ConversionTarget, SelectedConversion, SelectedOperation};
     use bray_compiler_known::CompilerKnownOperationRole;
     use bray_symbols::{
         CallableSignature, ImplementationRequirementKey, ImplementationSelection, ReceiverMode,
@@ -519,10 +493,7 @@ mod tests {
             request,
             &fixture.operation,
             source_expression,
-            &[ExpressionTypeResult::new(
-                fixture.source,
-                ExpressionTypeStatus::Valid
-            )],
+            &[fixture.source],
             std::slice::from_ref(&fixture.contract)
         ));
 
@@ -553,10 +524,7 @@ mod tests {
             request,
             &fixture.operation,
             source_expression,
-            &[ExpressionTypeResult::new(
-                fixture.source,
-                ExpressionTypeStatus::Valid
-            )],
+            &[fixture.source],
             &[wrong_contract]
         ));
 
@@ -571,10 +539,7 @@ mod tests {
             request,
             &fixture.operation,
             source_expression,
-            &[ExpressionTypeResult::new(
-                fixture.source,
-                ExpressionTypeStatus::Valid
-            )],
+            &[fixture.source],
             &[wrong_role]
         ));
     }
