@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, DeclaredValueTypeConstraintKind, DeclaredValueTypeTemplates,
-    DeclaredValueTypeTerm,
+    BoundExpression, BoundExpressionId, DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence,
+    DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::TypeId;
@@ -23,53 +23,57 @@ pub(super) struct PreparedDeclaredTypes {
     pub(super) diagnostics: DiagnosticBag,
 }
 
-#[derive(Default)]
+/// The terms of a unit, in groups that have the same type.
 struct TypeTermComponents {
-    parents: BTreeMap<DeclaredValueTypeTerm, DeclaredValueTypeTerm>,
-    sizes: BTreeMap<DeclaredValueTypeTerm, usize>,
+    /// Every term, in order.
+    terms: Vec<DeclaredValueTypeTerm>,
+    /// For each term, another one of its group. Following them leads to the one that stands for the group.
+    parents: Vec<usize>,
 }
 
 impl TypeTermComponents {
-    fn insert(&mut self, term: DeclaredValueTypeTerm) {
-        self.parents.entry(term).or_insert(term);
-        self.sizes.entry(term).or_insert(1);
+    /// Puts each term into a group of its own.
+    fn new(declared: &DeclaredValueTypeTemplates) -> Self {
+        let evidence = declared.evidence().iter().map(DeclaredValueTypeEvidence::term);
+
+        let constraints = declared
+            .constraints()
+            .iter()
+            .flat_map(|constraint| [constraint.left(), constraint.right()]);
+
+        let mut terms = evidence.chain(constraints).collect::<Vec<_>>();
+
+        terms.sort_unstable();
+        terms.dedup();
+
+        let parents = (0..terms.len()).collect();
+
+        Self { terms, parents }
     }
 
-    fn representative(&self, mut term: DeclaredValueTypeTerm) -> DeclaredValueTypeTerm {
-        while self.parents[&term] != term {
-            term = self.parents[&term];
+    /// Returns the position of the term that stands for the group of a term.
+    fn group(&mut self, term: DeclaredValueTypeTerm) -> usize {
+        let index = self.terms.binary_search(&term).expect("the groups have every term of the unit");
+
+        self.group_at(index)
+    }
+
+    fn group_at(&mut self, mut index: usize) -> usize {
+        while self.parents[index] != index {
+            // Skipping every other step keeps the paths short.
+            self.parents[index] = self.parents[self.parents[index]];
+            index = self.parents[index];
         }
 
-        term
+        index
     }
 
+    /// Joins the groups of two terms.
     fn union(&mut self, left: DeclaredValueTypeTerm, right: DeclaredValueTypeTerm) {
-        self.insert(left);
-        self.insert(right);
+        let left = self.group(left);
+        let right = self.group(right);
 
-        let left = self.representative(left);
-        let right = self.representative(right);
-
-        if left == right {
-            return;
-        }
-
-        let left_size = self.sizes[&left];
-        let right_size = self.sizes[&right];
-
-        let (parent, child) = if left_size > right_size || left_size == right_size && left < right {
-            (left, right)
-        } else {
-            (right, left)
-        };
-
-        self.parents.insert(child, parent);
-        self.sizes.insert(parent, left_size + right_size);
-        self.sizes.remove(&child);
-    }
-
-    fn terms(&self) -> impl Iterator<Item = DeclaredValueTypeTerm> + '_ {
-        self.parents.keys().copied()
+        self.parents[left.max(right)] = left.min(right);
     }
 }
 
@@ -82,31 +86,20 @@ pub(super) fn prepare_declared_types<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let mut components = TypeTermComponents::default();
-    let mut diagnostics = DiagnosticBag::new();
-
-    for evidence in declared.evidence() {
-        if request.is_cancelled() {
-            return Ok(SessionProgress::Cancelled);
-        }
-
-        components.insert(evidence.term());
+    if request.is_cancelled() {
+        return Ok(SessionProgress::Cancelled);
     }
 
+    let mut components = TypeTermComponents::new(declared);
+    let mut diagnostics = DiagnosticBag::new();
+
     for constraint in declared.constraints() {
-        if request.is_cancelled() {
-            return Ok(SessionProgress::Cancelled);
-        }
-
-        components.insert(constraint.left());
-        components.insert(constraint.right());
-
         if constraint.kind() != DeclaredValueTypeConstraintKind::Initializer {
             components.union(constraint.left(), constraint.right());
         }
     }
 
-    let mut component_types = BTreeMap::<DeclaredValueTypeTerm, BTreeSet<TypeId>>::new();
+    let mut component_types = BTreeMap::<usize, BTreeSet<TypeId>>::new();
     let mut unsupported = BTreeSet::new();
 
     for evidence in declared.evidence() {
@@ -114,14 +107,14 @@ where
             return Ok(SessionProgress::Cancelled);
         }
 
-        let representative = components.representative(evidence.term());
+        let group = components.group(evidence.term());
 
         match resolve_type_template(request, evidence.template(), &mut diagnostics)? {
             TemplateResolution::Resolved(ty) => {
-                component_types.entry(representative).or_default().insert(ty);
+                component_types.entry(group).or_default().insert(ty);
             }
             TemplateResolution::Unsupported => {
-                unsupported.insert(representative);
+                unsupported.insert(group);
             }
         }
     }
@@ -136,10 +129,6 @@ where
         .iter()
         .filter(|constraint| constraint.kind() == DeclaredValueTypeConstraintKind::Initializer)
     {
-        if request.is_cancelled() {
-            return Ok(SessionProgress::Cancelled);
-        }
-
         let (expression, target) = match (constraint.left(), constraint.right()) {
             (DeclaredValueTypeTerm::Expression(expression), target) => (expression, target),
             (target, DeclaredValueTypeTerm::Expression(expression)) => (expression, target),
@@ -149,9 +138,7 @@ where
             }
         };
 
-        let target = components.representative(target);
-
-        if let Some(types) = component_types.get(&target) {
+        if let Some(types) = component_types.get(&components.group(target)) {
             expectations.extend(types.iter().copied().map(|ty| ExpressionTypeExpectation::new(expression, ty)));
         } else {
             inferred_initializers.push((constraint.left(), constraint.right()));
@@ -171,27 +158,25 @@ where
     }
 
     // Close inferred aliases once, reusing the types already resolved above.
-    let mut inferred_types = BTreeMap::<DeclaredValueTypeTerm, BTreeSet<TypeId>>::new();
+    let mut inferred_types = BTreeMap::<usize, BTreeSet<TypeId>>::new();
 
-    for (term, types) in component_types {
-        inferred_types.entry(components.representative(term)).or_default().extend(types);
+    for (group, types) in component_types {
+        inferred_types.entry(components.group_at(group)).or_default().extend(types);
     }
 
     let component_types = inferred_types;
 
     let unsupported = unsupported
         .into_iter()
-        .map(|term| components.representative(term))
+        .map(|group| components.group_at(group))
         .collect::<BTreeSet<_>>();
 
     let mut deferred = BTreeSet::new();
     let mut evidence = Vec::new();
     let mut box_storage_policies = Vec::new();
 
-    for term in components.terms() {
-        if request.is_cancelled() {
-            return Ok(SessionProgress::Cancelled);
-        }
+    for index in 0..components.terms.len() {
+        let term = components.terms[index];
 
         let expression = match term {
             DeclaredValueTypeTerm::Expression(expression) | DeclaredValueTypeTerm::BoxStoragePolicy(expression) => {
@@ -200,9 +185,9 @@ where
             _ => continue,
         };
 
-        let representative = components.representative(term);
+        let group = components.group_at(index);
 
-        if unsupported.contains(&representative) {
+        if unsupported.contains(&group) {
             deferred.insert(expression);
 
             continue;
@@ -211,7 +196,7 @@ where
         if matches!(term, DeclaredValueTypeTerm::BoxStoragePolicy(_)) {
             box_storage_policies.extend(
                 component_types
-                    .get(&representative)
+                    .get(&group)
                     .into_iter()
                     .flat_map(|types| types.iter().copied())
                     .map(|ty| (expression, ty)),
@@ -222,7 +207,7 @@ where
 
         evidence.extend(
             component_types
-                .get(&representative)
+                .get(&group)
                 .into_iter()
                 .flat_map(|types| types.iter().copied())
                 .map(|ty| ExpressionTypeEvidence::new(expression, ty)),
