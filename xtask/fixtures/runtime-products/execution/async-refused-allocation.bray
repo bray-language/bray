@@ -7,7 +7,9 @@ using std.time;
 
 static OPENED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
-static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+static STARTED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
+
+static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
 // The call also makes the linker take the allocator of the probe instead of the one of the C library.
 @abi(c)
@@ -15,15 +17,16 @@ static FINALIZED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 extern trusted func allocation_attempts(pos before: u32) -> u32
     uses(foreign_call);
 
-// The program ends its statics after it has taken the outcome of `main`.
+// The program ends its statics after it has taken the outcome of `main`. A finalizer can be refused memory for its own
+// `await`, so the witness looks for its start and for the destruction that follows its end.
 struct Witness
 {
     destruct()
     {
-        assert(
-            core.atomic.load<usize, 1>(&OPENED) == core.atomic.load<usize, 1>(&FINALIZED),
-            "main ended before its cleanup"
-        );
+        let opened = core.atomic.load<usize, 1>(&OPENED);
+
+        assert(core.atomic.load<usize, 1>(&STARTED) == opened, "a finalizer did not start");
+        assert(core.atomic.load<usize, 1>(&DESTROYED) == opened, "main ended before its cleanup");
     }
 }
 
@@ -33,9 +36,14 @@ struct Session
 {
     async finalize()
     {
-        await std.task.yield_now();
+        _ = core.atomic.fetch_add<usize, 3>(&STARTED, value = 1);
 
-        _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);
+        await std.task.yield_now();
+    }
+
+    destruct()
+    {
+        _ = core.atomic.fetch_add<usize, 3>(&DESTROYED, value = 1);
     }
 }
 
