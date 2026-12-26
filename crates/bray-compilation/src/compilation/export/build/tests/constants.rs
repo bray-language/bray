@@ -297,6 +297,9 @@ fn constant_arguments_of_imported_declarations_depend_on_the_arguments_before_th
         }
         const func pick<T, const VALUE: T>() -> T with(T: Copyable) { return VALUE; }
         const func last<const N: usize, const VALUES: [usize; N]>() -> usize with(N > 0) { return VALUES[N - 1]; }
+        overload choose = { choose_small, choose_large }
+        const func choose_small<const N: u8>(pos value: i32) -> usize { return 1; }
+        const func choose_large<const N: usize>(pos value: bool) -> usize { return N; }
     ",
     );
 
@@ -308,6 +311,7 @@ fn constant_arguments_of_imported_declarations_depend_on_the_arguments_before_th
         ("let bytes: [u8; example.package.api.pick<usize, 5>()] = [0; 5];", 0),
         ("let bytes: [u8; example.package.api.last<2, [7, 8]>()] = [0; 8];", 0),
         ("let bytes: [u8; example.package.api.Holder<u8, 2>.pick<[3, 4]>()] = [0; 4];", 0),
+        ("let bytes: [u8; example.package.api.choose<300>(true)] = [0; 300];", 0),
         ("let tagged = example.package.api.Tagged<bool, true> { inner = false };", 0),
         ("example.package.api.pick<usize, true>();", 1),
         ("example.package.api.last<2, [7, 8, 9]>();", 1),
