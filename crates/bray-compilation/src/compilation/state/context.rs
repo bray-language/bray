@@ -5,6 +5,7 @@ use bray_bound_tree::{
     BoundUnit, BoundUnitKey, CheckedBodyBehavior, CheckedExpressionSemantics, CheckedMemoryOperations, CheckedPatterns,
     DeclaredValueTypeTemplates, SelectedIterationSource, StoragePlan,
 };
+use bray_checker::LanguagePredicates;
 use bray_codegen::{CodegenConfiguration, CodegenOutcome};
 use bray_declarations::{DeclarationChunkResult, DeclarationTableResult, ModulePartId};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
@@ -74,6 +75,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) product_semantics: FactCell<DiagnosticResult<ProductSemantics>>,
     pub(in crate::compilation) test_discoveries: FactCellMap<ProductIdentity, Arc<DiagnosticResult<TestDiscovery>>>,
     pub(in crate::compilation) available_compiler_known_symbols: OnceLock<AvailableCompilerKnownSymbols>,
+    pub(in crate::compilation) language_predicates: OnceLock<Arc<LanguagePredicates>>,
     pub(in crate::compilation) module_contribution_gates:
         FactCellMap<ModulePartId, Arc<DiagnosticResult<bray_symbols::ModuleContributionGate>>>,
     pub(in crate::compilation) callable_type_directives:

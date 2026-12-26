@@ -125,7 +125,7 @@ impl TrustedConditions<'_, '_> {
         match condition.kind() {
             ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
                 ExecutionConditionKind::Predicate(predicate, _) => {
-                    self.premises.groups.types().is_built_in(predicate.definition())
+                    self.premises.groups.types().predicates.is_built_in(predicate.definition())
                 }
                 _ => false,
             },
@@ -138,7 +138,7 @@ impl TrustedConditions<'_, '_> {
         match condition.kind() {
             ExecutionConditionKind::Trusted(claimed) => match claimed.kind() {
                 ExecutionConditionKind::Predicate(predicate, _) => {
-                    self.premises.groups.types().memory_predicate(predicate.definition()).is_some()
+                    self.premises.groups.types().predicates.memory_predicate(predicate.definition()).is_some()
                 }
                 _ => false,
             },

@@ -486,7 +486,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         let is_ownership = match claimed.kind() {
             ExecutionConditionKind::Predicate(predicate, _) => {
-                let known = self.premises.groups.types().memory_predicate(predicate.definition());
+                let known = self.premises.groups.types().predicates.memory_predicate(predicate.definition());
 
                 known.is_some_and(|known| known.is_ownership)
             }
@@ -582,7 +582,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         // A predicate of the program may observe anything that its arguments lead to.
         let known = match claimed.kind() {
-            ExecutionConditionKind::Predicate(predicate, _) => types.memory_predicate(predicate.definition()),
+            ExecutionConditionKind::Predicate(predicate, _) => types.predicates.memory_predicate(predicate.definition()),
             _ => None,
         };
 
@@ -650,7 +650,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             return None;
         };
 
-        let known = self.premises.groups.types().memory_predicate(predicate.definition())?;
+        let known = self.premises.groups.types().predicates.memory_predicate(predicate.definition())?;
 
         let [left, left_count, right, right_count] = arguments.as_ref() else {
             return None;

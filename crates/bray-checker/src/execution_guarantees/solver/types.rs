@@ -5,12 +5,13 @@ use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, 
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_symbols::{
     CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, GenericSubstitutionId,
-    NamedTypeSymbolId, PredicateDefinitionSymbolId, PredicateSymbolId, SemanticValueStore, TypeData, TypeId,
+    NamedTypeSymbolId, PredicateDefinitionSymbolId, SemanticValueStore, TypeData, TypeId,
     UnionSymbolId, UnionVariantSymbolId,
 };
 use num_bigint::BigInt;
 
 use super::super::{ConditionPosition, ExecutionCallee, ExecutionCondition, ExecutionConditionKind as K, ValueName};
+use super::predicates::{LanguagePredicates, declaration_key};
 use super::range::{Range, operation_range};
 use crate::{CheckerQueryError, CheckerRequestContext};
 
@@ -58,51 +59,6 @@ pub(crate) struct Sizes {
     pub(crate) strides: BTreeMap<TypeId, ExecutionCondition>,
 }
 
-/// What can make a trusted predicate about raw memory false.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Dependence {
-    /// Nothing, because it speaks of the pointers alone.
-    Nothing,
-    /// The end of the memory.
-    Memory,
-    /// The end of the memory, and a change of which values the memory holds.
-    Contents,
-    /// The end of the memory, and a value in it that needs cleanup.
-    Cleanup,
-}
-
-fn declaration_key(name: &str) -> bray_compiler_known::CompilerKnownDeclarationKey {
-    bray_compiler_known::CompilerKnownDeclarationKey::try_new(name)
-        .expect("the key of a declaration of the language is valid")
-}
-
-/// One of the language's own predicates about raw memory.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct MemoryPredicate {
-    pub(crate) dependence: Dependence,
-    pub(crate) reach: Reach,
-    /// Whether the predicate says who owns the memory. Only its owner can end it.
-    pub(crate) is_ownership: bool,
-}
-
-/// Which values from a pointer on a predicate about raw memory speaks of.
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) enum Reach {
-    /// Values that only the predicate itself knows.
-    Other,
-    /// The one value at its first argument. `counted` says the same of as many values as a count says.
-    One {
-        counted: Option<PredicateDefinitionSymbolId>,
-    },
-    /// Its first argument and every pointer a whole number of elements after it, as alignment does.
-    Strided,
-    /// As many values from its first argument on as its second argument says. Evidence about them is evidence about
-    /// fewer of them too.
-    Counted,
-    /// Two ranges of values, each a pointer and a count, that share no value.
-    Apart,
-}
-
 /// The types of the values that conditions in one body can mention.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct ValueTypes {
@@ -118,12 +74,8 @@ pub(crate) struct ValueTypes {
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
     /// All variants of a union, by each of them.
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
-    /// The language's own predicates about raw memory.
-    pub(crate) memory: BTreeMap<PredicateDefinitionSymbolId, MemoryPredicate>,
-    /// The other predicates of the language. None of them speaks of a value apart from the storage it names.
-    pub(crate) built_in: BTreeSet<PredicateDefinitionSymbolId>,
-    /// The predicate that says that two places name the same storage.
-    pub(crate) same_storage: Option<PredicateDefinitionSymbolId>,
+    /// The language's own predicates.
+    pub(crate) predicates: Arc<LanguagePredicates>,
     /// Present when the size limit can say something about the values of this body.
     pub(crate) sizes: Option<Sizes>,
 }
@@ -141,8 +93,7 @@ impl Ord for ValueTypes {
                 &types.references,
                 &types.scalars,
                 &types.variants,
-                &types.memory,
-                types.same_storage,
+                &types.predicates,
                 &types.sizes,
             )
         }
@@ -267,105 +218,6 @@ impl ValueTypes {
         Ok(())
     }
 
-    /// Adds the language's own predicates about raw memory and device memory.
-    pub(crate) fn add_memory_predicates<C: CheckerRequestContext + ?Sized>(&mut self, context: &C) {
-        use Dependence::{Cleanup, Contents, Memory, Nothing};
-
-        let known = context.available_compiler_known_symbols();
-
-        let predicates = [
-            ("AlignedFor", Nothing),
-            ("DeviceAlignedFor", Nothing),
-            ("NonOverlapping", Nothing),
-            // A changed storage is another value.
-            ("UninitInitialized", Nothing),
-            ("CallableAddressValid", Memory),
-            ("ValidRead", Memory),
-            ("ValidWrite", Memory),
-            ("DeviceValidRead", Memory),
-            ("DeviceValidWrite", Memory),
-            ("OwnedAllocation", Memory),
-            ("SoleOwnership", Memory),
-            ("SharedAccess", Memory),
-            ("SharedOwnership", Memory),
-            ("SameAllocation", Memory),
-            ("SharedAliasValid", Memory),
-            ("ExclusiveAliasValid", Memory),
-            ("EpochCurrent", Memory),
-            ("SynchronizedAccess", Memory),
-            ("MovementStable", Memory),
-            ("FinalizationPending", Memory),
-            ("InitializedAs", Contents),
-            ("DeviceInitializedAs", Contents),
-            ("InitializedRangeAs", Contents),
-            ("NulTerminatedRead", Contents),
-            ("WideNulTerminatedRead", Contents),
-            ("CleanupResolved", Cleanup),
-        ];
-
-        self.same_storage = known
-            .implementation_symbols::<PredicateSymbolId>(ImplementationHook::SameStorageCondition)
-            .next()
-            .map(PredicateDefinitionSymbolId::from);
-
-        self.built_in
-            .extend(known.declarations().iter().filter_map(|symbol| match symbol {
-                bray_symbols::AnySymbolId::Predicate(predicate) => Some(PredicateDefinitionSymbolId::from(*predicate)),
-                _ => None,
-            }));
-
-        // A predicate that the target leaves out can still be named, as the device ones are.
-        let declared = |name| {
-            known
-                .provider()
-                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&declaration_key(name))
-                .map(PredicateDefinitionSymbolId::from)
-        };
-
-        self.memory.extend(predicates.into_iter().filter_map(|(name, dependence)| {
-            let predicate = declared(name)?;
-
-            let reach = match name {
-                "InitializedAs" => Reach::One { counted: declared("InitializedRangeAs") },
-                "DeviceInitializedAs" => Reach::One { counted: None },
-                "AlignedFor" => Reach::Strided,
-                "ValidRead"
-                | "ValidWrite"
-                | "DeviceValidRead"
-                | "DeviceValidWrite"
-                | "InitializedRangeAs"
-                | "SharedAliasValid"
-                | "ExclusiveAliasValid"
-                | "EpochCurrent"
-                | "SynchronizedAccess"
-                | "MovementStable"
-                | "FinalizationPending"
-                | "CleanupResolved" => Reach::Counted,
-                "NonOverlapping" => Reach::Apart,
-                _ => Reach::Other,
-            };
-
-            Some((
-                predicate,
-                MemoryPredicate {
-                    dependence,
-                    reach,
-                    is_ownership: matches!(name, "OwnedAllocation" | "SoleOwnership"),
-                },
-            ))
-        }));
-    }
-
-    /// Whether a predicate is one of the language's own.
-    pub(crate) fn is_built_in(&self, predicate: PredicateDefinitionSymbolId) -> bool {
-        self.memory.contains_key(&predicate) || self.built_in.contains(&predicate)
-    }
-
-    /// Returns a predicate about raw memory, when it is one of the language's own.
-    pub(crate) fn memory_predicate(&self, predicate: PredicateDefinitionSymbolId) -> Option<MemoryPredicate> {
-        self.memory.get(&predicate).copied()
-    }
-
     /// Lets the size limit apply to the values of a body that has slices or data pointers of these types.
     pub(crate) fn add_sizes<C: CheckerRequestContext + ?Sized>(
         &mut self,
@@ -482,7 +334,7 @@ impl ValueTypes {
         values: &SemanticValueStore,
         condition: &ExecutionCondition,
     ) -> Vec<ExecutionCondition> {
-        let Some(same) = self.same_storage else {
+        let Some(same) = self.predicates.same_storage else {
             return Vec::new();
         };
 

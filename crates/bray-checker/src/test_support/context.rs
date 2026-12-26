@@ -1,4 +1,5 @@
 use crate::{
+    LanguagePredicates,
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, SemanticUnitContext,
 };
 use bray_declarations::SyntaxAnchor;
@@ -6,6 +7,7 @@ use bray_source::SourceSnapshot;
 use bray_symbols::testing::available_compiler_known_symbols;
 use bray_symbols::{AnySymbolId, GenericOwnerId, SemanticValueStore, SymbolGraph, TypeId};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
 
 use bray_target::TargetProfile;
 
@@ -211,6 +213,13 @@ impl CheckerRequestContext for TestCheckerContext {
 
     fn available_compiler_known_symbols(&self) -> &bray_symbols::AvailableCompilerKnownSymbols {
         available_compiler_known_symbols()
+    }
+
+    fn language_predicates(&self) -> &Arc<LanguagePredicates> {
+        static PREDICATES: LazyLock<Arc<LanguagePredicates>> =
+            LazyLock::new(|| Arc::new(LanguagePredicates::new(available_compiler_known_symbols())));
+
+        &PREDICATES
     }
 
     fn selected_target(&self) -> &TargetProfile {

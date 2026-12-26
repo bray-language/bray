@@ -1,8 +1,7 @@
 use bray_bound_tree::BoundOperator;
 use bray_symbols::PredicateDefinitionSymbolId;
 
-use super::ValueTypes;
-use super::solver::Reach;
+use super::LanguagePredicates;
 use crate::{CheckerRequestContext, ExecutionCondition, ExecutionConditionKind};
 
 /// What a condition says about one application of a trusted predicate.
@@ -26,9 +25,9 @@ impl Statement<'_> {
     }
 
     /// Whether another statement may say the opposite about the same predicate.
-    pub(crate) fn is_opposed_by(&self, later: &Statement<'_>, types: &ValueTypes) -> bool {
+    pub(crate) fn is_opposed_by(&self, later: &Statement<'_>, predicates: &LanguagePredicates) -> bool {
         (self.affirms && later.denies || self.denies && later.affirms)
-            && types.claim(self.predicate) == types.claim(later.predicate)
+            && predicates.claim(self.predicate) == predicates.claim(later.predicate)
     }
 }
 
@@ -59,19 +58,6 @@ fn add_statements<'condition>(
     }
 }
 
-impl ValueTypes {
-    /// Returns the predicate that says of a number of values what a predicate says of one, or else the predicate itself.
-    pub(crate) fn claim(&self, predicate: PredicateDefinitionSymbolId) -> PredicateDefinitionSymbolId {
-        match self.memory_predicate(predicate) {
-            Some(known) => match known.reach {
-                Reach::One { counted: Some(counted) } => counted,
-                _ => predicate,
-            },
-            None => predicate,
-        }
-    }
-}
-
 /// Returns the position of the first promise that ends a condition from `requires` when the contract that callers see
 /// doesn't say so. Those callers would still rely on the condition after the call. `requires` and `seen` are the
 /// requirements and the promises of that contract.
@@ -92,16 +78,14 @@ pub fn hidden_end<C: CheckerRequestContext + ?Sized>(
     }
 
     let seen = seen.iter().flat_map(Statement::of).collect::<Vec<_>>();
-    let mut types = ValueTypes::default();
-
-    types.add_memory_predicates(context);
+    let predicates = context.language_predicates();
 
     requires
         .iter()
         .flat_map(Statement::of)
-        .filter(|required| !seen.iter().any(|said| required.is_opposed_by(said, &types)))
+        .filter(|required| !seen.iter().any(|said| required.is_opposed_by(said, predicates)))
         .find_map(|required| {
-            let (position, _) = promised.iter().find(|(_, said)| required.is_opposed_by(said, &types))?;
+            let (position, _) = promised.iter().find(|(_, said)| required.is_opposed_by(said, predicates))?;
 
             Some(*position)
         })
