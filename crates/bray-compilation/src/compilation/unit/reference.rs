@@ -455,7 +455,14 @@ impl ReferenceSelector<'_, '_> {
         let instance = target.callable_instance().expect("only a member function is a value");
         let symbol = instance.definition().symbol();
 
-        let Some(written) = self.written_substitution(symbol, site, Some(instance.substitution()))? else {
+        let inherited = match target.trait_dispatch() {
+            Some(requirement) => values
+                .with_requirement_self(instance.substitution(), requirement)
+                .map_err(FactQueryError::SemanticValueStore)?,
+            None => instance.substitution(),
+        };
+
+        let Some(written) = self.written_substitution(symbol, site, Some(inherited))? else {
             return Ok(None);
         };
 

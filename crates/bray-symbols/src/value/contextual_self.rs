@@ -23,6 +23,22 @@ impl crate::SymbolGraph {
 }
 
 impl SemanticValueStore {
+    /// Returns these arguments of a trait or its member, where the trait's `Self` is the type of the requirement.
+    pub fn with_requirement_self(
+        &self,
+        substitution: crate::GenericSubstitutionId,
+        requirement: crate::ImplementationRequirementKey,
+    ) -> Result<crate::GenericSubstitutionId, SemanticValueStoreError> {
+        let definition = self.trait_application_data(requirement.trait_application()).definition();
+
+        let substitution = self
+            .generic_substitution_data(substitution)
+            .clone()
+            .with_contextual_self(SelfTypeContext::Trait(definition), requirement.subject());
+
+        self.intern_generic_substitution(substitution)
+    }
+
     /// Replaces one declaration context's `Self` throughout a semantic type.
     pub fn substitute_contextual_self(
         &self,

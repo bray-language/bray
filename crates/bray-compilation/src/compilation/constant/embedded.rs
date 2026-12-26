@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use bray_binder::BindingQueryContext;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::{
     CheckedConstantTerms, EvaluatedConstantCall, TemplateSource, evaluate_constant_expression_template,
@@ -9,7 +10,7 @@ use bray_checker::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
-    ConstantTermData, ConstantTermId, GenericArgumentTemplate, GenericSubstitutionData, TypeData,
+    ConstantTermData, ConstantTermId, GenericArgumentTemplate, GenericSubstitutionData, SelfTypeContext, TypeData,
     TypeExpressionTemplate, TypeId,
 };
 
@@ -169,8 +170,24 @@ impl Compilation {
             return error();
         };
 
+        let contextual_self = match binding.symbols().enclosing_self_type_context(owner.symbol()) {
+            Some(SelfTypeContext::Trait(_)) => inherited.and_then(GenericSubstitutionData::contextual_self),
+            Some(context) => {
+                let declared = values
+                    .intern_type(TypeData::ContextualSelf(context))
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                let subject = values
+                    .substitute_type(self.self_subject(declared, cancellation)?, substitution)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                Some((context, subject))
+            }
+            None => None,
+        };
+
         let ty = CompilationCheckerContext::new(binding)
-            .constant_parameter_type(parameter, substitution, None)
+            .constant_parameter_type(parameter, substitution, contextual_self)
             .map_err(FactQueryError::from)?;
 
         match ty.value() {

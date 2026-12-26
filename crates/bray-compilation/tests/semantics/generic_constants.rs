@@ -462,6 +462,57 @@ fn a_constant_argument_has_the_declared_type_for_the_arguments_before_it() {
 }
 
 #[test]
+fn self_in_the_type_of_a_const_parameter_is_the_type_of_the_receiver() {
+    const SELVES: &str = "
+        module app;
+
+        trait Marked
+        {
+            func one<const VALUE: Self>() -> i32;
+            static func all<const VALUES: [Self; 2]>() -> i32;
+            func kept<const VALUE: Self>() -> i32 { return 1; }
+        }
+
+        impl MarkedInt = i32(Marked)
+        {
+            func one<const VALUE: Self>() -> i32 { return VALUE; }
+            static func all<const VALUES: [Self; 2]>() -> i32 { return VALUES[0]; }
+        }
+
+        struct Low { value: i32; }
+
+        impl Low { static func same<const VALUE: Self>() -> i32 { return VALUE.value; } }
+
+        struct Cell<T> { value: T; }
+
+        impl Cell<E> { static func same<const VALUE: Self>() -> i32 { return 1; } }
+    ";
+
+    for declaration in [
+        "func check<T, const V: T>(pos value: &T) -> i32 with(T: Marked) { return value.one<V>(); }",
+        "func check<T, const V: T>(pos value: &T) -> i32 with(T: Marked) { return value.kept<V>(); }",
+        "func check<T, const V: [T; 2]>() -> i32 with(T: Marked) { return T.all<V>(); }",
+        "func check<T, const V: [T; 2]>() -> i32 with(T: Marked) { return T(Marked).all<V>(); }",
+        "func check<T, const V: [T; 2]>() with(T: Marked) { let read: func() -> i32 = T.all<V>; }",
+        "func check(pos value: &i32) -> i32 { return value.one<3>() + value.kept<4>() + i32.all<[5, 6]>(); }",
+        "func check() { let read: func() -> i32 = i32.all<[5, 6]>; }",
+        "func check<const V: Low>() -> i32 { return Low.same<V>(); }",
+        "func check<const V: Low>() { let read: func() -> i32 = Low.same<V>; }",
+        "func check<T, const V: Cell<T>>() -> i32 { return Cell<T>.same<V>(); }",
+        "func check<T, const V: Cell<T>>() { let read: func() -> i32 = Cell<T>.same<V>; }",
+    ] {
+        assert_eq!(source_errors(&format!("{SELVES} {declaration}")), [], "{declaration}");
+    }
+
+    assert_eq!(
+        source_errors(&format!(
+            "{SELVES} func check<T, const V: i32>(pos value: &T) -> i32 with(T: Marked) {{ return value.one<V>(); }}"
+        )),
+        [(DiagnosticKind::CheckingIncompatibleExpressionType, "V".to_owned())]
+    );
+}
+
+#[test]
 fn a_constant_argument_of_another_type_is_reported_with_the_declared_type_for_the_arguments() {
     for (declaration, argument, expected, actual) in [
         ("func check() { pick<i32, true>(); }", "true", "i32", "bool"),
