@@ -1,6 +1,7 @@
 //! What the end of a value may report, taken from declarations alone.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use hashbrown::{HashMap, HashSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedStorageCleanup};
@@ -100,7 +101,7 @@ impl Compilation {
         let mut reports = HashMap::new();
 
         for ty in mir.operations().iter().filter_map(|operation| operation.kind().ended_type()) {
-            if let std::collections::hash_map::Entry::Vacant(entry) = reports.entry(ty) {
+            if let hashbrown::hash_map::Entry::Vacant(entry) = reports.entry(ty) {
                 entry.insert(self.end_effects(ty, ValueEnding::Whole, checked, &known, cancellation)?.report);
             }
         }
@@ -360,7 +361,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<EndEffects, FactQueryError> {
         let mut effects = EndEffects::NOTHING;
-        let mut reached = HashSet::from([(ty, false)]);
+        let mut reached = HashSet::<_>::from([(ty, false)]);
         let mut pending = vec![(ty, ending, false)];
 
         // The call of a destructor covers the ends of the parts that it leaves.

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use bray_bound_tree::BoundOperator;
 use num_bigint::BigInt;

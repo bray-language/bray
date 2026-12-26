@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use hashbrown::HashSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::rc::Rc;
 
 use bray_ir::{MirOperationId, MirOperationKind, MirStorageId, MirUnit};

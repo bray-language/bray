@@ -1,7 +1,6 @@
 //! Finds where a body hands callable values to generic code or gets them from it.
 
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+use hashbrown::{HashMap, hash_map::Entry};
 use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;

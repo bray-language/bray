@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use hashbrown::HashSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundUnitKind;
 use bray_ir::{MirOperationKind, MirTerminatorKind, MirUnit};

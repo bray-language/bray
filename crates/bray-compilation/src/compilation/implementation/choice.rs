@@ -152,7 +152,7 @@ impl Compilation {
     ) -> Result<Vec<GenericParameterSymbolId>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let mut pending = vec![SemanticReference::ImplementationRequirement(requirement)];
-        let mut visited = std::collections::HashSet::new();
+        let mut visited = hashbrown::HashSet::new();
         let mut parameters = Vec::new();
 
         while let Some(reference) = pending.pop() {

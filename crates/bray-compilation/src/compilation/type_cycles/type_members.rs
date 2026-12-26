@@ -1,6 +1,7 @@
 //! Type members of traits whose type an implementation defines through the member itself.
 
-use std::collections::{BTreeMap, HashSet};
+use hashbrown::HashSet;
+use std::collections::BTreeMap;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider, cyclic_type_definition_diagnostic};
 use bray_diagnostics::{Diagnostic, DiagnosticBag};

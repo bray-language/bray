@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, BinaryHeap, HashSet};
+use hashbrown::HashSet;
+use std::collections::{BTreeSet, BinaryHeap};
 
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageId, MirUnit};

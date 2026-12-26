@@ -1,7 +1,7 @@
 //! The trusted operations that a body states, which its `uses(...)` has to allow and its trust boundaries have to cover.
 
-use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use hashbrown::{HashMap, hash_map::Entry};
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{

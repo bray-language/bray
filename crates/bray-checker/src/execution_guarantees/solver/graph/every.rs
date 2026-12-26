@@ -1,11 +1,11 @@
 //! Conditions about each integer of a range, most often about each element of a sequence.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use hashbrown::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::BoundOperator::{self, Less, LessEqual};
 use bray_bound_tree::StorageProjection;
 use bray_symbols::TypeId;
-use hashbrown::HashMap;
 
 use super::super::super::condition::IndexSum;
 use super::super::super::{ConditionPosition, ExecutionCondition, ExecutionConditionKind as K};

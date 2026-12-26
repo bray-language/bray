@@ -1,8 +1,7 @@
-use std::collections::HashSet;
+use hashbrown::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundOperator, StorageProjection};
-use hashbrown::HashMap;
 
 use super::super::super::{ExecutionCondition, ExecutionConditionKind as K};
 use super::super::order::Learned;

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use bray_bound_tree::StorageProjection;
 use bray_symbols::{ConstantTermId, SemanticValueStoreError, TypeId};

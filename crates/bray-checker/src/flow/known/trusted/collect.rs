@@ -1,6 +1,6 @@
+use hashbrown::{HashMap, HashSet};
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{MirBlockId, MirOperation, MirOperationId};

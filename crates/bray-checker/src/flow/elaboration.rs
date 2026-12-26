@@ -1,5 +1,6 @@
+use hashbrown::{HashMap, HashSet};
 use std::cell::OnceCell;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 
 use bray_ir::{
     MirCleanupExit, MirCleanupPhase, MirCleanupPlan, MirDropFlag, MirDropFlagStep, MirElementEnds, MirEndAction,

@@ -1,6 +1,6 @@
 //! The borrows that the ends of values store.
 
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use bray_ir::{
     MirCall, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirProjectionKind, MirUnit,

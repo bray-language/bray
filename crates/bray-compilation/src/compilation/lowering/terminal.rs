@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use hashbrown::HashMap;
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::flow::{BodyOwnership, TerminalTypes, terminal_breaches, written_value};
@@ -153,7 +153,7 @@ impl Compilation {
     /// Whether a value of a type borrows values whose end may run a finalizer, in the parts that it owns.
     fn borrows_graceful(&self, ty: TypeId, known: &mut HashMap<TypeId, bool>) -> Result<bool, FactQueryError> {
         let mut pending = vec![ty];
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = hashbrown::HashSet::new();
 
         while let Some(ty) = pending.pop() {
             if !seen.insert(ty) {

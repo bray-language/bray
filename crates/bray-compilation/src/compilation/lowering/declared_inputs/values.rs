@@ -1,6 +1,6 @@
 //! Calls of callable values: the lambdas of a body, and values that can come from anywhere.
 
-use std::collections::{HashMap, HashSet};
+use hashbrown::{HashMap, HashSet};
 
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::flow::DeclaredInputs;

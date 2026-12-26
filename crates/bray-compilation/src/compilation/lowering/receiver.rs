@@ -1,4 +1,5 @@
-use std::collections::{BTreeSet, HashSet};
+use hashbrown::HashSet;
+use std::collections::BTreeSet;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_checker::flow::CleanupReceiver;

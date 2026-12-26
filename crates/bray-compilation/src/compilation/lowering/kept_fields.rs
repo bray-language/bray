@@ -1,5 +1,5 @@
-use std::collections::hash_map::Entry;
-use std::collections::{BTreeSet, HashMap};
+use hashbrown::{HashMap, hash_map::Entry};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;

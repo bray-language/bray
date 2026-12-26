@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use hashbrown::HashSet;
 
 use super::super::{
     ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument, GenericSubstitutionId,

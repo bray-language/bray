@@ -1,4 +1,5 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use hashbrown::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_ir::{MirBlock, MirBlockId, MirOperation, MirOperationId, MirTerminatorKind, MirUnit};
 use bray_symbols::{CallableInstanceData, SemanticValueStore, SemanticValueStoreError, TypeId};

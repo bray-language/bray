@@ -1,6 +1,7 @@
 //! The check that the subject type of an implementation keeps what the trait requires of every value.
 
-use std::collections::{BTreeMap, HashMap};
+use hashbrown::HashMap;
+use std::collections::BTreeMap;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::BoundUnitKey;

@@ -1,7 +1,8 @@
 //! The finalizers and destructors that the ends of values run and that a proof has something to say about.
 
+use hashbrown::HashMap;
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable};

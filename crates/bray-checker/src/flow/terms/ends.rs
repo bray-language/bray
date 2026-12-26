@@ -1,6 +1,6 @@
 //! What the end of a value may change.
 
-use std::collections::{HashMap, HashSet};
+use hashbrown::{HashMap, HashSet};
 
 use bray_ir::{
     MirAsyncOperation, MirCallTarget, MirCleanupPhase, MirOperand, MirOperationKind, MirPlaceEffect, MirProjection,

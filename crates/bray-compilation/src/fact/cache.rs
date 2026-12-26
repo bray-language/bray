@@ -764,7 +764,7 @@ mod tests {
         let computations = AtomicUsize::new(0);
         let gate = FactTestGate::holding(FactCellTestEvent::Computing);
         let observer = gate.observer();
-        let waiting_threads = Mutex::new(std::collections::HashSet::new());
+        let waiting_threads = Mutex::new(hashbrown::HashSet::new());
 
         assert_eq!(
             cell.set_test_observer(FactCellTestObserver::new(move |event| {
