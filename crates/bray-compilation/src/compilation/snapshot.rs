@@ -56,8 +56,6 @@ impl Compilation {
             request = request.with_standard_library_root(resolver.root().clone());
         }
 
-        request = request.with_native_implementations(self.state.native_implementations.iter().cloned());
-
         if let Some(export) = self.state.package_interface_export.clone() {
             request = request.with_package_interface_export(export);
         }
@@ -820,34 +818,6 @@ func after(pos value: i32) -> i32
         );
 
         assert_eq!(updated.source_diagnostics(), previous.source_diagnostics());
-    }
-
-    #[test]
-    fn updated_source_snapshots_preserve_native_dependencies_without_semantic_imports() {
-        let directory = bray_testing::temporary_directory();
-
-        let artifact = PackageArtifactInput::file(directory.path().join("native.brayimpl"), None);
-
-        let previous = Compilation::load(
-            request(
-                [source(10, 0, "module app;\n")],
-                options(ProductKind::Executable, SelectedTarget::baseline()),
-            )
-            .with_native_implementations([artifact.clone()]),
-        );
-
-        let updated = previous.updated_sources(vec![source(10, 1, "module app;\n")]);
-
-        assert_eq!(updated.state.native_implementations, [artifact]);
-        assert!(updated.state.standard_library.is_none());
-
-        assert!(
-            updated
-                .state
-                .dependency_interfaces
-                .iter()
-                .all(|input| !input.is_standard_library())
-        );
     }
 
     #[test]

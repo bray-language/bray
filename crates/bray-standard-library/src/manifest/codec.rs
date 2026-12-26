@@ -137,7 +137,6 @@ mod tests {
         let artifacts = [
             (StandardLibraryArtifactKind::PackageInterface, "std.brayi"),
             (StandardLibraryArtifactKind::PackageImplementation, "std.brayimpl"),
-            (StandardLibraryArtifactKind::NativeImplementation, "std-native.brayimpl"),
             (StandardLibraryArtifactKind::NativeDependency, "bray_compiler_support.brayimpl"),
         ]
         .into_iter()

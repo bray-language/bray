@@ -274,7 +274,7 @@ impl PackageImplementationArtifact {
             artifact_hash,
             directory: directory.into(),
             decoded: decoded.into(),
-            native_indexes: Arc::new(std::array::from_fn(|_| OnceLock::new())),
+            native_index: Arc::new(OnceLock::new()),
             allocation: Arc::new(std::sync::Mutex::new(budget)),
             limits,
         })

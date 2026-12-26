@@ -27,7 +27,7 @@ pub(in crate::compilation::product) fn reachability_for_compilation(
         .expect("root instances");
 
     compilation
-        .codegen_reachability(roots, None, &target, options, false, &cancellation)
+        .codegen_reachability(roots, None, &target, options, &cancellation)
         .expect("reachability must close")
 }
 

@@ -47,9 +47,8 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) package_identity: PackageIdentity,
     pub(in crate::compilation) package_source_authority: crate::PackageSourceAuthority,
     pub(in crate::compilation) standard_library: Option<bray_standard_library::StandardLibraryResolver>,
-    pub(in crate::compilation) native_implementations: Vec<bray_package_interface::PackageArtifactInput>,
-    pub(in crate::compilation) native_libraries:
-        Mutex<BTreeMap<(bray_codegen::CodegenOptions, bool), Arc<crate::compilation::product::NativeLibraries>>>,
+    pub(in crate::compilation) native_dependencies: Vec<bray_package_interface::PackageArtifactInput>,
+    pub(in crate::compilation) native_libraries: Mutex<Option<Arc<crate::compilation::product::NativeLibraries>>>,
     pub(in crate::compilation) options: CompilationOptions,
     pub(in crate::compilation) sources: SourceStore,
     pub(in crate::compilation) source_diagnostics: DiagnosticBag,

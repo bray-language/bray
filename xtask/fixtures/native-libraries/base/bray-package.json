@@ -33,7 +33,6 @@
       "outputs": [
         "package_interface",
         "package_implementation",
-        "package_native_implementation",
         "static_library"
       ]
     },
@@ -55,7 +54,6 @@
       "outputs": [
         "package_interface",
         "package_implementation",
-        "package_native_implementation",
         "static_library"
       ]
     }

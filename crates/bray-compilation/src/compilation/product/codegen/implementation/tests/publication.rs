@@ -228,13 +228,13 @@ fn standard_library_fallback_publication_is_exact() {
 
     let (backend, plan) = fallback_library_plan(NativeTarget::X86_64LinuxGnu);
 
-    let bitcode = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode);
+    let objects = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::RelocatableObject);
 
     let mut ordinary = false;
 
-    for bytes in bitcode {
-        let summary = bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64LinuxGnu)
-            .expect("fixture bitcode unit must have a native summary");
+    for bytes in objects {
+        let summary = bray_native_artifact::scan_object_unit_summary(&bytes)
+            .expect("fixture object unit must have a native summary");
 
         match summary {
             bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
@@ -346,9 +346,9 @@ fn macho_string_and_static_helpers_keep_unrelated_exports_exact() {
         let mut exact = BTreeSet::new();
         let mut weak_helpers = false;
 
-        for bytes in generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode) {
-            match bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, target)
-                .expect("fixture bitcode unit must have a native summary")
+        for bytes in generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::RelocatableObject) {
+            match bray_native_artifact::scan_object_unit_summary(&bytes)
+                .expect("fixture object unit must have a native summary")
             {
                 NativeUnitSummary::Exact { definitions, .. } => {
                     weak_helpers |= definitions
@@ -444,9 +444,9 @@ fn library_publication_preserves_named_native_dependencies() {
 
         let mut selected = BTreeSet::new();
 
-        for bytes in generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode) {
-            let summary = bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, target)
-                .expect("fixture bitcode unit must have a native summary");
+        for bytes in generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::RelocatableObject) {
+            let summary = bray_native_artifact::scan_object_unit_summary(&bytes)
+                .expect("fixture object unit must have a native summary");
 
             let references = summary
                 .references()
@@ -525,14 +525,14 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
     let ordinary_symbol = symbol_for_storage(false);
     let optional_symbol = symbol_for_storage(true);
 
-    let bitcode = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendBitcode);
+    let objects = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::RelocatableObject);
 
     let mut ordinary = false;
     let mut optional = false;
 
-    for bytes in bitcode {
-        let summary = bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, NativeTarget::X86_64LinuxGnu)
-            .expect("fixture bitcode unit must have a native summary");
+    for bytes in objects {
+        let summary = bray_native_artifact::scan_object_unit_summary(&bytes)
+            .expect("fixture object unit must have a native summary");
 
         match summary {
             bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
@@ -713,107 +713,96 @@ define i32 @main() {{
         ],
     );
 
-    for (kind, payload) in [
-        (bray_native_artifact::NativeUnitKind::Object, "mixed.obj"),
-        (bray_native_artifact::NativeUnitKind::Bitcode, "optimized.bc"),
-    ] {
-        let bytes = fs::read(directory.path().join(payload)).expect("fixture contents must be readable");
+    let bytes = fs::read(directory.path().join("mixed.obj")).expect("fixture contents must be readable");
 
-        let summary = if kind == bray_native_artifact::NativeUnitKind::Object {
-            bray_native_artifact::scan_object_unit_summary(&bytes)
-                .expect("fixture object unit must have a native summary")
-        } else {
-            bray_codegen_llvm::inspect_bitcode_unit_summary(&bytes, target)
-                .expect("fixture bitcode unit must have a native summary")
-        };
+    let summary =
+        bray_native_artifact::scan_object_unit_summary(&bytes).expect("fixture object unit must have a native summary");
 
-        let bray_native_artifact::NativeUnitSummary::Exact { definitions, roots, .. } = &summary else {
-            panic!("mixed {kind:?} must retain exact provider selection: {summary:?}");
-        };
+    let bray_native_artifact::NativeUnitSummary::Exact { definitions, roots, .. } = &summary else {
+        panic!("a mixed object must retain exact provider selection: {summary:?}");
+    };
 
-        assert!(roots.is_empty());
+    assert!(roots.is_empty());
 
-        assert!(
-            definitions
-                .iter()
-                .any(|definition| definition.symbol().name().as_str() == "live"
-                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Ordinary)
-        );
+    assert!(
+        definitions
+            .iter()
+            .any(|definition| definition.symbol().name().as_str() == "live"
+                && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Ordinary)
+    );
 
-        assert!(
-            definitions
-                .iter()
-                .any(|definition| definition.symbol().name().as_str() == role.native_symbol()
-                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
-        );
+    assert!(
+        definitions
+            .iter()
+            .any(|definition| definition.symbol().name().as_str() == role.native_symbol()
+                && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
+    );
 
-        for provider in [None, Some("strong.obj"), Some("strong.lib")] {
-            for reverse in [false, true] {
-                let mut inputs = vec![std::ffi::OsString::from(payload)];
+    for provider in [None, Some("strong.obj"), Some("strong.lib")] {
+        for reverse in [false, true] {
+            let mut inputs = vec![std::ffi::OsString::from("mixed.obj")];
 
-                if let Some(provider) = provider {
-                    if reverse {
-                        inputs.insert(0, provider.into());
-                    } else {
-                        inputs.push(provider.into());
-                    }
-                }
-
-                let mut arguments = vec![
-                    "/entry:main".into(),
-                    "/subsystem:console".into(),
-                    "/nodefaultlib".into(),
-                    "/out:result.exe".into(),
-                    "/map:result.map".into(),
-                    "main.obj".into(),
-                ];
-
-                arguments.extend(inputs);
-                run("lld-link", arguments);
-
-                #[cfg(windows)]
-                {
-                    let result = std::process::Command::new(directory.path().join("result.exe"))
-                        .status()
-                        .expect("fixture command must execute");
-
-                    assert_eq!(
-                        result.code(),
-                        Some(if provider.is_some() {
-                            5
-                        } else {
-                            4
-                        })
-                    );
-                }
-
-                let map =
-                    fs::read_to_string(directory.path().join("result.map")).expect("fixture text must be readable");
-
-                if provider.is_some() {
-                    assert!(
-                        map.lines().any(|line| line.contains(symbol)
-                            && !line.contains("__bray_fallback.")
-                            && line.contains("strong.obj")),
-                        "the public platform symbol must resolve to the strong provider: {map}",
-                    );
+            if let Some(provider) = provider {
+                if reverse {
+                    inputs.insert(0, provider.into());
                 } else {
-                    assert!(
-                        map.contains(&format!("__bray_fallback.{symbol}")),
-                        "the default provider must remain available: {map}"
-                    );
+                    inputs.push(provider.into());
                 }
+            }
 
-                assert!(!map.contains("unused"), "unreferenced foreign members must remain lazy");
+            let mut arguments = vec![
+                "/entry:main".into(),
+                "/subsystem:console".into(),
+                "/nodefaultlib".into(),
+                "/out:result.exe".into(),
+                "/map:result.map".into(),
+                "main.obj".into(),
+            ];
 
-                eprintln!(
-                    "{kind:?} provider={provider:?} reverse={reverse} payload={} linked={} bytes",
-                    bytes.len(),
-                    fs::metadata(directory.path().join("result.exe"))
-                        .expect("fixture metadata must be readable")
-                        .len()
+            arguments.extend(inputs);
+            run("lld-link", arguments);
+
+            #[cfg(windows)]
+            {
+                let result = std::process::Command::new(directory.path().join("result.exe"))
+                    .status()
+                    .expect("fixture command must execute");
+
+                assert_eq!(
+                    result.code(),
+                    Some(if provider.is_some() {
+                        5
+                    } else {
+                        4
+                    })
                 );
             }
+
+            let map = fs::read_to_string(directory.path().join("result.map")).expect("fixture text must be readable");
+
+            if provider.is_some() {
+                assert!(
+                    map.lines().any(|line| line.contains(symbol)
+                        && !line.contains("__bray_fallback.")
+                        && line.contains("strong.obj")),
+                    "the public platform symbol must resolve to the strong provider: {map}",
+                );
+            } else {
+                assert!(
+                    map.contains(&format!("__bray_fallback.{symbol}")),
+                    "the default provider must remain available: {map}"
+                );
+            }
+
+            assert!(!map.contains("unused"), "unreferenced foreign members must remain lazy");
+
+            eprintln!(
+                "provider={provider:?} reverse={reverse} payload={} linked={} bytes",
+                bytes.len(),
+                fs::metadata(directory.path().join("result.exe"))
+                    .expect("fixture metadata must be readable")
+                    .len()
+            );
         }
     }
 }

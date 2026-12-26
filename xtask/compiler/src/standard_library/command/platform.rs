@@ -13,13 +13,11 @@ pub(crate) struct BuiltPlatformArchive {
     pub(super) roles: Vec<PlatformServiceRole>,
     pub(crate) bytes: Vec<u8>,
     pub(crate) native_links: Vec<NativeLinkRequirement>,
-    pub(crate) optimization: Option<Vec<u8>>,
 }
 
 pub(super) fn build_archives(
     root: &Path,
     native: NativeTarget,
-    work: &Path,
     bindings: &[PlatformServiceBinding],
 ) -> Result<Vec<BuiltPlatformArchive>, BuildError> {
     let families = bindings.iter().map(|binding| binding.role().family()).collect::<BTreeSet<_>>();
@@ -27,7 +25,7 @@ pub(super) fn build_archives(
     families
         .into_iter()
         .filter_map(|family| provider(family).map(|name| (family, name)))
-        .map(|(family, name)| build_archive(root, native, work, family, name))
+        .map(|(family, name)| build_archive(root, native, family, name))
         .collect()
 }
 
@@ -46,7 +44,6 @@ fn provider(family: PlatformServiceFamily) -> Option<&'static str> {
 fn build_archive(
     root: &Path,
     native: NativeTarget,
-    work: &Path,
     family: PlatformServiceFamily,
     name: &'static str,
 ) -> Result<BuiltPlatformArchive, BuildError> {
@@ -59,27 +56,11 @@ fn build_archive(
 
     let bytes = fs::read(built.archive()).map_err(|error| BuildError::read(built.archive(), error))?;
 
-    let optimization = if NativeTarget::current() == Some(native) {
-        let optimized =
-            crate::native_archive::build_thin_lto_rust_static_library(root, native, "bray-platform-abi", "release")
-                .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
-
-        validate_exports(root, native, optimized.archive(), family, &roles)?;
-
-        Some(
-            crate::standard_library::optimization::from_native_archive(root, work, optimized.archive(), native)?
-                .ok_or_else(|| BuildError::NativeArchive(format!("{name} produced no LLVM optimization modules")))?,
-        )
-    } else {
-        None
-    };
-
     Ok(BuiltPlatformArchive {
         name,
         roles,
         bytes,
         native_links: built.native_links().to_vec(),
-        optimization,
     })
 }
 

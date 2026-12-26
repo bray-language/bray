@@ -88,3 +88,59 @@ pub fn construct_package_archive_plan(
             LinkPlanSelectionError::Link(error) => LinkPlanConstructionError::Linker(error),
         })
 }
+
+/// Encodes objects in the GNU archive format, which LLVM's linkers read for ELF and COFF.
+pub(super) fn object_archive(objects: &[(String, &[u8])]) -> Vec<u8> {
+    fn member(archive: &mut Vec<u8>, name: &str, contents: &[u8]) {
+        // Fixed times, owners and permissions keep the archive reproducible.
+        let header = format!("{name:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", 0, 0, 0, 644, contents.len());
+
+        assert_eq!(header.len(), 60, "archive member {name} must fit the fixed header fields");
+
+        archive.extend_from_slice(header.as_bytes());
+        archive.extend_from_slice(contents);
+
+        // Members start at even offsets.
+        if !contents.len().is_multiple_of(2) {
+            archive.push(b'\n');
+        }
+    }
+
+    let names = objects.iter().fold(String::new(), |names, (name, _)| names + name + "/\n");
+    let mut archive = b"!<arch>\n".to_vec();
+    let mut name_offset = 0;
+
+    member(&mut archive, "//", names.as_bytes());
+
+    for (name, contents) in objects {
+        member(&mut archive, &format!("/{name_offset}"), contents);
+
+        name_offset += name.len() + "/\n".len();
+    }
+
+    archive
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn object_archives_keep_order_names_and_even_offsets() {
+        let archive = super::object_archive(&[
+            ("first-long-object-name.o".to_owned(), b"odd".as_slice()),
+            ("second.o".to_owned(), b"even".as_slice()),
+        ]);
+
+        let expected = [
+            "!<arch>\n",
+            "//              0           0     0     644     36        `\n",
+            "first-long-object-name.o/\nsecond.o/\n",
+            "/0              0           0     0     644     3         `\n",
+            "odd\n",
+            "/26             0           0     0     644     4         `\n",
+            "even",
+        ]
+        .concat();
+
+        assert_eq!(String::from_utf8(archive).expect("the fixture archive is text"), expected);
+    }
+}

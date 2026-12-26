@@ -15,7 +15,6 @@ pub struct DriverOptions {
     renderer: DiagnosticRenderer,
     compilation: DriverCompilationConfiguration,
     standard_library_root: Option<StandardLibraryRoot>,
-    native_implementations: Vec<PathBuf>,
     package_source_authority: PackageSourceAuthority,
     profile: Option<CompilationProfileConfiguration>,
     profile_output: Option<PathBuf>,
@@ -29,7 +28,6 @@ impl DriverOptions {
         output_format: OutputFormat,
         compilation: DriverCompilationConfiguration,
         standard_library_root: Option<StandardLibraryRoot>,
-        native_implementations: Vec<PathBuf>,
         package_source_authority: PackageSourceAuthority,
     ) -> Self {
         Self {
@@ -38,7 +36,6 @@ impl DriverOptions {
             renderer: DiagnosticRenderer::english(),
             compilation,
             standard_library_root,
-            native_implementations,
             package_source_authority,
             profile: None,
             profile_output: None,
@@ -101,11 +98,6 @@ impl DriverOptions {
     /// Returns the explicitly selected standard-library bundle root.
     pub const fn standard_library_root(&self) -> Option<&StandardLibraryRoot> {
         self.standard_library_root.as_ref()
-    }
-
-    /// Returns native dependency artifacts that do not add source imports.
-    pub fn native_implementations(&self) -> &[PathBuf] {
-        &self.native_implementations
     }
 
     /// Returns the authority governing source package identities.

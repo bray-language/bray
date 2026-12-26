@@ -20,11 +20,7 @@ pub(super) const REVISION: u16 = 1;
 // A choice is written as its position in one of these lists.
 const FLAGS: [bool; 2] = [false, true];
 
-const UNIT_KINDS: [NativeUnitKind; 3] = [
-    NativeUnitKind::Object,
-    NativeUnitKind::Bitcode,
-    NativeUnitKind::OpaqueArchive,
-];
+const UNIT_KINDS: [NativeUnitKind; 2] = [NativeUnitKind::Object, NativeUnitKind::OpaqueArchive];
 
 const ROOTS: [NativeRoot; 2] = [NativeRoot::Initialization, NativeRoot::Finalization];
 
@@ -106,7 +102,6 @@ pub(super) fn encode(index: &NativeArtifactIndex) -> Vec<u8> {
     wire.write_u16(REVISION);
     write_text(&mut wire, index.target().as_str());
     wire.write_bytes(&index.producer().bytes());
-    write_text(&mut wire, index.bitcode_toolchain().unwrap_or_default());
     wire.write_count(units.names.ordered.len());
 
     for name in units.names.ordered {
@@ -133,7 +128,6 @@ pub(super) fn decode(bytes: &[u8]) -> Result<NativeArtifactIndex, NativeIndexErr
         .ok_or(WireError::InvalidTarget)?;
 
     let producer = NativeContentDigest::new(wire.read_array().map_err(WireError::from)?);
-    let bitcode_toolchain = read_text(&mut wire)?;
 
     let mut decoder = Decoder { wire, names: Vec::new() };
 
@@ -153,13 +147,7 @@ pub(super) fn decode(bytes: &[u8]) -> Result<NativeArtifactIndex, NativeIndexErr
         .map(|members| NativeCoRetentionGroup::try_new(members).ok_or(NativeIndexError::InvalidCoRetentionGroup))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let index = NativeArtifactIndex::try_new(target, producer, units, groups)?;
-
-    Ok(if bitcode_toolchain.is_empty() {
-        index
-    } else {
-        index.with_bitcode_toolchain(bitcode_toolchain)
-    })
+    NativeArtifactIndex::try_new(target, producer, units, groups)
 }
 
 fn write_text(wire: &mut WireEncoder, text: &str) {

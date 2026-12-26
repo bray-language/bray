@@ -44,7 +44,6 @@ impl From<bray_native_artifact::NativeUnitKind> for LinkInputKind {
     fn from(kind: bray_native_artifact::NativeUnitKind) -> Self {
         match kind {
             bray_native_artifact::NativeUnitKind::Object => Self::RelocatableObject,
-            bray_native_artifact::NativeUnitKind::Bitcode => Self::Bitcode,
             bray_native_artifact::NativeUnitKind::OpaqueArchive => Self::Archive,
         }
     }

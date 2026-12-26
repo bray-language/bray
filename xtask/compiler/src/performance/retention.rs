@@ -84,7 +84,7 @@ impl InspectedLinkerMap {
 
 pub(super) fn inspect_map(
     path: &Path,
-    catalog: Option<&super::optimization::OptimizationCatalog>,
+    library: Option<&super::library::StandardLibraryProvenance>,
 ) -> Result<InspectedLinkerMap, String> {
     let bytes = fs::read(path).map_err(|error| format!("could not read linker map {}: {error}", path.display()))?;
 
@@ -92,8 +92,8 @@ pub(super) fn inspect_map(
     let retained_inputs = parse_retained_inputs(&contents);
     let retained_archives = retained_archives(&retained_inputs);
 
-    let logical_provenance = catalog
-        .map(|catalog| catalog.retained_provenance(&contents, &retained_inputs))
+    let logical_provenance = library
+        .map(|library| library.retained_provenance(&contents, &retained_inputs))
         .unwrap_or_default();
 
     Ok(InspectedLinkerMap {

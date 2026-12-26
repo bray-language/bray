@@ -122,11 +122,8 @@ impl PackageImplementationArtifact {
         Ok(())
     }
 
-    pub(super) fn native_index_bytes_at(
-        &self,
-        discriminator: [u8; 32],
-    ) -> Result<Option<Arc<[u8]>>, InterfaceValidationError> {
-        self.entry(InterfaceSymbolId::new(0), ImplementationPayloadKind::NativeIndex, discriminator)
+    pub(super) fn native_index_bytes(&self) -> Result<Option<Arc<[u8]>>, InterfaceValidationError> {
+        self.entry(InterfaceSymbolId::new(0), ImplementationPayloadKind::NativeIndex, [0; 32])
             .map(|(index, entry)| self.payload(index, entry))
             .transpose()
     }

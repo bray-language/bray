@@ -206,8 +206,6 @@ struct CliOptions {
         help = help::TOOLCHAIN_ROOT
     )]
     standard_library_root: Option<PathBuf>,
-    #[arg(long = "native-implementation", global = true, value_name = "FILE", hide = true)]
-    native_implementations: Vec<PathBuf>,
     #[arg(long = "standard-library-source", global = true, hide = true)]
     standard_library_source: bool,
     #[arg(
@@ -259,7 +257,6 @@ impl CliOptions {
             self.format,
             compilation,
             standard_library_root,
-            self.native_implementations,
             if self.standard_library_source {
                 bray_compilation::PackageSourceAuthority::StandardLibrary
             } else {
@@ -647,27 +644,6 @@ mod tests {
         assert_eq!(dependency.product().as_str(), "math");
 
         assert_eq!(dependency.path(), std::path::Path::new("interfaces/math.brayi"));
-    }
-
-    #[test]
-    fn accepts_native_implementation_without_semantic_dependency() {
-        let root = std::env::current_dir()
-            .unwrap_or_else(|error| panic!("test directory should be available: {error:?}"))
-            .join("standard-library");
-
-        let invocation = DriverInvocation::try_from_arguments([
-            OsString::from("brayc"),
-            OsString::from("--native-implementation"),
-            root.as_os_str().to_os_string(),
-            OsString::from("build"),
-            OsString::from("--output"),
-            OsString::from("out"),
-        ])
-        .unwrap_or_else(|error| panic!("standard-library provider root should parse: {error:?}"));
-
-        assert!(invocation.options().standard_library_root().is_none());
-
-        assert_eq!(invocation.options().native_implementations(), &[root]);
     }
 
     #[test]

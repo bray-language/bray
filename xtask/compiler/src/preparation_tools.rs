@@ -8,7 +8,7 @@ use bray_diagnostics::DiagnosticLlvmToolRole;
 use bray_target::NativeTarget;
 use sha2::{Digest as _, Sha256};
 
-use crate::native_archive::{NativeCompilation, configure_c_toolchain, target_environment};
+use crate::native_archive::{configure_c_toolchain, target_environment};
 
 pub(crate) const PROVIDER_IDENTITY_ENVIRONMENT: &str = "BRAY_NATIVE_TOOLCHAIN_IDENTITY";
 
@@ -27,7 +27,7 @@ pub(crate) fn digest(root: &Path, targets: &[NativeTarget]) -> Result<String, St
 
     paths.push(bray_tooling::llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(|error| error.to_string())?);
 
-    // Provider publication inspects native exports. Host optimization also summarizes bitcode.
+    // Provider publication inspects native exports.
     for target in targets {
         let inspector = if target.object_format() == bray_target::ObjectFormat::Coff {
             "llvm-readobj"
@@ -36,15 +36,7 @@ pub(crate) fn digest(root: &Path, targets: &[NativeTarget]) -> Result<String, St
         };
 
         paths.push(bray_llvm_toolchain::tool_path(root, inspector));
-        paths.extend(provider_paths(root, *target, NativeCompilation::Object)?);
-
-        if NativeTarget::current() == Some(*target) {
-            paths.extend(provider_paths(root, *target, NativeCompilation::ThinLto)?);
-
-            for name in ["clang", "opt", "llvm-ar"] {
-                paths.push(bray_llvm_toolchain::tool_path(root, name));
-            }
-        }
+        paths.extend(provider_paths(root, *target)?);
     }
 
     digest_paths(root, &paths)
@@ -70,33 +62,23 @@ fn llvm_library_path(producer: &Path, search: &OsStr) -> Result<PathBuf, String>
     })
 }
 
-pub(crate) fn provider_digest(
-    root: &Path,
-    target: NativeTarget,
-    compilation: NativeCompilation,
-) -> Result<String, String> {
-    let tools = digest_paths(root, &provider_paths(root, target, compilation)?)?;
+pub(crate) fn provider_digest(root: &Path, target: NativeTarget) -> Result<String, String> {
+    let tools = digest_paths(root, &provider_paths(root, target)?)?;
     let mut identity = Sha256::new();
 
     crate::input_identity::hash_build_environment(&mut identity);
     identity.update(target.as_str());
-
-    identity.update([match compilation {
-        NativeCompilation::Object => 0,
-        NativeCompilation::ThinLto => 1,
-    }]);
-
     identity.update(tools);
 
     Ok(bray_base::lowercase_hex(&identity.finalize()))
 }
 
-fn provider_paths(root: &Path, target: NativeTarget, compilation: NativeCompilation) -> Result<Vec<PathBuf>, String> {
+fn provider_paths(root: &Path, target: NativeTarget) -> Result<Vec<PathBuf>, String> {
     let host = NativeTarget::current().ok_or_else(|| "native provider compiler host is unsupported".to_owned())?;
 
     let mut command = Command::new("cargo");
 
-    configure_c_toolchain(&mut command, root, target, compilation);
+    configure_c_toolchain(&mut command, root, target);
 
     // cc may probe the compiler with files in its output directory.
     let scratch = xtask::workspace::scratch_directory("bray-provider-tools-")
@@ -398,26 +380,17 @@ mod tests {
                 .env("CXX", directory.path().join("unrelated-compiler"))
                 .env("AR", directory.path().join("unrelated-archiver"));
 
-            for target in [
-                bray_target::NativeTarget::current().expect("host"),
-                bray_target::NativeTarget::X86_64WindowsMsvc,
-            ] {
-                for prefix in ["CXX", "AR"] {
-                    let raw = format!("{prefix}_{}", target.as_str());
+            let target = bray_target::NativeTarget::X86_64WindowsMsvc;
 
-                    command.env_remove(crate::native_archive::target_environment(prefix, target));
+            for (prefix, tool) in [("CXX", "alternative-clang++"), ("AR", "llvm-ar")] {
+                let raw = format!("{prefix}_{}", target.as_str());
 
-                    if raw_overrides {
-                        let name = if prefix == "CXX" {
-                            "alternative-clang++"
-                        } else {
-                            "llvm-ar"
-                        };
+                command.env_remove(crate::native_archive::target_environment(prefix, target));
 
-                        command.env(raw, bin.join(name));
-                    } else {
-                        command.env_remove(raw);
-                    }
+                if raw_overrides {
+                    command.env(raw, bin.join(tool));
+                } else {
+                    command.env_remove(raw);
                 }
             }
 
@@ -434,68 +407,50 @@ mod tests {
 
     #[cfg(unix)]
     fn configured_provider_tools_child() {
-        use crate::native_archive::NativeCompilation;
-
         let root = std::path::PathBuf::from(std::env::var_os("BRAY_LLVM_PREFIX").expect("selected tools"));
 
         let bin = root.join("bin");
 
-        for (target, compilation, compiler, archiver) in [
-            (
-                bray_target::NativeTarget::current().expect("host"),
-                NativeCompilation::ThinLto,
-                "clang++",
-                "llvm-ar",
-            ),
-            (
-                bray_target::NativeTarget::X86_64WindowsMsvc,
-                NativeCompilation::Object,
-                "clang-cl",
-                "llvm-lib",
-            ),
-        ] {
-            let compiler = std::env::var_os(format!("CXX_{}", target.as_str()))
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| bin.join(compiler));
+        let target = bray_target::NativeTarget::X86_64WindowsMsvc;
 
-            let archiver = std::env::var_os(format!("AR_{}", target.as_str()))
-                .map(std::path::PathBuf::from)
-                .unwrap_or_else(|| bin.join(archiver));
+        let compiler = std::env::var_os(format!("CXX_{}", target.as_str()))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| bin.join("clang-cl"));
 
-            let paths = super::provider_paths(&root, target, compilation).expect("configured resolver");
+        let archiver = std::env::var_os(format!("AR_{}", target.as_str()))
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| bin.join("llvm-lib"));
 
-            assert!(paths.contains(&compiler), "selected compiler: {paths:?}");
-            assert!(paths.contains(&archiver), "selected archiver: {paths:?}");
+        let paths = super::provider_paths(&root, target).expect("configured resolver");
 
-            assert!(paths.contains(&bin.join("sccache")), "selected wrapper: {paths:?}");
+        assert!(paths.contains(&compiler), "selected compiler: {paths:?}");
+        assert!(paths.contains(&archiver), "selected archiver: {paths:?}");
 
-            for tool in [&compiler, &bin.join("sccache")] {
-                let modified = tool.metadata().expect("tool metadata").modified().expect("mtime");
+        assert!(paths.contains(&bin.join("sccache")), "selected wrapper: {paths:?}");
 
-                let before = super::provider_digest(&root, target, compilation).expect("provider identity");
+        for tool in [&compiler, &bin.join("sccache")] {
+            let modified = tool.metadata().expect("tool metadata").modified().expect("mtime");
 
-                let content = fs::read_to_string(tool).expect("tool");
+            let before = super::provider_digest(&root, target).expect("provider identity");
 
-                let replacement = if content.contains("version-a") {
-                    content.replace("version-a", "version-b")
-                } else {
-                    content.replace("version-b", "version-a")
-                };
+            let content = fs::read_to_string(tool).expect("tool");
 
-                fs::write(tool, replacement).expect("replacement");
+            let replacement = if content.contains("version-a") {
+                content.replace("version-a", "version-b")
+            } else {
+                content.replace("version-b", "version-a")
+            };
 
-                fs::File::options()
-                    .write(true)
-                    .open(tool)
-                    .expect("tool file")
-                    .set_modified(modified)
-                    .expect("restore mtime");
+            fs::write(tool, replacement).expect("replacement");
 
-                assert_ne!(
-                    before,
-                    super::provider_digest(&root, target, compilation).expect("replacement identity")
-                );
-            }
+            fs::File::options()
+                .write(true)
+                .open(tool)
+                .expect("tool file")
+                .set_modified(modified)
+                .expect("restore mtime");
+
+            assert_ne!(before, super::provider_digest(&root, target).expect("replacement identity"));
         }
     }
 

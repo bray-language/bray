@@ -16,32 +16,18 @@ use crate::{
 };
 
 use super::PackageImplementationArtifact;
-use super::encoding::{encode_artifact, encode_with_native_variants};
+use super::encoding::encode_artifact;
 
 impl PackageImplementationArtifact {
-    /// Adds native object or bitcode routes to an existing package implementation container.
-    pub fn try_with_native_variants(
-        &self,
-        indexes: &[(bray_native_artifact::NativeUnitKind, &[u8])],
-        units: &[([u8; 32], std::sync::Arc<[u8]>)],
-    ) -> Result<Self, PackageImplementationArtifactBuildError> {
-        let bytes = encode_with_native_variants(self.identity.language_revision(), self, indexes, units)?;
-
-        Self::try_from_bytes(bytes, self.limits).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
-    }
-
-    /// Encodes another native representation under the same package identity.
+    /// Encodes a package of native units that has no checked bodies, templates or bindings.
     pub fn try_native_only_artifact(
         &self,
-        indexes: &[(bray_native_artifact::NativeUnitKind, &[u8])],
+        index: &[u8],
         units: &[([u8; 32], std::sync::Arc<[u8]>)],
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
-        let base = encode_artifact(&self.identity, &[], &[], &[], &[], None, &[], &[])?;
+        let bytes = encode_artifact(&self.identity, &[], &[], &[], &[], Some(index), units, &[])?;
 
-        let base = Self::try_from_bytes(base, self.limits)
-            .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
-
-        base.try_with_native_variants(indexes, units)
+        Self::try_from_bytes(bytes, self.limits).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
     }
 
     /// Encodes the implementation payloads associated with one interface export.

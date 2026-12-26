@@ -9,7 +9,7 @@ use bray_driver::{
     BuildPhase, DriverBackend, DriverCompilationConfiguration, DriverDependencyInterface, DriverInspectionArtifact,
     DriverOptions, DriverProductConfiguration, OutputFormat, run_build_request,
 };
-use bray_emitter::ArtifactKind;
+use bray_emitter::{ArtifactKind, resolve_published_artifact};
 use bray_package_interface::InterfaceProductIdentity;
 use bray_project::{PackageRole, ProjectGraph, ProjectPackage, ProjectProduct, load_project_graph};
 use bray_runtime_interface::{RuntimeAbiRole, RuntimeRoleSourceBinding};
@@ -280,9 +280,42 @@ fn build_components(
     Ok(())
 }
 
+/// Compiles the runtime to one bitcode file for each of its units, for a test that changes its code.
+pub(super) fn compile_bitcode(root: &Path, target: NativeTarget, output: &Path) -> Result<Vec<PathBuf>, String> {
+    let workspace = root.join("runtime");
+    let component = BrayRuntimeComponent::Bootstrap;
+
+    let graph =
+        load_project_graph(&workspace).map_err(|error| format!("could not load bootstrap project: {error:?}"))?;
+
+    build_component(
+        &workspace,
+        &graph,
+        &standard_library_directory(root, target),
+        target,
+        component,
+        &output.join("runtime-archive"),
+        output,
+        &[DriverInspectionArtifact::BackendBitcode],
+    )?;
+
+    let (_, product) = selected_product(&graph, target, component)?;
+
+    let units = (0..)
+        .map_while(|ordinal| {
+            resolve_published_artifact(output, product.identity(), ArtifactKind::BackendBitcode, ordinal).ok()
+        })
+        .map(|artifact| artifact.path().to_path_buf())
+        .collect::<Vec<_>>();
+
+    assert!(!units.is_empty(), "the runtime has generated code");
+
+    Ok(units)
+}
+
 #[expect(
     clippy::too_many_arguments,
-    reason = "the single caller loops over runtime components, and no other function takes these inputs together"
+    reason = "the callers choose the component, its destinations and its inspection files independently"
 )]
 fn build_component(
     workspace: &Path,
@@ -327,13 +360,12 @@ fn build_component(
         OutputFormat::Text,
         compilation,
         Some(standard_library),
-        Vec::new(),
         PackageSourceAuthority::Ordinary,
     );
 
     let build = DriverProductConfiguration::new(
         DriverBackend::Llvm,
-        BuildConfiguration::ObjectRelease,
+        BuildConfiguration::Release,
         None,
         Vec::new(),
         output.to_path_buf(),
@@ -435,15 +467,12 @@ fn runtime_bindings(component: BrayRuntimeComponent) -> Vec<RuntimeRoleSourceBin
 
 fn publish_outputs(product: &ProjectProduct, output: &Path, archive_destination: &Path) -> Result<(), String> {
     for kind in product.outputs() {
-        let artifact =
-            bray_emitter::resolve_published_artifact(output, product.identity(), ArtifactKind::from(*kind), 0)
-                .map_err(|error| format!("could not resolve bootstrap output {kind:?}: {error:?}"))?;
+        let artifact = resolve_published_artifact(output, product.identity(), ArtifactKind::from(*kind), 0)
+            .map_err(|error| format!("could not resolve bootstrap output {kind:?}: {error:?}"))?;
 
         let destination = match kind {
             TargetOutputKind::StaticLibrary => archive_destination.to_path_buf(),
-            TargetOutputKind::PackageInterface
-            | TargetOutputKind::PackageImplementation
-            | TargetOutputKind::PackageNativeImplementation => {
+            TargetOutputKind::PackageInterface | TargetOutputKind::PackageImplementation => {
                 archive_destination.parent().unwrap_or_else(|| Path::new("")).join(
                     artifact
                         .path()

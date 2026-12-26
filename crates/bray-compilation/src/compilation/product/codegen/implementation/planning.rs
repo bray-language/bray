@@ -207,7 +207,6 @@ impl Compilation {
             required_capabilities,
             &target,
             options,
-            configuration.uses_thin_lto(),
             cancellation,
         )?;
 
@@ -251,20 +250,20 @@ impl Compilation {
             DebugInformationMode::LineTables | DebugInformationMode::Full => DebugInformationOutputMode::Embedded,
         };
 
-        let linkable_artifact = if configuration.uses_thin_lto() {
+        let uses_thin_lto = configuration.uses_thin_lto(semantic.value().kind());
+
+        let linkable_artifact = if uses_thin_lto {
             LinkableArtifactKind::BackendBitcode
         } else {
             LinkableArtifactKind::RelocatableObject
         };
 
         let serialization = bray_codegen::BackendSerializationOptions::new(AssemblySyntaxKind::TargetDefault)
-            .with_bitcode_semantics(
-                if configuration.uses_thin_lto() || configuration == crate::BuildConfiguration::ObjectRelease {
-                    bray_codegen::BackendBitcodeSemantics::ThinLto
-                } else {
-                    bray_codegen::BackendBitcodeSemantics::Plain
-                },
-            );
+            .with_bitcode_semantics(if uses_thin_lto {
+                bray_codegen::BackendBitcodeSemantics::ThinLto
+            } else {
+                bray_codegen::BackendBitcodeSemantics::Plain
+            });
 
         let policy = BackendEmissionPolicy::new(
             options.debug_information(),

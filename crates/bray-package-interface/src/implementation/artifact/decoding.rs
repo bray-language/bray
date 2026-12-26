@@ -425,16 +425,7 @@ fn validate_payload_address(
         }
         Some(ImplementationPayloadKind::NativeIndex) => {
             owner_is_zero()?;
-
-            if !matches!(discriminator[0], 0..=2) {
-                return Err(invalid_discriminant(
-                    context,
-                    InterfaceValidationField::PayloadDiscriminator,
-                    u64::from(discriminator[0]),
-                ));
-            }
-
-            discriminator_is_zero_from(1)?;
+            discriminator_is_zero_from(0)?;
             family_size_is_zero()?;
             no_platform_service()?;
         }

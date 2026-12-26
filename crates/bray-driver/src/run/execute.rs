@@ -486,13 +486,6 @@ pub(super) fn compilation_request(
             .with_profile_product(configuration.product().clone());
     }
 
-    request = request.with_native_implementations(
-        options
-            .native_implementations()
-            .iter()
-            .map(|path| bray_package_interface::PackageArtifactInput::file(path, None)),
-    );
-
     if export_interface {
         request = request.with_package_interface_export(bray_tooling::package_interface_export_request(
             configuration.product().clone(),
@@ -661,7 +654,6 @@ mod tests {
             OutputFormat::Text,
             configuration,
             None,
-            Vec::new(),
             PackageSourceAuthority::Ordinary,
         );
 

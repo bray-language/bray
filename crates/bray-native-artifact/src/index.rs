@@ -15,7 +15,6 @@ use crate::wire::WireError;
 pub struct NativeArtifactIndex {
     target: NativeTarget,
     producer: NativeContentDigest,
-    bitcode_toolchain: Option<Arc<str>>,
     units: Arc<[NativeUnit]>,
     co_retention_groups: Arc<[NativeCoRetentionGroup]>,
 }
@@ -139,7 +138,6 @@ impl NativeArtifactIndex {
         Ok(Self {
             target,
             producer,
-            bitcode_toolchain: None,
             units: units.into(),
             co_retention_groups: co_retention_groups.into(),
         })
@@ -225,18 +223,6 @@ impl NativeArtifactIndex {
         self.producer
     }
 
-    /// Records the toolchain revision that serialized the bitcode.
-    pub fn with_bitcode_toolchain(mut self, revision: impl Into<Arc<str>>) -> Self {
-        self.bitcode_toolchain = Some(revision.into());
-
-        self
-    }
-
-    /// Returns the bitcode toolchain revision independently of the producer build policy.
-    pub fn bitcode_toolchain(&self) -> Option<&str> {
-        self.bitcode_toolchain.as_deref()
-    }
-
     /// Returns the target object format.
     pub const fn object_format(&self) -> ObjectFormat {
         self.target.object_format()
@@ -267,7 +253,7 @@ fn authenticate_payload(
 
     let authenticated = match unit.kind() {
         NativeUnitKind::OpaqueArchive => bray_base::sha256_file(&path).map(|digest| (digest, None)),
-        NativeUnitKind::Object | NativeUnitKind::Bitcode => std::fs::read(&path).map(|bytes| {
+        NativeUnitKind::Object => std::fs::read(&path).map(|bytes| {
             let digest = bray_base::sha256_reader(bytes.as_slice()).expect("hashing memory cannot fail");
 
             (digest, Some(bytes.into()))
@@ -827,8 +813,6 @@ mod tests {
     fn round_trip_duplicate_providers_cycles_roots_and_opaque_units() {
         let (index, payloads) = index();
 
-        let index = index.with_bitcode_toolchain("llvm-test-revision");
-
         let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 
         let directory = bray_testing::temporary_directory();
@@ -861,8 +845,7 @@ mod tests {
             index.units().iter().cloned().rev(),
             index.co_retention_groups().iter().cloned().rev(),
         )
-        .unwrap_or_else(|error| panic!("reordered units must validate: {error:?}"))
-        .with_bitcode_toolchain(index.bitcode_toolchain().expect("test toolchain revision"));
+        .unwrap_or_else(|error| panic!("reordered units must validate: {error:?}"));
 
         assert_eq!(reversed.encode().ok().as_deref(), Some(bytes.as_slice()));
 
@@ -889,8 +872,7 @@ mod tests {
             reordered,
             index.co_retention_groups().iter().cloned(),
         )
-        .unwrap_or_else(|error| panic!("reordered symbols must validate: {error:?}"))
-        .with_bitcode_toolchain(index.bitcode_toolchain().expect("test toolchain revision"));
+        .unwrap_or_else(|error| panic!("reordered symbols must validate: {error:?}"));
 
         assert_eq!(reordered.encode().ok().as_deref(), Some(bytes.as_slice()));
     }

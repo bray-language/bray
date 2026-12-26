@@ -81,8 +81,6 @@ pub enum StandardLibraryArtifactKind {
     PackageInterface,
     /// Generic executable and const-evaluation implementation payloads.
     PackageImplementation,
-    /// Additional native representation in the package implementation format.
-    NativeImplementation,
     /// Independent foreign native package in the package implementation format.
     NativeDependency,
     /// Compiler-owned dependency metadata.
@@ -104,7 +102,6 @@ impl StandardLibraryArtifactKind {
         match self {
             Self::PackageInterface => "package_interface",
             Self::PackageImplementation => "package_implementation",
-            Self::NativeImplementation => "native_implementation",
             Self::NativeDependency => "native_dependency",
             Self::DependencyMetadata => "dependency_metadata",
             Self::RelocatableObject => "relocatable_object",
@@ -119,7 +116,6 @@ impl StandardLibraryArtifactKind {
         match value {
             "package_interface" => Some(Self::PackageInterface),
             "package_implementation" => Some(Self::PackageImplementation),
-            "native_implementation" => Some(Self::NativeImplementation),
             "native_dependency" => Some(Self::NativeDependency),
             "dependency_metadata" => Some(Self::DependencyMetadata),
             "relocatable_object" => Some(Self::RelocatableObject),
@@ -375,13 +371,6 @@ impl StandardLibraryTargetArtifacts {
     /// Returns the package implementation selected for this target.
     pub fn package_implementation(&self) -> &StandardLibraryArtifact {
         required_artifact(&self.artifacts, StandardLibraryArtifactKind::PackageImplementation)
-    }
-
-    /// Returns additional representations of this package for this target.
-    pub fn native_implementations(&self) -> impl Iterator<Item = &StandardLibraryArtifact> {
-        self.artifacts
-            .iter()
-            .filter(|artifact| artifact.kind() == StandardLibraryArtifactKind::NativeImplementation)
     }
 
     /// Returns independent native dependency packages for this target.

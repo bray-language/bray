@@ -44,13 +44,17 @@ wherever the unit boundaries fall. Exported functions stay selectable on their o
 An optimized unit also receives copies of the small functions that it calls in other units. The backend uses a copy only
 to inline it. A function that no other unit refers to is local to its unit, so the backend can remove it after inlining.
 The units of a library are small, so that a product links only what it uses. They receive more copies, because a product
-can link their native code without optimizing it again.
+links their native code as it is.
 
 A rare large part, such as the growth of a buffer, stays apart from the short function that calls it. The backend can
 then still copy the short function into its callers. A longer function takes in a part that nothing else calls.
 
-When a product is linked with link-time optimization, its units are only prepared for it. The linker runs the full
-optimization once, with the rest of the program in view.
+A library carries one native form, its finished machine code, and every product links it. An optimized product generates
+the small library functions that it calls again, up to a work bound, so that the backend can inline them. A larger
+function gains little from its caller and stays in the library's code.
+
+When a product is linked with link-time optimization, its own units are only prepared for it. The linker runs the full
+optimization once, with the rest of the product in view.
 
 Partition policy and its bounds participate in artifact identity. Mutable backend residency and worker concurrency are
 bounded separately from unit size. Local changes should invalidate a bounded set of units without changing external

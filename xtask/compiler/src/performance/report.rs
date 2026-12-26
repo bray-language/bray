@@ -53,32 +53,6 @@ fn render_candidate(report: &PerformanceReport) -> Result<String, String> {
         failures.is_empty(),
     );
 
-    html.push_str(
-        "<section><h2>Packaged optimization artifacts</h2><div class=\"table-scroll\"><table><thead><tr>\
-        <th>Partition</th><th>Artifact</th><th>Size</th><th>Fallback</th><th>Selected by workloads</th>\
-        </tr></thead><tbody>",
-    );
-
-    for artifact in &report.optimization_artifacts {
-        let selected = if artifact.selected_by_workloads.is_empty() {
-            "None in this run".to_owned()
-        } else {
-            artifact.selected_by_workloads.join(", ")
-        };
-
-        let _ = write!(
-            html,
-            "<tr><th>{}</th><td><code>{}</code></td><td>{}</td><td><code>{}</code></td><td>{}</td></tr>",
-            escape(&artifact.partition),
-            escape(&artifact.path),
-            kibibytes(artifact.bytes),
-            escape(&artifact.fallback),
-            escape(&selected),
-        );
-    }
-
-    html.push_str("</tbody></table></div></section>");
-
     super::presentation::workload_compilation_summary(&mut html, report, failures.is_empty())?;
 
     html.push_str(

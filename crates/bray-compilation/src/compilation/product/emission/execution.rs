@@ -278,10 +278,7 @@ impl Compilation {
     ) -> Result<ProductEmissionPreparation, ProductEmissionError> {
         let requires_interface = request.artifact(ArtifactKind::PackageInterface).is_some();
 
-        let requires_implementation = request
-            .artifact(ArtifactKind::PackageImplementation)
-            .or_else(|| request.artifact(ArtifactKind::PackageNativeImplementation))
-            .is_some();
+        let requires_implementation = request.artifact(ArtifactKind::PackageImplementation).is_some();
 
         let package_interface =
             self.product_interface_artifacts(requires_interface, requires_implementation, cancellation);
@@ -414,10 +411,7 @@ impl Compilation {
             return Err(ProductEmissionErrorKind::MissingLinker);
         }
 
-        if !requires_linking
-            && linking.is_some()
-            && plan.request().artifact(ArtifactKind::PackageNativeImplementation).is_none()
-        {
+        if !requires_linking && linking.is_some() {
             return Err(ProductEmissionErrorKind::UnexpectedLinker);
         }
 
@@ -442,21 +436,12 @@ impl Compilation {
             let mut link_inputs = linking.inputs.clone();
 
             if let Some(native) = native {
-                link_inputs = stage_native_link_inputs(self, plan, native, link_inputs, staging, cancellation)?;
+                link_inputs = stage_native_link_inputs(plan, native, link_inputs, staging, cancellation)?;
             }
 
             let link_plan = construct_link_plan(
                 plan,
-                staging
-                    .inputs()
-                    .iter()
-                    .filter(|staged| {
-                        plan.artifact(staged.artifact())
-                            .expect("staged artifact must be planned")
-                            .role()
-                            == bray_emitter::ArtifactRole::LinkInput
-                    })
-                    .cloned(),
+                staging.inputs().iter().cloned(),
                 staging.outputs().iter().cloned(),
                 &link_inputs,
                 linking.linker,
@@ -492,12 +477,9 @@ impl Compilation {
         }
 
         if let Some((interface, bundle)) = package_implementation {
-            // A library without generated code has no backend contributions, yet its native
-            // implementation still publishes an empty index.
-            let publishes_native = backend.is_some() && staging.is_some()
-                || plan.request().artifact(ArtifactKind::PackageNativeImplementation).is_some();
+            let publishes_native = backend.is_some() && staging.is_some();
 
-            let artifacts = match native.filter(|_| publishes_native) {
+            let artifact = match native.filter(|_| publishes_native) {
                 Some(native) => crate::profile::profile_operation(
                     self.state.fact_runtime.profile(),
                     bray_profile::ProfileOperation::NativePackageAssembly,
@@ -516,20 +498,15 @@ impl Compilation {
                     },
                     crate::profile::result_outcome,
                 )?,
-                None => vec![(
-                    ArtifactKind::PackageImplementation,
-                    bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
-                        &interface,
-                        &bundle,
-                        bray_package_interface::InterfaceValidationLimits::default(),
-                    )
-                    .map_err(ProductEmissionErrorKind::from)?,
-                )],
+                None => bray_package_interface::PackageImplementationArtifact::try_from_export_bundle(
+                    &interface,
+                    &bundle,
+                    bray_package_interface::InterfaceValidationLimits::default(),
+                )
+                .map_err(ProductEmissionErrorKind::from)?,
             };
 
-            for (kind, artifact) in artifacts {
-                contributions.push(package_implementation_contribution(plan, artifact, kind)?);
-            }
+            contributions.push(package_implementation_contribution(plan, artifact)?);
         }
 
         crate::profile::profile_operation(

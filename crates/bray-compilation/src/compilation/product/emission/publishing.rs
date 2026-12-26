@@ -12,11 +12,10 @@ use crate::fact::CancellationToken;
 pub(super) fn package_implementation_contribution(
     plan: &EmissionPlan,
     artifact: bray_package_interface::PackageImplementationArtifact,
-    kind: ArtifactKind,
 ) -> Result<ArtifactContribution, ProductEmissionErrorKind> {
     let planned = plan
         .published_artifacts()
-        .find(|artifact| artifact.id().kind() == kind)
+        .find(|artifact| artifact.id().kind() == ArtifactKind::PackageImplementation)
         .ok_or_else(|| {
             ProductEmissionErrorKind::Query(
                 ProductQueryFailure::missing(

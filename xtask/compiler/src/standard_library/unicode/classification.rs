@@ -65,18 +65,13 @@ pub(in crate::standard_library) fn audit(
     );
 
     for mask in [0, 1, 2, 4, 7] {
-        for configuration in [
-            BuildConfiguration::Release,
-            BuildConfiguration::ObjectRelease,
-        ] {
-            let name = format!("retention-{mask}-{}", configuration.as_str());
-            let source = source(&WORKLOADS[2].1, mask, &payloads);
+        let name = format!("retention-{mask}");
+        let source = source(&WORKLOADS[2].1, mask, &payloads);
 
-            let (executable, _) = emit(&output, toolchain, runtime, target, &name, source, configuration)?;
+        let (executable, _) = emit(&output, toolchain, runtime, target, &name, source, BuildConfiguration::Release)?;
 
-            verify_retention(&executable, mask, &payloads)?;
-            execute(&executable, &output)?;
-        }
+        verify_retention(&executable, mask, &payloads)?;
+        execute(&executable, &output)?;
     }
 
     for (name, scalars) in WORKLOADS {

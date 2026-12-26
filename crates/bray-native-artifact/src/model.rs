@@ -46,8 +46,6 @@ impl fmt::Display for NativeContentDigest {
 pub enum NativeUnitKind {
     /// A target object file.
     Object,
-    /// Target-specific LLVM bitcode.
-    Bitcode,
     /// An opaque external library, retained as one indivisible input.
     OpaqueArchive,
 }
@@ -57,7 +55,6 @@ impl NativeUnitKind {
     pub fn file_name(self, digest: NativeContentDigest, target: NativeTarget) -> String {
         let kind = match self {
             Self::Object => TargetOutputKind::RelocatableObject,
-            Self::Bitcode => TargetOutputKind::BackendBitcode,
             Self::OpaqueArchive => TargetOutputKind::StaticLibrary,
         };
 

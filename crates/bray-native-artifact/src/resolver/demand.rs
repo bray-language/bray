@@ -735,7 +735,7 @@ mod tests {
     ) -> NativeUnit {
         NativeUnit::new(
             digest(id),
-            NativeUnitKind::Bitcode,
+            NativeUnitKind::Object,
             NativeUnitSummary::Exact {
                 definitions: definitions
                     .iter()
@@ -1943,7 +1943,7 @@ mod tests {
     fn native_dependency_is_a_terminal_provider_for_external_support() {
         let entry = NativeUnit::new(
             digest(1),
-            NativeUnitKind::Bitcode,
+            NativeUnitKind::Object,
             NativeUnitSummary::Exact {
                 definitions: Arc::from([NativeDefinition::new(
                     required("entry"),

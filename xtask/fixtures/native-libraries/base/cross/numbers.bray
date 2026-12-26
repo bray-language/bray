@@ -1,6 +1,7 @@
 module numbers;
 
 using std.io;
+using core.atomic;
 
 struct Stored
 {
@@ -11,7 +12,11 @@ impl Stored
 {
     finalize()
     {
-        std.io.print("F");
+        // The library compiles this read, but an optimized application compiles the calls of `answer` itself.
+        if core.atomic.load<i32, 1>(&ANSWERS) == 2
+        {
+            std.io.print("F");
+        }
     }
 }
 
@@ -20,8 +25,12 @@ static STORED: Stored = Stored
     value = 42
 };
 
+internal static ANSWERS: core.atomic.Atomic<i32> = core.atomic.initialize<i32>(0);
+
 func answer() -> i32
 {
+    _ = core.atomic.fetch_add<i32, 0>(&ANSWERS, value = 1);
+
     return STORED.value;
 }
 
