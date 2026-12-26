@@ -271,11 +271,31 @@ impl Parser {
     }
 
     fn should_parse_generic_argument_as_expression(&mut self, terminators: &[SyntaxKind]) -> bool {
-        if at_generic_argument_expression_only_start(self.peek().kind()) {
+        // A callable type can start with `const` too.
+        if at_generic_argument_expression_only_start(self.peek().kind())
+            || self.at(SyntaxKind::ConstKeyword) && self.lookahead(1).kind() == SyntaxKind::LambdaKeyword
+        {
+            return true;
+        }
+
+        if self.at(SyntaxKind::OpenBracketToken) && self.scan_ahead(Parser::scan_array_value) {
             return true;
         }
 
         self.scan_ahead(|scan| scan.scan_generic_argument_has_expression_operator(terminators))
+    }
+
+    /// Whether the next brackets contain array elements. `[T]` and `[T; N]` are types.
+    fn scan_array_value(&mut self) -> bool {
+        self.consume();
+
+        if self.should_parse_generic_argument_as_expression(&TYPE_FORM_ARGUMENT_LIST_TERMINATORS) {
+            return true;
+        }
+
+        self.scan_generic_argument_has_expression_operator(&TYPE_FORM_ARGUMENT_LIST_TERMINATORS);
+
+        self.at(SyntaxKind::CommaToken)
     }
 
     fn scan_generic_argument_has_expression_operator(&mut self, terminators: &[SyntaxKind]) -> bool {
@@ -421,6 +441,9 @@ fn at_generic_argument_expression_only_start(kind: SyntaxKind) -> bool {
             kind,
             SyntaxKind::BangToken
                 | SyntaxKind::FalseKeyword
+                | SyntaxKind::IfKeyword
+                | SyntaxKind::LambdaKeyword
+                | SyntaxKind::MatchKeyword
                 | SyntaxKind::MinusToken
                 | SyntaxKind::NoneKeyword
                 | SyntaxKind::SelfValueKeyword
@@ -518,6 +541,22 @@ mod tests {
             ("pair().right", false),
             ("pair(left, right).right", false),
             ("T(Iterable).Element", true),
+            ("[3, 2, 1, 0]", false),
+            ("[first, second]", false),
+            ("[0; 16]", false),
+            ("[count(); 16]", false),
+            ("[[1, 2], [3, 4]]", false),
+            ("lambda() -> T { return first < second; }", false),
+            ("const lambda() -> T { return first; }", false),
+            ("if first { yield 1; } else { yield 2; }", false),
+            ("[const lambda() -> T { return first; }, second]", false),
+            ("const func() -> T", true),
+            ("[const func() -> T; 2]", true),
+            ("[T]", true),
+            ("[T; 16]", true),
+            ("[(T, T); 16]", true),
+            ("[Map<T, T>]", true),
+            ("[[T; 2]; 16]", true),
             ("T(Convert<U>).Output", true),
             ("List<T>(Iterable).Element", true),
             ("func(pos value: T) -> List<T>", true),
@@ -533,6 +572,21 @@ mod tests {
             assert_eq!(arguments[0].expressions().count(), usize::from(!is_type), "{text}");
             assert_eq!(list.full_text(), text);
             assert!(parser.finish().is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn malformed_array_arguments_are_reported() {
+        for text in [
+            "<[]>", "<[,]>", "<[1,,2]>", "<[1 2]>", "<[1, 2>", "<[1; ]>", "<[; 2]>", "<[1, 2", "<[",
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let list = parser.parse_generic_argument_list();
+
+            assert_eq!(list.full_text(), text);
+            assert!(!parser.finish().is_empty(), "{text}");
         }
     }
 
