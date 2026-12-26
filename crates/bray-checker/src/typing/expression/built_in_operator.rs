@@ -107,7 +107,7 @@ pub(super) fn apply_evidence<C>(
                 numeric_operation_type(request, operation.expression, expression, operation.operator, session)
             {
                 for operand in expression.child_expressions() {
-                    add_operand_expectation(request, session, operand, ty);
+                    session.add_expectation(operand, ty);
                 }
             }
 
@@ -181,13 +181,13 @@ pub(super) fn apply_operand_expectations<C>(
         }
 
         if let Some(ty) = built_in_operand_type(request, types, *left, operation.operator) {
-            add_operand_expectation(request, session, *right, ty);
+            add_operand_expectation(request, session, operation.operator, *right, ty);
 
             if operation.kind == PreparedBuiltInOperatorKind::Ordinary {
                 session.add_evidence(operation.expression, result_type(request, operation.operator, ty));
             }
         } else if let Some(ty) = built_in_operand_type(request, types, *right, operation.operator) {
-            add_operand_expectation(request, session, *left, ty);
+            add_operand_expectation(request, session, operation.operator, *left, ty);
 
             if operation.kind == PreparedBuiltInOperatorKind::Ordinary {
                 session.add_evidence(operation.expression, result_type(request, operation.operator, ty));
@@ -444,12 +444,15 @@ where
 fn add_operand_expectation<C>(
     request: CheckerUnitView<'_, C>,
     session: &mut ExpressionTypeSession<'_, C>,
+    operator: BoundOperator,
     expression: BoundExpressionId,
     expected: TypeId,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    if let Some(actual) = session.expression_type(expression).filter(|result| !result.is_recovered())
+    // A comparison reads through a borrow. Every other operator needs the value itself.
+    if operator.is_comparison()
+        && let Some(actual) = session.expression_type(expression).filter(|result| !result.is_recovered())
         && observed_type(request, actual.ty()) == expected
     {
         return;

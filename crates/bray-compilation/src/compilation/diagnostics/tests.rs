@@ -407,6 +407,25 @@ func main()
 }
 
 #[test]
+fn compound_assignments_reject_a_borrow_as_their_binary_operators_do() {
+    let compilation = compilation(
+        r#"
+module app;
+
+func add(pos total: &mut u64, pos value: &u64)
+{
+    total.* += value;
+}
+"#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingIncompatibleExpressionType,
+    );
+}
+
+#[test]
 fn package_diagnostics_include_nested_unit_diagnostics() {
     let compilation = compilation(concat!(
         "module app;\n",
