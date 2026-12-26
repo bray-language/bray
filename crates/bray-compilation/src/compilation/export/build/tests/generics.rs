@@ -1159,3 +1159,47 @@ fn imported_generic_code_iterates_over_the_source_of_its_caller() {
         bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
     }
 }
+
+#[test]
+fn a_package_reports_the_overlap_that_its_own_implementation_makes() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        trait Marked {}
+        trait Shown {}
+
+        struct Buffer<T>
+        {
+            value: T;
+        }
+
+        impl MarkedShown = T(Shown) with(T: Marked) {}
+        impl BufferShown = Buffer<T>(Shown) {}
+        "#,
+    );
+
+    bray_testing::assert_goal_state_diagnostic_outcome(provider.check_diagnostics(), None, "provider");
+
+    for (implementation, expected) in [
+        ("", None),
+        ("impl OwnMarked = Own(example.package.api.Marked) {}", None),
+        (
+            "impl BufferMarked = example.package.api.Buffer<Own>(example.package.api.Marked) {}",
+            Some(DiagnosticKind::CheckingOverlappingImplementation),
+        ),
+    ] {
+        let source = format!(
+            "module app;
+            using example.package.api;
+            using internal example.package.api.MarkedShown;
+            using internal example.package.api.BufferShown;
+            struct Own {{ value: usize; }}
+            {implementation}"
+        );
+
+        let consumer = execution_consumer(&provider, &source);
+
+        bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
+    }
+}

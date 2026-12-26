@@ -5,15 +5,17 @@ use bray_checker::{
     CheckedConstantTerms, closed_type_is_copyable, resolve_trait_application_template,
     resolve_type_expression_template, type_is_copyable_in_context,
 };
+use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    ConstantExpressionOccurrence, GenericConstraintObligationKey, GenericConstraintTemplate,
-    GenericDeclarationTemplate, GenericSubstitutionId, ImplementationRequirementKey, ImplementationSelection,
-    ProofOutcome, TraitApplicationId, TraitApplicationTemplate, TraitSymbolId, TypeExpressionTemplate, TypeId,
+    ConstantExpressionOccurrence, GenericConstraintTemplate, GenericDeclarationTemplate, GenericSubstitutionId,
+    ImplementationRequirementKey, ImplementationSelection, ProofOutcome, TraitApplicationId, TraitApplicationTemplate,
+    TraitSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::Compilation;
 use super::super::checker::{CompilationCheckerContext, checker_result};
+use super::super::overlap::implementation_may_satisfy;
 use super::super::substitution::identity_substitution;
 
 use super::context::type_template_context;
@@ -21,29 +23,23 @@ use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFa
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
+    /// Returns whether some arguments can satisfy the constraints of a generic declaration.
     pub(in crate::compilation) fn generic_declaration_may_be_satisfied(
         &self,
         template: &GenericDeclarationTemplate,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        if template.constraints().is_empty() {
-            return Ok(true);
-        }
-
         let substitution =
             identity_substitution(self.semantic_value_store()?, template.owner(), template.parameters())?;
 
-        let obligation = GenericConstraintObligationKey::new(template.owner(), substitution);
-
-        let outcome = self.generic_constraint_satisfaction_with_cancellation(obligation, cancellation)?;
-
-        Ok(*outcome.value() != ProofOutcome::Disproven)
+        Ok(!self.generic_declaration_disproven(template, substitution, cancellation)?)
     }
 
     /// Returns whether a constraint of a generic declaration is disproven under a substitution that may leave some of
-    /// its parameters standing for themselves. A trait constraint counts once it names only concrete types, a predicate
-    /// once it reads only known arguments, and any other constraint once the whole substitution is concrete, because a constraint about an open parameter can
-    /// fail without being false for every type that the parameter stands for.
+    /// its parameters standing for themselves. A trait constraint counts once it names only concrete types, a type condition once it holds for no choice of the open parameters,
+    /// a predicate once it reads only known arguments, and any other constraint once the whole substitution is
+    /// concrete, because a constraint about an open parameter can fail without being false for every type that the
+    /// parameter stands for.
     pub(in crate::compilation) fn generic_declaration_disproven(
         &self,
         template: &GenericDeclarationTemplate,
@@ -62,6 +58,63 @@ impl Compilation {
         Ok(false)
     }
 
+    /// Returns whether no choice of the parameters that a substitution leaves open satisfies the constraints of a generic
+    /// declaration, as far as the participating implementations tell.
+    pub(in crate::compilation) fn generic_declaration_excluded(
+        &self,
+        template: &GenericDeclarationTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        if self.generic_declaration_disproven(template, substitution, cancellation)? {
+            return Ok(true);
+        }
+
+        for substitution in self.element_substitutions(template.owner().symbol(), substitution)? {
+            for constraint in template.constraints() {
+                if let Some((subject, application)) =
+                    self.substituted_trait_constraint(constraint, substitution, cancellation)?
+                    && self.is_never_implemented(subject, application, cancellation)?
+                {
+                    return Ok(true);
+                }
+            }
+        }
+
+        Ok(false)
+    }
+
+    /// Returns the subject and the trait of a trait constraint under a substitution, or nothing for another constraint.
+    fn substituted_trait_constraint(
+        &self,
+        constraint: &GenericConstraintTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(TypeId, TraitApplicationId)>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        match constraint {
+            GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
+                let resolved =
+                    self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
+
+                Ok(*resolved.value())
+            }
+            GenericConstraintTemplate::Resolved(resolved) => match resolved.kind() {
+                bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => Ok(Some((
+                    values
+                        .substitute_type(subject, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?,
+                    values
+                        .substitute_trait_application(application, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?,
+                ))),
+                _ => Ok(None),
+            },
+            _ => Ok(None),
+        }
+    }
+
     fn generic_constraint_disproven(
         &self,
         template: &GenericDeclarationTemplate,
@@ -72,26 +125,7 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         for constraint in template.constraints() {
-            let trait_constraint = match constraint {
-                GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
-                    let resolved =
-                        self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
-
-                    *resolved.value()
-                }
-                GenericConstraintTemplate::Resolved(resolved) => match resolved.kind() {
-                    bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => Some((
-                        values
-                            .substitute_type(subject, substitution)
-                            .map_err(FactQueryError::SemanticValueStore)?,
-                        values
-                            .substitute_trait_application(application, substitution)
-                            .map_err(FactQueryError::SemanticValueStore)?,
-                    )),
-                    _ => None,
-                },
-                _ => None,
-            };
+            let trait_constraint = self.substituted_trait_constraint(constraint, substitution, cancellation)?;
 
             let outcome = match trait_constraint {
                 Some((subject, application))
@@ -108,8 +142,8 @@ impl Compilation {
                         DiagnosticBag::new(),
                     )?
                 }
-                // A predicate that reads only known arguments fails, whatever the others are.
-                _ if concrete || is_predicate(constraint) => {
+                // The evaluation of these constraints decides what holds for no choice of the open parameters.
+                _ if concrete || is_predicate_or_condition(constraint) => {
                     self.evaluate_constraint_once(template.owner(), constraint, substitution, cancellation)?
                 }
                 _ => continue,
@@ -286,7 +320,7 @@ impl Compilation {
     }
 
     /// Decides a type condition that a declaration requires of its generic arguments. A caller whose own arguments are
-    /// still open can't be decided here, because what its declaration states isn't known.
+    /// still open can satisfy a condition that isn't disproven here, because what its declaration states isn't known.
     pub(super) fn condition_outcome(
         &self,
         condition: bray_symbols::TypeCondition,
@@ -300,7 +334,9 @@ impl Compilation {
 
         let outcome = if self.type_condition_holds(condition, subject, &[], cancellation)? {
             ProofOutcome::Proven
-        } else if self.semantic_value_store()?.type_is_concrete(subject) {
+        } else if self.semantic_value_store()?.type_is_concrete(subject)
+            || !self.type_condition_may_hold(condition, subject, cancellation)?
+        {
             ProofOutcome::Disproven
         } else {
             ProofOutcome::Unknown
@@ -497,6 +533,53 @@ impl Compilation {
         Ok(DiagnosticResult::new(outcome, diagnostics))
     }
 
+    /// Whether no choice of the open parameters of a trait constraint satisfies it, because it unifies with the head of
+    /// no participating implementation. A constraint of a parameter itself isn't decided, because each package can
+    /// implement the trait for types of its own.
+    fn is_never_implemented(
+        &self,
+        subject: TypeId,
+        application: TraitApplicationId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let definition = values.trait_application_data(application).definition();
+
+        // A type that belongs to an implementation can be any type too.
+        if matches!(
+            values.type_data(subject),
+            TypeData::TypeParameter(_) | TypeData::TypeValuedMemberProjection { .. }
+        ) || self.is_copyable_trait(definition)?
+            || self.is_conversion_trait(definition)
+        {
+            return Ok(false);
+        }
+
+        let binding_context = self.binding_context(cancellation)?;
+
+        // The implementations of a refinement are those of the trait that it refines.
+        let refined =
+            crate::compilation::trait_refinement::applied_refined_trait_application(&binding_context, application)
+                .map_err(crate::compilation::binder::binding_query_error)?;
+
+        let application = refined.unwrap_or(application);
+        let definition = values.trait_application_data(application).definition();
+        let headers = self.implementation_header_index(cancellation)?;
+
+        Ok(headers
+            .value()
+            .compatible_headers(subject, definition, values)
+            .into_iter()
+            .all(|header| !implementation_may_satisfy(header, subject, application, values)))
+    }
+
+    /// Whether a trait is the one of plain conversions, some of which need no implementation.
+    fn is_conversion_trait(&self, definition: TraitSymbolId) -> bool {
+        self.available_compiler_known_symbols()
+            .operation_contract(CompilerKnownOperationRole::PlainConversion)
+            .is_some_and(|contract| contract.trait_definition() == definition)
+    }
+
     fn evaluate_copyable_constraint(
         &self,
         unit: Option<bray_declarations::SyntaxAnchor>,
@@ -594,13 +677,14 @@ fn resolve_constraint_type(
         .map_err(FactQueryError::SemanticValueStore)
 }
 
-fn is_predicate(constraint: &GenericConstraintTemplate) -> bool {
+fn is_predicate_or_condition(constraint: &GenericConstraintTemplate) -> bool {
     match constraint {
-        GenericConstraintTemplate::Source { .. } => true,
-        GenericConstraintTemplate::Resolved(constraint) => constraint.predicate().is_some(),
-        GenericConstraintTemplate::TraitSatisfaction { .. }
-        | GenericConstraintTemplate::TypeEquality { .. }
-        | GenericConstraintTemplate::Condition { .. } => false,
+        GenericConstraintTemplate::Source { .. } | GenericConstraintTemplate::Condition { .. } => true,
+        GenericConstraintTemplate::Resolved(constraint) => {
+            constraint.predicate().is_some()
+                || matches!(constraint.kind(), bray_symbols::CheckedConstraintKind::Condition { .. })
+        }
+        GenericConstraintTemplate::TraitSatisfaction { .. } | GenericConstraintTemplate::TypeEquality { .. } => false,
     }
 }
 

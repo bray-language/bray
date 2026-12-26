@@ -142,6 +142,21 @@ pub enum RoundingRule {
 }
 
 impl RepresentationRole {
+    /// Whether values of a built-in type hold only plain data, or functions.
+    pub const fn holds_plain_data(self) -> bool {
+        self.numeric_kind().is_some()
+            || matches!(
+                self,
+                Self::ScalarBool
+                    | Self::ScalarChar
+                    | Self::Unit
+                    | Self::Never
+                    | Self::String
+                    | Self::PanicReport
+                    | Self::FunctionPointer
+            )
+    }
+
     /// Returns the numeric representation category for this role.
     pub const fn numeric_kind(self) -> Option<NumericRepresentationKind> {
         match self {
