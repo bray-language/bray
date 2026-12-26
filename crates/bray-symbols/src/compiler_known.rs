@@ -4,6 +4,7 @@ mod error;
 mod provider;
 mod role;
 mod semantic;
+mod table;
 mod validation;
 
 pub use audit::{

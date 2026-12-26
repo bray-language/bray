@@ -481,7 +481,7 @@ impl TrustedConditions<'_, '_> {
         if let ExecutionConditionKind::Trusted(claimed) = condition.kind()
             && let ExecutionConditionKind::Predicate(predicate, arguments) = claimed.kind()
         {
-            let known = self.premises.groups.types().memory_predicate(predicate.definition());
+            let known = self.premises.groups.types().predicates.memory_predicate(predicate.definition());
 
             return arguments
                 .first()

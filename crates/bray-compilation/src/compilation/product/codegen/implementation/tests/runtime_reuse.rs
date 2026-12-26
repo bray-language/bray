@@ -237,7 +237,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
 
     let artifact = artifact
         .try_native_only_artifact(
-            &[(NativeUnitKind::Object, &encoded)],
+            &encoded,
             &[(
                 unit.digest().bytes(),
                 artifact
@@ -333,7 +333,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
             .expect("fixture product roots must resolve");
 
         let reachability = compilation
-            .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+            .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
             .expect("fixture product must resolve code-generation reachability");
 
         assert!(reachability.selected_native_units().next().is_none());
@@ -350,7 +350,7 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
             .expect("fixture product must name its native symbols");
 
         let (demands, statics) = compilation
-            .select_product_native_units(&symbols, CodegenOptions::default(), None, false, &target)
+            .select_product_native_units(&symbols, CodegenOptions::default(), None, &target)
             .expect("fixture product must select its native units");
 
         assert_eq!(

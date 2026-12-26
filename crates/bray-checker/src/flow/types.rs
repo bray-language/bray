@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
@@ -161,6 +162,7 @@ impl BodyTypes {
 
         let mut result = ValueTypes {
             names: callees.constant_types().clone(),
+            predicates: Arc::clone(context.language_predicates()),
             ..ValueTypes::default()
         };
 
@@ -174,7 +176,6 @@ impl BodyTypes {
 
         result.add_sizes(context, &known, length.map(|(length, _)| length))?;
 
-        result.add_memory_predicates(context);
         described.extend(&known);
 
         for ((owner, part), ty) in result.parts.clone() {

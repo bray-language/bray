@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex};
 
 use bray_binder::BindingQueryContext;
 use bray_codegen::{
-    CodegenInstanceKey, CodegenLinkage, CodegenNativeEntryMapping, CodegenOptions, CodegenTarget,
-    demanded_runtime_references_for_mir, mapped_symbol_runtime_roles,
+    CodegenInstanceKey, CodegenLinkage, CodegenNativeEntryMapping, CodegenTarget, demanded_runtime_references_for_mir,
+    mapped_symbol_runtime_roles,
 };
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
-use bray_native_artifact::{NativeArtifactIndex, NativeUnitKind, NativeUnitLocation, NativeUnitResolver};
+use bray_native_artifact::{NativeArtifactIndex, NativeUnitLocation, NativeUnitResolver};
 use bray_package_interface::{PackageArtifactInput, PackageImplementationArtifact, PackageNativeArtifactError};
 use bray_runtime_interface::{BinarySymbolName, PlatformServiceRole, RuntimeAbiRole};
 use bray_symbols::{PackageIdentity, ProductIdentity};
@@ -262,12 +262,11 @@ impl Compilation {
     pub(super) fn select_product_native_units(
         &self,
         symbols: &ProductNativeSymbols,
-        options: bray_codegen::CodegenOptions,
+        _options: bray_codegen::CodegenOptions,
         runtime: Option<&bray_runtime_interface::RuntimeArtifactPlan>,
-        allow_bitcode: bool,
         target: &CodegenTarget,
     ) -> Result<(BTreeSet<NativeDemand>, bray_native_artifact::NativeUnitSelection), NativeProductPlanningError> {
-        let libraries = self.native_libraries(options, allow_bitcode)?;
+        let libraries = self.native_libraries()?;
 
         let native_target = bray_target::NativeTarget::for_identity(target.identity())
             .expect("native unit selection requires a supported native target");
@@ -373,11 +372,7 @@ impl Compilation {
         })
     }
 
-    pub(super) fn native_libraries(
-        &self,
-        options: CodegenOptions,
-        bitcode: bool,
-    ) -> Result<Arc<NativeLibraries>, NativeProductPlanningError> {
+    pub(super) fn native_libraries(&self) -> Result<Arc<NativeLibraries>, NativeProductPlanningError> {
         let dependencies = self.dependency_interfaces();
 
         for ordinal in 0..dependencies.len() {
@@ -390,65 +385,32 @@ impl Compilation {
         let inputs = dependencies
             .iter()
             .enumerate()
-            .flat_map(|(ordinal, dependency)| {
+            .filter_map(|(ordinal, dependency)| {
                 let interface = bray_symbols::ImportedInterfaceId::try_from_index(ordinal)
                     .expect("loaded dependency must have an interface identity");
 
-                dependency
-                    .implementation_input()
-                    .into_iter()
-                    .chain(dependency.native_implementations())
-                    .map(move |input| (input, Some(interface)))
+                dependency.implementation_input().map(|input| (input, Some(interface)))
             })
-            .chain(self.native_implementation_inputs().iter().map(|input| (input, None)))
+            .chain(self.native_dependency_inputs().iter().map(|input| (input, None)))
             .collect::<Vec<_>>();
-
-        self.record_codegen_configuration();
-
-        let key = (options, bitcode);
 
         if let Some(cached) = self
             .state
             .native_libraries
             .lock()
             .expect("native library cache mutex poisoned")
-            .get(&key)
+            .as_ref()
         {
             return Ok(Arc::clone(cached));
         }
 
         let configuration = self.package_implementation_configuration(None).map_err(FactQueryError::from)?;
 
-        let expected = self
-            .state
-            .codegen
-            .as_ref()
-            .map(|backend| backend.selected().toolchain_revision())
-            .filter(|_| bitcode);
-
-        let mut packages: BTreeMap<
-            _,
-            (
-                NativeUnitKind,
-                PackageArtifactInput,
-                PackageImplementationArtifact,
-                NativeArtifactIndex,
-            ),
-        > = BTreeMap::new();
-
-        let mut seen = BTreeSet::new();
+        let mut packages: BTreeMap<_, (PackageArtifactInput, PackageImplementationArtifact, NativeArtifactIndex)> =
+            BTreeMap::new();
 
         for (input, interface) in inputs {
-            if !seen.insert((input.path(), interface)) {
-                continue;
-            }
-
-            let artifact = if let Some(interface) = interface.filter(|interface| {
-                self.dependency_interface_input(*interface)
-                    .expect("enumerated dependency must exist")
-                    .implementation_input()
-                    == Some(input)
-            }) {
+            let artifact = if let Some(interface) = interface {
                 let loaded = self
                     .loaded_dependency_implementation_with_cancellation(interface, &self.state.cancellation)?
                     .expect("enumerated dependency must have an implementation query");
@@ -474,41 +436,11 @@ impl Compilation {
                     .validate_configuration(&configuration)
                     .map_err(|error| package_diagnostic(input.path(), error.into_diagnostic()))?;
 
-                // Unattached native inputs can include variants of any loaded semantic package.
-                // Foreign-only packages have no semantic interface to bind against.
-                let interface = interface.or_else(|| {
-                    dependencies
-                        .iter()
-                        .position(|dependency| dependency.package() == artifact.identity().interface().package())
-                        .map(|ordinal| {
-                            bray_symbols::ImportedInterfaceId::try_from_index(ordinal)
-                                .expect("loaded dependency must have an interface identity")
-                        })
-                });
-
-                if let Some(interface) = interface {
-                    let loaded = self
-                        .loaded_dependency_interface_with_cancellation(interface, &self.state.cancellation)?
-                        .expect("native dependency must have a loaded semantic interface");
-
-                    let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface()) else {
-                        return Err(NativeProductPlanningError::Codegen(
-                            crate::compilation::CodegenPreparationError::Diagnostics(
-                                loaded.result().diagnostics().clone(),
-                            ),
-                        ));
-                    };
-
-                    artifact
-                        .validate_interface(validated, surface)
-                        .map_err(|error| package_diagnostic(input.path(), error.into_diagnostic()))?;
-                }
-
                 artifact
             };
 
-            let Some((rank, index)) = artifact
-                .native_representation(expected)
+            let Some(index) = artifact
+                .native_artifact()
                 .map_err(|error| native_package_error(input.path(), error))?
             else {
                 continue;
@@ -516,27 +448,19 @@ impl Compilation {
 
             let package = artifact.identity().interface().clone();
 
-            if let Some((previous_rank, previous_input, previous_artifact, previous_index)) = packages.get(&package)
-                && (artifact.identity() != previous_artifact.identity()
-                    || index.producer() != previous_index.producer()
-                    || rank == *previous_rank && index != *previous_index)
-            {
+            // The library cache owns the immutable input handle after request enumeration.
+            if let Some((first, ..)) = packages.insert(package, (input.clone(), artifact, index)) {
                 return Err(NativeProductPlanningError::ConflictingNativeArtifacts {
-                    first: previous_input.path().to_owned(),
+                    first: first.path().to_owned(),
                     second: input.path().to_owned(),
                 });
-            }
-
-            if packages.get(&package).is_none_or(|(previous, ..)| rank > *previous) {
-                // The library cache owns the immutable input handle after request enumeration.
-                packages.insert(package, (rank, input.clone(), artifact, index));
             }
         }
 
         let mut artifacts = Vec::new();
         let mut indexes = Vec::new();
 
-        for (_, input, artifact, index) in packages.into_values() {
+        for (input, artifact, index) in packages.into_values() {
             artifacts.push((input, artifact));
             indexes.push(index);
         }
@@ -549,7 +473,7 @@ impl Compilation {
 
         let mut cache = self.state.native_libraries.lock().expect("native library cache mutex poisoned");
 
-        Ok(Arc::clone(cache.entry(key).or_insert(libraries)))
+        Ok(Arc::clone(cache.get_or_insert(libraries)))
     }
 }
 

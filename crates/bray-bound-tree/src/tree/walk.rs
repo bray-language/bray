@@ -1,7 +1,4 @@
-use crate::{
-    AnyBoundNodeId, BoundBlock, BoundBlockId, BoundCallableBody, BoundCallableBodyId, BoundExpression,
-    BoundExpressionId, BoundPattern, BoundPatternId, BoundTree, BoundUnitView,
-};
+use crate::{AnyBoundNodeId, BoundUnitView};
 
 /// Controls deterministic traversal after one bound-tree event.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -39,44 +36,27 @@ enum PendingEvent {
     Exit(AnyBoundNodeId),
 }
 
-/// Walks one bound subtree in deterministic source-semantic order.
-pub fn walk_bound_tree(
-    tree: &BoundTree,
-    root: impl Into<AnyBoundNodeId>,
-    visitor: impl FnMut(BoundWalkEvent) -> BoundWalkControl,
-) -> BoundWalkOutcome {
-    walk_bound_nodes(tree, root.into(), visitor)
-}
-
 /// Walks one bound-unit view in deterministic source-semantic order.
 ///
 /// Node relationships are resolved through the supplied read-only view.
 pub fn walk_bound_unit_view(
     view: BoundUnitView<'_>,
     root: impl Into<AnyBoundNodeId>,
-    visitor: impl FnMut(BoundWalkEvent) -> BoundWalkControl,
-) -> BoundWalkOutcome {
-    walk_bound_nodes(&view, root.into(), visitor)
-}
-
-fn walk_bound_nodes(
-    source: &impl BoundNodeSource,
-    root: AnyBoundNodeId,
     mut visitor: impl FnMut(BoundWalkEvent) -> BoundWalkControl,
 ) -> BoundWalkOutcome {
-    let mut pending = vec![PendingEvent::Enter(root)];
+    let mut pending = vec![PendingEvent::Enter(root.into())];
 
     while let Some(event) = pending.pop() {
         match event {
             PendingEvent::Enter(node) => {
-                if !contains(source, node) {
+                if !contains(view, node) {
                     return BoundWalkOutcome::MissingNode(node);
                 }
 
                 match visitor(BoundWalkEvent::Enter(node)) {
                     BoundWalkControl::Continue => {
                         pending.push(PendingEvent::Exit(node));
-                        push_children(source, node, &mut pending);
+                        push_children(view, node, &mut pending);
                     }
                     BoundWalkControl::SkipChildren => {
                         if visitor(BoundWalkEvent::Exit(node)) == BoundWalkControl::Stop {
@@ -97,33 +77,24 @@ fn walk_bound_nodes(
     BoundWalkOutcome::Completed
 }
 
-fn contains(source: &impl BoundNodeSource, node: AnyBoundNodeId) -> bool {
+fn contains(view: BoundUnitView<'_>, node: AnyBoundNodeId) -> bool {
     match node {
-        AnyBoundNodeId::Expression(id) => source.expression(id).is_some(),
-        AnyBoundNodeId::Pattern(id) => source.pattern(id).is_some(),
-        AnyBoundNodeId::Block(id) => source.block(id).is_some(),
-        AnyBoundNodeId::CallableBody(id) => source.callable_body(id).is_some(),
+        AnyBoundNodeId::Expression(id) => view.expression(id).is_some(),
+        AnyBoundNodeId::Pattern(id) => view.pattern(id).is_some(),
+        AnyBoundNodeId::Block(id) => view.block(id).is_some(),
+        AnyBoundNodeId::CallableBody(id) => view.callable_body(id).is_some(),
     }
 }
 
-fn push_children(source: &impl BoundNodeSource, node: AnyBoundNodeId, pending: &mut Vec<PendingEvent>) {
+fn push_children(view: BoundUnitView<'_>, node: AnyBoundNodeId, pending: &mut Vec<PendingEvent>) {
     match node {
         AnyBoundNodeId::Expression(id) => {
-            if let Some(expression) = source.expression(id) {
-                pending.extend(
-                    expression
-                        .child_blocks()
-                        .collect::<Vec<_>>()
-                        .into_iter()
-                        .rev()
-                        .map(|block| PendingEvent::Enter(block.into())),
-                );
+            if let Some(expression) = view.expression(id) {
+                pending.extend(expression.child_blocks().rev().map(|block| PendingEvent::Enter(block.into())));
 
                 pending.extend(
                     expression
                         .child_patterns()
-                        .collect::<Vec<_>>()
-                        .into_iter()
                         .rev()
                         .map(|pattern| PendingEvent::Enter(pattern.into())),
                 );
@@ -131,15 +102,13 @@ fn push_children(source: &impl BoundNodeSource, node: AnyBoundNodeId, pending: &
                 pending.extend(
                     expression
                         .child_expressions()
-                        .collect::<Vec<_>>()
-                        .into_iter()
                         .rev()
                         .map(|expression| PendingEvent::Enter(expression.into())),
                 );
             }
         }
         AnyBoundNodeId::Pattern(id) => {
-            if let Some(pattern) = source.pattern(id) {
+            if let Some(pattern) = view.pattern(id) {
                 pending.extend(
                     pattern
                         .children()
@@ -150,7 +119,7 @@ fn push_children(source: &impl BoundNodeSource, node: AnyBoundNodeId, pending: &
             }
         }
         AnyBoundNodeId::Block(id) => {
-            if let Some(block) = source.block(id) {
+            if let Some(block) = view.block(id) {
                 for item in block.items().iter().rev() {
                     if let Some(expression) = item.expression() {
                         pending.push(PendingEvent::Enter(expression.into()));
@@ -163,72 +132,28 @@ fn push_children(source: &impl BoundNodeSource, node: AnyBoundNodeId, pending: &
             }
         }
         AnyBoundNodeId::CallableBody(id) => {
-            if let Some(block) = source.callable_body(id).and_then(|body| body.block_id()) {
+            if let Some(block) = view.callable_body(id).and_then(|body| body.block_id()) {
                 pending.push(PendingEvent::Enter(block.into()));
             }
         }
     }
 }
 
-trait BoundNodeSource {
-    fn expression(&self, id: BoundExpressionId) -> Option<&BoundExpression>;
-    fn pattern(&self, id: BoundPatternId) -> Option<&BoundPattern>;
-    fn block(&self, id: BoundBlockId) -> Option<&BoundBlock>;
-    fn callable_body(&self, id: BoundCallableBodyId) -> Option<&BoundCallableBody>;
-}
-
-impl BoundNodeSource for BoundTree {
-    fn expression(&self, id: BoundExpressionId) -> Option<&BoundExpression> {
-        self.expression(id)
-    }
-
-    fn pattern(&self, id: BoundPatternId) -> Option<&BoundPattern> {
-        self.pattern(id)
-    }
-
-    fn block(&self, id: BoundBlockId) -> Option<&BoundBlock> {
-        self.block(id)
-    }
-
-    fn callable_body(&self, id: BoundCallableBodyId) -> Option<&BoundCallableBody> {
-        self.callable_body(id)
-    }
-}
-
-impl BoundNodeSource for BoundUnitView<'_> {
-    fn expression(&self, id: BoundExpressionId) -> Option<&BoundExpression> {
-        (*self).expression(id)
-    }
-
-    fn pattern(&self, id: BoundPatternId) -> Option<&BoundPattern> {
-        (*self).pattern(id)
-    }
-
-    fn block(&self, id: BoundBlockId) -> Option<&BoundBlock> {
-        (*self).block(id)
-    }
-
-    fn callable_body(&self, id: BoundCallableBodyId) -> Option<&BoundCallableBody> {
-        (*self).callable_body(id)
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_tree};
-    use crate::test_support::{error_type, source_anchor};
+    use super::{BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_unit_view};
+    use crate::test_support::{error_expression, expression_unit};
     use crate::{
-        AnyBoundNodeId, BoundBlock, BoundBlockItem, BoundCallableBody, BoundErrorExpression, BoundExpression,
-        BoundNodeOrigin, BoundTreeBuilder, BoundUnitId,
+        AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitRoot,
     };
 
     #[test]
     fn traversal_uses_deterministic_relationship_order() {
-        let (tree, root, first, second, block) = tree_with_two_expressions();
+        let (unit, root, block, [first, second]) = unit_with_two_expressions();
 
         let mut events = Vec::new();
 
-        let outcome = walk_bound_tree(&tree, root, |event| {
+        let outcome = walk_bound_unit_view(unit.view(), root, |event| {
             events.push(event);
 
             BoundWalkControl::Continue
@@ -253,11 +178,11 @@ mod tests {
 
     #[test]
     fn traversal_can_skip_or_stop_without_mutating_the_tree() {
-        let (tree, root, _, _, block) = tree_with_two_expressions();
+        let (unit, root, block, _) = unit_with_two_expressions();
 
         let mut events = Vec::new();
 
-        let outcome = walk_bound_tree(&tree, root, |event| {
+        let outcome = walk_bound_unit_view(unit.view(), root, |event| {
             events.push(event);
 
             match event {
@@ -278,63 +203,41 @@ mod tests {
             ]
         );
 
-        let outcome = walk_bound_tree(&tree, root, |_| BoundWalkControl::Stop);
+        let outcome = walk_bound_unit_view(unit.view(), root, |_| BoundWalkControl::Stop);
 
         assert_eq!(outcome, BoundWalkOutcome::Stopped);
-        assert!(tree.callable_body(root).is_some());
     }
 
     #[test]
     fn traversal_rejects_a_root_from_another_unit() {
-        let (tree, _, _, _, _) = tree_with_two_expressions();
+        let (unit, ..) = unit_with_two_expressions();
 
-        let foreign = crate::BoundExpressionId::from_slot(BoundUnitId::new(9), 0);
+        let foreign = BoundExpressionId::from_slot(BoundUnitId::new(9), 0);
 
-        let outcome = walk_bound_tree(&tree, foreign, |_| BoundWalkControl::Continue);
+        let outcome = walk_bound_unit_view(unit.view(), foreign, |_| BoundWalkControl::Continue);
 
         assert_eq!(outcome, BoundWalkOutcome::MissingNode(AnyBoundNodeId::from(foreign)));
     }
 
-    fn tree_with_two_expressions() -> (
-        crate::BoundTree,
-        crate::BoundCallableBodyId,
-        crate::BoundExpressionId,
-        crate::BoundExpressionId,
-        crate::BoundBlockId,
-    ) {
-        let unit = BoundUnitId::new(8);
-        let origin = BoundNodeOrigin::source(source_anchor());
+    fn unit_with_two_expressions() -> (BoundUnit, BoundCallableBodyId, BoundBlockId, [BoundExpressionId; 2]) {
+        let (unit, expressions) = expression_unit(BoundUnitId::new(8), |tree, _| {
+            [error_expression(), error_expression()]
+                .map(|expression| tree.push_expression(expression).expect("the tree has room for an expression"))
+                .into()
+        });
 
-        let mut builder = BoundTreeBuilder::new(unit);
-
-        let first = push_error_expression(&mut builder, origin);
-        let second = push_error_expression(&mut builder, origin);
-
-        let Ok(block) = builder.push_block(BoundBlock::new(
-            origin,
-            [
-                BoundBlockItem::Expression(first),
-                BoundBlockItem::Expression(second),
-            ],
-            true,
-        )) else {
-            panic!("test expressions belong to the test builder");
+        let BoundUnitRoot::CallableBody { body, .. } = unit.root() else {
+            panic!("the unit of the test is a callable body");
         };
 
-        let Ok(root) = builder.push_callable_body(BoundCallableBody::block(origin, block)) else {
-            panic!("test block belongs to the test builder");
-        };
+        let block = unit
+            .view()
+            .callable_body(body)
+            .and_then(|body| body.block_id())
+            .expect("the body of the test is a block");
 
-        (builder.finish(), root, first, second, block)
-    }
+        let expressions = expressions.try_into().expect("the test makes two expressions");
 
-    fn push_error_expression(builder: &mut BoundTreeBuilder, origin: BoundNodeOrigin) -> crate::BoundExpressionId {
-        let expression = BoundExpression::Error(BoundErrorExpression::new(origin, error_type()));
-
-        let Ok(id) = builder.push_expression(expression) else {
-            panic!("one test expression must fit in the test arena");
-        };
-
-        id
+        (unit, body, block, expressions)
     }
 }

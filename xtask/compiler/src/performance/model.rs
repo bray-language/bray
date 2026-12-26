@@ -26,17 +26,7 @@ pub(super) struct PerformanceReport {
     pub conformance_failures: Vec<String>,
     pub application_compilation: CompilationComparisonReport,
     pub library_compilation: CompilationComparisonReport,
-    pub optimization_artifacts: Vec<OptimizationArtifactReport>,
     pub workloads: Vec<WorkloadReport>,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub(super) struct OptimizationArtifactReport {
-    pub partition: String,
-    pub path: String,
-    pub bytes: u64,
-    pub fallback: String,
-    pub selected_by_workloads: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

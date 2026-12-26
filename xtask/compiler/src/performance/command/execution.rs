@@ -72,8 +72,7 @@ fn execute(mut options: Options) -> Result<(), String> {
 
     crate::native_toolchain::build_compiler(&root)?;
 
-    let optimization_catalog =
-        super::super::optimization::OptimizationCatalog::load(prepared.standard_library(), options.target)?;
+    let library = super::super::library::StandardLibraryProvenance::load(prepared.standard_library(), options.target)?;
 
     let compiler = crate::native_toolchain::compiler_executable("brayc");
 
@@ -134,7 +133,7 @@ fn execute(mut options: Options) -> Result<(), String> {
             &compiler,
             prepared.standard_library(),
             prepared.runtime(),
-            &optimization_catalog,
+            &library,
             timer_resolution_nanoseconds,
         )?;
 
@@ -142,15 +141,12 @@ fn execute(mut options: Options) -> Result<(), String> {
         conformance_failures.extend(failures);
     }
 
-    let optimization_artifacts = optimization_catalog.reports(&workloads);
-
     let mut candidate = PerformanceReport {
         schema_revision: SCHEMA_REVISION,
         conformance_failures,
         identity,
         application_compilation,
         library_compilation,
-        optimization_artifacts,
         workloads,
     };
 
@@ -166,7 +162,7 @@ fn run_workload(
     compiler: &Path,
     standard_library: &Path,
     runtime: &Path,
-    optimization_catalog: &super::super::optimization::OptimizationCatalog,
+    library: &super::super::library::StandardLibraryProvenance,
     timer_resolution_nanoseconds: u64,
 ) -> Result<(WorkloadReport, Vec<String>), String> {
     let output = options.output.join("workloads").join(workload.id);
@@ -248,7 +244,7 @@ fn run_workload(
         BuildConfiguration::Release,
     )?;
 
-    let linker_map = retention::inspect_map(&map, Some(optimization_catalog))?;
+    let linker_map = retention::inspect_map(&map, Some(library))?;
 
     let mut conformance_failures = audit_retention_contract(workload, &linker_map);
 

@@ -334,7 +334,7 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
     inventory
         .library_artifacts
         .iter()
-        .all(|artifact| !artifact.path.trim().is_empty() && (artifact.modules == 0) == (artifact.bytes == 0))
+        .all(|artifact| !artifact.path.trim().is_empty() && (artifact.units == 0) == (artifact.bytes == 0))
 }
 
 fn valid_unit_copies(
@@ -787,8 +787,8 @@ mod tests {
                 visibilities: vec!["public".to_owned()],
             }],
             library_artifacts: vec![crate::CompilationProfileLibraryArtifact {
-                path: "targets/test/std.bc".to_owned(),
-                modules: 1,
+                path: "targets/test/std.brayimpl".to_owned(),
+                units: 1,
                 bytes: 1,
             }],
         };
@@ -798,17 +798,6 @@ mod tests {
         valid.native_codegen = Some(inventory.clone());
 
         assert_eq!(valid.validate(), Ok(()));
-
-        let mut object = report(1_000_000);
-        let mut object_inventory = inventory.clone();
-
-        object_inventory.library_artifacts[0].path = "targets/test/native-object-index.json".to_owned();
-
-        object_inventory.library_artifacts[0].modules = 0;
-        object_inventory.library_artifacts[0].bytes = 0;
-        object.native_codegen = Some(object_inventory);
-
-        assert_eq!(object.validate(), Ok(()));
 
         // A library also offers the external functions that it declares.
         let mut library = report(1_000_000);

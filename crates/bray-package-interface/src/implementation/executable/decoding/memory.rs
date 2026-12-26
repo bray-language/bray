@@ -103,7 +103,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     2 => bray_bound_tree::MemoryLayoutQueryKind::Stride,
                     3 => bray_bound_tree::MemoryLayoutQueryKind::Layout,
                     4 => bray_bound_tree::MemoryLayoutQueryKind::Trailing,
-                    5 => bray_bound_tree::MemoryLayoutQueryKind::LayoutStatus,
+                    5 => bray_bound_tree::MemoryLayoutQueryKind::GrownCapacity,
                     other => return Err(unknown_tag(ExecutableTemplateField::MemoryLayoutQuery, other)),
                 },
             }),

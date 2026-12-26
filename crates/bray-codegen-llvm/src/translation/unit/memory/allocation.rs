@@ -267,7 +267,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     /// Calls a memory function of the standard library that promises `total`, so nothing reads its outcome.
-    fn call_total_memory_helper(
+    pub(super) fn call_total_memory_helper(
         &mut self,
         operation_id: MirOperationId,
         helper: MirStandardLibraryHelper,

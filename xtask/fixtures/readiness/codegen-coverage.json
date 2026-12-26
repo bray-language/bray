@@ -755,7 +755,7 @@
     },
     {
       "name": "MirPanicCause",
-      "variants": ["Message", "Assertion", "ExplicitTestFailure", "MemoryLayoutSizeOverflow", "MemoryLayoutUnsupportedAlignment"],
+      "variants": ["Message", "Assertion", "ExplicitTestFailure"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/effect/body.rs",
         "item": "UnitTranslator::translate_panic_report"

@@ -89,7 +89,6 @@ pub(in super::super) fn product_codegen_reachability(
         None,
         &selected_codegen_target(compilation),
         options,
-        false,
         &CancellationToken::new(),
     )
 }

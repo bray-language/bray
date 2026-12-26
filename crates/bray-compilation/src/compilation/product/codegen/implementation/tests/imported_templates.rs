@@ -76,7 +76,7 @@ fn imported_generic_templates_specialize_with_private_helpers_in_the_consumer() 
         .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
 
     let reachability = compilation
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     let imported = reachability
@@ -281,7 +281,7 @@ fn imported_implementation_members_dispatch_through_their_implementation_constra
 
     // The wrapper member dispatches through `S: Source`, so its instance carries that witness.
     let reachability = compilation
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     assert!(reachability.graph().instances().iter().any(|instance| {
@@ -396,14 +396,7 @@ fn imported_generic_template_families_merge_protected_frame_requirements() {
         .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
 
     let reachability = compilation
-        .codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &compilation.state.cancellation,
-        )
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &compilation.state.cancellation)
         .unwrap_or_else(|error| panic!("consumer reachability must close: {error:?}"));
 
     let frames = reachability
@@ -471,7 +464,7 @@ fn imported_completed_results_retain_concrete_cleanup_lanes() {
         .expect("fixture product roots must resolve");
 
     let reachability = compilation
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let mut checked = 0;
@@ -678,11 +671,10 @@ fn imported_generic_body_without_an_implementation_template_is_diagnosed() {
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .unwrap_or_else(|error| panic!("consumer roots must resolve: {error:?}"));
 
-    let error =
-        match compilation.codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation) {
-            Ok(_) => panic!("missing imported templates must stop code generation reachability"),
-            Err(error) => error,
-        };
+    let error = match compilation.codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation) {
+        Ok(_) => panic!("missing imported templates must stop code generation reachability"),
+        Err(error) => error,
+    };
 
     let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) = error else {
         panic!("missing imported template must preserve its diagnostics: {error:?}");
@@ -767,7 +759,7 @@ fn generic_constant_reachability(
 
     let options = CodegenOptions::default().with_optimization(OptimizationLevel::Basic);
 
-    compilation.codegen_reachability(roots, None, &target, options, false, &cancellation)
+    compilation.codegen_reachability(roots, None, &target, options, &cancellation)
 }
 
 const CONSTANT_CONSUMER_SOURCE: &str = concat!(
@@ -1214,7 +1206,7 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
         .expect("fixture product roots must resolve");
 
     let reachability = consumer
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let destructor = reachability

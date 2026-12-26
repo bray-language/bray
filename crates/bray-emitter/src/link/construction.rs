@@ -397,6 +397,10 @@ impl<'plan> LinkPlanConstructor<'plan> {
             self.builder.push_retained_symbol(symbol);
         }
 
+        for symbol in self.inputs.optional_symbols.iter().cloned() {
+            self.builder.push_optional_symbol(symbol);
+        }
+
         // Search-path values must remain available after product inputs are released.
         for path in self.inputs.search_paths.iter().cloned() {
             self.builder.push_search_path(path);
@@ -487,7 +491,6 @@ const fn linked_product_kind(kind: ArtifactKind) -> Option<LinkedProductKind> {
         | ArtifactKind::ExecutableModule
         | ArtifactKind::DebugCompanion
         | ArtifactKind::PackageInterface
-        | ArtifactKind::PackageNativeImplementation
         | ArtifactKind::PackageImplementation
         | ArtifactKind::DependencyMetadata
         | ArtifactKind::TestCatalog

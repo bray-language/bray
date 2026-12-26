@@ -5,7 +5,7 @@ use bray_diagnostics::{
 };
 use bray_project::ProjectProduct;
 use bray_symbols::{ProductIdentity, ProductKind};
-use bray_target::{BuildTarget, TargetOutputKind, TargetOutputName};
+use bray_target::{BuildTarget, TargetOutputKind};
 use bray_tooling::{ProductCompilationInputs, product_dependencies};
 
 use super::graph::is_public_standard_library;
@@ -102,10 +102,6 @@ impl<'project> ProjectCompiler<'project> {
         }
 
         for dependency in self.dependencies(product, target, action.configuration())? {
-            if let Some(companion) = dependency.native_implementation {
-                request.arg("--native-implementation").arg(companion);
-            }
-
             request
                 .arg("--dependency-product")
                 .arg(format!(
@@ -211,29 +207,10 @@ impl<'project> ProjectCompiler<'project> {
                 )
             });
 
-        let native_implementation = if configuration.is_some()
-            && self
-                .project_product_by_identity(&identity)?
-                .outputs()
-                .contains(&TargetOutputKind::PackageNativeImplementation)
-        {
-            let name = TargetOutputName::for_native(
-                target.native().object_format(),
-                TargetOutputKind::PackageNativeImplementation,
-            )
-            .file_name(identity.name())
-            .expect("validated product name must form an artifact name");
-
-            Some(path.path.with_file_name(name))
-        } else {
-            None
-        };
-
         Ok(DependencyArtifact {
             identity,
             interface: path.path.clone(),
             implementation: path.path.with_extension("brayimpl"),
-            native_implementation,
         })
     }
 }
@@ -242,7 +219,6 @@ struct DependencyArtifact {
     identity: ProductIdentity,
     interface: PathBuf,
     implementation: PathBuf,
-    native_implementation: Option<PathBuf>,
 }
 
 #[expect(
@@ -415,7 +391,6 @@ fn artifact_text(kind: TargetOutputKind) -> &'static str {
         TargetOutputKind::DebugCompanion => "debug-companion",
         TargetOutputKind::PackageInterface => "package-interface",
         TargetOutputKind::PackageImplementation => "package-implementation",
-        TargetOutputKind::PackageNativeImplementation => "package-native-implementation",
         TargetOutputKind::DependencyMetadata => "dependency-metadata",
         TargetOutputKind::TestCatalog => "test-catalog",
         TargetOutputKind::Executable => "executable",

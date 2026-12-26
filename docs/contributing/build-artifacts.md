@@ -11,7 +11,7 @@ Cargo keeps intermediate artifacts and compiled dependencies in each checkout's 
 compiles its own dependencies. Returning to that checkout reuses them without cleaning or forcing a rebuild. Cargo's
 download cache and an explicitly shared LLVM installation remain shared.
 
-`CARGO_TARGET_DIR` and `--target-dir` select final artifact destinations, including the separate native ThinLTO target.
+`CARGO_TARGET_DIR` and `--target-dir` select final artifact destinations, including the separate target for native providers.
 Shared destinations contain the most recently selected checkout's outputs. Serialize builds and consumption of those
 outputs, or use separate final target directories for concurrent work. Do not share `CARGO_BUILD_BUILD_DIR` between
 checkouts, because that disables intermediate isolation.

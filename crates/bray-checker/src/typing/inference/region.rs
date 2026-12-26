@@ -8,6 +8,7 @@ use bray_declarations::SyntaxAnchor;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::context::{InferenceTypeId, TypeInferenceContext};
+use super::variables::NodeVariables;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum ResultRegionKind {
@@ -60,10 +61,8 @@ impl ExpressionTypeRegions {
 
 pub(super) fn initialize_expression_type_regions<C>(
     request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    blocks: &[BoundBlockId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    block_variables: &BTreeMap<BoundBlockId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
+    block_variables: &NodeVariables<BoundBlockId>,
     block_owners: BTreeMap<BoundBlockId, BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) -> ExpressionTypeRegions
@@ -72,19 +71,15 @@ where
 {
     let mut results = BTreeMap::new();
 
-    for block in blocks {
-        let Some(bound) = request.view().block(*block) else {
+    for (block, variable) in block_variables.iter() {
+        let Some(bound) = request.view().block(block) else {
             panic!(
                 "bound node {:?} must belong to the committed tree and checked inputs",
-                AnyBoundNodeId::from(*block)
+                AnyBoundNodeId::from(block)
             );
         };
 
-        let Some(owner) = block_owners.get(block).copied() else {
-            continue;
-        };
-
-        let Some(variable) = block_variables.get(block).copied() else {
+        let Some(owner) = block_owners.get(&block).copied() else {
             continue;
         };
 
@@ -98,8 +93,8 @@ where
         );
     }
 
-    for expression in expressions {
-        let Some(BoundExpression::Structured(bound)) = request.view().expression(*expression) else {
+    for &expression in variables.nodes() {
+        let Some(BoundExpression::Structured(bound)) = request.view().expression(expression) else {
             continue;
         };
 
@@ -117,34 +112,29 @@ where
 
         results.insert(
             bound.origin().source_anchor(),
-            ResultRegion { owner: *expression, variable, kind },
+            ResultRegion { owner: expression, variable, kind },
         );
     }
 
-    let break_variables = collect_break_variables(request, expressions, variables);
+    let break_variables = collect_break_variables(request, variables);
 
     ExpressionTypeRegions { block_owners, break_variables, results }
 }
 
 fn collect_break_variables<C>(
     request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
 ) -> BTreeMap<SyntaxAnchor, InferenceTypeId>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let mut regions = BTreeMap::new();
 
-    for expression in expressions {
-        let Some(variable) = variables.get(expression).copied() else {
-            continue;
-        };
-
-        let Some(bound) = request.view().expression(*expression) else {
+    for (expression, variable) in variables.iter() {
+        let Some(bound) = request.view().expression(expression) else {
             panic!(
                 "bound node {:?} must belong to the committed tree and checked inputs",
-                (*expression)
+                expression
             );
         };
 

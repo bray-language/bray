@@ -720,7 +720,7 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
         .expect("test roots must resolve");
 
     let none = compilation
-        .codegen_reachability(roots.clone(), None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots.clone(), None, &target, CodegenOptions::default(), &cancellation)
         .expect("unoptimized reachability must close");
 
     let basic = compilation
@@ -729,7 +729,6 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
             None,
             &target,
             crate::BuildConfiguration::Development.codegen_options(),
-            false,
             &cancellation,
         )
         .expect("development reachability must close");
@@ -740,7 +739,6 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
             None,
             &target,
             crate::BuildConfiguration::Release.codegen_options(),
-            false,
             &cancellation,
         )
         .expect("release reachability must close");
@@ -911,7 +909,6 @@ fn repeated_scalar_expressions_in_one_large_block_share_one_result() {
             None,
             &target,
             crate::BuildConfiguration::Development.codegen_options(),
-            false,
             &cancellation,
         )
         .expect("fixture product must resolve code-generation reachability");
@@ -974,7 +971,7 @@ fn runtime_division_by_zero_panics_instead_of_dividing() {
         crate::BuildConfiguration::Development.codegen_options(),
     ] {
         let reachability = compilation
-            .codegen_reachability(roots.clone(), None, &target, options, false, &cancellation)
+            .codegen_reachability(roots.clone(), None, &target, options, &cancellation)
             .expect("fixture product must resolve code-generation reachability");
 
         // The divisor is known to be zero, so the check of the division always fails and the division never runs.

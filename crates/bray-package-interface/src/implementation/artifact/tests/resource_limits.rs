@@ -589,7 +589,7 @@ fn demanded_payloads_share_one_allocation_budget_across_parallel_readers() {
     .expect("fixture artifact must encode");
 
     let packed = artifact
-        .try_native_only_artifact(&[(NativeUnitKind::Object, &index)], &payloads)
+        .try_native_only_artifact(&index, &payloads)
         .expect("fixture native only artifact must succeed");
 
     let bytes = packed.shared_bytes().expect("fixture `shared_bytes` call must succeed");

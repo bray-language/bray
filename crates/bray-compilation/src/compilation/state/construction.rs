@@ -51,7 +51,6 @@ impl Compilation {
             package_source_authority,
             refused_trusted_package,
             standard_library_root,
-            mut native_implementations,
             options,
             source_inputs,
             mut dependency_interfaces,
@@ -105,19 +104,15 @@ impl Compilation {
 
         let standard_library = standard_library_root.map(bray_standard_library::StandardLibraryResolver::new);
 
+        let mut native_dependencies = Vec::new();
+
         let discovery_failure = if let Some(resolver) = standard_library.as_ref() {
             match DependencyInterfaceInput::for_standard_library(resolver.clone(), options.selected_target().clone()) {
                 Ok((input, native_inputs)) => {
-                    native_implementations.extend(native_inputs);
+                    native_dependencies = native_inputs;
 
                     if input.package() == &package_identity {
-                        native_implementations.extend(
-                            input
-                                .implementation_input()
-                                .into_iter()
-                                .chain(input.native_implementations())
-                                .cloned(),
-                        );
+                        native_dependencies.extend(input.implementation_input().cloned());
                     } else if !dependency_interfaces.iter().any(|dependency| {
                         dependency.package() == input.package() && dependency.product() == input.product()
                     }) {
@@ -160,7 +155,7 @@ impl Compilation {
             package_source_authority,
             refused_trusted_package.as_ref(),
             standard_library.as_ref(),
-            &native_implementations,
+            &native_dependencies,
             &options,
             &sources,
             &diagnostics,
@@ -185,8 +180,8 @@ impl Compilation {
                 package_source_authority,
                 refused_trusted_package,
                 standard_library,
-                native_implementations,
-                native_libraries: Mutex::new(BTreeMap::new()),
+                native_dependencies,
+                native_libraries: Mutex::new(None),
                 options,
                 sources,
                 source_diagnostics: diagnostics,
@@ -208,6 +203,7 @@ impl Compilation {
                 product_semantics: FactCell::new(),
                 test_discoveries: FactCellMap::new(),
                 available_compiler_known_symbols: OnceLock::new(),
+                language_predicates: OnceLock::new(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
                 bound_unit_identities: BoundUnitIdentityMap::default(),

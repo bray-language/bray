@@ -184,7 +184,6 @@ impl MirOperationKind {
                         visit_operand(message, &mut visit);
                     }
                 }
-                MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
             },
             Self::Async(operation) => visit_async_operands(operation, &mut visit),
             Self::Host(operation) => match operation {

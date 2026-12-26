@@ -49,6 +49,7 @@ internal func growth_capacity(
 ) -> usize
     requires(additional <= SIZE_LIMIT - current_length)
     ensures(result >= current_length + additional)
+    executes(total)
 {
     let required: usize = current_length + additional;
 

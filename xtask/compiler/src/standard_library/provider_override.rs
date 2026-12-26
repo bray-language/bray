@@ -194,17 +194,13 @@ fn runtime_with_provider(
 
     let unit = NativeUnit::new(digest, NativeUnitKind::Object, summary, links);
 
-    let mut revised = NativeArtifactIndex::try_new(
+    let revised = NativeArtifactIndex::try_new(
         target,
         index.producer(),
         index.units().iter().cloned().chain([unit]),
         index.co_retention_groups().iter().cloned(),
     )
     .map_err(|error| BuildError::conformance(CHECK, format!("provider index: {error:?}")))?;
-
-    if let Some(revision) = index.bitcode_toolchain() {
-        revised = revised.with_bitcode_toolchain(revision);
-    }
 
     let revised_bytes = revised
         .encode()

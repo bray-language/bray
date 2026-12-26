@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, SemanticUnitContext};
 use bray_bound_tree::{
@@ -19,6 +19,7 @@ use super::dependencies::ExpressionTypeDependencies;
 use super::literal::contextual_numeric_kind;
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
 use super::values::{behind_trust, directly_given_values, element_values};
+use super::variables::NodeVariables;
 
 pub(super) fn add_intrinsic_constraints(
     expression: &BoundExpression,
@@ -77,7 +78,7 @@ fn intrinsic_representation_role(expression: &BoundExpression) -> Option<Represe
 
 pub(super) fn add_semantic_context_constraints<C>(
     request: CheckerUnitView<'_, C>,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     boolean: TypeId,
     inference: &mut TypeInferenceContext,
 ) where
@@ -143,29 +144,19 @@ pub(super) fn add_semantic_context_constraints<C>(
 
 pub(super) fn add_relationship_constraints<C>(
     request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    block_variables: &BTreeMap<BoundBlockId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
+    block_variables: &NodeVariables<BoundBlockId>,
     regions: &ExpressionTypeRegions,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
-) -> bool
-where
+) where
     C: CheckerRequestContext + ?Sized,
 {
-    let yielding = yielding_owners(request, expressions, regions);
-    let valued_loops = valued_loops(request, expressions);
+    let yielding = yielding_owners(request, variables.nodes(), regions);
+    let valued_loops = valued_loops(request, variables.nodes());
 
-    for &expression_id in expressions {
-        if request.is_cancelled() {
-            return false;
-        }
-
+    for (expression_id, variable) in variables.iter() {
         let Some(expression) = request.view().expression(expression_id) else {
-            continue;
-        };
-
-        let Some(variable) = variables.get(&expression_id).copied() else {
             continue;
         };
 
@@ -187,7 +178,7 @@ where
                 inference.add_evidence(variable, ty, expression_id);
             }
             BoundExpression::Block(block) => {
-                if let Some(block_variable) = block_variables.get(&block.block()).copied() {
+                if let Some(block_variable) = block_variables.get(block.block()) {
                     inference.unify(variable, block_variable);
                 }
             }
@@ -201,14 +192,14 @@ where
                         inference,
                     );
 
-                    if let Some(block_variable) = block_variables.get(&arm.body()).copied() {
+                    if let Some(block_variable) = block_variables.get(arm.body()) {
                         inference.unify(variable, block_variable);
                     }
                 }
             }
             BoundExpression::For(expression) => {
                 if let Some(else_block) = expression.else_body()
-                    && let Some(block_variable) = block_variables.get(&else_block).copied()
+                    && let Some(block_variable) = block_variables.get(else_block)
                 {
                     inference.unify(variable, block_variable);
                 } else if !valued_loops.contains(&expression.origin().source_anchor()) {
@@ -229,7 +220,7 @@ where
                 }
 
                 for block in structured.blocks() {
-                    if let Some(block_variable) = block_variables.get(block).copied() {
+                    if let Some(block_variable) = block_variables.get(*block) {
                         inference.unify(variable, block_variable);
                     }
                 }
@@ -250,7 +241,7 @@ where
                 );
 
                 if let Some(else_block) = structured.blocks().get(1)
-                    && let Some(block_variable) = block_variables.get(else_block).copied()
+                    && let Some(block_variable) = block_variables.get(*else_block)
                 {
                     inference.unify(variable, block_variable);
                 } else if !valued_loops.contains(&structured.origin().source_anchor()) {
@@ -263,14 +254,14 @@ where
             BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::With => {
                 if !types.scoped_failures.contains_key(&expression_id)
                     && let Some(block) = structured.blocks().first()
-                    && let Some(block_variable) = block_variables.get(block).copied()
+                    && let Some(block_variable) = block_variables.get(*block)
                 {
                     inference.unify(variable, block_variable);
                 }
             }
             BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::Borrow => {
                 if let Some(operand) = structured.operands().first()
-                    && let Some(operand) = variables.get(operand).copied()
+                    && let Some(operand) = variables.get(*operand)
                 {
                     inference.mark_borrowed(operand);
                 }
@@ -279,7 +270,7 @@ where
                 if structured.kind() == BoundStructuredExpressionKind::TrustBoundary =>
             {
                 if let Some(operand) = structured.operands().first()
-                    && let Some(operand) = variables.get(operand).copied()
+                    && let Some(operand) = variables.get(*operand)
                 {
                     inference.unify(variable, operand);
                 }
@@ -343,8 +334,6 @@ where
             _ => {}
         }
     }
-
-    true
 }
 
 /// Returns the expressions that a `yield` in one of their bodies gives a value.
@@ -389,7 +378,7 @@ pub(super) fn add_operand_expectation<C>(
     request: CheckerUnitView<'_, C>,
     expression: Option<BoundExpressionId>,
     expected: Option<ExpectedType>,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -454,21 +443,16 @@ where
 pub(super) fn add_expectations<C>(
     request: CheckerUnitView<'_, C>,
     expectations: impl IntoIterator<Item = ExpressionTypeExpectation>,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
-) -> Option<()>
-where
+) where
     C: CheckerRequestContext + ?Sized,
 {
     let mut initial = expectations.into_iter();
     let mut pending = Vec::new();
 
     while let Some(expectation) = pending.pop().or_else(|| initial.next()) {
-        if request.is_cancelled() {
-            return None;
-        }
-
-        let variable = variables.get(&expectation.expression()).copied().unwrap_or_else(|| {
+        let variable = variables.get(expectation.expression()).unwrap_or_else(|| {
             panic!(
                 "expectation expression {:?} must have an inference variable",
                 expectation.expression()
@@ -640,8 +624,6 @@ where
             _ => {}
         }
     }
-
-    Some(())
 }
 
 fn is_contextual_variant<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool

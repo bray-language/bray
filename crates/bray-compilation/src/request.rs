@@ -79,7 +79,6 @@ pub struct CompilationRequest {
     package_source_authority: PackageSourceAuthority,
     refused_trusted_package: Option<PackageIdentity>,
     standard_library_root: Option<bray_standard_library::StandardLibraryRoot>,
-    native_implementations: Vec<bray_package_interface::PackageArtifactInput>,
     options: CompilationOptions,
     sources: Vec<SourceInput>,
     dependency_interfaces: Vec<DependencyInterfaceInput>,
@@ -129,7 +128,6 @@ pub struct DependencyInterfaceInput {
     package: PackageIdentity,
     product: InterfaceProductIdentity,
     source: bray_package_interface::PackageArtifactInput,
-    native_implementations: Vec<bray_package_interface::PackageArtifactInput>,
     dependency_span: Option<SourceSpan>,
     validation_policy: InterfaceValidationPolicy,
     implementation: Option<bray_package_interface::PackageArtifactInput>,
@@ -148,7 +146,6 @@ impl DependencyInterfaceInput {
             package,
             product,
             source: bray_package_interface::PackageArtifactInput::memory(artifact_path, bytes),
-            native_implementations: Vec::new(),
             dependency_span: None,
             validation_policy,
             implementation: None,
@@ -224,7 +221,6 @@ impl DependencyInterfaceInput {
             package,
             product,
             source: input,
-            native_implementations: Vec::new(),
             dependency_span: None,
             validation_policy,
             implementation: None,
@@ -233,20 +229,6 @@ impl DependencyInterfaceInput {
 
     pub(crate) fn implementation_input(&self) -> Option<&bray_package_interface::PackageArtifactInput> {
         self.implementation.as_ref()
-    }
-
-    /// Supplies additional native representations published by the dependency.
-    pub fn with_native_implementations(
-        mut self,
-        inputs: impl IntoIterator<Item = bray_package_interface::PackageArtifactInput>,
-    ) -> Self {
-        self.native_implementations = inputs.into_iter().collect();
-
-        self
-    }
-
-    pub(crate) fn native_implementations(&self) -> &[bray_package_interface::PackageArtifactInput] {
-        &self.native_implementations
     }
 
     pub(crate) fn shared_bytes(&self) -> Result<Arc<[u8]>, bray_package_interface::PackageArtifactLoadError> {
@@ -281,8 +263,7 @@ impl DependencyInterfaceInput {
             artifact(inventory.package_interface()),
             InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
         )
-        .with_implementation_input(artifact(inventory.package_implementation()))
-        .with_native_implementations(inventory.native_implementations().map(artifact));
+        .with_implementation_input(artifact(inventory.package_implementation()));
 
         Ok((interface, inventory.native_dependencies().map(artifact).collect()))
     }
@@ -302,7 +283,6 @@ type CompilationRequestParts = (
     PackageSourceAuthority,
     Option<PackageIdentity>,
     Option<bray_standard_library::StandardLibraryRoot>,
-    Vec<bray_package_interface::PackageArtifactInput>,
     CompilationOptions,
     Vec<SourceInput>,
     Vec<DependencyInterfaceInput>,
@@ -330,7 +310,6 @@ impl CompilationRequest {
             package_source_authority: PackageSourceAuthority::Ordinary,
             refused_trusted_package: None,
             standard_library_root: None,
-            native_implementations: Vec::new(),
             options,
             sources,
             dependency_interfaces: Vec::new(),
@@ -370,16 +349,6 @@ impl CompilationRequest {
     /// Returns a copy with one explicit immutable standard library bundle root.
     pub fn with_standard_library_root(mut self, root: bray_standard_library::StandardLibraryRoot) -> Self {
         self.standard_library_root = Some(root);
-
-        self
-    }
-
-    /// Supplies native-only dependencies without adding source import visibility.
-    pub fn with_native_implementations(
-        mut self,
-        inputs: impl IntoIterator<Item = bray_package_interface::PackageArtifactInput>,
-    ) -> Self {
-        self.native_implementations = inputs.into_iter().collect();
 
         self
     }
@@ -447,11 +416,6 @@ impl CompilationRequest {
         self.standard_library_root.as_ref()
     }
 
-    /// Returns native-only dependencies selected by package resolution.
-    pub fn native_implementations(&self) -> &[bray_package_interface::PackageArtifactInput] {
-        &self.native_implementations
-    }
-
     /// Returns the compilation options.
     pub const fn options(&self) -> &CompilationOptions {
         &self.options
@@ -499,7 +463,6 @@ impl CompilationRequest {
             self.package_source_authority,
             self.refused_trusted_package,
             self.standard_library_root,
-            self.native_implementations,
             self.options,
             self.sources,
             self.dependency_interfaces,
@@ -598,24 +561,6 @@ mod tests {
         let request = CompilationRequest::new(package_identity, Vec::new()).with_standard_library_source_authority();
 
         assert_eq!(request.package_source_authority(), PackageSourceAuthority::StandardLibrary);
-    }
-
-    #[test]
-    fn native_artifact_inputs_are_independent_of_standard_library_discovery() {
-        let directory = std::path::absolute("standard-library").expect("absolute fixture path");
-
-        let root = bray_standard_library::StandardLibraryRoot::try_new(directory).expect("valid root");
-
-        let package = PackageIdentity::try_new("test.package").expect("valid package");
-
-        let artifact = bray_package_interface::PackageArtifactInput::file("dependency.brayimpl", None);
-
-        let request = CompilationRequest::new(package, Vec::new())
-            .with_native_implementations([artifact.clone()])
-            .with_standard_library_root(root.clone());
-
-        assert_eq!(request.standard_library_root(), Some(&root));
-        assert_eq!(request.native_implementations(), &[artifact]);
     }
 
     fn dependency_interface() -> DependencyInterfaceInput {

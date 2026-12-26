@@ -6,6 +6,7 @@ use bray_symbols::{TypeData, TypeId};
 use super::constraints::contained_type;
 use super::context::{ExpectationOrigin, ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::values::makes_value;
+use super::variables::NodeVariables;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Gives a box the type of the box of a trait view that its place expects, when both have the same storage policy.
@@ -80,7 +81,7 @@ where
 /// block or another expression with several values has the type of the view itself.
 pub(super) fn box_views<C>(
     request: CheckerUnitView<'_, C>,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) -> BTreeMap<BoundExpressionId, (TypeId, TypeId)>
 where
@@ -88,7 +89,7 @@ where
 {
     variables
         .iter()
-        .filter_map(|(&expression, &variable)| {
+        .filter_map(|(expression, variable)| {
             let viewed = inference.viewed_box(variable)?;
             let view = inference.evidence(variable).filter(|_| !inference.is_recovered(variable))?;
 

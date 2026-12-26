@@ -1,3 +1,4 @@
+use bray_symbols::InterfaceSymbolId;
 use bray_target::{BuildTarget, NativeTarget, TargetCpu};
 
 use crate::{
@@ -5,8 +6,8 @@ use crate::{
     PackageImplementationArtifactBuildError, PackageImplementationConfiguration,
 };
 
-use super::super::PackageImplementationArtifact;
-use super::super::encoding::encode_artifact;
+use super::super::encoding::{EncodedImplementationPayload, encode_artifact, encode_payloads};
+use super::super::{ImplementationPayloadKind, PackageImplementationArtifact};
 use super::support::{artifact_fixture, generic_callable_owner};
 
 #[test]
@@ -390,7 +391,15 @@ fn header_and_identity_revisions_must_agree() {
     let identity_revision = artifact.identity().language_revision();
     let header_revision = crate::InterfaceLanguageRevision::new(identity_revision.raw() + 1);
 
-    let bytes = super::super::encoding::encode_with_native_variants(header_revision, &artifact, &[], &[])
+    let identity = EncodedImplementationPayload::new(
+        InterfaceSymbolId::new(0),
+        ImplementationPayloadKind::Identity,
+        [0; 32],
+        0,
+        crate::implementation::codec::encode_identity(artifact.identity()),
+    );
+
+    let bytes = encode_payloads(header_revision, vec![identity])
         .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
 
     assert_eq!(

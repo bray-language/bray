@@ -2,12 +2,11 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
-use bray_base::Cancellation;
 use bray_diagnostics::DiagnosticBag;
 
 use crate::{
-    BackendArtifactKind, BackendArtifactRequirement, BackendBitcodeOptimizationOutcome, BackendCapabilities,
-    BackendIdentity, CodeGenerator, CodegenFailure, CodegenOutcome, CodegenRequest, CodegenTarget,
+    BackendArtifactKind, BackendArtifactRequirement, BackendCapabilities, BackendIdentity, CodeGenerator,
+    CodegenFailure, CodegenOutcome, CodegenRequest,
 };
 
 /// Immutable code generators available to one compiler composition.
@@ -47,19 +46,6 @@ impl CodegenConfiguration {
             .generator(&self.selected)
             .map(CodeGenerator::capabilities)
             .unwrap_or_else(|| panic!("selected code generator must remain registered"))
-    }
-
-    /// Links bitcode units into one unit through the selected backend.
-    pub fn merge_bitcode(
-        &self,
-        target: &CodegenTarget,
-        units: &[&[u8]],
-        cancellation: &dyn Cancellation,
-    ) -> Result<BackendBitcodeOptimizationOutcome, CodegenFailure> {
-        self.generators
-            .generator(&self.selected)
-            .unwrap_or_else(|| panic!("selected code generator must remain registered"))
-            .merge_bitcode(target, units, cancellation)
     }
 
     /// Validates and executes one request through the selected backend.

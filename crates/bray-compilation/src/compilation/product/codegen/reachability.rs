@@ -5,7 +5,7 @@ use std::sync::Arc;
 use bray_base::StableDigestHasher;
 use bray_codegen::{
     CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenOptions, CodegenReachabilityBuilder,
-    CodegenTarget, OptimizationLevel,
+    CodegenTarget, CodegenWork, OptimizationLevel,
 };
 use bray_ir::{MirUnit, MirUnitId, MirUnitKey};
 
@@ -17,6 +17,11 @@ use super::inlining::{ConcreteMirQueries, inline_site_policy};
 use super::reuse::SelectedNativeUnit;
 use super::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand};
 use crate::fact::{BatchWork, CancellationToken, CompilationFactKey, FactQueryError, OptimizedMirQueryKey};
+
+/// The most work of a library function and everything it calls that an optimized product generates itself.
+///
+/// The backend can fit such a function to its calls. The machine code of the library serves every larger function.
+const GENERATED_LIBRARY_FUNCTION_BOUND: CodegenWork = CodegenWork::new(4_096);
 
 enum ReachabilityEvaluation {
     External(Option<SelectedNativeUnit>),
@@ -232,6 +237,60 @@ impl Compilation {
         result.as_ref().map(|mir| mir.as_ref().clone()).map_err(Clone::clone)
     }
 
+    /// Whether an optimized product generates a library function again instead of linking the code of the library.
+    fn generates_library_function(
+        &self,
+        realization: &ConcreteCodegenInstance,
+        options: CodegenOptions,
+        target: &CodegenTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, CodegenPreparationError> {
+        // A static keeps the one storage that the library defines for it.
+        if inline_site_policy(options).is_none() || realization.key().template().belongs_to_static() {
+            return Ok(false);
+        }
+
+        let options = options.with_optimization(OptimizationLevel::Basic);
+        let mut remaining = GENERATED_LIBRARY_FUNCTION_BOUND.units();
+        let mut seen = BTreeSet::from([realization.key().clone()]);
+        let mut functions = vec![realization.clone()];
+
+        while let Some(function) = functions.pop() {
+            let mir = self.optimized_mir_for_plan(&function, None, options, target, cancellation)?;
+
+            let Some(rest) = remaining.checked_sub(CodegenWork::of_body(&mir).units()) else {
+                return Ok(false);
+            };
+
+            // A frame has symbols and a descriptor of its own, so little of its code fits itself to one call.
+            if mir.frame_descriptor().is_some() {
+                return Ok(false);
+            }
+
+            remaining = rest;
+
+            functions.extend(
+                self.concrete_codegen_dependencies_for_mir(&function, &mir, target, cancellation)?
+                    .iter()
+                    .map(ConcreteCodegenDemand::instance)
+                    .filter(|callee| {
+                        let template = callee.key().template();
+
+                        !template.belongs_to_static()
+                            && !matches!(
+                                template,
+                                MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_)
+                            )
+                    })
+                    // The walk outlives the demands of each body.
+                    .filter(|callee| seen.insert(callee.key().clone()))
+                    .cloned(),
+            );
+        }
+
+        Ok(true)
+    }
+
     /// Expands the lifecycle operations of a body and simplifies it as far as the options ask for.
     fn prepared_mir(
         &self,
@@ -282,16 +341,11 @@ impl Compilation {
         generated_host: Option<(MirUnit, Vec<ConcreteCodegenRoot>)>,
         target: &CodegenTarget,
         options: CodegenOptions,
-        allow_bitcode: bool,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
-        self.codegen_reachability_from(roots, generated_host, None, target, options, allow_bitcode, cancellation)
+        self.codegen_reachability_from(roots, generated_host, None, target, options, cancellation)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "reachability extension joins prior closure, new roots and host, target, options, and native route"
-    )]
     pub(super) fn extend_codegen_reachability(
         &self,
         previous: ConcreteCodegenReachability,
@@ -299,24 +353,11 @@ impl Compilation {
         generated_host: (MirUnit, Vec<ConcreteCodegenRoot>),
         target: &CodegenTarget,
         options: CodegenOptions,
-        allow_bitcode: bool,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
-        self.codegen_reachability_from(
-            roots,
-            Some(generated_host),
-            Some(previous),
-            target,
-            options,
-            allow_bitcode,
-            cancellation,
-        )
+        self.codegen_reachability_from(roots, Some(generated_host), Some(previous), target, options, cancellation)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "reachability construction joins roots, optional host and prior closure, target, options, and native route"
-    )]
     fn codegen_reachability_from(
         &self,
         roots: impl IntoIterator<Item = ConcreteCodegenRoot>,
@@ -324,7 +365,6 @@ impl Compilation {
         previous: Option<ConcreteCodegenReachability>,
         target: &CodegenTarget,
         options: CodegenOptions,
-        allow_bitcode: bool,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenReachability, NativeProductPlanningError> {
         let roots: Vec<_> = roots.into_iter().collect();
@@ -368,8 +408,8 @@ impl Compilation {
                             return Ok(BatchWork::leaf(ReachabilityEvaluation::External(None)));
                         }
 
-                        if let Some(selected) =
-                            self.selected_imported_native_unit(key, options, allow_bitcode, cancellation)?
+                        if let Some(selected) = self.selected_imported_native_unit(key, options, cancellation)?
+                            && !self.generates_library_function(realization, options, target, cancellation)?
                         {
                             return Ok(BatchWork::leaf(ReachabilityEvaluation::External(Some(selected))));
                         }
@@ -491,14 +531,8 @@ impl Compilation {
 
         let roots = self.product_root_instances(semantic.value(), None, &target, &self.state.cancellation)?;
 
-        let reachability = self.codegen_reachability(
-            roots,
-            None,
-            &target,
-            CodegenOptions::default(),
-            false,
-            &self.state.cancellation,
-        )?;
+        let reachability =
+            self.codegen_reachability(roots, None, &target, CodegenOptions::default(), &self.state.cancellation)?;
 
         Ok(reachability.graph().clone())
     }

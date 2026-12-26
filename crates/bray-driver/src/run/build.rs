@@ -56,14 +56,12 @@ pub fn run_build_request(
     let export_interface = artifacts.iter().any(|kind| {
         matches!(
             kind,
-            TargetOutputKind::PackageInterface
-                | TargetOutputKind::PackageImplementation
-                | TargetOutputKind::PackageNativeImplementation
+            TargetOutputKind::PackageInterface | TargetOutputKind::PackageImplementation
         )
     });
 
     let linked = artifacts.iter().any(|artifact| is_linked(*artifact));
-    let build = native_build_configuration(configuration.build(), linked);
+    let build = configuration.build();
 
     let requires_codegen = requires_codegen(&artifacts);
     let requires_generation = linked || requires_codegen;
@@ -117,7 +115,7 @@ pub fn run_build_request(
         }
     };
 
-    let linker = if linked || artifacts.contains(&TargetOutputKind::PackageNativeImplementation) {
+    let linker = if linked {
         // The driver retains its selections while the linker owns its independent output path.
         match native_linker(
             native_target,
@@ -401,7 +399,7 @@ fn requires_codegen(artifacts: &[TargetOutputKind]) -> bool {
         .iter()
         .copied()
         .map(ArtifactKind::from)
-        .any(|artifact| artifact.backend_kind().is_some() || artifact == ArtifactKind::PackageNativeImplementation)
+        .any(|artifact| artifact.backend_kind().is_some())
 }
 
 const fn is_linked(artifact: TargetOutputKind) -> bool {
@@ -412,16 +410,6 @@ const fn is_linked(artifact: TargetOutputKind) -> bool {
             | TargetOutputKind::SharedLibrary
             | TargetOutputKind::LinkedCompanion
     )
-}
-
-const fn native_build_configuration(
-    selected: bray_compilation::BuildConfiguration,
-    linked: bool,
-) -> bray_compilation::BuildConfiguration {
-    match (selected, linked) {
-        (bray_compilation::BuildConfiguration::Release, false) => bray_compilation::BuildConfiguration::ObjectRelease,
-        _ => selected,
-    }
 }
 
 fn target_outputs(
@@ -742,13 +730,7 @@ mod tests {
         let artifacts =
             required_artifacts(ProductKind::Executable, bray_target::NativeTarget::Aarch64MacOs, &configuration);
 
-        assert_eq!(
-            artifacts,
-            [
-                bray_target::TargetOutputKind::Executable,
-                bray_target::TargetOutputKind::LinkedCompanion,
-            ]
-        );
+        assert_eq!(artifacts, [bray_target::TargetOutputKind::Executable]);
     }
 
     #[test]

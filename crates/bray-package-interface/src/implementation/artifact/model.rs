@@ -44,22 +44,6 @@ impl ImplementationPayloadKind {
     }
 }
 
-pub(in crate::implementation) const fn native_index_discriminator(
-    kind: bray_native_artifact::NativeUnitKind,
-) -> [u8; 32] {
-    let mut discriminator = [0; 32];
-
-    discriminator[0] = match kind {
-        bray_native_artifact::NativeUnitKind::Object => 1,
-        bray_native_artifact::NativeUnitKind::Bitcode => 2,
-        bray_native_artifact::NativeUnitKind::OpaqueArchive => {
-            panic!("an archive is not a native code generation route")
-        }
-    };
-
-    discriminator
-}
-
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(in crate::implementation) struct ImplementationDirectoryEntry {
     pub(in crate::implementation) index: u64,
@@ -91,7 +75,7 @@ pub struct PackageImplementationArtifact {
     pub(super) artifact_hash: [u8; 32],
     pub(in crate::implementation) directory: Arc<[ImplementationDirectoryEntry]>,
     pub(super) decoded: Arc<[DecodedPayload]>,
-    pub(super) native_indexes: Arc<[NativeIndex; 3]>,
+    pub(super) native_index: Arc<NativeIndex>,
     pub(super) allocation: Arc<Mutex<crate::decode::DecodeBudget>>,
     pub(super) limits: InterfaceValidationLimits,
 }

@@ -24,11 +24,6 @@ pub(in crate::standard_library) enum BuildError {
     OsBindings(String),
     UnicodeData(String),
     NativeArchive(String),
-    ToolLaunch {
-        action: &'static str,
-        program: PathBuf,
-        source: std::io::Error,
-    },
     NativeSymbolInspection(crate::native_symbols::InspectionError),
     PlatformRoleExports {
         family: bray_runtime_interface::PlatformServiceFamily,
@@ -166,9 +161,6 @@ impl fmt::Display for BuildError {
             }
             Self::NativeArchive(error) => {
                 write!(formatter, "native archive could not be built: {error}")
-            }
-            Self::ToolLaunch { action, program, source } => {
-                write!(formatter, "{action}: could not run {}: {source}", program.display())
             }
             Self::TemporaryDirectory(error) => {
                 write!(formatter, "could not create staging directory: {error}")

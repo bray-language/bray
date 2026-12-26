@@ -23,73 +23,7 @@ use super::super::PackageImplementationArtifact;
 use super::support::{artifact_fixture, native_digest};
 
 #[test]
-fn primary_native_selection_preserves_opaque_bitcode_provenance() {
-    let fixture = artifact_fixture();
-
-    let encoded = encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
-
-    let target = NativeTarget::for_identity(fixture.bundle.implementation_configuration().target())
-        .expect("fixture `NativeTarget::for_identity` call must succeed");
-
-    let payload: Arc<[u8]> = Arc::from(b"native".as_slice());
-    let digest = native_digest(&payload);
-
-    for kind in [
-        NativeUnitKind::Object,
-        NativeUnitKind::Bitcode,
-        NativeUnitKind::OpaqueArchive,
-    ] {
-        for stamped in [false, true] {
-            let index = NativeArtifactIndex::try_new(
-                target,
-                native_digest(b"producer"),
-                [NativeUnit::new(
-                    digest,
-                    kind,
-                    NativeUnitSummary::opaque([]),
-                    [],
-                )],
-                [],
-            )
-            .expect("fixture native artifact index must be valid");
-
-            let index = if stamped {
-                index.with_bitcode_toolchain("llvm-test")
-            } else {
-                index
-            };
-
-            let artifact = PackageImplementationArtifact::try_from_export_bundle_with_native(
-                &encoded,
-                &fixture.bundle,
-                &index.encode().expect("fixture artifact must encode"),
-                &[(digest.bytes(), Arc::clone(&payload))],
-                &[],
-                InterfaceValidationLimits::default(),
-            )
-            .expect("fixture from export bundle with native must succeed");
-
-            for requested in [None, Some("llvm-test"), Some("other-llvm")] {
-                let expected = if stamped {
-                    (requested == Some("llvm-test")).then_some(NativeUnitKind::Bitcode)
-                } else {
-                    (kind != NativeUnitKind::Bitcode).then_some(NativeUnitKind::Object)
-                };
-
-                assert_eq!(
-                    artifact
-                        .native_representation(requested)
-                        .expect("fixture `native_representation` call must succeed")
-                        .map(|(kind, _)| kind),
-                    expected
-                );
-            }
-        }
-    }
-}
-
-#[test]
-fn variant_only_packages_validate_the_complete_native_payload_set() {
+fn native_only_packages_validate_the_complete_native_payload_set() {
     use crate::PackageNativeArtifactError;
 
     let fixture = artifact_fixture();
@@ -106,7 +40,7 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
     let target = NativeTarget::for_identity(fixture.bundle.implementation_configuration().target())
         .expect("fixture `NativeTarget::for_identity` call must succeed");
 
-    let bytes: Arc<[u8]> = Arc::from(b"bitcode".as_slice());
+    let bytes: Arc<[u8]> = Arc::from(b"object".as_slice());
     let digest = native_digest(&bytes);
 
     let index = NativeArtifactIndex::try_new(
@@ -114,47 +48,29 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
         native_digest(b"producer"),
         [NativeUnit::new(
             digest,
-            NativeUnitKind::Bitcode,
+            NativeUnitKind::Object,
             NativeUnitSummary::opaque([]),
             [],
         )],
         [],
     )
-    .expect("fixture native artifact index must be valid")
-    .with_bitcode_toolchain("llvm-test-revision");
+    .expect("fixture native artifact index must be valid");
 
     let encoded_index = index.encode().expect("fixture artifact must encode");
-    let variants = [(NativeUnitKind::Bitcode, encoded_index.as_slice())];
     let payloads = [(digest.bytes(), bytes)];
 
     let native = artifact
-        .try_native_only_artifact(&variants, &payloads)
+        .try_native_only_artifact(&encoded_index, &payloads)
         .expect("fixture native only artifact must succeed");
 
-    assert_eq!(native.native_artifact(), Ok(None));
-    assert_eq!(native.native_variant(NativeUnitKind::Object), Ok(None));
-
-    assert_eq!(native.native_representation(None), Ok(None));
-    assert_eq!(native.native_representation(Some("other-llvm")), Ok(None));
-
-    assert_eq!(
-        native.native_representation(Some("llvm-test-revision")),
-        Ok(Some((NativeUnitKind::Bitcode, index.clone())))
-    );
-
-    assert_eq!(native.native_variant(NativeUnitKind::Bitcode), Ok(Some(index)));
+    assert_eq!(native.native_artifact(), Ok(Some(index)));
+    assert_eq!(native.verify_all(), Ok(()));
 
     let missing = artifact
-        .try_native_only_artifact(&variants, &[])
+        .try_native_only_artifact(&encoded_index, &[])
         .expect("fixture native only artifact must succeed");
 
     assert_eq!(missing.verify_all(), Err(PackageNativeArtifactError::MissingUnit(digest)));
-
-    let orphan = artifact
-        .try_native_only_artifact(&[], &payloads)
-        .expect("fixture native only artifact must succeed");
-
-    assert_eq!(orphan.verify_all(), Err(PackageNativeArtifactError::MissingIndex));
 
     let empty_index = NativeArtifactIndex::try_new(target, native_digest(b"producer"), [], [])
         .expect("fixture native artifact index must be valid")
@@ -162,57 +78,12 @@ fn variant_only_packages_validate_the_complete_native_payload_set() {
         .expect("fixture artifact must encode");
 
     let orphan = artifact
-        .try_native_only_artifact(&[(NativeUnitKind::Object, &empty_index)], &payloads)
+        .try_native_only_artifact(&empty_index, &payloads)
         .expect("fixture native only artifact must succeed");
 
     assert_eq!(
         orphan.verify_all(),
         Err(PackageNativeArtifactError::UnindexedUnit(digest.bytes()))
-    );
-}
-
-#[test]
-fn native_representations_in_one_package_must_share_their_producer() {
-    let fixture = artifact_fixture();
-
-    let interface = encode_package_interface(&fixture.bundle).expect("fixture package interface must encode");
-
-    let artifact = PackageImplementationArtifact::try_from_export_bundle(
-        &interface,
-        &fixture.bundle,
-        InterfaceValidationLimits::default(),
-    )
-    .expect("fixture from export bundle must succeed");
-
-    let target = NativeTarget::for_identity(fixture.bundle.implementation_configuration().target())
-        .expect("fixture `NativeTarget::for_identity` call must succeed");
-
-    let object = NativeArtifactIndex::try_new(target, native_digest(b"first"), [], [])
-        .expect("fixture native artifact index must be valid")
-        .encode()
-        .expect("fixture artifact must encode");
-
-    let bitcode = NativeArtifactIndex::try_new(target, native_digest(b"second"), [], [])
-        .expect("fixture native artifact index must be valid")
-        .encode()
-        .expect("fixture artifact must encode");
-
-    let mismatched = artifact
-        .try_native_only_artifact(
-            &[
-                (NativeUnitKind::Object, object.as_slice()),
-                (NativeUnitKind::Bitcode, bitcode.as_slice()),
-            ],
-            &[],
-        )
-        .expect("fixture native only artifact must succeed");
-
-    assert_eq!(
-        mismatched.verify_all(),
-        Err(crate::PackageNativeArtifactError::Index(NativeIndexError::WrongProducer {
-            expected: native_digest(b"first"),
-            actual: native_digest(b"second")
-        },))
     );
 }
 
@@ -226,8 +97,8 @@ fn native_package_units_round_trip_with_exact_source_binding() {
     let target = NativeTarget::for_identity(fixture.bundle.implementation_configuration().target())
         .unwrap_or_else(|| panic!("test package target must be supported"));
 
-    let first = b"independent first bitcode";
-    let second = b"independent second bitcode";
+    let first = b"independent first object";
+    let second = b"independent second object";
     let first_digest = native_digest(first);
     let second_digest = native_digest(second);
 
@@ -282,7 +153,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
 
     let first_unit = NativeUnit::new(
         first_digest,
-        NativeUnitKind::Bitcode,
+        NativeUnitKind::Object,
         NativeUnitSummary::Exact {
             definitions: Arc::from([NativeDefinition::new(
                 NativeSymbolContract::required_name(symbol),
@@ -294,7 +165,7 @@ fn native_package_units_round_trip_with_exact_source_binding() {
         [],
     );
 
-    let second_unit = NativeUnit::new(second_digest, NativeUnitKind::Bitcode, NativeUnitSummary::opaque([]), []);
+    let second_unit = NativeUnit::new(second_digest, NativeUnitKind::Object, NativeUnitSummary::opaque([]), []);
 
     let index = NativeArtifactIndex::try_new(target, native_digest(b"producer"), [second_unit, first_unit], [])
         .unwrap_or_else(|error| panic!("test native index must validate: {error:?}"));
@@ -539,9 +410,9 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
     let target = NativeTarget::for_identity(fixture.bundle.implementation_configuration().target())
         .unwrap_or_else(|| panic!("test package target must be supported"));
 
-    let function = b"function bitcode";
+    let function = b"function object";
     let data = b"function pointer data";
-    let initializer = b"initializer bitcode";
+    let initializer = b"initializer object";
     let function_id = native_digest(function);
     let data_id = native_digest(data);
     let initializer_id = native_digest(initializer);
@@ -554,7 +425,7 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
 
     let function_unit = NativeUnit::new(
         function_id,
-        NativeUnitKind::Bitcode,
+        NativeUnitKind::Object,
         NativeUnitSummary::Exact {
             definitions: Arc::from([NativeDefinition::new(
                 named("callback"),
@@ -568,7 +439,7 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
 
     let data_unit = NativeUnit::new(
         data_id,
-        NativeUnitKind::Bitcode,
+        NativeUnitKind::Object,
         NativeUnitSummary::Exact {
             definitions: Arc::from([NativeDefinition::new(
                 named("callback_table"),
@@ -582,7 +453,7 @@ fn native_package_preserves_function_address_data_initialization_and_group() {
 
     let initializer_unit = NativeUnit::new(
         initializer_id,
-        NativeUnitKind::Bitcode,
+        NativeUnitKind::Object,
         NativeUnitSummary::Exact {
             definitions: Arc::from([]),
             references: Arc::from([named("callback_table")]),

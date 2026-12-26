@@ -19,13 +19,14 @@ use super::constraints::{
     add_expectations, add_intrinsic_constraints, add_relationship_constraints, add_semantic_context_constraints,
     contained_type, is_lambda,
 };
-use super::context::{InferenceTypeId, SourcedType, TypeInferenceContext};
+use super::context::{SourcedType, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
-use super::literal::{adapt_contextual_literals, apply_defaults, takes_default};
+use super::literal::AdaptableLiterals;
 use super::open_call::innermost_open_call_contents;
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
 use super::values::given_values;
+use super::variables::NodeVariables;
 use super::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 
 pub(crate) enum SessionProgress<T> {
@@ -65,9 +66,9 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     request: CheckerUnitView<'view, C>,
-    expressions: Vec<BoundExpressionId>,
-    variables: BTreeMap<BoundExpressionId, InferenceTypeId>,
-    block_variables: BTreeMap<BoundBlockId, InferenceTypeId>,
+    variables: NodeVariables<BoundExpressionId>,
+    block_variables: NodeVariables<BoundBlockId>,
+    literals: AdaptableLiterals,
     regions: ExpressionTypeRegions,
     types: ExpressionTypeDependencies,
     inference: TypeInferenceContext,
@@ -86,69 +87,44 @@ where
             return SessionProgress::Cancelled;
         }
 
-        let Some(nodes) = collect_nodes(request) else {
-            return SessionProgress::Cancelled;
-        };
+        let nodes = collect_nodes(request);
 
         let types = ExpressionTypeDependencies::new(request, selections);
         let mut inference = TypeInferenceContext::new(types.error, types.never);
-        let mut variables = BTreeMap::new();
-        let mut block_variables = BTreeMap::new();
+        let mut variables = NodeVariables::default();
+        let mut block_variables = NodeVariables::default();
 
         initialize_expression_variables(request, &nodes.expressions, &types, &mut variables, &mut inference);
 
         for entry in selections {
-            if let Some(variable) = variables.get(&entry.expression())
+            if let Some(variable) = variables.get(entry.expression())
                 && matches!(
                     entry.selection(),
                     SemanticSelection::Operation(SelectedOperation::Member(target)) if target.is_callable_declaration()
                 )
             {
-                inference.mark_function_name(*variable);
+                inference.mark_function_name(variable);
             }
         }
 
         initialize_non_value_expressions(&nodes.non_value_expressions, &variables, types.error, &mut inference);
 
-        if request.is_cancelled() {
-            return SessionProgress::Cancelled;
-        }
-
         initialize_block_variables(request, &nodes.blocks, &mut block_variables, &mut inference);
 
         let block_owners = crate::unit::expression_block_owners(request, nodes.expressions.iter().copied());
 
-        if request.is_cancelled() {
-            return SessionProgress::Cancelled;
-        }
+        let regions =
+            initialize_expression_type_regions(request, &variables, &block_variables, block_owners, &mut inference);
 
-        let regions = initialize_expression_type_regions(
-            request,
-            &nodes.expressions,
-            &nodes.blocks,
-            &variables,
-            &block_variables,
-            block_owners,
-            &mut inference,
-        );
-
-        if !add_relationship_constraints(
-            request,
-            &nodes.expressions,
-            &variables,
-            &block_variables,
-            &regions,
-            &types,
-            &mut inference,
-        ) {
-            return SessionProgress::Cancelled;
-        }
+        add_relationship_constraints(request, &variables, &block_variables, &regions, &types, &mut inference);
 
         add_semantic_context_constraints(request, &variables, types.boolean, &mut inference);
 
+        let literals = AdaptableLiterals::collect(request, &variables);
+
         SessionProgress::Complete(Self {
             request,
-            expressions: nodes.expressions,
+            literals,
             variables,
             block_variables,
             regions,
@@ -210,7 +186,7 @@ where
     }
 
     pub(crate) fn add_evidence(&mut self, expression: BoundExpressionId, ty: TypeId) {
-        let Some(variable) = self.variables.get(&expression).copied() else {
+        let Some(variable) = self.variables.get(expression) else {
             panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
@@ -218,7 +194,7 @@ where
     }
 
     fn replace_evidence(&mut self, expression: BoundExpressionId, ty: TypeId) {
-        let Some(variable) = self.variables.get(&expression).copied() else {
+        let Some(variable) = self.variables.get(expression) else {
             panic!("expression {:?} must have a committed node and inference input", expression);
         };
 
@@ -237,16 +213,16 @@ where
     }
 
     pub(crate) fn add_expectation(&mut self, expression: BoundExpressionId, ty: TypeId) {
-        if let Some(()) = add_expectations(
+        add_expectations(
             self.request,
             [ExpressionTypeExpectation::new(expression, ty)],
             &self.variables,
             &mut self.inference,
-        ) {}
+        );
     }
 
     pub(crate) fn expression_type(&mut self, expression: BoundExpressionId) -> Option<ExpressionTypeResult> {
-        let variable = self.variables.get(&expression).copied()?;
+        let variable = self.variables.get(expression)?;
 
         self.inference.result(variable)
     }
@@ -256,7 +232,7 @@ where
         expression: BoundExpressionId,
         is_match: impl FnMut(TypeId) -> bool,
     ) -> Option<TypeId> {
-        let variable = self.variables.get(&expression).copied()?;
+        let variable = self.variables.get(expression)?;
 
         self.inference
             .unique_matching_expectation(variable, is_match)
@@ -266,24 +242,22 @@ where
     pub(crate) fn preview(&mut self) -> CheckedExpressionTypes {
         let views = box_views(self.request, &self.variables, &mut self.inference);
 
-        let entries = self.expressions.iter().map(|expression| {
+        let entries = self.variables.iter().map(|(expression, variable)| {
             let result = self
-                .variables
-                .get(expression)
-                .copied()
-                .and_then(|variable| self.inference.result(variable))
+                .inference
+                .result(variable)
                 .or_else(|| {
-                    let own = self.inference.shown_own_type(*expression)?;
+                    let own = self.inference.shown_own_type(expression)?;
 
                     Some(ExpressionTypeResult::new(own, ExpressionTypeStatus::Valid))
                 })
                 .unwrap_or_else(|| ExpressionTypeResult::new(self.types.error, ExpressionTypeStatus::Recovered));
 
             let result = views
-                .get(expression)
+                .get(&expression)
                 .map_or(result, |(viewed, _)| ExpressionTypeResult::new(*viewed, result.status()));
 
-            ExpressionTypeEntry::new(*expression, result)
+            ExpressionTypeEntry::new(expression, result)
         });
 
         let types = CheckedExpressionTypes::new(self.request.view().unit(), self.request.view().kind(), entries)
@@ -306,7 +280,7 @@ where
     }
 
     pub(crate) fn expressions(&self) -> &[BoundExpressionId] {
-        &self.expressions
+        self.variables.nodes()
     }
 
     pub(crate) fn propagate(&mut self) -> SessionProgress<()> {
@@ -315,51 +289,41 @@ where
                 return SessionProgress::Cancelled;
             }
 
-            let Some(propagated) = propagate_dynamic_constraints(
+            let revision = self.inference.revision();
+
+            propagate_dynamic_constraints(
                 self.request,
-                &self.expressions,
                 &self.variables,
                 &self.block_variables,
                 &self.regions,
                 &self.types,
                 &mut self.inference,
-            ) else {
-                return SessionProgress::Cancelled;
-            };
+            );
 
-            let Some(adapted) =
-                adapt_contextual_literals(self.request, &self.expressions, &self.variables, &mut self.inference)
-            else {
-                return SessionProgress::Cancelled;
-            };
+            self.literals.adapt(self.request, &mut self.inference);
 
-            if propagated || adapted {
-                continue;
+            if self.inference.revision() == revision {
+                return SessionProgress::Complete(());
             }
-
-            return SessionProgress::Complete(());
         }
     }
 
     /// Gives the next expressions that nothing expects a type for their default types.
     ///
     /// The caller propagates the new types and asks again until the revision stays the same.
-    pub(crate) fn apply_next_defaults(&mut self) -> SessionProgress<()> {
+    pub(crate) fn apply_next_defaults(&mut self) {
         // A call can choose its candidate and its generic arguments from what its arguments are by themselves. It then
         // gives them their types, which can differ from their own, and can give a literal its type.
         if self.inference.show_own_types() || self.apply_own_lambda_types() {
-            return SessionProgress::Complete(());
+            return;
         }
 
+        let mut defaults = self.literals.untyped(&mut self.inference);
         let mut open_calls = BTreeSet::new();
-        let mut defaults = BTreeSet::new();
 
-        for &expression in &self.expressions {
-            if takes_default(self.request, expression, &self.variables, &mut self.inference) {
-                defaults.insert(expression);
-            } else if matches!(self.request.view().expression(expression), Some(BoundExpression::Call(_)))
-                && let Some(variable) = self.variables.get(&expression)
-                && self.inference.evidence(*variable).is_none()
+        for (expression, variable) in self.variables.iter() {
+            if matches!(self.request.view().expression(expression), Some(BoundExpression::Call(_)))
+                && self.inference.evidence(variable).is_none()
             {
                 open_calls.insert(expression);
             }
@@ -370,31 +334,20 @@ where
                 self.apply_own_argument_types();
             }
 
-            return SessionProgress::Complete(());
+            return;
         }
 
-        let call_contents = if open_calls.is_empty() {
-            Vec::new()
-        } else {
+        if !open_calls.is_empty() {
             let root = self.request.outermost_node();
 
-            let Some(contents) = innermost_open_call_contents(self.request, root, &open_calls, &defaults) else {
-                return SessionProgress::Cancelled;
-            };
+            let contents = innermost_open_call_contents(self.request, root, &open_calls, &defaults);
 
-            contents
-        };
-
-        let expressions = if call_contents.is_empty() {
-            &self.expressions
-        } else {
-            &call_contents
-        };
-
-        match apply_defaults(self.request, expressions, &self.variables, &self.types, &mut self.inference) {
-            Some(_) => SessionProgress::Complete(()),
-            None => SessionProgress::Cancelled,
+            if !contents.is_empty() {
+                defaults = contents;
+            }
         }
+
+        self.literals.apply_defaults(&defaults, &self.types, &mut self.inference);
     }
 
     fn apply_own_lambda_types(&mut self) -> bool {
@@ -407,7 +360,7 @@ where
     /// is about the call. Elsewhere a function needs an expected type.
     fn apply_own_argument_types(&mut self) {
         let arguments = self
-            .expressions
+            .expressions()
             .iter()
             .filter_map(|expression| match self.request.view().expression(*expression) {
                 Some(BoundExpression::Call(call)) => Some(call.arguments()),
@@ -424,12 +377,12 @@ where
     fn apply_own_types(&mut self, is_selected: impl Fn(BoundExpressionId) -> bool) -> bool {
         let before = self.inference.revision();
 
-        for (expression, variable) in &self.variables {
-            if let Some(own) = self.inference.own_type(*expression)
-                && self.inference.evidence(*variable).is_none()
-                && is_selected(*expression)
+        for (expression, variable) in self.variables.iter() {
+            if let Some(own) = self.inference.own_type(expression)
+                && self.inference.evidence(variable).is_none()
+                && is_selected(expression)
             {
-                self.inference.add_evidence(*variable, own, *expression);
+                self.inference.add_evidence(variable, own, expression);
             }
         }
 
@@ -445,18 +398,12 @@ where
             return SessionProgress::Cancelled;
         }
 
-        let ordered_variables = self
-            .expressions
-            .iter()
-            .filter_map(|expression| self.variables.get(expression).copied().map(|variable| (*expression, variable)))
-            .collect::<Vec<_>>();
-
         let own_types = self.inference.take_own_types();
 
         let views = box_views(self.request, &self.variables, &mut self.inference);
 
         let (mut results, conflicts, unresolved) =
-            self.inference.finish(&ordered_variables, |ty| contained_type(self.request, ty));
+            self.inference.finish(&self.variables, |ty| contained_type(self.request, ty));
 
         for (expression, result) in &mut results {
             if let Some((viewed, _)) = views.get(expression) {
@@ -479,7 +426,7 @@ where
     fn reject_absences(&mut self) -> Vec<(BoundExpressionId, TypeId)> {
         let mut absences = Vec::new();
 
-        for &expression in &self.expressions {
+        for (expression, variable) in self.variables.iter() {
             let is_absence = matches!(
                 self.request.view().expression(expression),
                 Some(BoundExpression::Structured(structured))
@@ -489,10 +436,6 @@ where
             if !is_absence {
                 continue;
             }
-
-            let Some(variable) = self.variables.get(&expression).copied() else {
-                continue;
-            };
 
             if self.inference.evidence(variable).is_some() {
                 continue;
@@ -514,12 +457,8 @@ where
     }
 
     fn add_return_expectations(&mut self, result_type: TypeId) {
-        for index in 0..self.expressions.len() {
-            if self.request.is_cancelled() {
-                return;
-            }
-
-            let expression = self.expressions[index];
+        for index in 0..self.expressions().len() {
+            let expression = self.expressions()[index];
 
             let Some(bray_bound_tree::BoundExpression::ControlTransfer(transfer)) =
                 self.request.view().expression(expression)
@@ -534,7 +473,7 @@ where
             match transfer.operand() {
                 Some(operand) => self.add_expectation(operand, result_type),
                 None if result_type != self.types.unit => {
-                    let Some(variable) = self.variables.get(&expression).copied() else {
+                    let Some(variable) = self.variables.get(expression) else {
                         continue;
                     };
 
@@ -556,7 +495,7 @@ struct CollectedNodes {
     blocks: Vec<BoundBlockId>,
 }
 
-fn collect_nodes<C>(request: CheckerUnitView<'_, C>) -> Option<CollectedNodes>
+fn collect_nodes<C>(request: CheckerUnitView<'_, C>) -> CollectedNodes
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -565,10 +504,6 @@ where
     let mut blocks = BTreeSet::new();
 
     let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
-        if request.is_cancelled() {
-            return BoundWalkControl::Stop;
-        }
-
         if let BoundWalkEvent::Enter(node) = event {
             match node {
                 AnyBoundNodeId::Expression(id) => {
@@ -593,27 +528,27 @@ where
 
     match outcome {
         BoundWalkOutcome::Completed => {}
-        BoundWalkOutcome::Stopped => return None,
+        BoundWalkOutcome::Stopped => unreachable!("the walk visits every node"),
         BoundWalkOutcome::MissingNode(node) => {
             panic!("bound node {:?} must belong to the committed tree and checked inputs", node);
         }
     }
 
-    Some(CollectedNodes {
+    CollectedNodes {
         expressions: expressions.into_iter().collect(),
         non_value_expressions: non_value_expressions.into_iter().collect(),
         blocks: blocks.into_iter().collect(),
-    })
+    }
 }
 
 fn initialize_non_value_expressions(
     expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     error: TypeId,
     inference: &mut TypeInferenceContext,
 ) {
     for expression in expressions {
-        let Some(variable) = variables.get(expression).copied() else {
+        let Some(variable) = variables.get(*expression) else {
             continue;
         };
 
@@ -626,16 +561,12 @@ fn initialize_expression_variables<C>(
     request: CheckerUnitView<'_, C>,
     expressions: &[BoundExpressionId],
     types: &ExpressionTypeDependencies,
-    variables: &mut BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &mut NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
     for &expression in expressions {
-        if request.is_cancelled() {
-            return;
-        }
-
         let Some(bound) = request.view().expression(expression) else {
             panic!("expression {:?} must have a committed node and inference input", expression);
         };
@@ -646,7 +577,7 @@ fn initialize_expression_variables<C>(
             );
         };
 
-        variables.insert(expression, variable);
+        variables.push(expression, variable);
 
         if names_function(bound) {
             inference.mark_function_name(variable);
@@ -724,16 +655,12 @@ fn intrinsic_expression_type(expression: &BoundExpression) -> Option<TypeId> {
 fn initialize_block_variables<C>(
     request: CheckerUnitView<'_, C>,
     blocks: &[BoundBlockId],
-    variables: &mut BTreeMap<BoundBlockId, InferenceTypeId>,
+    variables: &mut NodeVariables<BoundBlockId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
     for &block in blocks {
-        if request.is_cancelled() {
-            return;
-        }
-
         let Some(bound) = request.view().block(block) else {
             panic!(
                 "bound node {:?} must belong to the committed tree and checked inputs",
@@ -747,6 +674,6 @@ fn initialize_block_variables<C>(
             );
         };
 
-        variables.insert(block, variable);
+        variables.push(block, variable);
     }
 }

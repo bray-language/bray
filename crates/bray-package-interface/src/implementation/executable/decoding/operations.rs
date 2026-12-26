@@ -469,8 +469,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             0 => Ok(MirPanicCause::Message(self.operand()?)),
             1 => Ok(MirPanicCause::Assertion(self.optional_operand()?)),
             2 => Ok(MirPanicCause::ExplicitTestFailure(self.operand()?)),
-            3 => Ok(MirPanicCause::MemoryLayoutSizeOverflow),
-            4 => Ok(MirPanicCause::MemoryLayoutUnsupportedAlignment),
             other => Err(unknown_tag(field, other)),
         }
     }

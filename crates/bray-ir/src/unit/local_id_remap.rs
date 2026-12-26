@@ -221,7 +221,6 @@ fn remap_panic_cause(cause: &mut MirPanicCause, mappings: &impl MirLocalIdMappin
                 message.remap_local_ids(mappings);
             }
         }
-        MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
     }
 }
 

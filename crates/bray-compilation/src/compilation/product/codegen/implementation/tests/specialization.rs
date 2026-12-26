@@ -46,7 +46,7 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
         .unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
     let reachability = compilation
-        .codegen_reachability(roots.clone(), None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots.clone(), None, &target, CodegenOptions::default(), &cancellation)
         .unwrap_or_else(|error| panic!("generic reachability must close: {error:?}"));
 
     let reversed_reachability = compilation
@@ -55,7 +55,6 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
             None,
             &target,
             CodegenOptions::default(),
-            false,
             &cancellation,
         )
         .unwrap_or_else(|error| panic!("reversed reachability must close: {error:?}"));
@@ -386,7 +385,7 @@ fn trait_owned_default_bodies_specialize_with_the_selected_implementation() {
         .unwrap_or_else(|error| panic!("trait default roots must resolve: {error:?}"));
 
     compilation
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .unwrap_or_else(|error| panic!("trait default reachability must close: {error:?}"));
 
     let plan = development_native_plan(&compilation)
@@ -454,7 +453,7 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
         .unwrap_or_else(|error| panic!("constrained trait roots must resolve: {error:?}"));
 
     compilation
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .unwrap_or_else(|error| panic!("constrained trait reachability must close: {error:?}"));
 
     let plan = development_native_plan(&compilation)
@@ -713,7 +712,6 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
             None,
             &target,
             CodegenOptions::default(),
-            false,
             &cancellation,
         )
         .unwrap_or_else(|error| panic!("generic reachability must close: {error:?}"));

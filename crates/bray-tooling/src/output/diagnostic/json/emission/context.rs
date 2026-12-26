@@ -206,11 +206,6 @@ pub(in crate::output::diagnostic::json) fn diagnostic_failure_context(
                         ),
                     ))
                 }
-                bray_diagnostics::DiagnosticFailureValue::ExternalToolExit(value) => {
-                    DiagnosticEmissionFieldValueJson::ExternalToolExit(
-                        super::super::DiagnosticExternalToolExitJson::from_exit(value),
-                    )
-                }
                 bray_diagnostics::DiagnosticFailureValue::InterfaceSymbolIdentity(value) => {
                     DiagnosticEmissionFieldValueJson::InterfaceSymbolIdentity(
                         DiagnosticInterfaceSymbolIdentityJson::from_identity(value),
@@ -268,9 +263,7 @@ pub(in crate::output::diagnostic::json) fn diagnostic_presented_values(
         .iter()
         .flat_map(|presented| {
             let value = match presented {
-                Value::HostReport(report) | Value::BackendReport(report) => {
-                    DiagnosticEmissionFieldValueJson::Foreign(report.into())
-                }
+                Value::HostReport(report) => DiagnosticEmissionFieldValueJson::Foreign(report.into()),
                 Value::ActualValue(value) | Value::SupportedLimit(value) => {
                     DiagnosticEmissionFieldValueJson::Natural(value.to_string())
                 }
@@ -287,7 +280,6 @@ pub(in crate::output::diagnostic::json) fn diagnostic_presented_values(
                         values.iter().map(|value| bray_base::lowercase_hex(value)).collect(),
                     )
                 }
-                Value::CodegenLimit(limit) => return codegen_limit_fields(*limit),
                 Value::InterfaceValidation(failure) => DiagnosticEmissionFieldValueJson::InterfaceValidationFailure(
                     super::super::interface_validation_failure_json(failure),
                 ),
@@ -499,11 +491,51 @@ mod tests {
     }
 
     #[test]
+    fn every_codegen_limit_serializes_its_quantity_and_value() {
+        use bray_diagnostics::{
+            DiagnosticArtifactContentProblem, DiagnosticArtifactKind, DiagnosticCodegenLimit as Limit,
+            DiagnosticCodegenResource, DiagnosticTargetConstraint,
+        };
+
+        let limits = [
+            Limit::TargetValue {
+                constraint: DiagnosticTargetConstraint::AllocationAlignment,
+                actual: 1 << 40,
+            },
+            Limit::Resource {
+                resource: DiagnosticCodegenResource::StaticArrayLength,
+                actual: 5_000_000_000,
+            },
+            Limit::ArtifactContent {
+                artifact: DiagnosticArtifactKind::RelocatableObject,
+                problem: DiagnosticArtifactContentProblem::LengthExceeded,
+            },
+        ];
+
+        assert_eq!(
+            serde_json::to_value(limits.map(super::codegen_limit_fields)).expect("fixture JSON must serialize"),
+            serde_json::json!([
+                [
+                    {"name": "constraint", "value": {"kind": "text", "value": "allocation_alignment"}},
+                    {"name": "actual", "value": {"kind": "natural", "value": "1099511627776"}},
+                ],
+                [
+                    {"name": "resource", "value": {"kind": "text", "value": "static_array_length"}},
+                    {"name": "actual", "value": {"kind": "natural", "value": "5000000000"}},
+                ],
+                [
+                    {"name": "artifact_kind", "value": {"kind": "text", "value": "relocatable_object"}},
+                    {"name": "cause", "value": {"kind": "text", "value": "length_exceeded"}},
+                ],
+            ])
+        );
+    }
+
+    #[test]
     fn every_presented_value_serializes_under_its_stable_key() {
         use bray_diagnostics::{
-            DiagnosticArtifactContentProblem, DiagnosticArtifactKind, DiagnosticCodegenLimit,
-            DiagnosticCodegenResource, DiagnosticForeignText, DiagnosticPresentedValue as Value, DiagnosticProductKind,
-            DiagnosticRuntimeRole, DiagnosticSourceRole, DiagnosticTargetConstraint,
+            DiagnosticForeignText, DiagnosticPresentedValue as Value, DiagnosticProductKind, DiagnosticRuntimeRole,
+            DiagnosticSourceRole,
         };
 
         let role = DiagnosticRuntimeRole::AtomicWordWait;
@@ -521,18 +553,6 @@ mod tests {
             Value::ActualPanicReportContext(false),
             Value::ExpectedParameters(Box::new([[1; 32]])),
             Value::ActualParameters(Box::new([])),
-            Value::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
-                constraint: DiagnosticTargetConstraint::AllocationAlignment,
-                actual: 1 << 40,
-            }),
-            Value::CodegenLimit(DiagnosticCodegenLimit::Resource {
-                resource: DiagnosticCodegenResource::StaticArrayLength,
-                actual: 5_000_000_000,
-            }),
-            Value::CodegenLimit(DiagnosticCodegenLimit::ArtifactContent {
-                artifact: DiagnosticArtifactKind::RelocatableObject,
-                problem: DiagnosticArtifactContentProblem::LengthExceeded,
-            }),
             Value::RuntimeRole(role),
             Value::PlatformRole(bray_testing::diagnostic_snippet("bray.thread.spawn")),
             Value::FirstRole(DiagnosticSourceRole::Runtime(role)),
@@ -564,12 +584,6 @@ mod tests {
             {"name": "actual_panic_report_context", "value": {"kind": "boolean", "value": false}},
             {"name": "expected_parameters", "value": {"kind": "identity_list", "value": ["0101010101010101010101010101010101010101010101010101010101010101"]}},
             {"name": "actual_parameters", "value": {"kind": "identity_list", "value": []}},
-            {"name": "constraint", "value": {"kind": "text", "value": "allocation_alignment"}},
-            {"name": "actual", "value": {"kind": "natural", "value": "1099511627776"}},
-            {"name": "resource", "value": {"kind": "text", "value": "static_array_length"}},
-            {"name": "actual", "value": {"kind": "natural", "value": "5000000000"}},
-            {"name": "artifact_kind", "value": {"kind": "text", "value": "relocatable_object"}},
-            {"name": "cause", "value": {"kind": "text", "value": "length_exceeded"}},
             {"name": "runtime_role", "value": {"kind": "text", "value": "atomic_word_wait"}},
             {"name": "platform_role", "value": {"kind": "text", "value": "bray.thread.spawn"}},
             {"name": "first_role", "value": {"kind": "text", "value": "atomic_word_wait"}},

@@ -91,9 +91,7 @@ trusted internal func primary_text(
             case 3 { yield write(&b"runtime panic"[..]); }
             case 4 { yield write(&b"allocation failure"[..]); }
             case 5 { yield write(&b"entry failure"[..]); }
-            case 6 { yield write(&b"memory layout size overflow"[..]); }
-            case 7 { yield write(&b"unsupported memory alignment"[..]); }
-            case 8 { yield worker_failure(value); }
+            case 6 { yield worker_failure(value); }
             case _ { trusted core.target.abort(); }
         };
 

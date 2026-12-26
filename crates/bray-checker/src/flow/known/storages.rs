@@ -78,7 +78,7 @@ pub(super) struct NamedInputs<'a> {
 impl BodyPremises<'_> {
     /// Whether a condition says something about which storage a place names.
     pub(super) fn names_storage(&self, condition: ConstantTermId) -> bool {
-        let same = self.groups.types().same_storage;
+        let same = self.groups.types().predicates.same_storage;
 
         same.is_some_and(|same| names_storage(self.constants, same, condition))
     }
@@ -99,7 +99,7 @@ impl BodyPremises<'_> {
             .filter(|(_, condition, _)| self.names_storage(*condition))
             .collect::<Vec<_>>();
 
-        let Some(same) = self.groups.types().same_storage else {
+        let Some(same) = self.groups.types().predicates.same_storage else {
             return Ok(unproven);
         };
 

@@ -16,7 +16,7 @@ pub(super) fn compilation_inputs(
     package_source_authority: crate::PackageSourceAuthority,
     refused_trusted_package: Option<&PackageIdentity>,
     standard_library: Option<&bray_standard_library::StandardLibraryResolver>,
-    native_implementations: &[bray_package_interface::PackageArtifactInput],
+    native_dependencies: &[bray_package_interface::PackageArtifactInput],
     options: &CompilationOptions,
     sources: &SourceStore,
     source_diagnostics: &DiagnosticBag,
@@ -33,7 +33,7 @@ pub(super) fn compilation_inputs(
         package_identity,
         package_source_authority,
         standard_library,
-        native_implementations,
+        native_dependencies,
     );
 
     inputs.insert(CompilationInputKey::RefusedTrustedPackage, &refused_trusted_package);
@@ -52,7 +52,7 @@ fn insert_package_inputs(
     package_identity: &PackageIdentity,
     package_source_authority: crate::PackageSourceAuthority,
     standard_library: Option<&bray_standard_library::StandardLibraryResolver>,
-    native_implementations: &[bray_package_interface::PackageArtifactInput],
+    native_dependencies: &[bray_package_interface::PackageArtifactInput],
 ) {
     inputs.insert(CompilationInputKey::PackageIdentity, package_identity);
 
@@ -63,7 +63,7 @@ fn insert_package_inputs(
         &standard_library.map(|resolver| resolver.root().path()),
     );
 
-    inputs.insert(CompilationInputKey::NativeImplementations, &native_implementations);
+    inputs.insert(CompilationInputKey::NativeDependencies, &native_dependencies);
 }
 
 fn insert_source_inputs(inputs: &mut CompilationInputs, sources: &SourceStore, source_diagnostics: &DiagnosticBag) {
@@ -122,7 +122,7 @@ fn insert_dependency_input(
 
     inputs.insert(CompilationInputKey::DependencyInterface(interface), &interface_value);
 
-    let implementation_value = (input.implementation_input(), input.native_implementations());
+    let implementation_value = input.implementation_input();
 
     inputs.insert(CompilationInputKey::DependencyImplementation(interface), &implementation_value);
 }
@@ -211,10 +211,10 @@ impl Compilation {
         self.state.package_interface_export.as_ref()
     }
 
-    pub(super) fn native_implementation_inputs(&self) -> &[bray_package_interface::PackageArtifactInput] {
-        self.record_input(CompilationInputKey::NativeImplementations);
+    pub(super) fn native_dependency_inputs(&self) -> &[bray_package_interface::PackageArtifactInput] {
+        self.record_input(CompilationInputKey::NativeDependencies);
 
-        &self.state.native_implementations
+        &self.state.native_dependencies
     }
 
     pub(super) fn record_codegen_configuration(&self) {

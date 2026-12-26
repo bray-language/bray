@@ -514,9 +514,9 @@ pub struct CompilationProfileCodegenUnit {
 pub struct CompilationProfileLibraryArtifact {
     /// Resolved index path.
     pub path: String,
-    /// Number of selected LLVM modules.
-    pub modules: u32,
-    /// Total size of selected LLVM modules.
+    /// Number of selected native units.
+    pub units: u32,
+    /// Total size of selected native units.
     pub bytes: u64,
 }
 

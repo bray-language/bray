@@ -23,18 +23,14 @@ pub(super) fn innermost_open_call_contents<C>(
     root: AnyBoundNodeId,
     open_calls: &BTreeSet<BoundExpressionId>,
     defaults: &BTreeSet<BoundExpressionId>,
-) -> Option<Vec<BoundExpressionId>>
+) -> BTreeSet<BoundExpressionId>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let mut calls: Vec<OpenCall> = Vec::new();
-    let mut selected = Vec::new();
+    let mut selected = BTreeSet::new();
 
     let outcome = walk_bound_unit_view(request.view(), root, |event| {
-        if request.is_cancelled() {
-            return BoundWalkControl::Stop;
-        }
-
         match event {
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
                 if let Some(call) = calls.last_mut() {
@@ -71,8 +67,8 @@ where
     });
 
     match outcome {
-        BoundWalkOutcome::Completed => Some(selected),
-        BoundWalkOutcome::Stopped => None,
+        BoundWalkOutcome::Completed => selected,
+        BoundWalkOutcome::Stopped => unreachable!("the walk visits every node"),
         BoundWalkOutcome::MissingNode(node) => {
             panic!("bound node {node:?} must belong to the committed tree and checked inputs")
         }

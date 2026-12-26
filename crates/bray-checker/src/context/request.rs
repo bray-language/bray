@@ -1,4 +1,4 @@
-use crate::SemanticUnitContext;
+use crate::{LanguagePredicates, SemanticUnitContext};
 use bray_base::Cancellation;
 use bray_compiler_known::ImplementationHook;
 use bray_declarations::SyntaxAnchor;
@@ -380,6 +380,9 @@ pub trait CheckerRequestContext: Sync {
 
     /// Returns compiler-known symbols available for the current target.
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols;
+
+    /// Returns the language's own predicates on the current target.
+    fn language_predicates(&self) -> &Arc<LanguagePredicates>;
 
     /// Resolves a compiler-known or recognized standard-library implementation hook.
     fn implementation_hook(

@@ -466,7 +466,6 @@ Create `stock/bray-package.json`:
       "outputs": [
         "package_interface",
         "package_implementation",
-        "package_native_implementation",
         "static_library"
       ]
     }

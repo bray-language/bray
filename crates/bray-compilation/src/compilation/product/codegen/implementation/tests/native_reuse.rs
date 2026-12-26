@@ -103,6 +103,62 @@ fn unoptimized_products_reuse_optimized_code_but_not_the_reverse() {
 
 #[test]
 #[ignore = "tier:native"]
+fn optimized_products_generate_only_small_library_functions_again() {
+    let unoptimized = CodegenOptions::default();
+    let optimized = unoptimized.with_optimization(OptimizationLevel::Full);
+
+    for (name, source, requested, reused) in [
+        ("small", HOT_INCREMENT_DEPENDENCY, unoptimized, 1),
+        ("small", HOT_INCREMENT_DEPENDENCY, optimized, 0),
+        ("large", large_dependency(), unoptimized, 1),
+        ("large", large_dependency(), optimized, 1),
+    ] {
+        let dependency = dependency_from_fixture_with_native(
+            true,
+            false,
+            GenericDependencyFixture {
+                source,
+                runtime_frames: &[],
+                executable_templates: 1,
+                platform_service: None,
+            },
+            Some((optimized, false, false, None)),
+        );
+
+        let compilation = native_fixture_compilation(dependency, ProductKind::Executable, None);
+        let reachability = product_codegen_reachability(&compilation, requested).expect("imported callable must plan");
+
+        let generated = reachability
+            .graph()
+            .instances()
+            .iter()
+            .filter(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
+            .count();
+
+        assert_eq!(
+            (reachability.selected_native_units().count(), generated),
+            (reused, 1 - reused),
+            "{name} {:?}",
+            requested.optimization()
+        );
+    }
+}
+
+/// Returns a library function that is too large for a product to generate it again.
+fn large_dependency() -> &'static str {
+    let steps = (0..1_000)
+        .map(|step| format!("    result = result * 3 + {step};\n"))
+        .collect::<String>();
+
+    format!(
+        "module templates;\n\nfunc hot(pos value: i32) -> i32\n{{\n    let mut result = value;\n\n{steps}\n    return \
+         result;\n}}\n"
+    )
+    .leak()
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn timed_callable_reuse_matches_ordinary_bindings_while_memory_observation_keeps_mir() {
     for optimization in [OptimizationLevel::None, OptimizationLevel::Full] {
         let ordinary = CodegenOptions::default().with_optimization(optimization);
@@ -111,7 +167,7 @@ fn timed_callable_reuse_matches_ordinary_bindings_while_memory_observation_keeps
             true,
             false,
             GenericDependencyFixture {
-                source: "module templates; func hot(pos value: i32) -> i32 { return value + 1; }",
+                source: large_dependency(),
                 runtime_frames: &[],
                 executable_templates: 1,
                 platform_service: None,
@@ -313,35 +369,6 @@ fn imported_native_binding_retains_references_but_excludes_disconnected_package_
 
 #[test]
 #[ignore = "tier:native"]
-fn opaque_package_code_uses_source_template_to_preserve_support_demand() {
-    let fixture = GenericDependencyFixture {
-        source: "module templates;\npublic func hot(pos value: i32) -> i32 { return value + 1; }\n",
-        runtime_frames: &[],
-        executable_templates: 1,
-        platform_service: None,
-    };
-
-    let reachability = native_fixture_reachability(dependency_from_fixture_with_native(
-        true,
-        false,
-        fixture,
-        Some((CodegenOptions::default(), false, false, Some(NativeUnitKind::Bitcode))),
-    ))
-    .expect("opaque package code must use its source template");
-
-    assert_eq!(reachability.selected_native_units().count(), 0);
-
-    assert!(
-        reachability
-            .graph()
-            .instances()
-            .iter()
-            .any(|instance| matches!(instance.key().template(), MirUnitKey::ImportedExecutable(_)))
-    );
-}
-
-#[test]
-#[ignore = "tier:native"]
 fn static_library_reuses_imported_binding_without_flattening_dependency_archive() {
     let fixture = GenericDependencyFixture {
         source: "module templates;\npublic func hot(pos value: i32) -> i32 { return value + 1; }\n",
@@ -391,7 +418,7 @@ fn static_library_reuses_imported_binding_without_flattening_dependency_archive(
 
 #[test]
 #[ignore = "tier:native"]
-fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
+fn a_package_with_two_native_artifacts_is_a_conflict() {
     let fixture = GenericDependencyFixture {
         source: HOT_INCREMENT_DEPENDENCY,
         runtime_frames: &[],
@@ -411,87 +438,31 @@ fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
         .expect("fixture implementation artifact must have shared storage")
         .expect("successful fixture query must contain its expected result");
 
-    let duplicate = bray_package_interface::PackageArtifactInput::memory(
+    let copy = bray_package_interface::PackageArtifactInput::memory(
         "copy.brayimpl",
         artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
     );
 
-    let payloads = native_fixture_payloads(
-        dependency.clone().with_native_implementations([duplicate]),
-        ProductKind::Executable,
-    )
-    .expect("identical companion must select one representation");
+    let mut compilation = native_fixture_compilation(dependency, ProductKind::Executable, None);
 
-    assert_eq!(payloads.len(), 1);
+    Arc::get_mut(&mut compilation.state)
+        .expect("a new compilation must be the only owner of its state")
+        .native_dependencies = vec![copy];
 
-    let conflicting =
-        dependency_from_fixture_with_native(true, false, fixture, Some((CodegenOptions::default(), false, true, None)));
-
-    let artifact = conflicting
-        .shared_implementation_artifact()
-        .expect("fixture implementation artifact must have shared storage")
-        .expect("successful fixture query must contain its expected result");
-
-    let companion = bray_package_interface::PackageArtifactInput::memory(
-        "conflict.brayimpl",
-        artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
-    );
-
-    let error = native_fixture_payloads(
-        dependency.clone().with_native_implementations([companion]),
-        ProductKind::Executable,
-    )
-    .expect_err("different publications must not silently choose the first input");
+    let error = compilation
+        .native_library_link_inputs(
+            ProductKind::Executable,
+            &BTreeSet::from(["bray_test_precompiled"]),
+            &BTreeSet::new(),
+        )
+        .expect_err("the first artifact must not win silently");
 
     assert!(
-        matches!(error, NativeProductPlanningError::ConflictingNativeArtifacts { first, second }
+        matches!(&error, NativeProductPlanningError::ConflictingNativeArtifacts { first, second }
             if first == std::path::Path::new("dependency.brayimpl")
-                && second == std::path::Path::new("conflict.brayimpl"))
+                && second == std::path::Path::new("copy.brayimpl")),
+        "{error:?}"
     );
-
-    let different_interface = dependency_from_fixture_with_native(
-        true,
-        false,
-        GenericDependencyFixture {
-            source: r#"
-                    module templates;
-
-                    struct Extra {}
-
-                    func hot(pos value: i32) -> i32 {
-                        return value + 1;
-                    }
-                "#,
-            ..fixture
-        },
-        Some((CodegenOptions::default(), false, false, None)),
-    );
-
-    let artifact = different_interface
-        .shared_implementation_artifact()
-        .expect("fixture implementation artifact must have shared storage")
-        .expect("successful fixture query must contain its expected result");
-
-    let companion = bray_package_interface::PackageArtifactInput::memory(
-        "wrong-interface.brayimpl",
-        artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
-    );
-
-    let error = native_fixture_payloads(dependency.with_native_implementations([companion]), ProductKind::Executable)
-        .expect_err("companion must belong to the selected semantic interface");
-
-    let NativeProductPlanningError::Codegen(CodegenPreparationError::Diagnostics(diagnostics)) = error else {
-        panic!("interface mismatch must retain validation diagnostics: {error:?}");
-    };
-
-    assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind()
-        == bray_diagnostics::DiagnosticKind::InterfaceHashMismatch
-        && diagnostic.args().iter().any(|arg| matches!(
-            arg.value(),
-            bray_diagnostics::DiagnosticArgValue::InterfaceValidationFailure(
-                bray_diagnostics::DiagnosticInterfaceValidationFailure::ContentHashMismatch { .. }
-            )
-        ))));
 }
 
 #[test]
@@ -656,7 +627,7 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
         .expect("fixture product roots must resolve");
 
     let reachability = compilation
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let key = reachability
@@ -749,7 +720,7 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
         .expect("fixture product roots must resolve");
 
     let reachability = compilation
-        .codegen_reachability(roots, None, &target, CodegenOptions::default(), false, &cancellation)
+        .codegen_reachability(roots, None, &target, CodegenOptions::default(), &cancellation)
         .expect("fixture product must resolve code-generation reachability");
 
     let key = reachability

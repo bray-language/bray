@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use bray_native_artifact::{
     NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind, NativeUnitSummary,
     WireError,
@@ -13,69 +11,13 @@ use crate::implementation::payload::decode_native_binding;
 use super::{ImplementationPayloadKind, PackageImplementationArtifact};
 
 impl PackageImplementationArtifact {
-    /// Reads an alternate native route from the authenticated package container.
-    pub fn native_variant(
-        &self,
-        kind: NativeUnitKind,
-    ) -> Result<Option<NativeArtifactIndex>, PackageNativeArtifactError> {
-        self.native_index(Some(kind))
-    }
-
-    /// Returns the primary native index used by source-definition bindings.
+    /// Returns the index of the native units in this package.
     pub fn native_artifact(&self) -> Result<Option<NativeArtifactIndex>, PackageNativeArtifactError> {
-        self.native_index(None)
+        self.native_index.get_or_init(|| self.decode_native_index()).clone()
     }
 
-    /// Selects compatible bitcode when requested, then falls back to native objects.
-    /// Returns no representation when the package has only incompatible bitcode.
-    pub fn native_representation(
-        &self,
-        bitcode_toolchain: Option<&str>,
-    ) -> Result<Option<(NativeUnitKind, NativeArtifactIndex)>, PackageNativeArtifactError> {
-        if let Some(revision) = bitcode_toolchain
-            && let Some(index) = self.native_variant(NativeUnitKind::Bitcode)?
-            && index.bitcode_toolchain() == Some(revision)
-        {
-            return Ok(Some((NativeUnitKind::Bitcode, index)));
-        }
-
-        if let Some(index) = self.native_variant(NativeUnitKind::Object)? {
-            return Ok(Some((NativeUnitKind::Object, index)));
-        }
-
-        let Some(index) = self.native_artifact()? else {
-            return Ok(None);
-        };
-
-        if let Some(revision) = index.bitcode_toolchain() {
-            return Ok((Some(revision) == bitcode_toolchain).then_some((NativeUnitKind::Bitcode, index)));
-        }
-
-        // Unstamped bitcode cannot be reused without its LLVM revision.
-        if index.units().iter().any(|unit| unit.kind() == NativeUnitKind::Bitcode) {
-            return Ok(None);
-        }
-
-        Ok(Some((NativeUnitKind::Object, index)))
-    }
-
-    pub(super) fn native_index(
-        &self,
-        kind: Option<NativeUnitKind>,
-    ) -> Result<Option<NativeArtifactIndex>, PackageNativeArtifactError> {
-        let discriminator = kind.map_or([0; 32], super::native_index_discriminator);
-
-        self.native_indexes[usize::from(discriminator[0])]
-            .get_or_init(|| self.decode_native_index(kind, discriminator))
-            .clone()
-    }
-
-    fn decode_native_index(
-        &self,
-        kind: Option<NativeUnitKind>,
-        discriminator: [u8; 32],
-    ) -> Result<Option<NativeArtifactIndex>, PackageNativeArtifactError> {
-        let Some(bytes) = self.native_index_bytes_at(discriminator)? else {
+    fn decode_native_index(&self) -> Result<Option<NativeArtifactIndex>, PackageNativeArtifactError> {
+        let Some(bytes) = self.native_index_bytes()? else {
             return Ok(None);
         };
 
@@ -85,10 +27,6 @@ impl PackageImplementationArtifact {
         let index = NativeArtifactIndex::decode_authenticated(&bytes, target)?;
 
         for unit in index.units() {
-            if kind.is_some_and(|kind| unit.kind() != kind && unit.kind() != NativeUnitKind::OpaqueArchive) {
-                return Err(NativeIndexError::InvalidSummary(unit.digest()).into());
-            }
-
             if self
                 .entry(
                     InterfaceSymbolId::new(0),
@@ -105,36 +43,20 @@ impl PackageImplementationArtifact {
     }
 
     pub(super) fn validate_native_inventory(&self) -> Result<(), PackageNativeArtifactError> {
-        let mut seen = BTreeSet::new();
-        let mut producer = None;
-
-        for kind in [
-            None,
-            Some(NativeUnitKind::Object),
-            Some(NativeUnitKind::Bitcode),
-        ] {
-            if let Some(index) = self.native_index(kind)? {
-                if let Some(expected) = producer
-                    && index.producer() != expected
-                {
-                    return Err(NativeIndexError::WrongProducer { expected, actual: index.producer() }.into());
-                }
-
-                producer = Some(index.producer());
-                seen.extend(index.units().iter().map(|unit| unit.digest().bytes()));
-            }
-        }
+        let index = self.native_artifact()?;
 
         for entry in self
             .directory
             .iter()
             .filter(|entry| entry.kind == Some(ImplementationPayloadKind::NativeUnit))
         {
-            if producer.is_none() {
-                return Err(PackageNativeArtifactError::MissingIndex);
-            }
+            let index = index.as_ref().ok_or(PackageNativeArtifactError::MissingIndex)?;
 
-            if !seen.contains(&entry.discriminator) {
+            if index
+                .units()
+                .binary_search_by_key(&NativeContentDigest::new(entry.discriminator), NativeUnit::digest)
+                .is_err()
+            {
                 return Err(PackageNativeArtifactError::UnindexedUnit(entry.discriminator));
             }
         }

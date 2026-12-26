@@ -54,6 +54,32 @@ trusted func reallocate(
     }
 }
 
+// Returns the capacity that a full buffer of a generator expression grows to, or zero when an allocation holds no more
+// than `limit` elements and the buffer already has that many.
+func grown_capacity(pos capacity: usize, pos limit: usize) -> usize
+    requires(limit <= internal std.memory.SIZE_LIMIT)
+    executes(total)
+{
+    if capacity >= limit
+    {
+        return 0;
+    }
+
+    let grown: usize = internal std.memory.growth_capacity(
+        capacity,
+        capacity,
+        additional = 1,
+        growth = internal std.memory.CapacityGrowth.Amortized,
+    );
+
+    if grown > limit
+    {
+        return limit;
+    }
+
+    return grown;
+}
+
 // Returns how many bytes an allocation takes from the heap, or `none` when it is larger than any allocation can be.
 func heap_bytes(pos bytes: usize, pos align: usize) -> usize?
     requires(align > 0)

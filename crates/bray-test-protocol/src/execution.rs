@@ -133,10 +133,6 @@ pub enum TestPanicCause {
     EntryFailure,
     /// A demanded worker could not establish its target thread or attachment.
     WorkerFormationFailure(bray_runtime_abi::NativeWorkerFailure),
-    /// A requested memory layout exceeds the target address size.
-    MemoryLayoutSizeOverflow,
-    /// A requested memory layout requires unsupported alignment.
-    MemoryLayoutUnsupportedAlignment,
 }
 
 /// Structured panic data crossing the native test-host boundary.

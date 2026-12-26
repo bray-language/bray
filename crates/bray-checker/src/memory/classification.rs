@@ -442,7 +442,7 @@ pub(crate) fn layout_query_type_supported<C: CheckerRequestContext + ?Sized>(
         MemoryLayoutQueryKind::Size
         | MemoryLayoutQueryKind::Stride
         | MemoryLayoutQueryKind::Layout
-        | MemoryLayoutQueryKind::LayoutStatus => fixed,
+        | MemoryLayoutQueryKind::GrownCapacity => fixed,
     })
 }
 

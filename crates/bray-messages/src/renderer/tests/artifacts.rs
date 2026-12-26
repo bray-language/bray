@@ -201,10 +201,7 @@ fn runtime_roles_render_as_catalog_phrases_and_platform_roles_as_spellings() {
 
 #[test]
 fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
-    use bray_diagnostics::{
-        DiagnosticArtifactKind, DiagnosticForeignText, DiagnosticNativeProductFailureDetail,
-        DiagnosticNativeProductFailureKind, DiagnosticPresentedValue,
-    };
+    use bray_diagnostics::{DiagnosticArtifactKind, DiagnosticForeignText};
 
     let report = DiagnosticForeignText::of(&std::io::Error::other("bitcode writer failed"));
 
@@ -221,33 +218,10 @@ fn generator_reports_render_quoted_in_terminal_and_native_product_text() {
         "native-code generator 'llvm' could not construct relocatable object output for target \
          'x86_64-unknown-linux-gnu' and reported \"bitcode writer failed\""
     );
-
-    let detail = DiagnosticNativeProductFailureDetail::new((), [])
-        .with_presented_values([DiagnosticPresentedValue::BackendReport(report)]);
-
-    let native = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
-        .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-            "x86_64-unknown-linux-gnu",
-        )))
-        .with_arg(DiagnosticArg::native_product_failure_kind(
-            DiagnosticNativeProductFailureKind::CodegenBackendArtifactConstruction(detail),
-        ));
-
-    assert_eq!(
-        DiagnosticRenderer::english().render(&native).message(),
-        "cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': a requested native \
-         artifact could not be constructed. the native-code generator reported \"bitcode writer failed\""
-    );
 }
 
 #[test]
-fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
-    use bray_diagnostics::{
-        DiagnosticCodegenLimit, DiagnosticNativeProductFailureDetail, DiagnosticNativeProductFailureKind,
-        DiagnosticPresentedValue, DiagnosticTargetConstraint,
-    };
-
+fn target_causes_render_what_happened() {
     for (kind, expected) in [
         (
             DiagnosticKind::CodegenUnsupportedTarget,
@@ -283,51 +257,6 @@ fn target_causes_render_what_happened_in_terminal_and_native_product_text() {
         "native-code generator 'llvm' was built without support for target 'x86_64-unknown-linux-gnu' and \
          reported \"No available targets are compatible with triple\""
     );
-
-    let unbuilt = DiagnosticNativeProductFailureDetail::new((), [])
-        .with_presented_values([DiagnosticPresentedValue::BackendReport(report)]);
-
-    let limit = DiagnosticNativeProductFailureDetail::new((), []).with_presented_values([
-        DiagnosticPresentedValue::CodegenLimit(DiagnosticCodegenLimit::TargetValue {
-            constraint: DiagnosticTargetConstraint::AllocationAlignment,
-            actual: 1 << 40,
-        }),
-    ]);
-
-    for (kind, expected) in [
-        (
-            DiagnosticNativeProductFailureKind::CodegenBackendUnsupportedTarget,
-            "the native-code generator does not support the selected target",
-        ),
-        (
-            DiagnosticNativeProductFailureKind::CodegenBackendUnbuiltTarget(unbuilt),
-            "the native-code generator was built without support for the selected target. the native-code \
-             generator reported \"No available targets are compatible with triple\"",
-        ),
-        (
-            DiagnosticNativeProductFailureKind::CodegenBackendTargetMachineUnavailable,
-            "the native-code generator could not create a target machine for the selected target",
-        ),
-        (
-            DiagnosticNativeProductFailureKind::CodegenBackendTargetLimit(limit),
-            "native code generation cannot compile for the selected target. allocation alignment 1099511627776 \
-             exceeds what the target supports",
-        ),
-    ] {
-        let native = Diagnostic::new(DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
-            .with_arg(DiagnosticArg::actual_product_identity(crate::test_support::name("example.app")))
-            .with_arg(DiagnosticArg::target_triple(crate::test_support::name(
-                "x86_64-unknown-linux-gnu",
-            )))
-            .with_arg(DiagnosticArg::native_product_failure_kind(kind));
-
-        let rendered = DiagnosticRenderer::english().render(&native);
-
-        assert_eq!(
-            rendered.message(),
-            format!("cannot prepare native product 'example.app' for target 'x86_64-unknown-linux-gnu': {expected}")
-        );
-    }
 }
 
 #[test]
@@ -432,18 +361,6 @@ fn runtime_capabilities_and_selection_causes_render_as_phrases() {
             ),
             "the selected runtime uses a different task execution interface. task execution operation: task \
              resumption",
-        ),
-        (
-            Kind::CodegenBackendArtifactContentLimit(
-                DiagnosticNativeProductFailureDetail::new((), []).with_presented_values([
-                    DiagnosticPresentedValue::CodegenLimit(bray_diagnostics::DiagnosticCodegenLimit::ArtifactContent {
-                        artifact: bray_diagnostics::DiagnosticArtifactKind::RelocatableObject,
-                        problem: bray_diagnostics::DiagnosticArtifactContentProblem::LengthExceeded,
-                    }),
-                ]),
-            ),
-            "native code generation cannot produce a requested artifact. relocatable object content exceeds the \
-             supported artifact length",
         ),
         (
             Kind::RuntimeSelectionMissingRoleOwner(

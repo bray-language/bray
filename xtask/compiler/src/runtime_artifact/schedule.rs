@@ -1,7 +1,8 @@
 //! Runs threaded Bray programs under a controller that decides which thread runs next.
 //!
-//! The program, the standard library, and the runtime reach the linker as bitcode. Every atomic
-//! operation and thread operation in it calls the controller, so a seed selects one exact order.
+//! The program, the standard library, and the runtime reach the linker as bitcode. A product links the last two as
+//! machine code, so this test compiles them to bitcode itself. Every atomic operation and thread operation in the
+//! bitcode calls the controller, so a seed selects one exact order.
 
 use std::fs;
 use std::num::NonZeroUsize;
@@ -16,10 +17,9 @@ use bray_linker::{
     ExternalToolFailure, ExternalToolHost, ExternalToolInvocation, ExternalToolOutput, ExternalToolResponseFile,
     LinkSearchPath, LinkSearchPathKind, NativeExternalToolHost,
 };
-use bray_native_artifact::NativeUnitKind;
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
 use bray_symbols::{NativeLinkRequirement, PackageIdentity, ProductIdentity, ProductKind};
-use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
+use bray_target::NativeTarget;
 use bray_tooling::{llvm_tool_path, load_llvm_compilation};
 use inkwell::AtomicOrdering;
 use inkwell::context::Context;
@@ -27,7 +27,6 @@ use inkwell::module::Module;
 use inkwell::values::{InstructionOpcode, InstructionValue};
 use subprocess::Exec;
 
-use super::bootstrap::BrayRuntimeComponent;
 use super::command::{CommandError, Package};
 use super::execution::c_fixture_library;
 use super::smoke::standard_library;
@@ -65,9 +64,8 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
     let host = Arc::new(ControlledLinkHost {
         native: NativeExternalToolHost::default(),
         runtime: std::path::absolute(&objects).map_err(|error| CommandError::read(&objects, error))?,
-        runtime_archive: packed_runtime_name(target),
         directory: directory.to_path_buf(),
-        archive: runtime_archive(runtime, target, directory)?,
+        archives: controlled_archives(target, directory)?,
     });
 
     let controller = c_fixture_library("bray_thread_schedule", CONTROLLER, target, directory)?;
@@ -166,45 +164,40 @@ fn build(
         .map_err(|error| CommandError::EntrySmoke(format!("could not resolve {PROGRAM_NAME}: {error:?}")))
 }
 
-/// Packs the runtime's bitcode into an archive whose code calls the controller.
-fn runtime_archive(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<PathBuf, CommandError> {
-    let package = BrayRuntimeComponent::Bootstrap.artifact_path(
-        runtime.metadata.parent().expect("runtime package has an artifact directory"),
+/// Compiles the runtime and the standard library to bitcode and packs it into archives whose code calls the controller.
+fn controlled_archives(target: NativeTarget, directory: &Path) -> Result<[PathBuf; 2], CommandError> {
+    let root = xtask::workspace::root().map_err(CommandError::Workspace)?;
+
+    let runtime = super::bootstrap::compile_bitcode(&root, target, &directory.join("controlled-runtime"))
+        .map_err(CommandError::Bootstrap)?;
+
+    let library = crate::standard_library::compile_bitcode(
+        &root.join("standard-library"),
         target,
-        TargetOutputKind::PackageNativeImplementation,
-    );
+        &directory.join("controlled-library"),
+    )
+    .map_err(CommandError::EntrySmoke)?;
 
-    let package = bray_package_interface::PackageArtifactInput::file(package, None)
-        .load_implementation()
-        .map_err(|error| CommandError::EntrySmoke(format!("runtime bitcode could not load: {error:?}")))?;
+    Ok([
+        controlled_archive(&runtime, directory, "controlled-runtime.a")?,
+        controlled_archive(&library, directory, "controlled-library.a")?,
+    ])
+}
 
-    let index = package
-        .native_variant(NativeUnitKind::Bitcode)
-        .expect("runtime bitcode has a valid index")
-        .expect("runtime package contains bitcode");
-
-    let members = index
-        .units()
+fn controlled_archive(units: &[PathBuf], directory: &Path, name: &str) -> Result<PathBuf, CommandError> {
+    let members = units
         .iter()
         .map(|unit| {
-            let bytes = package
-                .native_unit_bytes(unit.digest().bytes())
-                .expect("runtime bitcode can be read")
-                .expect("runtime package contains its indexed units");
+            call_controller(unit, unit);
 
-            let path = directory.join("runtime-unit.bc");
-
-            fs::write(&path, bytes).map_err(|error| CommandError::write(&path, error))?;
-            call_controller(&path, &path);
-
-            fs::read(&path).map_err(|error| CommandError::read(&path, error))
+            fs::read(unit).map_err(|error| CommandError::read(unit, error))
         })
         .collect::<Result<Vec<_>, _>>()?;
 
     let archiver =
         llvm_tool_path(DiagnosticLlvmToolRole::Archiver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
-    let archive = directory.join("controlled-runtime.a");
+    let archive = directory.join(name);
 
     let bytes =
         crate::native_archive::archive_bytes(&archiver, &members, "bc").map_err(CommandError::RuntimeArchiver)?;
@@ -273,25 +266,28 @@ struct ControlledLinkHost {
     native: NativeExternalToolHost,
     /// The directory of the runtime's own objects, for targets that link them one by one.
     runtime: PathBuf,
-    /// The file name of the archive that holds the runtime's objects on the other targets.
-    runtime_archive: String,
     directory: PathBuf,
-    archive: PathBuf,
+    /// The archives that take the place of the runtime and of the standard library, in this order.
+    archives: [PathBuf; 2],
 }
 
 impl ControlledLinkHost {
     fn response_file(&self, file: &ExternalToolResponseFile) -> ExternalToolResponseFile {
         let contents = str::from_utf8(file.contents()).expect("linker arguments are UTF-8");
         let mut arguments = Vec::new();
-        let mut replaces_runtime = false;
+        let mut runtime = None;
+        let mut replaces_library = false;
 
         for (index, line) in contents.lines().enumerate() {
             let path = PathBuf::from(line.trim_matches('"').replace(r"\\", r"\"));
 
-            if path.starts_with(&self.runtime)
-                || path.file_name().is_some_and(|name| name == self.runtime_archive.as_str())
-            {
-                replaces_runtime = true;
+            if path.starts_with(&self.runtime) || is_staged(&path, LinkStaging::RUNTIME_OBJECT_ARCHIVE) {
+                runtime = Some(controlled_runtime(line, &self.archives[0]));
+                continue;
+            }
+
+            if is_library_object(&path) {
+                replaces_library = true;
                 continue;
             }
 
@@ -305,22 +301,45 @@ impl ControlledLinkHost {
             }
         }
 
+        let runtime = runtime.expect("a program that links the usual runtime runs outside the controller");
+
         assert!(
-            replaces_runtime,
-            "a program that links both runtimes runs outside the controller"
+            replaces_library,
+            "a program that links the usual standard library runs outside the controller"
         );
 
-        arguments.push(argument(&self.archive));
+        arguments.extend([runtime, argument(&self.archives[1])]);
 
         ExternalToolResponseFile::try_new(file.path(), arguments.join("\n").into_bytes())
             .expect("the response file keeps its path")
     }
 }
 
-fn packed_runtime_name(target: NativeTarget) -> String {
-    TargetOutputName::for_native(target.object_format(), TargetOutputKind::StaticLibrary)
-        .file_name(LinkStaging::RUNTIME_OBJECT_ARCHIVE)
-        .expect("the runtime object archive has a valid name")
+/// Returns whether a link input holds objects of the standard library, packed or one by one.
+fn is_library_object(path: &Path) -> bool {
+    is_staged(path, LinkStaging::PACKAGE_OBJECT_ARCHIVE)
+        || is_staged(path, LinkStaging::IMPORTED_UNIT)
+            && path.extension().is_some_and(|extension| extension == "o" || extension == "obj")
+}
+
+/// Returns whether a file has a name that link staging derives from the given stem.
+fn is_staged(path: &Path, stem: &str) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.strip_prefix("lib").unwrap_or(name).starts_with(stem))
+}
+
+/// Returns the argument that links the controlled runtime in place of a usual input. On Windows, the runtime names the
+/// platform functions it brings along only in linker directives. The linker reads those from the files it loads, so it
+/// must load every file of the runtime, as it does for the usual input.
+fn controlled_runtime(usual: &str, archive: &Path) -> String {
+    const WHOLE: &str = "/wholearchive:";
+
+    if usual.trim_start_matches('"').starts_with(WHOLE) {
+        argument(Path::new(&format!("{WHOLE}{}", archive.display())))
+    } else {
+        argument(archive)
+    }
 }
 
 fn argument(path: &Path) -> String {
@@ -351,33 +370,47 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use bray_linker::{ExternalToolResponseFile, NativeExternalToolHost};
-    use bray_target::NativeTarget;
 
-    use super::{ControlledLinkHost, packed_runtime_name};
+    use super::ControlledLinkHost;
 
     #[test]
-    fn the_controlled_runtime_replaces_the_packed_runtime_on_every_naming_scheme() {
-        for (target, runtime) in [
-            (NativeTarget::X86_64LinuxGnu, "staging/libruntime-objects.a"),
-            (NativeTarget::X86_64WindowsMsvc, "/wholearchive:staging/runtime-objects.lib"),
+    fn the_controlled_archives_replace_the_usual_inputs_on_every_naming_scheme() {
+        for (inputs, runtime) in [
+            (
+                [
+                    "staging/libruntime-objects.a",
+                    "staging/libpackage-objects-0.a",
+                ],
+                "controlled-runtime.a",
+            ),
+            (
+                [
+                    "/wholearchive:staging/runtime-objects.lib",
+                    "/wholearchive:staging/package-objects-0.lib",
+                ],
+                "/wholearchive:controlled-runtime.a",
+            ),
+            (["runtime/native/unit.o", "staging/imported-1.o"], "controlled-runtime.a"),
         ] {
             let host = ControlledLinkHost {
                 native: NativeExternalToolHost::default(),
                 runtime: PathBuf::from("runtime/native"),
-                runtime_archive: packed_runtime_name(target),
                 directory: PathBuf::from("staging"),
-                archive: PathBuf::from("controlled-runtime.a"),
+                archives: ["controlled-runtime.a", "controlled-library.a"].map(PathBuf::from),
             };
 
-            let arguments = format!("\"program.o\"\n\"{runtime}\"");
+            let arguments = format!(
+                "\"program.o\"\n\"{}\"\n\"{}\"\n\"staging/libimported-0.a\"",
+                inputs[0], inputs[1]
+            );
 
             let file = ExternalToolResponseFile::try_new(Path::new("link.rsp"), arguments.into_bytes())
                 .expect("fixture response file must be valid");
 
             assert_eq!(
                 String::from_utf8_lossy(host.response_file(&file).contents()),
-                "\"program.o\"\n\"controlled-runtime.a\"",
-                "{target:?}"
+                format!("\"program.o\"\n\"staging/libimported-0.a\"\n\"{runtime}\"\n\"controlled-library.a\""),
+                "{inputs:?}"
             );
         }
     }

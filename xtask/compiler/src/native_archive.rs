@@ -36,21 +36,6 @@ pub fn rust_native_link_argument(link: &NativeLinkRequirement) -> String {
     format!("{kind}={}", link.name())
 }
 
-/// Reads every member of a trusted producer archive, preserving repeated member names.
-pub(crate) fn archive_members(bytes: &[u8]) -> Vec<Vec<u8>> {
-    object::read::archive::ArchiveFile::parse(bytes)
-        .expect("producer archive must parse")
-        .members()
-        .map(|member| {
-            member
-                .expect("producer archive member must parse")
-                .data(bytes)
-                .expect("producer archive member must be in bounds")
-                .to_vec()
-        })
-        .collect()
-}
-
 /// Packs independently generated native members into one deterministic linker archive.
 pub(crate) fn archive_bytes(tool: &Path, members: &[Vec<u8>], extension: &str) -> io::Result<Vec<u8>> {
     if members.is_empty() {
@@ -84,24 +69,6 @@ pub(crate) fn archive_bytes(tool: &Path, members: &[Vec<u8>], extension: &str) -
     }
 
     fs::read(archive)
-}
-
-pub(crate) fn build_rust_static_library(
-    root: &Path,
-    target: NativeTarget,
-    package: &str,
-    profile: &str,
-) -> Result<RustStaticLibrary, BuildError> {
-    build_rust_static_library_with_configuration(root, target, package, profile, NativeCompilation::Object)
-}
-
-pub(crate) fn build_thin_lto_rust_static_library(
-    root: &Path,
-    target: NativeTarget,
-    package: &str,
-    profile: &str,
-) -> Result<RustStaticLibrary, BuildError> {
-    build_rust_static_library_with_configuration(root, target, package, profile, NativeCompilation::ThinLto)
 }
 
 /// Reads the archive of LLVM compiler-rt builtins that implement the calls LLVM code generation emits.
@@ -163,32 +130,13 @@ fn universal_member(bytes: &[u8], target: NativeTarget) -> Result<Option<&[u8]>,
         .map_err(|error| format!("has an invalid archive for {}: {error}", target.as_str()))
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum NativeCompilation {
-    Object,
-    ThinLto,
-}
-
-#[derive(Debug, Eq, PartialEq)]
-struct NativeTools {
-    compiler: &'static str,
-    cpp_compiler: &'static str,
-    archiver: &'static str,
-}
-
-fn build_rust_static_library_with_configuration(
+pub(crate) fn build_rust_static_library(
     root: &Path,
     target: NativeTarget,
     package: &str,
     profile: &str,
-    native_compilation: NativeCompilation,
 ) -> Result<RustStaticLibrary, BuildError> {
-    let target_root = xtask::workspace::cargo_target(root).join("native").join(package);
-
-    let target_directory = match native_compilation {
-        NativeCompilation::Object => target_root.join("object"),
-        NativeCompilation::ThinLto => target_root.join("thin-lto"),
-    };
+    let target_directory = xtask::workspace::cargo_target(root).join("native").join(package);
 
     let mut command = Command::new("cargo");
 
@@ -210,10 +158,9 @@ fn build_rust_static_library_with_configuration(
     command.env("CARGO_BUILD_BUILD_DIR", target_directory.join("cargo"));
 
     command.args(["--", "--print", "native-static-libs"]);
-    configure_c_toolchain(&mut command, root, target, native_compilation);
+    configure_c_toolchain(&mut command, root, target);
 
-    let identity = crate::preparation_tools::provider_digest(root, target, native_compilation)
-        .map_err(BuildError::CompilerSupport)?;
+    let identity = crate::preparation_tools::provider_digest(root, target).map_err(BuildError::CompilerSupport)?;
 
     command.env(crate::preparation_tools::PROVIDER_IDENTITY_ENVIRONMENT, identity);
 
@@ -260,145 +207,31 @@ fn rust_static_library_file_name(target: NativeTarget, package: &str) -> String 
     name
 }
 
-pub(crate) fn configure_c_toolchain(
-    command: &mut Command,
-    root: &Path,
-    target: NativeTarget,
-    compilation: NativeCompilation,
-) {
-    if let Some(flags) = rust_compiler_flags(target, compilation) {
-        command.env("CARGO_ENCODED_RUSTFLAGS", flags);
-    }
+pub(crate) fn configure_c_toolchain(command: &mut Command, root: &Path, target: NativeTarget) {
+    let tool = |name| bray_llvm_toolchain::tool_path(root, name);
 
-    if matches!(compilation, NativeCompilation::ThinLto) || target.object_format() == bray_target::ObjectFormat::Coff {
-        let tools = native_tools(target);
-        let flags = c_compiler_flags(root, target, compilation);
-
+    if target.object_format() == bray_target::ObjectFormat::Coff {
         command
             .env(
-                target_environment("CC", target),
-                bray_llvm_toolchain::tool_path(root, tools.compiler),
+                "CARGO_ENCODED_RUSTFLAGS",
+                format!("-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE),
+            )
+            .env(target_environment("CC", target), tool("clang-cl"))
+            .env(target_environment("CXX", target), tool("clang-cl"))
+            .env(target_environment("AR", target), tool("llvm-lib"))
+            .env(
+                target_environment("CFLAGS", target),
+                crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME,
             )
             .env(
-                target_environment("CXX", target),
-                bray_llvm_toolchain::tool_path(root, tools.cpp_compiler),
-            )
-            .env(
-                target_environment("AR", target),
-                bray_llvm_toolchain::tool_path(root, tools.archiver),
-            )
-            .env(target_environment("CFLAGS", target), &flags)
-            .env(target_environment("CXXFLAGS", target), cpp_compiler_flags(flags, target));
-
-        return;
-    }
-
-    if cfg!(windows) && target == NativeTarget::X86_64LinuxGnu {
+                target_environment("CXXFLAGS", target),
+                crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME,
+            );
+    } else if cfg!(windows) && target == NativeTarget::X86_64LinuxGnu {
         command
-            .env("CC_x86_64_unknown_linux_gnu", bray_llvm_toolchain::tool_path(root, "clang"))
-            .env("CXX_x86_64_unknown_linux_gnu", bray_llvm_toolchain::tool_path(root, "clang++"))
-            .env("AR_x86_64_unknown_linux_gnu", bray_llvm_toolchain::tool_path(root, "llvm-ar"));
-    }
-}
-
-fn rust_compiler_flags(target: NativeTarget, compilation: NativeCompilation) -> Option<String> {
-    let mut flags = Vec::new();
-
-    if matches!(compilation, NativeCompilation::ThinLto) {
-        flags.push("-Clinker-plugin-lto".to_owned());
-    }
-
-    if target.object_format() == bray_target::ObjectFormat::Coff {
-        flags.push(format!("-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE));
-    }
-
-    (!flags.is_empty()).then(|| flags.join("\u{1f}"))
-}
-
-fn c_compiler_flags(root: &Path, target: NativeTarget, compilation: NativeCompilation) -> String {
-    let mut flags = match compilation {
-        NativeCompilation::Object => String::new(),
-        NativeCompilation::ThinLto => thin_lto_flags(root, target),
-    };
-
-    if target.object_format() == bray_target::ObjectFormat::Coff {
-        if !flags.is_empty() {
-            flags.push(' ');
-        }
-
-        flags.push_str(crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME);
-    }
-
-    flags
-}
-
-/// Compiled products link the C++ library of the macOS SDK. The headers of the pinned toolchain are newer and use
-/// functions that this library does not have, so the C++ sources take the headers of the same SDK.
-fn cpp_compiler_flags(flags: String, target: NativeTarget) -> String {
-    if target.object_format() != bray_target::ObjectFormat::MachO {
-        return flags;
-    }
-
-    let Some(sdk) = std::env::var_os("SDKROOT") else {
-        return flags;
-    };
-
-    let sdk = sdk.to_str().expect("the path of the macOS SDK must contain UTF-8");
-    let headers = format_c_flags([format!("-stdlib++-isystem{sdk}/usr/include/c++/v1")]);
-
-    format!("{flags} {headers}")
-}
-
-fn format_c_flags(flags: impl IntoIterator<Item = String>) -> String {
-    flags
-        .into_iter()
-        .map(|argument| {
-            if argument.contains(' ') {
-                format!("\"{argument}\"")
-            } else {
-                argument
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn thin_lto_flags(root: &Path, target: NativeTarget) -> String {
-    let clang_cl = target.object_format() == bray_target::ObjectFormat::Coff;
-
-    format_c_flags(thin_lto_arguments(root).map(|argument| {
-        // clang-cl ignores -ffile-prefix-map unless the argument passes through to the clang driver.
-        if clang_cl && argument.starts_with("-ffile-prefix-map=") {
-            format!("/clang:{argument}")
-        } else {
-            argument
-        }
-    }))
-}
-
-pub(crate) fn thin_lto_arguments(root: &Path) -> [String; 3] {
-    let root = crate::path::slash_separated(root);
-
-    [
-        "-flto=thin".to_owned(),
-        format!("-ffile-prefix-map={root}=."),
-        "-fdebug-compilation-dir=.".to_owned(),
-    ]
-}
-
-fn native_tools(target: NativeTarget) -> NativeTools {
-    if target.object_format() == bray_target::ObjectFormat::Coff {
-        NativeTools {
-            compiler: "clang-cl",
-            cpp_compiler: "clang-cl",
-            archiver: "llvm-lib",
-        }
-    } else {
-        NativeTools {
-            compiler: "clang",
-            cpp_compiler: "clang++",
-            archiver: "llvm-ar",
-        }
+            .env("CC_x86_64_unknown_linux_gnu", tool("clang"))
+            .env("CXX_x86_64_unknown_linux_gnu", tool("clang++"))
+            .env("AR_x86_64_unknown_linux_gnu", tool("llvm-ar"));
     }
 }
 
@@ -523,40 +356,7 @@ impl fmt::Display for BuildError {
 mod tests {
     use bray_symbols::NativeLinkKind;
 
-    use super::{
-        NativeCompilation, NativeTools, c_compiler_flags, native_tools, parse_native_link_arguments,
-        rust_compiler_flags, thin_lto_flags, universal_member,
-    };
-
-    #[test]
-    fn optimization_native_tools_follow_the_target_object_format() {
-        assert_eq!(
-            native_tools(bray_target::NativeTarget::X86_64WindowsMsvc),
-            NativeTools {
-                compiler: "clang-cl",
-                cpp_compiler: "clang-cl",
-                archiver: "llvm-lib",
-            }
-        );
-
-        assert_eq!(
-            native_tools(bray_target::NativeTarget::X86_64LinuxGnu),
-            NativeTools {
-                compiler: "clang",
-                cpp_compiler: "clang++",
-                archiver: "llvm-ar",
-            }
-        );
-
-        assert_eq!(
-            native_tools(bray_target::NativeTarget::Aarch64MacOs),
-            NativeTools {
-                compiler: "clang",
-                cpp_compiler: "clang++",
-                archiver: "llvm-ar",
-            }
-        );
-    }
+    use super::{parse_native_link_arguments, universal_member};
 
     #[test]
     fn universal_files_supply_the_archive_of_the_target() {
@@ -603,53 +403,33 @@ mod tests {
     }
 
     #[test]
-    fn optimization_native_flags_remove_checkout_identity() {
-        assert_eq!(
-            thin_lto_flags(
-                std::path::Path::new("/work space/bray"),
-                bray_target::NativeTarget::X86_64LinuxGnu
-            ),
-            "-flto=thin \"-ffile-prefix-map=/work space/bray=.\" -fdebug-compilation-dir=."
-        );
-
-        assert_eq!(
-            thin_lto_flags(
-                std::path::Path::new("C:\\work space\\bray"),
-                bray_target::NativeTarget::X86_64WindowsMsvc
-            ),
-            "-flto=thin \"/clang:-ffile-prefix-map=C:/work space/bray=.\" -fdebug-compilation-dir=."
-        );
-    }
-
-    #[test]
     fn windows_native_archives_use_the_dynamic_crt_for_rust_and_c_dependencies() {
-        let target = bray_target::NativeTarget::X86_64WindowsMsvc;
+        let mut command = std::process::Command::new("cargo");
 
-        assert_eq!(
-            rust_compiler_flags(target, NativeCompilation::Object),
-            Some(format!("-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE))
+        super::configure_c_toolchain(
+            &mut command,
+            std::path::Path::new("workspace"),
+            bray_target::NativeTarget::X86_64WindowsMsvc,
         );
 
-        assert_eq!(
-            rust_compiler_flags(target, NativeCompilation::ThinLto),
-            Some(format!(
-                "-Clinker-plugin-lto\u{1f}-C{}",
-                crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE
-            ))
-        );
+        let environment = command
+            .get_envs()
+            .map(|(name, value)| (name.to_string_lossy().into_owned(), value.map(|value| value.to_string_lossy())))
+            .collect::<std::collections::BTreeMap<_, _>>();
+
+        let value = |name: &str| environment[name].as_deref().expect("fixture variable must have a value");
 
         assert_eq!(
-            c_compiler_flags(std::path::Path::new("C:\\work"), target, NativeCompilation::Object,),
-            crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME
+            value("CARGO_ENCODED_RUSTFLAGS"),
+            format!("-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE)
         );
 
-        assert_eq!(
-            c_compiler_flags(std::path::Path::new("C:\\work"), target, NativeCompilation::ThinLto,),
-            format!(
-                "-flto=thin /clang:-ffile-prefix-map=C:/work=. -fdebug-compilation-dir=. {}",
-                crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME
-            )
-        );
+        for name in [
+            "CFLAGS_x86_64_pc_windows_msvc",
+            "CXXFLAGS_x86_64_pc_windows_msvc",
+        ] {
+            assert_eq!(value(name), crate::windows_crt::CLANG_CL_DYNAMIC_RUNTIME, "{name}");
+        }
     }
 
     #[test]

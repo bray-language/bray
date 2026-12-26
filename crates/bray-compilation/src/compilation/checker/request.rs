@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use bray_binder::BindingQueryContext;
-use bray_checker::{CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution};
+use bray_checker::{
+    CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution,
+    LanguagePredicates,
+};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
@@ -281,6 +284,10 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
 
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols {
         self.binding_context.compilation().available_compiler_known_symbols()
+    }
+
+    fn language_predicates(&self) -> &Arc<LanguagePredicates> {
+        self.binding_context.compilation().language_predicates()
     }
 
     fn recognized_standard_library_implementation_hook(
