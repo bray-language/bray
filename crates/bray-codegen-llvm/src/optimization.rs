@@ -1,5 +1,10 @@
 mod arm;
 mod choice;
+mod elements;
+#[cfg(test)]
+mod fixture;
 mod pipeline;
+mod sum;
 
-pub(crate) use pipeline::optimize_module;
+pub(crate) use elements::Elements;
+pub(crate) use pipeline::{optimize_module, optimizes_for_speed};
