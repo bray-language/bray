@@ -1,13 +1,15 @@
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BorrowCapabilityOrigin, BoundBlockId, BoundBlockItem, BoundCallableBodyKind, BoundExpression, BoundExpressionId,
-    BoundPatternId, BoundReferenceTarget, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedLiteralValues,
-    CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, DeclaredValueTypeTerm, EntryInput,
-    ExpressionTypeResult, PlannedBorrowCapability, SelectedIterationSource, SemanticSelection, StorageAccess,
-    StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageBinding, StorageBindingTarget, StorageIdentity,
-    StoragePlan, StoragePlanBuilder,
+    BoundPatternId, BoundReferenceTarget, BoundUnit, CheckedExpressionSemantics, CheckedExpressionTypes,
+    CheckedLiteralValues, CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates,
+    DeclaredValueTypeTerm, EntryInput, ExpressionTypeResult, PlannedBorrowCapability, SelectedIterationSource,
+    SemanticSelection, StorageAccess, StorageAccessId, StorageAccessPurpose, StorageAccessRoot, StorageBinding,
+    StorageBindingTarget, StorageIdentity, StoragePlan, StoragePlanBuilder,
 };
+use bray_declarations::SyntaxAnchor;
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableSignatureQuery, CallableSymbolId, PredicateDefinitionSymbolId, ReceiverMode,
     SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
@@ -99,7 +101,7 @@ where
     pub(super) builder: Option<StoragePlanBuilder>,
     pub(super) diagnostics: bray_diagnostics::DiagnosticBag,
     pub(super) expression_accesses: BTreeMap<BoundExpressionId, StorageAccessId>,
-    pub(super) transfer_targets: BTreeMap<bray_declarations::SyntaxAnchor, BoundExpressionId>,
+    transfer_targets: OnceCell<BTreeMap<SyntaxAnchor, BoundExpressionId>>,
     pub(super) borrowed_values: BTreeMap<bray_bound_tree::StorageIdentityId, StorageAccessId>,
     pub(super) planned_blocks: BTreeSet<BoundBlockId>,
     pub(super) planned_patterns: BTreeSet<BoundPatternId>,
@@ -118,6 +120,14 @@ impl<C> Planner<'_, C>
 where
     C: CheckerRequestContext + ?Sized,
 {
+    /// Returns the expression that a transfer to a source position ends.
+    pub(super) fn transfer_target(&self, position: SyntaxAnchor) -> Option<BoundExpressionId> {
+        self.transfer_targets
+            .get_or_init(|| transfer_targets(self.request.unit()))
+            .get(&position)
+            .copied()
+    }
+
     pub(super) fn receiver_parameter(&self) -> Option<bray_symbols::ReceiverParameterSymbolId> {
         self.receiver_entry.map(|(receiver, _)| receiver)
     }
@@ -193,7 +203,7 @@ where
             builder: Some(builder),
             diagnostics: bray_diagnostics::DiagnosticBag::new(),
             expression_accesses: BTreeMap::new(),
-            transfer_targets: transfer_targets(request.unit()),
+            transfer_targets: OnceCell::new(),
             borrowed_values: BTreeMap::new(),
             planned_blocks: BTreeSet::new(),
             planned_patterns: BTreeSet::new(),
@@ -745,8 +755,8 @@ pub(super) const fn iteration_purpose(mode: bray_bound_tree::IterationSourceMode
     }
 }
 
-/// The expression that owns each source position, for transfers that name their target by position.
-fn transfer_targets(unit: &bray_bound_tree::BoundUnit) -> BTreeMap<bray_declarations::SyntaxAnchor, BoundExpressionId> {
+/// Returns the expression that owns each source position, for transfers that name their target by position.
+fn transfer_targets(unit: &BoundUnit) -> BTreeMap<SyntaxAnchor, BoundExpressionId> {
     let mut targets = BTreeMap::new();
 
     for (id, expression) in unit.tree().expressions() {

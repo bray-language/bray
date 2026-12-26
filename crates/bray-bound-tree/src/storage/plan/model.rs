@@ -109,24 +109,19 @@ impl StoragePlan {
             .filter(|index| resolved_accesses[*index].is_some())
             .collect::<Vec<_>>();
 
-        let access_key = |index: usize| {
-            let resolved = resolved_accesses[index]
+        // Evaluation order is close to each of these orders, and a stable sort needs little work for such a list. Entries
+        // with the same key stay in evaluation order.
+        accesses_by_path.sort_by_key(|index| {
+            let resolved = resolved_accesses[*index]
                 .as_ref()
                 .expect("indexed storage access must have its resolved path");
 
-            (
-                resolved.logical.root,
-                resolved.logical.projections.as_ref(),
-                accesses[index].root().borrow_capability(),
-            )
-        };
-
-        accesses_by_path
-            .sort_unstable_by(|left, right| access_key(*left).cmp(&access_key(*right)).then_with(|| left.cmp(right)));
+            (resolved.logical.root, resolved.logical.projections.as_ref())
+        });
 
         let mut plans_by_occurrence = (0..plans.len()).collect::<Vec<_>>();
 
-        plans_by_occurrence.sort_unstable_by_key(|index| (plans[*index].occurrence(), *index));
+        plans_by_occurrence.sort_by_key(|index| plans[*index].occurrence());
 
         let assignment_destinations = plans
             .iter()
@@ -138,7 +133,7 @@ impl StoragePlan {
         let bindings = bindings.into_iter().collect::<Vec<_>>();
         let mut bindings_by_storage = (0..bindings.len()).collect::<Vec<_>>();
 
-        bindings_by_storage.sort_unstable_by_key(|index| (bindings[*index].1, *index));
+        bindings_by_storage.sort_by_key(|index| bindings[*index].1);
 
         let borrows_by_occurrence = borrow_capabilities
             .iter()
@@ -303,63 +298,12 @@ impl StoragePlan {
         };
 
         let first = self.accesses_by_path.partition_point(|index| compare(*index).is_lt());
-
-        let index = self.accesses_by_path[first..]
-            .iter()
-            .copied()
-            .take_while(|index| compare(*index).is_eq())
-            .min()?;
+        let index = *self.accesses_by_path.get(first).filter(|index| compare(**index).is_eq())?;
 
         Some(StorageAccessId::from_storage_slot(
             self.unit,
             u32::try_from(index).expect("allocated storage access index must fit u32"),
         ))
-    }
-
-    /// Returns the matching projected access while retaining the base borrow capability.
-    pub fn projected_access(
-        &self,
-        base: StorageAccessId,
-        projections: &[StorageProjection],
-    ) -> Option<StorageAccessId> {
-        let capability = self.access(base)?.root().borrow_capability();
-
-        if projections.is_empty() {
-            return Some(base);
-        }
-
-        let root = self.root_identity(base)?;
-        let base_projections = self.resolved_projections(base)?;
-
-        let compare = |index: usize| {
-            let resolved = self.resolved_accesses[index]
-                .as_ref()
-                .expect("indexed storage access must have its resolved path");
-
-            resolved
-                .logical
-                .root
-                .cmp(&root)
-                .then_with(|| {
-                    resolved
-                        .logical
-                        .projections
-                        .iter()
-                        .cmp(base_projections.iter().chain(projections.iter()))
-                })
-                .then_with(|| self.accesses[index].root().borrow_capability().cmp(&capability))
-        };
-
-        let position = self.accesses_by_path.partition_point(|index| compare(*index).is_lt());
-
-        let index = *self.accesses_by_path.get(position)?;
-
-        compare(index).is_eq().then(|| {
-            StorageAccessId::from_storage_slot(
-                self.unit,
-                u32::try_from(index).expect("allocated storage access index must fit u32"),
-            )
-        })
     }
 
     /// Returns branch-dependent aliases in deterministic allocation order.
@@ -1000,7 +944,6 @@ mod tests {
         let path = [StorageProjection::TupleElement(SymbolOrdinal::new(0))];
 
         assert_eq!(plan.access_at(retained, &path), Some(first));
-        assert_eq!(plan.projected_access(retained_root, &path), Some(first));
         assert_eq!(plan.root_access(retained), Some(retained_root));
         assert_eq!(plan.access_at(owner, &path), None);
 
