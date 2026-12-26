@@ -446,7 +446,6 @@ fn collect_panic_types(cause: &MirPanicCause, types: &mut BTreeSet<TypeId>) {
                 collect_operand_types(message, types);
             }
         }
-        MirPanicCause::MemoryLayoutSizeOverflow | MirPanicCause::MemoryLayoutUnsupportedAlignment => {}
     }
 }
 

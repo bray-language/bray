@@ -187,6 +187,7 @@ fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str
         MirStandardLibraryHelper::MemoryAllocate => "StandardRuntimeMemoryAllocate",
         MirStandardLibraryHelper::MemoryReallocate => "StandardRuntimeMemoryReallocate",
         MirStandardLibraryHelper::MemoryDeallocate => "StandardRuntimeMemoryDeallocate",
+        MirStandardLibraryHelper::MemoryGrownCapacity => "StandardRuntimeMemoryGrownCapacity",
         MirStandardLibraryHelper::StringScalarCount => "StandardRuntimeStringScalarCount",
         MirStandardLibraryHelper::StringEquals => "StandardRuntimeStringEquals",
         MirStandardLibraryHelper::StringCompare => "StandardRuntimeStringCompare",

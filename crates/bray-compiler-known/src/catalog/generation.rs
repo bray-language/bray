@@ -822,6 +822,7 @@ mod tests {
             "StandardRuntimeCharacterUtf8Length",
             "StandardRuntimeMemoryAllocate",
             "StandardRuntimeMemoryDeallocate",
+            "StandardRuntimeMemoryGrownCapacity",
             "StandardRuntimeMemoryReallocate",
             "StandardRuntimeOwnedText",
             "StandardRuntimeOwnedTextData",

@@ -582,8 +582,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.wire.write_u32(2);
                 self.operand(message)?;
             }
-            MirPanicCause::MemoryLayoutSizeOverflow => self.wire.write_u32(3),
-            MirPanicCause::MemoryLayoutUnsupportedAlignment => self.wire.write_u32(4),
         }
 
         Ok(())

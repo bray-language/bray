@@ -18,7 +18,7 @@ trusted internal func failure_report(
     let mut report = bray.runtime.bootstrap.empty_panic_report();
 
     report.reserved = reservation;
-    report.cause = 8;
+    report.cause = 6;
     report.primary_present = 1;
     report.worker_stage = failure.stage;
     report.worker_category = failure.category;

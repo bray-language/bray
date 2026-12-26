@@ -145,7 +145,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     bray_bound_tree::MemoryLayoutQueryKind::Stride => 2,
                     bray_bound_tree::MemoryLayoutQueryKind::Layout => 3,
                     bray_bound_tree::MemoryLayoutQueryKind::Trailing => 4,
-                    bray_bound_tree::MemoryLayoutQueryKind::LayoutStatus => 5,
+                    bray_bound_tree::MemoryLayoutQueryKind::GrownCapacity => 5,
                 });
             }
             Kind::RawAllocate => self.wire.write_u32(9),

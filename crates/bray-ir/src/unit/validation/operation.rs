@@ -142,8 +142,6 @@ pub(super) fn validate_operation(
                     validate_operand(unit, message, block, Some(id))?;
                 }
             }
-            crate::MirPanicCause::MemoryLayoutSizeOverflow | crate::MirPanicCause::MemoryLayoutUnsupportedAlignment => {
-            }
         },
         MirOperationKind::Aggregate(aggregate) => {
             let valid_arity = match aggregate.kind() {

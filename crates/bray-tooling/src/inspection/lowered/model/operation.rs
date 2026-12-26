@@ -332,12 +332,6 @@ fn operation_parts(
                     parts.attribute("cause", "explicit_test_failure");
                     parts.operand("message", message, context)?;
                 }
-                MirPanicCause::MemoryLayoutSizeOverflow => {
-                    parts.attribute("cause", "memory_layout_size_overflow");
-                }
-                MirPanicCause::MemoryLayoutUnsupportedAlignment => {
-                    parts.attribute("cause", "memory_layout_unsupported_alignment");
-                }
             }
 
             "panic_report"
@@ -572,7 +566,7 @@ fn memory_operation_parts(
                 MemoryLayoutQueryKind::Stride => "stride_of",
                 MemoryLayoutQueryKind::Layout => "layout_of",
                 MemoryLayoutQueryKind::Trailing => "trailing_layout_of",
-                MemoryLayoutQueryKind::LayoutStatus => "allocation_layout_status",
+                MemoryLayoutQueryKind::GrownCapacity => "grown_capacity",
             };
 
             (name, vec![("type", ty)])
