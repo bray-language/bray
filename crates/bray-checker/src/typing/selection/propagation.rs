@@ -1,7 +1,7 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundWalkControl,
-    BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, SelectedPropagation, SelectedPropagationBoundary,
-    SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
+    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind,
+    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, SelectedPropagation,
+    SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -29,8 +29,14 @@ pub(crate) fn select_propagations<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let block_owners =
-        crate::unit::expression_block_owners(request, types.entries().iter().map(|entry| entry.expression()));
+    let expressions = || types.entries().iter().map(|entry| entry.expression());
+
+    // Only a propagation needs the regions around it, and most checks have none.
+    if !expressions().any(|expression| propagation(request, expression).is_some()) {
+        return Ok(Some((Vec::new(), DiagnosticBag::new())));
+    }
+
+    let block_owners = crate::unit::expression_block_owners(request, expressions());
 
     let mut events = Vec::new();
 
@@ -105,6 +111,27 @@ where
     Ok(Some((entries, diagnostics)))
 }
 
+/// Returns the expression if it is a propagation.
+fn propagation<'view, C>(
+    request: CheckerUnitView<'view, C>,
+    expression: BoundExpressionId,
+) -> Option<&'view BoundStructuredExpression>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(expression)? {
+        BoundExpression::Structured(structured)
+            if matches!(
+                structured.kind(),
+                BoundStructuredExpressionKind::NullablePropagation | BoundStructuredExpressionKind::ResultPropagation
+            ) =>
+        {
+            Some(structured)
+        }
+        _ => None,
+    }
+}
+
 /// Selects where a propagation goes, or the diagnostic for one whose operand or boundaries don't fit.
 fn select_propagation<C>(
     request: CheckerUnitView<'_, C>,
@@ -115,16 +142,9 @@ fn select_propagation<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(BoundExpression::Structured(structured)) = request.view().expression(expression) else {
+    let Some(structured) = propagation(request, expression) else {
         return Ok(None);
     };
-
-    if !matches!(
-        structured.kind(),
-        BoundStructuredExpressionKind::NullablePropagation | BoundStructuredExpressionKind::ResultPropagation
-    ) {
-        return Ok(None);
-    }
 
     let Some(operand) = structured.operands().first().copied() else {
         return Ok(None);
