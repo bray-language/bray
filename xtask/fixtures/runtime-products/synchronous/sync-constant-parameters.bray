@@ -1,0 +1,31 @@
+module app;
+
+func fixed<const POSITIONS: [usize; 2]>() -> usize
+{
+    return POSITIONS[1];
+}
+
+func whole<const VALUES: [u8; 3]>() -> [u8; 3]
+{
+    return VALUES;
+}
+
+func main() -> i32
+{
+    if fixed<[5, 6]>() != 6
+    {
+        return 1;
+    }
+
+    if fixed<[7; 2]>() != 7
+    {
+        return 2;
+    }
+
+    if whole<[1, 2, 3]>() != [1, 2, 3]
+    {
+        return 3;
+    }
+
+    return 0;
+}
