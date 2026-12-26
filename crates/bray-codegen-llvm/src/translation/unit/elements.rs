@@ -493,6 +493,54 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(|call| call.try_as_basic_value().unwrap_basic())
     }
 
+    /// Returns the type of a value in a register of inline assembly. An array fills a vector register.
+    pub(super) fn register_type(&mut self, ty: TypeId) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
+        match self.vector_storage(ty) {
+            Some(elements) => self.vector_type(elements).map(Into::into),
+            None => self.types.map(ty),
+        }
+    }
+
+    pub(super) fn register_value(
+        &mut self,
+        value: BasicValueEnum<'context>,
+        ty: TypeId,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let Some(elements) = self.vector_storage(ty) else {
+            return Ok(value);
+        };
+
+        let address = self.value_address(value, ty)?;
+
+        self.load_elements(address, elements, ty).map(Into::into)
+    }
+
+    pub(super) fn value_from_register(
+        &mut self,
+        value: BasicValueEnum<'context>,
+        ty: TypeId,
+    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        match self.vector_storage(ty) {
+            Some(elements) => self.store_elements(value.into_vector_value(), elements),
+            None => Ok(value),
+        }
+    }
+
+    /// Returns the elements of a type that is an array in storage, with the type itself as the array.
+    fn vector_storage(&self, ty: TypeId) -> Option<Elements> {
+        let mut storage = ty;
+
+        loop {
+            let mapping = self.type_mapping(storage).expect("an assembly operand has its mapping");
+
+            match (mapping.kind(), mapping.transparent_field()) {
+                (CodegenTypeKind::Array { .. }, _) => return Some(Elements { array: ty, ..self.elements(storage) }),
+                (_, Some(field)) => storage = field,
+                _ => return None,
+            }
+        }
+    }
+
     fn elements(&self, array: TypeId) -> Elements {
         let kind = |ty| {
             self.type_mapping(ty)

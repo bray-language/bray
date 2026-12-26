@@ -48,6 +48,13 @@ pub(super) enum RegisterTypeMismatch {
         width: u16,
         limit: u16,
     },
+    /// A vector goes to a class without vector registers.
+    VectorInScalarClass,
+    /// A vector goes to registers of another size.
+    VectorWidth {
+        width: u64,
+        register: u16,
+    },
 }
 
 pub(super) fn parse_constraint(
@@ -116,45 +123,70 @@ pub(super) fn check_register_type(
     pointer_width: u16,
 ) -> Result<(), RegisterTypeMismatch> {
     let role = representation.ok_or(RegisterTypeMismatch::NoRepresentation)?;
-    let floating_class = floating_register_class(class);
+    let width = scalar_width(role, pointer_width).ok_or(RegisterTypeMismatch::NotScalar)?;
     let limit = register_width_limit(class, pointer_width);
 
-    let width = if matches!(role, RepresentationRole::RawPointer | RepresentationRole::DevicePointer) {
-        if floating_class {
-            return Err(RegisterTypeMismatch::PointerInFloatingClass);
-        }
+    let pointer = matches!(role, RepresentationRole::RawPointer | RepresentationRole::DevicePointer);
+    let integer = role.integer_representation().is_some();
 
-        pointer_width
-    } else if let Some(integer) = role.integer_representation() {
-        if floating_class {
-            return Err(RegisterTypeMismatch::IntegerInFloatingClass);
-        }
-
-        match integer {
-            IntegerRepresentation::Signed(width) | IntegerRepresentation::Unsigned(width) => width,
-            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => pointer_width,
-        }
-    } else {
-        let width = match role {
-            RepresentationRole::ScalarR16 => 16,
-            RepresentationRole::ScalarR32 => 32,
-            RepresentationRole::ScalarR64 => 64,
-            RepresentationRole::ScalarR128 => 128,
-            _ => return Err(RegisterTypeMismatch::NotScalar),
-        };
-
-        if !floating_class {
-            return Err(RegisterTypeMismatch::FloatingInIntegerClass);
-        }
-
-        width
-    };
+    match (floating_register_class(class), pointer, integer) {
+        (true, true, _) => return Err(RegisterTypeMismatch::PointerInFloatingClass),
+        (true, false, true) => return Err(RegisterTypeMismatch::IntegerInFloatingClass),
+        (false, false, false) => return Err(RegisterTypeMismatch::FloatingInIntegerClass),
+        _ => {}
+    }
 
     if width > limit {
         return Err(RegisterTypeMismatch::TooWide { width, limit });
     }
 
     Ok(())
+}
+
+/// Checks an array whose elements fill a vector register. The elements stay in the order of the array, so the array
+/// has to have exactly the size of the register.
+pub(super) fn check_vector_register_type(
+    element: RepresentationRole,
+    count: usize,
+    class: &str,
+    pointer_width: u16,
+) -> Result<(), RegisterTypeMismatch> {
+    if !element.is_vector_element() {
+        return Err(RegisterTypeMismatch::NotScalar);
+    }
+
+    let register = register_width_limit(class, pointer_width);
+
+    if !floating_register_class(class) || matches!(class, "sreg" | "freg") {
+        return Err(RegisterTypeMismatch::VectorInScalarClass);
+    }
+
+    let width = scalar_width(element, pointer_width).expect("a vector element has a width");
+    let width = u64::from(width).saturating_mul(count as u64);
+
+    if width != u64::from(register) {
+        return Err(RegisterTypeMismatch::VectorWidth { width, register });
+    }
+
+    Ok(())
+}
+
+fn scalar_width(role: RepresentationRole, pointer_width: u16) -> Option<u16> {
+    if let Some(integer) = role.integer_representation() {
+        return Some(match integer {
+            IntegerRepresentation::Signed(width) | IntegerRepresentation::Unsigned(width) => width,
+            IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => pointer_width,
+        });
+    }
+
+    match role {
+        RepresentationRole::RawPointer | RepresentationRole::DevicePointer => Some(pointer_width),
+        RepresentationRole::ScalarR16 => Some(16),
+        RepresentationRole::ScalarR32 => Some(32),
+        RepresentationRole::ScalarR64 => Some(64),
+        RepresentationRole::ScalarR128 => Some(128),
+        _ => None,
+    }
 }
 
 fn register_width_limit(class: &str, pointer_width: u16) -> u16 {

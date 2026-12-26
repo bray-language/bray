@@ -120,7 +120,9 @@ The constraint literal is a comma-separated list. A late output begins with `=`.
 input-output operand begins with `+`, with `+&` selecting an early input-output operand. Register classes, explicit
 physical registers, immediate `i`, symbol `s`, memory `m`, and `label` constraints are checked against each
 corresponding tuple element for the selected target. Register operands accept only target-compatible scalar or pointer
-representations and widths. Immediates must be checked integer constants. Symbol operands must be direct callable names
+representations and widths. A vector register also accepts an array of
+[vector elements](../contracts-and-trust/static-constraints.md#vector-elements), or a transparent structure around one,
+that has exactly the size of the register. The first element is in the lowest bits. Immediates must be checked integer constants. Symbol operands must be direct callable names
 whose fully closed instance is retained so the symbol can be resolved. Memory operands must be pointer values. Labels
 must be synchronous `func() -> never` values.
 
