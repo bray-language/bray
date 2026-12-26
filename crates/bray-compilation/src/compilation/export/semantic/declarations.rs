@@ -1,7 +1,7 @@
 use crate::compilation::template::callable_template_inputs;
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundUnitKey, CheckedTemplateKind};
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{

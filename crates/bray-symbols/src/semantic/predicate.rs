@@ -92,6 +92,9 @@ pub enum TypeCondition {
     /// The type is an integer type.
     #[semantic(tag = 5)]
     Integer,
+    /// The type is an integer or real type that a vector register holds several of.
+    #[semantic(tag = 6)]
+    VectorElement,
 }
 
 impl TypeCondition {
@@ -103,6 +106,7 @@ impl TypeCondition {
             bray_compiler_known::ImplementationHook::DisposableCondition => Some(Self::Disposable),
             bray_compiler_known::ImplementationHook::AtomicCondition => Some(Self::Atomic),
             bray_compiler_known::ImplementationHook::IntegerCondition => Some(Self::Integer),
+            bray_compiler_known::ImplementationHook::VectorElementCondition => Some(Self::VectorElement),
             _ => None,
         }
     }
@@ -115,12 +119,13 @@ impl TypeCondition {
             Self::Disposable => "disposable",
             Self::Atomic => "atomic",
             Self::Integer => "integer",
+            Self::VectorElement => "vector_element",
         }
     }
 
     /// Whether the condition is about how the target represents a value, instead of what the value contains.
     pub const fn is_about_representation(self) -> bool {
-        matches!(self, Self::Atomic | Self::Integer)
+        matches!(self, Self::Atomic | Self::Integer | Self::VectorElement)
     }
 }
 

@@ -535,6 +535,13 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 ) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
     let values = context.semantic_values();
 
+    // The length of an array can still be a literal without a width here, which isn't concrete.
+    if hook.is_element_operation() {
+        let target_width = budget.pointer_width_bits(context);
+
+        return super::elements::element_value(context, target_width, hook, arguments, result_type);
+    }
+
     if !values.substitution_is_concrete(callable.substitution()) {
         return Ok(None);
     }

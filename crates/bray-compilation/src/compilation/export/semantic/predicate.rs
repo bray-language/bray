@@ -1,5 +1,5 @@
 use crate::compilation::template::generic_template_inputs;
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundReferenceTarget, CheckedTemplateInputKind, CheckedTemplateKind};
 use bray_package_interface::InterfacePredicateDefinition;
 use bray_symbols::{

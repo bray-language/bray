@@ -110,6 +110,9 @@ fn collect_operation_values(operation: &MirOperationKind, demands: &mut Constant
             collect_operand_value(left, demands);
             collect_operand_value(right, demands);
         }
+        MirOperationKind::Elements(elements) => {
+            collect_operands(elements.operands(), demands);
+        }
         MirOperationKind::Aggregate(aggregate) => {
             collect_operands(aggregate.operands(), demands);
         }

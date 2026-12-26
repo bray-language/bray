@@ -516,6 +516,10 @@ impl<'compilation> ConditionSearch<'compilation> {
             return Ok(holds_alone(role.is_some_and(|role| role.integer_representation().is_some())));
         }
 
+        if condition == TypeCondition::VectorElement {
+            return Ok(holds_alone(role.is_some_and(RepresentationRole::is_vector_element)));
+        }
+
         let declared = self
             .compilation
             .declared_type_representation_with_cancellation(definition, self.cancellation)?;

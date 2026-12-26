@@ -112,32 +112,32 @@ extern const func wrap_to<Target, Source>(pos source: Source) -> Target
     executes(pure, total);
 
 /// Returns the exact result of `left + right` reduced to the bit width of `T`.
-extern func wrapping_add<T>(pos left: T, pos right: T) -> T
+extern func wrapping_add_integers<T>(pos left: T, pos right: T) -> T
     with(integer<T>())
     executes(pure, total);
 
 /// Returns the exact result of `left - right` reduced to the bit width of `T`.
-extern func wrapping_subtract<T>(pos left: T, pos right: T) -> T
+extern func wrapping_subtract_integers<T>(pos left: T, pos right: T) -> T
     with(integer<T>())
     executes(pure, total);
 
 /// Returns the exact result of `left * right` reduced to the bit width of `T`.
-extern func wrapping_multiply<T>(pos left: T, pos right: T) -> T
+extern func wrapping_multiply_integers<T>(pos left: T, pos right: T) -> T
     with(integer<T>())
     executes(pure, total);
 
 /// Returns the exact result of `left + right`, or the nearest minimum or maximum of `T` when it doesn't fit.
-extern func saturating_add<T>(pos left: T, pos right: T) -> T
+extern func saturating_add_integers<T>(pos left: T, pos right: T) -> T
     with(integer<T>())
     executes(pure, total);
 
 /// Returns the exact result of `left - right`, or the nearest minimum or maximum of `T` when it doesn't fit.
-extern func saturating_subtract<T>(pos left: T, pos right: T) -> T
+extern func saturating_subtract_integers<T>(pos left: T, pos right: T) -> T
     with(integer<T>())
     executes(pure, total);
 
 /// Returns the exact result of `left * right`, or the nearest minimum or maximum of `T` when it doesn't fit.
-extern func saturating_multiply<T>(pos left: T, pos right: T) -> T
+extern func saturating_multiply_integers<T>(pos left: T, pos right: T) -> T
     with(integer<T>())
     executes(pure, total);
 

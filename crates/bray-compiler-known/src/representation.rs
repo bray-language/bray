@@ -142,6 +142,25 @@ pub enum RoundingRule {
 }
 
 impl RepresentationRole {
+    /// Whether a vector register holds several values of this type: an integer of 8 to 64 bits or a real of 32 or 64.
+    pub const fn is_vector_element(self) -> bool {
+        matches!(
+            self,
+            Self::ScalarI8
+                | Self::ScalarI16
+                | Self::ScalarI32
+                | Self::ScalarI64
+                | Self::ScalarU8
+                | Self::ScalarU16
+                | Self::ScalarU32
+                | Self::ScalarU64
+                | Self::ScalarIsize
+                | Self::ScalarUsize
+                | Self::ScalarR32
+                | Self::ScalarR64
+        )
+    }
+
     /// Whether values of a built-in type hold only plain data, or functions.
     pub const fn holds_plain_data(self) -> bool {
         self.numeric_kind().is_some()

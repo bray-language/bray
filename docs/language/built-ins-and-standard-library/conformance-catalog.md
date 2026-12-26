@@ -69,7 +69,8 @@ The always-available built-in predicate entries are:
 - `self_contained<T>()`,
 - `disposable<T>()`,
 - `atomic<T>()`,
-- `integer<T>()`.
+- `integer<T>()`,
+- `vector_element<T>()`.
 
 The built-in inherent async member entries are:
 
@@ -231,8 +232,10 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `in_saturation_domain<Target, Source>(source)`,
 - `saturate_to<Target, Source>(source)`,
 - `wrap_to<Target, Source>(source)`,
-- `wrapping_add<T>(left, right)`, `wrapping_subtract<T>(left, right)`, and `wrapping_multiply<T>(left, right)`,
-- `saturating_add<T>(left, right)`, `saturating_subtract<T>(left, right)`, and `saturating_multiply<T>(left, right)`,
+- `wrapping_add_integers<T>(left, right)`, `wrapping_subtract_integers<T>(left, right)`, and
+  `wrapping_multiply_integers<T>(left, right)`,
+- `saturating_add_integers<T>(left, right)`, `saturating_subtract_integers<T>(left, right)`, and
+  `saturating_multiply_integers<T>(left, right)`,
 - `checked_add<T>(left, right)`, `checked_subtract<T>(left, right)`, `checked_multiply<T>(left, right)`,
   `checked_divide<T>(left, right)`, `checked_remainder<T>(left, right)`, `checked_shift_left<T>(left, right)`, and
   `checked_shift_right<T>(left, right)`,
@@ -241,6 +244,9 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `reverse_bytes<T>(value)`.
 
 The `RoundingRule` variants have the listed ordinal order from zero through four.
+
+The recognized declarations under `std.simd` are the internal functions whose names start with `elements_` or `mask_`.
+They work on the elements of arrays, and the public operations on vectors are ordinary Bray bodies that call them.
 
 The recognized declarations under `std.ffi` are:
 

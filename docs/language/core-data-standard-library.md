@@ -149,6 +149,116 @@ Numeric utilities preserve their stated operand and result types. Target-sized i
 and parsing is locale-independent. Checked arithmetic reports failure rather than silently applying another rounding,
 wrapping, or saturation policy. Those policies require explicit operations.
 
+## Vectors
+
+`std.simd.Simd<T, N>` holds `N` elements of one type and works on all of them at once. `std.simd.SimdMask<N>` holds one
+`bool` for each element of a comparison.
+
+```bray
+let tags = std.simd.Simd<u8, 16>.load(bytes);
+let found = tags.equal_elements(std.simd.Simd<u8, 16>.splat(wanted));
+
+if found.any()
+{
+    return std.numeric.count_trailing_zeros(found.bits());
+}
+```
+
+`T` satisfies [`vector_element<T>()`](contracts-and-trust/static-constraints.md#vector-elements), so it is an integer
+type of 8 to 64 bits, `r32` or `r64`. `N` is 2, 4, 8, 16, 32 or 64. Both types are copyable. A vector has the layout of
+the array `[T; N]`, and a mask has the layout of `[bool; N]`. The layout doesn't depend on the selected CPU, so packages
+that were built for different CPUs can pass vectors to each other.
+
+A vector is therefore aligned like `T`. The vector types of C, such as `__m128i` on x86, need a stricter alignment, so a
+foreign declaration can't use `Simd` in their place.
+
+Every vector is available on every target. An operation gives the same result on every target, for every CPU and in
+constant evaluation. Each element gets the result that the operation gives for one value, so the bits of a NaN are as
+open as they are there. A CPU without an instruction for an operation takes several steps for it.
+
+An [asserted requirement](contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions) of a vector
+operation covers all elements. A false one panics.
+
+### Creating and reading vectors
+
+| Form | Result |
+| --- | --- |
+| `Simd<T, N>(array)` | The elements of a `[T; N]` in order. |
+| `Simd<T, N>.splat(value)` | `value` in every element. |
+| `Simd<T, N>.load(slice)` | The first `N` elements of a `&[T]`. The slice must have that many. |
+| `Simd<T, N>.load_or(slice, fill)` | The elements of the slice, up to `N`, and `fill` in the others. |
+| `value.store(slice)` | Writes the elements to the start of a `&mut [T]`, which must have at least `N` elements. |
+| `value.to_array()` | The elements as a `[T; N]`. |
+| `value[index]` | One element. `index` must be less than `N`. |
+| `value.with_element(index, element)` | The vector with one element replaced. `index` must be less than `N`. |
+
+No operation accesses storage outside its slice. A slice needs no alignment beyond that of `T`.
+
+### Vector arithmetic
+
+| Operator | Elements | Right operand |
+| --- | --- | --- |
+| `+`, `-`, `*` | all | the same vector type |
+| `/` | real | the same vector type |
+| `&`, `|`, `^` | integer | the same vector type |
+| `<<`, `>>` | integer | one `T` that shifts every element |
+| prefix `-` | signed integer, real | |
+| prefix `~` | integer | |
+
+Each element has the result and the asserted requirement of the operator for one value. `add_fits`, `subtract_fits`,
+`multiply_fits`, `negate_fits` and `shift_fits` tell whether the requirement holds. The wrapping and saturating
+[integer arithmetic policies](built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies)
+of `std.numeric` also accept vectors of integers.
+
+`minimum_elements(other)` and `maximum_elements(other)` return the smaller and the larger integer of each pair.
+
+`sum()` adds all elements. It adds the upper half of the vector to the lower half and repeats this until one element is
+left. For real elements this order determines the rounding. For integers, the result of every addition must fit, which
+`sum_fits()` tests. `wrapping_sum()` wraps instead. `minimum()` and `maximum()` return the smallest and the largest
+integer of a vector.
+
+### Comparing vectors
+
+`==` compares two vectors as a whole and returns one `bool`, as it does for arrays. Vectors have no order.
+`equal_elements(other)`, `less_elements(other)` and `less_or_equal_elements(other)` compare the elements at the same
+positions and return a mask. A comparison with a NaN is false.
+
+| Mask operation | Result |
+| --- | --- |
+| `mask.any()` | Whether at least one element is true. |
+| `mask.all()` | Whether every element is true. |
+| `mask.bits()` | A `u64` whose bit `i` is set when element `i` is true. |
+| `mask.select(when_true, when_false)` | A vector with each element taken from one of two vectors. |
+
+Masks can be created from an array or with `splat`, and support `&`, `|`, `^`, `~` and `==`.
+
+### Moving elements
+
+`value.rearrange(positions)` takes a `[u8; N]`. Element `i` of the result is the element at `positions[i]`. Every
+position must be less than `N`. The positions can be known only at run time. With `positions.to_array()` they come from
+a second vector.
+
+`first.interleave_low(second)` and `first.interleave_high(second)` alternate the elements of the lower or upper halves,
+starting with an element of `first`.
+
+### Changing the element type
+
+`value as Simd<U, N>` is available when `T` has a [plain conversion](expressions/conversion-expressions.md) to `U`. `value.truncate_to<U>()`
+converts each element as `std.numeric.truncate_to` does, and every element must belong to its input domain, which
+`in_truncation_domain<U>()` tests.
+
+`value.reinterpret<U, M>()` reads the bytes of a vector as elements of another type. Both vectors have the same size.
+The bytes are in little-endian order on every target. Sixteen `u8` become two `u64`, and the first `u8` is the least
+significant byte of the first `u64`.
+
+### Speed of vectors
+
+A vector is fastest when the selected CPU has registers of its size. Every supported CPU has registers of 16 bytes. On
+x86, registers of 32 bytes need `x86-64-v3` and registers of 64 bytes need `x86-64-v4`.
+
+Moving bytes to positions that are known only at run time takes many steps on the oldest x86 CPU and one from
+`x86-64-v2` on. Turning a mask into bits takes one step on x86 and several on Arm, so a search should ask `any()` first.
+
 ## Related chapters
 
 - [Language index](index.md)

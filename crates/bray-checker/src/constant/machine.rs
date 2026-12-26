@@ -189,7 +189,7 @@ pub(super) fn fold_machine_integer_bits(
     )
 }
 
-fn normalize_integer(
+pub(super) fn normalize_integer(
     value: ConstantValueKind,
     representation: IntegerRepresentation,
     target_width: NonZeroU16,
@@ -217,7 +217,7 @@ fn normalize_integer(
     ConstantValueKind::Integer(from_big_integer(reduced))
 }
 
-fn width(representation: IntegerRepresentation, target_width: NonZeroU16) -> u16 {
+pub(super) fn width(representation: IntegerRepresentation, target_width: NonZeroU16) -> u16 {
     match representation {
         IntegerRepresentation::Signed(width) | IntegerRepresentation::Unsigned(width) => width,
         IntegerRepresentation::TargetSigned | IntegerRepresentation::TargetUnsigned => target_width.get(),

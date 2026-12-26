@@ -210,6 +210,8 @@ define_catalog_enum! {
         AtomicCondition => "AtomicCondition",
         /// Tests whether a type is an integer type.
         IntegerCondition => "IntegerCondition",
+        /// States that arrays of a type have the operations of a vector register.
+        VectorElementCondition => "VectorElementCondition",
         /// Tests whether two access paths name the same storage.
         SameStorageCondition => "SameStorageCondition",
         /// Observes whether cancellation is requested for the current run.
@@ -344,6 +346,77 @@ define_catalog_enum! {
         IntegerRotateRight => "IntegerRotateRight",
         /// Reverses the bytes of an integer.
         IntegerReverseBytes => "IntegerReverseBytes",
+        /// Adds each pair of elements, wrapping integers to the element's bit width.
+        ElementsAdd => "ElementsAdd",
+        /// Subtracts each pair of elements, wrapping integers to the element's bit width.
+        ElementsSubtract => "ElementsSubtract",
+        /// Multiplies each pair of elements, wrapping integers to the element's bit width.
+        ElementsMultiply => "ElementsMultiply",
+        /// Divides each pair of real elements.
+        ElementsDivide => "ElementsDivide",
+        /// Negates each element, wrapping integers to the element's bit width.
+        ElementsNegate => "ElementsNegate",
+        /// Tests each pair of integer elements for a sum outside the element type.
+        ElementsAddOverflows => "ElementsAddOverflows",
+        /// Tests each pair of integer elements for a difference outside the element type.
+        ElementsSubtractOverflows => "ElementsSubtractOverflows",
+        /// Tests each pair of integer elements for a product outside the element type.
+        ElementsMultiplyOverflows => "ElementsMultiplyOverflows",
+        /// Applies bitwise conjunction to each pair of elements.
+        ElementsBitAnd => "ElementsBitAnd",
+        /// Applies bitwise disjunction to each pair of elements.
+        ElementsBitOr => "ElementsBitOr",
+        /// Applies bitwise exclusive disjunction to each pair of elements.
+        ElementsBitXor => "ElementsBitXor",
+        /// Complements the bits of each element.
+        ElementsBitNot => "ElementsBitNot",
+        /// Shifts each element left by a count modulo its bit width.
+        ElementsShiftLeft => "ElementsShiftLeft",
+        /// Shifts each element right by a count modulo its bit width.
+        ElementsShiftRight => "ElementsShiftRight",
+        /// Compares each pair of elements for equality.
+        ElementsEqual => "ElementsEqual",
+        /// Tests whether each left element is less than the right one.
+        ElementsLessThan => "ElementsLessThan",
+        /// Tests whether each left element is at most the right one.
+        ElementsLessThanOrEqual => "ElementsLessThanOrEqual",
+        /// Takes the smaller element of each pair of integers.
+        ElementsMinimum => "ElementsMinimum",
+        /// Takes the larger element of each pair of integers.
+        ElementsMaximum => "ElementsMaximum",
+        ElementsSaturatingAdd => "ElementsSaturatingAdd",
+        ElementsSaturatingSubtract => "ElementsSaturatingSubtract",
+        ElementsSaturatingMultiply => "ElementsSaturatingMultiply",
+        /// Takes each element from one of two arrays.
+        ElementsSelect => "ElementsSelect",
+        /// Tests whether an element is true.
+        ElementsAny => "ElementsAny",
+        /// Tests whether every element is true.
+        ElementsAll => "ElementsAll",
+        /// Collects one bit for each element.
+        ElementsBits => "ElementsBits",
+        /// Takes each element from a position that another array gives, or zero outside the array.
+        ElementsPermute => "ElementsPermute",
+        /// Alternates the elements of the lower halves of two arrays.
+        ElementsInterleaveLow => "ElementsInterleaveLow",
+        /// Alternates the elements of the upper halves of two arrays.
+        ElementsInterleaveHigh => "ElementsInterleaveHigh",
+        /// Converts each element as a numeric truncation does.
+        ElementsConvert => "ElementsConvert",
+        /// Reads the bytes of an array as elements of another type.
+        ElementsReinterpret => "ElementsReinterpret",
+        /// Adds the elements in pairs, wrapping integers to the element's bit width.
+        ElementsSum => "ElementsSum",
+        /// Tests whether an addition of the pairwise sum is outside the element type.
+        ElementsSumOverflows => "ElementsSumOverflows",
+        /// Takes the smallest integer element.
+        ElementsSmallest => "ElementsSmallest",
+        /// Takes the largest integer element.
+        ElementsLargest => "ElementsLargest",
+        /// Copies the first elements of a slice.
+        ElementsLoad => "ElementsLoad",
+        /// Copies one value to every element.
+        ElementsSplat => "ElementsSplat",
         /// Adds two numbers, and panics where the operator's asserted requirement fails.
         ScalarAdd => "ScalarAdd",
         /// Subtracts two numbers, and panics where the operator's asserted requirement fails.
@@ -435,6 +508,7 @@ impl ImplementationHook {
         ) || self.rounding_rule().is_some()
             || self.is_integer_arithmetic()
             || self.is_integer_bit_operation()
+            || self.is_element_operation()
     }
 
     /// Whether this hook asks which types a numeric policy supports.
@@ -503,6 +577,50 @@ impl ImplementationHook {
                 | Self::IntegerRotateLeft
                 | Self::IntegerRotateRight
                 | Self::IntegerReverseBytes
+        )
+    }
+
+    /// Whether this hook is an operation on the elements of arrays that a processor can do for all of them at once.
+    pub const fn is_element_operation(self) -> bool {
+        matches!(
+            self,
+            Self::ElementsAdd
+                | Self::ElementsSubtract
+                | Self::ElementsMultiply
+                | Self::ElementsDivide
+                | Self::ElementsNegate
+                | Self::ElementsAddOverflows
+                | Self::ElementsSubtractOverflows
+                | Self::ElementsMultiplyOverflows
+                | Self::ElementsBitAnd
+                | Self::ElementsBitOr
+                | Self::ElementsBitXor
+                | Self::ElementsBitNot
+                | Self::ElementsShiftLeft
+                | Self::ElementsShiftRight
+                | Self::ElementsEqual
+                | Self::ElementsLessThan
+                | Self::ElementsLessThanOrEqual
+                | Self::ElementsMinimum
+                | Self::ElementsMaximum
+                | Self::ElementsSaturatingAdd
+                | Self::ElementsSaturatingSubtract
+                | Self::ElementsSaturatingMultiply
+                | Self::ElementsSelect
+                | Self::ElementsAny
+                | Self::ElementsAll
+                | Self::ElementsBits
+                | Self::ElementsPermute
+                | Self::ElementsInterleaveLow
+                | Self::ElementsInterleaveHigh
+                | Self::ElementsConvert
+                | Self::ElementsReinterpret
+                | Self::ElementsSum
+                | Self::ElementsSumOverflows
+                | Self::ElementsSmallest
+                | Self::ElementsLargest
+                | Self::ElementsLoad
+                | Self::ElementsSplat
         )
     }
 
@@ -729,6 +847,7 @@ mod tests {
             ImplementationHook::DisposableCondition,
             ImplementationHook::AtomicCondition,
             ImplementationHook::IntegerCondition,
+            ImplementationHook::VectorElementCondition,
             ImplementationHook::SameStorageCondition,
             ImplementationHook::CurrentRunCancellationObservation,
             ImplementationHook::CurrentRunCancellationDelivery,
@@ -802,6 +921,43 @@ mod tests {
             ImplementationHook::IntegerRotateLeft,
             ImplementationHook::IntegerRotateRight,
             ImplementationHook::IntegerReverseBytes,
+            ImplementationHook::ElementsAdd,
+            ImplementationHook::ElementsSubtract,
+            ImplementationHook::ElementsMultiply,
+            ImplementationHook::ElementsDivide,
+            ImplementationHook::ElementsNegate,
+            ImplementationHook::ElementsAddOverflows,
+            ImplementationHook::ElementsSubtractOverflows,
+            ImplementationHook::ElementsMultiplyOverflows,
+            ImplementationHook::ElementsBitAnd,
+            ImplementationHook::ElementsBitOr,
+            ImplementationHook::ElementsBitXor,
+            ImplementationHook::ElementsBitNot,
+            ImplementationHook::ElementsShiftLeft,
+            ImplementationHook::ElementsShiftRight,
+            ImplementationHook::ElementsEqual,
+            ImplementationHook::ElementsLessThan,
+            ImplementationHook::ElementsLessThanOrEqual,
+            ImplementationHook::ElementsMinimum,
+            ImplementationHook::ElementsMaximum,
+            ImplementationHook::ElementsSaturatingAdd,
+            ImplementationHook::ElementsSaturatingSubtract,
+            ImplementationHook::ElementsSaturatingMultiply,
+            ImplementationHook::ElementsSelect,
+            ImplementationHook::ElementsAny,
+            ImplementationHook::ElementsAll,
+            ImplementationHook::ElementsBits,
+            ImplementationHook::ElementsPermute,
+            ImplementationHook::ElementsInterleaveLow,
+            ImplementationHook::ElementsInterleaveHigh,
+            ImplementationHook::ElementsConvert,
+            ImplementationHook::ElementsReinterpret,
+            ImplementationHook::ElementsSum,
+            ImplementationHook::ElementsSumOverflows,
+            ImplementationHook::ElementsSmallest,
+            ImplementationHook::ElementsLargest,
+            ImplementationHook::ElementsLoad,
+            ImplementationHook::ElementsSplat,
             ImplementationHook::ScalarAdd,
             ImplementationHook::ScalarSubtract,
             ImplementationHook::ScalarMultiply,

@@ -107,6 +107,9 @@ and `total`.
   `checked_shift_right(left, right)` return a `T?`. It holds the operator's result when the operator's requirement
   holds, and is absent otherwise.
 
+The wrapping and saturating names are overloads. Their second arm accepts two
+[vectors](../core-data-standard-library.md#vector-arithmetic) of integers and works on each pair of elements.
+
 ## Integer bit operations
 
 These operations work on the two's complement bits of an integer type `T`. Each has

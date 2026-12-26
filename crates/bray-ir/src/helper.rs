@@ -221,6 +221,7 @@ impl MirOperationKind {
             | Self::SliceLength(_)
             | Self::Unary { .. }
             | Self::Binary { .. }
+            | Self::Elements(_)
             | Self::NumericConversion { .. }
             | Self::NullableQuery(_)
             | Self::Aggregate(_)

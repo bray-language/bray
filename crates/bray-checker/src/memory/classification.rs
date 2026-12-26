@@ -27,7 +27,7 @@ where
         return crate::atomic::classify_atomic_operation(request, hook, generic_arguments, expression, diagnostics);
     }
 
-    if hook.is_cursor_operation() {
+    if hook.is_cursor_operation() || hook.is_element_operation() {
         return Ok(None);
     }
 
