@@ -36,9 +36,10 @@ pub(super) const NATIVE_SOURCES: [(&str, &[u8]); 9] = [
     ),
 ];
 
-pub(super) const RUST_SOURCES: [&[u8]; 3] = [
+pub(super) const RUST_SOURCES: [&[u8]; 4] = [
     include_bytes!("../instrumentation.rs"),
     include_bytes!("build.rs"),
+    include_bytes!("compiler_support.rs"),
     include_bytes!("source.rs"),
 ];
 
@@ -79,6 +80,7 @@ pub(super) fn prepare_sources(build: &Path, archive: &Path, version: &str) -> Re
             .arg("--strip-components")
             .arg("1")
             .arg(format!("llvm-project-{version}.src/lld"))
+            .arg(format!("llvm-project-{version}.src/compiler-rt/lib/builtins"))
             .arg(format!("llvm-project-{version}.src/llvm/lib/IR/AsmWriter.cpp"))
             .arg(format!(
                 "llvm-project-{version}.src/llvm/lib/Transforms/InstCombine/InstructionCombining.cpp"

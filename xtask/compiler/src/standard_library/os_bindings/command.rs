@@ -74,9 +74,9 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
         None => host,
     };
 
-    if !compile_only && requested != host {
+    if !compile_only && !crate::native_toolchain::host_runs(host, requested) {
         return Err(format!(
-            "native OS binding probes run on their exact target host, requested {}, current host {}",
+            "native OS binding probes run only where programs for their target run, requested {}, current host {}",
             requested.as_str(),
             host.as_str()
         ));

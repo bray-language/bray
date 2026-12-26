@@ -46,6 +46,7 @@ pub(in crate::runtime_artifact) enum CommandError {
     SynchronousLinkMapBoundary(String),
     BootstrapLinkMapBoundary(String),
     HostTarget,
+    ForeignTarget(bray_target::NativeTarget),
     SmokeLinkFailed,
     SmokeExecution {
         name: &'static str,
@@ -138,6 +139,9 @@ impl fmt::Display for CommandError {
                 write!(formatter, "bootstrap runtime link map is invalid: {detail}")
             }
             Self::HostTarget => formatter.write_str("could not determine rustc host target"),
+            Self::ForeignTarget(target) => {
+                write!(formatter, "this host can't run programs for {}", target.as_str())
+            }
             Self::SmokeLinkFailed => formatter.write_str("runtime artifact smoke link failed"),
             Self::SmokeExecution { name, error } => {
                 write!(formatter, "could not run {name} runtime smoke executable: {error}")

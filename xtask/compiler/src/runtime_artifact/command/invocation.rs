@@ -62,14 +62,12 @@ fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), Com
         None
     };
 
-    let target = NativeTarget::current().ok_or(CommandError::HostTarget)?;
+    let host = NativeTarget::current().ok_or(CommandError::HostTarget)?;
 
-    if options
-        .as_ref()
-        .and_then(|options| options.native.target())
-        .is_some_and(|requested| requested != target)
-    {
-        return Err(CommandError::HostTarget);
+    let target = options.as_ref().and_then(|options| options.native.target()).unwrap_or(host);
+
+    if !crate::native_toolchain::host_runs(host, target) {
+        return Err(CommandError::ForeignTarget(target));
     }
 
     let root = workspace::root().map_err(CommandError::Workspace)?;
