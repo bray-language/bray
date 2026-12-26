@@ -133,7 +133,12 @@ impl BodyPremises<'_> {
                 ConstantTermData::Unary { operand, .. } => pending.push(*operand),
                 ConstantTermData::Binary { left, right, .. } => pending.extend([*left, *right]),
                 ConstantTermData::PredicateCall { predicate, arguments }
-                    if self.groups.types().memory_predicate(predicate.definition()).is_some() =>
+                    if self
+                        .groups
+                        .types()
+                        .predicates
+                        .memory_predicate(predicate.definition())
+                        .is_some() =>
                 {
                     let pointer = arguments.first().expect("a raw memory predicate names its pointer first");
 

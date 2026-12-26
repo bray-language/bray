@@ -96,7 +96,7 @@ impl TrustedConditions<'_, '_> {
 
         earlier
             .iter()
-            .any(|earlier| said.iter().any(|later| earlier.is_opposed_by(later, &types)))
+            .any(|earlier| said.iter().any(|later| earlier.is_opposed_by(later, &types.predicates)))
     }
 
     /// Whether a location only asks whether a predicate holds, which changes nothing.
@@ -116,12 +116,12 @@ impl TrustedConditions<'_, '_> {
     ) -> bool {
         let types = self.premises.groups.types();
 
-        if !earlier.is_opposed_by(later, &types) {
+        if !earlier.is_opposed_by(later, &types.predicates) {
             return false;
         }
 
         // Different pointers and counts can speak of the same memory.
-        if types.memory_predicate(earlier.predicate).is_some() {
+        if types.predicates.memory_predicate(earlier.predicate).is_some() {
             return true;
         }
 

@@ -106,7 +106,7 @@ impl BodyPremises<'_> {
             return None;
         };
 
-        let known = self.groups.types().memory_predicate(predicate.definition())?;
+        let known = self.groups.types().predicates.memory_predicate(predicate.definition())?;
 
         (known.dependence == Dependence::Contents)
             .then(|| arguments.first())

@@ -217,7 +217,12 @@ impl TrustedConditions<'_, '_> {
             return None;
         };
 
-        let known = self.premises.groups.types().memory_predicate(predicate.definition())?;
+        let known = self
+            .premises
+            .groups
+            .types()
+            .predicates
+            .memory_predicate(predicate.definition())?;
 
         let (claim, span) = match (known.reach, arguments.as_ref()) {
             (Reach::Counted, [_, count]) => (predicate.definition(), Span::Count(count)),
