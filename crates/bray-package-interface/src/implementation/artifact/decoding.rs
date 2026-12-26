@@ -540,7 +540,10 @@ mod tests {
                 template_slot(3),
                 0,
                 None,
-                Cause::InvalidDiscriminant { field: Field::PayloadDiscriminator, actual: 3 },
+                Cause::InvalidValueAt {
+                    field: Field::PayloadDiscriminatorPadding,
+                    index: 0,
+                },
             ),
             (Kind::NativeBinding, 0, [0; 32], 0, None, Cause::Missing { field: Field::Owner }),
         ];
