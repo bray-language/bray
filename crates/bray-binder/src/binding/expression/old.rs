@@ -143,7 +143,7 @@ impl ExpressionBinder {
         };
 
         let Some(input) = input_named(binder, entry.scope, spelling) else {
-            let reference = NameReference::new(spelling, source, name.range());
+            let reference = NameReference::new(source, name.range());
 
             binder.add_diagnostic(unresolved_name(&reference));
 

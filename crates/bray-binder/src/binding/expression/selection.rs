@@ -135,8 +135,7 @@ impl ExpressionBinder {
                 // The parser reports a missing name. A module has no numbered elements.
                 if let Some(token) = syntax.tuple_element_index_token() {
                     let source = syntax.source();
-                    let spelling = token.text(source.text()).unwrap_or_default().trim_start_matches('.');
-                    let reference = crate::lookup::NameReference::new(spelling, source, token.range());
+                    let reference = crate::lookup::NameReference::new(source, token.range());
 
                     binder.add_diagnostic(crate::lookup::unresolved_name(&reference));
                 }
