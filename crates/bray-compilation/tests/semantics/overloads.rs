@@ -492,3 +492,68 @@ fn an_argument_that_fits_no_arm_is_reported() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn arms_with_the_same_parameters_differ_by_their_static_constraints() {
+    const ARMS: &str = "module app; \
+        struct Pack<T, const N: usize> { internal elements: [T; N]; } \
+        const func one<T>(pos value: &T) -> usize with(integer<T>()) { return 1; } \
+        const func many<T, const N: usize>(pos value: &Pack<T, N>) -> usize with(integer<T>()) { return N; } \
+        const func every<T>(pos value: &T) -> usize { return 0; } \
+        const func only_shared<T>(pos value: &T) -> usize with(transferable<T>()) { return 0; }";
+
+    let errors = |arms: &str| {
+        source_errors(&format!(
+            "{ARMS} overload count = {{ {arms} }} \
+             func check(pos pack: Pack<u8, 4>) {{ let first: usize = count(&5); let second: usize = count(&pack); }}"
+        ))
+    };
+
+    // A structure is never an integer.
+    assert_eq!(errors("one, many"), []);
+
+    // Some structures are transferable, and nothing separates the arm for every type.
+    for arms in ["only_shared, many", "every, many"] {
+        assert_eq!(
+            errors(arms)
+                .iter()
+                .filter(|(kind, _)| *kind == DiagnosticKind::CheckingConflictingCallableOverloadSignature)
+                .count(),
+            2,
+            "{arms}"
+        );
+    }
+}
+
+#[test]
+fn an_arm_with_a_trait_constraint_conflicts_with_an_arm_for_a_type_that_has_the_trait() {
+    for (item, subject, other, conflicts) in [
+        ("&i32", "Flags", "&i32", true),
+        ("&i32", "Plain", "&i32", false),
+        // The member of an open type can be any type.
+        ("&T(Source).Item", "Flags", "&bool", true),
+        ("&T(Source).Item", "Flags", "&[Plain; 2]", true),
+        ("&T(Source).Item", "Plain", "&bool", false),
+    ] {
+        let source = format!(
+            "module app;
+            trait Source {{ type Item; }}
+            struct Flags {{ value: i32; }}
+            struct Plain {{ value: i32; }}
+            impl Flags(Source) {{ type Item = bool; }}
+            func put_item<T>(pos source: &T, pos item: {item}) with(T: Source) {{}}
+            func put_flag(pos source: &{subject}, pos item: {other}) {{}}
+            overload put = {{ put_item, put_flag }}"
+        );
+
+        let conflict = |arm: &str| (DiagnosticKind::CheckingConflictingCallableOverloadSignature, arm.to_owned());
+
+        let expected = if conflicts {
+            vec![conflict("put_item"), conflict("put_flag")]
+        } else {
+            Vec::new()
+        };
+
+        assert_eq!(source_errors(&source), expected, "{source}");
+    }
+}

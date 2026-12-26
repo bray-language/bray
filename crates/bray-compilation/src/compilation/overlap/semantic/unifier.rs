@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument, GenericArgumentTemplate,
-    GenericConstParameterSymbolId, GenericDeclarationTemplate, GenericParameterSymbolId, GenericSubstitutionData,
-    GenericSubstitutionId, GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore,
-    SemanticValueStoreError, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
+    CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument, GenericConstParameterSymbolId,
+    GenericDeclarationTemplate, GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId,
+    GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore, SemanticValueStoreError, TraitApplicationId,
+    TypeData, TypeId,
 };
 
 pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
@@ -114,163 +114,6 @@ impl<'values> SemanticUnifier<'values> {
         }
     }
 
-    pub(in crate::compilation::overlap) fn type_templates_may_overlap(
-        &mut self,
-        left: &TypeExpressionTemplate,
-        right: &TypeExpressionTemplate,
-    ) -> bool {
-        match (left, right) {
-            (TypeExpressionTemplate::Resolved(left), TypeExpressionTemplate::Resolved(right)) => {
-                self.types_may_overlap(*left, *right)
-            }
-            (
-                TypeExpressionTemplate::Named {
-                    definition: left_definition,
-                    arguments: left_arguments,
-                    ..
-                },
-                TypeExpressionTemplate::Named {
-                    definition: right_definition,
-                    arguments: right_arguments,
-                    ..
-                },
-            ) => {
-                if left_definition != right_definition || left_arguments.len() != right_arguments.len() {
-                    return false;
-                }
-
-                for (left, right) in left_arguments.iter().zip(right_arguments.iter()) {
-                    match (left, right) {
-                        (GenericArgumentTemplate::Resolved(left), GenericArgumentTemplate::Resolved(right))
-                            if left != right =>
-                        {
-                            return false;
-                        }
-                        (
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(left)),
-                            GenericArgumentTemplate::Type(right),
-                        ) if !self.type_templates_may_overlap(&TypeExpressionTemplate::Resolved(*left), right) => {
-                            return false;
-                        }
-                        (
-                            GenericArgumentTemplate::Type(left),
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(right)),
-                        ) if !self.type_templates_may_overlap(left, &TypeExpressionTemplate::Resolved(*right)) => {
-                            return false;
-                        }
-                        (GenericArgumentTemplate::Type(left), GenericArgumentTemplate::Type(right))
-                            if !self.type_templates_may_overlap(left, right) =>
-                        {
-                            return false;
-                        }
-                        (GenericArgumentTemplate::Type(_), GenericArgumentTemplate::Constant(_))
-                        | (GenericArgumentTemplate::Constant(_), GenericArgumentTemplate::Type(_))
-                        | (
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(_)),
-                            GenericArgumentTemplate::Constant(_),
-                        )
-                        | (
-                            GenericArgumentTemplate::Constant(_),
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(_)),
-                        )
-                        | (
-                            GenericArgumentTemplate::Resolved(GenericArgument::Constant(_)),
-                            GenericArgumentTemplate::Type(_),
-                        )
-                        | (
-                            GenericArgumentTemplate::Type(_),
-                            GenericArgumentTemplate::Resolved(GenericArgument::Constant(_)),
-                        ) => return false,
-                        _ => {}
-                    }
-                }
-
-                true
-            }
-            (
-                TypeExpressionTemplate::TypeValuedMemberProjection {
-                    subject: left_subject,
-                    application: left_application,
-                    member: left_member,
-                },
-                TypeExpressionTemplate::TypeValuedMemberProjection {
-                    subject: right_subject,
-                    application: right_application,
-                    member: right_member,
-                },
-            ) => {
-                if left_member != right_member || left_application.definition() != right_application.definition() {
-                    return false;
-                }
-
-                self.type_templates_may_overlap(left_subject, right_subject)
-            }
-            (TypeExpressionTemplate::Tuple(left), TypeExpressionTemplate::Tuple(right)) => {
-                if left.len() != right.len() {
-                    return false;
-                }
-
-                for (left, right) in left.iter().zip(right.iter()) {
-                    if !self.type_templates_may_overlap(left, right) {
-                        return false;
-                    }
-                }
-
-                true
-            }
-            (
-                TypeExpressionTemplate::Array { element: left, .. },
-                TypeExpressionTemplate::Array { element: right, .. },
-            )
-            | (TypeExpressionTemplate::Slice(left), TypeExpressionTemplate::Slice(right))
-            | (TypeExpressionTemplate::Nullable(left), TypeExpressionTemplate::Nullable(right)) => {
-                self.type_templates_may_overlap(left, right)
-            }
-            (
-                TypeExpressionTemplate::Borrow { kind: left_kind, target: left_target },
-                TypeExpressionTemplate::Borrow { kind: right_kind, target: right_target },
-            ) => {
-                if left_kind != right_kind {
-                    return false;
-                }
-
-                self.type_templates_may_overlap(left_target, right_target)
-            }
-            (TypeExpressionTemplate::TraitView(left), TypeExpressionTemplate::TraitView(right)) => {
-                left.definition() == right.definition()
-            }
-            (
-                TypeExpressionTemplate::OwnedIndirection { storage: left_storage, target: left_target },
-                TypeExpressionTemplate::OwnedIndirection { storage: right_storage, target: right_target },
-            ) => {
-                if !self.type_templates_may_overlap(left_storage, right_storage) {
-                    return false;
-                }
-
-                self.type_templates_may_overlap(left_target, right_target)
-            }
-            (TypeExpressionTemplate::Callable(left), TypeExpressionTemplate::Callable(right)) => {
-                if left.parameters().len() != right.parameters().len() || left.is_variadic() != right.is_variadic() {
-                    return false;
-                }
-
-                for (left, right) in left.parameters().iter().zip(right.parameters()) {
-                    if left.name() != right.name()
-                        || left.position() != right.position()
-                        || left.mode() != right.mode()
-                        || !self.type_templates_may_overlap(left.ty(), right.ty())
-                    {
-                        return false;
-                    }
-                }
-
-                self.type_templates_may_overlap(left.result(), right.result())
-            }
-            (TypeExpressionTemplate::Resolved(_), _) | (_, TypeExpressionTemplate::Resolved(_)) => true,
-            _ => false,
-        }
-    }
-
     pub(in crate::compilation::overlap) fn bind_type_parameter(
         &mut self,
         parameter: GenericTypeParameterSymbolId,
@@ -286,7 +129,7 @@ impl<'values> SemanticUnifier<'values> {
     }
 
     /// Returns the substitution of a declaration's parameters that the unification found. A parameter stands for
-    /// itself when the unification left it open or bound it to a type that still names parameters.
+    /// itself when the unification left it open or bound it to a constant that still names parameters.
     pub(in crate::compilation::overlap) fn substitution(
         &self,
         generic: &GenericDeclarationTemplate,
@@ -319,7 +162,7 @@ impl<'values> SemanticUnifier<'values> {
 
             match self.header_type_parameter(bound) {
                 Some(next) => parameter = next,
-                None => return self.values.type_is_concrete(bound).then_some(bound),
+                None => return Some(bound),
             }
         }
     }

@@ -63,6 +63,10 @@ If no overload arm matches, the call is rejected.
 
 If more than one overload arm matches, the call is rejected as ambiguous.
 
+An overload declaration is rejected when a call could match two of its arms. Two arms that accept the same arguments are
+still allowed when a static constraint of one of them never holds for these arguments. An arm for a `T` with
+`with(integer<T>())` and an arm for a structure around `T` are such a pair.
+
 For the overload above:
 
 ```bray
