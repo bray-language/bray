@@ -432,6 +432,8 @@ define_diagnostic_categories! {
     WriteGenericArguments,
     ChangeFieldTypeOrStateCondition,
     ImplementForSatisfyingTypes,
+    /// The constraint of a type that its arguments don't meet.
+    NameUnmetTypeConstraint,
     MeetTypeConstraints,
     MeetTraitConstraints,
     ConstrainRefinedTrait,
@@ -658,6 +660,7 @@ impl DiagnosticNoteKind {
             Self::WriteGenericArguments => "write_generic_arguments",
             Self::ChangeFieldTypeOrStateCondition => "change_field_type_or_state_condition",
             Self::ImplementForSatisfyingTypes => "implement_for_satisfying_types",
+            Self::NameUnmetTypeConstraint => "name_unmet_type_constraint",
             Self::MeetTypeConstraints => "meet_type_constraints",
             Self::MeetTraitConstraints => "meet_trait_constraints",
             Self::ConstrainRefinedTrait => "constrain_refined_trait",

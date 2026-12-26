@@ -1,6 +1,6 @@
 //! The `with(...)` clauses of the types that declarations and bodies write.
 
-use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticNoteKind, SeverityKind};
 
 use super::support::fixtures::source_errors;
 use crate::test_support::compilation;
@@ -223,5 +223,45 @@ fn a_predicate_that_always_fails_is_one_error_where_it_is_written() {
             [(DiagnosticKind::CheckingInvalidConstantExpression, "plain(value)".to_owned())],
             "{uses}"
         );
+    }
+}
+
+/// Checks that an error about a type names the constraint that its arguments don't meet.
+#[test]
+fn an_error_about_a_type_names_the_unmet_constraint() {
+    let declarations = "
+        const func is_even(pos count: usize) -> bool { return count % 2 == 0; }
+        struct Pairs<T, const N: usize> with(T: Shown, integer<T>(), is_even(N), N < 9) {}
+        impl u8(Shown) { func show() {} }
+        impl bool(Shown) { func show() {} }";
+
+    for (written, name) in [
+        ("Pairs<Plain, 2>", Some("Shown")),
+        ("Pairs<bool, 2>", Some("integer")),
+        ("Pairs<u8, 3>", Some("is_even")),
+        ("Pairs<u8, 10>", None),
+    ] {
+        let compilation = compilation(&format!("{TYPES} {declarations} func use(pos value: &{written}) {{}}"));
+        let diagnostics = compilation.check_diagnostics();
+
+        let error = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied)
+            .expect("the arguments don't meet the clause");
+
+        let note = error
+            .notes()
+            .iter()
+            .find(|note| note.kind() == DiagnosticNoteKind::NameUnmetTypeConstraint);
+
+        let named = note.map(|note| {
+            assert_eq!(note.args().len(), 1, "{written}");
+
+            note.args()[0].clone()
+        });
+
+        let expected = name.map(|name| DiagnosticArg::referenced_name(bray_testing::diagnostic_name(name)));
+
+        assert_eq!(named, expected, "{written}");
     }
 }

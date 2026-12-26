@@ -66,7 +66,7 @@ struct Simd<T, const N: usize>
     }
 }
 
-/// Tests whether vectors can have `length` elements.
+/// Tests whether vectors can have `length` elements, which holds for the powers of two from 2 to 64.
 const func is_vector_length(pos length: usize) -> bool
 {
     return length == 2 || length == 4 || length == 8 || length == 16 || length == 32 || length == 64;
