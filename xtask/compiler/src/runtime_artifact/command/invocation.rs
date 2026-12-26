@@ -11,7 +11,7 @@ use xtask::workspace;
 
 pub(super) const USAGE: &str = "usage: cargo xtask runtime-artifact \
     <build --output <directory> [--target <triple>] [--inspect <artifact>]... | \
-    smoke-test [--output <directory> [--inspect <artifact>]...]>";
+    smoke-test [--output <directory> [--target <triple>] [--inspect <artifact>]...]>";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let result = match arguments.next().as_deref() {

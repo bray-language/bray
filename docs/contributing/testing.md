@@ -72,10 +72,11 @@ check one before the merge, start the `Compiler tests` workflow for the branch a
 that affects ARM and didn't run there names ARM as not executed.
 
 No scheduled CI job runs on macOS, because GitHub often has no free Mac and then cancels the job. Start the workflow
-with the image `macos-15` instead when a change affects macOS. That run also builds the smoke programs for Intel Macs
-and runs them with Rosetta, but it runs no other test for Intel. The performance corpus doesn't run on macOS. Without
-such a run, CI checks the Bray source of the standard library and the runtime for macOS, but not the source of their
-tests, it runs no program there, and it lints no Rust code under a macOS-only `cfg`. Then name macOS as not executed.
+with the image `macos-15` instead when a change affects macOS. That run also builds the smoke programs and the
+operating-system binding probe for Intel Macs and runs them with Rosetta. It runs no other test for Intel. The
+performance corpus doesn't run on macOS. Without such a run, CI checks the Bray source of the standard library and the
+runtime for macOS, but not the source of their tests, it runs no program there, and it lints no Rust code under a
+macOS-only `cfg`. Then name macOS as not executed.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:
