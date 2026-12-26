@@ -366,6 +366,7 @@ mod tests {
 
     const MEMORY_ALLOCATION_HELPER_SYMBOL: &str = "bray_standard_memory_allocate";
     const MEMORY_DEALLOCATION_HELPER_SYMBOL: &str = "bray_standard_memory_deallocate";
+    const MEMORY_GROWTH_HELPER_SYMBOL: &str = "bray_standard_memory_grown_capacity";
 
     #[derive(Clone, Copy)]
     struct MemoryTypes {
@@ -521,6 +522,7 @@ mod tests {
             "pause",
             MEMORY_ALLOCATION_HELPER_SYMBOL,
             MEMORY_DEALLOCATION_HELPER_SYMBOL,
+            MEMORY_GROWTH_HELPER_SYMBOL,
         ] {
             assert!(ir.contains(spelling), "missing generated LLVM for {spelling}");
         }
@@ -781,6 +783,7 @@ mod tests {
         let mir = builder.finish(entry);
         let allocation = helper_instance_key(172, 1, mir.target());
         let deallocation = helper_instance_key(173, 2, mir.target());
+        let growth = helper_instance_key(174, 3, mir.target());
 
         let instance = CodegenInstance::try_new(
             CodegenInstanceKey::non_generic(&mir),
@@ -797,7 +800,7 @@ mod tests {
         )
         .expect("checked allocation codegen unit must be valid");
 
-        let mappings = memory_mappings(&unit, &target, types, source, &allocation, &deallocation, true);
+        let mappings = memory_mappings(&unit, &target, types, source, &allocation, &deallocation, &growth);
 
         codegen_request_for_unit(unit, target, mappings, backend.identity().clone())
     }
@@ -1184,6 +1187,7 @@ mod tests {
 
         let allocation = helper_instance_key(172, 1, mir.target());
         let deallocation = helper_instance_key(173, 2, mir.target());
+        let growth = helper_instance_key(174, 3, mir.target());
 
         let instance = CodegenInstance::try_new(
             CodegenInstanceKey::non_generic(&mir),
@@ -1191,6 +1195,7 @@ mod tests {
             [
                 CodegenInstanceDependency::definition(allocation.clone()),
                 CodegenInstanceDependency::definition(deallocation.clone()),
+                CodegenInstanceDependency::definition(growth.clone()),
             ],
         )
         .unwrap_or_else(|error| panic!("memory test instance must be valid: {error:?}"));
@@ -1203,7 +1208,7 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("memory test codegen unit must be valid: {error:?}"));
 
-        let mappings = memory_mappings(&unit, &target, types, source, &allocation, &deallocation, true);
+        let mappings = memory_mappings(&unit, &target, types, source, &allocation, &deallocation, &growth);
 
         codegen_request_for_unit(unit, target, mappings, backend.identity().clone())
     }
@@ -1964,7 +1969,7 @@ mod tests {
         source: MirSourceAnchor,
         allocation: &CodegenInstanceKey,
         deallocation: &CodegenInstanceKey,
-        checked_allocation: bool,
+        growth: &CodegenInstanceKey,
     ) -> CodegenMappings {
         let align1 = NonZeroU64::MIN;
         let align8 = NonZeroU64::new(8).unwrap_or(NonZeroU64::MIN);
@@ -2176,17 +2181,10 @@ mod tests {
             CodegenResultMapping::direct(types.pointer, None, []),
             CallableAbi::Bray,
             false,
-        );
+        )
+        .with_panic_report_context();
 
-        let allocation_symbol = helper_symbol(
-            allocation,
-            MEMORY_ALLOCATION_HELPER_SYMBOL,
-            if checked_allocation {
-                allocation_signature.with_panic_report_context()
-            } else {
-                allocation_signature
-            },
-        );
+        let allocation_symbol = helper_symbol(allocation, MEMORY_ALLOCATION_HELPER_SYMBOL, allocation_signature);
 
         let deallocation_symbol = helper_symbol(
             deallocation,
@@ -2204,6 +2202,21 @@ mod tests {
             .with_panic_report_context(),
         );
 
+        let growth_symbol = helper_symbol(
+            growth,
+            MEMORY_GROWTH_HELPER_SYMBOL,
+            CodegenCallableSignature::new(
+                [
+                    CodegenParameterMapping::direct(types.usize, None, []),
+                    CodegenParameterMapping::direct(types.usize, None, []),
+                ],
+                CodegenResultMapping::direct(types.usize, None, []),
+                CallableAbi::Bray,
+                false,
+            )
+            .with_panic_report_context(),
+        );
+
         let operation_mappings = instance.mir().operations_with_ids().filter_map(|(id, operation)| {
             let helpers = operation
                 .kind()
@@ -2215,6 +2228,9 @@ mod tests {
                     }
                     MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate) => {
                         CodegenHelperMapping::new(reference, CodegenSymbolKey::Instance(deallocation.clone()))
+                    }
+                    MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryGrownCapacity) => {
+                        CodegenHelperMapping::new(reference, CodegenSymbolKey::Instance(growth.clone()))
                     }
                     _ => panic!("memory fixture contains an unexpected helper: {reference:?}"),
                 })
@@ -2268,9 +2284,14 @@ mod tests {
             target,
             type_mappings,
             [],
-            [owner_symbol, allocation_symbol, deallocation_symbol]
-                .into_iter()
-                .chain(atomic_symbols),
+            [
+                owner_symbol,
+                allocation_symbol,
+                deallocation_symbol,
+                growth_symbol,
+            ]
+            .into_iter()
+            .chain(atomic_symbols),
             [],
             [],
             [],
