@@ -240,6 +240,10 @@ reached output can be observed, borrowed, moved, or assigned through.
 Indexing contract selection is based on the indexed subject type, requested access capability, selector shape, and
 selector expression types.
 
+A numeric literal in the selector matches every contract whose `Selector` or `Bound` it can [adapt
+to](literal-expressions.md#literal-adaptation), as it matches a [parameter](arguments.md#argument-type-matching) in a
+call. If one contract remains, the literal gets its selector type.
+
 The result type of the index access expression does not select the indexing contract.
 
 Ambiguous indexing contract selection is rejected.

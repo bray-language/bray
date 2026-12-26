@@ -2,7 +2,9 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, CheckedExpressionTypes, ConstructionTarget, ExpressionTypeResult,
     SelectedConstruction, SelectedOperation, SelectionKind,
 };
+use bray_symbols::TypeId;
 
+use crate::typing::inference::numeric_literal_types;
 use crate::unit::assert_unit_inputs;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
@@ -37,9 +39,15 @@ where
 
     let OperationSelectionRequest { expression, kind, operands, mut candidates } = input;
 
-    if !super::super::order::canonicalize_by_key(&mut candidates, OperationCandidate::key) {
-        panic!("Semantic-selection inputs do not describe the requested bound unit or operation category. in select");
-    }
+    super::super::order::sort_by_key(&mut candidates, OperationCandidate::key);
+
+    // One declaration can offer several contracts, which then take different operands.
+    assert!(
+        candidates
+            .windows(2)
+            .all(|pair| pair[0].key() != pair[1].key() || pair[0].operand_types() != pair[1].operand_types()),
+        "operation candidates of {expression:?} must be distinct: {candidates:?}"
+    );
 
     let actual_types = expression_types(types, &operands);
 
@@ -78,6 +86,7 @@ where
             types,
             expression,
             kind,
+            operands: &operands,
             actual_types: &actual_types,
         };
 
@@ -146,6 +155,7 @@ where
     types: &'input CheckedExpressionTypes,
     expression: BoundExpressionId,
     kind: SelectionKind,
+    operands: &'input [BoundExpressionId],
     actual_types: &'input [ExpressionTypeResult],
 }
 
@@ -158,9 +168,16 @@ fn check_candidate<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let CandidateContext { request, types, expression, kind, actual_types } = context;
+    let CandidateContext {
+        request,
+        types,
+        expression,
+        kind,
+        operands,
+        actual_types,
+    } = context;
 
-    let operation = match plan {
+    let (operation, operand_types) = match plan {
         OperationCandidatePlan::Exact { operation, operand_types } => {
             if operation.kind() != kind || operand_types.len() != actual_types.len() {
                 panic!(
@@ -168,17 +185,23 @@ where
                 );
             }
 
+            // An index that is a literal gets the type that the selected contract expects, like an argument.
+            let adapts = |operand: BoundExpressionId, expected: &TypeId| {
+                kind == SelectionKind::Index && numeric_literal_types(request, operand).contains(expected)
+            };
+
             if !operand_types
                 .iter()
                 .zip(actual_types)
-                .all(|(expected, actual)| *expected == actual.ty())
+                .zip(operands)
+                .all(|((expected, actual), operand)| *expected == actual.ty() || adapts(*operand, expected))
             {
                 return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::OperandTypes {
                     provided: actual_types.iter().map(|actual| actual.ty()).collect(),
                 }));
             }
 
-            operation
+            (operation, operand_types)
         }
         OperationCandidatePlan::Construction { target, result_type, inputs } => {
             if kind != SelectionKind::Construction {
@@ -216,7 +239,12 @@ where
                 return Ok(CandidateCheck::Recovered);
             }
 
-            SelectedOperation::Construction(SelectedConstruction::new(target, result_type, inputs.values))
+            let construction = SelectedConstruction::new(target, result_type, inputs.values);
+
+            (
+                SelectedOperation::Construction(construction),
+                actual_types.iter().map(|actual| actual.ty()).collect(),
+            )
         }
     };
 
@@ -243,7 +271,7 @@ where
         request,
         &operation,
         source_expression,
-        actual_types,
+        &operand_types,
         compiler_known_operations,
     ) {
         return Ok(CandidateCheck::Incompatible(

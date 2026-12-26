@@ -1,4 +1,6 @@
-use bray_symbols::{BorrowKind, CallableInstanceData, ImplementationRequirementKey, TypeId};
+use bray_symbols::{
+    BorrowKind, CallableInstanceData, GenericArgument, ImplementationRequirementKey, SemanticValueStore, TypeId,
+};
 
 use crate::BoundOperator;
 
@@ -118,5 +120,24 @@ impl IndexTarget {
             | Self::RawElement
             | Self::RawRange => None,
         }
+    }
+
+    /// Returns the type that the contract of a custom indexing operation takes as its selector or slice bound.
+    pub fn custom_selector(self, values: &SemanticValueStore) -> Option<TypeId> {
+        let (Self::Custom { requirement, .. } | Self::TraitConstraint { requirement, .. }) = self else {
+            return None;
+        };
+
+        let application = values.trait_application_data(requirement.trait_application());
+
+        let [binding] = values.generic_substitution_data(application.substitution()).bindings() else {
+            panic!("an index contract must have one selector type: {requirement:?}");
+        };
+
+        let GenericArgument::Type(selector) = binding.argument() else {
+            panic!("the selector of an index contract must be a type: {requirement:?}");
+        };
+
+        Some(selector)
     }
 }

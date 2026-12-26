@@ -1,12 +1,14 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, IndexTarget, SelectedOperation,
+    BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind,
+    CheckedExpressionTypes, IndexTarget, SelectedOperation, SemanticSelection,
 };
-use bray_checker::OperationCandidate;
+use bray_checker::{CheckerRequestContext, CheckerUnitView, numeric_literal_types, semantic_unit_context};
+use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_symbols::{BorrowKind, NamedTypeSymbolId, TypeData};
+use bray_symbols::{BorrowKind, NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
@@ -15,7 +17,7 @@ use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFa
 use crate::fact::{CancellationToken, FactQueryError};
 
 use super::super::model::OperationSite;
-use super::super::model::{SemanticResolution, TraitOperation};
+use super::super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate};
 use super::super::query::{expression_contract_failure, expression_type, operation_contract_failure};
 
 impl Compilation {
@@ -160,15 +162,7 @@ impl Compilation {
             ));
         };
 
-        let operand_types = index
-            .operands()
-            .iter()
-            .copied()
-            .map(|operand| expression_type(types, operand))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let Some((subject, selectors)) = operand_types.split_first().map(|(subject, selectors)| (*subject, selectors))
-        else {
+        let Some((subject, selectors)) = index.operands().split_first() else {
             return Err(operation_contract_failure(
                 key,
                 SemanticQueryViolation::CountMismatch {
@@ -179,106 +173,42 @@ impl Compilation {
             ));
         };
 
-        let source_subject = subject;
-        let subject = self.resolve_access_subject_type(binding_context, subject, diagnostics)?;
+        let context = self.checker_context_for(key.unit(), cancellation)?;
+        let semantic_context = semantic_unit_context(binding_context.symbols(), unit);
+        let request = CheckerUnitView::new(unit, &semantic_context, &context);
 
+        let source_subject = expression_type(types, *subject)?;
+        let subject = self.resolve_access_subject_type(binding_context, source_subject, diagnostics)?;
+        let selector_types = selector_types(request, types, selectors)?;
         let borrow_kind = custom_index_borrow_kind(unit, key.expression())?;
 
-        let (role, trait_arguments, callable_parameters, operand_types) = match index.kind() {
-            BoundStructuredExpressionKind::ElementIndex => (
-                match borrow_kind {
-                    BorrowKind::Shared => bray_compiler_known::CompilerKnownOperationRole::ElementIndex,
-                    BorrowKind::Mutable => bray_compiler_known::CompilerKnownOperationRole::MutableElementIndex,
-                },
-                selectors.to_vec(),
-                selectors.to_vec(),
-                selectors.to_vec(),
-            ),
-            BoundStructuredExpressionKind::SliceIndex => {
-                let Some(bound) = selectors.first().copied() else {
-                    // No present selector supplies the custom contract's bound type.
-                    // Publish selection failure rather than an apparently checked access.
-                    return self.select_operation(
-                        key,
-                        binding_context,
-                        unit,
-                        types,
-                        index.operands().iter().copied(),
-                        None::<OperationCandidate>,
-                        cancellation,
-                        diagnostics,
-                    );
-                };
-
-                let nullable_bound = binding_context
-                    .semantic_values()
-                    .intern_type(TypeData::Nullable(bound))
-                    .map_err(FactQueryError::SemanticValueStore)?;
-
-                (
-                    match borrow_kind {
-                        BorrowKind::Shared => bray_compiler_known::CompilerKnownOperationRole::SliceIndex,
-                        BorrowKind::Mutable => bray_compiler_known::CompilerKnownOperationRole::MutableSliceIndex,
-                    },
-                    vec![bound],
-                    vec![nullable_bound, nullable_bound],
-                    vec![bound; selectors.len()],
-                )
-            }
-            _ => {
-                return Err(operation_contract_failure(
-                    key,
-                    SemanticQueryViolation::Unsupported(SemanticDataKind::OperationSelection),
-                ));
-            }
-        };
-
-        let candidate = self.trait_operation_candidate_data(
+        let mut candidates = self.index_candidates(
+            key,
             binding_context,
-            unit.key(),
-            role,
+            index,
             subject,
-            &trait_arguments,
-            &callable_parameters,
-            &operand_types,
-            TraitOperation::Index(borrow_kind),
+            &selector_types,
+            borrow_kind,
             cancellation,
             diagnostics,
         )?;
 
-        if candidate.is_none() && borrow_kind == BorrowKind::Mutable {
-            let shared_role = match index.kind() {
-                BoundStructuredExpressionKind::ElementIndex => {
-                    bray_compiler_known::CompilerKnownOperationRole::ElementIndex
-                }
-                BoundStructuredExpressionKind::SliceIndex => {
-                    bray_compiler_known::CompilerKnownOperationRole::SliceIndex
-                }
-                _ => {
-                    return Err(operation_contract_failure(
-                        key,
-                        SemanticQueryViolation::Unsupported(SemanticDataKind::OperationSelection),
-                    ));
-                }
-            };
-
-            let shared = self.trait_operation_candidate_data(
+        if candidates.is_empty() && borrow_kind == BorrowKind::Mutable {
+            let shared = self.index_candidates(
+                key,
                 binding_context,
-                unit.key(),
-                shared_role,
+                index,
                 subject,
-                &trait_arguments,
-                &callable_parameters,
-                &operand_types,
-                TraitOperation::Index(BorrowKind::Shared),
+                &selector_types,
+                BorrowKind::Shared,
                 cancellation,
                 diagnostics,
             )?;
 
-            if let Some(shared) = shared {
+            if let Some(shared) = shared.first() {
                 let anchor = index.origin().source_anchor();
-
                 let span = anchor.span();
+                let role = index_role(key, index, BorrowKind::Mutable)?;
 
                 diagnostics.add(
                     Diagnostic::new(DiagnosticKind::CheckingMutableIndexContractRequired, SeverityKind::Error)
@@ -299,26 +229,154 @@ impl Compilation {
             }
         }
 
-        let candidate = candidate.map(|mut candidate| {
+        for candidate in &mut candidates {
             // The contract belongs to the reached type. Indexing accepts the receiver's borrow layers.
             if let Some(receiver) = candidate.operand_types.first_mut() {
                 *receiver = source_subject;
             }
+        }
 
-            candidate.into_candidate()
-        });
-
-        self.select_operation(
+        let resolution = self.select_operation(
             key,
             binding_context,
             unit,
             types,
             index.operands().iter().copied(),
-            candidate,
+            candidates.into_iter().map(TraitOperationCandidate::into_candidate),
             cancellation,
             diagnostics,
-        )
+        )?;
+
+        Ok(resolution.map(|resolution| {
+            let Some(SemanticSelection::Operation(SelectedOperation::Index { target, .. })) = resolution.selection()
+            else {
+                panic!("an index expression must select an index operation: {resolution:?}");
+            };
+
+            let selector_type = target
+                .custom_selector(binding_context.semantic_values())
+                .expect("a custom index operation must have a selector type");
+
+            let literals = selectors
+                .iter()
+                .filter(|selector| !numeric_literal_types(request, **selector).is_empty())
+                .map(|selector| (*selector, selector_type))
+                .collect();
+
+            resolution.with_expectations(literals)
+        }))
     }
+
+    /// Returns the index contracts of the subject that take one of the selector types.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "index contracts depend on the subject, the selector types and the requested borrow of one expression"
+    )]
+    fn index_candidates(
+        &self,
+        key: &OperationSubject,
+        binding_context: &CompilationBindingContext<'_>,
+        index: &BoundStructuredExpression,
+        subject: TypeId,
+        selector_types: &[TypeId],
+        borrow_kind: BorrowKind,
+        cancellation: &CancellationToken,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Vec<TraitOperationCandidate>, FactQueryError> {
+        let role = index_role(key, index, borrow_kind)?;
+        let selector_count = index.operands().len() - 1;
+        let mut candidates = Vec::<TraitOperationCandidate>::new();
+
+        for &selector_type in selector_types {
+            let callable_parameters = if index.kind() == BoundStructuredExpressionKind::SliceIndex {
+                let bound = binding_context
+                    .semantic_values()
+                    .intern_type(TypeData::Nullable(selector_type))
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                vec![bound; 2]
+            } else {
+                vec![selector_type]
+            };
+
+            let candidate = self.trait_operation_candidate_data(
+                binding_context,
+                key.unit(),
+                role,
+                subject,
+                &[selector_type],
+                &callable_parameters,
+                &vec![selector_type; selector_count],
+                TraitOperation::Index(borrow_kind),
+                cancellation,
+                diagnostics,
+            )?;
+
+            let Some(candidate) = candidate else {
+                continue;
+            };
+
+            // An implementation for any selector type is one contract, and it leaves a literal the type it has by itself.
+            let is_repeated = candidate.implementation_selection.is_some()
+                && candidates.first().is_some_and(|first| {
+                    first.key == candidate.key && first.operand_types.last() == selector_types.first()
+                });
+
+            if !is_repeated {
+                candidates.push(candidate);
+            }
+        }
+
+        Ok(candidates)
+    }
+}
+
+fn index_role(
+    key: &OperationSubject,
+    index: &BoundStructuredExpression,
+    borrow_kind: BorrowKind,
+) -> Result<CompilerKnownOperationRole, FactQueryError> {
+    match (index.kind(), borrow_kind) {
+        (BoundStructuredExpressionKind::ElementIndex, BorrowKind::Shared) => {
+            Ok(CompilerKnownOperationRole::ElementIndex)
+        }
+        (BoundStructuredExpressionKind::ElementIndex, BorrowKind::Mutable) => {
+            Ok(CompilerKnownOperationRole::MutableElementIndex)
+        }
+        (BoundStructuredExpressionKind::SliceIndex, BorrowKind::Shared) => Ok(CompilerKnownOperationRole::SliceIndex),
+        (BoundStructuredExpressionKind::SliceIndex, BorrowKind::Mutable) => {
+            Ok(CompilerKnownOperationRole::MutableSliceIndex)
+        }
+        _ => Err(operation_contract_failure(
+            key,
+            SemanticQueryViolation::Unsupported(SemanticDataKind::OperationSelection),
+        )),
+    }
+}
+
+/// Returns the types that the selector can have. A bound with a type of its own decides, and literals leave a choice.
+fn selector_types<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    selectors: &[BoundExpressionId],
+) -> Result<Vec<TypeId>, FactQueryError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut choice = None;
+
+    for selector in selectors {
+        let literal_types = numeric_literal_types(request, *selector);
+
+        if literal_types.is_empty() {
+            return Ok(vec![expression_type(types, *selector)?]);
+        }
+
+        choice.get_or_insert(literal_types);
+    }
+
+    // Without a selector, as in `values[..]`, nothing names the bound type of a contract.
+    Ok(choice.unwrap_or_default())
 }
 
 fn custom_index_borrow_kind(

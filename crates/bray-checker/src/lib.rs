@@ -92,7 +92,9 @@ pub use typing::expression::{
     declared_constraint_outcome, generic_constraint_outcome,
 };
 pub use typing::generator::generator_observations;
-pub use typing::inference::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
+pub use typing::inference::{
+    ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput, numeric_literal_types,
+};
 pub use typing::normalization::{TypeNormalizer, normalize_callable_signature, normalize_type_valued_members};
 pub use typing::pattern::{
     GuardConstantEvidence, PatternCheckInput, PatternConstantEvidence, PatternSource, PatternSubjectType,

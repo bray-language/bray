@@ -280,17 +280,23 @@ pub fn representation_type_for_context<C>(request: &C, role: RepresentationRole)
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(definition) = request
-        .available_compiler_known_symbols()
-        .representation_symbol::<StructSymbolId>(role)
-    else {
-        panic!(
-            "A required compiler-known representation is unavailable for the selected target. in representation_type_for_context, role: {:?}",
-            role
-        );
-    };
+    available_representation_type(request, role)
+        .unwrap_or_else(|| panic!("the selected target must have a representation of {role:?}"))
+}
 
-    intern_named_type(request.semantic_values(), NamedTypeSymbolId::Struct(definition))
+/// Returns the type of a representation, or nothing when the selected target doesn't have it.
+pub(crate) fn available_representation_type<C>(request: &C, role: RepresentationRole) -> Option<TypeId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let definition = request
+        .available_compiler_known_symbols()
+        .representation_symbol::<StructSymbolId>(role)?;
+
+    Some(intern_named_type(
+        request.semantic_values(),
+        NamedTypeSymbolId::Struct(definition),
+    ))
 }
 
 pub(crate) fn representation_union_type<C>(
