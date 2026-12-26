@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundLiteralKind, BoundOperator, BoundStructuredExpressionKind,
@@ -13,6 +13,7 @@ use crate::typing::expression::is_boolean_result_operator;
 
 use super::context::{InferenceTypeId, TypeInferenceContext};
 use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
+use super::variables::NodeVariables;
 
 pub(crate) fn numeric_literal_accepts_type<C>(
     request: CheckerUnitView<'_, C>,
@@ -170,205 +171,142 @@ where
     )
 }
 
-pub(super) fn adapt_contextual_literals<C>(
-    request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    inference: &mut TypeInferenceContext,
-) -> Option<bool>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let before = inference.revision();
-
-    adapt_contextual_complex_literals(request, expressions, variables, inference)?;
-
-    for &expression in expressions {
-        if request.is_cancelled() {
-            return None;
-        }
-
-        let Some((_, kind, variable)) = numeric_literal(request, expression, variables) else {
-            continue;
-        };
-
-        if inference.evidence(variable).is_some() {
-            continue;
-        }
-
-        let expected = inference.unique_matching_expectation(variable, |ty| numeric_kind(request, ty) == Some(kind));
-
-        if let Some(expected) = expected {
-            inference.add_evidence(variable, expected.ty, expression);
-        }
-    }
-
-    Some(inference.revision() != before)
+/// The expressions of a check whose types their contexts decide, or a default when nothing expects a type for them.
+#[derive(Default)]
+pub(super) struct AdaptableLiterals {
+    complex: Vec<ComplexLiteral>,
+    simple: Vec<SimpleLiteral>,
 }
 
-fn adapt_contextual_complex_literals<C>(
-    request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    inference: &mut TypeInferenceContext,
-) -> Option<()>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    for &expression in expressions {
-        if request.is_cancelled() {
-            return None;
-        }
-
-        let Some((result, real, imaginary)) = complex_literal(request, expression, variables) else {
-            continue;
-        };
-
-        let evidence = inference.evidence(result);
-
-        let expected = match evidence {
-            Some(evidence) => Some(evidence),
-            None => inference
-                .unique_matching_expectation(result, |ty| complex_component_type(request, ty).is_some())
-                .map(|expected| expected.ty),
-        };
-
-        let Some(expected) = expected else {
-            continue;
-        };
-
-        let Some(component) = complex_component_type(request, expected) else {
-            continue;
-        };
-
-        if evidence.is_none() {
-            inference.add_evidence(result, expected, expression);
-        }
-
-        inference.add_evidence(real, component, expression);
-        inference.add_evidence(imaginary, component, expression);
-    }
-
-    Some(())
-}
-
-/// Whether an expression still has no type and takes a default one when nothing expects a type for it.
-pub(super) fn takes_default<C>(
-    request: CheckerUnitView<'_, C>,
+/// A real and an imaginary literal that form one number.
+struct ComplexLiteral {
     expression: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    inference: &mut TypeInferenceContext,
-) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    variables
-        .get(&expression)
-        .is_some_and(|variable| inference.evidence(*variable).is_none())
-        && (is_empty_braces(request, expression)
-            || numeric_literal(request, expression, variables).is_some()
-            || complex_literal(request, expression, variables).is_some())
+    result: InferenceTypeId,
+    components: [InferenceTypeId; 2],
 }
 
-/// Gives literals and empty braces that nothing expects a type for the type that they have by themselves.
-pub(super) fn apply_defaults<C>(
-    request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    types: &ExpressionTypeDependencies,
-    inference: &mut TypeInferenceContext,
-) -> Option<bool>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let before = inference.revision();
+struct SimpleLiteral {
+    expression: BoundExpressionId,
+    variable: InferenceTypeId,
+    /// The kind of a numeric literal. Empty braces have none.
+    kind: Option<NumericRepresentationKind>,
+}
 
-    apply_complex_literal_defaults(request, expressions, variables, types, inference)?;
+impl AdaptableLiterals {
+    pub(super) fn collect<C>(request: CheckerUnitView<'_, C>, variables: &NodeVariables<BoundExpressionId>) -> Self
+    where
+        C: CheckerRequestContext + ?Sized,
+    {
+        let mut literals = Self::default();
 
-    for &expression in expressions {
-        if request.is_cancelled() {
-            return None;
+        for (expression, variable) in variables.iter() {
+            let kind = match request.view().expression(expression) {
+                Some(BoundExpression::Literal(literal)) => literal_numeric_kind(literal.kind()),
+                _ => None,
+            };
+
+            if kind.is_some() || is_empty_braces(request, expression) {
+                literals.simple.push(SimpleLiteral { expression, variable, kind });
+            } else if let Some(components) = request.view().complex_literal_components(expression) {
+                let components = components.map(|component| {
+                    variables
+                        .get(component)
+                        .expect("a check of a complex literal includes its components")
+                });
+
+                literals
+                    .complex
+                    .push(ComplexLiteral { expression, result: variable, components });
+            }
         }
 
-        if is_empty_braces(request, expression)
-            && let Some(variable) = variables.get(&expression).copied()
-            && inference.evidence(variable).is_none()
-        {
-            inference.add_evidence(variable, types.unit, expression);
+        literals
+    }
+
+    /// Gives each numeric literal the type that its context expects.
+    pub(super) fn adapt<C>(&self, request: CheckerUnitView<'_, C>, inference: &mut TypeInferenceContext)
+    where
+        C: CheckerRequestContext + ?Sized,
+    {
+        for literal in &self.complex {
+            let evidence = inference.evidence(literal.result);
+
+            let expected = evidence.or_else(|| {
+                inference
+                    .unique_matching_expectation(literal.result, |ty| complex_component_type(request, ty).is_some())
+                    .map(|expected| expected.ty)
+            });
+
+            if let Some(expected) = expected
+                && let Some(component) = complex_component_type(request, expected)
+            {
+                if evidence.is_none() {
+                    inference.add_evidence(literal.result, expected, literal.expression);
+                }
+
+                for variable in literal.components {
+                    inference.add_evidence(variable, component, literal.expression);
+                }
+            }
         }
 
-        let Some((literal_kind, _, variable)) = numeric_literal(request, expression, variables) else {
-            continue;
-        };
-
-        if inference.evidence(variable).is_some() {
-            continue;
-        }
-
-        let default = match literal_kind {
-            BoundLiteralKind::Integer => types.i32,
-            BoundLiteralKind::Real => types.r64,
-            BoundLiteralKind::Imaginary => types.c128,
-            BoundLiteralKind::Boolean
-            | BoundLiteralKind::Character
-            | BoundLiteralKind::String
-            | BoundLiteralKind::ByteString => {
+        for literal in &self.simple {
+            if literal.kind.is_none() || inference.evidence(literal.variable).is_some() {
                 continue;
             }
-        };
 
-        inference.add_evidence(variable, default, expression);
+            let expected =
+                inference.unique_matching_expectation(literal.variable, |ty| numeric_kind(request, ty) == literal.kind);
+
+            if let Some(expected) = expected {
+                inference.add_evidence(literal.variable, expected.ty, literal.expression);
+            }
+        }
     }
 
-    Some(inference.revision() != before)
-}
+    /// Returns the expressions that still have no type.
+    pub(super) fn untyped(&self, inference: &mut TypeInferenceContext) -> BTreeSet<BoundExpressionId> {
+        let complex = self.complex.iter().map(|literal| (literal.expression, literal.result));
+        let simple = self.simple.iter().map(|literal| (literal.expression, literal.variable));
 
-fn apply_complex_literal_defaults<C>(
-    request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    types: &ExpressionTypeDependencies,
-    inference: &mut TypeInferenceContext,
-) -> Option<()>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    for &expression in expressions {
-        if request.is_cancelled() {
-            return None;
-        }
-
-        let Some((result, real, imaginary)) = complex_literal(request, expression, variables) else {
-            continue;
-        };
-
-        if inference.evidence(result).is_some() {
-            continue;
-        }
-
-        inference.add_evidence(result, types.c128, expression);
-        inference.add_evidence(real, types.r64, expression);
-        inference.add_evidence(imaginary, types.r64, expression);
+        complex
+            .chain(simple)
+            .filter(|(_, variable)| inference.evidence(*variable).is_none())
+            .map(|(expression, _)| expression)
+            .collect()
     }
 
-    Some(())
-}
+    /// Gives some of the literals and empty braces that nothing expects a type for the type that they have by
+    /// themselves.
+    pub(super) fn apply_defaults(
+        &self,
+        selected: &BTreeSet<BoundExpressionId>,
+        types: &ExpressionTypeDependencies,
+        inference: &mut TypeInferenceContext,
+    ) {
+        for literal in &self.complex {
+            if selected.contains(&literal.expression) && inference.evidence(literal.result).is_none() {
+                inference.add_evidence(literal.result, types.c128, literal.expression);
 
-fn complex_literal<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-) -> Option<(InferenceTypeId, InferenceTypeId, InferenceTypeId)>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let [real, imaginary] = request.view().complex_literal_components(expression)?;
+                for variable in literal.components {
+                    inference.add_evidence(variable, types.r64, literal.expression);
+                }
+            }
+        }
 
-    Some((
-        *variables.get(&expression)?,
-        *variables.get(&real)?,
-        *variables.get(&imaginary)?,
-    ))
+        for literal in &self.simple {
+            if selected.contains(&literal.expression) && inference.evidence(literal.variable).is_none() {
+                let default = match literal.kind {
+                    None => types.unit,
+                    Some(NumericRepresentationKind::Integer) => types.i32,
+                    Some(NumericRepresentationKind::Real) => types.r64,
+                    Some(NumericRepresentationKind::Complex) => types.c128,
+                };
+
+                inference.add_evidence(literal.variable, default, literal.expression);
+            }
+        }
+    }
 }
 
 fn complex_component_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
@@ -378,25 +316,6 @@ where
     let component = type_representation(request, ty).and_then(RepresentationRole::complex_component)?;
 
     Some(representation_type(request, component))
-}
-
-fn numeric_literal<C>(
-    request: CheckerUnitView<'_, C>,
-    expression: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-) -> Option<(BoundLiteralKind, NumericRepresentationKind, InferenceTypeId)>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let BoundExpression::Literal(literal) = request.view().expression(expression)? else {
-        return None;
-    };
-
-    Some((
-        literal.kind(),
-        literal_numeric_kind(literal.kind())?,
-        *variables.get(&expression)?,
-    ))
 }
 
 #[cfg(test)]

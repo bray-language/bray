@@ -4,6 +4,7 @@ use bray_bound_tree::{BoundBlockId, BoundExpressionId, ExpressionTypeResult, Exp
 use bray_symbols::TypeId;
 
 use super::conflict::{PlaceConflict, TypeConflicts, ValueConflict};
+use super::variables::NodeVariables;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub(super) struct InferenceTypeId(u32);
@@ -539,13 +540,13 @@ impl TypeInferenceContext {
     /// both of them can become.
     pub(super) fn check_expectations(
         &mut self,
-        expressions: &[(BoundExpressionId, InferenceTypeId)],
+        variables: &NodeVariables<BoundExpressionId>,
         compares_values: bool,
         contained_type: impl Fn(TypeId) -> Option<TypeId>,
     ) {
         let mut checked = vec![false; self.nodes.len()];
 
-        for &(_, id) in expressions {
+        for (_, id) in variables.iter() {
             let root = self.find(id);
 
             let Some(index) = root.to_index() else {
@@ -601,21 +602,21 @@ impl TypeInferenceContext {
 
     pub(super) fn finish(
         mut self,
-        expressions: &[(BoundExpressionId, InferenceTypeId)],
+        variables: &NodeVariables<BoundExpressionId>,
         contained_type: impl Fn(TypeId) -> Option<TypeId>,
     ) -> (
         Vec<(BoundExpressionId, ExpressionTypeResult)>,
         TypeConflicts,
         Vec<BoundExpressionId>,
     ) {
-        self.check_expectations(expressions, true, contained_type);
+        self.check_expectations(variables, true, contained_type);
 
         let conflicts = self.reported_conflicts();
 
         let mut unresolved = Vec::new();
         let mut unresolved_roots = vec![false; self.nodes.len()];
 
-        for &(expression, id) in expressions {
+        for (expression, id) in variables.iter() {
             let root = self.find(id);
 
             let Some(index) = root.to_index() else {
@@ -632,9 +633,9 @@ impl TypeInferenceContext {
             }
         }
 
-        let results = expressions
+        let results = variables
             .iter()
-            .map(|&(expression, id)| {
+            .map(|(expression, id)| {
                 let root = self.find(id);
                 let index = root.to_index();
                 let node = index.and_then(|index| self.nodes.get(index));

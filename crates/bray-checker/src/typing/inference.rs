@@ -14,6 +14,7 @@ mod region;
 mod session;
 mod unresolved;
 mod values;
+mod variables;
 
 pub(crate) use array::{array_length, inferred_byte_array_type, inferred_byte_arrays};
 pub(crate) use cardinality::{array_generator_diagnostic, iteration_problem, source_problem};

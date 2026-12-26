@@ -41,9 +41,7 @@ where
 
         let propagated = session.revision();
 
-        if session.apply_next_defaults().is_cancelled() {
-            return CheckerOutcome::Cancelled;
-        }
+        session.apply_next_defaults();
 
         if session.revision() == propagated {
             break;

@@ -198,9 +198,7 @@ where
     apply_await_completion_evidence(request, session);
 
     loop {
-        if session.apply_next_defaults().is_cancelled() {
-            return Ok(SessionProgress::Cancelled);
-        }
+        session.apply_next_defaults();
 
         if session.revision() == converged {
             break;
