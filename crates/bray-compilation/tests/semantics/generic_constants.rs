@@ -648,3 +648,23 @@ fn many_constant_arguments_can_depend_on_the_arguments_before_them() {
         []
     );
 }
+
+#[test]
+fn a_const_parameter_can_have_a_type_that_a_trait_member_names() {
+    let source = "
+        module app;
+
+        trait Holds { type Item; }
+        struct Low {}
+        impl LowHolds = Low(Holds) { type Item = u8; }
+
+        const func held<T, const VALUE: T(Holds).Item>() -> usize with(T: Holds) { return 1; }
+    ";
+
+    assert_eq!(source_errors(&format!("{source} func check() {{ held<Low, 200>(); }}")), []);
+
+    assert_eq!(
+        source_errors(&format!("{source} func check() {{ held<Low, true>(); }}")),
+        [(DiagnosticKind::CheckingIncompatibleExpressionType, "true".to_owned())]
+    );
+}

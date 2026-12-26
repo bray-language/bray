@@ -24,11 +24,10 @@ const GENERIC_PARAMETER_LIST_TERMINATORS: [SyntaxKind; 10] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 11] = [
+const GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 10] = [
     SyntaxKind::CommaToken,
     SyntaxKind::GreaterToken,
     SyntaxKind::GreaterGreaterToken,
-    SyntaxKind::OpenParenToken,
     SyntaxKind::CloseParenToken,
     SyntaxKind::WithKeyword,
     SyntaxKind::EqualsToken,
@@ -160,7 +159,10 @@ impl Parser {
     }
 
     fn at_generic_const_parameter_type_boundary(&mut self) -> bool {
-        self.at_generic_close() || self.at_any(&GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS)
+        self.at_generic_close()
+            || self.at_any(&GENERIC_CONST_PARAMETER_TYPE_BOUNDARY_KINDS)
+            // The parameters of a callable follow a list without its `>`.
+            || self.at(SyntaxKind::OpenParenToken) && !self.scan_ahead(Parser::scan_trait_qualification)
     }
 
     fn at_generic_parameter_list_end(&mut self) -> bool {
@@ -691,6 +693,30 @@ mod tests {
         let sources = source_store([format!("module app; {functions}").as_str()]);
 
         assert!(crate::parse_source_unit(&source(&sources, 0)).diagnostics().is_empty());
+    }
+
+    #[test]
+    fn const_parameters_have_types_with_parentheses() {
+        for text in [
+            "<T, const V: T(Shown).Item>",
+            "<T, const V: &T(Shown<i32, 2>).Item?, U>",
+            "<T, const V: (T(Shown).Item, i32)>",
+            "<T, const V: Cell<T(Shown).Item>>",
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let list = parser.parse_generic_parameter_list();
+
+            assert_eq!(list.full_text(), text);
+            assert_eq!(list.generic_const_parameters().count(), 1, "{text}");
+            assert!(parser.finish().is_empty(), "{text}");
+        }
+
+        let sources = source_store(["<const N: usize(pos value: i32)"]);
+        let mut parser = Parser::new(source(&sources, 0));
+
+        assert_eq!(parser.parse_generic_parameter_list().full_text(), "<const N: usize");
     }
 
     #[test]
