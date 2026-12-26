@@ -177,7 +177,7 @@ fn exits_that_end_the_same_values_last_share_the_blocks_of_those_ends() {
 
     let [longer, shorter] = [after(&unit, first), after(&unit, second)];
 
-    assert_eq!(ended(&unit, &shorter), [earlier.clone()]);
+    assert_eq!(ended(&unit, &shorter), std::slice::from_ref(&earlier));
     assert_eq!(ended(&unit, &longer).len(), 2);
     assert_eq!(ended(&unit, &(&longer & &shorter)), [earlier]);
 }
