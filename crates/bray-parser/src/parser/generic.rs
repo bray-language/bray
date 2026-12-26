@@ -397,8 +397,8 @@ impl Parser {
             self.consume();
         }
 
-        if self.at(SyntaxKind::LessToken) {
-            self.skip_generic_argument_list();
+        if self.at(SyntaxKind::LessToken) && !self.skip_generic_argument_list() {
+            return false;
         }
 
         if !self.at(SyntaxKind::CloseParenToken) {
@@ -410,8 +410,9 @@ impl Parser {
         self.at(SyntaxKind::DotToken)
     }
 
-    /// Moves behind the `>` that matches the `<` at the cursor. A `<` or `>` inside other delimiters doesn't count.
-    fn skip_generic_argument_list(&mut self) {
+    /// Moves behind the `>` that matches the `<` at the cursor, and returns whether there is one before the end of what
+    /// surrounds the `<`. A `<` or `>` inside other delimiters doesn't count.
+    fn skip_generic_argument_list(&mut self) -> bool {
         let mut groups = DelimiterDepth::default();
         let mut lists = 0usize;
 
@@ -421,10 +422,21 @@ impl Parser {
                 lists -= 1;
 
                 if lists == 0 {
-                    return;
+                    return true;
                 }
 
                 continue;
+            }
+
+            if groups.is_at_root()
+                && self.at_any(&[
+                    SyntaxKind::CloseParenToken,
+                    SyntaxKind::CloseBracketToken,
+                    SyntaxKind::CloseBraceToken,
+                    SyntaxKind::SemicolonToken,
+                ])
+            {
+                return false;
             }
 
             let kind = self.consume().kind();
@@ -435,6 +447,8 @@ impl Parser {
 
             groups.observe_grouping(kind);
         }
+
+        false
     }
 }
 
@@ -650,6 +664,33 @@ mod tests {
         parser.parse_generic_argument_list();
 
         assert!(diagnostic_kinds(&parser.finish()).contains(&DiagnosticKind::SyntaxNestingLimitExceeded));
+    }
+
+    #[test]
+    fn a_comparison_inside_a_call_is_no_trait_with_arguments() {
+        for (text, is_type) in [
+            ("<T(limit < 3).Output>", false),
+            ("<T(limit < 3)>", false),
+            ("<T(Convert<U>).Output>", true),
+        ] {
+            let sources = source_store([text]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let list = parser.parse_generic_argument_list();
+
+            assert_eq!(
+                list.generic_arguments()
+                    .map(|argument| argument.type_expressions().count())
+                    .sum::<usize>(),
+                usize::from(is_type),
+                "{text}"
+            );
+        }
+
+        let functions = "func f() { let x = a < limit(b < 3); }".repeat(40_000);
+        let sources = source_store([format!("module app; {functions}").as_str()]);
+
+        assert!(crate::parse_source_unit(&source(&sources, 0)).diagnostics().is_empty());
     }
 
     #[test]
