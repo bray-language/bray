@@ -424,7 +424,7 @@ pub trait CheckerRequestContext: Sync {
     /// Checks one source constant expression embedded in a type template.
     fn checked_constant_expression(
         &self,
-        occurrence: bray_symbols::ConstantExpressionOccurrence,
+        occurrence: &bray_symbols::ConstantExpressionOccurrence,
     ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>, Self::UpstreamError>;
 
     /// Normalizes a closed array extent while retaining unresolved generic terms.

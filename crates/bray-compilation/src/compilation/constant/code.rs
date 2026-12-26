@@ -29,12 +29,6 @@ impl Compilation {
 
         let ordinal = self.syntax_ordinal(owner, unit.source())?;
 
-        self.state
-            .constant_code_units
-            .lock()
-            .unwrap_or_else(|_| constant_code_poisoned())
-            .insert((owner, ordinal), unit.clone());
-
         let ty = if unit.kind() == BoundUnitKind::AnonymousCallable {
             self.anonymous_callable_type(unit, cancellation)?
         } else {
@@ -49,6 +43,14 @@ impl Compilation {
                 )))
                 .map_err(FactQueryError::SemanticValueStore)?
         };
+
+        self.state
+            .constant_code_units
+            .lock()
+            .unwrap_or_else(|_| constant_code_poisoned())
+            .entry((owner, ordinal))
+            .or_default()
+            .insert(ty, unit.clone());
 
         // A default value or a parameter has the generic parameters of the declaration that it belongs to.
         let generic_owner = std::iter::successors(Some(owner), |symbol| symbols.containing_symbol(*symbol))
@@ -75,12 +77,27 @@ impl Compilation {
 
     /// Returns the source of some code, unless it comes from another package.
     pub(in crate::compilation) fn constant_code_unit(&self, code: &ConstantCode) -> Option<BoundUnitKey> {
-        self.state
+        let units = self
+            .state
             .constant_code_units
             .lock()
-            .unwrap_or_else(|_| constant_code_poisoned())
-            .get(&(code.owner, code.ordinal))
-            .cloned()
+            .unwrap_or_else(|_| constant_code_poisoned());
+
+        let units = units.get(&(code.owner, code.ordinal))?;
+
+        if units.len() == 1 {
+            return units.values().next().cloned();
+        }
+
+        // The expression is an argument for several const parameters, and the code is its value for one of them.
+        let values = self.semantic_value_store().expect("code belongs to a semantic value store");
+
+        let (_, unit) = units
+            .iter()
+            .find(|(ty, _)| values.substitute_type(**ty, code.substitution) == Ok(code.ty))
+            .unwrap_or_else(|| panic!("a unit has the type of its code: {code:?}"));
+
+        Some(unit.clone())
     }
 
     /// Returns the number of a syntax node among the nodes of the declaration that it stands in.

@@ -104,7 +104,7 @@ fn template_type(
         ),
         TypeExpressionTemplate::Array { element, length } => DiagnosticType::Array {
             element: part(element)?,
-            length: Box::new(template_constant(compilation, *length)),
+            length: Box::new(template_constant(compilation, length)),
         },
         TypeExpressionTemplate::FlexibleArray(element) => DiagnosticType::FlexibleArray(part(element)?),
         TypeExpressionTemplate::Slice(element) => DiagnosticType::Slice(part(element)?),
@@ -185,7 +185,7 @@ fn template_application(
                 template_type(compilation, context, template, budget).map(DiagnosticTypeArgument::Type)
             }
             GenericArgumentTemplate::Constant(occurrence) => {
-                Ok(DiagnosticTypeArgument::Constant(template_constant(compilation, *occurrence)))
+                Ok(DiagnosticTypeArgument::Constant(template_constant(compilation, occurrence)))
             }
         })
         .collect::<Result<Vec<_>, _>>()?;
@@ -194,7 +194,7 @@ fn template_application(
 }
 
 /// Shows a constant that has not been evaluated as its source spells it.
-fn template_constant(compilation: &Compilation, occurrence: ConstantExpressionOccurrence) -> DiagnosticCondition {
+fn template_constant(compilation: &Compilation, occurrence: &ConstantExpressionOccurrence) -> DiagnosticCondition {
     let syntax = occurrence.key().syntax();
 
     DiagnosticCondition::Source(compilation.anchor_snippet(syntax))

@@ -9,12 +9,12 @@ use bray_checker::resolve_type_expression_template;
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     AnyLocalSymbolId, AnySymbolId, CallableParameterSymbolId, CallableSignatureQuery, CallableSignatureTemplate,
-    CallableSymbolId, ConstantDeclaredTypeQuery, ConstantExpressionExpectedType, ConstantExpressionOccurrenceKey,
-    ConstantSymbolId, GenericArgumentTemplate, GenericConstParameterDeclaredTypeQuery, GenericParameterSymbolId,
-    ImplementationSubjectQuery, LocalConstantSymbolId, LocalScopeBoundary, NamedTypeSymbolId,
-    PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
-    SymbolProvider, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TypeExpressionTemplate, UnionPayloadFieldTypeQuery,
+    CallableSymbolId, ConstantDeclaredTypeQuery, ConstantSymbolId, GenericArgumentTemplate,
+    GenericConstParameterDeclaredTypeQuery, GenericParameterSymbolId, ImplementationSubjectQuery,
+    LocalConstantSymbolId, LocalScopeBoundary, NamedTypeSymbolId, PredicateDefinitionSymbolId,
+    PredicateSignatureTemplateQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolProvider, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TypeExpressionTemplate,
+    UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{ConstantDeclarationSyntax, LambdaExpressionSyntax, StaticDeclarationSyntax, syntax_node_view};
 use bray_target::TargetPropertyKind;
@@ -359,7 +359,13 @@ impl DeclaredValueTypeBinding<'_> {
         let template = if self.unit.key().is_block_constant() {
             self.block_constant_type(source)?
         } else {
-            self.embedded_constant_type(source)?
+            let expected = self
+                .unit
+                .key()
+                .expected_type()
+                .expect("a constant expression that is checked has an expected type");
+
+            TypeExpressionTemplate::Resolved(expected)
         };
 
         self.add_evidence(DeclaredValueTypeTerm::ConstantResult, template);
@@ -371,27 +377,6 @@ impl DeclaredValueTypeBinding<'_> {
         );
 
         Ok(())
-    }
-
-    fn embedded_constant_type(
-        &self,
-        source: bray_declarations::SyntaxAnchor,
-    ) -> BindingQueryResult<TypeExpressionTemplate> {
-        let occurrence = ConstantExpressionOccurrenceKey::new(self.owner, source);
-
-        let expected = self
-            .context
-            .compilation()
-            .embedded_constant_expected_type(occurrence)
-            .map_err(super::super::symbol::binder_error)?;
-
-        Ok(match expected {
-            ConstantExpressionExpectedType::Resolved(ty) => TypeExpressionTemplate::Resolved(ty),
-            ConstantExpressionExpectedType::GenericParameter(parameter) => self
-                .context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericConstParameterDeclaredTypeQuery>::new(parameter))
-                .map(|result| owned_template(result.value()))?,
-        })
     }
 
     fn bind_predicate_surface(&mut self) -> BindingQueryResult<()> {

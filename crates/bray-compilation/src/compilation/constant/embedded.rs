@@ -4,25 +4,25 @@ use std::sync::Arc;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::{
     CheckedConstantTerms, EvaluatedConstantCall, TemplateSource, evaluate_constant_expression_template,
-    evaluate_constant_term,
+    evaluate_constant_term, resolve_generic_argument_templates,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey, ConstantTermData,
-    ConstantTermId, TypeData, TypeExpressionTemplate,
+    CallableDefinitionId, CallableInstanceData, ConstantExpressionExpectedType, ConstantExpressionOccurrence,
+    ConstantTermData, ConstantTermId, GenericArgumentTemplate, GenericSubstitutionData, TypeData,
+    TypeExpressionTemplate, TypeId,
 };
 
 use super::super::Compilation;
-use super::super::checker::checker_result;
+use super::super::binder::binding_query_error;
+use super::super::checker::{CompilationCheckerContext, checker_result};
 
 use super::CompilationConstantTemplateResolver;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use crate::fact::{
-    CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult, SynchronizationComponent,
-};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
 
 /// Reports a constant expression whose type or value needs the type that it stands in.
-fn cyclic_constant_diagnostics(occurrence: ConstantExpressionOccurrence) -> DiagnosticBag {
+fn cyclic_constant_diagnostics(occurrence: &ConstantExpressionOccurrence) -> DiagnosticBag {
     let syntax = occurrence.key().syntax();
     let mut diagnostics = DiagnosticBag::new();
 
@@ -32,37 +32,13 @@ fn cyclic_constant_diagnostics(occurrence: ConstantExpressionOccurrence) -> Diag
 }
 
 impl Compilation {
+    /// Returns the unit that checks a constant expression against the type that its surroundings expect.
     pub(in crate::compilation) fn embedded_constant_key(
         &self,
-        occurrence: ConstantExpressionOccurrence,
+        occurrence: &ConstantExpressionOccurrence,
+        cancellation: &CancellationToken,
     ) -> Result<BoundUnitKey, FactQueryError> {
-        let mut expectations = self
-            .state
-            .embedded_constant_expectations
-            .lock()
-            .unwrap_or_else(|_| embedded_constant_expectations_poisoned());
-
-        match expectations.entry(occurrence.key()) {
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(occurrence.expected_type());
-            }
-            std::collections::btree_map::Entry::Occupied(entry) if *entry.get() != occurrence.expected_type() => {
-                let syntax = occurrence.key().syntax();
-
-                return Err(SemanticQueryFailure::located_contract(
-                    SemanticQueryContext::Symbol(occurrence.key().owner()),
-                    SemanticQueryViolation::ConstantExpectationMismatch {
-                        expected: *entry.get(),
-                        actual: occurrence.expected_type(),
-                    },
-                    syntax.span(),
-                )
-                .into());
-            }
-            std::collections::btree_map::Entry::Occupied(_) => {}
-        }
-
-        drop(expectations);
+        let expected = self.expected_constant_type(occurrence, cancellation)?;
 
         let owner = self.symbol_graph()?.symbol_key(occurrence.key().owner()).ok_or_else(|| {
             SemanticQueryFailure::contract(
@@ -74,7 +50,7 @@ impl Compilation {
         let syntax = occurrence.key().syntax();
 
         // Stable symbol keys are Arc-backed identities retained by the bound unit key.
-        BoundUnitKey::embedded_constant(owner.clone(), syntax).ok_or_else(|| {
+        BoundUnitKey::embedded_constant(owner.clone(), syntax, Some(expected)).ok_or_else(|| {
             SemanticQueryFailure::located_contract(
                 SemanticQueryContext::Symbol(occurrence.key().owner()),
                 SemanticQueryViolation::Missing(SemanticDataKind::BoundUnit),
@@ -84,42 +60,104 @@ impl Compilation {
         })
     }
 
-    pub(in crate::compilation) fn embedded_constant_expected_type(
+    /// Returns the type that a constant expression is checked against. The declared type of a const parameter can name the
+    /// parameters before it, so it is taken for their arguments.
+    ///
+    /// The type is an error type when the declared type or one of these arguments has an error, which its own check
+    /// reports.
+    pub(in crate::compilation) fn expected_constant_type(
         &self,
-        occurrence: ConstantExpressionOccurrenceKey,
-    ) -> Result<ConstantExpressionExpectedType, FactQueryError> {
-        self.state
-            .embedded_constant_expectations
-            .lock()
-            .unwrap_or_else(|_| embedded_constant_expectations_poisoned())
-            .get(&occurrence)
-            .copied()
-            .ok_or_else(|| {
-                SemanticQueryFailure::located_contract(
-                    SemanticQueryContext::Symbol(occurrence.owner()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Type),
-                    occurrence.syntax().span(),
-                )
-                .into()
-            })
+        occurrence: &ConstantExpressionOccurrence,
+        cancellation: &CancellationToken,
+    ) -> Result<TypeId, FactQueryError> {
+        let (parameter, parameters, arguments) = match occurrence.expected_type() {
+            ConstantExpressionExpectedType::Resolved(ty) => return Ok(*ty),
+            ConstantExpressionExpectedType::GenericParameter { parameter, parameters, arguments } => {
+                (*parameter, parameters, arguments)
+            }
+        };
+
+        let binding = self.binding_context(cancellation)?;
+        let values = self.semantic_value_store()?;
+        let error = || values.intern_type(TypeData::Error).map_err(FactQueryError::SemanticValueStore);
+
+        let declared = self.declared_constant_type(&binding, parameter.into(), cancellation)?;
+
+        match declared.value() {
+            Some(ty) if !declared.diagnostics().has_errors() => {
+                if arguments.is_empty() || values.type_is_concrete(*ty) {
+                    return Ok(*ty);
+                }
+            }
+            _ => return error(),
+        }
+
+        let constants = self.checked_constant_terms_for_occurrences(
+            GenericArgumentTemplate::constant_expressions(arguments),
+            cancellation,
+        )?;
+
+        if constants.diagnostics().has_errors() {
+            return error();
+        }
+
+        let arguments = resolve_generic_argument_templates(values, arguments, constants.value())
+            .expect("every constant expression in the arguments has been checked");
+
+        let owner = binding
+            .generic_const_parameter(parameter)
+            .map_err(binding_query_error)?
+            .expect("a const parameter has a symbol")
+            .owner();
+
+        let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
+            .expect("each argument was bound for its parameter");
+
+        let substitution = values
+            .intern_generic_substitution(substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        // The declared type names the parameters of an implementation, not those of the type that it is for.
+        let substitution = match CallableDefinitionId::try_new(owner.symbol()) {
+            Some(callable) => *self
+                .inherited_callable_substitution(&binding, CallableInstanceData::new(callable, substitution))?
+                .value(),
+            None => Some(substitution),
+        };
+
+        // The callable belongs to an implementation for other type arguments, so the call can't select it.
+        let Some(substitution) = substitution else {
+            return error();
+        };
+
+        let ty = CompilationCheckerContext::new(binding)
+            .constant_parameter_type(parameter, substitution, None)
+            .map_err(FactQueryError::from)?;
+
+        match ty.value() {
+            Some(expected) if !ty.diagnostics().has_errors() => Ok(*expected),
+            _ => error(),
+        }
     }
 
     /// Returns the checked symbolic term for one source constant expression embedded in a type.
     pub fn embedded_constant_term(
         &self,
-        occurrence: ConstantExpressionOccurrence,
+        occurrence: &ConstantExpressionOccurrence,
     ) -> Result<Arc<DiagnosticResult<ConstantTermId>>, FactQueryError> {
         self.embedded_constant_term_with_cancellation(occurrence, &self.state.cancellation)
     }
 
     pub(in crate::compilation) fn embedded_constant_term_with_cancellation(
         &self,
-        occurrence: ConstantExpressionOccurrence,
+        occurrence: &ConstantExpressionOccurrence,
         cancellation: &CancellationToken,
     ) -> Result<Arc<DiagnosticResult<ConstantTermId>>, FactQueryError> {
-        let key = self.embedded_constant_key(occurrence)?;
+        let term = self
+            .embedded_constant_key(occurrence, cancellation)
+            .and_then(|key| self.embedded_unit_term(key, cancellation));
 
-        match self.embedded_unit_term(key, cancellation) {
+        match term {
             Ok(term) => Ok(Arc::new(term)),
             Err(FactQueryError::Cycle(_)) => self
                 .failed_embedded_constant(occurrence, cyclic_constant_diagnostics(occurrence))
@@ -156,14 +194,14 @@ impl Compilation {
     /// uses the type around it evaluates the expression again.
     fn failed_embedded_constant(
         &self,
-        occurrence: ConstantExpressionOccurrence,
+        occurrence: &ConstantExpressionOccurrence,
         diagnostics: DiagnosticBag,
     ) -> Result<DiagnosticResult<ConstantTermId>, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         let ty = match occurrence.expected_type() {
-            ConstantExpressionExpectedType::Resolved(ty) => ty,
-            ConstantExpressionExpectedType::GenericParameter(_) => values
+            ConstantExpressionExpectedType::Resolved(ty) => *ty,
+            ConstantExpressionExpectedType::GenericParameter { .. } => values
                 .intern_type(TypeData::Error)
                 .map_err(FactQueryError::SemanticValueStore)?,
         };
@@ -178,14 +216,16 @@ impl Compilation {
     /// Returns the checked term of a constant expression in a written type, with the errors of evaluating it.
     pub(in crate::compilation) fn valued_embedded_constant_term(
         &self,
-        occurrence: ConstantExpressionOccurrence,
+        occurrence: &ConstantExpressionOccurrence,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ConstantTermId>, FactQueryError> {
         let term = self.embedded_constant_term_with_cancellation(occurrence, cancellation)?;
 
-        let key = self.embedded_constant_key(occurrence)?;
+        let diagnostics = self
+            .embedded_constant_key(occurrence, cancellation)
+            .and_then(|key| self.embedded_constant_value_diagnostics(key, cancellation));
 
-        let diagnostics = match self.embedded_constant_value_diagnostics(key, cancellation) {
+        let diagnostics = match diagnostics {
             Ok(diagnostics) => diagnostics,
             // The term exists, so the cycle runs through the value.
             Err(FactQueryError::Cycle(_)) => term.diagnostics().merged(&cyclic_constant_diagnostics(occurrence)),
@@ -319,7 +359,7 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), FactQueryError> {
         for occurrence in occurrences.into_iter().collect::<BTreeSet<_>>() {
-            let term = self.valued_embedded_constant_term(occurrence, cancellation)?;
+            let term = self.valued_embedded_constant_term(&occurrence, cancellation)?;
 
             diagnostics.extend(term.diagnostics().iter().cloned());
         }
@@ -355,7 +395,7 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::new();
 
         for occurrence in occurrences {
-            let result = self.embedded_constant_term_with_cancellation(occurrence, cancellation)?;
+            let result = self.embedded_constant_term_with_cancellation(&occurrence, cancellation)?;
 
             diagnostics.extend(result.diagnostics().iter().cloned());
             terms.insert(occurrence.key(), *result.value());
@@ -365,149 +405,5 @@ impl Compilation {
             .unwrap_or_else(|cause| panic!("semantic CheckedConstantTerms construction failed: cause={:?}", cause));
 
         Ok(DiagnosticResult::new(checked, diagnostics))
-    }
-}
-
-fn embedded_constant_expectations_poisoned() -> ! {
-    panic!(
-        "query runtime SynchronizationPoisoned contract failed: component={:?}",
-        SynchronizationComponent::EmbeddedConstantExpectations
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use std::panic::{AssertUnwindSafe, catch_unwind};
-
-    use bray_declarations::SyntaxAnchor;
-    use bray_parser::parse_source_unit;
-    use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion};
-    use bray_symbols::{
-        AnySymbolId, ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
-        ConstantSymbolId, GenericConstParameterSymbolId, SymbolId,
-    };
-    use bray_syntax::LiteralExpressionSyntax;
-
-    use super::Compilation;
-    use crate::fact::{CancellationToken, FactQueryError};
-    use crate::request::CompilationRequest;
-    use crate::test_support::package_identity;
-
-    #[test]
-    fn poisoned_embedded_constant_expectation_write_reports_runtime_component() {
-        let compilation = compilation();
-        let occurrence = occurrence();
-
-        poison_embedded_constant_expectations(&compilation);
-
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.embedded_constant_key(occurrence)))
-                .expect_err("compiler invariant must panic");
-
-        let message = bray_testing::panic_payload_text(panic.as_ref());
-
-        assert!(message.contains("EmbeddedConstantExpectations"));
-    }
-
-    #[test]
-    fn poisoned_embedded_constant_expectation_read_stays_distinct_from_cancellation() {
-        let compilation = compilation();
-        let occurrence = occurrence();
-
-        poison_embedded_constant_expectations(&compilation);
-
-        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            compilation.embedded_constant_expected_type(occurrence.key())
-        }))
-        .expect_err("compiler invariant must panic");
-
-        let message = bray_testing::panic_payload_text(panic.as_ref());
-
-        assert!(message.contains("EmbeddedConstantExpectations"));
-
-        let cancellation = CancellationToken::new();
-
-        cancellation.cancel();
-        assert_eq!(cancellation.check(), Err(FactQueryError::Cancelled));
-    }
-
-    #[test]
-    fn conflicting_embedded_constant_expectations_retain_both_types_and_source() {
-        let compilation = compilation();
-        let expected = occurrence();
-
-        let actual = ConstantExpressionOccurrence::new(
-            expected.key(),
-            ConstantExpressionExpectedType::GenericParameter(GenericConstParameterSymbolId::from_symbol_id(
-                SymbolId::new(3),
-            )),
-        );
-
-        compilation
-            .state
-            .embedded_constant_expectations
-            .lock()
-            .expect("fixture mutex must not be poisoned")
-            .insert(expected.key(), expected.expected_type());
-
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.embedded_constant_key(actual)))
-                .expect_err("compiler invariant must panic");
-
-        let message = bray_testing::panic_payload_text(panic.as_ref());
-
-        assert!(message.contains("ConstantExpectationMismatch"));
-        assert!(message.contains("expected"));
-        assert!(message.contains("actual"));
-        assert!(message.contains("SourceSpan"));
-    }
-
-    fn compilation() -> Compilation {
-        Compilation::load(CompilationRequest::new(package_identity(), Vec::new()))
-    }
-
-    fn occurrence() -> ConstantExpressionOccurrence {
-        let source = SourceSnapshot::new(
-            SourceId::new(0),
-            SourceIdentity::new(0),
-            SourceOrigin::virtual_source("embedded-constant-poison-test"),
-            SourceVersion::new(1),
-            "module example;\nconst value: u8 = 4;\n",
-        );
-
-        let source = match source {
-            Ok(source) => source,
-            Err(error) => panic!("test source must fit: {error:?}"),
-        };
-
-        let parsed = parse_source_unit(&source);
-
-        let literals = bray_testing::syntax_descendants::<LiteralExpressionSyntax>(parsed.source_unit());
-
-        let [literal] = literals.as_slice() else {
-            panic!("test source must contain one literal");
-        };
-
-        ConstantExpressionOccurrence::new(
-            ConstantExpressionOccurrenceKey::new(
-                AnySymbolId::from(ConstantSymbolId::from_symbol_id(SymbolId::new(1))),
-                SyntaxAnchor::from_node(literal),
-            ),
-            ConstantExpressionExpectedType::GenericParameter(GenericConstParameterSymbolId::from_symbol_id(
-                SymbolId::new(2),
-            )),
-        )
-    }
-
-    fn poison_embedded_constant_expectations(compilation: &Compilation) {
-        let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _expectations = compilation
-                .state
-                .embedded_constant_expectations
-                .lock()
-                .unwrap_or_else(|_| panic!("expectation state must begin available"));
-
-            panic!("poison embedded constant expectations");
-        }));
     }
 }

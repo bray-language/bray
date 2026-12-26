@@ -1,5 +1,56 @@
 module app;
 
+struct Tagged<T, const VALUE: T>
+{
+    inner: i32;
+}
+
+impl Tagged<i32, TAG>
+{
+    func sum() -> i32
+    {
+        return self.inner + TAG;
+    }
+}
+
+struct Holder<T, const N: usize>
+{
+    items: [T; N];
+}
+
+impl Holder<T, N>
+{
+    func pick<const PLACES: [usize; N]>(at: usize) -> T
+        with(T: Copyable)
+    {
+        return self.items[PLACES[at]];
+    }
+}
+
+trait Reads<const N: usize>
+{
+    func read<const VALUES: [u8; N]>(at: usize) -> u8;
+}
+
+struct Offset
+{
+    amount: u8;
+}
+
+impl OffsetReads = Offset(Reads<2>)
+{
+    func read<const VALUES: [u8; 2]>(at: usize) -> u8
+    {
+        return VALUES[at] + self.amount;
+    }
+}
+
+overload choose =
+{
+    choose_small,
+    choose_large,
+}
+
 func fixed<const POSITIONS: [usize; 2]>() -> usize
 {
     return POSITIONS[1];
@@ -8,6 +59,50 @@ func fixed<const POSITIONS: [usize; 2]>() -> usize
 func whole<const VALUES: [u8; 3]>() -> [u8; 3]
 {
     return VALUES;
+}
+
+func pick<T, const VALUE: T>() -> T
+    with(T: Copyable)
+{
+    return VALUE;
+}
+
+func element<const N: usize, const VALUES: [i32; N]>(at: usize) -> i32
+{
+    return VALUES[at];
+}
+
+func through<const N: usize, const VALUES: [i32; N]>(at: usize) -> i32
+{
+    return element<N, VALUES>(at = at) + pick<i32, 1>();
+}
+
+func tag_of<T, const VALUE: T>(pos tagged: &Tagged<T, VALUE>) -> T
+    with(T: Copyable)
+{
+    _ = tagged;
+
+    return VALUE;
+}
+
+func read<T>(pos reader: &T, at: usize) -> u8
+    with(T: Reads<2>)
+{
+    return reader.read<[10, 20]>(at = at);
+}
+
+func choose_small<const N: u8>(pos value: u8) -> usize
+{
+    _ = value;
+
+    return 1;
+}
+
+func choose_large<const N: usize>(pos value: bool) -> usize
+{
+    _ = value;
+
+    return N;
 }
 
 func main() -> i32
@@ -25,6 +120,58 @@ func main() -> i32
     if whole<[1, 2, 3]>() != [1, 2, 3]
     {
         return 3;
+    }
+
+    if pick<i32, 5>() != 5 || !pick<bool, true>()
+    {
+        return 4;
+    }
+
+    if through<3, [7, 8, 9]>(at = 2) != 10
+    {
+        return 5;
+    }
+
+    let tagged = Tagged<i32, 5>
+    {
+        inner = 2
+    };
+
+    if tagged.sum() != 7 || tag_of(&tagged) != 5
+    {
+        return 6;
+    }
+
+    let holder = Holder<u8, 4>
+    {
+        items = [10, 20, 30, 40]
+    };
+
+    if holder.pick<[3, 2, 1, 0]>(at = 1) != 30
+    {
+        return 7;
+    }
+
+    let offset = Offset
+    {
+        amount = 3
+    };
+
+    if offset.read<[1, 2]>(at = 0) != 4 || read(&offset, at = 1) != 23
+    {
+        return 8;
+    }
+
+    if choose<5>(true) != 5
+    {
+        return 9;
+    }
+
+    let reference: func() -> i32 = pick<i32, 12>;
+
+    if reference() != 12
+    {
+        return 10;
     }
 
     return 0;

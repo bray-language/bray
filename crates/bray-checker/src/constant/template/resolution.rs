@@ -56,7 +56,7 @@ pub(crate) fn checked_constant_terms<C: crate::CheckerRequestContext + ?Sized>(
     let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
 
     for occurrence in template.constant_expressions() {
-        let result = context.checked_constant_expression(occurrence)?;
+        let result = context.checked_constant_expression(&occurrence)?;
 
         diagnostics.add_range(result.diagnostics().clone());
         terms.insert(occurrence.key(), *result.value());
@@ -109,7 +109,7 @@ pub fn resolve_type_expression_template(
                 );
             };
 
-            let arguments = resolve_arguments(values, arguments, constants)?;
+            let arguments = resolve_generic_argument_templates(values, arguments, constants)?;
 
             let substitution =
                 GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments).unwrap_or_else(|error| panic!("Generic substitution construction rejected an exact parameter-to-argument relationship. in resolve_type_expression_template: {error:?}"));
@@ -122,7 +122,7 @@ pub fn resolve_type_expression_template(
         TypeExpressionTemplate::CallableContract { definition, target, parameters, arguments } => {
             let target = resolve_type_expression_template(values, target, constants)?;
 
-            let arguments = resolve_arguments(values, arguments, constants)?;
+            let arguments = resolve_generic_argument_templates(values, arguments, constants)?;
 
             let Some(owner) = GenericOwnerId::try_new((*definition).into()) else {
                 panic!(
@@ -282,7 +282,7 @@ pub fn resolve_trait_application_template(
         );
     };
 
-    let arguments = resolve_arguments(values, template.arguments(), constants)?;
+    let arguments = resolve_generic_argument_templates(values, template.arguments(), constants)?;
 
     let substitution =
         GenericSubstitutionData::try_new(owner, template.parameters().iter().copied(), arguments).unwrap_or_else(|error| panic!("Generic substitution construction rejected an exact parameter-to-argument relationship. in resolve_trait_application_template: {error:?}"));
@@ -298,7 +298,10 @@ pub fn resolve_trait_application_template(
         })
 }
 
-fn resolve_arguments(
+/// Resolves generic arguments whose constant expressions have been checked.
+///
+/// Returns `None` when a required constant occurrence has not been requested yet.
+pub fn resolve_generic_argument_templates(
     values: &SemanticValueStore,
     templates: &[GenericArgumentTemplate],
     constants: &CheckedConstantTerms,
@@ -403,12 +406,10 @@ mod tests {
             ConstantExpressionExpectedType::Resolved(element),
         );
 
-        let duplicate = CheckedConstantTerms::try_from_terms([(occurrence.key(), length), (occurrence.key(), length)]);
+        let key = occurrence.key();
+        let duplicate = CheckedConstantTerms::try_from_terms([(key, length), (key, length)]);
 
-        assert_eq!(
-            duplicate,
-            Err(CheckedConstantTermsBuildError::DuplicateOccurrence(occurrence.key()))
-        );
+        assert_eq!(duplicate, Err(CheckedConstantTermsBuildError::DuplicateOccurrence(key)));
 
         let template = TypeExpressionTemplate::Array {
             element: Arc::new(TypeExpressionTemplate::Resolved(element)),
@@ -420,7 +421,7 @@ mod tests {
             None
         );
 
-        let checked = CheckedConstantTerms::try_from_terms([(occurrence.key(), length)]);
+        let checked = CheckedConstantTerms::try_from_terms([(key, length)]);
 
         let Ok(checked) = checked else {
             panic!("one occurrence must build");

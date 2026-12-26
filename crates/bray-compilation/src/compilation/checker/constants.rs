@@ -86,15 +86,51 @@ impl CompilationCheckerContext<'_> {
             return Ok(DiagnosticResult::without_diagnostics(term));
         }
 
-        let compilation = self.binding_context.compilation();
+        let (ty, mut diagnostics) = self
+            .constant_parameter_type(parameter, substitution, contextual_self)?
+            .into_parts();
 
-        let (declared, mut diagnostics) = compilation
+        let Some(ty) = ty.filter(|ty| !diagnostics.has_errors() && values.type_is_concrete(*ty)) else {
+            return Ok(DiagnosticResult::new(term, diagnostics));
+        };
+
+        let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
+            self.binding_context.compilation(),
+            self.binding_context.cancellation(),
+        );
+
+        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, ty, &resolver, None))
+            .map_err(checker_query_error)?;
+
+        diagnostics.extend(evaluated.diagnostics().iter().cloned());
+
+        let normalized = evaluated.value().as_ref().map_or(term, |evaluated| {
+            values
+                .intern_constant_term(bray_symbols::ConstantTermData::Value(evaluated.value()))
+                .expect("evaluated generic constant retains its materialized value")
+        });
+
+        Ok(DiagnosticResult::new(normalized, diagnostics))
+    }
+
+    /// Returns the declared type of a const parameter for some generic arguments, or `None` when it has an error.
+    pub(in crate::compilation) fn constant_parameter_type(
+        &self,
+        parameter: bray_symbols::GenericConstParameterSymbolId,
+        substitution: bray_symbols::GenericSubstitutionId,
+        contextual_self: Option<(bray_symbols::SelfTypeContext, TypeId)>,
+    ) -> CheckerQueryResult<DiagnosticResult<Option<TypeId>>> {
+        let values = self.semantic_values();
+
+        let (declared, mut diagnostics) = self
+            .binding_context
+            .compilation()
             .declared_constant_type(&self.binding_context, parameter.into(), self.binding_context.cancellation())
             .map_err(checker_query_error)?
             .into_parts();
 
         if diagnostics.has_errors() {
-            return Ok(DiagnosticResult::new(term, diagnostics));
+            return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
         let ty = declared.expect("checked constant parameter retains its declared type");
@@ -115,26 +151,6 @@ impl CompilationCheckerContext<'_> {
 
         diagnostics.extend(normalizer.take_diagnostics());
 
-        if diagnostics.has_errors() || !values.type_is_concrete(ty) {
-            return Ok(DiagnosticResult::new(term, diagnostics));
-        }
-
-        let resolver = crate::compilation::constant::CompilationConstantTemplateResolver::new(
-            compilation,
-            self.binding_context.cancellation(),
-        );
-
-        let evaluated = checker_result(bray_checker::evaluate_constant_term(self, term, ty, &resolver, None))
-            .map_err(checker_query_error)?;
-
-        diagnostics.extend(evaluated.diagnostics().iter().cloned());
-
-        let normalized = evaluated.value().as_ref().map_or(term, |evaluated| {
-            values
-                .intern_constant_term(bray_symbols::ConstantTermData::Value(evaluated.value()))
-                .expect("evaluated generic constant retains its materialized value")
-        });
-
-        Ok(DiagnosticResult::new(normalized, diagnostics))
+        Ok(DiagnosticResult::new(Some(ty), diagnostics))
     }
 }

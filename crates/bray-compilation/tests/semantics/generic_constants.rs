@@ -1,4 +1,5 @@
 use bray_diagnostics::{DiagnosticKind, DiagnosticRelatedLocationKind};
+use bray_messages::DiagnosticRenderer;
 use bray_testing::{assert_goal_state_diagnostic_kind, assert_goal_state_diagnostic_outcome};
 
 use super::support::fixtures::source_errors;
@@ -346,6 +347,171 @@ fn a_parameter_of_array_type_takes_an_array_of_its_length() {
         source_errors(&declarations("[5, 6, 7]")),
         [(DiagnosticKind::CheckingIncompatibleExpressionType, "[5, 6, 7]".to_owned())]
     );
+}
+
+/// Declarations whose const parameter types name other parameters.
+const DEPENDENT: &str = "
+    module app;
+
+    struct Tagged<T, const VALUE: T> { inner: T; }
+
+    impl Tagged<E, TAG> { const func tag() -> usize with(E: Copyable) { return 1; } }
+
+    impl Tagged<usize, SIZE>
+    {
+        const func size() -> usize { return SIZE; }
+
+        const func add<const MORE: [usize; 2]>() -> usize { return SIZE + MORE[1]; }
+    }
+
+    struct Rows<const N: usize, const VALUES: [usize; N]> { items: [u8; VALUES[N - 1]]; }
+
+    struct Holder<T, const N: usize> { items: [T; N]; }
+
+    impl Holder<E, COUNT>
+    {
+        const func pick<const PLACES: [usize; COUNT]>() -> usize with(COUNT > 1) { return PLACES[1]; }
+
+        static const func sum<const PLACES: [usize; COUNT]>() -> usize with(COUNT > 1) { return PLACES[0] + PLACES[1]; }
+
+        const func value<const VALUE: E>() -> usize with(E: Copyable) { return 3; }
+    }
+
+    trait Reads<T, const N: usize>
+    {
+        const func at<const PLACES: [T; N]>() -> usize;
+    }
+
+    struct Low {}
+
+    impl LowReads = Low(Reads<usize, 2>)
+    {
+        const func at<const PLACES: [usize; 2]>() -> usize { return PLACES[1]; }
+    }
+
+    const func pick<T, const VALUE: T>() -> T with(T: Copyable) { return VALUE; }
+
+    const func last<const N: usize, const VALUES: [usize; N]>() -> usize with(N > 0) { return VALUES[N - 1]; }
+
+    const func through<T, const VALUE: T>() -> T with(T: Copyable) { return pick<T, VALUE>(); }
+
+    const func through_all<const N: usize, const VALUES: [usize; N]>() -> usize with(N > 0)
+    {
+        return last<N, VALUES>();
+    }
+
+    const func tag_of<T, const VALUE: T>(pos tagged: &Tagged<T, VALUE>) -> T with(T: Copyable) { return VALUE; }
+
+    const func at<T>(pos value: &T) -> usize with(T: Reads<usize, 2>) { return value.at<[7, 9]>(); }
+
+    const func constructed() -> usize
+    {
+        let tagged = Tagged<usize, 5> { inner = 1 };
+        let holder = Holder<u8, 2> { items = [1, 2] };
+
+        return tagged.size() + tagged.add<[1, 2]>() + tag_of(&tagged) + tagged.tag()
+            + holder.pick<[3, 4]>() + holder.value<200>();
+    }
+
+    const func referenced() -> usize
+    {
+        let read: const func() -> usize = pick<usize, 12>;
+
+        return read();
+    }
+";
+
+#[test]
+fn a_constant_argument_has_the_declared_type_for_the_arguments_before_it() {
+    for (value, expected) in [
+        ("pick<usize, 5>()", 5),
+        ("last<2, [7, 8]>()", 8),
+        ("through<usize, 6>()", 6),
+        ("through_all<3, [1, 2, 3]>()", 3),
+        ("Holder<u8, 2>.sum<[8, 9]>()", 17),
+        ("constructed()", 25),
+        ("referenced()", 12),
+        ("at(&Low {})", 9),
+    ] {
+        let source = format!("{DEPENDENT} func check() {{ let bytes: [u8; {value}] = [0; {expected}]; }}");
+
+        assert_eq!(source_errors(&source), [], "{value}");
+    }
+
+    for declaration in [
+        "struct Outer { tagged: Tagged<bool, true>; rows: Rows<2, [1, 3]>; }",
+        "struct Outer {} impl Outer { type Small = Tagged<i8, -9>; }",
+        "trait Shown {} impl TaggedShown = Tagged<bool, false>(Shown) {}",
+        "func rows<const N: usize, const VALUES: [usize; N]>(pos rows: &Rows<N, VALUES>) {}",
+    ] {
+        assert_eq!(source_errors(&format!("{DEPENDENT} {declaration}")), [], "{declaration}");
+    }
+}
+
+#[test]
+fn a_constant_argument_of_another_type_is_reported_with_the_declared_type_for_the_arguments() {
+    for (declaration, argument, expected, actual) in [
+        ("func check() { pick<i32, true>(); }", "true", "i32", "bool"),
+        (
+            "func check() { last<2, [1, 2, 3]>(); }",
+            "[1, 2, 3]",
+            "[usize; 2]",
+            "[usize; 3]",
+        ),
+        (
+            "func check(pos holder: &Holder<u8, 4>) { holder.pick<[1, 2]>(); }",
+            "[1, 2]",
+            "[usize; 4]",
+            "[usize; 2]",
+        ),
+        (
+            "func check(pos low: &Low) { low.at<[1, 2, 3]>(); }",
+            "[1, 2, 3]",
+            "[usize; 2]",
+            "[usize; 3]",
+        ),
+        ("func check(pos tagged: &Tagged<i32, true>) {}", "true", "i32", "bool"),
+        (
+            "func check() { let read: func() -> i32 = pick<i32, true>; }",
+            "true",
+            "i32",
+            "bool",
+        ),
+        ("func check<T, const VALUE: T>() { pick<i32, VALUE>(); }", "VALUE", "i32", "T"),
+        ("func check<T>() with(T: Copyable) { pick<T, 5>(); }", "5", "T", "i32"),
+    ] {
+        let source = format!("{DEPENDENT} {declaration}");
+
+        assert_eq!(
+            source_errors(&source),
+            [(DiagnosticKind::CheckingIncompatibleExpressionType, argument.to_owned())],
+            "{declaration}"
+        );
+
+        let compilation = compilation(&source);
+        let errors = compilation.check_diagnostics().errors().collect::<Vec<_>>();
+        let rendered = DiagnosticRenderer::english().render(errors[0]);
+        let text = rendered.message();
+
+        assert!(
+            text.contains(&format!("expected {expected}, but found {actual}")),
+            "{declaration}: {text}"
+        );
+    }
+}
+
+#[test]
+fn an_error_in_an_earlier_argument_is_reported_once() {
+    for declaration in [
+        "func check() { last<missing, [1, 2]>(); }",
+        "func check(pos tagged: &Tagged<missing, 5>) {}",
+    ] {
+        assert_eq!(
+            source_errors(&format!("{DEPENDENT} {declaration}")),
+            [(DiagnosticKind::BindingUnresolvedName, "missing".to_owned())],
+            "{declaration}"
+        );
+    }
 }
 
 #[test]

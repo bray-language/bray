@@ -61,7 +61,8 @@ A type parameter argument must be a type expression.
 
 A const parameter argument must be a compile-time constant expression that satisfies
 [value type acceptance](../expressions/expression-context.md#value-type-acceptance) for the const parameter's declared
-type.
+type. When the declared type names an earlier generic parameter, the declared type for this argument has the earlier
+argument in its place. `func last<const N: usize, const VALUES: [i32; N]>()` therefore accepts `last<2, [7, 8]>()`.
 
 Generic arguments are not inferred from expected type, field initializers, result type, constraints, or surrounding
 expression context.

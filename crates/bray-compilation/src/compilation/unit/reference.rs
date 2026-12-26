@@ -658,7 +658,7 @@ impl ReferenceSelector<'_, '_> {
 
                 let bound_arguments = type_binder(self.binding_context, self.owner)
                     .map_err(binding_query_error)?
-                    .bind_call_generic_arguments(&arguments, parameters)
+                    .bind_call_generic_arguments(&arguments, parameters, &[])
                     .map_err(binding_query_error)?;
 
                 let (bound_arguments, argument_diagnostics) = bound_arguments.into_parts();

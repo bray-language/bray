@@ -146,7 +146,7 @@ impl Compilation {
         );
 
         let (term, diagnostics) = self
-            .embedded_unit_term(self.embedded_constant_key(occurrence)?, cancellation)?
+            .embedded_unit_term(self.embedded_constant_key(&occurrence, cancellation)?, cancellation)?
             .into_parts();
 
         Ok(DiagnosticResult::new((!diagnostics.has_errors()).then_some(term), diagnostics))

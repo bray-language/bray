@@ -12,9 +12,8 @@ use bray_package_interface::{ImportedSemanticRecord, PackageInterfaceExportBundl
 use bray_parser::SyntaxTreeResult;
 use bray_source::SourceStore;
 use bray_symbols::{
-    AnySymbolId, AvailableCompilerKnownSymbols, CallableTypeDirectiveKey, ConstantExpressionExpectedType,
-    ConstantExpressionOccurrenceKey, ConstantTermId, DeclaredTypeRepresentation, DirectiveSurface,
-    ForeignCallableContract, ForeignStaticContract, FunctionSymbolId, GenericConstraintObligationKey,
+    AnySymbolId, AvailableCompilerKnownSymbols, CallableTypeDirectiveKey, ConstantTermId, DeclaredTypeRepresentation,
+    DirectiveSurface, ForeignCallableContract, ForeignStaticContract, FunctionSymbolId, GenericConstraintObligationKey,
     GenericSubstitutionId, ImplementationCandidateSet, ImplementationCoherenceDomainKey,
     ImplementationParticipationQuery, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
     ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity,
@@ -189,10 +188,9 @@ pub(in crate::compilation) struct CompilationState {
         Vec<FactCell<Result<crate::compilation::unit::DeclaredUnitIndex, FactQueryError>>>,
     pub(in crate::compilation) symbolic_constant_terms: UnitQueryCache<Option<ConstantTermId>>,
     pub(in crate::compilation) embedded_constant_values: UnitQueryCache<bray_checker::EvaluatedConstantCall>,
-    pub(in crate::compilation) embedded_constant_expectations:
-        Mutex<BTreeMap<ConstantExpressionOccurrenceKey, ConstantExpressionExpectedType>>,
-    /// The source of the code in each constant value and constant term, by its declaration and its number there.
-    pub(in crate::compilation) constant_code_units: Mutex<BTreeMap<(AnySymbolId, u32), BoundUnitKey>>,
+    /// The source of the code in each constant value and constant term, by its declaration, its number there and its type
+    /// inside the declaration.
+    pub(in crate::compilation) constant_code_units: Mutex<BTreeMap<(AnySymbolId, u32), BTreeMap<TypeId, BoundUnitKey>>>,
     pub(in crate::compilation) constant_instances:
         FactCellMap<ConstantInstanceQueryKey, Arc<DiagnosticResult<bray_checker::EvaluatedConstantCall>>>,
     pub(in crate::compilation) constant_calls: FactCellMap<

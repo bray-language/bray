@@ -407,7 +407,7 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::new();
 
         for occurrence in occurrences {
-            let result = self.embedded_constant_term_with_cancellation(occurrence, cancellation)?;
+            let result = self.embedded_constant_term_with_cancellation(&occurrence, cancellation)?;
 
             diagnostics = diagnostics.merged(result.diagnostics());
             terms.insert(occurrence.key(), *result.value());

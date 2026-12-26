@@ -498,7 +498,7 @@ fn static_arguments(
             GenericArgumentTemplate::Constant(occurrence) => {
                 let term = context
                     .compilation()
-                    .valued_embedded_constant_term(occurrence, context.cancellation)
+                    .valued_embedded_constant_term(&occurrence, context.cancellation)
                     .map_err(binder_error)?;
 
                 diagnostics = diagnostics.merged(term.diagnostics());

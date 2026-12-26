@@ -442,7 +442,7 @@ where
                 resolved.push(GenericArgument::Type(ty));
             }
             bray_symbols::GenericArgumentTemplate::Constant(occurrence) => {
-                let result = match request.checked_constant_expression(*occurrence) {
+                let result = match request.checked_constant_expression(occurrence) {
                     Ok(result) => result,
                     Err(CheckerQueryError::Cancelled) => {
                         return Ok(TemplateResolution::Unsupported);
@@ -496,7 +496,7 @@ where
 
     for template in templates {
         for occurrence in template.constant_expressions() {
-            let result = match request.checked_constant_expression(occurrence) {
+            let result = match request.checked_constant_expression(&occurrence) {
                 Ok(result) => result,
                 Err(CheckerQueryError::Cancelled) => {
                     return Ok(TemplateResolution::Unsupported);

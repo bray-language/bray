@@ -2,7 +2,7 @@ use std::cmp::Ordering;
 use std::sync::Arc;
 
 use bray_declarations::SyntaxAnchor;
-use bray_symbols::{SymbolKey, SymbolKind};
+use bray_symbols::{SymbolKey, SymbolKind, TypeId};
 use bray_syntax::SyntaxKind;
 
 use crate::{CheckedTemplateKind, ExactBoundNodeId};
@@ -193,7 +193,13 @@ pub enum BoundUnitKeyData {
     /// A constant definition template.
     ConstantTemplate(DeclaredBoundUnitKey),
     /// A constant expression embedded in a declaration surface.
-    EmbeddedConstant(DeclaredBoundUnitKey),
+    EmbeddedConstant {
+        /// The lexical declaration and exact expression source.
+        declaration: DeclaredBoundUnitKey,
+        /// The type that the expression is checked against. An argument of an overloaded call has one unit for each type
+        /// that the arms declare for it.
+        expected: Option<TypeId>,
+    },
     /// A predicate definition.
     PredicateDefinition(DeclaredBoundUnitKey),
     /// A declaration constraint expression.
@@ -219,7 +225,7 @@ impl BoundUnitKeyData {
             Self::AnonymousCallable(_) => BoundUnitKind::AnonymousCallable,
             Self::RuntimeDefault(_) => BoundUnitKind::RuntimeDefault,
             Self::ConstantTemplate(_) => BoundUnitKind::ConstantTemplate,
-            Self::EmbeddedConstant(_) => BoundUnitKind::EmbeddedConstant,
+            Self::EmbeddedConstant { .. } => BoundUnitKind::EmbeddedConstant,
             Self::PredicateDefinition(_) => BoundUnitKind::PredicateDefinition,
             Self::Constraint(_) => BoundUnitKind::Constraint,
             Self::ContractClause(_) | Self::CallableTypeClause { .. } => BoundUnitKind::ContractClause,
@@ -233,13 +239,14 @@ impl BoundUnitKeyData {
             Self::CallableBody(key)
             | Self::RuntimeDefault(key)
             | Self::ConstantTemplate(key)
-            | Self::EmbeddedConstant(key)
             | Self::PredicateDefinition(key)
             | Self::Constraint(key)
             | Self::ContractClause(key)
             | Self::TargetGate(key) => key.source(),
             Self::AnonymousCallable(key) => key.source(),
-            Self::CallableTypeClause { declaration, .. } => declaration.source(),
+            Self::EmbeddedConstant { declaration, .. } | Self::CallableTypeClause { declaration, .. } => {
+                declaration.source()
+            }
         }
     }
 }
@@ -301,11 +308,12 @@ impl BoundUnitKey {
 
     /// Creates a key for a constant expression embedded in a declaration surface.
     ///
+    /// `expected` is the type that the expression is checked against, or `None` for a unit that is only bound.
     /// Returns `None` when the owner cannot contain source-backed constant expressions.
-    pub fn embedded_constant(owner: SymbolKey, source: SyntaxAnchor) -> Option<Self> {
+    pub fn embedded_constant(owner: SymbolKey, source: SyntaxAnchor, expected: Option<TypeId>) -> Option<Self> {
         Self::declared(
             BoundUnitKind::EmbeddedConstant,
-            BoundUnitKeyData::EmbeddedConstant,
+            |declaration| BoundUnitKeyData::EmbeddedConstant { declaration, expected },
             owner,
             source,
         )
@@ -314,10 +322,18 @@ impl BoundUnitKey {
     /// Creates the key of a constant that a block declares inside this unit or around it.
     pub fn block_constant(&self, declaration: SyntaxAnchor) -> Self {
         // The two units share the Arc-backed owner identity.
-        Self(Arc::new(BoundUnitKeyData::EmbeddedConstant(DeclaredBoundUnitKey::new(
-            self.declared_owner().clone(),
-            declaration,
-        ))))
+        Self(Arc::new(BoundUnitKeyData::EmbeddedConstant {
+            declaration: DeclaredBoundUnitKey::new(self.declared_owner().clone(), declaration),
+            expected: None,
+        }))
+    }
+
+    /// Returns the type that the constant expression of this unit is checked against, if its surroundings decide one.
+    pub fn expected_type(&self) -> Option<TypeId> {
+        match self.data() {
+            BoundUnitKeyData::EmbeddedConstant { expected, .. } => *expected,
+            _ => None,
+        }
     }
 
     /// Returns whether this unit holds the initializer of a constant that a block declares.
@@ -424,13 +440,13 @@ impl BoundUnitKey {
             BoundUnitKeyData::CallableBody(key)
             | BoundUnitKeyData::RuntimeDefault(key)
             | BoundUnitKeyData::ConstantTemplate(key)
-            | BoundUnitKeyData::EmbeddedConstant(key)
             | BoundUnitKeyData::PredicateDefinition(key)
             | BoundUnitKeyData::Constraint(key)
             | BoundUnitKeyData::ContractClause(key)
             | BoundUnitKeyData::TargetGate(key) => key.owner(),
             BoundUnitKeyData::AnonymousCallable(key) => key.enclosing().declared_owner(),
-            BoundUnitKeyData::CallableTypeClause { declaration, .. } => declaration.owner(),
+            BoundUnitKeyData::EmbeddedConstant { declaration, .. }
+            | BoundUnitKeyData::CallableTypeClause { declaration, .. } => declaration.owner(),
         }
     }
 

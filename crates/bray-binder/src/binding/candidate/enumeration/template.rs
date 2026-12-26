@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableDefinitionId, CallableParameterDefaultTemplateQuery,
-    CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericDeclarationTemplate,
+    CallableSignatureQuery, CallableSymbolId, GenericArgumentTemplate, GenericBinding, GenericDeclarationTemplate,
     GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, ImplementationRequirementKey,
     PredicateSignatureTemplateQuery, TraitPredicateMemberSymbolId,
 };
@@ -38,6 +38,7 @@ pub(super) fn bind_generic_arguments<C>(
     context: &C,
     call: CallGenericContext<'_>,
     declaration: &GenericDeclarationTemplate,
+    inherited: &[GenericBinding],
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<Option<BoundGenericArguments>, C::UpstreamError>
 where
@@ -60,7 +61,7 @@ where
             call.scope.clone(),
             &cancellation,
         )
-        .bind_call_generic_arguments(call.arguments, declaration.parameters())
+        .bind_call_generic_arguments(call.arguments, declaration.parameters(), inherited)
         {
             Ok(arguments) => arguments,
             Err(BindingQueryError::Cancelled) => return Err(BindingQueryError::Cancelled),
@@ -266,13 +267,15 @@ where
 
     let generic = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
 
-    let Some(direct_arguments) = bind_generic_arguments(context, call, &direct_declaration, diagnostics)? else {
-        return Ok(None);
-    };
-
     if inherited.bindings().len() != inherited_declaration.parameters().len() {
         return Err(BindingQueryError::DependencyUnavailable);
     }
+
+    let Some(direct_arguments) =
+        bind_generic_arguments(context, call, &direct_declaration, inherited.bindings(), diagnostics)?
+    else {
+        return Ok(None);
+    };
 
     let generic_arguments = inherited
         .bindings()

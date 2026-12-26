@@ -35,16 +35,23 @@ impl ConstantExpressionOccurrenceKey {
 }
 
 /// The type expectation applied when an embedded constant expression is checked.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ConstantExpressionExpectedType {
     /// A canonical type fixes the expectation directly.
     Resolved(TypeId),
-    /// The declared type of the exact const parameter supplies the expectation.
-    GenericParameter(GenericConstParameterSymbolId),
+    /// The declared type of the exact const parameter supplies the expectation, for the arguments before it.
+    GenericParameter {
+        /// The const parameter that the expression is an argument for.
+        parameter: GenericConstParameterSymbolId,
+        /// The parameters before it, which its declared type can name.
+        parameters: Arc<[GenericParameterSymbolId]>,
+        /// The arguments for these parameters.
+        arguments: Arc<[GenericArgumentTemplate]>,
+    },
 }
 
 /// One source constant expression retained for later semantic checking.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ConstantExpressionOccurrence {
     key: ConstantExpressionOccurrenceKey,
     expected_type: ConstantExpressionExpectedType,
@@ -57,13 +64,13 @@ impl ConstantExpressionOccurrence {
     }
 
     /// Returns the stable source occurrence key.
-    pub const fn key(self) -> ConstantExpressionOccurrenceKey {
+    pub const fn key(&self) -> ConstantExpressionOccurrenceKey {
         self.key
     }
 
     /// Returns the expected type source used during checking.
-    pub const fn expected_type(self) -> ConstantExpressionExpectedType {
-        self.expected_type
+    pub const fn expected_type(&self) -> &ConstantExpressionExpectedType {
+        &self.expected_type
     }
 }
 
@@ -79,6 +86,15 @@ pub enum GenericArgumentTemplate {
 }
 
 impl GenericArgumentTemplate {
+    /// Returns the constant expressions in some arguments in deterministic argument order.
+    pub fn constant_expressions(arguments: &[Self]) -> Vec<ConstantExpressionOccurrence> {
+        let mut occurrences = Vec::new();
+
+        visit_arguments(arguments, &mut |part| part.add_constant(&mut occurrences));
+
+        occurrences
+    }
+
     /// Returns the checked generic argument when no checking remains.
     pub const fn resolved_argument(&self) -> Option<GenericArgument> {
         match self {
@@ -131,11 +147,7 @@ impl TraitApplicationTemplate {
 
     /// Returns embedded constant expressions in deterministic argument order.
     pub fn constant_expressions(&self) -> Vec<ConstantExpressionOccurrence> {
-        let mut occurrences = Vec::new();
-
-        visit_arguments(&self.arguments, &mut |part| part.add_constant(&mut occurrences));
-
-        occurrences
+        GenericArgumentTemplate::constant_expressions(&self.arguments)
     }
 }
 
@@ -453,7 +465,7 @@ impl TypeExpressionTemplate {
             }
             Self::Array { element, length } => {
                 element.visit(visitor);
-                visitor(TypeExpressionTemplatePart::Constant(*length));
+                visitor(TypeExpressionTemplatePart::Constant(length));
             }
             Self::FlexibleArray(part)
             | Self::Slice(part)
@@ -481,13 +493,14 @@ pub enum TypeExpressionTemplatePart<'template> {
     /// The template itself, or a type inside it.
     Type(&'template TypeExpressionTemplate),
     /// A constant expression, such as an array length.
-    Constant(ConstantExpressionOccurrence),
+    Constant(&'template ConstantExpressionOccurrence),
 }
 
 impl TypeExpressionTemplatePart<'_> {
     fn add_constant(self, occurrences: &mut Vec<ConstantExpressionOccurrence>) {
         if let Self::Constant(occurrence) = self {
-            occurrences.push(occurrence);
+            // An occurrence shares the arguments before it.
+            occurrences.push(occurrence.clone());
         }
     }
 }
@@ -498,7 +511,7 @@ fn visit_arguments(arguments: &[GenericArgumentTemplate], visitor: &mut impl FnM
             GenericArgumentTemplate::Resolved(_) => {}
             GenericArgumentTemplate::Type(ty) => ty.visit(visitor),
             GenericArgumentTemplate::Constant(occurrence) => {
-                visitor(TypeExpressionTemplatePart::Constant(*occurrence));
+                visitor(TypeExpressionTemplatePart::Constant(occurrence));
             }
         }
     }

@@ -189,7 +189,7 @@ fn inferred_constant_parameter_type(
     let application =
         context.resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(owner))?;
 
-    let mut diagnostics = subject.diagnostics().merged(application.diagnostics());
+    let diagnostics = subject.diagnostics().merged(application.diagnostics());
 
     let occurrences = subject.value().ty().constant_expressions().into_iter().chain(
         application
@@ -203,22 +203,15 @@ fn inferred_constant_parameter_type(
             continue;
         }
 
-        let ty = match occurrence.expected_type() {
-            bray_symbols::ConstantExpressionExpectedType::Resolved(ty) => {
-                bray_symbols::TypeExpressionTemplate::Resolved(ty)
-            }
-            bray_symbols::ConstantExpressionExpectedType::GenericParameter(expected) => {
-                let result = context.resolve_symbol_query(SymbolQueryRequest::<
-                    GenericConstParameterDeclaredTypeQuery,
-                >::new(expected))?;
+        let ty = context
+            .compilation()
+            .expected_constant_type(&occurrence, context.cancellation)
+            .map_err(super::binding::binder_error)?;
 
-                diagnostics = diagnostics.merged(result.diagnostics());
-
-                result.value().clone()
-            }
-        };
-
-        return Ok(DiagnosticResult::new(ty, diagnostics));
+        return Ok(DiagnosticResult::new(
+            bray_symbols::TypeExpressionTemplate::Resolved(ty),
+            diagnostics,
+        ));
     }
 
     // Types in a header with a syntax error can leave out the place where the parameter gets its type.
@@ -1573,7 +1566,7 @@ struct Values<const count: usize>
 
         assert_constant_occurrence(
             &compilation,
-            symbolic_length,
+            &symbolic_length,
             symbolic_array.id().into(),
             SyntaxKind::Expression,
             "count",
@@ -1581,7 +1574,7 @@ struct Values<const count: usize>
 
         assert_constant_occurrence(
             &compilation,
-            symbolic_argument,
+            &symbolic_argument,
             symbolic_application.id().into(),
             SyntaxKind::TypeExpression,
             "count",
@@ -1589,7 +1582,7 @@ struct Values<const count: usize>
 
         assert_constant_occurrence(
             &compilation,
-            literal_argument,
+            &literal_argument,
             target_sensitive_application.id().into(),
             SyntaxKind::Expression,
             "4",
@@ -1597,7 +1590,7 @@ struct Values<const count: usize>
 
         assert_constant_occurrence(
             &compilation,
-            compound_argument,
+            &compound_argument,
             compound_application.id().into(),
             SyntaxKind::Expression,
             "count + 1",
@@ -1605,7 +1598,7 @@ struct Values<const count: usize>
 
         assert_constant_occurrence(
             &compilation,
-            direct_length,
+            &direct_length,
             direct_array.id().into(),
             SyntaxKind::Expression,
             "4",
@@ -1617,7 +1610,7 @@ struct Values<const count: usize>
 
         assert!(matches!(
             symbolic_argument.expected_type(),
-            ConstantExpressionExpectedType::GenericParameter(_)
+            ConstantExpressionExpectedType::GenericParameter { .. }
         ));
 
         assert!(matches!(
@@ -1758,11 +1751,11 @@ struct Broken<const flag: bool>
         let zero_length = array_length(zero.value());
         let non_integer_length = array_length(non_integer.value());
 
-        assert_constant_occurrence(&compilation, zero_length, zero_field.into(), SyntaxKind::Expression, "0");
+        assert_constant_occurrence(&compilation, &zero_length, zero_field.into(), SyntaxKind::Expression, "0");
 
         assert_constant_occurrence(
             &compilation,
-            non_integer_length,
+            &non_integer_length,
             non_integer_field.into(),
             SyntaxKind::Expression,
             "flag",
@@ -1806,11 +1799,11 @@ func invalid()
 
         let argument = constant_argument(field_type.value());
 
-        assert_constant_occurrence(&compilation, argument, field.into(), SyntaxKind::Expression, "true");
+        assert_constant_occurrence(&compilation, &argument, field.into(), SyntaxKind::Expression, "true");
 
         assert!(matches!(
             argument.expected_type(),
-            ConstantExpressionExpectedType::GenericParameter(_)
+            ConstantExpressionExpectedType::GenericParameter { .. }
         ));
 
         assert!(field_type.diagnostics().is_empty());
@@ -1915,7 +1908,7 @@ func invalid(value: MissingType)
             panic!("array type must retain its source length occurrence");
         };
 
-        *length
+        length.clone()
     }
 
     fn constant_argument(template: &TypeExpressionTemplate) -> ConstantExpressionOccurrence {
@@ -1927,12 +1920,12 @@ func invalid(value: MissingType)
             panic!("test generic application must retain one constant occurrence");
         };
 
-        *occurrence
+        occurrence.clone()
     }
 
     fn assert_constant_occurrence(
         compilation: &crate::Compilation,
-        occurrence: ConstantExpressionOccurrence,
+        occurrence: &ConstantExpressionOccurrence,
         owner: AnySymbolId,
         syntax_kind: SyntaxKind,
         expected_text: &str,
