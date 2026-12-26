@@ -1,6 +1,7 @@
 use super::core::UnitTranslator;
 use super::packed::PlacePointer;
 use super::support::{insert_value, int_value, llvm, pointer_value};
+use crate::optimization::{Elements, optimizes_for_speed};
 use bray_codegen::{CodegenFailure, CodegenFieldLayout, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirOperation, MirPlace, MirProjectionKind, MirStorageId, MirValueId};
 use inkwell::basic_block::BasicBlock;
@@ -209,15 +210,25 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let index = int_value(index).expect("checked MIR place translation requires an established mapping or value");
 
         match kind {
-            CodegenTypeKind::Array { element, .. } => {
+            CodegenTypeKind::Array { element, length } => {
                 let stride = self.mapped_type_size(*element);
+
+                let length = self
+                    .types
+                    .context()
+                    .ptr_sized_int_type(self.types.target_data(), None)
+                    .const_int(*length, false);
+
+                self.state_elements(pointer, length, *element)?;
 
                 self.dynamic_offset_pointer(pointer, index, stride)
             }
             CodegenTypeKind::UnsizedSlice { element } => {
-                let (data, _) = self.unsized_slice_parts(pointer, source_type)?;
+                let (data, length) = self.unsized_slice_parts(pointer, source_type)?;
 
                 let stride = self.mapped_type_size(*element);
+
+                self.state_elements(data, length, *element)?;
 
                 self.dynamic_offset_pointer(data, index, stride)
             }
@@ -240,6 +251,34 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 panic!("checked MIR place translation violated an established compiler contract: {unexpected:?}")
             }
         }
+    }
+
+    /// Tells the optimization of loops which memory the elements of a slice or an array take up.
+    ///
+    /// Only numbers and Boolean values need it. A type that only shares their representation can lack a value, or another
+    /// thread can change it.
+    fn state_elements(
+        &self,
+        start: PointerValue<'context>,
+        length: inkwell::values::IntValue<'context>,
+        element: bray_symbols::TypeId,
+    ) -> Result<(), CodegenFailure> {
+        let mapping = self.type_mapping(element).expect("an element has a representation");
+
+        let is_scalar = mapping.backend_type() == mapping.ty()
+            && matches!(
+                mapping.kind(),
+                CodegenTypeKind::Boolean | CodegenTypeKind::SignedInteger(_) | CodegenTypeKind::UnsignedInteger(_)
+            );
+
+        if !is_scalar || !optimizes_for_speed(*self.request.options()) {
+            return Ok(());
+        }
+
+        let size = length.get_type().const_int(self.mapped_type_size(element), false);
+        let bytes = llvm(self.builder.build_int_mul(length, size, "elements.bytes"))?;
+
+        Elements { start, bytes }.state(self.module, &self.builder)
     }
 
     pub(super) fn slice_pointer(

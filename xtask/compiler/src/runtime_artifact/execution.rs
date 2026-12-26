@@ -292,8 +292,8 @@ fn refuse_each_allocation(
     // The boundary of a C callback reports the refusal, and the entry then misses the callback's value.
     let boundary_reports = usize::from(name == "foreign-owners");
 
-    // Without any more memory, each of these fails on its own: the entry, its child task, and the finalizers of their
-    // two live sessions.
+    // Without any more memory, each of these fails on its own: the entry, its child task, and the finalizers of their two
+    // live sessions.
     for (variable, refuses_later, failures) in [
         ("BRAY_ALLOCATION_PROBE_REJECT", true, 4),
         ("BRAY_ALLOCATION_PROBE_REJECT_ONE", false, 1),
