@@ -1,24 +1,23 @@
-use std::collections::BTreeMap;
-
 use bray_bound_tree::{BoundBoxConstructionExpression, BoundExpressionId};
 use bray_symbols::TypeData;
 
 use super::super::constraints::add_operand_expectation;
-use super::super::context::{InferenceTypeId, TypeInferenceContext};
+use super::super::context::TypeInferenceContext;
 use super::super::dependencies::ExpressionTypeDependencies;
+use super::super::variables::NodeVariables;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn infer_box<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     construction: &BoundBoxConstructionExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(variable) = variables.get(&expression).copied() else {
+    let Some(variable) = variables.get(expression) else {
         return;
     };
 
@@ -26,7 +25,7 @@ pub(super) fn infer_box<C>(
         return;
     };
 
-    let Some(operand_variable) = variables.get(&operand).copied() else {
+    let Some(operand_variable) = variables.get(operand) else {
         return;
     };
 

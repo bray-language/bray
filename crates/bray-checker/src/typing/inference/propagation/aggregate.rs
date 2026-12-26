@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use bray_bound_tree::{BoundBlockId, BoundExpression, BoundExpressionId};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{GenericArgument, TypeData, TypeId};
@@ -10,6 +8,7 @@ use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::context::{ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext};
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::region::{ExpressionTypeRegions, ResultRegionKind};
+use super::super::variables::NodeVariables;
 use crate::representation::{representation_type, representation_union_type, type_representation};
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -17,7 +16,7 @@ pub(super) fn infer_tuple<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     operands: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
@@ -26,8 +25,8 @@ pub(super) fn infer_tuple<C>(
     let is_tuple = |ty| matches!(request.semantic_values().type_data(ty), TypeData::Tuple(elements) if elements.len() == operands.len());
 
     let expected = variables
-        .get(&expression_id)
-        .and_then(|variable| inference.unique_matching_expectation(*variable, is_tuple))
+        .get(expression_id)
+        .and_then(|variable| inference.unique_matching_expectation(variable, is_tuple))
         .map(|expected| request.semantic_values().type_data(expected.ty));
 
     let Some(elements) = aggregate_elements(request, operands, variables, expected, inference) else {
@@ -55,13 +54,13 @@ pub(super) fn infer_array<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     operands: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(variable) = variables.get(&expression_id).copied() else {
+    let Some(variable) = variables.get(expression_id) else {
         return;
     };
 
@@ -120,14 +119,14 @@ pub(super) fn infer_array<C>(
 fn expect_type_of_known_element<C>(
     request: CheckerUnitView<'_, C>,
     operands: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
     let mut evidence = |operand| {
-        let variable = variables.get(&operand).copied()?;
+        let variable = variables.get(operand)?;
 
         inference.sourced_evidence(variable)
     };
@@ -156,7 +155,7 @@ pub(super) fn infer_repeated_array<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     operands: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
@@ -166,7 +165,7 @@ pub(super) fn infer_repeated_array<C>(
         return;
     };
 
-    let Some(variable) = variables.get(&expression_id).copied() else {
+    let Some(variable) = variables.get(expression_id) else {
         return;
     };
 
@@ -175,7 +174,7 @@ pub(super) fn infer_repeated_array<C>(
     let length = types.repeated_array_lengths.get(&expression_id).copied();
     let mut is_recovered = length == Some(None);
 
-    if let Some(variable) = variables.get(count).copied() {
+    if let Some(variable) = variables.get(*count) {
         inference.add_expectation(variable, ExpectedType::of_place(usize));
         is_recovered |= inference.is_recovered(variable);
     }
@@ -200,7 +199,7 @@ pub(super) fn infer_repeated_array<C>(
         return;
     };
 
-    let Some(value_variable) = variables.get(value).copied() else {
+    let Some(value_variable) = variables.get(*value) else {
         return;
     };
 
@@ -231,7 +230,7 @@ pub(super) fn infer_range<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     operands: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
@@ -241,7 +240,7 @@ pub(super) fn infer_range<C>(
         return;
     };
 
-    let Some(variable) = variables.get(&expression_id).copied() else {
+    let Some(variable) = variables.get(expression_id) else {
         return;
     };
 
@@ -260,11 +259,11 @@ pub(super) fn infer_range<C>(
 
         let element = range.part(element);
 
-        if let Some(start) = variables.get(start).copied() {
+        if let Some(start) = variables.get(*start) {
             inference.add_expectation(start, element);
         }
 
-        if let Some(end) = variables.get(end).copied() {
+        if let Some(end) = variables.get(*end) {
             inference.add_expectation(end, element);
         }
 
@@ -273,11 +272,11 @@ pub(super) fn infer_range<C>(
         return;
     }
 
-    let Some(start_variable) = variables.get(start).copied() else {
+    let Some(start_variable) = variables.get(*start) else {
         return;
     };
 
-    let Some(end_variable) = variables.get(end).copied() else {
+    let Some(end_variable) = variables.get(*end) else {
         return;
     };
 
@@ -311,7 +310,7 @@ pub(super) fn infer_general_generator<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     expression: &bray_bound_tree::BoundStructuredExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     regions: &ExpressionTypeRegions,
     inference: &mut TypeInferenceContext,
 ) where
@@ -346,29 +345,22 @@ pub(super) fn infer_catch<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     expression: &bray_bound_tree::BoundStructuredExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    block_variables: &BTreeMap<BoundBlockId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
+    block_variables: &NodeVariables<BoundBlockId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(variable) = variables.get(&expression_id).copied() else {
+    let Some(variable) = variables.get(expression_id) else {
         return;
     };
 
     let success = expression
         .operands()
         .first()
-        .and_then(|operand| variables.get(operand))
-        .copied()
-        .or_else(|| {
-            expression
-                .blocks()
-                .first()
-                .and_then(|block| block_variables.get(block))
-                .copied()
-        });
+        .and_then(|operand| variables.get(*operand))
+        .or_else(|| expression.blocks().first().and_then(|block| block_variables.get(*block)));
 
     let Some(success) = success else {
         return;
@@ -433,7 +425,7 @@ pub(super) fn infer_array_generator<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     expression: &bray_bound_tree::BoundStructuredExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     regions: &ExpressionTypeRegions,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
@@ -520,11 +512,11 @@ const fn array_element(data: &TypeData) -> Option<TypeId> {
 fn generator_inference_variables(
     expression_id: BoundExpressionId,
     expression: &bray_bound_tree::BoundStructuredExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     regions: &ExpressionTypeRegions,
     kind: ResultRegionKind,
 ) -> Option<(InferenceTypeId, InferenceTypeId)> {
-    let variable = variables.get(&expression_id).copied()?;
+    let variable = variables.get(expression_id)?;
 
     let result = regions
         .result(expression.origin().source_anchor())
@@ -536,7 +528,7 @@ fn generator_inference_variables(
 fn generator_source_array_length<C>(
     request: CheckerUnitView<'_, C>,
     expression: &bray_bound_tree::BoundStructuredExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) -> Option<bray_symbols::ConstantTermId>
 where
@@ -548,7 +540,7 @@ where
         return None;
     };
 
-    let source = variables.get(&iteration.source()).copied()?;
+    let source = variables.get(iteration.source())?;
 
     let source = inference.evidence(source)?;
 
@@ -565,7 +557,7 @@ where
 fn aggregate_elements<C>(
     request: CheckerUnitView<'_, C>,
     operands: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     expected: Option<&TypeData>,
     inference: &mut TypeInferenceContext,
 ) -> Option<AggregateElements>
@@ -575,7 +567,7 @@ where
     let mut elements = Vec::with_capacity(operands.len());
 
     for (position, operand) in operands.iter().enumerate() {
-        let variable = variables.get(operand).copied()?;
+        let variable = variables.get(*operand)?;
 
         if inference.is_recovered(variable) {
             return Some(AggregateElements::Recovered);
@@ -604,11 +596,11 @@ enum AggregateElements {
 
 fn add_recovered_aggregate(
     expression: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) {
-    let Some(variable) = variables.get(&expression).copied() else {
+    let Some(variable) = variables.get(expression) else {
         return;
     };
 
@@ -620,19 +612,16 @@ fn add_aggregate_evidence(
     expression_id: BoundExpressionId,
     ty: TypeId,
     operands: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) {
-    let Some(variable) = variables.get(&expression_id).copied() else {
+    let Some(variable) = variables.get(expression_id) else {
         return;
     };
 
-    let recovered = operands.iter().any(|operand| {
-        variables
-            .get(operand)
-            .copied()
-            .is_none_or(|operand| inference.is_recovered(operand))
-    });
+    let recovered = operands
+        .iter()
+        .any(|operand| variables.get(*operand).is_none_or(|operand| inference.is_recovered(operand)));
 
     inference.derive_evidence(variable, ty, expression_id);
 

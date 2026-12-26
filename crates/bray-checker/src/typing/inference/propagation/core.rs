@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
-
 use bray_bound_tree::{
-    BoundBlockId, BoundBlockItem, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundOperator,
-    BoundStructuredExpressionKind, BoundUnitView,
+    BoundAssignmentExpression, BoundBlockId, BoundBlockItem, BoundControlTransferExpression, BoundControlTransferKind,
+    BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind, BoundUnitView,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{GenericArgument, TypeData, TypeId};
@@ -18,6 +16,7 @@ use super::super::context::{
 use super::super::dependencies::ExpressionTypeDependencies;
 use super::super::literal::numeric_literal_accepts_type;
 use super::super::region::ExpressionTypeRegions;
+use super::super::variables::NodeVariables;
 use super::aggregate::{
     expected_result_success, infer_array, infer_array_generator, infer_catch, infer_general_generator, infer_range,
     infer_repeated_array, infer_tuple,
@@ -25,69 +24,58 @@ use super::aggregate::{
 
 pub(crate) fn propagate_dynamic_constraints<C>(
     request: CheckerUnitView<'_, C>,
-    expressions: &[BoundExpressionId],
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
-    block_variables: &BTreeMap<BoundBlockId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
+    block_variables: &NodeVariables<BoundBlockId>,
     regions: &ExpressionTypeRegions,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
-) -> Option<bool>
-where
+) where
     C: CheckerRequestContext + ?Sized,
 {
-    let before = inference.revision();
-
-    for variable in variables.values() {
-        view_box(request, *variable, inference);
+    for (_, variable) in variables.iter() {
+        view_box(request, variable, inference);
     }
 
-    let ordered_variables = expressions
-        .iter()
-        .filter_map(|expression| variables.get(expression).copied().map(|variable| (*expression, variable)))
-        .collect::<Vec<_>>();
+    inference.check_expectations(variables, false, |ty| contained_type(request, ty));
 
-    inference.check_expectations(&ordered_variables, false, |ty| contained_type(request, ty));
+    propagate_blocks(request, block_variables, regions, variables, types, inference);
 
-    if !propagate_blocks(request, block_variables, regions, variables, types, inference) {
-        return None;
-    }
+    for &expression_id in variables.nodes() {
+        let expression = match request.view().expression(expression_id) {
+            Some(BoundExpression::Structured(expression)) => expression,
+            Some(BoundExpression::Assignment(assignment)) => {
+                propagate_assignment(request, assignment, variables, inference);
 
-    for &expression_id in expressions {
-        if request.is_cancelled() {
-            return None;
-        }
+                continue;
+            }
+            Some(BoundExpression::ControlTransfer(transfer)) => {
+                propagate_control_transfer(request, expression_id, transfer, variables, regions, types, inference);
 
-        propagate_assignment(request, expression_id, variables, inference);
+                continue;
+            }
+            Some(BoundExpression::BoxConstruction(construction)) => {
+                super::box_construction::infer_box(request, expression_id, construction, variables, types, inference);
 
-        propagate_control_transfer(request, expression_id, variables, regions, types, inference);
+                continue;
+            }
+            Some(BoundExpression::Await(expression)) => {
+                infer_await(request, expression_id, expression.operand(), variables, inference);
 
-        if let Some(BoundExpression::BoxConstruction(construction)) = request.view().expression(expression_id) {
-            super::box_construction::infer_box(request, expression_id, construction, variables, types, inference);
+                continue;
+            }
+            Some(BoundExpression::Conversion(conversion)) => {
+                infer_converted_literal(request, expression_id, conversion.operand(), variables, inference);
 
-            continue;
-        }
-
-        if let Some(BoundExpression::Await(expression)) = request.view().expression(expression_id) {
-            infer_await(request, expression_id, expression.operand(), variables, inference);
-
-            continue;
-        }
-
-        if let Some(BoundExpression::Conversion(conversion)) = request.view().expression(expression_id) {
-            infer_converted_literal(request, expression_id, conversion.operand(), variables, inference);
-
-            continue;
-        }
-
-        let Some(BoundExpression::Structured(expression)) = request.view().expression(expression_id) else {
-            continue;
+                continue;
+            }
+            _ => continue,
         };
 
         match expression.kind() {
             BoundStructuredExpressionKind::With => {
                 if let Some(&failure) = types.scoped_failures.get(&expression_id)
-                    && let Some(&variable) = variables.get(&expression_id)
-                    && let Some(&body) = expression.blocks().first().and_then(|body| block_variables.get(body))
+                    && let Some(variable) = variables.get(expression_id)
+                    && let Some(body) = expression.blocks().first().and_then(|body| block_variables.get(*body))
                 {
                     let expected_success = expected_result_success(request, variable, inference);
 
@@ -143,8 +131,6 @@ where
             _ => {}
         }
     }
-
-    Some(inference.revision() != before)
 }
 
 /// A conversion's target type is the expected type of a numeric literal that it converts, also under a sign or a
@@ -153,12 +139,12 @@ fn infer_converted_literal<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     operand: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(target) = variables.get(&expression).and_then(|variable| inference.evidence(*variable)) else {
+    let Some(target) = variables.get(expression).and_then(|variable| inference.evidence(variable)) else {
         return;
     };
 
@@ -198,16 +184,16 @@ fn infer_await<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     operand: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(variable) = variables.get(&expression).copied() else {
+    let Some(variable) = variables.get(expression) else {
         return;
     };
 
-    let Some(operand_variable) = variables.get(&operand).copied() else {
+    let Some(operand_variable) = variables.get(operand) else {
         return;
     };
 
@@ -249,12 +235,12 @@ fn infer_propagation<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     expression: &bray_bound_tree::BoundStructuredExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(variable) = variables.get(&expression_id).copied() else {
+    let Some(variable) = variables.get(expression_id) else {
         return;
     };
 
@@ -262,7 +248,7 @@ fn infer_propagation<C>(
         return;
     };
 
-    let Some(operand_variable) = variables.get(operand).copied() else {
+    let Some(operand_variable) = variables.get(*operand) else {
         return;
     };
 
@@ -310,7 +296,7 @@ fn infer_borrow<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
     expression: &bray_bound_tree::BoundStructuredExpression,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
@@ -323,11 +309,11 @@ fn infer_borrow<C>(
         return;
     };
 
-    let Some(operand_variable) = variables.get(&operand).copied() else {
+    let Some(operand_variable) = variables.get(operand) else {
         return;
     };
 
-    let Some(variable) = variables.get(&expression_id).copied() else {
+    let Some(variable) = variables.get(expression_id) else {
         return;
     };
 
@@ -385,20 +371,15 @@ fn infer_borrow<C>(
 
 fn propagate_blocks<C>(
     request: CheckerUnitView<'_, C>,
-    block_variables: &BTreeMap<BoundBlockId, InferenceTypeId>,
+    block_variables: &NodeVariables<BoundBlockId>,
     regions: &ExpressionTypeRegions,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
-) -> bool
-where
+) where
     C: CheckerRequestContext + ?Sized,
 {
-    for (&block_id, &variable) in block_variables {
-        if request.is_cancelled() {
-            return false;
-        }
-
+    for (block_id, variable) in block_variables.iter() {
         let Some(block) = request.view().block(block_id) else {
             continue;
         };
@@ -417,7 +398,7 @@ where
             continue;
         }
 
-        let last = match last.and_then(|expression| variables.get(&expression).copied()) {
+        let last = match last.and_then(|expression| variables.get(expression)) {
             // A call can turn out to never return once it is selected.
             Some(last) => match inference.evidence(last) {
                 Some(last) => last,
@@ -434,8 +415,6 @@ where
 
         inference.add_evidence(variable, ty, TypeSite::BlockEnd(block_id));
     }
-
-    true
 }
 
 fn own_block_yield(
@@ -453,17 +432,14 @@ fn own_block_yield(
 fn propagate_control_transfer<C>(
     request: CheckerUnitView<'_, C>,
     expression_id: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    transfer: &BoundControlTransferExpression,
+    variables: &NodeVariables<BoundExpressionId>,
     regions: &ExpressionTypeRegions,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(BoundExpression::ControlTransfer(transfer)) = request.view().expression(expression_id) else {
-        return;
-    };
-
     let Some(target) = transfer.target() else {
         return;
     };
@@ -504,14 +480,14 @@ fn add_transfer_value<C>(
     target: InferenceTypeId,
     operand: Option<BoundExpressionId>,
     transfer: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    variables: &NodeVariables<BoundExpressionId>,
     types: &ExpressionTypeDependencies,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
     let Some((operand, variable)) =
-        operand.and_then(|operand| variables.get(&operand).map(|variable| (operand, *variable)))
+        operand.and_then(|operand| variables.get(operand).map(|variable| (operand, variable)))
     else {
         inference.add_evidence(target, types.unit, transfer);
 
@@ -617,21 +593,17 @@ where
 
 fn propagate_assignment<C>(
     request: CheckerUnitView<'_, C>,
-    expression_id: BoundExpressionId,
-    variables: &BTreeMap<BoundExpressionId, InferenceTypeId>,
+    assignment: &BoundAssignmentExpression,
+    variables: &NodeVariables<BoundExpressionId>,
     inference: &mut TypeInferenceContext,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(BoundExpression::Assignment(assignment)) = request.view().expression(expression_id) else {
-        return;
-    };
-
     let [target, value] = assignment.operands() else {
         return;
     };
 
-    let Some(target) = variables.get(target).copied() else {
+    let Some(target) = variables.get(*target) else {
         return;
     };
 
@@ -639,7 +611,7 @@ fn propagate_assignment<C>(
         return;
     };
 
-    let actual = variables.get(value).copied().and_then(|value| inference.evidence(value));
+    let actual = variables.get(*value).and_then(|value| inference.evidence(value));
 
     let expected_data = request.semantic_values().type_data(expected);
     let expected = ExpectedType::of_place(expected);
