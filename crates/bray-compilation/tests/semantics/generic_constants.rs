@@ -347,3 +347,31 @@ fn a_parameter_of_array_type_takes_an_array_of_its_length() {
         [(DiagnosticKind::CheckingIncompatibleExpressionType, "[5, 6, 7]".to_owned())]
     );
 }
+
+#[test]
+fn the_type_of_a_const_parameter_is_checked_at_its_declaration() {
+    for (parameters, kind, place) in [
+        (
+            "const V: [i32; true]",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            "true",
+        ),
+        ("const V: [i32; missing]", DiagnosticKind::BindingUnresolvedName, "missing"),
+        (
+            "const B: bool, const V: [i32; B]",
+            DiagnosticKind::CheckingIncompatibleExpressionType,
+            "B",
+        ),
+    ] {
+        for declaration in [
+            format!("func check<{parameters}>() {{}}"),
+            format!("struct Check<{parameters}> {{ first: i32; }}"),
+        ] {
+            assert_eq!(
+                source_errors(&format!("module app; {declaration}")),
+                [(kind, place.to_owned())],
+                "{declaration}"
+            );
+        }
+    }
+}

@@ -12,11 +12,11 @@ use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, ConstantDeclaredTypeQuery,
-    DeclaredStorageShape, GenericArgument, GenericConstraintTemplate, GenericConstraintsQuery,
-    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCoherenceQuery, ImplementationSubjectQuery,
-    ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, NamedTypeSymbolId,
-    RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, SymbolQueryContract, SymbolQueryRequest, TraitApplicationId,
-    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitSymbolId,
+    DeclaredStorageShape, GenericArgument, GenericConstParameterDeclaredTypeQuery, GenericConstraintTemplate,
+    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationCoherenceQuery,
+    ImplementationSubjectQuery, ImplementationSymbolId, ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery,
+    NamedTypeSymbolId, RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, SymbolQueryContract, SymbolQueryRequest,
+    TraitApplicationId, TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitSymbolId,
     TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{CallableResultClauseSyntax, TypeExpressionSyntax, TypedIdentifierSyntax};
@@ -158,8 +158,8 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Checks the types that a constant, a static, a type member, a refinement or an implementation header writes. Any other
-    /// declaration has nothing to check here.
+    /// Checks the types that a constant, a static, a const parameter, a type member, a refinement or an implementation
+    /// header writes. Any other declaration has nothing to check here.
     pub(in crate::compilation) fn declared_type_diagnostics(
         &self,
         declaration: AnySymbolId,
@@ -178,6 +178,10 @@ impl Compilation {
             ),
             AnySymbolId::TraitConstantFulfillment(id) => self.written_type_diagnostics(
                 SymbolQueryRequest::<TraitConstantFulfillmentDeclaredTypeQuery>::new(id),
+                cancellation,
+            ),
+            AnySymbolId::GenericConstParameter(id) => self.written_type_diagnostics(
+                SymbolQueryRequest::<GenericConstParameterDeclaredTypeQuery>::new(id),
                 cancellation,
             ),
             AnySymbolId::InherentTypeMember(id) => {
