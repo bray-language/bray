@@ -89,10 +89,10 @@ impl Compilation {
         terms: &mut CheckedConstantTerms,
         cancellation: &CancellationToken,
     ) -> Result<TypeId, FactQueryError> {
-        let (parameter, inherited, parameters, arguments) = match occurrence.expected_type() {
+        let (parameter, inherited, arguments) = match occurrence.expected_type() {
             ConstantExpressionExpectedType::Resolved(ty) => return Ok(*ty),
-            ConstantExpressionExpectedType::GenericParameter { parameter, inherited, parameters, arguments } => {
-                (*parameter, *inherited, parameters, arguments)
+            ConstantExpressionExpectedType::GenericParameter { parameter, inherited, arguments } => {
+                (*parameter, *inherited, arguments)
             }
         };
 
@@ -111,7 +111,10 @@ impl Compilation {
             _ => return error(),
         }
 
-        for constant in GenericArgumentTemplate::constant_expressions(arguments) {
+        // The templates share their parts.
+        let (parameters, arguments): (Vec<_>, Vec<_>) = arguments.iter().cloned().unzip();
+
+        for constant in GenericArgumentTemplate::constant_expressions(&arguments) {
             if terms.term(constant.key()).is_some() {
                 continue;
             }
@@ -128,7 +131,7 @@ impl Compilation {
             }
         }
 
-        let arguments = resolve_generic_argument_templates(values, arguments, terms)
+        let arguments = resolve_generic_argument_templates(values, &arguments, terms)
             .expect("every constant expression in the arguments has been checked");
 
         let owner = binding
@@ -143,7 +146,7 @@ impl Compilation {
             .iter()
             .flat_map(|inherited| inherited.bindings())
             .map(|binding| (binding.parameter(), binding.argument()))
-            .chain(parameters.iter().copied().zip(arguments))
+            .chain(parameters.into_iter().zip(arguments))
             .unzip();
 
         let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use bray_compiler_known::RepresentationRole;
 use bray_source::{SourceSnapshot, TextRange};
 use bray_symbols::{
-    CallableContractSymbolId, ConstantExpressionExpectedType, GenericArgument, GenericArgumentTemplate,
-    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError,
+    CallableContractSymbolId, ConstantExpressionExpectedType, GenericArgument, GenericArgumentTemplate, GenericOwnerId,
+    GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError,
     MemberLookupResult, NamedTypeSymbolId, StructSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
 use bray_syntax::{
@@ -405,14 +405,13 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
 
         let mut bound = Vec::with_capacity(arguments.len());
 
-        for (index, (argument, parameter)) in arguments.iter().zip(parameters.iter().copied()).enumerate() {
+        for (argument, parameter) in arguments.iter().zip(parameters.iter().copied()) {
             let template = match parameter {
                 GenericParameterSymbolId::Type(_) => GenericArgumentTemplate::Type(self.bind_type_argument(argument)?),
                 GenericParameterSymbolId::Const(parameter) => {
                     let expected = ConstantExpressionExpectedType::GenericParameter {
                         parameter,
                         inherited,
-                        parameters: Arc::from(&parameters[..index]),
                         arguments: Arc::from(bound.as_slice()),
                     };
 
@@ -420,10 +419,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 }
             };
 
-            bound.push(template);
+            bound.push((parameter, template));
         }
 
-        Ok(bound)
+        Ok(bound.into_iter().map(|(_, template)| template).collect())
     }
 
     fn bind_type_argument(
