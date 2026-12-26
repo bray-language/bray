@@ -164,7 +164,7 @@ fn register_width_limit(class: &str, pointer_width: u16) -> u16 {
         32
     } else if matches!(class, "dreg" | "freg") {
         64
-    } else if class.contains("xmm") || matches!(class, "qreg" | "vreg") {
+    } else if class.contains("xmm") || matches!(class, "qreg" | "vreg") || arm_vector_register(class) {
         128
     } else if class.contains("ymm") {
         256
@@ -180,6 +180,14 @@ fn floating_register_class(class: &str) -> bool {
         || class.contains("ymm")
         || class.contains("zmm")
         || matches!(class, "x" | "w" | "f" | "v" | "sreg" | "dreg" | "qreg" | "vreg" | "freg")
+        || arm_vector_register(class)
+}
+
+/// Whether a constraint names one of the vector registers `v0` to `v31`.
+fn arm_vector_register(class: &str) -> bool {
+    class
+        .strip_prefix('v')
+        .is_some_and(|number| !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit()))
 }
 
 #[cfg(test)]
@@ -227,6 +235,7 @@ mod tests {
         assert_eq!(check(RepresentationRole::ScalarI32, "reg"), Ok(()));
         assert_eq!(check(RepresentationRole::ScalarR32, "xmm"), Ok(()));
         assert_eq!(check(RepresentationRole::RawPointer, "reg"), Ok(()));
+        assert_eq!(check(RepresentationRole::ScalarR64, "v1"), Ok(()));
 
         assert_eq!(
             check(RepresentationRole::ScalarI32, "reg_byte"),
