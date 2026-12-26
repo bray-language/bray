@@ -910,3 +910,29 @@ fn a_borrow_of_a_value_with_the_wrong_type_has_one_error() {
         );
     }
 }
+
+#[test]
+fn a_constant_holds_the_lowest_value_of_its_type() {
+    let values = "module app; \
+        const LOWEST: i8 = -128; \
+        const SPACED: i16 = - 32_768; \
+        const LIST: [i64; 2] = [1, -9223372036854775808]; \
+        const PRESENT: i32? = -2147483648; \
+        const SIZED: isize = -9223372036854775808; \
+        const NEGATED: i8 = -(127); \
+        const func check(pos bytes: [u8; 3]) {} \
+        func test() { check([0; if LOWEST + 127 == -1 && LIST[1] < 0 && SIZED < -1 { yield 3; } else { yield 4; }]); }";
+
+    assert_eq!(super::support::fixtures::source_errors(values), []);
+
+    for (declaration, text) in [
+        ("const LOW: i8 = -129;", "129"),
+        ("const HIGH: i8 = 128;", "128"),
+    ] {
+        assert_eq!(
+            super::support::fixtures::source_errors(&format!("module app; {declaration}")),
+            [(DiagnosticKind::CheckingConstantLiteralNotRepresentable, text.to_owned())],
+            "{declaration}"
+        );
+    }
+}
