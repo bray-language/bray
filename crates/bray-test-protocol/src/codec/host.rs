@@ -996,7 +996,7 @@ mod tests {
                 Cause::InvalidPresence { field: Field::Source, actual: 5 },
             ),
             (
-                raw_result(&[4, 8, 9, 0, 0, 0], &[], &valid_stream),
+                raw_result(&[4, 6, 9, 0, 0, 0], &[], &valid_stream),
                 Context::Outcome,
                 Cause::InvalidDiscriminant { field: Field::WorkerStage, actual: 9 },
             ),
