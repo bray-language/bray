@@ -91,6 +91,39 @@ impl Number(Add<i32>)
     }
 }
 
+@copy
+struct Distance
+{
+    value: i64;
+}
+
+impl Distance(Add<u8>)
+{
+    type Output = Distance;
+
+    func add(pos rhs: &u8) -> Distance
+    {
+        return
+        {
+            value = self.value + (rhs.* as i64),
+        };
+    }
+}
+
+// The right operand of the first assignment has checks of its own. The literal of the second one is a `u8`.
+func distance_after(pos steps: &[u8]) -> i64
+{
+    let mut distance: Distance =
+    {
+        value = 1000,
+    };
+
+    distance += steps[0] + steps[1];
+    distance += 200;
+
+    return distance.value;
+}
+
 func called<S>(pos source: &S, pos member: i32, pos n: i32) -> i32
     with(S: Source)
 {
@@ -264,6 +297,13 @@ async func main() -> i32
     if !changing_view_fails(&mut table, 2)
     {
         return 11;
+    }
+
+    let steps: [u8; 2] = [3, 4];
+
+    if distance_after(&steps[..]) != 1207
+    {
+        return 12;
     }
 
     return 0;

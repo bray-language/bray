@@ -17,7 +17,7 @@ use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFa
 use crate::fact::{CancellationToken, FactQueryError};
 
 use super::super::model::OperationSite;
-use super::super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate};
+use super::super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate, candidates_for_literal};
 use super::super::query::{expression_contract_failure, expression_type, operation_contract_failure};
 
 impl Compilation {
@@ -285,9 +285,8 @@ impl Compilation {
     ) -> Result<Vec<TraitOperationCandidate>, FactQueryError> {
         let role = index_role(key, index, borrow_kind)?;
         let selector_count = index.operands().len() - 1;
-        let mut candidates = Vec::<TraitOperationCandidate>::new();
 
-        for &selector_type in selector_types {
+        candidates_for_literal(selector_types, |selector_type| {
             let callable_parameters = if index.kind() == BoundStructuredExpressionKind::SliceIndex {
                 let bound = binding_context
                     .semantic_values()
@@ -299,7 +298,7 @@ impl Compilation {
                 vec![selector_type]
             };
 
-            let candidate = self.trait_operation_candidate_data(
+            self.trait_operation_candidate_data(
                 binding_context,
                 key.unit(),
                 role,
@@ -310,24 +309,8 @@ impl Compilation {
                 TraitOperation::Index(borrow_kind),
                 cancellation,
                 diagnostics,
-            )?;
-
-            let Some(candidate) = candidate else {
-                continue;
-            };
-
-            // An implementation for any selector type is one contract, and it leaves a literal the type it has by itself.
-            let is_repeated = candidate.implementation_selection.is_some()
-                && candidates.first().is_some_and(|first| {
-                    first.key == candidate.key && first.operand_types.last() == selector_types.first()
-                });
-
-            if !is_repeated {
-                candidates.push(candidate);
-            }
-        }
-
-        Ok(candidates)
+            )
+        })
     }
 }
 

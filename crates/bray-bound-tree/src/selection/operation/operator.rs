@@ -54,6 +54,30 @@ impl OperatorTarget {
             _ => None,
         }
     }
+
+    /// Returns the right operand type that the implementation of a binary operator takes.
+    pub fn custom_right_operand(self, values: &SemanticValueStore) -> Option<TypeId> {
+        let (Self::Trait { requirement, .. } | Self::TraitConstraint { requirement, .. }) = self else {
+            return None;
+        };
+
+        Some(only_type_argument(requirement, values))
+    }
+}
+
+/// Returns the type argument of a trait that has one generic parameter.
+fn only_type_argument(requirement: ImplementationRequirementKey, values: &SemanticValueStore) -> TypeId {
+    let application = values.trait_application_data(requirement.trait_application());
+
+    let [binding] = values.generic_substitution_data(application.substitution()).bindings() else {
+        panic!("the trait of a binary operator or an index must have one argument: {requirement:?}");
+    };
+
+    let GenericArgument::Type(argument) = binding.argument() else {
+        panic!("the argument of an operator or index trait must be a type: {requirement:?}");
+    };
+
+    argument
 }
 
 /// The exact implementation of element or slice access.
@@ -128,16 +152,6 @@ impl IndexTarget {
             return None;
         };
 
-        let application = values.trait_application_data(requirement.trait_application());
-
-        let [binding] = values.generic_substitution_data(application.substitution()).bindings() else {
-            panic!("an index contract must have one selector type: {requirement:?}");
-        };
-
-        let GenericArgument::Type(selector) = binding.argument() else {
-            panic!("the selector of an index contract must be a type: {requirement:?}");
-        };
-
-        Some(selector)
+        Some(only_type_argument(requirement, values))
     }
 }

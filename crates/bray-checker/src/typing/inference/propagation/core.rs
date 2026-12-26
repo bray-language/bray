@@ -13,8 +13,8 @@ use super::super::constraints::{add_operand_expectation, contained_type};
 use super::super::context::{
     ExpectationOrigin, ExpectedType, InferenceTypeId, SourcedType, TypeInferenceContext, TypeSite,
 };
-use super::super::dependencies::ExpressionTypeDependencies;
-use super::super::literal::numeric_literal_accepts_type;
+use super::super::dependencies::{ExpressionTypeDependencies, numeric_kind};
+use super::super::literal::{contextual_numeric_kind, numeric_literal_accepts_type};
 use super::super::region::ExpressionTypeRegions;
 use super::super::variables::NodeVariables;
 use super::aggregate::{
@@ -617,7 +617,11 @@ fn propagate_assignment<C>(
     let expected = ExpectedType::of_place(expected);
 
     if assignment.operator().binary_operator().is_some() {
-        if actual.is_none() {
+        // The operator of a type that isn't a number gives a literal its type.
+        let is_literal_operand =
+            contextual_numeric_kind(request, *value).is_some() && numeric_kind(request, expected.ty).is_none();
+
+        if actual.is_none() && !is_literal_operand {
             add_operand_expectation(request, Some(*value), Some(expected), variables, inference);
         }
 
