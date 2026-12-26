@@ -65,6 +65,8 @@ impl BuildArguments<'_> {
             "--release".to_owned(),
             "--artifact".to_owned(),
             artifact.to_owned(),
+            // The corpus is part of this repository and some workloads call the system directly.
+            "--accept-trusted-code".to_owned(),
         ]);
 
         if application {
