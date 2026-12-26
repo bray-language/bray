@@ -198,10 +198,7 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 )));
             }
 
-            if matches!(
-                name,
-                "async-refused-allocation" | "sync-async-finalizers" | "async-failing-finalizers" | "foreign-owners"
-            ) {
+            if matches!(name, "sync-async-finalizers" | "async-failing-finalizers" | "foreign-owners") {
                 refuse_each_allocation(name, executable.path(), mode, 0, reports)?;
             }
 
@@ -209,7 +206,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 verify_restricted_start(executable.path(), directory, mode)?;
             }
 
-            if matches!(name, "async-refused-records" | "thread-refused-allocation") {
+            if matches!(
+                name,
+                "async-refused-allocation" | "async-refused-records" | "thread-refused-allocation"
+            ) {
                 for held in 0..HELD_RECORD_COUNTS {
                     refuse_each_allocation(name, executable.path(), mode, held, reports)?;
                 }

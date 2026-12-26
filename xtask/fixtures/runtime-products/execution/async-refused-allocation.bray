@@ -2,6 +2,8 @@
 trusted module async_refused_allocation;
 
 using core.atomic;
+using std.collection;
+using std.memory;
 using std.task;
 using std.time;
 
@@ -15,6 +17,11 @@ static DESTROYED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 @abi(c)
 @symbol(name = "bray_allocation_probe_end")
 extern trusted func allocation_attempts(pos before: u32) -> u32
+    uses(foreign_call);
+
+@abi(c)
+@symbol(name = "bray_allocation_probe_held_records")
+extern trusted func held_records() -> u32
     uses(foreign_call);
 
 // The program ends its statics after it has taken the outcome of `main`. A finalizer can be refused memory for its own
@@ -47,6 +54,36 @@ struct Session
     }
 }
 
+// Its destructor can panic, so each live value holds one report record.
+struct Held
+{
+    value: usize;
+
+    destruct()
+    {
+        assert(self.value != 0, "a held value was lost");
+    }
+}
+
+// Each count leaves a different number of free records, so that the call in the finalizer of the child's session has to
+// grow the pool in one of the runs.
+func hold(pos count: usize) -> Result<std.collection.List<Held>, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<Held> = std.collection.List<Held>();
+
+    for _ in 0..count
+    {
+        try values.push(
+            Held
+            {
+                value = 1
+            }
+        );
+    }
+
+    return Ok(values);
+}
+
 func open() -> Session
 {
     let session: Session = {};
@@ -75,6 +112,10 @@ async func timed_wait() -> Result<unit, std.time.ClockError>
 trusted async func main()
     uses(foreign_call)
 {
+    let held = hold(trusted held_records() as usize);
+
+    assert(held matches Ok(_), "the values were not held");
+
     let first = open();
     let started = child(3).start();
 
