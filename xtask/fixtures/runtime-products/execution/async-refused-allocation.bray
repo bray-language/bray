@@ -65,8 +65,8 @@ struct Held
     }
 }
 
-// Each count leaves a different number of free records, so every admission, also one in the body of a
-// finalizer, has to grow the pool in one of the runs.
+// Each count leaves a different number of free records, so that the call in the finalizer of the child's session has to
+// grow the pool in one of the runs.
 func hold(pos count: usize) -> Result<std.collection.List<Held>, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.List<Held> = std.collection.List<Held>();
