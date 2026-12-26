@@ -336,6 +336,15 @@ impl BoundUnitKey {
         }
     }
 
+    /// Whether this key or that of a unit around it holds a type. The symbols of one compilation give the type its
+    /// meaning, so the key can stand for something else in another one.
+    pub fn holds_type(&self) -> bool {
+        match self.data() {
+            BoundUnitKeyData::AnonymousCallable(key) => key.enclosing().holds_type(),
+            _ => self.expected_type().is_some(),
+        }
+    }
+
     /// Returns whether this unit holds the initializer of a constant that a block declares.
     pub fn is_block_constant(&self) -> bool {
         self.kind() == BoundUnitKind::EmbeddedConstant && self.source().syntax_kind() == SyntaxKind::ConstantDeclaration
