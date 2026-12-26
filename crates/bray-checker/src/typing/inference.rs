@@ -23,6 +23,7 @@ pub(crate) use check::diagnostic_type;
 pub(crate) use check::finish_expression_types_with_deferred;
 pub(crate) use constraints::makes_present_value;
 pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
+pub use literal::numeric_literal_types;
 pub(crate) use literal::{empty_braces_accept_type, numeric_literal_accepts_type, numeric_literal_rejects_type};
 pub(crate) use session::{ExpressionTypeSession, SessionProgress};
 pub(crate) use unresolved::has_reported_part;

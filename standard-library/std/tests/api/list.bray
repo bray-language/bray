@@ -1,0 +1,115 @@
+module bray.standard_library_tests.list;
+
+using std.collection;
+using std.collection.ListElementIndex;
+using std.collection.ListMutableElementIndex;
+using std.collection.ListMutableSliceIndex;
+using std.collection.ListSliceIndex;
+using std.memory;
+using std.testing;
+
+/// Creates a list with the numbers below `count` in order.
+func numbered(count: usize) -> Result<std.collection.List<usize>, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<usize> = std.collection.List<usize>();
+
+    for number in 0..count
+    {
+        try values.push(number);
+    }
+
+    return Ok(values);
+}
+
+func assert_holds(pos values: &std.collection.List<usize>, pos expected: &[usize])
+{
+    assert(values.as_slice().* == expected.*);
+}
+
+@test
+func an_element_changes_through_its_index() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<usize> = try numbered(count = 4);
+
+    values[1] = 10;
+    values[1] += 5;
+
+    let last: &mut usize = &mut values[3];
+
+    last.* = 7;
+
+    let tail: &mut [usize] = &mut values[2..];
+
+    tail[0] = 20;
+
+    let expected: [usize; 4] = [0, 15, 20, 7];
+
+    assert_holds(&values, &expected[..]);
+
+    let middle: [usize; 2] = [15, 20];
+
+    assert(values[1..3] == middle[..]);
+
+    return Ok(unit);
+}
+
+@test
+func changing_an_element_behind_the_end_panics() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<usize> = try std.collection.List<usize>.with_capacity(8);
+
+    try values.push(1);
+
+    let index: usize = values.length();
+
+    let changed: Result<unit, PanicReport> = catch
+    {
+        values[index] = 2;
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(changed);
+
+    let expected: [usize; 1] = [1];
+
+    assert_holds(&values, &expected[..]);
+
+    return Ok(unit);
+}
+
+@test
+func inserting_and_removing_at_any_index_keeps_the_order_of_the_others() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let count: usize = 5;
+
+    for index in 0..count + 1
+    {
+        let mut values: std.collection.List<usize> = try numbered(count = count);
+
+        assert(try values.insert(100, index = index));
+        assert(values.length() == count + 1);
+
+        for position in 0..index
+        {
+            assert(values[position] == position);
+        }
+
+        assert(values[index] == 100);
+
+        for position in index..count
+        {
+            assert(values[position + 1] == position);
+        }
+
+        let removed: usize? = values.remove(index = index);
+
+        assert(std.testing.assert_present<usize>(removed) == 100);
+
+        let expected: [usize; 5] = [0, 1, 2, 3, 4];
+
+        assert_holds(&values, &expected[..]);
+    }
+
+    return Ok(unit);
+}

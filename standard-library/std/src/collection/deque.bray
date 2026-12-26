@@ -248,6 +248,20 @@ impl DequeElementIndex = Deque<T>(ElementIndex<usize>)
     }
 }
 
+impl DequeMutableElementIndex = Deque<T>(MutableElementIndex<usize>)
+{
+    type Output = T;
+
+    mut func index(pos selector: &usize) -> &mut T
+    {
+        let index: usize = copied_index(selector);
+
+        assert(index < self.storage.occupancy.count);
+
+        return borrow_deque_element_mut<T>(&mut self, logical_index = index);
+    }
+}
+
 /// Searches and sorts the values of a deque in their logical order.
 impl DequeOrderedSequence = Deque<T>(std.order.OrderedSequence)
     with(T: TotalOrder<T>)
