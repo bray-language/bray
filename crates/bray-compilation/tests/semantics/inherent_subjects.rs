@@ -3,7 +3,8 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
-use crate::support::fixtures::{assert_source_errors, compilation};
+use crate::support::fixtures::assert_source_errors;
+use crate::test_support::compilation;
 
 #[test]
 fn an_unknown_name_is_no_subject_without_a_trait() {
