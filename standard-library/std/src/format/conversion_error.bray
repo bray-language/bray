@@ -1,0 +1,17 @@
+trusted module std.format;
+
+impl ConversionErrorFormat = ConversionError(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        let description: string = match self
+        {
+            case ConversionError.OutOfRange { yield "the value is outside the range of the target type"; }
+            case ConversionError.NonFinite { yield "the value isn't finite"; }
+            case ConversionError.NonRepresentable { yield "the target type can't represent the value exactly"; }
+        };
+
+        return write_failure<Destination>(destination, description, options = options);
+    }
+}

@@ -2,7 +2,6 @@
 trusted module std.process;
 
 using std.memory;
-using std.numeric;
 using internal std.platform;
 
 trusted internal func windows_text_pointer(pos buffer: &std.memory.RawBuffer<u16>) -> DataPointer<u16>
@@ -21,9 +20,9 @@ internal func write_windows_u32(pos destination: &mut [u64], pos value: u32, off
 
     let index: usize = offset / 8;
     let shift: u64 = (offset % 8 * 8) as u64;
-    let mask: u64 = std.numeric.U32_MAX as u64 << shift;
+    let mask: u64 = u32.MAX as u64 << shift;
 
-    destination[index] = destination[index] & (mask ^ std.numeric.U64_MAX) | value as u64 << shift;
+    destination[index] = destination[index] & (mask ^ u64.MAX) | value as u64 << shift;
 }
 
 trusted internal func write_windows_pointer(

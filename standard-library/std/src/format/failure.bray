@@ -3,10 +3,12 @@ trusted module std.format;
 // The longest description of a failure, including its error code.
 internal const FAILURE_CAPACITY: usize = 128;
 
-/// Writes the description of a failure and, if the system gave one, its error code.
+/// Writes the description of a failure. The position in a text and the error code of the system follow it, if there are
+/// any.
 internal func write_failure<Destination>(
     pos destination: &mut Destination,
     pos description: string,
+    offset: usize? = none,
     code: i64? = none,
     options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
@@ -15,7 +17,7 @@ internal func write_failure<Destination>(
     let mut storage: bytes<FAILURE_CAPACITY> = [0; FAILURE_CAPACITY];
 
     // The width applies to the whole text, so its parts are joined first.
-    let length: usize = match render_failure(&mut storage[..], description = description, code = code)
+    let length: usize = match render_failure(&mut storage[..], description = description, offset = offset, code = code)
     {
         case Ok(written) { yield written; }
         case Error(_) { panic("the description of a failure is too long"); }
@@ -24,16 +26,32 @@ internal func write_failure<Destination>(
     return write_aligned<Destination>(destination, &storage[0..length], options = options);
 }
 
-internal func render_failure(pos storage: &mut [u8], description: string, code: i64?) -> Result<usize, FixedSinkError>
+internal func render_failure(
+    pos storage: &mut [u8],
+    description: string,
+    offset: usize?,
+    code: i64?,
+) -> Result<usize, FixedSinkError>
 {
     let mut sink: FixedSink = FixedSink(storage);
+    let options: Options = default_options();
 
     try sink.write(description.as_bytes());
 
+    if let ?position = offset
+    {
+        try sink.write(" at byte ".as_bytes());
+
+        try write_native_integer<FixedSink>(
+            &mut sink,
+            magnitude = position as u64,
+            negative = false,
+            options = &options
+        );
+    }
+
     if let ?number = code
     {
-        let options: Options = default_options();
-
         try sink.write(" (error ".as_bytes());
         try write_signed_native_integer<FixedSink>(&mut sink, number, options = &options);
         try sink.write(")".as_bytes());

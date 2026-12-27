@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using internal std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.domain;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.pool;
@@ -290,7 +289,7 @@ trusted internal func acquire_loaded_root(pos owner: &LoadedProvider) -> bray.ru
 
     while true
     {
-        if count >= std.numeric.USIZE_MAX - 1
+        if count >= usize.MAX - 1
         {
             trusted core.target.abort();
         }

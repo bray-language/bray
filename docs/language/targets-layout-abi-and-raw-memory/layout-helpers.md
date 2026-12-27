@@ -28,9 +28,9 @@ const func stride_of<T>() -> usize;
 
 const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>
     ensures(
-        result matches Error(_) || count as i128 <= std.numeric.ISIZE_MAX as i128,
+        result matches Error(_) || count as i128 <= isize.MAX as i128,
         result matches Error(_) || stride_of<T>() == 0 ||
-            count as i128 <= std.numeric.ISIZE_MAX as i128 / stride_of<T>() as i128,
+            count as i128 <= isize.MAX as i128 / stride_of<T>() as i128,
     );
 
 const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;

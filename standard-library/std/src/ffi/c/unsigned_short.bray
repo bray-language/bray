@@ -29,7 +29,7 @@ const func unsigned_short_exact(pos raw: u16) -> UnsignedShort
 /// Converts an integer to C `unsigned short` and reports `ConversionError.OutOfRange` when it does not fit.
 func unsigned_short_checked(pos value: u128) -> Result<UnsignedShort, ConversionError>
 {
-    if value > std.numeric.U16_MAX as u128
+    if value > u16.MAX as u128
     {
         return Error(ConversionError.OutOfRange);
     }

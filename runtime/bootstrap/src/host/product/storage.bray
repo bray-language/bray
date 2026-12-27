@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.host.product;
 using core.target;
 using core.memory;
 using core.atomic;
-using std.numeric;
 using std.memory;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
@@ -133,7 +132,7 @@ trusted internal func reserve_product_locked(
 
     if let ?index = reusable
     {
-        if provider matches ?_ && host.next_identity == std.numeric.U64_MAX
+        if provider matches ?_ && host.next_identity == u64.MAX
         {
             return ProductReservation.Failed(6);
         }
@@ -183,7 +182,7 @@ trusted internal func reserve_product_locked(
         case Error(capacity) { return ProductReservation.Grow(capacity); }
     }
 
-    if provider matches ?_ && host.next_identity == std.numeric.U64_MAX
+    if provider matches ?_ && host.next_identity == u64.MAX
     {
         return ProductReservation.Failed(6);
     }

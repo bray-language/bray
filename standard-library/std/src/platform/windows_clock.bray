@@ -30,7 +30,7 @@ trusted internal func prepare_clock_monotonic_now(pos ticks: DataPointer<u64>) -
 
     trusted std.os.windows.query_interrupt_time_precise(std.memory.address_of_mut<u64>(&mut native_ticks));
 
-    if native_ticks > std.numeric.U64_MAX / FILE_TIME_NANOSECONDS_PER_TICK
+    if native_ticks > u64.MAX / FILE_TIME_NANOSECONDS_PER_TICK
     {
         return Error(other_status());
     }
@@ -78,7 +78,7 @@ internal func windows_file_time(low: u32, high: u32) -> Result<(i64, u32), Platf
         let unix_ticks: u64 = native_ticks - FILE_TIME_UNIX_EPOCH;
         let whole_seconds: u64 = unix_ticks / FILE_TIME_TICKS_PER_SECOND;
 
-        if whole_seconds > std.numeric.U64_MAX >> 1
+        if whole_seconds > u64.MAX >> 1
         {
             return Error(other_status());
         }
@@ -123,7 +123,7 @@ trusted internal func clock_sleep(pos seconds: u64, nanoseconds: u32) -> Platfor
 
     let rounded_nanoseconds: u64 = nanoseconds as u64 + 999_999;
 
-    if seconds > (std.numeric.U64_MAX - rounded_nanoseconds / 1_000_000) / 1_000
+    if seconds > (u64.MAX - rounded_nanoseconds / 1_000_000) / 1_000
     {
         return invalid_input_status();
     }

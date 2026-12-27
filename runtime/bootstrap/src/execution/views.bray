@@ -16,7 +16,7 @@ trusted internal func acquire_view(pos value: &Context)
     // Only the thread of the context counts its views, so no other thread can come in between.
     let previous = core.atomic.load<usize, 0>(&value.views);
 
-    if previous == std.numeric.USIZE_MAX
+    if previous == usize.MAX
     {
         trusted core.target.abort();
     }

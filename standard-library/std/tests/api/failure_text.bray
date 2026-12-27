@@ -6,7 +6,12 @@ using std.channel.SendErrorFormat;
 using std.channel.SendNowErrorFormat;
 using std.format;
 using std.format.ByteSinkFormatting;
+using std.format.ConversionErrorFormat;
 using std.memory;
+using std.numeric;
+using std.numeric.ParseErrorFormat;
+using std.numeric.RoundingRuleEquatable;
+using std.numeric.RoundingRuleFormat;
 using std.sync;
 using std.sync.LockErrorFormat;
 
@@ -42,4 +47,20 @@ func every_concurrency_error_describes_itself() -> Result<unit, std.memory.Memor
     try assert_text<std.channel.SendError<i32>>(&closed, "   the receiver of the channel is closed", width = 40);
 
     return Ok(unit);
+}
+
+@test
+func numeric_errors_and_rules_describe_themselves() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let text: std.numeric.ParseError = .InvalidDigit(1);
+    let range: ConversionError = .OutOfRange;
+    let rule: std.numeric.RoundingRule = .TowardZero;
+
+    assert(rule == std.numeric.RoundingRule.TowardZero);
+    assert(rule != std.numeric.RoundingRule.AwayFromZero);
+
+    try assert_text<std.numeric.ParseError>(&text, "the text has a character that is no digit at byte 1");
+    try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
+
+    return assert_text<std.numeric.RoundingRule>(&rule, "toward zero");
 }

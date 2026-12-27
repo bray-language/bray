@@ -105,7 +105,7 @@ internal func divide_real_integer(pos words: &mut [u64]) -> u64
         index -= 1;
 
         let high: u64 = remainder << 32 | words[index] >> 32;
-        let low: u64 = high % 1000000000 << 32 | words[index] & std.numeric.U32_MAX as u64;
+        let low: u64 = high % 1000000000 << 32 | words[index] & u32.MAX as u64;
 
         words[index] = high / 1000000000 << 32 | low / 1000000000;
         remainder = low % 1000000000;
@@ -157,7 +157,7 @@ internal func fixed_real_text<const WORDS: usize>(
     {
         let shift: u128 = std.numeric.truncate_to<u128>(exponent);
 
-        let start: usize = if shift < 128 && significand <= std.numeric.U128_MAX >> shift
+        let start: usize = if shift < 128 && significand <= u128.MAX >> shift
         {
             yield render_wide_decimal_digits(storage, end = point, value = significand << shift);
         }

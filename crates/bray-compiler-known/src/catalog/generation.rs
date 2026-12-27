@@ -828,7 +828,6 @@ mod tests {
             "StandardWindowsFindClose",
             "StandardWindowsLastErrorRead",
             "StandardWindowsLastErrorWrite",
-            "StandardNumericUsizeMaximum",
             "StandardRawAllocation",
             "StandardRawAllocationAlign",
             "StandardRawAllocationBytes",

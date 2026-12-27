@@ -29,7 +29,7 @@ const func unsigned_long_exact(pos raw: u64) -> UnsignedLong
 /// Converts an integer to C `unsigned long` and reports `ConversionError.OutOfRange` when it does not fit.
 func unsigned_long_checked(pos value: u128) -> Result<UnsignedLong, ConversionError>
 {
-    if value > std.numeric.U64_MAX as u128
+    if value > u64.MAX as u128
     {
         return Error(ConversionError.OutOfRange);
     }

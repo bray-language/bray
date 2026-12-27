@@ -1,7 +1,6 @@
 trusted internal module bray.runtime.bootstrap.heap;
 
 using core.memory;
-using std.numeric;
 using std.memory;
 using internal std.runtime.memory;
 
@@ -95,7 +94,7 @@ trusted internal func try_buffer<T>(pos capacity: usize) -> std.memory.RawBuffer
     )
 {
     let stride: usize = std.memory.stride_of<T>();
-    let maximum: usize = std.numeric.USIZE_MAX;
+    let maximum: usize = usize.MAX;
 
     if stride != 0 && capacity > maximum / stride
     {
@@ -138,7 +137,7 @@ internal const func buffer_value<T>(pos owner: &(std.memory.RawBuffer<T>?)) -> &
 
 trusted internal func allocation_pointer<T>(pos pointer: DataPointer<u8>, capacity: usize) -> DataPointer<T>
     requires(
-        std.memory.stride_of<T>() * capacity <= std.numeric.USIZE_MAX,
+        std.memory.stride_of<T>() * capacity <= usize.MAX,
         trusted core.memory.owned_allocation(
             pointer = pointer,
             bytes = std.memory.stride_of<T>() * capacity,
@@ -204,7 +203,7 @@ trusted internal func grow<T>(
         return Ok(true);
     }
 
-    let maximum: usize = std.numeric.USIZE_MAX;
+    let maximum: usize = usize.MAX;
 
     if buffer.capacity > maximum - buffer.capacity
     {

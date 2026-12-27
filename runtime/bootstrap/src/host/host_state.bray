@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.host;
 
 using internal bray.runtime.bootstrap.event;
-using std.numeric;
 using core.target;
 using core.memory;
 using std.memory;
@@ -162,14 +161,11 @@ internal struct HostStorage
     mut active: usize;
 
     func usable() -> bool
-        ensures(
-            !result || self.key != std.numeric.U64_MAX && self.cleanup_key != std.numeric.U64_MAX && self.control_key !=
-                std.numeric.U64_MAX
-        )
+        ensures(!result || self.key != u64.MAX && self.cleanup_key != u64.MAX && self.control_key != u64.MAX)
         executes(pure, total)
     {
-        return !self.released && !self.cleanup_released && !self.control_released && self.key != std.numeric.U64_MAX &&
-            self.cleanup_key != std.numeric.U64_MAX && self.control_key != std.numeric.U64_MAX;
+        return !self.released && !self.cleanup_released && !self.control_released && self.key != u64.MAX &&
+            self.cleanup_key != u64.MAX && self.control_key != u64.MAX;
     }
 }
 

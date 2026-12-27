@@ -160,9 +160,9 @@ trusted internal func prepare_handle_write(
 internal func handle_request_length(pos length: u64) -> u32
     executes(pure, total)
 {
-    if length > std.numeric.U32_MAX as u64
+    if length > u32.MAX as u64
     {
-        return std.numeric.U32_MAX;
+        return u32.MAX;
     }
     else
     {

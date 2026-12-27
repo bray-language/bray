@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.numeric;
 
 internal const CANCELLATION_REQUESTED: usize = 1;
 
@@ -76,7 +75,7 @@ trusted internal func cancellation_change(pos reference: &Reference, operation: 
         }
         else if operation == 2
         {
-            if state > std.numeric.USIZE_MAX - CANCELLATION_SHIELD
+            if state > usize.MAX - CANCELLATION_SHIELD
             {
                 trusted core.target.abort();
             }

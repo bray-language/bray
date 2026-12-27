@@ -263,7 +263,7 @@ internal func render_wide_decimal_digits(pos digits: &mut [u8], end: usize, valu
     let mut start: usize = end;
     let mut remaining: u128 = value;
 
-    while remaining > std.numeric.U64_MAX as u128
+    while remaining > u64.MAX as u128
     {
         let chunk: u64 = std.numeric.truncate_to<u64>(remaining % DECIMAL_CHUNK);
         let chunk_start: usize = start - DECIMAL_CHUNK_DIGITS;
@@ -290,7 +290,7 @@ internal func render_wide_digits(pos digits: &mut [u8], pos end: usize, value: u
     let mut start: usize = end;
     let mut remaining: u128 = value;
 
-    while remaining > std.numeric.U64_MAX as u128
+    while remaining > u64.MAX as u128
     {
         start -= 1;
         digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase = uppercase);

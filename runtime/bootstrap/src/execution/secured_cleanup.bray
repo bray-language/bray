@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
-using std.numeric;
 using internal std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
@@ -128,7 +127,7 @@ internal func level_for(pos required: usize) -> usize
 
     while level < required
     {
-        level = if level > std.numeric.USIZE_MAX / 2
+        level = if level > usize.MAX / 2
         {
             yield required;
         }

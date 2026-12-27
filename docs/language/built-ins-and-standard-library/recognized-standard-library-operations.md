@@ -78,6 +78,9 @@ The public character API consists of `char.code_point()`, `char.from_code_point(
 a slice of the initialized encoded bytes. Their exact standard-library identities and internal character primitives are
 recognized in the same way.
 
+The public integer API consists of `T.parse(text, radix)`, `T.MIN` and `T.MAX` for each integer type `T`. These are
+ordinary standard-library implementations over the built-in types.
+
 The recognized raw-memory operations, layout declarations, allocation owner, and raw-buffer declarations are the exact
 `std.memory` declarations listed by the conformance catalog.
 
@@ -110,9 +113,6 @@ and `total`.
   `checked_divide(left, right)`, `checked_remainder(left, right)`, `checked_shift_left(left, right)`, and
   `checked_shift_right(left, right)` return a `T?`. It holds the operator's result when the operator's requirement
   holds, and is absent otherwise.
-
-The wrapping and saturating names are overloads. Their second arm accepts two
-[vectors](../core-data-standard-library.md#vector-arithmetic) of integers and works on each pair of elements.
 
 ## Integer bit operations
 

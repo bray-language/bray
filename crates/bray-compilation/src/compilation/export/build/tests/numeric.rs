@@ -1,13 +1,12 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::ConstantValueKind;
 
-use super::fixtures::{INTEGER_POLICY_NAMES, execution_consumer, source_constant_value, standard_library_compilation};
+use super::fixtures::{execution_consumer, source_constant_value, standard_library_compilation};
 
-const NUMERIC_SOURCES: [&str; 4] = [
+const NUMERIC_SOURCES: [&str; 3] = [
     include_str!("../../../../../../../standard-library/std/src/std.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
-    INTEGER_POLICY_NAMES,
 ];
 
 #[test]
@@ -18,7 +17,7 @@ fn numeric_truncation_values_agree_in_source_and_imported_constants() {
         ("u16", "u8", "257", "1"),
         ("u16", "i8", "255", "-1"),
         ("i16", "u8", "-1", "255"),
-        ("r64", "i8", "-128.75", "std.numeric.I8_MIN"),
+        ("r64", "i8", "-128.75", "i8.MIN"),
         ("r64", "u8", "-0.75", "0"),
         ("r32", "i32", "1.75", "1"),
         ("r32", "u32", "65504.0", "65504"),
@@ -180,7 +179,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
 
         predicate guarded(value: r64) = if value > -129.0 && value < 128.0
         {
-            yield std.numeric.truncate_to<i8>(value) >= std.numeric.I8_MIN;
+            yield std.numeric.truncate_to<i8>(value) >= i8.MIN;
         }
         else
         {
@@ -188,7 +187,7 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
         };
 
         const VALUE: i8 = convert(-128.75);
-        const CORRECT: bool = VALUE == std.numeric.I8_MIN && queried_convert(-128.75) == VALUE;
+        const CORRECT: bool = VALUE == i8.MIN && queried_convert(-128.75) == VALUE;
 
         func runtime(pos value: r64) -> i8
             requires(value > -129.0 && value < 128.0)

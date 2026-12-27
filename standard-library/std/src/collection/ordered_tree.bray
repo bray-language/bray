@@ -26,7 +26,7 @@ internal trait OrderedTreeItem<Key>
 }
 
 /// The number of nodes that the links of a node can tell apart.
-internal const ORDERED_TREE_NODE_LIMIT: usize = std.numeric.U32_MAX as usize + 1;
+internal const ORDERED_TREE_NODE_LIMIT: usize = u32.MAX as usize + 1;
 
 // Panics if no tree can have `count` nodes.
 internal func ordered_tree_require_nodes(pos count: usize)

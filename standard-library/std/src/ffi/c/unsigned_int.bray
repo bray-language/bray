@@ -29,7 +29,7 @@ const func unsigned_int_exact(pos raw: u32) -> UnsignedInt
 /// Converts an integer to C `unsigned int` and reports `ConversionError.OutOfRange` when it does not fit.
 func unsigned_int_checked(pos value: u128) -> Result<UnsignedInt, ConversionError>
 {
-    if value > std.numeric.U32_MAX as u128
+    if value > u32.MAX as u128
     {
         return Error(ConversionError.OutOfRange);
     }

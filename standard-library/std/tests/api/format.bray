@@ -23,7 +23,6 @@ using std.format.UsizeFormat;
 using std.bytes;
 using std.io;
 using std.io.WriterFormattingSink;
-using std.numeric;
 using std.string;
 using std.testing;
 
@@ -346,12 +345,12 @@ trusted func fixed_formatting_handles_maximum_width_without_arithmetic_overflow(
 @test
 trusted func integer_width_boundaries_preserve_values()
 {
-    let u8_maximum: u8 = std.numeric.U8_MAX;
-    let u16_maximum: u16 = std.numeric.U16_MAX;
-    let u32_maximum: u32 = std.numeric.U32_MAX;
-    let u64_maximum: u64 = std.numeric.U64_MAX;
-    let u128_maximum: u128 = std.numeric.U128_MAX;
-    let usize_maximum: usize = std.numeric.USIZE_MAX;
+    let u8_maximum: u8 = u8.MAX;
+    let u16_maximum: u16 = u16.MAX;
+    let u32_maximum: u32 = u32.MAX;
+    let u64_maximum: u64 = u64.MAX;
+    let u128_maximum: u128 = u128.MAX;
+    let usize_maximum: usize = usize.MAX;
 
     assert_default_integer_format<u8>(&u8_maximum, "255");
     assert_default_integer_format<u16>(&u16_maximum, "65535");
@@ -360,18 +359,18 @@ trusted func integer_width_boundaries_preserve_values()
     assert_default_integer_format<u128>(&u128_maximum, "340282366920938463463374607431768211455");
     assert_default_integer_format<usize>(&usize_maximum, "18446744073709551615");
 
-    let i8_minimum: i8 = std.numeric.I8_MIN;
-    let i8_maximum: i8 = std.numeric.I8_MAX;
-    let i16_minimum: i16 = std.numeric.I16_MIN;
-    let i16_maximum: i16 = std.numeric.I16_MAX;
-    let i32_minimum: i32 = std.numeric.I32_MIN;
-    let i32_maximum: i32 = std.numeric.I32_MAX;
-    let i64_minimum: i64 = std.numeric.I64_MIN;
-    let i64_maximum: i64 = std.numeric.I64_MAX;
-    let i128_minimum: i128 = std.numeric.I128_MIN;
-    let i128_maximum: i128 = std.numeric.I128_MAX;
-    let isize_minimum: isize = std.numeric.ISIZE_MIN;
-    let isize_maximum: isize = std.numeric.ISIZE_MAX;
+    let i8_minimum: i8 = i8.MIN;
+    let i8_maximum: i8 = i8.MAX;
+    let i16_minimum: i16 = i16.MIN;
+    let i16_maximum: i16 = i16.MAX;
+    let i32_minimum: i32 = i32.MIN;
+    let i32_maximum: i32 = i32.MAX;
+    let i64_minimum: i64 = i64.MIN;
+    let i64_maximum: i64 = i64.MAX;
+    let i128_minimum: i128 = i128.MIN;
+    let i128_maximum: i128 = i128.MAX;
+    let isize_minimum: isize = isize.MIN;
+    let isize_maximum: isize = isize.MAX;
 
     assert_default_integer_format<i8>(&i8_minimum, "-128");
     assert_default_integer_format<i8>(&i8_maximum, "127");
@@ -431,7 +430,7 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
     assert_default_integer_format<u128>(&sparse, "100000000000000000000000000000000000007");
     assert_default_integer_format<i128>(&negative, "-10000000000000000000000000000000000000");
 
-    let minimum: i128 = std.numeric.I128_MIN;
+    let minimum: i128 = i128.MIN;
     let binary: std.format.Options = std.format.Options(radix = std.format.Radix.Binary);
     let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 129);
 
