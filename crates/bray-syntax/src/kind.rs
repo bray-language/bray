@@ -790,6 +790,11 @@ impl SyntaxKind {
         )
     }
 
+    /// Returns whether this kind is a `requires(...)` or `ensures(...)` clause, or a `when(...)` group around them.
+    pub const fn is_contract_clause(self) -> bool {
+        matches!(self, Self::RequiresClause | Self::EnsuresClause | Self::WhenClause)
+    }
+
     /// Returns whether this kind represents the modifiers of a callable declaration, lambda or callable type.
     pub const fn is_callable_modifiers(self) -> bool {
         matches!(

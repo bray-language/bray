@@ -1,0 +1,279 @@
+trusted internal module std.order.places;
+
+using core.memory;
+using std.memory;
+using std.numeric;
+using std.order;
+using internal std.order;
+
+// Putting two elements in order with every step costs more than a wrong guess of the processor above this many bytes.
+const SMALL_ELEMENT_SIZE: usize = 16;
+
+internal struct PlacesShortSort<T> {}
+
+impl PlacesShortPartSort = PlacesShortSort<T>(std.order.ShortPartSort<Places<T>>)
+    with(T: TotalOrder<T>)
+{
+    static func sort_short(pos sequence: &mut Places<T>, start: usize, end: usize)
+    {
+        if is_cheaper_to_insert<T>(&sequence.*, start = start, end = end)
+        {
+            internal std.order.sort_run<Places<T>>(&mut sequence.*, start = start, end = end);
+
+            return;
+        }
+
+        sort_by_steps<T>(&mut sequence.*, start = start, end = end);
+    }
+}
+
+/// Returns whether insertion is likely faster for a short part than a way without jumps.
+///
+/// That holds for elements that cost much to move, and when the elements are less than the one before at most once.
+internal func is_cheaper_to_insert<T>(pos places: &Places<T>, start: usize, end: usize) -> bool
+    with(T: TotalOrder<T>)
+{
+    if std.memory.size_of<T>() > SMALL_ELEMENT_SIZE
+    {
+        return true;
+    }
+
+    let mut descents: usize = 0;
+
+    for index in start + 1..end
+    {
+        if places.compare_indices(index - 1, index) == Ordering.Greater
+        {
+            descents += 1;
+        }
+    }
+
+    return descents < 2;
+}
+
+/// The pairs of places that a fixed sequence of comparisons puts in order, for every number of elements up to 16.
+internal struct SortingSteps
+{
+    /// Where the steps for each number of elements start. Those for the next number end them.
+    mut first_steps: [u16; 18];
+
+    /// The low four bits of a step hold the first place of its pair and the high four bits the second.
+    mut steps: [u8; STEP_COUNT];
+}
+
+const STEP_COUNT: usize = 423;
+
+// Each round halves the distance between the places of a pair, from 8 for 16 elements down to 1.
+const ROUND_COUNT: usize = 4;
+
+const SORTING_STEPS: SortingSteps = merge_exchange_steps();
+
+/// Returns the steps of Batcher's merge exchange sort.
+internal const func merge_exchange_steps() -> SortingSteps
+{
+    let mut result: SortingSteps =
+    {
+        first_steps = [0; 18],
+        steps = [0; STEP_COUNT],
+    };
+
+    let mut used: usize = 0;
+
+    for count in 2..internal std.order.SORTED_RUN_LENGTH + 1
+    {
+        let mut half: usize = 1;
+
+        for _ in 1..ROUND_COUNT
+        {
+            if half * 2 < count
+            {
+                half *= 2;
+            }
+        }
+
+        for round in 0..ROUND_COUNT
+        {
+            let width: usize = half >> round;
+
+            for pass in 0..round + 1
+            {
+                let part: usize = if pass == 0
+                {
+                    yield 0;
+                }
+                else
+                {
+                    yield width;
+                };
+
+                let distance: usize = if pass == 0
+                {
+                    yield width;
+                }
+                else
+                {
+                    yield (half >> pass - 1) - width;
+                };
+
+                let mut left: usize = 0;
+
+                while left < count
+                {
+                    let right: usize = left + distance;
+
+                    if width > 0 && right < count && left & width == part && used < STEP_COUNT
+                    {
+                        result.steps[used] = std.numeric.truncate_to<u8>(left | right << 4);
+                        used += 1;
+                    }
+
+                    left += 1;
+                }
+            }
+        }
+
+        result.first_steps[count + 1] = std.numeric.truncate_to<u16>(used);
+    }
+
+    return result;
+}
+
+/// Sorts at least two and at most 16 elements with a fixed sequence of comparisons.
+///
+/// The processor can't predict comparisons of elements in random order, so no jump depends on one.
+trusted internal func sort_by_steps<T>(pos places: &mut Places<T>, start: usize, end: usize)
+    with(T: TotalOrder<T>)
+{
+    let count: usize = end - start;
+    let first_step: usize = std.numeric.truncate_to<usize>(SORTING_STEPS.first_steps[count]);
+    let last_step: usize = std.numeric.truncate_to<usize>(SORTING_STEPS.first_steps[count + 1]);
+
+    for index in first_step..last_step
+    {
+        let step: usize = std.numeric.truncate_to<usize>(SORTING_STEPS.steps[index]);
+        let left: usize = start + (step & 15);
+        let right: usize = start + (step >> 4);
+        let is_greater: bool = places.compare_indices(left, right) == Ordering.Greater;
+
+        swap_places_if<T>(places.first, is_greater, left, right);
+    }
+}
+
+/// Sorts a short part while preserving the relative order of equal elements.
+///
+/// Every element stays in its place until the last comparison, as in `split_at`.
+trusted internal func sort_short_stable<T>(
+    pos places: &mut Places<T>,
+    pos spare: DataPointer<T>,
+    start: usize,
+    end: usize,
+)
+    with(T: TotalOrder<T>)
+{
+    let count: usize = end - start;
+
+    if is_cheaper_to_insert<T>(&places.*, start = start, end = end)
+    {
+        internal std.order.sort_run<Places<T>>(&mut places.*, start = start, end = end);
+
+        return;
+    }
+
+    // How many elements belong in front of each one.
+    let mut ranks: [usize; 16] = [0; 16];
+
+    for index in 1..count
+    {
+        let mut rank: usize = 0;
+
+        for earlier in 0..index
+        {
+            let is_greater: bool = places.compare_indices(start + earlier, start + index) == Ordering.Greater;
+
+            let amount: usize = if is_greater
+            {
+                yield 1;
+            }
+            else
+            {
+                yield 0;
+            };
+
+            ranks[earlier] += amount;
+            rank += 1 - amount;
+        }
+
+        ranks[index] = rank;
+    }
+
+    // Comparisons that contradict each other can give two elements the same rank, and copying would lose one of them.
+    let mut taken: usize = 0;
+
+    for index in 0..count
+    {
+        taken = taken | 1 << ranks[index];
+    }
+
+    if taken != (1 << count) - 1
+    {
+        internal std.order.sort_run<Places<T>>(&mut places.*, start = start, end = end);
+
+        return;
+    }
+
+    for index in 0..count
+    {
+        copy_place<T>(places.first, start + index, spare, ranks[index], count = 1);
+    }
+
+    copy_place<T>(spare, 0, places.first, start, count = count);
+}
+
+/// Exchanges two elements if the condition holds, without a jump that depends on it.
+///
+/// The addresses to read from depend on the condition. If the values to write did, one of the two ways would write back
+/// what is there already, and the optimizer would turn the choice into a jump over the writes.
+trusted internal func swap_places_if<T>(
+    pos first: DataPointer<T>,
+    pos condition: bool,
+    pos left: usize,
+    pos right: usize
+)
+    uses(raw_memory, unchecked_init)
+{
+    let left_place: DataPointer<T> = place<T>(first, left, count = 1);
+    let right_place: DataPointer<T> = place<T>(first, right, count = 1);
+
+    let new_left: T = trusted std.memory.read<T>(choose_place<T>(condition, right_place, left_place));
+    let new_right: T = trusted std.memory.read<T>(choose_place<T>(condition, left_place, right_place));
+
+    trusted std.memory.write<T>(left_place, new_left);
+    trusted std.memory.write<T>(right_place, new_right);
+}
+
+/// Returns the first address if the condition holds, and else the second.
+trusted internal func choose_place<T>(
+    pos condition: bool,
+    pos chosen: DataPointer<T>,
+    pos other: DataPointer<T>,
+) -> DataPointer<T>
+    ensures(
+        trusted core.memory.valid_read<T>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<T>(pointer = result),
+        trusted core.memory.initialized_as<T>(pointer = result),
+        trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
+        trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
+        trusted core.memory.epoch_current<T>(pointer = result, count = 1),
+        trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
+        trusted core.memory.movement_stable<T>(pointer = result, count = 1),
+        trusted core.memory.finalization_pending<T>(pointer = result, count = 1),
+    )
+    executes(pure, total)
+{
+    if condition
+    {
+        return chosen;
+    }
+
+    return other;
+}

@@ -30,27 +30,24 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let units = self.bound_units_for_source(source, cancellation, QueryPriority::Background)?;
-        let mut read = BTreeSet::new();
 
-        for unit in &units {
-            read.extend(self.read_names(unit.value(), cancellation)?);
-        }
+        let read = self.check_each(&units, cancellation, |unit| self.read_names(unit.value(), cancellation))?;
+        let read = read.into_iter().flatten().collect::<BTreeSet<_>>();
 
-        let mut diagnostics = DiagnosticBag::new();
-
-        for unit in &units {
-            cancellation.check()?;
-
+        let unread = self.check_each(&units, cancellation, |unit| {
             let unit = unit.value();
+            let mut diagnostics = DiagnosticBag::new();
 
             self.add_unread_locals(unit, &read, cancellation, &mut diagnostics)?;
 
             if unit.key().kind() == BoundUnitKind::CallableBody {
                 self.add_unread_parameters(unit, &read, cancellation, &mut diagnostics)?;
             }
-        }
 
-        Ok(diagnostics)
+            Ok(diagnostics)
+        })?;
+
+        Ok(unread.into_iter().flatten().collect())
     }
 
     /// Returns the names whose value a unit reads. An assignment that replaces a value or a part of it reads nothing.

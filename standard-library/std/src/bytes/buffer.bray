@@ -1,6 +1,7 @@
 trusted module std.bytes;
 
 using std.memory;
+using std.numeric;
 
 struct Buffer
 {
@@ -225,6 +226,42 @@ internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     return value;
 }
 
+/// Returns the first `count` bytes, at most seven, as a number.
+///
+/// The numbers of two sequences with the same count have the order of their bytes.
+internal func short_bytes_in_order(pos bytes: &[u8], count: usize) -> u64
+    requires(count < 8 && count <= bytes.length())
+{
+    if count >= 4
+    {
+        return internal u32_from_big_endian(bytes, index = 0) << 32 | internal u32_from_big_endian(
+            bytes,
+            index = count - 4
+        );
+    }
+
+    if count == 0
+    {
+        return 0;
+    }
+
+    // With fewer than three bytes, some of these are the same byte.
+    return bytes[0] as u64 << 16 | bytes[count >> 1] as u64 << 8 | bytes[count - 1] as u64;
+}
+
+internal func u32_from_big_endian(pos bytes: &[u8], index: usize) -> u64
+    requires(index <= bytes.length() && bytes.length() - index >= 4)
+{
+    // Written out like this, the four bytes become a single load.
+    let mut value: u64 = bytes[index] as u64 << 24;
+
+    value |= bytes[index + 1] as u64 << 16;
+    value |= bytes[index + 2] as u64 << 8;
+    value |= bytes[index + 3] as u64;
+
+    return value;
+}
+
 func equals(pos left: &[u8], pos right: &[u8]) -> bool
 {
     let count: usize = left.length();
@@ -236,15 +273,10 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
 
     if count < 8
     {
-        for index in 0..count
-        {
-            if left[index] != right[index]
-            {
-                return false;
-            }
-        }
-
-        return true;
+        return internal short_bytes_in_order(left, count = count) == internal short_bytes_in_order(
+            right,
+            count = count
+        );
     }
 
     let mut index: usize = 0;
@@ -263,4 +295,115 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
     let last: usize = count - 8;
 
     return internal u64_from_little_endian(left, index = last) == internal u64_from_little_endian(right, index = last);
+}
+
+/// Compares the bytes one after another. If one sequence is the start of the other, the shorter one is less.
+internal func compare(pos left: &[u8], pos right: &[u8]) -> Ordering
+{
+    let left_count: usize = left.length();
+    let right_count: usize = right.length();
+
+    let common: usize = if left_count < right_count
+    {
+        yield left_count;
+    }
+    else
+    {
+        yield right_count;
+    };
+
+    return internal compare_same_length(
+        &left[..common],
+        &right[..common],
+        when_equal = left_count.compare(&right_count)
+    );
+}
+
+/// Compares two sequences with the same length, and returns `when_equal` if all their bytes are equal.
+internal func compare_same_length(pos left: &[u8], pos right: &[u8], when_equal: Ordering) -> Ordering
+    requires(left.length() == right.length())
+{
+    let count: usize = left.length();
+
+    if count < 4
+    {
+        return internal order_words(
+            internal short_bytes_in_order(left, count = count),
+            internal short_bytes_in_order(right, count = count),
+            when_equal = when_equal
+        );
+    }
+
+    // Most texts differ early, and asking for the exact length first would cost a jump that nobody can predict.
+    let left_start: u64 = internal u32_from_big_endian(left, index = 0);
+
+    let right_start: u64 = internal u32_from_big_endian(right, index = 0);
+
+    if left_start != right_start
+    {
+        return internal order_words(left_start, right_start, when_equal = when_equal);
+    }
+
+    if count < 8
+    {
+        return internal order_words(
+            internal u32_from_big_endian(left, index = count - 4),
+            internal u32_from_big_endian(right, index = count - 4),
+            when_equal = when_equal
+        );
+    }
+
+    let mut index: usize = 4;
+
+    while count - index > 8
+    {
+        let left_word: u64 = internal u64_from_little_endian(left, index = index);
+        let right_word: u64 = internal u64_from_little_endian(right, index = index);
+
+        if left_word != right_word
+        {
+            return internal order_little_endian(left_word, right_word, when_equal = when_equal);
+        }
+
+        index += 8;
+    }
+
+    // The last word can overlap the one before it. The bytes that both contain are equal.
+    let last: usize = count - 8;
+
+    return internal order_little_endian(
+        internal u64_from_little_endian(left, index = last),
+        internal u64_from_little_endian(right, index = last),
+        when_equal = when_equal
+    );
+}
+
+/// Compares two numbers by their lowest byte first.
+internal func order_little_endian(pos left: u64, pos right: u64, when_equal: Ordering) -> Ordering
+{
+    return internal order_words(
+        std.numeric.reverse_bytes<u64>(left),
+        std.numeric.reverse_bytes<u64>(right),
+        when_equal = when_equal
+    );
+}
+
+/// Compares two numbers, and returns `when_equal` if they are equal.
+///
+/// The processor can't predict which of two different texts is less, so no jump depends on that.
+internal func order_words(pos left: u64, pos right: u64, when_equal: Ordering) -> Ordering
+{
+    if left == right
+    {
+        return when_equal;
+    }
+
+    return if left < right
+    {
+        yield Ordering.Less;
+    }
+    else
+    {
+        yield Ordering.Greater;
+    };
 }

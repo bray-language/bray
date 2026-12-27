@@ -61,7 +61,7 @@ internal func sort_unstable<T>(pos values: &mut [T])
         count = count,
     };
 
-    internal std.order.sort_by_splitting<Places<T>>(
+    internal std.order.sort_by_splitting<Places<T>, PlacesShortSort<T>>(
         &mut places,
         swaps_cost_more = std.memory.size_of<T>() > LARGE_ELEMENT_SIZE
     );
@@ -185,7 +185,7 @@ trusted internal func sort_part<T>(
         }
     }
 
-    internal std.order.sort_run<Places<T>>(&mut places.*, start = first, end = last);
+    sort_short_stable<T>(&mut places.*, spare, start = first, end = last);
 }
 
 /// Moves the elements less than the pivot to the front, or with `keeps_equal` those that aren't greater.

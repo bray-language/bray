@@ -251,7 +251,7 @@ impl ExpressionCheck<'_, '_> {
 
         #[cfg(test)]
         self.checked_expressions
-            .set(self.checked_expressions.get() + types.entries().len());
+            .set(self.checked_expressions.get() + types.entries().count());
 
         if self.is_declared_contract {
             return Ok(DiagnosticResult::new(
