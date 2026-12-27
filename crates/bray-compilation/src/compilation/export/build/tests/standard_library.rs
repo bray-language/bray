@@ -1877,6 +1877,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
+        include_str!("../../../../../../../standard-library/std/src/string.bray"),
     ]);
 
     assert!(
