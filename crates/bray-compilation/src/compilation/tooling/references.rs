@@ -1,3 +1,4 @@
+use std::cell::LazyCell;
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
@@ -18,6 +19,23 @@ use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 pub(in crate::compilation) struct SourceReferenceIndex {
     pub(in crate::compilation) references: BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
 }
+
+/// Why a visit of references ends before the last one.
+pub(in crate::compilation) enum VisitEnd {
+    /// The visitor needs no more references.
+    Complete,
+    Failed(FactQueryError),
+}
+
+impl From<FactQueryError> for VisitEnd {
+    fn from(error: FactQueryError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+/// Receives the target of a reference and a function that finds its syntax.
+type ReferenceVisitor<'visitor> =
+    dyn FnMut(BoundReferenceTarget, &dyn Fn() -> SyntaxAnchor) -> Result<(), VisitEnd> + 'visitor;
 
 impl Compilation {
     /// Returns every source occurrence that resolves to the symbol at a position.
@@ -111,9 +129,52 @@ impl Compilation {
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<SourceReferenceIndex, FactQueryError> {
+        let mut references = BTreeMap::<BoundReferenceTarget, Vec<SyntaxAnchor>>::new();
+
+        self.visit_references(source_id, cancellation, priority, &mut |target, syntax| {
+            references.entry(target).or_default().push(syntax());
+
+            Ok(())
+        })?;
+
+        for anchors in references.values_mut() {
+            anchors.sort_by_key(reference_sort_key);
+            anchors.dedup();
+        }
+
+        Ok(SourceReferenceIndex { references })
+    }
+
+    /// Passes each reference of a source to `visit`, some of them more than once. The syntax of a reference takes time
+    /// to find, so `visit` asks for it only when it needs it.
+    pub(in crate::compilation) fn visit_references(
+        &self,
+        source_id: SourceId,
+        cancellation: &CancellationToken,
+        priority: QueryPriority,
+        visit: &mut ReferenceVisitor<'_>,
+    ) -> Result<(), FactQueryError> {
+        let visited = self
+            .visit_bound_references(source_id, cancellation, priority, visit)
+            .and_then(|()| self.visit_source_paths(source_id, cancellation, visit))
+            .and_then(|()| self.visit_clause_paths(source_id, cancellation, visit));
+
+        match visited {
+            Ok(()) | Err(VisitEnd::Complete) => Ok(()),
+            Err(VisitEnd::Failed(error)) => Err(error),
+        }
+    }
+
+    /// Visits the declarations of a source and the references in its bound units.
+    fn visit_bound_references(
+        &self,
+        source_id: SourceId,
+        cancellation: &CancellationToken,
+        priority: QueryPriority,
+        visit: &mut ReferenceVisitor<'_>,
+    ) -> Result<(), VisitEnd> {
         let graph = self.symbol_graph()?;
         let declarations = self.product_source_graph()?.declarations();
-        let mut references = BTreeMap::<BoundReferenceTarget, Vec<SyntaxAnchor>>::new();
 
         for declaration in declarations.source_declarations(source_id) {
             cancellation.check()?;
@@ -122,11 +183,7 @@ impl Compilation {
                 continue;
             };
 
-            push_reference(
-                &mut references,
-                BoundReferenceTarget::Surface(symbol),
-                declaration.syntax_anchor(),
-            );
+            visit(BoundReferenceTarget::Surface(symbol), &|| declaration.syntax_anchor())?;
         }
 
         for bound in self.bound_units_for_source(source_id, cancellation, priority)? {
@@ -163,7 +220,7 @@ impl Compilation {
                     continue;
                 };
 
-                push_reference(&mut references, BoundReferenceTarget::Local(symbol), syntax);
+                visit(BoundReferenceTarget::Local(symbol), &|| syntax)?;
             }
 
             let has_checked_references = unit.tree().expressions().any(|(_, expression)| {
@@ -206,17 +263,17 @@ impl Compilation {
                     _ => None,
                 };
 
-                let reference = self.reference_anchor(expression);
+                let syntax = LazyCell::new(|| self.reference_anchor(expression));
 
                 if let Some(target) = target {
-                    push_reference(&mut references, target, reference);
+                    visit(target, &|| *syntax)?;
                 }
 
                 if let Some(selection) = expressions
                     .as_ref()
                     .and_then(|expressions| expressions.value().selections().expression(expression_id))
                 {
-                    index_selection_references(&mut references, reference, selection);
+                    visit_selection_references(selection, &|| *syntax, visit)?;
                 }
             }
 
@@ -241,27 +298,18 @@ impl Compilation {
                 for (pattern, target) in targets.chain(checked.member_references().iter().copied()) {
                     cancellation.check()?;
 
-                    let anchor = unit
-                        .tree()
-                        .pattern(pattern)
-                        .expect("checked pattern belongs to bound unit")
-                        .origin()
-                        .source_anchor();
-
-                    push_reference(&mut references, BoundReferenceTarget::Surface(target), anchor);
+                    visit(BoundReferenceTarget::Surface(target), &|| {
+                        unit.tree()
+                            .pattern(pattern)
+                            .expect("checked pattern belongs to bound unit")
+                            .origin()
+                            .source_anchor()
+                    })?;
                 }
             }
         }
 
-        self.index_source_paths(source_id, cancellation, &mut references)?;
-        self.index_clause_paths(source_id, cancellation, &mut references)?;
-
-        for anchors in references.values_mut() {
-            anchors.sort_by_key(reference_sort_key);
-            anchors.dedup();
-        }
-
-        Ok(SourceReferenceIndex { references })
+        Ok(())
     }
 
     /// Locates a reference at its own syntax. An expression origin reports the whole expression,
@@ -281,12 +329,12 @@ impl Compilation {
         SyntaxAnchor::from_node(&node)
     }
 
-    fn index_source_paths(
+    fn visit_source_paths(
         &self,
         source_id: SourceId,
         cancellation: &CancellationToken,
-        references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
-    ) -> Result<(), FactQueryError> {
+        visit: &mut ReferenceVisitor<'_>,
+    ) -> Result<(), VisitEnd> {
         let syntax = self
             .source_unit_syntax(source_id)
             .unwrap_or_else(|| panic!("indexed {source_id:?} has no syntax"));
@@ -325,7 +373,7 @@ impl Compilation {
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             if let bray_symbols::MemberLookupResult::Found(target) = binding {
-                push_reference(references, BoundReferenceTarget::Surface(target), source);
+                visit(BoundReferenceTarget::Surface(target), &|| source)?;
 
                 // A single name is already resolved in the full lexical type scope.
                 if tokens.len() == 1 {
@@ -338,7 +386,7 @@ impl Compilation {
                 let found = bind_name_tokens(&binder, module.id(), path.source(), &tokens[..length])?;
 
                 if let Some(target) = found {
-                    push_reference(references, BoundReferenceTarget::Surface(target), source);
+                    visit(BoundReferenceTarget::Surface(target), &|| source)?;
 
                     break;
                 }
@@ -348,13 +396,13 @@ impl Compilation {
         Ok(())
     }
 
-    /// Adds the modules and statics that the access paths of a declaration's clauses name. No bound unit has them.
-    fn index_clause_paths(
+    /// Visits the modules and statics that the access paths of a declaration's clauses name. No bound unit has them.
+    fn visit_clause_paths(
         &self,
         source_id: SourceId,
         cancellation: &CancellationToken,
-        references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
-    ) -> Result<(), FactQueryError> {
+        visit: &mut ReferenceVisitor<'_>,
+    ) -> Result<(), VisitEnd> {
         let syntax = self
             .source_unit_syntax(source_id)
             .unwrap_or_else(|| panic!("indexed {source_id:?} has no syntax"));
@@ -389,7 +437,7 @@ impl Compilation {
                     continue;
                 };
 
-                push_reference(references, BoundReferenceTarget::Surface(target), source);
+                visit(BoundReferenceTarget::Surface(target), &|| source)?;
 
                 // The next name selects in the module. The names after a static select its parts.
                 if !matches!(target, AnySymbolId::Module(_)) {
@@ -490,40 +538,34 @@ fn clause_paths(root: &SourceUnitSyntax) -> Vec<AccessExpressionSyntax> {
     paths
 }
 
-fn index_selection_references(
-    references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
-    source: SyntaxAnchor,
+fn visit_selection_references(
     selection: &SemanticSelection,
-) {
+    syntax: &dyn Fn() -> SyntaxAnchor,
+    visit: &mut ReferenceVisitor<'_>,
+) -> Result<(), VisitEnd> {
     match selection {
         SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Member(member)) => {
-            push_reference(references, BoundReferenceTarget::Surface(member.member()), source);
+            visit(BoundReferenceTarget::Surface(member.member()), syntax)?;
         }
         SemanticSelection::Operation(bray_bound_tree::SelectedOperation::Construction(construction)) => {
             let target = match construction.target() {
                 bray_bound_tree::ConstructionTarget::Struct(target) => target.into(),
                 bray_bound_tree::ConstructionTarget::UnionVariant(target) => target.into(),
-                bray_bound_tree::ConstructionTarget::TypeForm { .. } => return,
+                bray_bound_tree::ConstructionTarget::TypeForm { .. } => return Ok(()),
             };
 
-            push_reference(references, BoundReferenceTarget::Surface(target), source);
+            visit(BoundReferenceTarget::Surface(target), syntax)?;
 
             for input in construction.inputs() {
                 if let bray_bound_tree::SelectedConstructionInput::Explicit { input, .. } = input {
-                    push_reference(references, BoundReferenceTarget::Surface(input.symbol()), source);
+                    visit(BoundReferenceTarget::Surface(input.symbol()), syntax)?;
                 }
             }
         }
         _ => {}
     }
-}
 
-fn push_reference(
-    references: &mut BTreeMap<BoundReferenceTarget, Vec<SyntaxAnchor>>,
-    target: BoundReferenceTarget,
-    anchor: SyntaxAnchor,
-) {
-    references.entry(target).or_default().push(anchor);
+    Ok(())
 }
 
 fn reference_sort_key(reference: &SyntaxAnchor) -> (SourceId, StableRange, bray_syntax::SyntaxKind) {

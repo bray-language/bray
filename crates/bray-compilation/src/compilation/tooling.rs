@@ -18,3 +18,4 @@ pub use lookup::SemanticAvailability;
 pub(super) use lookup::declaration_containers;
 pub use position::CompletionPosition;
 pub(super) use references::SourceReferenceIndex;
+pub(super) use references::VisitEnd;
