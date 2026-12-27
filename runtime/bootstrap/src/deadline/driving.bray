@@ -4,6 +4,7 @@ trusted internal module bray.runtime.bootstrap.deadline;
 using core.memory;
 using core.target;
 using std.memory;
+using std.numeric;
 using internal std.platform;
 
 internal func poll_reference(pos owner: &Reference) -> Result<unit, std.platform.PlatformStatus>

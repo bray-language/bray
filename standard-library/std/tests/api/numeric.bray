@@ -2,6 +2,7 @@ module bray.standard_library_tests.numeric;
 
 using std.convert;
 using std.numeric;
+using std.numeric.ParseErrorEquatable;
 using std.testing;
 
 @test
@@ -257,9 +258,9 @@ func a_text_that_is_no_integer_names_the_reason()
     assert(u8.parse(&"-1") matches Error(std.numeric.ParseError.InvalidDigit(0)));
 }
 
-func parse_failure(pos text: &string) -> std.numeric.ParseError
+func parse_failure(pos text: &string, radix: u8 = 10) -> std.numeric.ParseError
 {
-    return std.testing.assert_error<i8, std.numeric.ParseError>(i8.parse(text));
+    return std.testing.assert_error<i8, std.numeric.ParseError>(i8.parse(text, radix = radix));
 }
 
 struct ConvertedNumber
@@ -441,4 +442,11 @@ func wrapped_integers()
     assert(std.numeric.wrap_to<i8>(200 as u8) == -56);
     assert(std.numeric.wrap_to<i64>(-5 as i8) == -5);
     assert(std.numeric.wrap_to<u128>(-1 as i8) == u128.MAX);
+}
+
+@test
+func a_radix_that_has_no_digits_is_a_bug()
+{
+    assert((catch parse_failure(&"0", radix = 1)) matches Error(_));
+    assert((catch parse_failure(&"0", radix = 37)) matches Error(_));
 }

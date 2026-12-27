@@ -1,4 +1,4 @@
-module std.format;
+trusted module std.format;
 
 impl ConversionErrorFormat = ConversionError(Format<Destination>)
     with(Destination: Sink)
