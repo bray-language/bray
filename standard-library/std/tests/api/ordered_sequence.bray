@@ -13,7 +13,7 @@ using std.numeric;
 using std.order;
 using internal std.order;
 using std.order.ArrayOrderedSequence;
-using internal std.order.InsertionShortPartSort;
+using internal std.order.InsertionPartSort;
 using std.order.SliceOrderedSequence;
 using std.testing;
 
@@ -323,8 +323,7 @@ trusted func a_part_without_steps_left_is_sorted_as_a_heap() -> Result<unit, std
         &mut values,
         start = 100,
         end = 900,
-        steps = 0,
-        swaps_cost_more = false
+        steps = 0
     );
 
     let part: &mut [u32] = &mut expected.as_slice_mut()[100..900];
