@@ -7,8 +7,8 @@ use bray_ir::{
     MirOperationKind, MirPredicateReference, MirSourceAnchor,
 };
 use bray_symbols::{
-    CallableConstness, CallablePhaseBehavior, CallablePhaseBehaviors, CallableSymbolId, ImplementationRequirementKey,
-    ReceiverMode,
+    BorrowKind, CallableConstness, CallablePhaseBehavior, CallablePhaseBehaviors, CallableSymbolId,
+    ImplementationRequirementKey, ReceiverMode, TypeData,
 };
 
 use super::super::LoweringError;
@@ -102,7 +102,7 @@ impl Lowerer<'_> {
             BoundCallableTarget::Declaration(instance) => {
                 self.followed_requirement_checks(MirCallableReference::new(instance, selection.abi()), dispatch)
             }
-            _ => vec![(dispatch, self.erased_requirement_checks(selection, arguments))],
+            _ => vec![(dispatch, self.erased_requirement_checks(selection, arguments)?)],
         };
 
         let receiver = selection.receiver().map(|receiver| receiver.mode());
@@ -320,33 +320,18 @@ impl Lowerer<'_> {
             return Ok((block, operands));
         }
 
-        // Each check and the operation read the same operand values.
-        let places = operands
+        // Each check and the operation read the same operand values, in blocks of their own.
+        let operands = operands
             .into_iter()
-            .map(|operand| {
-                let ty = self.builder.operand_type(&operand);
-
-                self.materialize_synthetic_place(block, Self::retained_source(source), operand, ty)
-            })
+            .map(|operand| self.repeatable_operand(block, source, operand))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let staged = places
-            .iter()
-            .map(|place| MirOperand::Move(Self::retained_place(place)))
-            .collect::<Vec<_>>();
-
         for check in checks {
-            let inputs = self.borrow_staged_inputs(
-                expression,
-                block,
-                source,
-                None,
-                check.inputs.iter().map(|position| {
-                    let ordinal = u32::try_from(*position).expect("an operator has few operands");
-
-                    (Some(ordinal), &staged[*position])
-                }),
-            )?;
+            let inputs = check
+                .inputs
+                .iter()
+                .map(|position| Self::retained_operand(&operands[*position]))
+                .collect();
 
             let condition =
                 self.push_predicate(block, source, &check.predicate, inputs, CalledImplementation::default())?;
@@ -359,10 +344,40 @@ impl Lowerer<'_> {
             block = success;
         }
 
-        Ok((block, places.into_iter().map(MirOperand::Copy).collect()))
+        Ok((block, operands))
     }
 
-    /// Evaluates a predicate over borrowed inputs.
+    /// Returns an operand that has the value of `operand` in the blocks that follow too, as long as the body writes nothing.
+    fn repeatable_operand(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        operand: MirOperand,
+    ) -> Result<MirOperand, LoweringError> {
+        let repeatable = match &operand {
+            MirOperand::Constant { .. } | MirOperand::ConstantTerm { .. } | MirOperand::Immediate { .. } => true,
+            // A projection can depend on a value of this block, and other threads can write to a static.
+            MirOperand::Copy(place) => {
+                place.projections().is_empty()
+                    && !matches!(
+                        self.builder.storage(place.storage()).kind(),
+                        bray_ir::MirStorageKind::Static(_) | bray_ir::MirStorageKind::NativeStatic(_)
+                    )
+            }
+            MirOperand::Value(_) | MirOperand::Move(_) => false,
+        };
+
+        if repeatable {
+            return Ok(operand);
+        }
+
+        let ty = self.builder.operand_type(&operand);
+
+        self.materialize_synthetic_place(block, Self::retained_source(source), operand, ty)
+            .map(MirOperand::Copy)
+    }
+
+    /// Evaluates a predicate over its inputs.
     pub(super) fn push_predicate(
         &mut self,
         block: MirBlockId,
@@ -495,9 +510,13 @@ impl Lowerer<'_> {
     }
 
     /// Returns the check of each runtime requirement that the type of a called value states.
-    fn erased_requirement_checks(&self, selection: &SelectedCall, arguments: &[MirCallArgument]) -> Vec<EntryCheck> {
+    fn erased_requirement_checks(
+        &self,
+        selection: &SelectedCall,
+        arguments: &[MirCallArgument],
+    ) -> Result<Vec<EntryCheck>, LoweringError> {
         if self.input.proves_requirements() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
 
         let receiver = selection.receiver().map(|receiver| receiver.mode());
@@ -514,9 +533,16 @@ impl Lowerer<'_> {
                     panic!("requirement observes staged caller-owned inputs");
                 };
 
-                (ordinal, self.condition_input_place(ordinal, receiver, place).ty())
+                let target = self.condition_input_place(ordinal, receiver, place).ty();
+
+                let ty = self
+                    .input
+                    .semantic_values()
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target })?;
+
+                Ok((ordinal, ty))
             })
-            .collect::<Vec<_>>();
+            .collect::<Result<Vec<_>, LoweringError>>()?;
 
         inputs.sort_by_key(|(ordinal, _)| *ordinal);
 
@@ -534,7 +560,7 @@ impl Lowerer<'_> {
                     .condition()
                     .expect("erased callable requirement retains its checked executable condition");
 
-                EntryCheck {
+                Ok(EntryCheck {
                     predicate: MirPredicateReference::condition(condition, inputs.iter().map(|(_, ty)| *ty)),
                     inputs: std::sync::Arc::clone(&positions),
                     reads_result: false,
@@ -546,7 +572,7 @@ impl Lowerer<'_> {
                                 self.input.erased_requirement_report(selection.callable_type(), condition)
                             }),
                     ),
-                }
+                })
             })
             .collect()
     }

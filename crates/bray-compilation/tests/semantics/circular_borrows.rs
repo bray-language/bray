@@ -129,6 +129,9 @@ fn a_body_can_store_a_borrow_behind_another_reference_of_the_same_value() {
          { nodes[i].link = &nodes[j].value; }",
         "func link(pos nodes: [&mut Node; 4], i: usize) requires(i < 3)
          { let value = &nodes[i + 1].value; nodes[i].link = value; }",
+        "func pick() -> usize { return 1; }
+         func link(pos nodes: [&mut Node; 4], i: usize) requires(i < 4)
+         { let j = pick(); if (j < 4 && i != j) { nodes[i].link = &nodes[j].value; } }",
     ] {
         assert_circular(declarations, &[]);
     }

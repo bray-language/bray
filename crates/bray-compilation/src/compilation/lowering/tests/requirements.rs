@@ -107,6 +107,51 @@ fn a_member_that_ends_values_keeps_the_mark_of_its_entry_check() {
 }
 
 #[test]
+fn an_operator_passes_its_operands_to_its_checks_as_values() {
+    // The checks and the operation read a variable where it is. The result of an inner operation gets a place, because each
+    // check ends its block.
+    for (expression, checks, places) in [
+        ("left + right", 2, 0),
+        ("left - 1", 1, 0),
+        ("left * right + 1", 3, 1),
+    ] {
+        let compilation = checked(&format!(
+            r#"
+            module app;
+
+            func calculated(pos left: i32, pos right: i32) -> i32
+            {{
+                return {expression};
+            }}
+            "#
+        ));
+
+        let result = lowered_function(&compilation, "calculated");
+        let mir = lowered_mir(&result);
+
+        let count = |counts: fn(&MirOperationKind) -> bool| {
+            mir.operations().iter().filter(|operation| counts(operation.kind())).count()
+        };
+
+        let checked = count(
+            |kind| matches!(kind, MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Predicate(_))),
+        );
+
+        let borrowed = count(|kind| matches!(kind, MirOperationKind::Borrow { .. }));
+
+        let operand = mir.storages()[0].ty();
+
+        let stored = mir
+            .storages()
+            .iter()
+            .filter(|storage| *storage.kind() == bray_ir::MirStorageKind::Temporary && storage.ty() == operand)
+            .count();
+
+        assert_eq!((checked, stored, borrowed), (checks, places, 0), "{expression}: {mir:#?}");
+    }
+}
+
+#[test]
 fn unproven_ordinary_requirements_are_rejected() {
     let source = r#"
         module app;
