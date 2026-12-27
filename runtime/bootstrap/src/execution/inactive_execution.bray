@@ -16,7 +16,7 @@ using internal bray.runtime.bootstrap.task;
 @abi(c)
 trusted internal func inactive_execution(
     pos frame: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
         trusted frame_input(owner = &frame),
@@ -47,7 +47,7 @@ trusted internal func inactive_execution(
 
     let status = if scope.status == 0
     {
-        yield trusted inactive_execution_action(trusted entry_current(&scope), &frame, outcome);
+        yield trusted inactive_execution_action(trusted entry_current(&scope), &frame, outcome = outcome);
     }
     else
     {
@@ -75,7 +75,7 @@ trusted internal func inactive_execution(
 trusted internal func inactive_execution_action(
     pos selected: &Current,
     pos frame: &usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
         trusted view_owned(owner = &selected.acquisition),
@@ -117,7 +117,7 @@ trusted internal func inactive_execution_action(
 
     let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
     let token = trusted root_frame(frame);
-    let started = trusted token.start_frame(selected, &owner, lane, outcome);
+    let started = trusted token.start_frame(selected, &owner, driver = lane, outcome = outcome);
 
     if started == 0
     {

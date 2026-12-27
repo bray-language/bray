@@ -18,7 +18,7 @@ internal struct ProviderProbe
 
 // Pin before borrowing the native provider. never invoke native observers under
 // the host lock. Reentrant control and root acquisition invalidate the revision.
-trusted internal func begin_provider_probe(pos key: usize, pos epoch: u64) -> ProviderProbe?
+trusted internal func begin_provider_probe(pos key: usize, epoch: u64) -> ProviderProbe?
     requires(trusted native_host())
 {
     let lease = bray.runtime.bootstrap.host.host_access();
@@ -33,7 +33,7 @@ trusted internal func begin_provider_probe(pos key: usize, pos epoch: u64) -> Pr
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
             if let ?mut provider = product.provider
             {
@@ -61,11 +61,11 @@ trusted internal func begin_provider_probe(pos key: usize, pos epoch: u64) -> Pr
     return none;
 }
 
-trusted internal func observe_provider(pos key: usize, pos rollback: bool = false, pos epoch: u64 = 0) -> bool
+trusted internal func observe_provider(pos key: usize, pos rollback: bool = false, epoch: u64 = 0) -> bool
     requires(trusted native_host())
     uses(foreign_call)
 {
-    let probe = match consume trusted begin_provider_probe(key, epoch)
+    let probe = match consume trusted begin_provider_probe(key, epoch = epoch)
     {
         case ?probe { yield probe; }
         case none { return false; }
@@ -127,7 +127,7 @@ trusted internal func observe_provider(pos key: usize, pos rollback: bool = fals
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
             if let ?mut provider = product.provider
             {
@@ -176,12 +176,12 @@ trusted internal func retire_provider(
     requires(trusted native_host())
 {
     trusted provider_entry();
-    trusted publish_provider<ProviderRetirement>(output, trusted retire_value(key, epoch));
+    trusted publish_provider<ProviderRetirement>(output, trusted retire_value(key, epoch = epoch));
 
     return 0;
 }
 
-trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRetirement
+trusted internal func retire_value(pos key: usize, epoch: u64) -> ProviderRetirement
     borrows(
         &bray.runtime.bootstrap.domain.BINDING,
         &bray.runtime.bootstrap.host.HOST_OWNER,
@@ -199,12 +199,12 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
     // Check external identity before any observation of the old image.
     let valid =
     {
-        let pin = trusted pin_handle(key, epoch);
+        let pin = trusted pin_handle(key, epoch = epoch);
 
         yield pin matches ?_;
     };
 
-    if valid && trusted observe_provider(key, false, epoch)
+    if valid && trusted observe_provider(key, false, epoch = epoch)
     {
         let mut retired: LoadedProvider? = none;
 
@@ -218,7 +218,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
 
                 if let ?mut products = host.products
                 {
-                    if let ?product = find_product(&mut products, key)
+                    if let ?product = find_product(&mut products, key = key)
                     {
                         result.observation = product.state.observation(1);
 
@@ -237,7 +237,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
                                 let slot = trusted activation_value(&selected);
 
                                 core.atomic.store<usize, 2>(slot, 1);
-                                retire_thread_domains(&mut host.storage, key);
+                                retire_thread_domains(&mut host.storage, key = key);
 
                                 result.observation = product.state.observation(0);
                                 product.key = 0;
@@ -257,7 +257,7 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
     }
     else if valid
     {
-        let current = trusted provider_observation(key, trusted transition(key, 6));
+        let current = trusted provider_observation(key, trusted transition(key, operation = 6));
 
         if current.handle.epoch == epoch
         {
@@ -271,10 +271,10 @@ trusted internal func retire_value(pos key: usize, pos epoch: u64) -> ProviderRe
 
 // This continuation is reachable only through the resident domain's callbacks.
 // Every image callback and every stable-cell pin has already left its scope.
-trusted internal func retire_resident(pos key: usize, pos epoch: u64)
+trusted internal func retire_resident(pos key: usize, epoch: u64)
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let mut retirement = trusted retire_value(key, epoch);
+    let mut retirement = trusted retire_value(key, epoch = epoch);
     let provider = trusted take_retirement_provider(&mut retirement);
 
     trusted bray.runtime.bootstrap.provider.release_owned(provider);
@@ -305,7 +305,7 @@ trusted internal func provider_dependency_count(pos key: usize) -> usize
 
         if let ?mut products = host.products
         {
-            if let ?product = find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key = key)
             {
                 if let ?provider = product.provider
                 {
@@ -343,7 +343,7 @@ trusted internal func take_provider_dependency(
 
         if let ?mut products = host.products
         {
-            if let ?product = find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key = key)
             {
                 if let ?mut provider = product.provider
                 {

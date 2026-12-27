@@ -38,7 +38,7 @@ trusted internal func same_identity(pos left: Identity, pos right: Identity) -> 
 
 trusted internal func find_domain_record(
     pos domains: &mut std.memory.RawBuffer<ThreadDomain>,
-    pos key: usize
+    key: usize
 ) -> (&mut ThreadDomain)?
     executes(total)
     uses(raw_memory)
@@ -58,11 +58,11 @@ trusted internal func find_domain_record(
 
 trusted internal func find_domain(
     pos domains: &mut std.memory.RawBuffer<ThreadDomain>,
-    pos key: usize
+    key: usize
 ) -> (&mut ThreadDomain)?
     executes(total)
 {
-    if let ?domain = find_domain_record(domains, key)
+    if let ?domain = find_domain_record(domains, key = key)
     {
         if domain.identity != 0
         {
@@ -75,18 +75,22 @@ trusted internal func find_domain(
 
 trusted internal func domain_in_host(
     pos host: &mut bray.runtime.bootstrap.host.HostOwner,
-    pos identity: u64,
-    pos key: usize
+    identity: u64,
+    key: usize
 ) -> (&mut ThreadDomain)?
     borrows(&mut host.storage)
 {
     if let ?mut storage = host.storage
     {
-        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
+        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(
+            &mut storage,
+            identity = identity,
+            native_thread = 0
+        )
         {
             if let ?mut domains = attachment.domains
             {
-                return find_domain(&mut domains, key);
+                return find_domain(&mut domains, key = key);
             }
         }
     }
@@ -96,17 +100,21 @@ trusted internal func domain_in_host(
 
 trusted internal func closed_domain_in_host(
     pos host: &mut bray.runtime.bootstrap.host.HostOwner,
-    pos identity: u64,
-    pos key: usize
+    identity: u64,
+    key: usize
 ) -> bool
 {
     if let ?mut storage = host.storage
     {
-        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
+        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(
+            &mut storage,
+            identity = identity,
+            native_thread = 0
+        )
         {
             if let ?mut domains = attachment.domains
             {
-                if let ?domain = find_domain_record(&mut domains, key)
+                if let ?domain = find_domain_record(&mut domains, key = key)
                 {
                     return domain.identity == 0 && !domain.open;
                 }
@@ -119,7 +127,7 @@ trusted internal func closed_domain_in_host(
 
 // Preserve explicit detachment while the product is live. Retirement makes its
 // inactive rows reusable, bounding storage by concurrent products.
-trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstrap.host.HostStorage?), pos key: usize)
+trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstrap.host.HostStorage?), key: usize)
     uses(raw_memory)
 {
     if let ?mut storage = input
@@ -147,7 +155,7 @@ trusted internal func retire_thread_domains(pos input: &mut(bray.runtime.bootstr
 }
 
 // Makes the thread a member of the product with the cleanup that it has already secured.
-trusted internal func activate_domain(pos key: usize, pos depth: usize) -> u64
+trusted internal func activate_domain(pos key: usize, depth: usize) -> u64
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let lease = bray.runtime.bootstrap.host.host_access();
@@ -169,7 +177,11 @@ trusted internal func activate_domain(pos key: usize, pos depth: usize) -> u64
 
     if let ?mut storage = host.storage
     {
-        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, attached, 0)
+        if let ?attachment = bray.runtime.bootstrap.host.find_attachment(
+            &mut storage,
+            identity = attached,
+            native_thread = 0
+        )
         {
             if attachment.closing
             {
@@ -180,7 +192,7 @@ trusted internal func activate_domain(pos key: usize, pos depth: usize) -> u64
 
             if let ?mut domains = attachment.domains
             {
-                if let ?domain = find_domain_record(&mut domains, key)
+                if let ?domain = find_domain_record(&mut domains, key = key)
                 {
                     if domain.identity != 0 || !domain.open
                     {
@@ -189,14 +201,14 @@ trusted internal func activate_domain(pos key: usize, pos depth: usize) -> u64
 
                     if let ?mut products = host.products
                     {
-                        if let ?product = find_product(&mut products, key)
+                        if let ?product = find_product(&mut products, key = key)
                         {
                             if !(product.state.phase matches Open) || product.state.attachments == std.numeric.USIZE_MAX
                             {
                                 return 0;
                             }
 
-                            take_reservation(product, attached, &mut domain.statics);
+                            take_reservation(product, attachment = attached, statics = &mut domain.statics);
 
                             product.state.attachments += 1;
 
@@ -222,7 +234,7 @@ trusted internal func activate_domain(pos key: usize, pos depth: usize) -> u64
     return 0;
 }
 
-trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
+trusted internal func enter_domain(pos key: usize, depth: usize) -> u64
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let attachment: u64 =
@@ -249,14 +261,14 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
         {
             if let ?mut products = host.products
             {
-                if let ?product = find_product(&mut products, key)
+                if let ?product = find_product(&mut products, key = key)
                 {
                     open = product.state.phase matches Open;
                 }
             }
         }
 
-        if let ?domain = domain_in_host(host, identity, key)
+        if let ?domain = domain_in_host(host, identity = identity, key = key)
         {
             if depth != 0 && (!open || domain.closing) || depth > std.numeric.USIZE_MAX - domain.depth
             {
@@ -270,7 +282,7 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
 
         // Another product may keep the native attachment alive after this
         // product explicitly detaches. Only explicit reentry reopens it.
-        if depth == 0 && closed_domain_in_host(host, identity, key)
+        if depth == 0 && closed_domain_in_host(host, identity = identity, key = key)
         {
             return 0;
         }
@@ -293,9 +305,9 @@ trusted internal func enter_domain(pos key: usize, pos depth: usize) -> u64
     };
 
     // Only a return after an explicit detachment has to secure its cleanup again.
-    let identity: u64 = if trusted try_reserve_thread(key, attachment, count)
+    let identity: u64 = if trusted try_reserve_thread(key, attachment = attachment, count = count)
     {
-        yield trusted activate_domain(key, depth);
+        yield trusted activate_domain(key, depth = depth);
     }
     else
     {
@@ -321,5 +333,5 @@ trusted internal func thread_attachment_identity(pos pointer: DataPointer<Descri
 
     let key = trusted core.target.expose_address<Descriptor>(pointer);
 
-    return trusted enter_domain(key, 0);
+    return trusted enter_domain(key, depth = 0);
 }

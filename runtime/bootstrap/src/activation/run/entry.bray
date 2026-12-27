@@ -7,7 +7,7 @@ using std.memory;
 
 trusted internal func snapshot(
     pos root: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos cancellation: bool
+    cancellation: bool
 ) -> bray.runtime.bootstrap.activation.requirements.Execution
     requires(trusted owned(root = root))
     ensures(trusted owned(root = root))
@@ -74,14 +74,14 @@ trusted internal func snapshot(
     }
     else
     {
-        yield entry(&header, cancellation);
+        yield entry(&header, cancellation = cancellation);
     };
 
     let execution = trusted bray.runtime.bootstrap.activation.requirements.required(
         &mut cursor,
-        header.state,
-        operation,
-        argument
+        state = header.state,
+        operation = operation,
+        argument = argument
     );
 
     retained(root);

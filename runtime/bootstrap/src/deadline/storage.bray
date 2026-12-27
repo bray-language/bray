@@ -18,7 +18,7 @@ using internal bray.runtime.bootstrap.pool;
 // rejection, retire the independent queue count and return the same pin.
 trusted internal func create_execution(
     pos execution: bray.runtime.bootstrap.execution.Reference,
-    pos limit: usize
+    limit: usize
 ) -> Result<Reference, bray.runtime.bootstrap.execution.Reference>
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = &execution),
@@ -39,7 +39,7 @@ trusted internal func create_execution(
         trusted bray.runtime.bootstrap.execution.scheduler_reference(&execution)
     );
 
-    match consume trusted create(scheduler, execution, limit)
+    match consume trusted create(scheduler, execution, limit = limit)
     {
         case Ok(owner) { return Ok(owner); }
         case Error((rejected_scheduler, rejected))
@@ -59,7 +59,7 @@ trusted internal func create_execution(
 internal func create(
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
     pos execution: bray.runtime.bootstrap.execution.Reference?,
-    pos limit: usize
+    limit: usize
 ) -> Result<Reference, (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?)>
     requires(
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
@@ -91,14 +91,14 @@ internal func create(
         return Error(rejected);
     }
 
-    return Ok(trusted initialize(memory, scheduler, execution, limit));
+    return Ok(trusted initialize(memory, scheduler, execution = execution, limit = limit));
 }
 
 trusted internal func initialize(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    pos execution: bray.runtime.bootstrap.execution.Reference?,
-    pos limit: usize
+    execution: bray.runtime.bootstrap.execution.Reference?,
+    limit: usize
 ) -> Reference
     requires(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
@@ -330,7 +330,7 @@ trusted internal func retire_backing(pos pointer: DataPointer<Reference>)
     ensures(!trusted backing_retirement(pointer = pointer))
 {
     let authority = pointer;
-    let owner = trusted borrow_reference(&pointer, pointer);
+    let owner = trusted borrow_reference(&pointer, pointer = pointer);
 
     let backing_slot = std.memory.address_of<(bray.runtime.bootstrap.execution.Reference?)>(
         &(trusted domain(owner)).execution

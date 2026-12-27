@@ -15,31 +15,31 @@ using internal bray.runtime.bootstrap.execution;
 @abi(c)
 trusted internal func root(
     pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    context: usize,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(trusted native_entry())
 {
-    return trusted dispatch(callback, context, 1, outcome);
+    return trusted dispatch(callback, context = context, main = 1, outcome = outcome);
 }
 
 @abi(c)
 trusted internal func foreign(
     pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    context: usize,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(trusted native_entry())
 {
-    return trusted dispatch(callback, context, 0, outcome);
+    return trusted dispatch(callback, context = context, main = 0, outcome = outcome);
 }
 
 // The entry of a program that demands no host service. It keeps the panic boundary, but its thread stays unattached.
 @abi(c)
 trusted internal func unattached_root(
     pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    context: usize,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(trusted native_entry())
 {
@@ -53,7 +53,7 @@ trusted internal func unattached_root(
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     }
 
-    return trusted bray.runtime.bootstrap.report.chain.run(admitted, selected, context, outcome);
+    return trusted bray.runtime.bootstrap.report.chain.run(admitted, selected, context = context, outcome = outcome);
 }
 
 trusted func entry_callback(pos callback: DataPointer<u8>) -> Callback
@@ -87,9 +87,9 @@ trusted func reject_admission(pos outcome: DataPointer<bray.runtime.bootstrap.Re
 
 trusted internal func dispatch(
     pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos main: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    context: usize,
+    main: u32,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(trusted native_entry())
 {
@@ -101,7 +101,7 @@ trusted internal func dispatch(
         bray.runtime.bootstrap.entry.bridge.replace_control(0);
     }
 
-    let status = trusted invoke(callback, context, main, outcome);
+    let status = trusted invoke(callback, context = context, main = main, outcome = outcome);
 
     if displaced != 0
     {
@@ -113,9 +113,9 @@ trusted internal func dispatch(
 
 trusted internal func invoke(
     pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos main: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    context: usize,
+    main: u32,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(trusted native_entry())
 {
@@ -143,7 +143,7 @@ trusted internal func invoke(
 
     if attachment.status != bray.runtime.bootstrap.STATUS_SUCCESS
     {
-        publish_start_failure(main, attachment.status);
+        publish_start_failure(main, status = attachment.status);
 
         return attachment.status;
     }
@@ -156,7 +156,7 @@ trusted internal func invoke(
         {
             _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
 
-            publish_start_failure(main, status);
+            publish_start_failure(main, status = status);
 
             return status;
         }
@@ -168,10 +168,10 @@ trusted internal func invoke(
     let records_status = trusted bray.runtime.bootstrap.report.chain.invoke(
         &attachment,
         &scope,
-        admitted,
-        selected,
-        context,
-        outcome
+        owner = admitted,
+        callback = selected,
+        context = context,
+        outcome = outcome
     );
 
     let execution_status = trusted bray.runtime.bootstrap.execution.finish_entry_scope(scope);
@@ -198,14 +198,14 @@ trusted internal func invoke(
 
     if tested
     {
-        publish_root(outcome, status);
+        publish_root(outcome, status = status);
     }
 
     return status;
 }
 
 // A root that never starts writes no outcome, so a test would lose the reason.
-func publish_start_failure(pos main: u32, pos status: u32)
+func publish_start_failure(pos main: u32, status: u32)
 {
     if main != 0
     {
@@ -216,7 +216,7 @@ func publish_start_failure(pos main: u32, pos status: u32)
 }
 
 // The entry has written its outcome, which its caller only reads after this call.
-trusted func publish_root(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>, pos status: u32)
+trusted func publish_root(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>, status: u32)
     uses(raw_memory, unchecked_alias)
 {
     let written = trusted lambda(pos pointer: DataPointer<bray.runtime.bootstrap.ReportOutcome>)

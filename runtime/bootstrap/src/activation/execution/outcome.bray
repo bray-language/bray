@@ -41,7 +41,10 @@ trusted internal func report_unreceived(pos report: bray.runtime.bootstrap.Panic
         return;
     }
 
-    _ = trusted bray.runtime.bootstrap.consume_record_values(trusted bray.runtime.bootstrap.retain_report(report), 1);
+    _ = trusted bray.runtime.bootstrap.consume_record_values(
+        trusted bray.runtime.bootstrap.retain_report(report),
+        reporting = 1
+    );
 }
 
 // Reporting a primary needs a report record. A provider that contained its
@@ -144,8 +147,8 @@ trusted internal func merge_panic(
 // read again. A callback may have attached a child while no header borrow existed.
 trusted internal func accept_progress(
     pos header: &mut bray.runtime.bootstrap.activation.Header,
-    pos operation: u32,
-    pos progress: &mut bray.runtime.bootstrap.activation.Progress,
+    operation: u32,
+    progress: &mut bray.runtime.bootstrap.activation.Progress,
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),

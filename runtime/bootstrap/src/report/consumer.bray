@@ -215,7 +215,7 @@ trusted internal func recycle_value(pos value: StoredReportPrimary)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic)
 {
-    let (status, remaining) = trusted dispose_primary(value, 0);
+    let (status, remaining) = trusted dispose_primary(value, reporting = 0);
 
     if status != STATUS_SUCCESS || remaining.count != 0
     {
@@ -246,22 +246,22 @@ trusted internal func consume_report(pos pointer: DataPointer<PanicReportData>, 
     let reserved: usize = owned.reserved;
     let primary = trusted stored_primary(report_primary_value(owned));
 
-    return trusted consume_primary(primary, remaining, reserved, reporting);
+    return trusted consume_primary(primary, remaining, reserved = reserved, reporting = reporting);
 }
 
 trusted internal func consume_primary(
     pos primary: StoredReportPrimary,
     pos remaining: ReportRecords,
-    pos reserved: usize,
-    pos reporting: u32
+    reserved: usize,
+    reporting: u32
 ) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     trusted recycle_reservation(reserved);
 
-    let (status, incidents) = trusted dispose_primary(primary, reporting);
+    let (status, incidents) = trusted dispose_primary(primary, reporting = reporting);
     let (chain, _) = trusted append_record_values(incidents, remaining);
-    let later = trusted consume_record_values(chain, reporting);
+    let later = trusted consume_record_values(chain, reporting = reporting);
 
     return if status == STATUS_SUCCESS
     {
@@ -274,7 +274,7 @@ trusted internal func consume_primary(
 }
 
 // Returns the first failure.
-trusted internal func consume_record_values(pos mut remaining: ReportRecords, pos reporting: u32) -> u32
+trusted internal func consume_record_values(pos mut remaining: ReportRecords, reporting: u32) -> u32
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut status: u32 = STATUS_SUCCESS;
@@ -288,7 +288,7 @@ trusted internal func consume_record_values(pos mut remaining: ReportRecords, po
             case none { return status; }
             case ?primary
             {
-                let (disposed, incidents) = trusted dispose_primary(primary, reporting);
+                let (disposed, incidents) = trusted dispose_primary(primary, reporting = reporting);
 
                 if status == STATUS_SUCCESS
                 {
@@ -303,7 +303,7 @@ trusted internal func consume_record_values(pos mut remaining: ReportRecords, po
     }
 }
 
-trusted internal func dispose_primary(pos mut primary: StoredReportPrimary, pos reporting: u32) -> (u32, ReportRecords)
+trusted internal func dispose_primary(pos mut primary: StoredReportPrimary, reporting: u32) -> (u32, ReportRecords)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     if !holds_report(&primary)
@@ -315,7 +315,7 @@ trusted internal func dispose_primary(pos mut primary: StoredReportPrimary, pos 
     // header. Keep it through every callback and each callback's local cleanup.
     let provider = trusted take_provider(&mut primary);
 
-    let outcome = trusted consume_panic(&primary, reporting);
+    let outcome = trusted consume_panic(&primary, reporting = reporting);
 
     trusted bray.runtime.bootstrap.provider.release_owned(provider);
 
@@ -337,7 +337,7 @@ trusted internal func take_provider(pos primary: &mut StoredReportPrimary) -> br
     );
 }
 
-trusted internal func consume_panic(pos stored: &StoredReportPrimary, pos reporting: u32) -> (u32, ReportRecords)
+trusted internal func consume_panic(pos stored: &StoredReportPrimary, reporting: u32) -> (u32, ReportRecords)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let copy = stored.copy_message;
@@ -374,7 +374,7 @@ trusted internal func panic_reporting(pos pointer: DataPointer<PanicReportData>)
         trusted native_report_slot_callbacks(pointer = pointer),
     )
 {
-    return trusted consume_report(pointer, 1);
+    return trusted consume_report(pointer, reporting = 1);
 }
 
 @abi(c)
@@ -389,7 +389,7 @@ trusted internal func panic_propagation(pos pointer: DataPointer<PanicReportData
     )
     uses(intrinsic)
 {
-    _ = trusted consume_report(pointer, 1);
+    _ = trusted consume_report(pointer, reporting = 1);
 
     trusted core.target.abort();
 }
@@ -405,5 +405,5 @@ trusted internal func panic_report_destruction(pos pointer: DataPointer<PanicRep
         trusted native_report_slot_callbacks(pointer = pointer),
     )
 {
-    return trusted consume_report(pointer, 0);
+    return trusted consume_report(pointer, reporting = 0);
 }

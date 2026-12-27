@@ -76,6 +76,8 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) available_compiler_known_symbols: OnceLock<AvailableCompilerKnownSymbols>,
     pub(in crate::compilation) language_predicates: OnceLock<Arc<LanguagePredicates>>,
     pub(in crate::compilation) representation_types: RepresentationTypes,
+    /// The checks of the built-in integer operators. They depend on nothing but the target.
+    pub(in crate::compilation) operator_checks: Mutex<bray_lowering::OperatorChecks>,
     pub(in crate::compilation) module_contribution_gates:
         FactCellMap<ModulePartId, Arc<DiagnosticResult<bray_symbols::ModuleContributionGate>>>,
     pub(in crate::compilation) callable_type_directives:

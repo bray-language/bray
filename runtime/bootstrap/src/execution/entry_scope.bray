@@ -181,9 +181,9 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
         return status;
     }
 
-    let retirement = trusted retire_entry_execution(&selected, &saved);
+    let retirement = trusted retire_entry_execution(&selected, previous = &saved);
 
-    trusted restore_entry_execution(&selected, &mut saved);
+    trusted restore_entry_execution(&selected, previous = &mut saved);
 
     if suspended
     {
@@ -206,7 +206,7 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
 
 trusted internal func retire_entry_execution(
     pos selected: &Current,
-    pos previous: &(bray.runtime.bootstrap.host.ExecutionOwner?)
+    previous: &(bray.runtime.bootstrap.host.ExecutionOwner?)
 ) -> u32
     requires(
         trusted view_owned(owner = &selected.acquisition),
@@ -227,7 +227,7 @@ trusted internal func retire_entry_execution(
 
     return if retired matches ?_
     {
-        yield trusted bray.runtime.bootstrap.host.retire_execution(retired, 0);
+        yield trusted bray.runtime.bootstrap.host.retire_execution(retired, identity = 0);
     }
     else
     {
@@ -237,7 +237,7 @@ trusted internal func retire_entry_execution(
 
 trusted internal func restore_entry_execution(
     pos selected: &Current,
-    pos previous: &mut(bray.runtime.bootstrap.host.ExecutionOwner?)
+    previous: &mut(bray.runtime.bootstrap.host.ExecutionOwner?)
 )
     requires(
         trusted view_owned(owner = &selected.acquisition),

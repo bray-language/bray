@@ -13,7 +13,7 @@ using internal bray.runtime.bootstrap.host.product;
 
 // Directory backing is prepared outside the resident acquisition. Empty entries
 // are reused, so retained storage follows peak simultaneous names, not history.
-trusted internal func publish(pos owner: &Reference, pos runtime: u64) -> usize
+trusted internal func publish(pos owner: &Reference, runtime: u64) -> usize
     requires(trusted retained(owner = owner), trusted owned_reference(owner = owner))
     ensures(trusted retained(owner = owner), trusted owned_reference(owner = owner))
 {
@@ -21,13 +21,13 @@ trusted internal func publish(pos owner: &Reference, pos runtime: u64) -> usize
 
     while true
     {
-        let capacity = match consume trusted try_publish(owner, runtime, &mut prepared)
+        let capacity = match consume trusted try_publish(owner, runtime = runtime, prepared = &mut prepared)
         {
             case Ok(identity) { return identity; }
             case Error(capacity) { yield capacity; }
         };
 
-        if !trusted prepare_directory(owner, &mut prepared, capacity)
+        if !trusted prepare_directory(owner, prepared = &mut prepared, capacity = capacity)
         {
             return 0;
         }
@@ -36,8 +36,8 @@ trusted internal func publish(pos owner: &Reference, pos runtime: u64) -> usize
 
 trusted internal func try_publish(
     pos owner: &Reference,
-    pos runtime: u64,
-    pos prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
+    runtime: u64,
+    prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
 ) -> Result<usize, usize>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -80,7 +80,7 @@ trusted internal func try_publish(
         return Ok(event_name(host.retired_events + position, row.generation));
     }
 
-    match consume trusted reserve_directory(owner, &mut host.events, prepared)
+    match consume trusted reserve_directory(owner, &mut host.events, prepared = prepared)
     {
         case Ok(ready)
         {
@@ -158,7 +158,7 @@ internal func retire_directory(
 }
 
 // Finds the event with a name. The runtime zero stands for every runtime.
-trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: bool) -> Reference?
+trusted internal func lookup(pos runtime: u64, identity: usize, remove: bool) -> Reference?
     borrows(
         &bray.runtime.bootstrap.domain.BINDING,
         &bray.runtime.bootstrap.host.HOST_OWNER,
@@ -199,7 +199,7 @@ trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: 
 
         if remove
         {
-            offer_entry(row, position, &mut host.empty_event);
+            offer_entry(row, position = position, empty = &mut host.empty_event);
 
             return std.memory.replace<(Reference?)>(&mut row.owner, none);
         }
@@ -214,7 +214,7 @@ trusted internal func lookup(pos runtime: u64, pos identity: usize, pos remove: 
 
 // Removes the next event of a runtime at or after a cursor, and returns the cursor behind it. Shutdown advances through
 // the directory once, including across removals by callbacks. Closing runtimes reject new events.
-trusted internal func take_next(pos runtime: u64, pos cursor: usize) -> (Reference?, usize)
+trusted internal func take_next(pos runtime: u64, cursor: usize) -> (Reference?, usize)
     borrows(
         &bray.runtime.bootstrap.domain.BINDING,
         &bray.runtime.bootstrap.host.HOST_OWNER,
@@ -241,7 +241,7 @@ trusted internal func take_next(pos runtime: u64, pos cursor: usize) -> (Referen
         {
             if rows[index].owner matches ?_ && rows[index].runtime == runtime
             {
-                offer_entry(&mut rows[index], index + 1, &mut host.empty_event);
+                offer_entry(&mut rows[index], position = index + 1, empty = &mut host.empty_event);
 
                 return (std.memory.replace<(Reference?)>(&mut rows[index].owner, none), index + 1);
             }
@@ -253,7 +253,7 @@ trusted internal func take_next(pos runtime: u64, pos cursor: usize) -> (Referen
 
 // Offers an entry that becomes empty for new events. Once its generations are used up it stays empty, so a name never
 // returns.
-internal func offer_entry(pos row: &mut DirectoryEntry, pos position: usize, pos empty: &mut usize)
+internal func offer_entry(pos row: &mut DirectoryEntry, position: usize, empty: &mut usize)
 {
     if row.generation != std.numeric.U32_MAX
     {
@@ -310,7 +310,7 @@ trusted internal func signal(pos identity: usize) -> u32
         return 3;
     }
 
-    let acquired = lookup(0, identity, false);
+    let acquired = lookup(0, identity = identity, remove = false);
 
     if acquired matches none
     {
@@ -325,7 +325,7 @@ trusted internal func signal(pos identity: usize) -> u32
     return 0;
 }
 
-trusted internal func destruction(pos runtime: u64, pos identity: usize) -> u32
+trusted internal func destruction(pos runtime: u64, identity: usize) -> u32
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
 {
     if runtime == 0 || identity == 0
@@ -333,7 +333,7 @@ trusted internal func destruction(pos runtime: u64, pos identity: usize) -> u32
         return 3;
     }
 
-    let acquired = lookup(runtime, identity, true);
+    let acquired = lookup(runtime, identity = identity, remove = true);
 
     if acquired matches none
     {
@@ -355,7 +355,7 @@ trusted internal func clear(pos runtime: u64)
 
     while true
     {
-        let (acquired, next) = take_next(runtime, cursor);
+        let (acquired, next) = take_next(runtime, cursor = cursor);
 
         cursor = next;
 
@@ -375,18 +375,18 @@ trusted internal func clear(pos runtime: u64)
 trusted internal func reserve_directory(
     pos owner: &Reference,
     pos buffer: &mut(std.memory.RawBuffer<DirectoryEntry>?),
-    pos prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
+    prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)
 ) -> Result<bool, usize>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner), trusted isolated(storage = buffer.*, from = prepared))
 {
-    return bray.runtime.bootstrap.heap.reserve<DirectoryEntry>(buffer, prepared);
+    return bray.runtime.bootstrap.heap.reserve<DirectoryEntry>(buffer, prepared = prepared);
 }
 
 trusted internal func prepare_directory(
     pos owner: &Reference,
-    pos prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?),
-    pos capacity: usize
+    prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?),
+    capacity: usize
 ) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))

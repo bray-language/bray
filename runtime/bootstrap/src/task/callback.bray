@@ -16,7 +16,7 @@ internal const RESUMABLE: usize = 1;
 trusted internal func enter_callback(
     pos reference: &Reference,
     pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
-    pos resumable: bool
+    resumable: bool
 ) -> usize
     requires(trusted retained(owner = reference))
     ensures(trusted retained(owner = reference))
@@ -45,7 +45,7 @@ trusted internal func enter_callback(
     return previous;
 }
 
-trusted internal func leave_callback(pos reference: &Reference, pos previous: usize)
+trusted internal func leave_callback(pos reference: &Reference, previous: usize)
     requires(trusted retained(owner = reference))
     ensures(trusted retained(owner = reference))
     uses(intrinsic)

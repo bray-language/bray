@@ -46,7 +46,7 @@ trusted internal func close_cancellation(pos owner: &Reference)
     }
 }
 
-trusted internal func cancellation_change(pos reference: &Reference, pos operation: u32) -> u32
+trusted internal func cancellation_change(pos reference: &Reference, operation: u32) -> u32
     requires(trusted retained(owner = reference))
     ensures(trusted retained(owner = reference))
     when(trusted owned_reference(owner = reference))
@@ -60,7 +60,7 @@ trusted internal func cancellation_change(pos reference: &Reference, pos operati
 
     if operation == 0
     {
-        return request_bits(state & CANCELLATION_REQUESTED != 0, state == CANCELLATION_REQUESTED);
+        return request_bits(state & CANCELLATION_REQUESTED != 0, observable = state == CANCELLATION_REQUESTED);
     }
 
     while true
@@ -107,7 +107,7 @@ trusted internal func cancellation_change(pos reference: &Reference, pos operati
         {
             if operation == 1
             {
-                return request_bits(true, next == CANCELLATION_REQUESTED);
+                return request_bits(true, observable = next == CANCELLATION_REQUESTED);
             }
 
             return if operation == 3 && next == CANCELLATION_REQUESTED
@@ -124,7 +124,7 @@ trusted internal func cancellation_change(pos reference: &Reference, pos operati
     }
 }
 
-internal func request_bits(pos requested: bool, pos observable: bool) -> u32
+internal func request_bits(pos requested: bool, observable: bool) -> u32
 {
     let pending: u32 = if requested
     {

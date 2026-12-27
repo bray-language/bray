@@ -38,7 +38,7 @@ trusted internal func release_static_admission(pos owner: &mut AdmittedStatic)
 
         owner.source = false;
 
-        trusted owner.admission(1, output);
+        trusted owner.admission(1, outcome = output);
 
         _ = trusted drain_outcome(output, reporting = 1);
     }
@@ -69,7 +69,12 @@ trusted internal func drain_outcome(
     let value = trusted bray.runtime.bootstrap.report.incident.prepare(output);
     let failed: bool = value.state != bray.runtime.bootstrap.RUN_COMPLETED;
 
-    _ = trusted bray.runtime.bootstrap.consume_primary(value.primary, value.remaining, value.reserved, reporting);
+    _ = trusted bray.runtime.bootstrap.consume_primary(
+        value.primary,
+        value.remaining,
+        reserved = value.reserved,
+        reporting = reporting
+    );
 
     return if failed
     {
@@ -86,15 +91,20 @@ trusted internal func clean_static(pos owner: &mut AdmittedStatic) -> usize
 {
     owner.source = false;
 
-    return trusted run_static_cleanup(owner.prepare, owner.run_finalizer, owner.destroy, owner.detach);
+    return trusted run_static_cleanup(
+        owner.prepare,
+        owner.run_finalizer,
+        destroy = owner.destroy,
+        detach = owner.detach
+    );
 }
 
 // Cleans one static and returns how many of its two cleanup steps failed.
 trusted internal func run_static_cleanup(
     pos prepare: Transition,
     pos finalizer: End,
-    pos destroy: End,
-    pos detach: Transition
+    destroy: End,
+    detach: Transition
 ) -> usize
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)

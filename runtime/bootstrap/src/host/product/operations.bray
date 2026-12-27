@@ -26,8 +26,8 @@ internal func unavailable(pos status: u32) -> Observation
 trusted internal func transition_locked(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
     pos anchor: &mut bray.runtime.bootstrap.host.HostAnchor,
-    pos key: usize,
-    pos operation: u32
+    key: usize,
+    operation: u32
 ) -> Observation
     requires(
         lease.active,
@@ -44,7 +44,7 @@ trusted internal func transition_locked(
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
             let status = product.state.transition(operation);
 
@@ -60,7 +60,7 @@ trusted internal func transition_locked(
     return unavailable(3);
 }
 
-trusted internal func transition(pos key: usize, pos operation: u32) -> Observation
+trusted internal func transition(pos key: usize, operation: u32) -> Observation
     requires(trusted native_host())
 {
     let lease = bray.runtime.bootstrap.host.host_access();
@@ -72,5 +72,5 @@ trusted internal func transition(pos key: usize, pos operation: u32) -> Observat
 
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
 
-    return trusted transition_locked(&lease, &mut anchor, key, operation);
+    return trusted transition_locked(&lease, &mut anchor, key = key, operation = operation);
 }

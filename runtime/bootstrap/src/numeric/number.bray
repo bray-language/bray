@@ -24,7 +24,7 @@ trusted internal func zero(pos negative: bool) -> Number
     };
 }
 
-trusted internal func special(pos kind: u8, pos negative: bool) -> Number
+trusted internal func special(pos kind: u8, negative: bool) -> Number
 {
     let mut result = zero(negative);
 
@@ -84,7 +84,7 @@ trusted internal func absolute(pos value: &Number) -> Number
     return result;
 }
 
-trusted internal func scale_by(pos value: &Number, pos amount: i64) -> Number
+trusted internal func scale_by(pos value: &Number, amount: i64) -> Number
 {
     let mut result = duplicate(value);
 
@@ -93,7 +93,7 @@ trusted internal func scale_by(pos value: &Number, pos amount: i64) -> Number
     return result;
 }
 
-trusted internal func round(pos mut value: Number, pos precision: usize) -> Number
+trusted internal func round(pos mut value: Number, precision: usize) -> Number
 {
     if value.kind != 0 || precision == 0
     {
@@ -106,8 +106,8 @@ trusted internal func round(pos mut value: Number, pos precision: usize) -> Numb
     {
         let shift: usize = bits - precision;
         let guard: bool = bray.runtime.bootstrap.numeric.integer.bit(&value.mantissa, shift - 1);
-        let sticky: bool = bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, shift - 1);
-        let mut rounded = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, shift);
+        let sticky: bool = bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, count = shift - 1);
+        let mut rounded = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, count = shift);
 
         if guard && (sticky || bray.runtime.bootstrap.numeric.integer.bit(&rounded, 0))
         {
@@ -175,16 +175,16 @@ trusted internal func magnitude_order(pos left: &Number, pos right: &Number) -> 
         return -bray.runtime.bootstrap.numeric.integer.compare_shifted(
             &right.mantissa,
             &left.mantissa,
-            std.numeric.truncate_to<usize>(left.scale - right.scale),
-            false
+            shift = std.numeric.truncate_to<usize>(left.scale - right.scale),
+            low_one = false
         );
     }
 
     return bray.runtime.bootstrap.numeric.integer.compare_shifted(
         &left.mantissa,
         &right.mantissa,
-        std.numeric.truncate_to<usize>(right.scale - left.scale),
-        false
+        shift = std.numeric.truncate_to<usize>(right.scale - left.scale),
+        low_one = false
     );
 }
 
@@ -219,18 +219,18 @@ trusted internal func order(pos left: &Number, pos right: &Number) -> i64
     };
 }
 
-trusted internal func product(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+trusted internal func product(pos left: &Number, pos right: &Number, precision: usize) -> Number
 {
     let negative: bool = left.negative != right.negative;
 
     if left.kind == 2 || right.kind == 2 || left.kind == 1 && is_zero(right) || right.kind == 1 && is_zero(left)
     {
-        return special(2, false);
+        return special(2, negative = false);
     }
 
     if left.kind == 1 || right.kind == 1
     {
-        return special(1, negative);
+        return special(1, negative = negative);
     }
 
     if is_zero(left) || is_zero(right)
@@ -246,25 +246,25 @@ trusted internal func product(pos left: &Number, pos right: &Number, pos precisi
         scale = left.scale + right.scale
     };
 
-    return round(value, precision);
+    return round(value, precision = precision);
 }
 
 // Align far-separated rounded operands with a sticky low bit instead of
 // allocating storage proportional to their exponent gap.
-trusted internal func aligned(pos value: &Number, pos scale: i64) -> bray.runtime.bootstrap.numeric.integer.Natural
+trusted internal func aligned(pos value: &Number, scale: i64) -> bray.runtime.bootstrap.numeric.integer.Natural
 {
     if value.scale >= scale
     {
         return bray.runtime.bootstrap.numeric.integer.shift_left(
             &value.mantissa,
-            std.numeric.truncate_to<usize>(value.scale - scale)
+            count = std.numeric.truncate_to<usize>(value.scale - scale)
         );
     }
 
     let shift: usize = std.numeric.truncate_to<usize>(scale - value.scale);
-    let mut result = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, shift);
+    let mut result = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, count = shift);
 
-    if bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, shift)
+    if bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, count = shift)
     {
         if bray.runtime.bootstrap.numeric.integer.word_count(&result) == 0
         {
@@ -273,17 +273,17 @@ trusted internal func aligned(pos value: &Number, pos scale: i64) -> bray.runtim
 
         let low: u64 = bray.runtime.bootstrap.numeric.integer.word(&result, 0);
 
-        bray.runtime.bootstrap.numeric.integer.put(&mut result, 0, low | 1);
+        bray.runtime.bootstrap.numeric.integer.put(&mut result, 0, replacement = low | 1);
     }
 
     return result;
 }
 
-trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+trusted internal func sum(pos left: &Number, pos right: &Number, precision: usize) -> Number
 {
     if left.kind == 2 || right.kind == 2 || left.kind == 1 && right.kind == 1 && left.negative != right.negative
     {
-        return special(2, false);
+        return special(2, negative = false);
     }
 
     if left.kind == 1
@@ -303,12 +303,12 @@ trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: 
 
     if is_zero(left)
     {
-        return round(duplicate(right), precision);
+        return round(duplicate(right), precision = precision);
     }
 
     if is_zero(right)
     {
-        return round(duplicate(left), precision);
+        return round(duplicate(left), precision = precision);
     }
 
     let mut scale: i64 = left.scale;
@@ -346,8 +346,8 @@ trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: 
         }
     }
 
-    let a = aligned(left, scale);
-    let b = aligned(right, scale);
+    let a = aligned(left, scale = scale);
+    let b = aligned(right, scale = scale);
     let mut negative: bool = left.negative;
     let mut magnitude = bray.runtime.bootstrap.numeric.integer.zeroed(0);
 
@@ -355,7 +355,7 @@ trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: 
     {
         magnitude = bray.runtime.bootstrap.numeric.integer.add(&a, &b);
     }
-    else if bray.runtime.bootstrap.numeric.integer.compare_shifted(&a, &b, 0, false) >= 0
+    else if bray.runtime.bootstrap.numeric.integer.compare_shifted(&a, &b, shift = 0, low_one = false) >= 0
     {
         magnitude = bray.runtime.bootstrap.numeric.integer.subtract(&a, &b);
     }
@@ -377,31 +377,31 @@ trusted internal func sum(pos left: &Number, pos right: &Number, pos precision: 
             mantissa = magnitude,
             scale = scale
         },
-        precision
+        precision = precision
     );
 }
 
-trusted internal func difference(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+trusted internal func difference(pos left: &Number, pos right: &Number, precision: usize) -> Number
 {
     let opposite = negate(right);
 
-    return sum(left, &opposite, precision);
+    return sum(left, &opposite, precision = precision);
 }
 
 // Keep extra quotient bits and jam the exact remainder into the lowest bit.
 // Callers can round directly to IEEE, including at a subnormal midpoint.
-trusted internal func quotient(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+trusted internal func quotient(pos left: &Number, pos right: &Number, precision: usize) -> Number
 {
     let negative: bool = left.negative != right.negative;
 
     if left.kind == 2 || right.kind == 2 || left.kind == 1 && right.kind == 1 || is_zero(left) && is_zero(right)
     {
-        return special(2, false);
+        return special(2, negative = false);
     }
 
     if left.kind == 1 || is_zero(right)
     {
-        return special(1, negative);
+        return special(1, negative = negative);
     }
 
     if right.kind == 1 || is_zero(left)
@@ -417,7 +417,7 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, pos precis
 
     let numerator = bray.runtime.bootstrap.numeric.integer.shift_left(
         &left.mantissa,
-        if shift > 0
+        count = if shift > 0
         {
             yield std.numeric.truncate_to<usize>(shift);
         }
@@ -429,7 +429,7 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, pos precis
 
     let denominator = bray.runtime.bootstrap.numeric.integer.shift_left(
         &right.mantissa,
-        if shift < 0
+        count = if shift < 0
         {
             yield std.numeric.truncate_to<usize>(-shift);
         }
@@ -445,7 +445,7 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, pos precis
     {
         let low: u64 = bray.runtime.bootstrap.numeric.integer.word(&magnitude, 0);
 
-        bray.runtime.bootstrap.numeric.integer.put(&mut magnitude, 0, low | 1);
+        bray.runtime.bootstrap.numeric.integer.put(&mut magnitude, 0, replacement = low | 1);
     }
 
     return
@@ -457,12 +457,12 @@ trusted internal func quotient(pos left: &Number, pos right: &Number, pos precis
     };
 }
 
-trusted internal func divide(pos left: &Number, pos right: &Number, pos precision: usize) -> Number
+trusted internal func divide(pos left: &Number, pos right: &Number, precision: usize) -> Number
 {
-    return round(quotient(left, right, precision), precision);
+    return round(quotient(left, right, precision = precision), precision = precision);
 }
 
-trusted internal func divide_small(pos value: &Number, pos divisor: u64, pos precision: usize) -> Number
+trusted internal func divide_small(pos value: &Number, divisor: u64, precision: usize) -> Number
 {
     if value.kind != 0 || is_zero(value)
     {
@@ -481,14 +481,14 @@ trusted internal func divide_small(pos value: &Number, pos divisor: u64, pos pre
         yield 0;
     };
 
-    let numerator = bray.runtime.bootstrap.numeric.integer.shift_left(&value.mantissa, shift);
-    let (mut magnitude, inexact) = bray.runtime.bootstrap.numeric.integer.divide_small(&numerator, divisor);
+    let numerator = bray.runtime.bootstrap.numeric.integer.shift_left(&value.mantissa, count = shift);
+    let (mut magnitude, inexact) = bray.runtime.bootstrap.numeric.integer.divide_small(&numerator, divisor = divisor);
 
     if inexact
     {
         let low: u64 = bray.runtime.bootstrap.numeric.integer.word(&magnitude, 0);
 
-        bray.runtime.bootstrap.numeric.integer.put(&mut magnitude, 0, low | 1);
+        bray.runtime.bootstrap.numeric.integer.put(&mut magnitude, 0, replacement = low | 1);
     }
 
     return round(
@@ -498,11 +498,11 @@ trusted internal func divide_small(pos value: &Number, pos divisor: u64, pos pre
             mantissa = magnitude,
             scale = value.scale - std.numeric.truncate_to<i64>(shift)
         },
-        precision
+        precision = precision
     );
 }
 
-trusted internal func square_root(pos value: &Number, pos precision: usize) -> Number
+trusted internal func square_root(pos value: &Number, precision: usize) -> Number
 {
     if is_zero(value)
     {
@@ -511,12 +511,12 @@ trusted internal func square_root(pos value: &Number, pos precision: usize) -> N
 
     if value.kind == 2 || value.negative
     {
-        return special(2, false);
+        return special(2, negative = false);
     }
 
     if value.kind == 1
     {
-        return special(1, false);
+        return special(1, negative = false);
     }
 
     let bits: usize = bray.runtime.bootstrap.numeric.integer.bit_length(&value.mantissa);
@@ -532,14 +532,14 @@ trusted internal func square_root(pos value: &Number, pos precision: usize) -> N
         shift += 1;
     }
 
-    let expanded = bray.runtime.bootstrap.numeric.integer.shift_left(&value.mantissa, shift);
+    let expanded = bray.runtime.bootstrap.numeric.integer.shift_left(&value.mantissa, count = shift);
     let (mut root, inexact) = bray.runtime.bootstrap.numeric.integer.square_root(&expanded);
 
     if inexact
     {
         let low: u64 = bray.runtime.bootstrap.numeric.integer.word(&root, 0);
 
-        bray.runtime.bootstrap.numeric.integer.put(&mut root, 0, low | 1);
+        bray.runtime.bootstrap.numeric.integer.put(&mut root, 0, replacement = low | 1);
     }
 
     return round(
@@ -549,6 +549,6 @@ trusted internal func square_root(pos value: &Number, pos precision: usize) -> N
             mantissa = root,
             scale = (value.scale - std.numeric.truncate_to<i64>(shift)) / 2
         },
-        precision
+        precision = precision
     );
 }

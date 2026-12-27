@@ -80,7 +80,7 @@ func heap_bytes(bytes: usize, align: usize) -> usize?
     requires(align > 0)
     executes(pure, total)
 {
-    let payload_bytes: usize = maximum(bytes, right = 1);
+    let payload_bytes: usize = maximum(bytes, 1);
     let padding_bytes: usize = heap_alignment(align) - 1;
     let maximum_bytes: usize = internal std.memory.SIZE_LIMIT;
 
@@ -97,7 +97,7 @@ func heap_alignment(pos align: usize) -> usize
     ensures(result > 0)
     executes(pure, total)
 {
-    return maximum(align, right = std.memory.align_of<DataPointer<u8>>());
+    return maximum(align, std.memory.align_of<DataPointer<u8>>());
 }
 
 trusted func deallocate(pos pointer: DataPointer<u8>, bytes: usize, align: usize) -> unit
@@ -109,7 +109,7 @@ trusted func deallocate(pos pointer: DataPointer<u8>, bytes: usize, align: usize
     std.platform.heap.deallocate(pointer);
 }
 
-func maximum(pos left: usize, right: usize) -> usize
+func maximum(pos left: usize, pos right: usize) -> usize
     ensures(result >= left, result >= right)
     executes(pure, total)
 {

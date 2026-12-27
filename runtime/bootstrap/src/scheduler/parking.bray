@@ -29,7 +29,7 @@ internal func idle() -> Idle
 }
 
 // The idle threads that a thread which serves `lanes` belongs to.
-internal func idle_threads(pos value: &Domain, pos lanes: u32) -> &Idle
+internal func idle_threads(pos value: &Domain, lanes: u32) -> &Idle
 {
     return if lanes & 1 != 0
     {
@@ -43,20 +43,20 @@ internal func idle_threads(pos value: &Domain, pos lanes: u32) -> &Idle
 
 // A thread that finds nothing to do reads the number of changes before it looks, and sleeps only while that number
 // stays the same. A change after the look therefore always keeps it awake or wakes it.
-trusted internal func changes(pos owner: &Reference, pos lanes: u32) -> u32
+trusted internal func changes(pos owner: &Reference, lanes: u32) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    return core.atomic.load<u32, 1>(&idle_threads(trusted domain(owner), lanes).changes);
+    return core.atomic.load<u32, 1>(&idle_threads(trusted domain(owner), lanes = lanes).changes);
 }
 
 // Waits until the number of changes differs from `seen`, or for `milliseconds` at most.
-trusted internal func park_reference(pos owner: &Reference, pos lanes: u32, pos seen: u32, pos milliseconds: u32)
+trusted internal func park_reference(pos owner: &Reference, lanes: u32, seen: u32, milliseconds: u32)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
-    let threads = idle_threads(trusted domain(owner), lanes);
+    let threads = idle_threads(trusted domain(owner), lanes = lanes);
 
     for _ in 0..SPINS
     {
@@ -129,7 +129,7 @@ internal func ready_audience(pos lane: Lane, pos follower: Follower) -> Audience
         return Audience.Workers;
     }
 
-    return if serves(lane, follower.thread, follower.lanes)
+    return if serves(lane, thread = follower.thread, lanes = follower.lanes)
     {
         yield Audience.Nobody;
     }

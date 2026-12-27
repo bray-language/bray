@@ -35,7 +35,7 @@ trusted internal func task_event_creation() -> usize
 
     let identity = trusted bray.runtime.bootstrap.event.publish(
         &owner,
-        (trusted domain(bound_execution(&selected))).identity
+        runtime = (trusted domain(bound_execution(&selected))).identity
     );
 
     // The directory retains the event name. The call's independent storage
@@ -63,7 +63,7 @@ trusted internal func task_event_destruction(pos identity: usize) -> u32
 
     return trusted bray.runtime.bootstrap.event.destruction(
         (trusted domain(bound_execution(&selected))).identity,
-        identity
+        identity = identity
     );
 }
 

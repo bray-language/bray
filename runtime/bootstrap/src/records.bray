@@ -206,7 +206,7 @@ trusted internal func detach_record(pos pool: &mut ReportPool, pos chain: &mut R
     }
 
     let mut handle: usize = chain.head;
-    let first: &mut ReportRecord = record(pool, handle);
+    let first: &mut ReportRecord = record(pool, handle = handle);
 
     chain.head = first.next;
     first.next = 0;
@@ -236,7 +236,7 @@ trusted internal func append_record_values(
 
     if left.count != 0
     {
-        let last: &mut ReportRecord = record(pool, left.tail);
+        let last: &mut ReportRecord = record(pool, handle = left.tail);
 
         last.next = right.head;
     }
@@ -266,7 +266,7 @@ trusted internal func exchange_record(pos handle: usize, pos value: StoredReport
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let entry: &mut ReportRecord = record(guard.get(), handle);
+    let entry: &mut ReportRecord = record(guard.get(), handle = handle);
 
     return std.memory.replace<StoredReportPrimary>(&mut entry.value, value);
 }

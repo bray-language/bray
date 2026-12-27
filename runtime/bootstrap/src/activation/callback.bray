@@ -54,7 +54,7 @@ internal callable MoveAction =
         requires(trusted bray.runtime.bootstrap.entry.native_entry());
 
 // Whether the operation continues the body of the frame or its cleanup, which may suspend again.
-internal func resumable(pos operation: u32, pos argument: usize) -> bool
+internal func resumable(pos operation: u32, argument: usize) -> bool
     executes(pure, total)
 {
     return operation == RESUME || operation == CANCEL || operation == RESOLVE && argument != SYNCHRONOUS_DISPOSAL;
@@ -71,10 +71,10 @@ trusted internal func action<F>(pos callback: DataPointer<u8>) -> FunctionPointe
 // Calls the callback of the frame for the operation, which writes its progress to the output. `MOVE` has no progress.
 trusted internal func call(
     pos descriptor: DataPointer<bray.runtime.bootstrap.activation.Descriptor>,
-    pos frame: usize,
-    pos operation: u32,
-    pos argument: usize,
-    pos output: &mut bray.runtime.bootstrap.activation.Progress
+    frame: usize,
+    operation: u32,
+    argument: usize,
+    output: &mut bray.runtime.bootstrap.activation.Progress
 )
     requires(
         trusted ready(descriptor = descriptor),

@@ -42,8 +42,8 @@ trusted internal func release(pos owner: &mut Control, count: usize) -> bool
 
 trusted internal func publish(
     pos owner: &mut Control,
-    pos root: usize,
-    pos execution: bray.runtime.bootstrap.activation.requirements.Execution
+    root: usize,
+    execution: bray.runtime.bootstrap.activation.requirements.Execution
 )
     uses(intrinsic)
 {
@@ -88,7 +88,7 @@ trusted internal func suspend(
 
 // The activation driver calls this only after lexical cleanup. Moving a Task or
 // requesting cancellation never publishes completion or its visibility edge.
-trusted internal func complete(pos owner: &mut Control, pos outcome: Phase)
+trusted internal func complete(pos owner: &mut Control, outcome: Phase)
     requires(outcome matches Phase.Completed(_) | Phase.Terminal(_))
     uses(intrinsic)
 {

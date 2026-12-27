@@ -37,7 +37,7 @@ trusted internal func root_frame(pos frame: &usize) -> bray.runtime.bootstrap.ac
 @abi(c)
 trusted internal func root_execution(
     pos frame: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> Admission
     requires(
         trusted frame_input(owner = &frame),
@@ -117,8 +117,8 @@ trusted internal func root_execution(
 
             let owner = trusted bray.runtime.bootstrap.task.take_retained(reference);
             let token = trusted root_frame(&frame);
-            let status = trusted token.start_frame(selected, &owner, lane, outcome);
-            let admission = trusted publish_admission(&owner, status);
+            let status = trusted token.start_frame(selected, &owner, driver = lane, outcome = outcome);
+            let admission = trusted publish_admission(&owner, status = status);
 
             // The returned handle carries the claim of a started task.
             if status != 0 && trusted bray.runtime.bootstrap.task.destroy_claim(owner) != 0
@@ -156,7 +156,7 @@ trusted internal func root_execution(
             executes(pure, total) {};
 
         restored();
-        trusted publish_start_failure(result.status, outcome);
+        trusted publish_start_failure(result.status, outcome = outcome);
     }
 
     return result;
@@ -168,8 +168,8 @@ impl bray.runtime.bootstrap.activation.Producer
     trusted internal consume func start_frame(
         pos selected: &Current,
         pos reference: &bray.runtime.bootstrap.task.Reference,
-        pos driver: bray.runtime.bootstrap.scheduler.Lane?,
-        pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+        driver: bray.runtime.bootstrap.scheduler.Lane?,
+        outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
     ) -> u32
         requires(
             trusted view_owned(owner = &selected.acquisition),
@@ -195,7 +195,13 @@ impl bray.runtime.bootstrap.activation.Producer
         let active = trusted context(selected);
         let origin = active.thread;
 
-        let initial = match consume trusted bray.runtime.bootstrap.activation.requirements.read(&self, 0, 0, 0, origin)
+        let initial = match consume trusted bray.runtime.bootstrap.activation.requirements.read(
+            &self,
+            state = 0,
+            operation = 0,
+            argument = 0,
+            origin = origin
+        )
         {
             case ?value { yield value; }
             case none { return 3; }
@@ -214,7 +220,7 @@ impl bray.runtime.bootstrap.activation.Producer
             return 4;
         }
 
-        let (lane, status) = trusted select_lane(execution, 0, &initial, driver);
+        let (lane, status) = trusted select_lane(execution, registration = 0, execution = &initial, driver = driver);
 
         if status != 0
         {
@@ -225,7 +231,7 @@ impl bray.runtime.bootstrap.activation.Producer
 
         if !staffed
         {
-            let failure = trusted demand_worker(execution, bray.runtime.bootstrap.worker.DEMAND);
+            let failure = trusted demand_worker(execution, operation = bray.runtime.bootstrap.worker.DEMAND);
 
             if failure.stage != 0
             {
@@ -260,25 +266,25 @@ impl bray.runtime.bootstrap.activation.Producer
 
             trusted authorize(&self, initial.origin);
 
-            let root = trusted bray.runtime.bootstrap.activation.begin(self, initial.origin);
+            let root = trusted bray.runtime.bootstrap.activation.begin(self, origin = initial.origin);
 
-            bray.runtime.bootstrap.task.publish(control, root, initial);
+            bray.runtime.bootstrap.task.publish(control, root = root, execution = initial);
         }
 
         trusted bray.runtime.bootstrap.scheduler.register(
             trusted scheduler_reference(execution),
-            trusted bray.runtime.bootstrap.task.registration_of(reference),
-            trusted bray.runtime.bootstrap.task.source_claim(reference),
-            core.atomic.load<u64, 0>(&active.registration),
-            lane,
-            driver,
-            trusted follower_of(selected, execution)
+            registration = trusted bray.runtime.bootstrap.task.registration_of(reference),
+            task = trusted bray.runtime.bootstrap.task.source_claim(reference),
+            parent = core.atomic.load<u64, 0>(&active.registration),
+            lane = lane,
+            driver = driver,
+            follower = trusted follower_of(selected, execution)
         );
 
         // The worker that was found can have blocked before the task was there.
         if !staffed
         {
-            _ = trusted demand_worker(execution, bray.runtime.bootstrap.worker.REPLACE);
+            _ = trusted demand_worker(execution, operation = bray.runtime.bootstrap.worker.REPLACE);
         }
 
         return 0;

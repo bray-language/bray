@@ -2,7 +2,7 @@
 #[ignore = "tier:proof"]
 fn activation_retirement_does_not_preserve_dispatch_ownership() {
     let cases = [
-        ("invoke_retaining(cursor, 0, 0, 0, &mut outcome)", true),
+        ("invoke_retaining(cursor, driver = 0, operation = 0, argument = 0, outcome = &mut outcome)", true),
         ("destroy(cursor)", false),
     ]
     .into_iter()
@@ -27,7 +27,7 @@ fn activation_retirement_does_not_preserve_dispatch_ownership() {
                 let mut outcome = bray.runtime.bootstrap.activation.empty_progress();
 
                 _ = trusted bray.runtime.bootstrap.activation.execution.{action};
-                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, 0, 0, 0, &mut outcome);
+                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, driver = 0, operation = 0, argument = 0, outcome = &mut outcome);
             }}
             "#
         );
@@ -82,7 +82,7 @@ fn activation_completion_requires_the_exact_admitted_destination() {
             {{
                 let mut outcome = bray.runtime.bootstrap.activation.empty_progress();
 
-                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, 0, 4, destination, &mut outcome);
+                _ = bray.runtime.bootstrap.activation.execution.invoke_retaining(cursor, driver = 0, operation = 4, argument = destination, outcome = &mut outcome);
             }}
         "#
         );

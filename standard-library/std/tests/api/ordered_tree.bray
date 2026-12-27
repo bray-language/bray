@@ -15,31 +15,31 @@ const KEY_COUNT: usize = 600;
 func assert_ordered_node(
     pos nodes: &[std.collection.OrderedTreeNode],
     pos index: usize,
-    parent: usize?,
+    parent: u32?,
     position: usize
 ) -> usize
 {
     let node: &std.collection.OrderedTreeNode = &nodes[index];
 
     assert(node.parent == parent);
-    assert(node.position == position);
-    assert(node.length <= internal std.collection.ORDERED_TREE_NODE_CAPACITY);
+    assert(node.position as usize == position);
+    assert(node.length as usize <= internal std.collection.ORDERED_TREE_NODE_CAPACITY);
 
     if parent.is_present()
     {
-        assert(node.length >= internal std.collection.ORDERED_TREE_NODE_MINIMUM);
+        assert(node.length as usize >= internal std.collection.ORDERED_TREE_NODE_MINIMUM);
     }
 
-    let mut count: usize = node.length;
+    let mut count: usize = node.length as usize;
 
     if node.level > 0
     {
-        for place in 0..node.length + 1
+        for place in 0..node.length as usize + 1
         {
-            let child: usize = node.children[place];
+            let child: usize = node.children[place] as usize;
 
             assert(nodes[child].level + 1 == node.level);
-            count += assert_ordered_node(nodes, child, parent = index, position = place);
+            count += assert_ordered_node(nodes, child, parent = std.numeric.truncate_to<u32>(index), position = place);
         }
     }
 

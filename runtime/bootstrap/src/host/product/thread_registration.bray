@@ -96,7 +96,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     // Only threads with thread-local values need it.
     bray.runtime.bootstrap.thread.destruction.observe_thread_exit();
 
-    if trusted enter_domain(key, 0) == 0 || !trusted access_thread_dependencies(key, registration.identity)
+    if trusted enter_domain(key, depth = 0) == 0 || !trusted access_thread_dependencies(key, registration.identity)
     {
         return 4;
     }
@@ -112,7 +112,7 @@ trusted internal func thread_static_cleanup_registration(pos pointer: DataPointe
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if let ?domain = domain_in_host(host, attachment, key)
+    if let ?domain = domain_in_host(host, identity = attachment, key = key)
     {
         if domain.closing
         {

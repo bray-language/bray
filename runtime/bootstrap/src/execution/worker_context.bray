@@ -110,7 +110,7 @@ trusted internal func create_worker_context(
     {
         case Error(binding_status)
         {
-            _ = trusted bray.runtime.bootstrap.host.retire_execution(execution, 0);
+            _ = trusted bray.runtime.bootstrap.host.retire_execution(execution, identity = 0);
 
             return
             {

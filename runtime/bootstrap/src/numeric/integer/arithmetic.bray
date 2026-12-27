@@ -2,7 +2,7 @@ trusted internal module bray.runtime.bootstrap.numeric.integer;
 
 using std.numeric;
 
-trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natural
+trusted internal func shift_left(pos value: &Natural, count: usize) -> Natural
 {
     let source = read_words(value);
 
@@ -30,7 +30,7 @@ trusted internal func shift_left(pos value: &Natural, pos count: usize) -> Natur
     return trim(result);
 }
 
-trusted internal func shift_right(pos value: &Natural, pos count: usize) -> Natural
+trusted internal func shift_right(pos value: &Natural, count: usize) -> Natural
 {
     let whole: usize = count / 64;
     let source = read_words(value);
@@ -103,7 +103,7 @@ trusted internal func increment(pos value: &mut Natural)
     {
         let combined: u128 = (word(&value.*, index) as u128) + 1;
 
-        put(value, index, std.numeric.truncate_to<u64>(combined));
+        put(value, index, replacement = std.numeric.truncate_to<u64>(combined));
 
         if combined >> 64 == 0
         {
@@ -116,14 +116,14 @@ trusted internal func increment(pos value: &mut Natural)
     if previous < capacity(&value.*)
     {
         value.count += 1;
-        put(value, previous, 1);
+        put(value, previous, replacement = 1);
 
         return;
     }
 
     let mut replacement = zeroed(previous + 1);
 
-    put(&mut replacement, previous, 1);
+    put(&mut replacement, previous, replacement = 1);
 
     value.* = replacement;
 }
@@ -132,7 +132,7 @@ trusted internal func subtract(pos left: &Natural, pos right: &Natural) -> Natur
 {
     let mut result = duplicate(left);
 
-    subtract_shifted(write_words(&mut result), right, 0, false);
+    subtract_shifted(write_words(&mut result), right, shift = 0, low_one = false);
 
     return trim(result);
 }
@@ -155,12 +155,12 @@ trusted internal func multiply(pos left: &Natural, pos right: &Natural) -> Natur
     let mut result = zeroed(a.length() + b.length());
     let destination = write_words(&mut result);
 
-    multiply_to(a, b, destination);
+    multiply_to(a, b, destination = destination);
 
     return trim(result);
 }
 
-internal func multiply_to(pos left: &[u64], pos right: &[u64], pos destination: &mut [u64])
+internal func multiply_to(pos left: &[u64], pos right: &[u64], destination: &mut [u64])
     ensures(isolated(storage = left.*, from = destination), isolated(storage = right.*, from = destination))
 {
     for left_index in 0..left.length()

@@ -38,7 +38,7 @@ internal struct Slot
     mut record: bray.runtime.bootstrap.ReportRecords;
 }
 
-internal func empty_slot(pos identity: u64, pos next: usize, record: bray.runtime.bootstrap.ReportRecords) -> Slot
+internal func empty_slot(pos identity: u64, next: usize, record: bray.runtime.bootstrap.ReportRecords) -> Slot
     executes(pure, total)
 {
     return
@@ -148,8 +148,8 @@ internal union Growth
 // Allocation and disposal of replaced index storage happen outside the lock.
 trusted internal func prepare_growth(
     pos scheduler: &bray.runtime.bootstrap.scheduler.Reference,
-    pos prepared: &mut Prepared,
-    pos request: Growth
+    prepared: &mut Prepared,
+    request: Growth
 ) -> bool
     requires(
         trusted bray.runtime.bootstrap.scheduler.retained(owner = scheduler),
@@ -180,7 +180,7 @@ trusted internal func prepare_growth(
         }
         case Growth.Slots(capacity, rows)
         {
-            if !trusted bray.runtime.bootstrap.scheduler.cover(scheduler, rows)
+            if !trusted bray.runtime.bootstrap.scheduler.cover(scheduler, rows = rows)
             {
                 return false;
             }
@@ -194,15 +194,11 @@ trusted internal func prepare_growth(
 }
 
 // Leaves more than `kept` cells available, or requests the storage that it still needs.
-trusted internal func grow(
-    pos entries: &mut Entries,
-    pos prepared: &mut Prepared,
-    pos kept: usize
-) -> Result<bool, Growth>
+trusted internal func grow(pos entries: &mut Entries, prepared: &mut Prepared, kept: usize) -> Result<bool, Growth>
 {
     while entries.available <= kept
     {
-        match consume add_slab(entries, prepared)
+        match consume add_slab(entries, prepared = prepared)
         {
             case Ok(added)
             {
@@ -218,7 +214,7 @@ trusted internal func grow(
     return Ok(true);
 }
 
-trusted internal func add_slab(pos entries: &mut Entries, pos prepared: &mut Prepared) -> Result<bool, Growth>
+trusted internal func add_slab(pos entries: &mut Entries, prepared: &mut Prepared) -> Result<bool, Growth>
     uses(intrinsic)
 {
     let maximum: usize = 0xffffffff;
@@ -241,7 +237,7 @@ trusted internal func add_slab(pos entries: &mut Entries, pos prepared: &mut Pre
         yield maximum - entries.total;
     };
 
-    match consume bray.runtime.bootstrap.heap.reserve<Slab>(&mut entries.slabs, &mut prepared.slabs)
+    match consume bray.runtime.bootstrap.heap.reserve<Slab>(&mut entries.slabs, prepared = &mut prepared.slabs)
     {
         case Ok(ready)
         {
@@ -282,7 +278,7 @@ trusted internal func add_slab(pos entries: &mut Entries, pos prepared: &mut Pre
                     &mut slots,
                     empty_slot(
                         index as u64,
-                        if index == first
+                        next = if index == first
                         {
                             yield entries.free;
                         }
