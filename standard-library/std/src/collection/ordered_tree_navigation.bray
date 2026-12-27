@@ -62,7 +62,7 @@ trusted internal func ordered_tree_search<Item, Key>(pos tree: &OrderedTree<Item
             tree,
             key,
             node = node,
-            length = nodes[node].length,
+            length = nodes[node].length as usize,
         );
 
         if is_equal || nodes[node].level == 0
@@ -78,7 +78,7 @@ trusted internal func ordered_tree_search<Item, Key>(pos tree: &OrderedTree<Item
             };
         }
 
-        node = nodes[node].children[position];
+        node = nodes[node].children[position] as usize;
     }
 }
 
@@ -113,7 +113,7 @@ trusted internal func ordered_tree_bound<Item, Key>(
 
     while true
     {
-        let length: usize = nodes[node].length;
+        let length: usize = nodes[node].length as usize;
         let (first, is_equal) = ordered_tree_search_node<Item, Key>(tree, key, node = node, length = length);
 
         let position: usize = if is_equal && !inclusive
@@ -139,7 +139,7 @@ trusted internal func ordered_tree_bound<Item, Key>(
             return candidate;
         }
 
-        node = nodes[node].children[position];
+        node = nodes[node].children[position] as usize;
     }
 }
 
@@ -150,7 +150,7 @@ internal func ordered_tree_first_below(pos nodes: &[OrderedTreeNode], start: usi
 
     while nodes[node].level > 0
     {
-        node = nodes[node].children[0];
+        node = nodes[node].children[0] as usize;
     }
 
     return
@@ -167,13 +167,13 @@ internal func ordered_tree_last_below(pos nodes: &[OrderedTreeNode], start: usiz
 
     while nodes[node].level > 0
     {
-        node = nodes[node].children[nodes[node].length];
+        node = nodes[node].children[nodes[node].length as usize] as usize;
     }
 
     return
     {
         node = node,
-        position = nodes[node].length - 1,
+        position = nodes[node].length as usize - 1,
     };
 }
 
@@ -215,10 +215,10 @@ trusted internal func ordered_tree_successor<Item>(
 
     if node.level > 0
     {
-        return ordered_tree_first_below(nodes, start = node.children[position]);
+        return ordered_tree_first_below(nodes, start = node.children[position] as usize);
     }
 
-    if position < node.length
+    if position < node.length as usize
     {
         return OrderedTreePlace
         {
@@ -237,12 +237,12 @@ internal func ordered_tree_first_after(pos nodes: &[OrderedTreeNode], pos start:
 
     while true
     {
-        let parent: usize = node.parent?;
-        let position: usize = node.position;
+        let parent: usize = node.parent? as usize;
+        let position: usize = node.position as usize;
 
         node = &nodes[parent];
 
-        if position < node.length
+        if position < node.length as usize
         {
             return OrderedTreePlace
             {
