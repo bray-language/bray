@@ -11,6 +11,13 @@ pub enum DiagnosticPatternMissingCase {
     Boolean(bool),
     /// One named union variant.
     UnionVariant(crate::DiagnosticName),
+    /// A case that the match covers only for some values inside it.
+    Inside {
+        /// The case that is covered in part.
+        case: Box<Self>,
+        /// What is missing inside it.
+        missing: Box<Self>,
+    },
     /// Values outside the explicitly listed finite cases require a catch-all pattern.
     RemainingValues,
 }
@@ -23,6 +30,7 @@ impl DiagnosticPatternMissingCase {
             Self::NullablePresent => "nullable_present",
             Self::Boolean(_) => "boolean",
             Self::UnionVariant(_) => "union_variant",
+            Self::Inside { .. } => "inside",
             Self::RemainingValues => "remaining_values",
         }
     }

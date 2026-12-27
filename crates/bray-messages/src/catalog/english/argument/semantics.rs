@@ -35,6 +35,11 @@ fn format_english_pattern_missing_case(case: &DiagnosticPatternMissingCase) -> S
         DiagnosticPatternMissingCase::UnionVariant(name) => {
             format!("variant {}", format_english_quoted_text(name.as_str()))
         }
+        DiagnosticPatternMissingCase::Inside { case, missing } => format!(
+            "{} with {}",
+            format_english_pattern_missing_case(case),
+            format_english_pattern_missing_case(missing)
+        ),
         DiagnosticPatternMissingCase::RemainingValues => "a catch-all for remaining values".to_owned(),
     }
 }
