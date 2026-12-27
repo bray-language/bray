@@ -368,6 +368,8 @@ define_diagnostic_categories! {
     CheckingImplementationNotImported,
     /// A use of a member leaves a parameter of the implementation that provides it without an argument.
     CheckingUndeterminedImplementationParameter,
+    /// An implementation without a trait adds members to a type that the package does not own.
+    CheckingForeignInherentImplementation,
     /// A call leaves out a generic argument that none of its arguments decides.
     CheckingUndecidedGenericArgument,
     /// A path to a method or an overload is used as a value, although only a call can use it.
@@ -1066,6 +1068,7 @@ impl DiagnosticKind {
             Self::CheckingRefinementConstrainsSelf => 7224,
             Self::CheckingImplementationNotImported => 7200,
             Self::CheckingUndeterminedImplementationParameter => 7222,
+            Self::CheckingForeignInherentImplementation => 7311,
             Self::CheckingUndecidedGenericArgument => 7084,
             Self::CheckingCallRequired => 7280,
             Self::CheckingCapacityExceeded => 7114,
@@ -1510,6 +1513,7 @@ impl DiagnosticKind {
             Self::CheckingRefinementConstrainsSelf => "checking_refinement_constrains_self",
             Self::CheckingImplementationNotImported => "checking_implementation_not_imported",
             Self::CheckingUndeterminedImplementationParameter => "checking_undetermined_implementation_parameter",
+            Self::CheckingForeignInherentImplementation => "checking_foreign_inherent_implementation",
             Self::CheckingUndecidedGenericArgument => "checking_undecided_generic_argument",
             Self::CheckingCallRequired => "checking_call_required",
             Self::CheckingCapacityExceeded => "checking_capacity_exceeded",

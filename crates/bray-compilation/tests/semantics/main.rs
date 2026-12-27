@@ -86,6 +86,7 @@ mod hidden_borrows;
 mod hidden_callables;
 mod immutable_fields;
 mod indexing;
+mod inherent_subjects;
 mod isolated_postconditions;
 mod isolated_requirements;
 mod iterator_elements;
