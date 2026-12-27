@@ -887,6 +887,51 @@ func select_whole(pos cell: &Cell<Attempt<i32, Failure>>)
         assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
     }
 
+    #[test]
+    fn functions_and_lambdas_leave_the_types_of_other_arguments_to_the_remaining_arm() {
+        let compilation = compilation(
+            r#"module app;
+
+overload run =
+{
+    repeat,
+    visit,
+}
+
+func repeat(pos count: i64, pos action: func() -> i32) -> bool
+{
+    _ = count;
+    _ = action;
+
+    return true;
+}
+
+func visit<T>(pos items: &[T], pos action: func() -> i32) -> i32
+{
+    _ = items;
+    _ = action;
+
+    return 1;
+}
+
+func plain() -> i32
+{
+    return 1;
+}
+
+func select()
+{
+    let from_function: bool = run(3, plain);
+    let from_lambda: bool = run(3, lambda() -> i32 { return 1; });
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
     const fn is_callable_overload_diagnostic(kind: DiagnosticKind) -> bool {
         matches!(
             kind,

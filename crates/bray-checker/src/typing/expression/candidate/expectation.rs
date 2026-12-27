@@ -165,7 +165,7 @@ where
             && call
                 .arguments()
                 .iter()
-                .any(|argument| session.has_own_type(argument.expression()))
+                .any(|argument| session.hides_own_type(argument.expression()))
         {
             continue;
         }
