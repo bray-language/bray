@@ -1,11 +1,10 @@
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::collections::btree_map::Entry;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::{
-    CompilationFactKey, CompilationInputKey, FactCycle, FactNumber, FactQueryError, FactTaskPhase, InputFingerprint,
-    LocalStateFailure, TaskLocalOperation,
+    CompilationFactKey, CompilationInputKey, FactCycle, FactNumber, FactQueryError, FactTaskPhase, LocalStateFailure,
+    TaskLocalOperation,
 };
 
 /// How many of the last dependencies a new one is compared with before the list stores it.
@@ -79,12 +78,35 @@ struct FactTaskState {
 #[derive(Debug, Default)]
 pub(crate) struct RecordedDependencies {
     pub(crate) facts: Vec<FactNumber>,
-    pub(crate) inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
+    /// The inputs that have no bit.
+    pub(crate) inputs: BTreeSet<CompilationInputKey>,
+    /// The bits of the fixed inputs.
     pub(crate) fixed_inputs: u32,
+    /// The bits of the frozen facts.
     pub(crate) frozen_facts: u8,
 }
 
 impl RecordedDependencies {
+    pub(crate) fn of_input(input: CompilationInputKey) -> Self {
+        let mut dependencies = Self::default();
+
+        dependencies.record_input(&input);
+
+        dependencies
+    }
+
+    pub(crate) fn of_fact(fact: FactNumber) -> Self {
+        Self { facts: vec![fact], ..Self::default() }
+    }
+
+    pub(crate) fn frozen_facts(&self) -> impl Iterator<Item = &'static CompilationFactKey> {
+        let bits = self.frozen_facts;
+
+        CompilationFactKey::FROZEN
+            .iter()
+            .filter(move |fact| fact.frozen_bit().is_some_and(|bit| bits & bit != 0))
+    }
+
     fn record_fact(&mut self, fact: FactNumber) {
         // An evaluation asks for some facts again and again. Mostly it has just asked for them.
         if self.facts.iter().rev().take(RECENT_DEPENDENCIES).any(|recent| *recent == fact) {
@@ -103,25 +125,18 @@ impl RecordedDependencies {
         }
     }
 
-    fn record_input(&mut self, key: CompilationInputKey, fingerprint: InputFingerprint, context: &FactTaskContext) {
-        let input = self.inputs.entry(key);
-
-        if let Entry::Occupied(known) = &input {
-            assert_eq!(
-                *known.get(),
-                fingerprint,
-                "input {:?} changed during fact {:?}, task {:?}",
-                known.key(),
-                context.key(),
-                context.identity()
-            );
+    fn record_input(&mut self, input: &CompilationInputKey) {
+        match input.fixed_bit() {
+            Some(bit) => self.fixed_inputs |= bit,
+            None => {
+                // The record of the evaluation owns its inputs.
+                self.inputs.insert(input.clone());
+            }
         }
-
-        input.or_insert(fingerprint);
     }
 
-    /// Adds what another thread or a failed evaluation asked for in the evaluation of `context`.
-    fn add(&mut self, other: Self, context: &FactTaskContext) {
+    /// Adds what another thread or a failed evaluation asked for.
+    fn add(&mut self, other: Self) {
         if self.facts.is_empty() {
             self.facts = other.facts;
         } else {
@@ -129,10 +144,7 @@ impl RecordedDependencies {
             self.facts.extend(other.facts);
         }
 
-        for (key, fingerprint) in other.inputs {
-            self.record_input(key, fingerprint, context);
-        }
-
+        self.inputs.extend(other.inputs);
         self.fixed_inputs |= other.fixed_inputs;
         self.frozen_facts |= other.frozen_facts;
     }
@@ -180,6 +192,7 @@ impl FactTaskContext {
         let mut dependencies = std::mem::take(&mut state.dependencies);
 
         remove_duplicates(&mut dependencies.facts);
+        dependencies.facts.shrink_to_fit();
 
         dependencies
     }
@@ -212,8 +225,8 @@ impl FactTaskContext {
                 .current_in(self.data.runtime)
                 .filter(|(context, _)| !Arc::ptr_eq(&context.data, &self.data));
 
-            if let Some((requester, recorded)) = requester {
-                recorded.add(dependencies, requester);
+            if let Some((_, recorded)) = requester {
+                recorded.add(dependencies);
             }
 
             Ok(())
@@ -227,7 +240,7 @@ impl FactTaskContext {
             return;
         }
 
-        self.recording_state().dependencies.add(dependencies, self);
+        self.recording_state().dependencies.add(dependencies);
     }
 
     pub(crate) fn run<T>(&self, operation: impl FnOnce() -> Result<T, FactQueryError>) -> Result<T, FactQueryError> {
@@ -302,32 +315,25 @@ pub(crate) fn record_completed_request(
     })
 }
 
+/// Records that the current evaluation reads an input. An input that is not fixed has to be a known one.
 pub(crate) fn record_input(
     runtime: RuntimeIdentity,
     key: &CompilationInputKey,
-    fingerprint: Option<InputFingerprint>,
+    is_known: bool,
 ) -> Result<(), FactQueryError> {
     local_evaluations(TaskLocalOperation::Current, |active| {
         let Some((context, recorded)) = active.current_in(runtime) else {
             return Ok(());
         };
 
-        if let Some(bit) = key.fixed_bit() {
-            recorded.fixed_inputs |= bit;
+        assert!(
+            is_known,
+            "input {key:?} has no fingerprint for fact {:?}, task {:?}",
+            context.key(),
+            context.identity()
+        );
 
-            return Ok(());
-        }
-
-        let fingerprint = fingerprint.unwrap_or_else(|| {
-            panic!(
-                "input {key:?} has no fingerprint for fact {:?}, task {:?}",
-                context.key(),
-                context.identity()
-            )
-        });
-
-        // The record of the evaluation owns its inputs.
-        recorded.record_input(key.clone(), fingerprint, context);
+        recorded.record_input(key);
 
         Ok(())
     })
@@ -517,7 +523,6 @@ mod tests {
         FactTaskContext, FactTaskIdentity, RuntimeIdentity, capture_evaluations, current_context, record_frozen_fact,
         record_input, run_with_evaluations,
     };
-    use crate::fact::fingerprint::fingerprint;
     use crate::fact::{CompilationFactKey, CompilationInputKey};
 
     #[test]
@@ -605,25 +610,6 @@ mod tests {
     }
 
     #[test]
-    fn repeated_input_fingerprints_must_be_stable() {
-        let fact = CompilationFactKey::CheckDiagnostics;
-        let input = CompilationInputKey::Source(SourceId::new(7));
-
-        let context =
-            FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.clone().into(), None);
-
-        let first = fingerprint(&input, &1_u8);
-        let changed = fingerprint(&input, &2_u8);
-
-        let record = |fingerprint| context.run(|| record_input(RuntimeIdentity(6), &input, Some(fingerprint)));
-
-        record(first).expect("the first request of an input succeeds");
-        record(first).expect("the same input can be asked for again");
-
-        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| record(changed))).is_err());
-    }
-
-    #[test]
     fn missing_input_fingerprints_retain_task_and_input_identity() {
         let fact = CompilationFactKey::CheckDiagnostics;
         let input = CompilationInputKey::Source(SourceId::new(7));
@@ -631,7 +617,7 @@ mod tests {
         let context = FactTaskContext::with_cycle_key(RuntimeIdentity(6), FactTaskIdentity(8), fact.into(), None);
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            context.run(|| record_input(RuntimeIdentity(6), &input, None))
+            context.run(|| record_input(RuntimeIdentity(6), &input, false))
         }))
         .expect_err("missing input identity is a compiler invariant");
 

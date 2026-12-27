@@ -10,7 +10,7 @@ use crate::profile::{
 #[cfg(test)]
 use std::fmt;
 
-use super::super::records::FactRecords;
+use super::super::records::{FactRecord, FactRecords};
 use super::super::scheduler::FactScheduler;
 use super::super::task::{
     FactTaskContext, FactTaskIdentity, RecordedDependencies, RuntimeIdentity, active_facts, capture_evaluations,
@@ -100,7 +100,9 @@ impl FactRuntime {
             edits.iter().any(|edit| edit.source == source && edit.keeps_surface())
         });
 
-        let (records, invalidated) = self.records(None).retained(&inputs, identity_namespace_matches, edits);
+        let (records, invalidated) =
+            self.records(None)
+                .retained(&self.inputs, &inputs, identity_namespace_matches, edits);
 
         let reusable = records.keys().cloned().collect();
 
@@ -145,9 +147,9 @@ impl FactRuntime {
     }
 
     pub(crate) fn record_input(&self, key: CompilationInputKey) -> Result<(), FactQueryError> {
-        let fingerprint = key.fixed_bit().is_none().then(|| self.inputs.get(&key)).flatten();
+        let is_known = key.fixed_bit().is_some() || self.inputs.get(&key).is_some();
 
-        record_input(self.identity(), &key, fingerprint)
+        record_input(self.identity(), &key, is_known)
     }
 
     pub(crate) fn record_frozen_fact(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
@@ -354,37 +356,9 @@ impl FactRuntime {
 
     /// Records what the value of `key` depends on.
     pub(crate) fn record(&self, key: Arc<CompilationFactKey>, dependencies: RecordedDependencies) -> FactNumber {
-        let mut input_dependencies = dependencies.inputs;
+        let record = FactRecord::published(key, dependencies);
 
-        for (index, input) in CompilationInputKey::FIXED.iter().enumerate() {
-            if dependencies.fixed_inputs & (1 << index) == 0 {
-                continue;
-            }
-
-            let fingerprint = self
-                .inputs
-                .get(input)
-                .unwrap_or_else(|| panic!("fact {key:?}: fixed input {input:?} has no fingerprint"));
-
-            input_dependencies.insert(input.clone(), fingerprint);
-        }
-
-        let mut records = self.records(Some(&key));
-        let mut fact_dependencies = dependencies.facts;
-
-        for (index, fact) in CompilationFactKey::FROZEN.iter().enumerate() {
-            if dependencies.frozen_facts & (1 << index) == 0 {
-                continue;
-            }
-
-            let number = records
-                .number(fact)
-                .unwrap_or_else(|| panic!("fact {key:?}: completed dependency {fact:?} has no record"));
-
-            fact_dependencies.push(number);
-        }
-
-        records.insert(key, fact_dependencies, input_dependencies)
+        self.records(Some(record.key())).insert(record)
     }
 
     #[cfg(test)]
@@ -483,7 +457,7 @@ impl Drop for WaitGuard<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
     use std::panic::{AssertUnwindSafe, catch_unwind};
     use std::sync::{Arc, Mutex};
 
@@ -492,6 +466,7 @@ mod tests {
 
     use super::{FactEvaluationTestObserver, FactRuntime, run_with_evaluations};
     use crate::WorkerBudget;
+    use crate::fact::task::RecordedDependencies;
     use crate::fact::{CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell};
 
     #[test]
@@ -575,7 +550,7 @@ mod tests {
         inputs.insert(CompilationInputKey::SourceSet, &[1_u8]);
         runtime.set_inputs(inputs);
 
-        runtime.records(None).insert(Arc::new(key), [], BTreeMap::new());
+        runtime.record(Arc::new(key), RecordedDependencies::default());
 
         let mut updated_inputs = CompilationInputs::default();
 
@@ -600,45 +575,31 @@ mod tests {
 
         previous_inputs.insert(CompilationInputKey::SourceDiagnostics, &0_u8);
         previous_inputs.insert(CompilationInputKey::ProductKind, &0_u8);
-        runtime.set_inputs(previous_inputs.clone());
+        runtime.set_inputs(previous_inputs);
 
-        {
-            let mut records = runtime.records(None);
+        let mut deepest = runtime.record(
+            Arc::new(deep_root.clone()),
+            RecordedDependencies::of_input(CompilationInputKey::SourceDiagnostics),
+        );
 
-            let deep_input = previous_inputs
-                .get(&CompilationInputKey::SourceDiagnostics)
-                .unwrap_or_else(|| panic!("deep invalidation input must exist"));
+        for index in 1..DEPTH {
+            let key = source_syntax_key(index);
 
-            let mut deepest = records.insert(
-                Arc::new(deep_root.clone()),
-                [],
-                BTreeMap::from([(CompilationInputKey::SourceDiagnostics, deep_input)]),
-            );
-
-            for index in 1..DEPTH {
-                let key = source_syntax_key(index);
-
-                deepest = records.insert(Arc::new(key), [deepest], BTreeMap::new());
-            }
-
-            let wide_input = previous_inputs
-                .get(&CompilationInputKey::ProductKind)
-                .unwrap_or_else(|| panic!("wide invalidation input must exist"));
-
-            let widest = records.insert(
-                Arc::new(wide_root.clone()),
-                [],
-                BTreeMap::from([(CompilationInputKey::ProductKind, wide_input)]),
-            );
-
-            for index in 0..WIDTH {
-                let key = declaration_chunk_key(index);
-
-                records.insert(Arc::new(key), [widest], BTreeMap::new());
-            }
-
-            records.insert(Arc::new(unrelated.clone()), [], BTreeMap::new());
+            deepest = runtime.record(Arc::new(key), RecordedDependencies::of_fact(deepest));
         }
+
+        let widest = runtime.record(
+            Arc::new(wide_root.clone()),
+            RecordedDependencies::of_input(CompilationInputKey::ProductKind),
+        );
+
+        for index in 0..WIDTH {
+            let key = declaration_chunk_key(index);
+
+            runtime.record(Arc::new(key), RecordedDependencies::of_fact(widest));
+        }
+
+        runtime.record(Arc::new(unrelated.clone()), RecordedDependencies::default());
 
         let mut updated_inputs = CompilationInputs::default();
 
