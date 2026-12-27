@@ -225,6 +225,7 @@ The recognized numeric-policy declarations under `std.numeric` are:
 - `in_rounding_domain<Target, Source>(source)`,
 - the internal primitives `round_nearest_even`, `round_toward_zero`, `round_toward_negative_infinity`,
   `round_toward_positive_infinity`, and `round_away_from_zero`,
+- `converts_losslessly<Target, Source>()`,
 - `supports_truncation<Target, Source>()`,
 - `in_truncation_domain<Target, Source>(source)`,
 - `truncate_to<Target, Source>(source)`,

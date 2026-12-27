@@ -11,14 +11,16 @@ use bray_package_interface::InterfaceConstantCode;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplate, CallableContractTemplateQuery, CallableDefinitionId, CallableSignatureQuery,
-    ConstantTermData, GenericArgument, SymbolOrdinal,
-    SymbolQueryRequest,
+    ConstantTermData, GenericArgument, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use super::{SourceTemplateInput, callable_template_inputs, generic_template_inputs, template_result};
 use crate::compilation::{
     Compilation,
-    binder::{CompilationBindingContext, binding_query_error, imported_declaration_template_at, own_entry_count, visible_generic_parameters},
+    binder::{
+        CompilationBindingContext, binding_query_error, imported_declaration_template_at, own_entry_count,
+        visible_generic_parameters,
+    },
     constant::imported_code,
     implementation::FulfilledMember,
 };

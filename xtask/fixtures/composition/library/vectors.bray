@@ -14,7 +14,7 @@ func add_samples(pos left: Samples, pos right: std.simd.Simd<i32, 16>) -> Sample
 {
     return
     {
-        values = left.valid.select(left.values + right, right),
+        values = left.valid.select(when_true = left.values + right, when_false = right),
         valid = right.equal_elements(right),
     };
 }

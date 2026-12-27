@@ -174,7 +174,9 @@ foreign declaration can't use `Simd` in their place.
 
 Every vector is available on every target. An operation gives the same result on every target, for every CPU and in
 constant evaluation. Each element gets the result that the operation gives for one value, so the bits of a NaN are as
-open as they are there. A CPU without an instruction for an operation takes several steps for it.
+open as they are there. An operation that is an error in a constant for one value, such as a division by zero, is an
+error there for a vector too. A constant expression can't use `value[index]`, but it can index the result of
+`value.to_array()`. A CPU without an instruction for an operation takes several steps for it.
 
 An [asserted requirement](contracts-and-trust/preconditions-and-postconditions.md#asserted-conditions) of a vector
 operation covers all elements. A false one panics.
@@ -186,11 +188,11 @@ operation covers all elements. A false one panics.
 | `Simd<T, N>(array)` | The elements of a `[T; N]` in order. |
 | `Simd<T, N>.splat(value)` | `value` in every element. |
 | `Simd<T, N>.load(slice)` | The first `N` elements of a `&[T]`. The slice must have that many. |
-| `Simd<T, N>.load_or(slice, fill)` | The elements of the slice, up to `N`, and `fill` in the others. |
+| `Simd<T, N>.load_or(slice, fill = value)` | The elements of the slice, up to `N`, and `value` in the others. |
 | `value.store(slice)` | Writes the elements to the start of a `&mut [T]`, which must have at least `N` elements. |
 | `value.to_array()` | The elements as a `[T; N]`. |
 | `value[index]` | One element. `index` must be less than `N`. |
-| `value.with_element(index, element)` | The vector with one element replaced. `index` must be less than `N`. |
+| `value.with_element(element, index = i)` | The vector with element `i` replaced. `i` must be less than `N`. |
 
 No operation accesses storage outside its slice. A slice needs no alignment beyond that of `T`.
 
@@ -228,24 +230,24 @@ positions and return a mask. A comparison with a NaN is false.
 | `mask.any()` | Whether at least one element is true. |
 | `mask.all()` | Whether every element is true. |
 | `mask.bits()` | A `u64` whose bit `i` is set when element `i` is true. |
-| `mask.select(when_true, when_false)` | A vector with each element taken from one of two vectors. |
+| `mask.select(when_true = first, when_false = second)` | A vector with each element taken from `first` or `second`. |
 
 Masks can be created from an array or with `splat`, and support `&`, `|`, `^`, `~` and `==`.
 
 ### Moving elements
 
 `value.rearrange(positions)` takes a `[u8; N]`. Element `i` of the result is the element at `positions[i]`. Every
-position must be less than `N`. The positions can be known only at run time. With `positions.to_array()` they come from
-a second vector.
+position must be less than `N`, which `Simd<T, N>.positions_fit(positions)` tests. The positions can be known only at
+run time. With `positions.to_array()` they come from a second vector.
 
 `first.interleave_low(second)` and `first.interleave_high(second)` alternate the elements of the lower or upper halves,
 starting with an element of `first`.
 
 ### Changing the element type
 
-`value as Simd<U, N>` is available when `T` has a [plain conversion](expressions/conversion-expressions.md) to `U`. `value.truncate_to<U>()`
-converts each element as `std.numeric.truncate_to` does, and every element must belong to its input domain, which
-`in_truncation_domain<U>()` tests.
+`value as Simd<U, N>` is available when `T` has a [built-in plain conversion](expressions/conversion-expressions.md) to
+`U`, and converts each element that way. `value.truncate_to<U>()` converts each element as `std.numeric.truncate_to`
+does. Every element must belong to its input domain, which `in_truncation_domain<U>()` tests.
 
 `value.reinterpret<U, M>()` reads the bytes of a vector as elements of another type. Both vectors have the same size.
 The bytes are in little-endian order on every target. Sixteen `u8` become two `u64`, and the first `u8` is the least

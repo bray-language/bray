@@ -60,6 +60,46 @@ func constant_and_run_time_operations_agree()
     assert(integer_digest(left, right) != INTEGER_DIGEST);
 }
 
+/// Loads and stores slices, and moves and converts the elements.
+const func moved_elements(pos values: [u8; 6]) -> [i32; 6]
+{
+    let mut result: [u8; 6] = [0; 6];
+    let start = std.simd.Simd<u8, 4>.load(&values[0..4]);
+    let end = std.simd.Simd<u8, 2>.load_or(&values[5..6], fill = 9);
+
+    let positions: [u8; 4] = [3, 2, 1, 0];
+
+    if !std.simd.Simd<u8, 4>.positions_fit(positions)
+    {
+        return [0; 6];
+    }
+
+    start.with_element(8, index = 1).rearrange(positions).store(&mut result[0..4]);
+    end.store(&mut result[4..6]);
+
+    let converted = std.simd.Simd<u8, 4>.load(&result[2..6]) as std.simd.Simd<i32, 4>;
+    let last = converted.to_array();
+
+    return [result[0] as i32, result[1] as i32, last[0], last[1], last[2], last[3]];
+}
+
+const VALUES: [u8; 6] = [1, 2, 3, 4, 5, 6];
+
+const MOVED: [i32; 6] = moved_elements(VALUES);
+
+@test
+func slices_and_positions_agree_in_constants_and_at_run_time()
+{
+    let mut values: [u8; 6] = VALUES;
+
+    assert(MOVED == [4, 3, 8, 1, 6, 9]);
+    assert(moved_elements(values) == MOVED);
+
+    values[5] = 7;
+
+    assert(moved_elements(values) == [4, 3, 8, 1, 7, 9]);
+}
+
 @test
 func vectors_are_created_and_read()
 {
@@ -68,10 +108,10 @@ func vectors_are_created_and_read()
 
     assert(loaded.to_array() == [2, 3, 4, 5]);
     assert(loaded[values.length() - 2] == 5);
-    assert(loaded.with_element(0, 9).to_array() == [9, 3, 4, 5]);
-    assert(std.simd.Simd<u8, 4>.load_or(&values[3..5], 7).to_array() == [4, 5, 7, 7]);
-    assert(std.simd.Simd<u8, 4>.load_or(&values[..], 7).to_array() == [1, 2, 3, 4]);
-    assert(std.simd.Simd<u8, 4>.load_or(&values[0..0], 7).to_array() == [7, 7, 7, 7]);
+    assert(loaded.with_element(9, index = 0).to_array() == [9, 3, 4, 5]);
+    assert(std.simd.Simd<u8, 4>.load_or(&values[3..5], fill = 7).to_array() == [4, 5, 7, 7]);
+    assert(std.simd.Simd<u8, 4>.load_or(&values[..], fill = 7).to_array() == [1, 2, 3, 4]);
+    assert(std.simd.Simd<u8, 4>.load_or(&values[0..0], fill = 7).to_array() == [7, 7, 7, 7]);
 
     let mut destination: [u8; 5] = [0; 5];
 
@@ -187,7 +227,10 @@ func masks_answer_for_all_elements()
     assert((mask | empty) == mask);
     assert((mask ^ mask) == empty);
 
-    let chosen = mask.select(std.simd.Simd<u16, 4>.splat(1), std.simd.Simd<u16, 4>([5, 6, 7, 8]));
+    let chosen = mask.select(
+        when_true = std.simd.Simd<u16, 4>.splat(1),
+        when_false = std.simd.Simd<u16, 4>([5, 6, 7, 8]),
+    );
 
     assert(chosen.to_array() == [1, 6, 7, 1]);
 }

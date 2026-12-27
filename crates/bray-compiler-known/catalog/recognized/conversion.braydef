@@ -138,6 +138,16 @@ scope StandardNumeric at std.numeric {
         }
     }
 
+    declaration StandardConvertsLosslessly {
+        identity name converts_losslessly;
+        implementation NumericConversionLossless;
+
+        surface {
+            extern const func converts_losslessly<Target, Source>() -> bool
+                executes(pure, total);
+        }
+    }
+
     declaration StandardTruncationSupported {
         identity name supports_truncation;
         implementation NumericTruncationSupported;

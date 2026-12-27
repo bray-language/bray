@@ -73,6 +73,11 @@ extern internal const func round_away_from_zero<Target, Source>(pos source: Sour
     requires(in_rounding_domain<Target, Source>(source))
     executes(pure, total);
 
+/// Whether the target scalar type has an equal value for every value of the source scalar type. Such a pair has a
+/// built-in plain conversion.
+extern const func converts_losslessly<Target, Source>() -> bool
+    executes(pure, total);
+
 /// Whether the scalar type pair supports the truncation policy.
 extern const func supports_truncation<Target, Source>() -> bool
     executes(pure, total);

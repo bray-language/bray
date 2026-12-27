@@ -42,7 +42,7 @@ struct Simd<T, const N: usize>
     }
 
     /// Takes the elements that a slice has, up to `N`, and `fill` for the others.
-    const construct load_or(pos values: &[T], pos fill: T) -> Self
+    const construct load_or(pos values: &[T], fill: T) -> Self
     {
         if values.length() >= N
         {
@@ -91,8 +91,8 @@ impl Simd<T, N>
         }
     }
 
-    /// Returns the vector with another value in one element.
-    const func with_element(pos index: usize, pos value: T) -> Simd<T, N>
+    /// Returns the vector with `value` in the element at `index`.
+    const func with_element(pos value: T, index: usize) -> Simd<T, N>
         requires(assert(index < N, "the vector has an element at the index"))
     {
         let mut elements: [T; N] = self.elements;
@@ -123,14 +123,18 @@ impl Simd<T, N>
         return SimdMask<N>(elements_less_or_equal<T, N>(self.elements, other.elements));
     }
 
+    /// Tests whether every position is less than the number of elements.
+    static const func positions_fit(pos positions: [u8; N]) -> bool
+        executes(pure, total)
+    {
+        let count: u8 = std.numeric.truncate_to<u8, usize>(N);
+
+        return mask_all<N>(elements_less<u8, N>(positions, [count; N]));
+    }
+
     /// Takes the element at each of the positions.
     const func rearrange(pos positions: [u8; N]) -> Simd<T, N>
-        requires(
-            assert(
-                Simd<u8, N>(positions).less_elements(Simd<u8, N>.splat(std.numeric.truncate_to<u8, usize>(N))).all(),
-                "the vector has an element at each position"
-            )
-        )
+        requires(assert(Simd<T, N>.positions_fit(positions), "the vector has an element at each position"))
     {
         return Simd<T, N>(elements_permute<T, N>(self.elements, positions));
     }

@@ -716,6 +716,7 @@ mod tests {
             "StandardCheckedShiftLeft",
             "StandardCheckedShiftRight",
             "StandardCheckedSubtract",
+            "StandardConvertsLosslessly",
             "StandardCountLeadingZeros",
             "StandardCountOnes",
             "StandardCountTrailingZeros",

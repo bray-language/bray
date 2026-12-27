@@ -2,12 +2,14 @@ use std::num::NonZeroU16;
 
 use bray_bound_tree::BoundOperator;
 use bray_compiler_known::{ImplementationHook, IntegerRepresentation, RepresentationRole};
+use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
-    ConstantValueData, ConstantValueId, ConstantValueKind, IntegerConstant, RealConstantBits, SemanticValueStoreError,
-    TypeData, TypeId,
+    ConstantValueData, ConstantValueId, ConstantValueKind, IntegerConstant, RealConstantBits, SemanticValueStore,
+    SemanticValueStoreError, TypeData, TypeId,
 };
 use num_bigint::BigInt;
 
+use super::diagnostic::ConstantDiagnostic;
 use super::floating::fold_real_binary;
 use super::integer::{fits_integer_representation, from_big_integer, integer_to_usize, to_big_integer};
 use super::machine::{fold_machine_integer_binary, normalize_integer, width};
@@ -160,6 +162,26 @@ pub(super) fn element_value<C: CheckerRequestContext + ?Sized>(
     values
         .intern_constant_value(ConstantValueData::new(result, ConstantValueKind::Array(elements.into())))
         .map(Some)
+}
+
+/// Reports a division by a vector with a zero, like a division of one value by zero.
+pub(super) fn check_divisors(
+    values: &SemanticValueStore,
+    hook: ImplementationHook,
+    arguments: &[ConstantValueId],
+) -> Result<(), ConstantDiagnostic> {
+    let (ImplementationHook::ElementsDivide, [_, divisors]) = (hook, arguments) else {
+        return Ok(());
+    };
+
+    for divisor in sequence::elements(values, *divisors).into_iter().flatten() {
+        if let ConstantValueKind::Real(divisor) = values.constant_value_data(*divisor).kind() {
+            fold_real_binary(BoundOperator::Divide, *divisor, *divisor)
+                .map_err(|error| ConstantDiagnostic::operation(DiagnosticConstantOperation::Divide, error))?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Returns the scalar type of the elements of an argument.
@@ -322,7 +344,7 @@ fn binary(
 
     match (left, right) {
         (ConstantValueKind::Real(left), ConstantValueKind::Real(right)) => {
-            fold_real_binary(operator, *left, *right).expect("a real operation has a result for every value")
+            fold_real_binary(operator, *left, *right).expect("a real operation has a result, unless it divides by zero")
         }
         (ConstantValueKind::Boolean(left), ConstantValueKind::Boolean(right)) => {
             ConstantValueKind::Boolean(match hook {

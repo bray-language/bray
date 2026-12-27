@@ -31,11 +31,12 @@ where
     let mut budget = EvaluationBudget::from_limits(limits);
     let usage = ConstantEvaluationUsage::new(string_work(values, hook, arguments), 0, 0);
 
-    let charged = budget
+    let checked = budget
         .try_charge_usage(&usage)
-        .and_then(|()| budget.try_charge_elements(sequence::copied_elements(values, hook, arguments)));
+        .and_then(|()| budget.try_charge_elements(sequence::copied_elements(values, hook, arguments)))
+        .and_then(|()| super::elements::check_divisors(values, hook, arguments));
 
-    if let Err(problem) = charged {
+    if let Err(problem) = checked {
         return match problem.render(context, None, || Ok(result_type)) {
             Ok(diagnostic) => {
                 let mut diagnostics = DiagnosticBag::new();

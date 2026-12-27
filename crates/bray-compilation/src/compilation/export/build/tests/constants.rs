@@ -1253,7 +1253,9 @@ fn a_constant_checks_a_requirement_on_a_parameter_of_the_enclosing_type() {
 
         const IMPORTED: usize = example.package.api.Table<4>.counted(5).above(6);
         "#,
-        [super::fixtures::implementation_dependency(export(&provider))],
+        [super::fixtures::implementation_dependency(export(
+            &provider,
+        ))],
     );
 
     assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());

@@ -60,7 +60,7 @@ impl SimdMask<N>
     }
 
     /// Takes each element from `when_true` where the mask is true, and from `when_false` elsewhere.
-    const func select<T>(pos when_true: Simd<T, N>, pos when_false: Simd<T, N>) -> Simd<T, N>
+    const func select<T>(when_true: Simd<T, N>, when_false: Simd<T, N>) -> Simd<T, N>
         with(T: Copyable, vector_element<T>())
     {
         return Simd<T, N>(elements_select<T, N>(self.elements, when_true.elements, when_false.elements));
