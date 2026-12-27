@@ -275,3 +275,27 @@ fn nullable_elements_accept_present_values_and_none() {
         );
     }
 }
+
+#[test]
+fn a_present_element_waits_as_a_nullable_value_for_a_later_call() {
+    let errors = source_errors(
+        r#"
+            module app;
+
+            struct Holder { number: i32; }
+
+            func unchanged(pos value: i32) -> i32 { return value; }
+
+            func elements(pos holder: &Holder, pos number: i32) -> (i32?, i32)
+            {
+                let array: [i32?; 2] = [holder.number, unchanged(number)];
+                let nested: ((i32?, i32), [i32?; 2]) = ((number, unchanged(1)), array);
+                let ((left, _), _) = nested;
+
+                return (left, unchanged(number));
+            }
+        "#,
+    );
+
+    assert_eq!(errors, []);
+}
