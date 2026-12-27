@@ -27,15 +27,7 @@ fn a_debug_bundle_disappears_with_its_product_unless_it_holds_other_files() {
     for keeps_bundle in [false, true] {
         let directory = bray_testing::temporary_directory();
 
-        let fixture = linked_publication_fixture(
-            directory.path(),
-            linked_case(
-                LinkedProductKind::Executable,
-                ArtifactKind::Executable,
-                LinkedArtifactKind::Executable,
-                Some(LinkedArtifactKind::DebugCompanion),
-            ),
-        );
+        let fixture = linked_publication_fixture(directory.path(), debug_case());
 
         let outcome = ArtifactPublisher::new(&never_cancelled).publish_linked(
             &fixture.emission,
@@ -70,6 +62,66 @@ fn a_debug_bundle_disappears_with_its_product_unless_it_holds_other_files() {
         assert_eq!(bundle.exists(), keeps_bundle);
         assert_eq!(foreign.exists(), keeps_bundle);
     }
+}
+
+#[test]
+fn a_cancelled_first_publication_leaves_no_debug_bundle() {
+    for cancelled_after in ["primary.final", DEBUG_BUNDLE_COMPANION] {
+        let directory = bray_testing::temporary_directory();
+        let fixture = linked_publication_fixture(directory.path(), debug_case());
+        let published = directory.path().join(cancelled_after);
+
+        let outcome = ArtifactPublisher::new(&|| published.exists()).publish_linked(
+            &fixture.emission,
+            [],
+            &fixture.link,
+            &fixture.outcome,
+        );
+
+        assert!(matches!(outcome.status(), EmissionStatus::Cancelled), "{outcome:#?}");
+        assert!(!directory.path().join("primary.final").exists());
+        assert!(!directory.path().join("primary.final.dSYM").exists());
+    }
+}
+
+#[test]
+fn a_stale_debug_bundle_is_restored_after_cancellation_and_removed_after_success() {
+    let directory = bray_testing::temporary_directory();
+    let first = linked_publication_fixture(directory.path(), debug_case());
+
+    let outcome =
+        ArtifactPublisher::new(&never_cancelled).publish_linked(&first.emission, [], &first.link, &first.outcome);
+
+    assert!(matches!(outcome.status(), EmissionStatus::Complete), "{outcome:#?}");
+
+    let companion = directory.path().join(DEBUG_BUNDLE_COMPANION);
+
+    let without_companion = linked_case(
+        LinkedProductKind::Executable,
+        ArtifactKind::Executable,
+        LinkedArtifactKind::Executable,
+        None,
+    );
+
+    let cancelled = linked_publication_fixture(directory.path(), without_companion);
+
+    let outcome = ArtifactPublisher::new(&|| !companion.exists()).publish_linked(
+        &cancelled.emission,
+        [],
+        &cancelled.link,
+        &cancelled.outcome,
+    );
+
+    assert!(matches!(outcome.status(), EmissionStatus::Cancelled), "{outcome:#?}");
+    assert_eq!(file_bytes(&companion), b"companion linked bytes");
+
+    let second = linked_publication_fixture(directory.path(), without_companion);
+
+    let outcome =
+        ArtifactPublisher::new(&never_cancelled).publish_linked(&second.emission, [], &second.link, &second.outcome);
+
+    assert!(matches!(outcome.status(), EmissionStatus::Complete), "{outcome:#?}");
+    assert!(!directory.path().join("primary.final.dSYM").exists());
 }
 
 #[test]
@@ -337,6 +389,15 @@ const fn linked_case(
     companion: Option<LinkedArtifactKind>,
 ) -> LinkedPublicationCase {
     LinkedPublicationCase { product, artifact, linked, companion }
+}
+
+const fn debug_case() -> LinkedPublicationCase {
+    linked_case(
+        LinkedProductKind::Executable,
+        ArtifactKind::Executable,
+        LinkedArtifactKind::Executable,
+        Some(LinkedArtifactKind::DebugCompanion),
+    )
 }
 
 fn linked_publication_fixture(directory: &Path, case: LinkedPublicationCase) -> LinkedPublicationFixture {

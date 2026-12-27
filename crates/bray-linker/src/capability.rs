@@ -606,7 +606,6 @@ fn linked_plan_capabilities(
             capabilities.push(LinkPlanCapability::SearchPath(LinkSearchPathKind::Framework));
 
             capabilities.push(LinkPlanCapability::Debug(DebugLinkPolicy::None));
-            capabilities.push(LinkPlanCapability::Debug(DebugLinkPolicy::Embedded));
         }
         ObjectFormat::WebAssembly | ObjectFormat::Xcoff => {}
     }

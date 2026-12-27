@@ -174,6 +174,11 @@ pub(super) fn prune_generations(
 pub(super) fn remove_published_file(path: &Path) -> std::io::Result<()> {
     std::fs::remove_file(path)?;
 
+    remove_empty_bundle(path)
+}
+
+/// Removes the directories of the debug bundle that would hold this file, unless they hold other files.
+pub(super) fn remove_empty_bundle(path: &Path) -> std::io::Result<()> {
     let Some(content) = path
         .parent()
         .filter(|directory| directory.ends_with(bray_target::DEBUG_BUNDLE_CONTENT))
@@ -186,7 +191,8 @@ pub(super) fn remove_published_file(path: &Path) -> std::io::Result<()> {
     for directory in content.ancestors().take(bundle_depth) {
         match std::fs::remove_dir(directory) {
             Ok(()) => {}
-            // Another program added files to the bundle.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            // The bundle holds its companion or files of another program.
             Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => break,
             Err(error) => return Err(error),
         }
@@ -209,7 +215,10 @@ pub(super) fn remove_public_file(root: &Path, relative: &Path) -> Result<(), Sto
             remove_published_file(&path).map_err(|error| StorageError::io(&path, StorageOperation::Remove, error))
         }
         Ok(_) => Err(StorageError::new(&path, StorageErrorKind::UnsafePath)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        // An interrupted publication can leave the directories of a bundle without the file.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            remove_empty_bundle(&path).map_err(|error| StorageError::io(&path, StorageOperation::Remove, error))
+        }
         Err(error) => Err(StorageError::io(&path, StorageOperation::Inspect, error)),
     }
 }

@@ -16,7 +16,9 @@ use crate::storage::{
     StorageContext, StorageLease, StorageProduct, create_managed_path, prepare_store, require_directory,
 };
 
-use super::projection::{commit_public_projections, prepare_public_projections, rollback_public_projections};
+use super::projection::{
+    commit_public_projections, prepare_public_projections, remove_stale_bundles, rollback_public_projections,
+};
 
 use crate::artifact::content::validate_staged_content;
 use crate::publication::diagnostic::OutputFailure;
@@ -122,7 +124,7 @@ pub(in crate::publication) fn publish_managed_generation(
     super::recovery::record_publication(&layout.metadata, &manifest)
         .map_err(|error| storage_failure(first.planned, error))?;
 
-    let committed = commit_public_projections(projections, cancellation)?;
+    let committed = commit_public_projections(root, projections, cancellation)?;
 
     let reference = GenerationReference::publish(GenerationReferenceEntry::new(locator, identity), prior_reference);
 
@@ -141,6 +143,10 @@ pub(in crate::publication) fn publish_managed_generation(
         .err()
         .map(|error| planned_error(first.planned, PublicationErrorKind::Storage(Box::new(error))));
 
+    let bundle_warning = remove_stale_bundles(&committed)
+        .err()
+        .map(|error| planned_error(first.planned, PublicationErrorKind::Storage(Box::new(error))));
+
     drop(committed);
 
     let retention_warning = if cancellation.is_cancelled() || journal_warning.is_some() {
@@ -149,7 +155,7 @@ pub(in crate::publication) fn publish_managed_generation(
         retain_recent_generations(root, &layout, &reference, first.planned, cancellation).err()
     };
 
-    let warning = journal_warning.or(retention_warning);
+    let warning = journal_warning.or(bundle_warning).or(retention_warning);
 
     let artifacts = EmittedArtifactSet::from_publication(plan, emitted);
 
