@@ -34,6 +34,7 @@ pub(super) enum InferenceFailure {
     },
 }
 
+/// Returns the generic arguments that a call leaves out, or `None` when an argument has no parameter to go to.
 pub(super) fn infer_call_generic_arguments<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
@@ -41,12 +42,12 @@ pub(super) fn infer_call_generic_arguments<C>(
     parameters: &[GenericParameterSymbolId],
     types: &CheckedExpressionTypes,
     is_final: bool,
-) -> Result<InferredArguments, InferenceFailure>
+) -> Result<Option<InferredArguments>, InferenceFailure>
 where
     C: CheckerRequestContext + ?Sized,
 {
     if parameters.is_empty() {
-        return Ok(InferredArguments::default());
+        return Ok(Some(InferredArguments::default()));
     }
 
     let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
@@ -63,12 +64,14 @@ where
         );
     };
 
-    let parameter_indices = crate::typing::selection::argument_parameter_indices(
+    // rust-style: allow(discarded-failure-cause, reason = "the selection of the call rejects the candidate for the same reason and reports it")
+    let Ok(parameter_indices) = crate::typing::selection::argument_parameter_indices(
         call.arguments(),
         callable.parameters(),
         callable.is_variadic(),
-    )
-    .map_err(|_| InferenceFailure::UntypedArgument)?;
+    ) else {
+        return Ok(None);
+    };
 
     let inferable = parameters.iter().copied().collect::<BTreeSet<_>>();
     let mut inference = GenericArgumentInference::new(request, inferable);
@@ -137,10 +140,10 @@ where
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(InferredArguments {
+    Ok(Some(InferredArguments {
         arguments,
         choices: inference.choices.into_choices().collect(),
-    })
+    }))
 }
 
 /// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it

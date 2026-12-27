@@ -229,6 +229,7 @@ fn add_parameter_expectations<'candidate, C>(
         })
         .collect::<Result<Vec<_>, _>>();
 
+    // rust-style: allow(discarded-failure-cause, reason = "the selection of the call reports an argument without a parameter")
     let Ok(mut parameter_types) = parameter_types else {
         return;
     };

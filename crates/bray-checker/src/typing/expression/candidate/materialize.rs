@@ -147,7 +147,13 @@ where
 
         let inferred =
             match infer_call_generic_arguments(request, prepared.expression, open, parameters, types, is_final) {
-                Ok(inferred) => inferred,
+                Ok(Some(inferred)) => inferred,
+                Ok(None) => {
+                    // The selection rejects this candidate whatever its generic arguments are, and says why.
+                    candidates.push(open.clone());
+
+                    continue;
+                }
                 Err(failure) => {
                     if is_only_candidate {
                         rejection_hint = Some(super::constraints::CandidateRejection::GenericArguments(failure));

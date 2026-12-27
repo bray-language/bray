@@ -1,7 +1,10 @@
 use bray_compilation::Compilation;
-use bray_diagnostics::{DiagnosticArgName, DiagnosticKind};
+use bray_diagnostics::{
+    DiagnosticArgName, DiagnosticCallableArgumentRejection, DiagnosticKind, DiagnosticSelectionRejectionReason,
+};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
+use super::support::selection::selection_rejections;
 use crate::test_support::compilation;
 
 /// A program in which `check` runs `statement` with an `i32`, a `u8`, a `u32` and an array of four bytes.
@@ -113,4 +116,61 @@ fn arguments_that_disagree_have_the_wrong_type() {
         assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIncompatibleExpressionType);
         assert_eq!(diagnostics.errors().count(), 1, "{statement}\n{diagnostics:?}");
     }
+}
+
+#[test]
+fn arguments_without_a_parameter_say_why() {
+    use DiagnosticCallableArgumentRejection as Rejection;
+
+    assert_argument_rejection("echo(1, 2)", |reason| {
+        matches!(reason, Rejection::PositionalUnavailable { ordinal: 1 })
+    });
+
+    assert_argument_rejection("echo(other = 1)", |reason| matches!(reason, Rejection::UnknownName { .. }));
+
+    assert_argument_rejection("holder.echo(other = 1)", |reason| {
+        matches!(reason, Rejection::UnknownName { .. })
+    });
+
+    assert_argument_rejection("first(a = 1, 2)", |reason| {
+        matches!(reason, Rejection::PositionalAfterNamed { ordinal: 1 })
+    });
+
+    assert_argument_rejection("first(1, a = 2)", |reason| {
+        matches!(reason, Rejection::Duplicate { ordinal: 1, .. })
+    });
+}
+
+/// Asserts that the only error of a call is that its one candidate rejects an argument for the expected reason.
+#[track_caller]
+fn assert_argument_rejection(call: &str, is_expected: impl Fn(&DiagnosticCallableArgumentRejection) -> bool) {
+    let application = calling(&format!("let value = {call};"));
+    let diagnostics = application.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIncompatibleCandidate);
+    assert_eq!(diagnostics.errors().count(), 1, "{call}\n{diagnostics:?}");
+
+    let diagnostic = diagnostics.errors().next().expect("the call has one error");
+
+    let [rejection] = selection_rejections(diagnostic).rejections() else {
+        panic!("{call} has one candidate: {diagnostic:?}");
+    };
+
+    assert!(
+        matches!(rejection.reason(), DiagnosticSelectionRejectionReason::CallableArgument(reason) if is_expected(reason)),
+        "{call}\n{rejection:?}"
+    );
+}
+
+#[test]
+fn an_overload_lists_every_generic_candidate_that_rejects_an_argument() {
+    let application = calling("let value: u8 = some(1, small); let other = some(1, 2, 3);");
+    let diagnostics = application.check_diagnostics();
+
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingIncompatibleCandidate);
+    assert_eq!(diagnostics.errors().count(), 1, "{diagnostics:?}");
+
+    let diagnostic = diagnostics.errors().next().expect("the last call must be rejected");
+
+    assert_eq!(selection_rejections(diagnostic).rejections().len(), 2);
 }
