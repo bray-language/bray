@@ -62,6 +62,9 @@ impl SemanticUnifier<'_> {
                 }
                 // A constant can mention a type parameter without containing a value of that type.
                 (SemanticReference::ConstantTerm(_), GenericParameterSymbolId::Type(_)) => {}
+                // A member of an open type can be any type, so also one that makes a binding of that type to itself true.
+                (SemanticReference::Type(ty), GenericParameterSymbolId::Type(_))
+                    if matches!(self.values.type_data(*ty), TypeData::TypeValuedMemberProjection { .. }) => {}
                 _ => self.values.written_references(reference, |reference| pending.push(reference)),
             }
         }

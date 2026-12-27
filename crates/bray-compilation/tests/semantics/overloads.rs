@@ -557,3 +557,40 @@ fn an_arm_with_a_trait_constraint_conflicts_with_an_arm_for_a_type_that_has_the_
         assert_eq!(source_errors(&source), expected, "{source}");
     }
 }
+
+#[test]
+fn an_arm_conflicts_when_a_parameter_can_equal_an_expression_of_itself() {
+    let conflict = |arm: &str| (DiagnosticKind::CheckingConflictingCallableOverloadSignature, arm.to_owned());
+
+    for (declarations, first, second) in [
+        // `Wrap<i32>` has itself as the first parameter and `Wrap` of its member as the second one.
+        (
+            "trait Source { type Item; }
+         struct Wrap<T> { value: T; }
+         impl WrapSource = Wrap<T>(Source) { type Item = T; }",
+            "<T>(pos left: &T, pos right: &T)",
+            "<T>(pos left: &T, pos right: &Wrap<T(Source).Item>) with(T: Source)",
+        ),
+        // Zero is half of itself.
+        (
+            "struct Two<const A: usize, const B: usize> { value: u8; }",
+            "<const N: usize>(pos value: &Two<N, N>)",
+            "<const N: usize>(pos value: &Two<N, N / 2>)",
+        ),
+    ] {
+        let source = format!(
+            "module app; {declarations} func first{first} {{}} func second{second} {{}}
+            overload both = {{ first, second }}"
+        );
+
+        assert_eq!(source_errors(&source), [conflict("first"), conflict("second")], "{source}");
+    }
+
+    // No type has a structure around itself as its value.
+    let apart = "module app; struct Wrap<T> { value: T; }
+        func first<T>(pos left: &T, pos right: &T) {}
+        func second<T>(pos left: &T, pos right: &Wrap<T>) {}
+        overload both = { first, second }";
+
+    assert_eq!(source_errors(apart), []);
+}

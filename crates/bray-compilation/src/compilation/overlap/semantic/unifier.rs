@@ -268,7 +268,10 @@ impl<'values> SemanticUnifier<'values> {
                 return self.constants_may_overlap(bound, right);
             }
 
-            return self.bind_const_parameter(parameter, right);
+            // An expression of the parameter itself, such as `N / 2`, can have the value of the parameter.
+            self.constant_bindings.insert(parameter, right);
+
+            return true;
         }
 
         if let Some(parameter) = self.header_const_parameter(right) {
@@ -276,7 +279,9 @@ impl<'values> SemanticUnifier<'values> {
                 return self.constants_may_overlap(left, bound);
             }
 
-            return self.bind_const_parameter(parameter, left);
+            self.constant_bindings.insert(parameter, left);
+
+            return true;
         }
 
         let left_integer = self.values.constant_term_integer(left);
@@ -294,16 +299,6 @@ impl<'values> SemanticUnifier<'values> {
                 _ => true,
             },
         }
-    }
-
-    fn bind_const_parameter(&mut self, parameter: GenericConstParameterSymbolId, value: ConstantTermId) -> bool {
-        if self.contains_parameter(SemanticReference::ConstantTerm(value), parameter.into()) {
-            return false;
-        }
-
-        self.constant_bindings.insert(parameter, value);
-
-        true
     }
 
     fn header_const_parameter(&self, term: ConstantTermId) -> Option<GenericConstParameterSymbolId> {

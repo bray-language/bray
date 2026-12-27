@@ -36,10 +36,12 @@ impl Compilation {
     }
 
     /// Returns whether a constraint of a generic declaration is disproven under a substitution that may leave some of
-    /// its parameters standing for themselves. A trait constraint counts once it names only concrete types, a type condition once it holds for no choice of the open parameters,
-    /// a predicate once it reads only known arguments, and any other constraint once the whole substitution is
-    /// concrete, because a constraint about an open parameter can fail without being false for every type that the
-    /// parameter stands for.
+    /// its parameters standing for themselves.
+    ///
+    /// A constraint about an open parameter can fail without being false for every type that the parameter stands for.
+    /// So a trait constraint counts once it names only concrete types, a type condition once it holds for no choice of
+    /// the open parameters, and a predicate once it reads only known arguments. Any other constraint counts once the
+    /// whole substitution is concrete.
     pub(in crate::compilation) fn generic_declaration_disproven(
         &self,
         template: &GenericDeclarationTemplate,
