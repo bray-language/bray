@@ -1,6 +1,6 @@
 use crate::{
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, LanguagePredicates,
-    SemanticUnitContext,
+    RepresentationTypes, SemanticUnitContext,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_source::SourceSnapshot;
@@ -21,6 +21,7 @@ pub(crate) struct TestCheckerContext {
     source: Option<SourceSnapshot>,
     target: Option<TargetProfile>,
     semantic_values: Option<SemanticValueStore>,
+    representation_types: RepresentationTypes,
 }
 
 impl TestCheckerContext {
@@ -33,6 +34,7 @@ impl TestCheckerContext {
             source: None,
             target: None,
             semantic_values: None,
+            representation_types: RepresentationTypes::default(),
         }
     }
 
@@ -45,6 +47,7 @@ impl TestCheckerContext {
             source: None,
             target: None,
             semantic_values: None,
+            representation_types: RepresentationTypes::default(),
         }
     }
 
@@ -57,6 +60,7 @@ impl TestCheckerContext {
             source: Some(source),
             target: None,
             semantic_values: None,
+            representation_types: RepresentationTypes::default(),
         }
     }
 
@@ -213,6 +217,10 @@ impl CheckerRequestContext for TestCheckerContext {
 
     fn available_compiler_known_symbols(&self) -> &bray_symbols::AvailableCompilerKnownSymbols {
         available_compiler_known_symbols()
+    }
+
+    fn representation_types(&self) -> &RepresentationTypes {
+        &self.representation_types
     }
 
     fn language_predicates(&self) -> &Arc<LanguagePredicates> {

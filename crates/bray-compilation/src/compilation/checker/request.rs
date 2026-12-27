@@ -3,7 +3,7 @@ use std::sync::Arc;
 use bray_binder::BindingQueryContext;
 use bray_checker::{
     CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution,
-    LanguagePredicates,
+    LanguagePredicates, RepresentationTypes,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
@@ -284,6 +284,10 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
 
     fn available_compiler_known_symbols(&self) -> &AvailableCompilerKnownSymbols {
         self.binding_context.compilation().available_compiler_known_symbols()
+    }
+
+    fn representation_types(&self) -> &RepresentationTypes {
+        &self.binding_context.compilation().state.representation_types
     }
 
     fn language_predicates(&self) -> &Arc<LanguagePredicates> {

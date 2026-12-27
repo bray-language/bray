@@ -22,7 +22,7 @@ pub use typing::numeric::{
 mod portable_condition;
 mod predicate;
 mod representation;
-pub use representation::representation_type_for_context;
+pub use representation::{RepresentationTypes, representation_type_for_context};
 mod semantic_context;
 mod service;
 mod storage;

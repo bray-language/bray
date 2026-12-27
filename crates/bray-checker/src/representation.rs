@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
@@ -10,6 +11,16 @@ use num_bigint::BigInt;
 
 use crate::execution_guarantees::Range;
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+
+/// The types that have the built-in representations, in the order of the roles. Each one is found when it is first asked
+/// for. The table belongs to one store of semantic values and one target.
+pub struct RepresentationTypes([OnceLock<Option<TypeId>>; RepresentationRole::ALL.len()]);
+
+impl Default for RepresentationTypes {
+    fn default() -> Self {
+        Self([const { OnceLock::new() }; RepresentationRole::ALL.len()])
+    }
+}
 
 pub(crate) fn borrow_target_type(values: &SemanticValueStore, ty: TypeId) -> Option<TypeId> {
     match values.type_data(ty) {
@@ -289,14 +300,17 @@ pub(crate) fn available_representation_type<C>(request: &C, role: Representation
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let definition = request
-        .available_compiler_known_symbols()
-        .representation_symbol::<StructSymbolId>(role)?;
+    // Every request asks for the symbols, so that each query records that it depends on the target.
+    let symbols = request.available_compiler_known_symbols();
 
-    Some(intern_named_type(
-        request.semantic_values(),
-        NamedTypeSymbolId::Struct(definition),
-    ))
+    *request.representation_types().0[role as usize].get_or_init(|| {
+        let definition = symbols.representation_symbol::<StructSymbolId>(role)?;
+
+        Some(intern_named_type(
+            request.semantic_values(),
+            NamedTypeSymbolId::Struct(definition),
+        ))
+    })
 }
 
 pub(crate) fn representation_union_type<C>(
