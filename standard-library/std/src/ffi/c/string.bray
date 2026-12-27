@@ -57,12 +57,9 @@ internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowStr
         return Error(StringError.MissingTerminator);
     }
 
-    for index in 0..count - 1
+    if std.bytes.find(&units[0..count - 1], 0) matches ?_
     {
-        if units[index] == 0
-        {
-            return Error(StringError.InteriorNul);
-        }
+        return Error(StringError.InteriorNul);
     }
 
     return Ok(
@@ -79,7 +76,7 @@ struct OwnedNarrowString
     /// Copies bytes into an owned NUL-terminated narrow C string.
     trusted construct from_bytes(pos bytes: &[u8]) -> Result<Self, StringError>
     {
-        if contains_nul(bytes)
+        if std.bytes.find(bytes, 0) matches ?_
         {
             return Error(StringError.InteriorNul);
         }
@@ -119,17 +116,4 @@ struct OwnedNarrowString
             units = self.storage.as_slice(),
         };
     }
-}
-
-internal func contains_nul(pos bytes: &[u8]) -> bool
-{
-    for byte in bytes.*
-    {
-        if byte.* == 0
-        {
-            return true;
-        }
-    }
-
-    return false;
 }
