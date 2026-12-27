@@ -29,6 +29,7 @@ use super::implementation::{
     implementation_requirement, selected_type_valued_member,
 };
 
+use super::operation::OperationSite;
 use super::trait_refinement::applied_refined_trait_application;
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::compilation::generic_constraint::ConstraintEvidence;
@@ -139,9 +140,9 @@ impl Compilation {
         let evidence = bray_checker::active_constraint_evidence(&context, &semantic_context, &mut diagnostics)?;
 
         let (candidates, is_deferred) =
-            self.iteration_candidates(&context, input, &evidence, cancellation, &mut diagnostics)?;
+            self.iteration_candidates(&context, bound, input, &evidence, cancellation, &mut diagnostics)?;
 
-        if is_deferred {
+        if is_deferred || candidates.is_empty() && diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
@@ -323,6 +324,7 @@ impl Compilation {
     fn iteration_candidates(
         &self,
         checker: &CompilationCheckerContext<'_>,
+        bound: &BoundUnit,
         input: IterationInput,
         evidence: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
@@ -339,6 +341,8 @@ impl Compilation {
             cancellation,
             diagnostics,
         )?;
+
+        let mut missing = iterables.is_empty().then_some((input.subject_type, protocol.iterable_trait()));
 
         for (iterable_key, iterable) in iterables {
             let mut types = Vec::with_capacity(2);
@@ -366,6 +370,10 @@ impl Compilation {
 
             is_deferred |= is_iterator_deferred;
 
+            if iterators.is_empty() {
+                missing = Some((cursor_type, protocol.iterator_trait()));
+            }
+
             for (iterator_key, iterator) in iterators {
                 match protocol_type(checker, iterator, protocol.iterator_element(), diagnostics)? {
                     TypeValuedMemberResolution::Resolved(ty) if ty == element_type => {}
@@ -389,6 +397,21 @@ impl Compilation {
                     ),
                 ));
             }
+        }
+
+        if let Some((subject, definition)) = missing
+            && candidates.is_empty()
+            && !is_deferred
+            && !diagnostics.has_errors()
+        {
+            let context = checker.binding_context();
+            let requirement = implementation_requirement(context.semantic_values(), subject, definition, [], [])?;
+
+            diagnostics.add(self.missing_iteration_diagnostic(
+                &OperationSite::new(context, bound, input.expression),
+                (subject, requirement.trait_application()),
+                input.source_type,
+            )?);
         }
 
         Ok((candidates, is_deferred))
@@ -627,7 +650,7 @@ mod tests {
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
     use bray_bound_tree::{BoundExpression, BoundStructuredExpressionKind, IterationSourceMode, SemanticSelection};
     use bray_compiler_known::RepresentationRole;
-    use bray_diagnostics::{DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticSelectionKind};
+    use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
     use bray_symbols::{
         BorrowKind, ImplementationCoherenceQuery, ImplementationSymbolId, NamedTypeSymbolId, SemanticValueStore,
         StructSymbolId, SymbolKind, SymbolOrigin, SymbolQueryRequest, TypeData,
@@ -705,7 +728,7 @@ mod tests {
             selected
                 .diagnostics()
                 .iter()
-                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate),
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingMissingViewImplementation),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -885,26 +908,7 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(*first.value(), None);
 
-        let diagnostic = first
-            .diagnostics()
-            .iter()
-            .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate);
-
-        let Some(diagnostic) = diagnostic else {
-            panic!(
-                "iteration diagnostics must report unavailable protocols: {:?}",
-                first.diagnostics()
-            );
-        };
-
-        assert_eq!(
-            diagnostic.args(),
-            &[DiagnosticArg::selection_kind(
-                DiagnosticSelectionKind::IterationSource
-            )]
-        );
-
-        assert_goal_state_diagnostic_kind(first.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
+        assert_goal_state_diagnostic_kind(first.diagnostics(), DiagnosticKind::CheckingMissingViewImplementation);
     }
 
     #[test]
@@ -1160,6 +1164,7 @@ mod tests {
         let candidates = compilation
             .iteration_candidates(
                 &context,
+                bound.value(),
                 IterationInput {
                     expression: iteration,
                     source,

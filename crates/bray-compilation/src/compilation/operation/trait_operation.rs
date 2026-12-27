@@ -7,22 +7,24 @@ use bray_checker::{CompilerKnownOperationEvidence, ImplementationSelectionEviden
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableParameterSignature, CallableSignature, CallableSignatureQuery, CheckedConstraint,
-    GenericArgument, GenericParameterSymbolId, ImplementationSelection, NamedTypeSymbolId, ReceiverMode,
-    ReceiverParameterSignature, SymbolQueryRequest, TypeData, TypeId,
+    ImplementationSelection, NamedTypeSymbolId, ReceiverMode, ReceiverParameterSignature, SymbolQueryRequest, TypeData,
+    TypeId,
 };
 
 use super::super::Compilation;
 use super::super::binder::{CompilationBindingContext, binding_query_error};
 use super::super::implementation::{
     TypeValuedMemberResolution, callable_instance, implementation_callable_instance, implementation_fulfillments,
-    implementation_requirement, selected_type_valued_member,
+    selected_type_valued_member,
 };
 use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
-use super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate, candidates_for_literal};
-use super::query::{expression_type, operation_contract_failure, symbol_contract_failure, unit_contract_failure};
+use super::model::{
+    OperationSite, SemanticResolution, TraitOperation, TraitOperationCandidate, candidates_for_literal,
+};
+use super::query::{expression_type, operation_contract_failure, symbol_contract_failure};
 use super::signature::operation_callable_type;
 
 impl Compilation {
@@ -157,6 +159,21 @@ impl Compilation {
             return Ok(None);
         }
 
+        if candidates.is_empty() {
+            let site = OperationSite::new(binding_context, unit, key.expression());
+
+            let choices = match &literal {
+                Some((_, types)) => types.chunks(1).collect(),
+                None => vec![arguments],
+            };
+
+            if let Some(unimported) = self.unimported_operation_diagnostic(&site, role, subject, choices)? {
+                diagnostics.add(unimported);
+
+                return Ok(None);
+            }
+        }
+
         let resolution = self.select_operation(
             key,
             binding_context,
@@ -272,53 +289,8 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitOperationCandidate>, FactQueryError> {
-        let owner = binding_context
-            .symbols()
-            .symbol_for_key(unit.declared_owner())
-            .ok_or_else(|| unit_contract_failure(unit, SemanticQueryViolation::Missing(SemanticDataKind::Symbol)))?;
-
-        let contract = self
-            .available_compiler_known_symbols()
-            .operation_contract(role)
-            .ok_or_else(|| {
-                symbol_contract_failure(owner, SemanticQueryViolation::Missing(SemanticDataKind::OperationSelection))
-            })?;
-
-        let trait_symbol = binding_context
-            .symbols()
-            .trait_symbol(contract.trait_definition())
-            .ok_or_else(|| {
-                symbol_contract_failure(
-                    contract.trait_definition().into(),
-                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-                )
-            })?;
-
-        let parameters = trait_symbol
-            .generic_type_parameters()
-            .iter()
-            .copied()
-            .map(GenericParameterSymbolId::Type)
-            .collect::<Vec<_>>();
-
-        if parameters.len() != trait_arguments.len() {
-            return Err(symbol_contract_failure(
-                owner,
-                SemanticQueryViolation::CountMismatch {
-                    data: SemanticDataKind::GenericSubstitution,
-                    expected: parameters.len(),
-                    actual: trait_arguments.len(),
-                },
-            ));
-        }
-
-        let requirement = implementation_requirement(
-            binding_context.semantic_values(),
-            subject,
-            contract.trait_definition(),
-            parameters,
-            trait_arguments.iter().copied().map(GenericArgument::Type),
-        )?;
+        let (contract, requirement) =
+            self.operation_requirement(binding_context, unit, role, subject, trait_arguments)?;
 
         let Some(member) = contract.callable() else {
             return Err(symbol_contract_failure(

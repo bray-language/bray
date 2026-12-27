@@ -199,7 +199,7 @@ fn an_array_generator_needs_a_source_that_it_can_iterate() {
         let generator = format!("each index in {body} {{ yield 1; }}");
         let source = format!("func f() -> [i32; 3] {{ return [{generator}]; }}");
 
-        let error = (DiagnosticKind::CheckingNoApplicableCandidate, generator.as_str());
+        let error = (DiagnosticKind::CheckingMissingViewImplementation, generator.as_str());
 
         let expected: &[_] = if valid {
             &[]

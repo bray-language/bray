@@ -11,7 +11,7 @@ use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
-use super::model::{ConversionPlan, SemanticResolution, TraitOperation};
+use super::model::{ConversionPlan, OperationSite, SemanticResolution, TraitOperation};
 use super::query::{expression_type, operation_contract_failure};
 
 impl Compilation {
@@ -59,6 +59,19 @@ impl Compilation {
         // The written type has its own error when no conversion can give a value of it.
         if candidate.is_none() && bray_checker::stored_type_problem(request.semantic_values(), target_type).is_some() {
             return Ok(None);
+        }
+
+        if candidate.is_none() {
+            let site = OperationSite::new(binding_context, unit, key.expression());
+            let role = bray_compiler_known::CompilerKnownOperationRole::PlainConversion;
+
+            if let Some(unimported) =
+                self.unimported_operation_diagnostic(&site, role, source_type, [&[target_type][..]])?
+            {
+                diagnostics.add(unimported);
+
+                return Ok(None);
+            }
         }
 
         self.select_operation(

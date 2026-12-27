@@ -232,6 +232,19 @@ impl Compilation {
             }
         }
 
+        if candidates.is_empty() {
+            let site = OperationSite::new(binding_context, unit, key.expression());
+            let role = index_role(key, index, borrow_kind)?;
+
+            if let Some(unimported) =
+                self.unimported_operation_diagnostic(&site, role, subject, selector_types.chunks(1))?
+            {
+                diagnostics.add(unimported);
+
+                return Ok(None);
+            }
+        }
+
         for candidate in &mut candidates {
             // The contract belongs to the reached type. Indexing accepts the receiver's borrow layers.
             if let Some(receiver) = candidate.operand_types.first_mut() {
