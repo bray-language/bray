@@ -69,9 +69,9 @@ func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, s
 
     let mut names: std.collection.HashMap<std.thread.Id, i32> = std.collection.HashMap<std.thread.Id, i32>();
 
-    _ = names.insert(identity, 7);
+    names.insert(identity, 7);
 
-    assert(names.contains_key(&identity));
+    assert(names.contains(&identity));
 
     return Ok(unit);
 }

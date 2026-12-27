@@ -2,23 +2,24 @@ trusted module std.collection;
 
 using std.memory;
 
+/// A sequence that returns the value first that was added last.
 struct Stack<T>
 {
-    internal mut storage: Deque<T>;
+    internal mut storage: List<T>;
 
     /// Creates an empty stack without allocating memory.
     const construct() -> Self
     {
         return
         {
-            storage = Deque<T>(),
+            storage = List<T>(),
         };
     }
 
     /// Creates an empty stack with room for `capacity` elements.
     trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let storage: Deque<T> = Deque<T>.with_capacity(capacity);
+        let storage: List<T> = List<T>.with_capacity(capacity);
 
         return
         {
@@ -26,33 +27,100 @@ struct Stack<T>
         };
     }
 
-    /// Adopts an owned deque as stack storage.
-    construct from_deque(pos storage: Deque<T>) -> Self
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
     {
-        return
-        {
-            storage = storage,
-        };
+        let mut result: Self = Stack<T>();
+
+        result.append(values);
+
+        return result;
     }
 
-    func peek() -> (&T)?
+    internal static func from_copies<Values>(pos values: Values) -> Self
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
     {
-        return self.storage.back();
+        let mut result: Self = Stack<T>();
+
+        result.append(values);
+
+        return result;
     }
 
-    mut func peek_mut() -> (&mut T)?
+    /// Creates a stack from all values that a loop over the argument gives. Borrowed values are copied.
+    overload from =
     {
-        return self.storage.back_mut();
+        from_values,
+        from_copies,
     }
 
-    trusted mut func push(pos value: T)
+    /// Returns the value that `pop` returns next, or `none` for an empty stack.
+    func last() -> (&T)?
     {
-        self.storage.push_back(value);
+        return self.storage.last();
     }
 
-    trusted mut func pop() -> T?
+    /// Returns the value that `pop` returns next for a change, or `none` for an empty stack.
+    mut func last_mut() -> (&mut T)?
     {
-        return self.storage.pop_back();
+        return self.storage.last_mut();
+    }
+
+    /// Adds a value at the end.
+    mut func push(pos value: T)
+    {
+        self.storage.push(value);
+    }
+
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        self.storage.append(values);
+    }
+
+    internal mut func append_copies<Values>(pos values: Values)
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        self.storage.append(values);
+    }
+
+    /// Adds all values that a loop over the argument gives. Borrowed values are copied.
+    overload append =
+    {
+        append_values,
+        append_copies,
+    }
+
+    /// Removes and returns the last value, or returns `none` for an empty stack.
+    mut func pop() -> T?
+    {
+        return self.storage.pop();
     }
 
     /// Returns the number of stored values.
@@ -99,23 +167,23 @@ struct Stack<T>
         self.storage.clear();
     }
 
-    /// Borrows the underlying deque, whose back is the top of the stack.
-    func as_deque() -> &Deque<T>
+    /// Views the values as a slice in the order in which they were added.
+    func as_slice() -> &[T]
     {
-        return &self.storage;
+        return self.storage.as_slice();
     }
 
-    /// Consumes the stack and returns its underlying deque.
-    consume func into_deque() -> Deque<T>
+    /// Returns the values as a list in the order in which they were added.
+    consume func into_list() -> List<T>
     {
         return self.storage;
     }
 }
 
-/// Borrows the values of a stack from the top to the bottom.
+/// Borrows the values of a stack in the order of `pop`.
 struct StackReadCursor<T>
 {
-    internal values: &Deque<T>;
+    internal values: &[T];
     internal mut left: usize;
 }
 
@@ -133,7 +201,7 @@ impl StackReadCursorIterator = StackReadCursor<T>(Iterator)
 
         self.left -= 1;
 
-        let value: &T = borrow_deque_element<T>(self.values, logical_index = self.left);
+        let value: &T = &self.values[self.left];
 
         return value;
     }
@@ -147,7 +215,7 @@ impl StackReadCursorFinite = StackReadCursor<T>(FiniteIterator)
     }
 }
 
-/// Iterates from the top to the bottom, in the order of `pop`.
+/// Iterates in the order of `pop`.
 impl StackReadIterable = &Stack<T>(Iterable)
 {
     type Element = &T;
@@ -158,16 +226,16 @@ impl StackReadIterable = &Stack<T>(Iterable)
     {
         return
         {
-            values = &self.storage,
+            values = self.storage.as_slice(),
             left = self.length(),
         };
     }
 }
 
-/// Mutably borrows the values of a stack from the top to the bottom.
+/// Mutably borrows the values of a stack in the order of `pop`.
 struct StackWriteCursor<T>
 {
-    internal mut values: &mut Deque<T>;
+    internal mut values: &mut [T];
     internal mut left: usize;
 }
 
@@ -185,7 +253,7 @@ impl StackWriteCursorIterator = StackWriteCursor<T>(Iterator)
         self.left -= 1;
 
         let index: usize = self.left;
-        let value: &mut T = borrow_deque_element_mut<T>(&mut self.values.*, logical_index = index);
+        let value: &mut T = &mut self.values[index];
 
         return value;
     }
@@ -199,7 +267,7 @@ impl StackWriteCursorFinite = StackWriteCursor<T>(FiniteIterator)
     }
 }
 
-/// Iterates from the top to the bottom, in the order of `pop`.
+/// Iterates in the order of `pop`.
 impl StackWriteIterable = &mut Stack<T>(Iterable)
 {
     type Element = &mut T;
@@ -212,16 +280,16 @@ impl StackWriteIterable = &mut Stack<T>(Iterable)
 
         return
         {
-            values = &mut self.storage,
+            values = self.storage.as_slice_mut(),
             left = left,
         };
     }
 }
 
-/// Owns the values of a stack and yields them from the top to the bottom.
+/// Owns the values of a stack and yields them in the order of `pop`.
 struct StackMoveCursor<T>
 {
-    internal mut values: Deque<T>;
+    internal mut values: List<T>;
 }
 
 impl StackMoveCursorIterator = StackMoveCursor<T>(Iterator)
@@ -231,7 +299,7 @@ impl StackMoveCursorIterator = StackMoveCursor<T>(Iterator)
     mut func next() -> T?
         borrows(self)
     {
-        return self.values.pop_back();
+        return self.values.pop();
     }
 }
 

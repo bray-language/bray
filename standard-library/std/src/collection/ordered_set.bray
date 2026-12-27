@@ -16,7 +16,7 @@ impl OrderedSetTreeItem = OrderedSetItem<Value>(OrderedTreeItem<Value>)
     }
 }
 
-/// An owning set with logarithmic operations and deterministic value-order traversal.
+/// Different values in ascending order, each of which is found in logarithmic time.
 struct OrderedSet<Value>
 {
     internal mut tree: OrderedTree<OrderedSetItem<Value>>;
@@ -39,6 +39,50 @@ struct OrderedSet<Value>
         {
             tree = tree,
         };
+    }
+
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Value: TotalOrder<Value>,
+            disposable<Value>(),
+            Values: Iterable,
+            Values(Iterable).Element == Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = OrderedSet<Value>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    internal static func from_copies<Values>(pos values: Values) -> Self
+        with(
+            Value: TotalOrder<Value>,
+            disposable<Value>(),
+            Value: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = OrderedSet<Value>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    /// Creates a set from all values that a loop over the argument gives. Borrowed values are copied.
+    overload from =
+    {
+        from_values,
+        from_copies,
     }
 
     /// Returns the number of values in the set.
@@ -65,8 +109,7 @@ struct OrderedSet<Value>
         ordered_tree_reserve<OrderedSetItem<Value>>(&mut self.tree, additional = additional);
     }
 
-    /// Borrows the stored value equal to `value`.
-    func get(pos value: &Value) -> (&Value)?
+    internal func get_stored(pos value: &Value) -> (&Value)?
         with(Value: TotalOrder<Value>)
     {
         let place: OrderedTreePlace = ordered_tree_find<OrderedSetItem<Value>, Value>(&self.tree, value)?;
@@ -77,35 +120,80 @@ struct OrderedSet<Value>
         return stored;
     }
 
-    /// Reports whether an equal value belongs to the set.
+    internal func get_stored_or(pos value: &Value, default: &Value) -> &Value
+        with(Value: TotalOrder<Value>)
+    {
+        return match self.get_stored(value)
+        {
+            case ?stored { yield stored; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the stored value that equals `value`. When there is none, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_stored,
+        get_stored_or,
+    }
+
+    /// Reports whether the set has a value that equals `value`.
     func contains(pos value: &Value) -> bool
         with(Value: TotalOrder<Value>)
     {
         return ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, value).is_found;
     }
 
-    /// Inserts `value` and reports whether it was newly added.
-    trusted mut func insert(pos value: Value) -> bool
+    /// Stores `value`, in place of an equal value.
+    mut func insert(pos value: Value)
         with(Value: TotalOrder<Value>, disposable<Value>())
     {
-        let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
-
-        if search.is_found
-        {
-            return false;
-        }
-
-        let item: OrderedSetItem<Value> =
-        {
-            value = value,
-        };
-
-        ordered_tree_insert<OrderedSetItem<Value>>(&mut self.tree, item, at = search.place);
-
-        return true;
+        _ = self.replace(value);
     }
 
-    /// Inserts `value` and returns the equal value it replaced, if any.
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Value: TotalOrder<Value>,
+            disposable<Value>(),
+            Values: Iterable,
+            Values(Iterable).Element == Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        for value in move values
+        {
+            self.insert(value);
+        }
+    }
+
+    internal mut func append_copies<Values>(pos values: Values)
+        with(
+            Value: TotalOrder<Value>,
+            disposable<Value>(),
+            Value: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        for value in move values
+        {
+            self.insert(value.*);
+        }
+    }
+
+    /// Adds all values that a loop over the argument gives. Borrowed values are copied.
+    overload append =
+    {
+        append_values,
+        append_copies,
+    }
+
+    /// Stores `value` and returns the equal value that was there before, or `none` when there was none.
     trusted mut func replace(pos value: Value) -> Value?
         with(Value: TotalOrder<Value>)
     {
@@ -128,19 +216,19 @@ struct OrderedSet<Value>
             value = value,
         };
 
-        ordered_tree_insert<OrderedSetItem<Value>>(&mut self.tree, item, at = search.place);
+        _ = ordered_tree_insert<OrderedSetItem<Value>>(&mut self.tree, item, at = search.place);
 
         return none;
     }
 
-    /// Removes an equal value and reports whether it was present.
-    trusted mut func remove(pos value: &Value) -> bool
+    /// Removes the value that equals `value`. A value that the set doesn't have changes nothing.
+    mut func remove(pos value: &Value)
         with(Value: TotalOrder<Value>, disposable<Value>())
     {
-        return self.take(value).is_present();
+        _ = self.take(value);
     }
 
-    /// Removes and returns the stored value equal to `value`.
+    /// Removes and returns the value that equals `value`, or returns `none` when there is none.
     trusted mut func take(pos value: &Value) -> Value?
         with(Value: TotalOrder<Value>)
     {
@@ -177,7 +265,7 @@ struct OrderedSet<Value>
         return ordered_set_reference_at<Value>(&self, place = place);
     }
 
-    /// Borrows the least value.
+    /// Returns the smallest value, or `none` for an empty set.
     func first() -> (&Value)?
     {
         let place: OrderedTreePlace = ordered_tree_minimum<OrderedSetItem<Value>>(&self.tree)?;
@@ -185,7 +273,7 @@ struct OrderedSet<Value>
         return ordered_set_reference_at<Value>(&self, place = place);
     }
 
-    /// Borrows the greatest value.
+    /// Returns the largest value, or `none` for an empty set.
     func last() -> (&Value)?
     {
         let place: OrderedTreePlace = ordered_tree_maximum<OrderedSetItem<Value>>(&self.tree)?;

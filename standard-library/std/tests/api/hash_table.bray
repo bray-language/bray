@@ -80,13 +80,13 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink()
 
         if insert
         {
-            assert((map.insert(key, step)) == expected[value]);
+            assert(map.replace(key, step) == expected[value]);
 
             expected[value] = step;
         }
         else
         {
-            assert(map.remove(&key) == expected[value]);
+            assert(map.take(&key) == expected[value]);
 
             expected[value] = none;
         }

@@ -1,0 +1,316 @@
+module bray.standard_library_tests.collection_names;
+
+using std.collection.DequeReadCursorIterator;
+using std.collection.DequeReadIterable;
+using std.collection.HashMapReadCursorFinite;
+using std.collection.HashMapReadCursorIterator;
+using std.collection.HashMapReadIterable;
+using std.collection.HashSetReadCursorFinite;
+using std.collection.HashSetReadCursorIterator;
+using std.collection.HashSetReadIterable;
+using std.collection.ListElementIndex;
+using std.collection.ListMoveIterable;
+using std.collection.ListReadIterable;
+using std.collection.MoveCursorFinite;
+using std.collection.MoveCursorIterator;
+using std.collection.OrderedMapReadCursorFinite;
+using std.collection.OrderedMapReadCursorIterator;
+using std.collection.OrderedMapReadIterable;
+using std.collection.OrderedSetReadCursorFinite;
+using std.collection.OrderedSetReadCursorIterator;
+using std.collection.OrderedSetReadIterable;
+using std.collection.QueueReadIterable;
+using std.collection.StackReadCursorIterator;
+using std.collection.StackReadIterable;
+using std.collection;
+using std.hash.StableHasherSink;
+using std.hash.StringHashable;
+using std.hash.U64Hashable;
+using std.hash.UsizeHashable;
+using std.testing;
+
+/// Hides an index from the compiler, so that the program decides when it runs whether the index is out of range.
+func hidden(pos index: usize) -> usize
+{
+    return index;
+}
+
+func assert_holds<const N: usize>(pos values: &[u64], pos expected: [u64; N])
+{
+    assert(values.length() == N);
+
+    for index in 0..N
+    {
+        assert(values[index] == expected[index]);
+    }
+}
+
+@test
+func a_collection_is_created_from_everything_that_a_loop_goes_through()
+{
+    let array: [u64; 3] = [1, 2, 3];
+    let list: std.collection.List<u64> = std.collection.List<u64>.from(array);
+
+    assert_holds(list.as_slice(), [1, 2, 3]);
+    assert_holds(std.collection.List<u64>.from(0..3).as_slice(), [0, 1, 2]);
+    assert_holds(std.collection.List<u64>.from(&array).as_slice(), [1, 2, 3]);
+    assert_holds(std.collection.List<u64>.from(&array[1..]).as_slice(), [2, 3]);
+    assert_holds(std.collection.List<u64>.from(&list).as_slice(), [1, 2, 3]);
+    assert(std.collection.Deque<u64>.from(&list).last() matches ?3);
+    assert(std.collection.Queue<u64>.from(&list).first() matches ?1);
+    assert(std.collection.Stack<u64>.from(&list).last() matches ?3);
+    assert(std.collection.HashSet<u64>.from(&list).contains(&2));
+    assert(std.collection.OrderedSet<u64>.from([3, 1, 2, 1]).length() == 3);
+
+    let counts: std.collection.HashMap<string, u64> = std.collection.HashMap<string, u64>.from([("a", 1), ("b", 2)]);
+
+    assert(counts.get(&"b") matches ?2);
+
+    // Borrowed entries are copied, also into a map of another kind.
+    let sorted: std.collection.OrderedMap<string, u64> = std.collection.OrderedMap<string, u64>.from(&counts);
+
+    assert(sorted.first() matches ?("a", 1));
+    assert(sorted.last() matches ?("b", 2));
+    assert(std.collection.HashMap<string, u64>.from(&sorted).length() == 2);
+
+    let moved: std.collection.List<u64> = std.collection.List<u64>.from(list);
+
+    assert(moved.length() == 3);
+}
+
+@test
+func appended_values_follow_the_ones_that_were_there()
+{
+    let mut list: std.collection.List<u64> = std.collection.List<u64>.from([1, 2]);
+    let mut deque: std.collection.Deque<u64> = std.collection.Deque<u64>.from(&list);
+    let mut queue: std.collection.Queue<u64> = std.collection.Queue<u64>.from(&list);
+    let mut stack: std.collection.Stack<u64> = std.collection.Stack<u64>.from(&list);
+
+    list.append(3..5);
+    deque.append(&list);
+    queue.append(&deque);
+    stack.append(&queue);
+
+    assert_holds(list.as_slice(), [1, 2, 3, 4]);
+    assert_holds(std.collection.List<u64>.from(&deque).as_slice(), [1, 2, 1, 2, 3, 4]);
+    assert_holds(std.collection.List<u64>.from(&queue).as_slice(), [1, 2, 1, 2, 1, 2, 3, 4]);
+    assert_holds(stack.as_slice(), [1, 2, 1, 2, 1, 2, 1, 2, 3, 4]);
+
+    let mut set: std.collection.HashSet<u64> = std.collection.HashSet<u64>.from(&list);
+    let mut sorted: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
+
+    set.append([4, 5]);
+    sorted.append(&set);
+
+    assert(set.length() == 5);
+    assert_holds(std.collection.List<u64>.from(&sorted).as_slice(), [1, 2, 3, 4, 5]);
+
+    let mut names: std.collection.OrderedMap<u64, string> = std.collection.OrderedMap<u64, string>.from([(1, "one")]);
+
+    names.append([(1, "uno"), (2, "due")]);
+
+    assert(names.get(&1) matches ?"uno");
+    assert(names.length() == 2);
+}
+
+@test
+func a_missing_element_is_none_or_the_default()
+{
+    let list: std.collection.List<u64> = std.collection.List<u64>.from([10, 20]);
+    let deque: std.collection.Deque<u64> = std.collection.Deque<u64>.from(&list);
+
+    assert(list.get(1) matches ?20);
+    assert(list.get(2) matches none);
+    assert(list.get(1, default = &0) == 20);
+    assert(list.get(2, default = &0) == 0);
+    assert(deque.get(0) matches ?10);
+    assert(deque.get(2) matches none);
+    assert(deque.get(2, default = &7) == 7);
+
+    let hashed: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>.from([(1, 10)]);
+    let sorted: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>.from(&hashed);
+
+    assert(hashed.get(&1, default = &0) == 10);
+    assert(hashed.get(&2, default = &0) == 0);
+    assert(sorted.get(&1, default = &0) == 10);
+    assert(sorted.get(&2, default = &0) == 0);
+}
+
+@test
+func the_ends_of_a_sequence_can_be_read_and_changed()
+{
+    let mut list: std.collection.List<u64> = std.collection.List<u64>();
+    let mut deque: std.collection.Deque<u64> = std.collection.Deque<u64>();
+
+    assert(list.first() matches none);
+    assert(list.last() matches none);
+    assert(list.first_mut() matches none);
+    assert(list.last_mut() matches none);
+    assert(deque.first() matches none);
+    assert(deque.last_mut() matches none);
+
+    list.append([1, 2, 3]);
+    deque.append(&list);
+
+    std.testing.assert_present(list.first_mut()).* += 10;
+    std.testing.assert_present(list.last_mut()).* += 20;
+    std.testing.assert_present(list.get_mut(1)).* += 30;
+    std.testing.assert_present(deque.first_mut()).* += 10;
+    std.testing.assert_present(deque.last_mut()).* += 20;
+    std.testing.assert_present(deque.get_mut(1)).* += 30;
+
+    assert(list.get_mut(3) matches none);
+    assert(deque.get_mut(3) matches none);
+    assert_holds(list.as_slice(), [11, 32, 23]);
+    assert_holds(std.collection.List<u64>.from(&deque).as_slice(), [11, 32, 23]);
+}
+
+@test
+func replacing_and_taking_return_the_old_value()
+{
+    let mut list: std.collection.List<u64> = std.collection.List<u64>.from([1, 2, 3]);
+    let mut deque: std.collection.Deque<u64> = std.collection.Deque<u64>.from(&list);
+
+    assert(list.replace(1, 20) == 2);
+    assert(list.take(0) == 1);
+
+    list.remove(1);
+
+    assert_holds(list.as_slice(), [20]);
+    assert(deque.replace(2, 30) == 3);
+    assert(deque.last() matches ?30);
+
+    let mut hashed: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
+    let mut sorted: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>();
+
+    assert(hashed.replace(1, 10) matches none);
+    assert(hashed.replace(1, 11) matches ?10);
+    assert(sorted.replace(1, 10) matches none);
+    assert(sorted.replace(1, 11) matches ?10);
+
+    hashed.insert(1, 12);
+    sorted.insert(1, 12);
+    hashed.remove(&2);
+    sorted.remove(&2);
+
+    assert(hashed.take(&1) matches ?12);
+    assert(sorted.take(&1) matches ?12);
+    assert(hashed.take(&1) matches none);
+    assert(sorted.take(&1) matches none);
+}
+
+@test
+func a_tree_finds_the_values_that_it_stored_before_their_first_change()
+{
+    let count: usize = 1_000;
+    let mut counts: std.collection.OrderedMap<usize, usize> = std.collection.OrderedMap<usize, usize>();
+
+    // The keys come in an order that adds to the start, the middle and the end of full nodes.
+    for step in 0..count * 3
+    {
+        counts.get_or_insert(step * 617 % count, 0).* += step;
+    }
+
+    assert(counts.length() == count);
+
+    for step in 0..count
+    {
+        let expected: usize = 3 * step + 3 * count;
+
+        assert(counts.get(&(step * 617 % count), default = &0) == expected);
+    }
+}
+
+@test
+func shrinking_keeps_the_values()
+{
+    let mut list: std.collection.List<usize> = std.collection.List<usize>.with_capacity(100);
+
+    list.append([4, 5, 6]);
+    list.shrink_to_fit();
+
+    assert(list.capacity() == 3);
+    assert(list[0] == 4 && list[1] == 5 && list[2] == 6);
+
+    list.clear();
+    list.shrink_to_fit();
+
+    assert(list.capacity() == 0);
+
+    let mut map: std.collection.HashMap<usize, usize> = std.collection.HashMap<usize, usize>.with_capacity(1_000);
+    let mut set: std.collection.HashSet<usize> = std.collection.HashSet<usize>.with_capacity(1_000);
+
+    let count: usize = 20;
+
+    for value in 0..count
+    {
+        map.insert(value, value * 2);
+        set.insert(value);
+    }
+
+    map.shrink_to_fit();
+    set.shrink_to_fit();
+
+    assert(map.capacity() < 100);
+    assert(set.capacity() < 100);
+
+    for value in 0..count
+    {
+        assert(map.get(&value, default = &0) == value * 2);
+        assert(set.contains(&value));
+    }
+}
+
+@test
+func an_index_out_of_range_panics()
+{
+    let mut list: std.collection.List<u64> = std.collection.List<u64>.from([1, 2]);
+    let mut deque: std.collection.Deque<u64> = std.collection.Deque<u64>.from(&list);
+
+    _ = std.testing.assert_error(
+        catch
+        {
+            list.insert(hidden(3), 0);
+
+            yield unit;
+        }
+    );
+
+    _ = std.testing.assert_error(
+        catch
+        {
+            list.remove(hidden(2));
+
+            yield unit;
+        }
+    );
+
+    _ = std.testing.assert_error(
+        catch
+        {
+            _ = list.take(hidden(2));
+
+            yield unit;
+        }
+    );
+
+    _ = std.testing.assert_error(
+        catch
+        {
+            _ = list.replace(hidden(2), 0);
+
+            yield unit;
+        }
+    );
+
+    _ = std.testing.assert_error(
+        catch
+        {
+            _ = deque.replace(hidden(2), 0);
+
+            yield unit;
+        }
+    );
+
+    assert_holds(list.as_slice(), [1, 2]);
+}

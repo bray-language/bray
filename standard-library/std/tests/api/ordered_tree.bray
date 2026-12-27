@@ -79,7 +79,9 @@ func assert_range(
     {
         if present[key]
         {
-            assert(std.testing.assert_present(entries.next()).key == key);
+            let (found, _) = std.testing.assert_present(entries.next());
+
+            assert(found == key);
         }
     }
 
@@ -102,12 +104,12 @@ func assert_matches_model(
 
         let above: usize? = match map.upper_bound(&key)
         {
-            case ?entry { yield entry.key.*; }
+            case ?(found, _) { yield found.*; }
             case none { yield none; }
         };
 
         assert(above == following);
-        assert(map.contains_key(&key) == present[key]);
+        assert(map.contains(&key) == present[key]);
 
         if present[key]
         {
@@ -120,7 +122,7 @@ func assert_matches_model(
 
         let from: usize? = match map.lower_bound(&key)
         {
-            case ?entry { yield entry.key.*; }
+            case ?(found, _) { yield found.*; }
             case none { yield none; }
         };
 
@@ -176,7 +178,7 @@ trusted func ordered_map_matches_a_model_under_mixed_updates()
 
             if state / 16384 % 10 < insertions_in_ten[phase]
             {
-                let replaced: u64? = map.insert(key, state);
+                let replaced: u64? = map.replace(key, state);
 
                 assert(replaced.is_present() == present[key]);
 
@@ -185,7 +187,7 @@ trusted func ordered_map_matches_a_model_under_mixed_updates()
             }
             else
             {
-                assert(map.remove(&key).is_present() == present[key]);
+                assert(map.take(&key).is_present() == present[key]);
 
                 present[key] = false;
             }
@@ -200,7 +202,7 @@ trusted func ordered_map_matches_a_model_under_mixed_updates()
 
     for key in 0..KEY_COUNT
     {
-        _ = map.remove(&key);
+        _ = map.take(&key);
     }
 
     assert(map.is_empty());
@@ -219,7 +221,7 @@ trusted func assert_capacity_holds(stride: usize)
     for step in 0..capacity
     {
         // The modulus is a prime, so the keys differ.
-        _ = map.insert(step * stride % 1009, 0);
+        map.insert(step * stride % 1009, 0);
     }
 
     assert(map.capacity() == capacity);
@@ -227,9 +229,9 @@ trusted func assert_capacity_holds(stride: usize)
     // The room of removed entries becomes available again.
     for step in 0..capacity
     {
-        assert(map.remove(&(step * stride % 1009)).is_present());
+        assert(map.take(&(step * stride % 1009)).is_present());
 
-        _ = map.insert((step + capacity) * stride % 1009, 0);
+        map.insert((step + capacity) * stride % 1009, 0);
     }
 
     assert(map.length() == capacity);

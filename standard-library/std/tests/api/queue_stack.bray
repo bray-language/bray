@@ -31,7 +31,7 @@ trusted func queue_and_stack_share_storage_operations()
     assert(queue.capacity() == 3);
     assert(stack.capacity() >= 3);
 
-    queue.enqueue(1);
+    queue.push(1);
     stack.push(1);
     queue.shrink_to_fit();
     stack.shrink_to_fit();
@@ -40,8 +40,8 @@ trusted func queue_and_stack_share_storage_operations()
     assert(stack.capacity() == 1);
     assert(queue.length() == 1);
     assert(stack.length() == 1);
-    assert(queue.as_deque().front() matches ?_);
-    assert(stack.as_deque().back() matches ?_);
+    assert(queue.first() matches ?_);
+    assert(stack.last() matches ?_);
 
     stack.clear();
 
@@ -72,15 +72,15 @@ trusted func wrapped_queue() -> std.collection.Queue<i32>
 {
     let mut queue: std.collection.Queue<i32> = std.collection.Queue<i32>.with_capacity(3);
 
-    queue.enqueue(-1);
-    queue.enqueue(0);
-    queue.enqueue(1);
+    queue.push(-1);
+    queue.push(0);
+    queue.push(1);
 
-    _ = queue.dequeue();
-    _ = queue.dequeue();
+    _ = queue.pop_first();
+    _ = queue.pop_first();
 
-    queue.enqueue(2);
-    queue.enqueue(3);
+    queue.push(2);
+    queue.push(3);
 
     assert(queue.capacity() == 3);
 
@@ -116,9 +116,9 @@ trusted func mutable_queue_iteration_changes_the_stored_values()
         position += 1;
     }
 
-    assert(queue.dequeue() matches ?10);
-    assert(queue.dequeue() matches ?21);
-    assert(queue.dequeue() matches ?32);
+    assert(queue.pop_first() matches ?10);
+    assert(queue.pop_first() matches ?21);
+    assert(queue.pop_first() matches ?32);
 }
 
 @test
@@ -249,23 +249,6 @@ trusted func consuming_stack_iteration_follows_pop_order()
     assert(expected == 0);
 }
 
-@test
-trusted func stack_iteration_follows_pop_order_across_wrapped_storage()
-{
-    let queue: std.collection.Queue<i32> = wrapped_queue();
-    let stack: std.collection.Stack<i32> = std.collection.Stack<i32>.from_deque(queue.into_deque());
-    let mut expected: i32 = 3;
-
-    for value in stack
-    {
-        assert(value == expected);
-
-        expected -= 1;
-    }
-
-    assert(expected == 0);
-}
-
 /// Records its digit when it is dropped, so that the recorded number shows which values were dropped in which order.
 struct DroppedValue
 {
@@ -290,7 +273,7 @@ trusted func abandoned_queue_iteration_drops_every_value_once()
 
     for digit in 1..end
     {
-        queue.enqueue(
+        queue.push(
             {
                 dropped = &dropped,
                 digit = digit

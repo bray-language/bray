@@ -788,8 +788,8 @@ mod tests {
         assert_eq!(workload.scale, 4096);
         assert_eq!(workload.units, "mixed-end operations");
         assert!(workload.source.contains("while round < 2048"));
-        assert!(workload.source.contains("values.pop_front()"));
-        assert!(workload.source.contains("values.pop_back()"));
+        assert!(workload.source.contains("values.pop_first()"));
+        assert!(workload.source.contains("values.pop()"));
         assert!(workload.source.contains("values.capacity() == 128"));
         assert_eq!(storage.allocation_count, 2);
         assert_eq!(storage.allocated_bytes, 1_536);
