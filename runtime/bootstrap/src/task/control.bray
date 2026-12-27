@@ -11,7 +11,7 @@ using internal bray.runtime.bootstrap.activation;
 // happens after releasing it, while the caller keeps the cell.
 trusted internal func retain(pos owner: &mut Control) -> bool
 {
-    if owner.references == 0 || owner.references == std.numeric.USIZE_MAX
+    if owner.references == 0 || owner.references == usize.MAX
     {
         return false;
     }

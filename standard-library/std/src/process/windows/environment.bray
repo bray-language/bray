@@ -38,7 +38,7 @@ trusted internal func windows_environment(
         let value_units: usize = try internal windows_text_units(entry.value, allow_empty = true, allow_equals = true);
         let units: usize = key_units + value_units + 2;
 
-        if total > (std.numeric.USIZE_MAX >> 1) - units || key_total > (std.numeric.USIZE_MAX >> 1) - key_units
+        if total > (usize.MAX >> 1) - units || key_total > (usize.MAX >> 1) - key_units
         {
             return Error(internal std.platform.exhausted_status());
         }

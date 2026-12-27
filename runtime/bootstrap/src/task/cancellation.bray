@@ -76,7 +76,7 @@ trusted internal func cancellation_change(pos reference: &Reference, operation: 
         }
         else if operation == 2
         {
-            if state > std.numeric.USIZE_MAX - CANCELLATION_SHIELD
+            if state > usize.MAX - CANCELLATION_SHIELD
             {
                 trusted core.target.abort();
             }

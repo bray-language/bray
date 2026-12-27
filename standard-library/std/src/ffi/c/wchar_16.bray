@@ -29,7 +29,7 @@ const func wide_char_exact(pos raw: u16) -> WideChar
 /// Converts an integer to C `wchar_t` and reports `ConversionError.OutOfRange` when it does not fit.
 func wide_char_checked(pos value: u128) -> Result<WideChar, ConversionError>
 {
-    if value > std.numeric.U16_MAX as u128
+    if value > u16.MAX as u128
     {
         return Error(ConversionError.OutOfRange);
     }

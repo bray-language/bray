@@ -198,7 +198,7 @@ trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, s
 
 internal func added_text_capacity(pos current: usize, length: usize) -> Result<usize, std.platform.PlatformStatus>
 {
-    if length == std.numeric.USIZE_MAX || current > std.numeric.USIZE_MAX - length - 1
+    if length == usize.MAX || current > usize.MAX - length - 1
     {
         return Error(internal std.platform.exhausted_status());
     }

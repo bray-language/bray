@@ -290,7 +290,7 @@ trusted internal func acquire_loaded_root(pos owner: &LoadedProvider) -> bray.ru
 
     while true
     {
-        if count >= std.numeric.USIZE_MAX - 1
+        if count >= usize.MAX - 1
         {
             trusted core.target.abort();
         }

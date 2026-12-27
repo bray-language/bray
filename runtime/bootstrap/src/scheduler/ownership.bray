@@ -35,7 +35,7 @@ trusted internal func retain_reference(pos owner: &Reference) -> Reference
 
     loop
     {
-        if count == 0 || count == std.numeric.USIZE_MAX
+        if count == 0 || count == usize.MAX
         {
             trusted core.target.abort();
         }

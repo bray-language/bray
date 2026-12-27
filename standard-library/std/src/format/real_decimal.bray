@@ -11,7 +11,7 @@ internal struct RealDecimal
 /// Divides by a constant, for which a native division is much cheaper than a wide one.
 internal func divide_real<const NATIVE: bool, const DIVISOR: u64>(pos value: u128) -> (u128, u64)
 {
-    if NATIVE || value <= std.numeric.U64_MAX as u128
+    if NATIVE || value <= u64.MAX as u128
     {
         let native: u64 = std.numeric.truncate_to<u64>(value);
 

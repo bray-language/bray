@@ -79,7 +79,7 @@ trusted internal func prepare_execution_storage() -> u32
 
         storage.execution_key = key;
 
-        if key == std.numeric.U64_MAX
+        if key == u64.MAX
         {
             return 4;
         }
@@ -186,7 +186,7 @@ trusted internal func acquire_execution_domain() -> bool
     let mut anchor = trusted host_anchor(&lease);
     let host = trusted host_value(&lease, &mut anchor);
 
-    if host.transitioning || host.storage matches none || host.executions == std.numeric.USIZE_MAX
+    if host.transitioning || host.storage matches none || host.executions == usize.MAX
     {
         return false;
     }

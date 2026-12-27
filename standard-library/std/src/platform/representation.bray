@@ -95,7 +95,7 @@ trusted internal func terminated_native_text(
 {
     let count: usize = length as usize;
 
-    if count as u64 != length || terminator_bytes == 0 || count > std.numeric.USIZE_MAX - terminator_bytes
+    if count as u64 != length || terminator_bytes == 0 || count > usize.MAX - terminator_bytes
     {
         return Error(invalid_input_status());
     }

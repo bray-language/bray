@@ -21,9 +21,9 @@ internal struct PendingCleanup
 internal func add_count(pos current: usize, additional: usize) -> usize
     executes(pure, total)
 {
-    return if additional > std.numeric.USIZE_MAX - current
+    return if additional > usize.MAX - current
     {
-        yield std.numeric.USIZE_MAX;
+        yield usize.MAX;
     }
     else
     {

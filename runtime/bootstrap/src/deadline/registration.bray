@@ -59,7 +59,7 @@ trusted internal func register_prepared(
     let mut guard = trusted lock(value);
     let current = trusted state(value, &mut guard);
 
-    if current.next == std.numeric.U64_MAX
+    if current.next == u64.MAX
     {
         return Ok(0);
     }

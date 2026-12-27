@@ -111,7 +111,7 @@ internal func exit_status(pos status: PlatformExitStatus) -> Result<ExitStatus, 
     {
         case 0
         {
-            if status.payload < std.numeric.I32_MIN as i64 || status.payload > std.numeric.I32_MAX as i64
+            if status.payload < i32.MIN as i64 || status.payload > i32.MAX as i64
             {
                 return Error(invalid_child_error(kind = Reaping));
             }

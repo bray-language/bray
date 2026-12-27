@@ -128,7 +128,7 @@ internal func level_for(pos required: usize) -> usize
 
     while level < required
     {
-        level = if level > std.numeric.USIZE_MAX / 2
+        level = if level > usize.MAX / 2
         {
             yield required;
         }

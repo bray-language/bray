@@ -170,7 +170,7 @@ trusted internal func activate_domain(pos key: usize, depth: usize) -> u64
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
     let identity = host.next_identity;
 
-    if identity == std.numeric.U64_MAX
+    if identity == u64.MAX
     {
         return 0;
     }
@@ -203,7 +203,7 @@ trusted internal func activate_domain(pos key: usize, depth: usize) -> u64
                     {
                         if let ?product = find_product(&mut products, key = key)
                         {
-                            if !(product.state.phase matches Open) || product.state.attachments == std.numeric.USIZE_MAX
+                            if !(product.state.phase matches Open) || product.state.attachments == usize.MAX
                             {
                                 return 0;
                             }
@@ -270,7 +270,7 @@ trusted internal func enter_domain(pos key: usize, depth: usize) -> u64
 
         if let ?domain = domain_in_host(host, identity = identity, key = key)
         {
-            if depth != 0 && (!open || domain.closing) || depth > std.numeric.USIZE_MAX - domain.depth
+            if depth != 0 && (!open || domain.closing) || depth > usize.MAX - domain.depth
             {
                 return 0;
             }

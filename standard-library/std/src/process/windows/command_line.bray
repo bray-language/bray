@@ -17,7 +17,7 @@ trusted internal func windows_command_line(
     {
         let argument_units: usize = try internal quoted_windows_units(argument.*);
 
-        if units > (std.numeric.USIZE_MAX >> 1) - 1 - argument_units
+        if units > (usize.MAX >> 1) - 1 - argument_units
         {
             return Error(internal std.platform.exhausted_status());
         }
@@ -25,7 +25,7 @@ trusted internal func windows_command_line(
         units += argument_units + 1;
     }
 
-    if units == std.numeric.USIZE_MAX >> 1
+    if units == usize.MAX >> 1
     {
         return Error(internal std.platform.exhausted_status());
     }
@@ -63,7 +63,7 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
         {
             let emitted: usize = if value == 34
             {
-                if slashes > (std.numeric.USIZE_MAX >> 1) - 1
+                if slashes > (usize.MAX >> 1) - 1
                 {
                     return Error(internal std.platform.exhausted_status());
                 }
@@ -75,7 +75,7 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
                 yield slashes + 1;
             };
 
-            if result > std.numeric.USIZE_MAX - emitted
+            if result > usize.MAX - emitted
             {
                 return Error(internal std.platform.exhausted_status());
             }
@@ -85,7 +85,7 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
         }
     }
 
-    if slashes > (std.numeric.USIZE_MAX - result) / 2
+    if slashes > (usize.MAX - result) / 2
     {
         return Error(internal std.platform.exhausted_status());
     }

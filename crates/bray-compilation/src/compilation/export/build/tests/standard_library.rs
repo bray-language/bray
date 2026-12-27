@@ -27,7 +27,7 @@ use crate::{
 };
 
 use super::fixtures::{
-    INTEGER_POLICY_NAMES, MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
+    MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
     memory_library_compilation, standard_library_compilation, standard_library_compilation_with_options,
 };
 
@@ -1075,7 +1075,6 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
     let sources = [
         include_str!("../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/collection/hash_table.bray"),
-        INTEGER_POLICY_NAMES,
     ];
 
     let compilation = memory_library_compilation(sources.into_iter().chain([r#"
@@ -1880,7 +1879,6 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
-        include_str!("../../../../../../../standard-library/std/src/numeric/vectors.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
@@ -2031,7 +2029,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             let byte_pointer: DataPointer<u8> = internal slice_pointer(bytes, count = count);
             let mut index: usize = 0;
 
-            while index < count && index != std.numeric.USIZE_MAX {
+            while index < count && index != usize.MAX {
                 _ = trusted internal byte_buffer_read(byte_pointer, index = index);
                 index += 1;
             }
@@ -2116,7 +2114,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             let byte_pointer: DataPointer<u8> = internal slice_pointer(bytes, count = count);
             let mut index: usize = 0;
 
-            while index < count && index != std.numeric.USIZE_MAX {
+            while index < count && index != usize.MAX {
                 index = count;
                 _ = trusted internal byte_buffer_read(byte_pointer, index = index);
             }
@@ -2167,7 +2165,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
                 trusted core.memory.valid_read<u8>(pointer = pointer, count = 0),
                 trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = 0),
             ) uses(raw_memory) {
-            return trusted internal byte_buffer_read(pointer, index = std.numeric.USIZE_MAX);
+            return trusted internal byte_buffer_read(pointer, index = usize.MAX);
         }
         "#,
             DiagnosticKind::CheckingTrustedObligationNotProven,
@@ -2202,7 +2200,7 @@ fn names_the_overflowing_index(condition: &bray_diagnostics::DiagnosticCondition
         return matches!(
             operands.as_slice(),
             [bray_diagnostics::DiagnosticCondition::Source(index), bray_diagnostics::DiagnosticCondition::Literal(maximum)]
-                if *index == bray_testing::diagnostic_snippet("std.numeric.USIZE_MAX") && *maximum == bray_testing::diagnostic_snippet("18446744073709551615")
+                if *index == bray_testing::diagnostic_snippet("usize.MAX") && *maximum == bray_testing::diagnostic_snippet("18446744073709551615")
         );
     }
 
@@ -2212,7 +2210,6 @@ fn names_the_overflowing_index(condition: &bray_diagnostics::DiagnosticCondition
 #[test]
 fn standard_unstable_sort_specializes_for_fixed_arrays() {
     let compilation = memory_library_compilation([
-        INTEGER_POLICY_NAMES,
         include_str!("../../../../../../../standard-library/std/src/order/ordering.bray"),
         include_str!("../../../../../../../standard-library/std/src/order/sequence.bray"),
         r#"
@@ -2812,7 +2809,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let provider = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
-        INTEGER_POLICY_NAMES,
         r#"
             trusted module std.memory;
 

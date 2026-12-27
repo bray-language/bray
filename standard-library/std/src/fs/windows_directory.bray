@@ -159,7 +159,7 @@ trusted internal func native_directory_open(
         flags = std.os.windows.FIND_FIRST_EX_LARGE_FETCH,
     );
 
-    if search_handle.value() == std.numeric.USIZE_MAX
+    if search_handle.value() == usize.MAX
     {
         return Error(internal windows_io_error());
     }
@@ -364,7 +364,7 @@ trusted internal func windows_directory_pattern(
 {
     let path_bytes: usize = path.length as usize;
 
-    if path_bytes as u64 != path.length || path_bytes % 2 != 0 || path_bytes > (std.numeric.USIZE_MAX >> 1) - 6
+    if path_bytes as u64 != path.length || path_bytes % 2 != 0 || path_bytes > (usize.MAX >> 1) - 6
     {
         return Error(internal std.platform.invalid_input_status());
     }

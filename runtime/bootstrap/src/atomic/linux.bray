@@ -64,7 +64,7 @@ trusted internal func notify_all(pos address: DataPointer<u32>)
         std.os.linux.SYS_FUTEX,
         address,
         std.os.linux.FUTEX_WAKE_PRIVATE,
-        std.numeric.I32_MAX,
+        i32.MAX,
         core.memory.null<u8>(),
         core.memory.null<u8>(),
         0,

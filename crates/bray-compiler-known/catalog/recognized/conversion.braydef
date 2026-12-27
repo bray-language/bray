@@ -182,66 +182,66 @@ scope StandardNumeric at std.numeric {
     }
 
     declaration StandardWrappingAdd {
-        identity name wrapping_add_integers;
+        identity name wrapping_add;
         implementation IntegerWrappingAdd;
 
         surface {
-            extern func wrapping_add_integers<T>(pos left: T, pos right: T) -> T
+            extern func wrapping_add<T>(pos left: T, pos right: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }
     }
 
     declaration StandardWrappingSubtract {
-        identity name wrapping_subtract_integers;
+        identity name wrapping_subtract;
         implementation IntegerWrappingSubtract;
 
         surface {
-            extern func wrapping_subtract_integers<T>(pos left: T, pos right: T) -> T
+            extern func wrapping_subtract<T>(pos left: T, pos right: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }
     }
 
     declaration StandardWrappingMultiply {
-        identity name wrapping_multiply_integers;
+        identity name wrapping_multiply;
         implementation IntegerWrappingMultiply;
 
         surface {
-            extern func wrapping_multiply_integers<T>(pos left: T, pos right: T) -> T
+            extern func wrapping_multiply<T>(pos left: T, pos right: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }
     }
 
     declaration StandardSaturatingAdd {
-        identity name saturating_add_integers;
+        identity name saturating_add;
         implementation IntegerSaturatingAdd;
 
         surface {
-            extern func saturating_add_integers<T>(pos left: T, pos right: T) -> T
+            extern func saturating_add<T>(pos left: T, pos right: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }
     }
 
     declaration StandardSaturatingSubtract {
-        identity name saturating_subtract_integers;
+        identity name saturating_subtract;
         implementation IntegerSaturatingSubtract;
 
         surface {
-            extern func saturating_subtract_integers<T>(pos left: T, pos right: T) -> T
+            extern func saturating_subtract<T>(pos left: T, pos right: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }
     }
 
     declaration StandardSaturatingMultiply {
-        identity name saturating_multiply_integers;
+        identity name saturating_multiply;
         implementation IntegerSaturatingMultiply;
 
         surface {
-            extern func saturating_multiply_integers<T>(pos left: T, pos right: T) -> T
+            extern func saturating_multiply<T>(pos left: T, pos right: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }
@@ -432,10 +432,5 @@ scope StandardNumeric at std.numeric {
                 with(integer<Target>(), integer<Source>())
                 executes(pure, total);
         }
-    }
-    declaration StandardNumericUsizeMaximum {
-        identity name USIZE_MAX;
-
-        surface { const USIZE_MAX: usize = ~0; }
     }
 }

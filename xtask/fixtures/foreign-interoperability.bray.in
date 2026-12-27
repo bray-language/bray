@@ -641,11 +641,11 @@ trusted func audit_requirements()
     _ = std.testing.assert_error<unit, PanicReport>(reversed);
 
     require_quotient(
-        runtime_unsigned(std.numeric.U64_MAX),
+        runtime_unsigned(u64.MAX),
         runtime_unsigned(2),
-        runtime_unsigned(std.numeric.U64_MAX >> 1),
+        runtime_unsigned(u64.MAX >> 1),
     );
-    require_sum(runtime_unsigned(std.numeric.U64_MAX), runtime_unsigned(std.numeric.U64_MAX));
+    require_sum(runtime_unsigned(u64.MAX), runtime_unsigned(u64.MAX));
 
     require_wide_quotient(
         runtime_wide_unsigned(340282366920938463463374607431768211455),
@@ -782,10 +782,10 @@ trusted func audit_requirement_scopes()
 }
 
 internal callable IncrementAction = func(pos value: i32)
-    requires(assert(value < std.numeric.I32_MAX && ordered(first = value + 1, second = 1)));
+    requires(assert(value < i32.MAX && ordered(first = value + 1, second = 1)));
 
 func require_increment(pos value: i32)
-    requires(assert(value < std.numeric.I32_MAX && ordered(first = value + 1, second = 1)))
+    requires(assert(value < i32.MAX && ordered(first = value + 1, second = 1)))
 {
 }
 
@@ -1067,12 +1067,12 @@ trusted func audit_numeric_truncation()
     let selected: Narrow = std.numeric.truncate_to<i8, r64>;
     let queried: QueriedNarrow = std.numeric.truncate_to<i8, r64>;
 
-    assert(std.numeric.truncate_to<i8>(minimum) == std.numeric.I8_MIN);
-    assert(truncate<i8, r64>(minimum) == std.numeric.I8_MIN);
-    assert(truncate_indirect<i8, r64>(minimum) == std.numeric.I8_MIN);
+    assert(std.numeric.truncate_to<i8>(minimum) == i8.MIN);
+    assert(truncate<i8, r64>(minimum) == i8.MIN);
+    assert(truncate_indirect<i8, r64>(minimum) == i8.MIN);
     assert(std.numeric.truncate_to<u8>(negative) == 0);
-    assert(selected(maximum) == std.numeric.I8_MAX);
-    assert(queried(minimum) == std.numeric.I8_MIN);
+    assert(selected(maximum) == i8.MAX);
+    assert(queried(minimum) == i8.MIN);
     let single: r32 = runtime_single(127.75);
 
     assert(single > -1.0 && single < 128.0);
@@ -1081,7 +1081,7 @@ trusted func audit_numeric_truncation()
     assert(std.numeric.truncate_to<r64>(runtime_integer(127)) == 127.0);
     assert(std.numeric.truncate_to<i128>(wide) == WIDE_INTEGER);
     assert(std.numeric.truncate_to<u128>(wide) == WIDE_UNSIGNED);
-    assert(std.numeric.truncate_to<u8>(runtime_unsigned(std.numeric.U64_MAX)) == std.numeric.U8_MAX);
+    assert(std.numeric.truncate_to<u8>(runtime_unsigned(u64.MAX)) == u8.MAX);
 
     reject_numeric_domain(SIGNED_LOWER_BOUND_BITS);
     reject_numeric_domain(POSITIVE_INFINITY_BITS);

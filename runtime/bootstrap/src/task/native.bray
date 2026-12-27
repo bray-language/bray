@@ -28,7 +28,7 @@ trusted internal func new_arena_identity() -> u64
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-    if host.transitioning || host.next_identity == std.numeric.U64_MAX
+    if host.transitioning || host.next_identity == u64.MAX
     {
         return 0;
     }

@@ -191,26 +191,24 @@ func integer_results_are_tested_before_they_are_used()
 }
 
 @test
-func numeric_policies_accept_vectors_and_integers()
+func vectors_wrap_or_saturate_each_element()
 {
     let left = std.simd.Simd<i32, 4>([2147483647, -2147483648, 100000, -100000]);
     let right = std.simd.Simd<i32, 4>([1, -1, 100000, 100000]);
 
-    assert(std.numeric.wrapping_add(left, right).to_array() == [-2147483648, 2147483647, 200000, 0]);
-    assert(std.numeric.wrapping_subtract(right, left).to_array() == [-2147483646, 2147483647, 0, 200000]);
-    assert(std.numeric.wrapping_multiply(left, right).to_array()[2] == 1410065408);
-    assert(std.numeric.saturating_add(left, right).to_array() == [2147483647, -2147483648, 200000, 0]);
-    assert(std.numeric.saturating_subtract(right, left).to_array() == [-2147483646, 2147483647, 0, 200000]);
+    assert(left.wrapping_add(right).to_array() == [-2147483648, 2147483647, 200000, 0]);
+    assert(right.wrapping_subtract(left).to_array() == [-2147483646, 2147483647, 0, 200000]);
+    assert(left.wrapping_multiply(right).to_array()[2] == 1410065408);
+    assert(left.saturating_add(right).to_array() == [2147483647, -2147483648, 200000, 0]);
+    assert(right.saturating_subtract(left).to_array() == [-2147483646, 2147483647, 0, 200000]);
 
     assert(
-        std.numeric.saturating_multiply(left, right).to_array() == [2147483647, 2147483647, 2147483647, -2147483648]
+        left.saturating_multiply(right).to_array() == [2147483647, 2147483647, 2147483647, -2147483648]
     );
 
     assert(
-        std.numeric.saturating_subtract(std.simd.Simd<u8, 2>([1, 9]), std.simd.Simd<u8, 2>([2, 4])).to_array() == [0, 5]
+        std.simd.Simd<u8, 2>([1, 9]).saturating_subtract(std.simd.Simd<u8, 2>([2, 4])).to_array() == [0, 5]
     );
-
-    assert(std.numeric.wrapping_add<u8>(250, 10) == 4);
 }
 
 @test
@@ -222,7 +220,7 @@ func masks_answer_for_all_elements()
     assert(mask.any() && !mask.all());
     assert(!empty.any() && (~empty).all());
     assert(mask.bits() == 9);
-    assert(std.simd.SimdMask<64>.splat(true).bits() == std.numeric.U64_MAX);
+    assert(std.simd.SimdMask<64>.splat(true).bits() == u64.MAX);
     assert((mask & empty) == empty);
     assert((mask | empty) == mask);
     assert((mask ^ mask) == empty);

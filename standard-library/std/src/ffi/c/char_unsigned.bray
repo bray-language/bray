@@ -29,7 +29,7 @@ const func char_exact(pos raw: u8) -> Char
 /// Converts an integer to C `char` and reports `ConversionError.OutOfRange` when it does not fit.
 func char_checked(pos value: u128) -> Result<Char, ConversionError>
 {
-    if value > std.numeric.U8_MAX as u128
+    if value > u8.MAX as u128
     {
         return Error(ConversionError.OutOfRange);
     }

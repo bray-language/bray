@@ -82,7 +82,7 @@ trusted internal func reserve_blocks(
         additional = class.total;
     }
 
-    let maximum: usize = std.numeric.USIZE_MAX >> 1;
+    let maximum: usize = usize.MAX >> 1;
 
     if additional > (maximum - padding) / size
     {

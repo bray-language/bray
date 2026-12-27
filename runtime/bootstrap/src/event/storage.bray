@@ -68,7 +68,7 @@ trusted internal func retain_event(pos owner: &Reference) -> Reference
 
     while true
     {
-        if count == 0 || count == std.numeric.USIZE_MAX
+        if count == 0 || count == usize.MAX
         {
             trusted core.target.abort();
         }

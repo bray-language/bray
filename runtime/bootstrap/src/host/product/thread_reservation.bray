@@ -92,7 +92,7 @@ trusted internal func retain_unreserved_product(pos attachment: u64) -> (usize, 
                 for product in mut rows.*
                 {
                     if product.key != 0 && product.state.phase matches Open && product.reservers !=
-                        std.numeric.USIZE_MAX && !has_domain(&mut selected.domains, key = product.key)
+                        usize.MAX && !has_domain(&mut selected.domains, key = product.key)
                     {
                         product.reservers += 1;
 
@@ -157,7 +157,7 @@ trusted internal func retain_product(pos key: usize) -> usize?
     {
         if let ?product = find_product(&mut products, key = key)
         {
-            if product.state.phase matches Open && product.reservers != std.numeric.USIZE_MAX
+            if product.state.phase matches Open && product.reservers != usize.MAX
             {
                 product.reservers += 1;
 

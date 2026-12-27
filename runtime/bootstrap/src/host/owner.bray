@@ -87,7 +87,7 @@ trusted internal func initialize_host() -> u32
             active = 0
         };
 
-        if key == std.numeric.U64_MAX
+        if key == u64.MAX
         {
             return storage;
         }
@@ -105,7 +105,7 @@ trusted internal func initialize_host() -> u32
             storage.cleanup_released = false;
         }
 
-        if storage.cleanup_released || cleanup_key == std.numeric.U64_MAX
+        if storage.cleanup_released || cleanup_key == u64.MAX
         {
             return storage;
         }
@@ -648,7 +648,7 @@ trusted internal func shutdown_host() -> u32
 
                 let execution_key = if let ?selected_key = storage.execution_key
                 {
-                    yield if selected_key == std.numeric.U64_MAX
+                    yield if selected_key == u64.MAX
                     {
                         yield 0;
                     }

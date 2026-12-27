@@ -26,6 +26,6 @@ func the_widest_real_type_rounds()
 
     let below: r128 = 340282366920938463463374607431768211456.0 - 32768.0;
 
-    assert(std.numeric.round_to<r128>(std.numeric.U128_MAX) == below + 32768.0);
-    assert(std.numeric.round_to<r128>(std.numeric.U128_MAX, rule = TowardZero) == below);
+    assert(std.numeric.round_to<r128>(u128.MAX) == below + 32768.0);
+    assert(std.numeric.round_to<r128>(u128.MAX, rule = TowardZero) == below);
 }

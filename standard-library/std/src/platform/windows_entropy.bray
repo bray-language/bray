@@ -35,9 +35,9 @@ trusted internal func prepare_entropy_fill(
     {
         let remaining: usize = count - completed;
 
-        let requested: u32 = if remaining > std.numeric.U32_MAX as usize
+        let requested: u32 = if remaining > u32.MAX as usize
         {
-            yield std.numeric.U32_MAX;
+            yield u32.MAX;
         }
         else
         {

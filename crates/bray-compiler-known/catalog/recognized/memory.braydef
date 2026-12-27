@@ -399,9 +399,9 @@ scope StandardMemory at std.memory {
                 count: usize,
             ) -> Result<MemoryLayout, MemoryLayoutError>
                 ensures(
-                    result matches Error(_) || count as i128 <= std.numeric.ISIZE_MAX as i128,
+                    result matches Error(_) || count as i128 <= isize.MAX as i128,
                     result matches Error(_) || stride_of<T>() == 0 ||
-                        count as i128 <= std.numeric.ISIZE_MAX as i128 / stride_of<T>() as i128,
+                        count as i128 <= isize.MAX as i128 / stride_of<T>() as i128,
                 );
         }
     }
@@ -786,7 +786,7 @@ scope StandardMemory at std.memory {
                 index: usize,
             ) -> u8
                 requires(
-                    index != std.numeric.USIZE_MAX &&
+                    index != usize.MAX &&
                         (trusted core.memory.valid_read<u8>(pointer = pointer, count = index + 1)) &&
                         trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = index + 1),
                 )
