@@ -1,6 +1,7 @@
 module std.hash;
 
 using std.bytes;
+using std.numeric;
 
 const STABLE_INITIAL_STATE: u128 = 14695981039346656037;
 
@@ -165,6 +166,67 @@ impl UsizeHashable = usize(Hashable<Sink>)
     func contribute(pos sink: &mut Sink) -> unit
     {
         contribute_unsigned<usize, Sink>(self, sink);
+    }
+}
+
+// Values of every signed type contribute the number itself, so equal numbers of different widths agree.
+internal func contribute_signed<Value, Sink>(pos value: Value, pos sink: &mut Sink) -> unit
+    with(Value: ConvertTo<i128>, Sink: HashSink)
+{
+    sink.write(std.numeric.truncate_to<u128>(value as i128));
+}
+
+impl I8Hashable = i8(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        contribute_signed<i8, Sink>(self, sink);
+    }
+}
+
+impl I16Hashable = i16(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        contribute_signed<i16, Sink>(self, sink);
+    }
+}
+
+impl I32Hashable = i32(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        contribute_signed<i32, Sink>(self, sink);
+    }
+}
+
+impl I64Hashable = i64(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        contribute_signed<i64, Sink>(self, sink);
+    }
+}
+
+impl I128Hashable = i128(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        contribute_signed<i128, Sink>(self, sink);
+    }
+}
+
+impl IsizeHashable = isize(Hashable<Sink>)
+    with(Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        contribute_signed<isize, Sink>(self, sink);
     }
 }
 

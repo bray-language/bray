@@ -53,8 +53,7 @@ trusted internal func child_identity(pos handle: u64) -> ProcessIdentity
 
     let seconds: u64 = information[std.os.darwin.KINFO_PROC_START_SECONDS_OFFSET / 8];
 
-    let microseconds: u64 = information[std.os.darwin.KINFO_PROC_START_MICROSECONDS_OFFSET / 8] &
-        u32.MAX as u64;
+    let microseconds: u64 = information[std.os.darwin.KINFO_PROC_START_MICROSECONDS_OFFSET / 8] & u32.MAX as u64;
 
     return
     {

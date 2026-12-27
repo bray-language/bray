@@ -234,7 +234,12 @@ func a_condition_compares_with_the_minimum_written_as_a_literal()
 func texts_are_read_as_integers()
 {
     assert(u128.parse(&"42") matches Ok(42));
-    assert(std.testing.assert_ok<u128, std.numeric.ParseError>(u128.parse(&"340282366920938463463374607431768211455")) == u128.MAX);
+
+    assert(
+        std.testing.assert_ok<u128, std.numeric.ParseError>(u128.parse(&"340282366920938463463374607431768211455")) ==
+            u128.MAX
+    );
+
     assert(u8.parse(&"+7") matches Ok(7));
     assert(u16.parse(&"fF", radix = 16) matches Ok(255));
     assert(std.testing.assert_ok<i32, std.numeric.ParseError>(i32.parse(&"-42")) == -42);

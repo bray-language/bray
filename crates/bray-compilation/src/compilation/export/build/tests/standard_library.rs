@@ -27,8 +27,8 @@ use crate::{
 };
 
 use super::fixtures::{
-    MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
-    memory_library_compilation, standard_library_compilation, standard_library_compilation_with_options,
+    MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export, memory_library_compilation,
+    standard_library_compilation, standard_library_compilation_with_options,
 };
 
 #[test]

@@ -217,8 +217,10 @@ trusted internal func native_text_cursor_entry(pos cursor: &NativeTextCursor) ->
             pointer = result.0,
             count = result.1 + 1
         ),
-        core.memory.is_null<u8>(result.0) || result.1 != usize.MAX &&
-            trusted core.memory.initialized_range_as<u8>(pointer = result.0, count = result.1 + 1),
+        core.memory.is_null<u8>(result.0) || result.1 != usize.MAX && trusted core.memory.initialized_range_as<u8>(
+            pointer = result.0,
+            count = result.1 + 1
+        ),
     )
 {
     let entry: DataPointer<u8> = trusted internal native_text_cursor_value(cursor);

@@ -1,7 +1,5 @@
 module std.numeric;
 
-using std.format;
-
 /// Which of two neighboring values a rounding conversion gives for a number between them.
 @copy
 union RoundingRule
@@ -20,42 +18,6 @@ union RoundingRule
 
     /// The one farther from zero.
     AwayFromZero;
-}
-
-impl RoundingRuleEquatable = RoundingRule(Equatable<RoundingRule>)
-{
-    func equals(pos rhs: &RoundingRule) -> bool
-    {
-        return match self
-        {
-            case RoundingRule.NearestEven { yield rhs matches RoundingRule.NearestEven; }
-            case RoundingRule.TowardZero { yield rhs matches RoundingRule.TowardZero; }
-            case RoundingRule.TowardNegativeInfinity { yield rhs matches RoundingRule.TowardNegativeInfinity; }
-            case RoundingRule.TowardPositiveInfinity { yield rhs matches RoundingRule.TowardPositiveInfinity; }
-            case RoundingRule.AwayFromZero { yield rhs matches RoundingRule.AwayFromZero; }
-        };
-    }
-}
-
-impl RoundingRuleFormat = RoundingRule(std.format.Format<Destination>)
-    with(Destination: std.format.Sink)
-{
-    func format(
-        pos destination: &mut Destination,
-        pos options: &std.format.Options,
-    ) -> Result<unit, Destination(std.format.Sink).Failure>
-    {
-        let name: string = match self
-        {
-            case RoundingRule.NearestEven { yield "to nearest, ties to even"; }
-            case RoundingRule.TowardZero { yield "toward zero"; }
-            case RoundingRule.TowardNegativeInfinity { yield "toward negative infinity"; }
-            case RoundingRule.TowardPositiveInfinity { yield "toward positive infinity"; }
-            case RoundingRule.AwayFromZero { yield "away from zero"; }
-        };
-
-        return internal std.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);
-    }
 }
 
 /// Whether the scalar type pair supports the rounding policy: a real target and an integer or a real source, or an

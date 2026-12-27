@@ -65,7 +65,15 @@ internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseE
     let count: usize = bytes.length();
     let is_negative: bool = count > 0 && bytes[0] == b"-"[0] && is_signed<T>();
     let has_sign: bool = is_negative || count > 0 && bytes[0] == b"+"[0];
-    let start: usize = if has_sign { yield 1; } else { yield 0; };
+
+    let start: usize = if has_sign
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
 
     if start == count
     {

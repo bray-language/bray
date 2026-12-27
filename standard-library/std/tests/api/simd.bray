@@ -202,13 +202,9 @@ func vectors_wrap_or_saturate_each_element()
     assert(left.saturating_add(right).to_array() == [2147483647, -2147483648, 200000, 0]);
     assert(right.saturating_subtract(left).to_array() == [-2147483646, 2147483647, 0, 200000]);
 
-    assert(
-        left.saturating_multiply(right).to_array() == [2147483647, 2147483647, 2147483647, -2147483648]
-    );
+    assert(left.saturating_multiply(right).to_array() == [2147483647, 2147483647, 2147483647, -2147483648]);
 
-    assert(
-        std.simd.Simd<u8, 2>([1, 9]).saturating_subtract(std.simd.Simd<u8, 2>([2, 4])).to_array() == [0, 5]
-    );
+    assert(std.simd.Simd<u8, 2>([1, 9]).saturating_subtract(std.simd.Simd<u8, 2>([2, 4])).to_array() == [0, 5]);
 }
 
 @test

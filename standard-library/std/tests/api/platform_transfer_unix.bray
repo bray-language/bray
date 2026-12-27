@@ -16,9 +16,7 @@ func descriptor_requests_are_bounded_without_signed_wraparound()
     assert(internal std.platform.descriptor_request_length(3) == 3);
     assert(internal std.platform.descriptor_request_length(u64.MAX >> 1) == usize.MAX >> 1);
 
-    assert(
-        internal std.platform.descriptor_request_length((u64.MAX >> 1) + 1) == usize.MAX >> 1
-    );
+    assert(internal std.platform.descriptor_request_length((u64.MAX >> 1) + 1) == usize.MAX >> 1);
 
     assert(internal std.platform.descriptor_request_length(u64.MAX) == usize.MAX >> 1);
 }

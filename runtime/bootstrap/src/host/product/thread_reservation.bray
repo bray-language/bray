@@ -90,8 +90,8 @@ trusted internal func retain_unreserved_product(pos attachment: u64) -> (usize, 
 
                 for product in mut rows.*
                 {
-                    if product.key != 0 && product.state.phase matches Open && product.reservers !=
-                        usize.MAX && !has_domain(&mut selected.domains, key = product.key)
+                    if product.key != 0 && product.state.phase matches Open && product.reservers != usize.MAX &&
+                        !has_domain(&mut selected.domains, key = product.key)
                     {
                         product.reservers += 1;
 

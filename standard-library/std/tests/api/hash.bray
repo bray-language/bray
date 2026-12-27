@@ -3,6 +3,12 @@ module bray.standard_library_tests.hash;
 using std.hash;
 using std.hash.BooleanHashable;
 using std.hash.CharacterHashable;
+using std.hash.I128Hashable;
+using std.hash.I16Hashable;
+using std.hash.I32Hashable;
+using std.hash.I64Hashable;
+using std.hash.I8Hashable;
+using std.hash.IsizeHashable;
 using std.hash.StableHasherSink;
 using std.hash.StringHashable;
 using std.hash.U128Hashable;
@@ -46,6 +52,26 @@ func stable_hashing_covers_scalar_values()
     assert(character_hash == byte_hash);
     assert(byte_hash == wide_hash);
     assert(wide_hash == size_hash);
+}
+
+@test
+func equal_signed_numbers_have_equal_hashes()
+{
+    let smallest: i8 = -5;
+    let small: i16 = -5;
+    let medium: i32 = -5;
+    let large: i64 = -5;
+    let largest: i128 = -5;
+    let size: isize = -5;
+    let opposite: i32 = 5;
+    let expected: u128 = std.hash.stable_hash(&largest);
+
+    assert(std.hash.stable_hash(&smallest) == expected);
+    assert(std.hash.stable_hash(&small) == expected);
+    assert(std.hash.stable_hash(&medium) == expected);
+    assert(std.hash.stable_hash(&large) == expected);
+    assert(std.hash.stable_hash(&size) == expected);
+    assert(std.hash.stable_hash(&opposite) != expected);
 }
 
 @test

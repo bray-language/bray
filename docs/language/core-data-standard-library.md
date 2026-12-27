@@ -210,11 +210,11 @@ No operation accesses storage outside its slice. A slice needs no alignment beyo
 | prefix `~` | integer | |
 
 Each element has the result and the asserted requirement of the operator for one value. `add_fits`, `subtract_fits`,
-`multiply_fits`, `negate_fits` and `shift_fits` tell whether the requirement holds. Vectors of
-integers also have the methods `wrapping_add`, `wrapping_subtract`, `wrapping_multiply`, `saturating_add`,
-`saturating_subtract` and `saturating_multiply`. They work on each pair of elements as the
-[integer arithmetic policies](built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies)
-of `std.numeric` do.
+`multiply_fits`, `negate_fits` and `shift_fits` tell whether the requirement holds. Vectors of integers also have the
+methods `wrapping_add`, `wrapping_subtract`, `wrapping_multiply`, `saturating_add`, `saturating_subtract` and
+`saturating_multiply`. They work on each pair of elements as the [integer arithmetic
+policies](built-ins-and-standard-library/recognized-standard-library-operations.md#integer-arithmetic-policies) of
+`std.numeric` do.
 
 `minimum_elements(other)` and `maximum_elements(other)` return the smaller and the larger integer of each pair.
 

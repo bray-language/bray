@@ -394,8 +394,6 @@ fn imported_standard_buffer_accepts_live_generic_storage() {
         crate::test_support::package_identity(), vec![source_input(r"
             module app;
 
-            using std.numeric;
-
             using core.memory;
             using internal std.memory;
             func pack<T>(pointer: DataPointer<T>, capacity: usize) -> std.memory.RawBuffer<T>
@@ -431,8 +429,6 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
         let source = format!(
             r"
             module app;
-
-            using std.numeric;
 
             using core.memory;
             using internal std.memory;
