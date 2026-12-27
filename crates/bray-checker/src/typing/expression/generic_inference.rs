@@ -63,12 +63,12 @@ where
         );
     };
 
-    let parameter_indices = crate::typing::selection::map_argument_parameter_indices(
+    let parameter_indices = crate::typing::selection::argument_parameter_indices(
         call.arguments(),
         callable.parameters(),
         callable.is_variadic(),
     )
-    .ok_or(InferenceFailure::UntypedArgument)?;
+    .map_err(|_| InferenceFailure::UntypedArgument)?;
 
     let inferable = parameters.iter().copied().collect::<BTreeSet<_>>();
     let mut inference = GenericArgumentInference::new(request, inferable);

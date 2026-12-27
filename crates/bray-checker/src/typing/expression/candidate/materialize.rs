@@ -8,8 +8,8 @@ use super::super::generic_inference::infer_call_generic_arguments;
 use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_candidate_arguments};
 use crate::typing::inference::SessionProgress;
 use crate::{
-    CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
-    CheckerSemanticQueryProvider, CheckerUnitView,
+    CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
+    CheckerUnitView,
 };
 use bray_bound_tree::CallableCandidateTemplate;
 
@@ -170,7 +170,7 @@ where
         return Ok(Some(MaterializedCallCandidates::new(
             request,
             prepared.expression,
-            Cow::Owned(CallableSelectionRequest::canonical_candidates(candidates)),
+            Cow::Owned(CallableCandidate::in_canonical_order(candidates)),
             diagnostics,
             rejection_hint,
         )));
@@ -255,7 +255,7 @@ where
     Ok(Some(MaterializedCallCandidates::new(
         request,
         prepared.expression,
-        Cow::Owned(CallableSelectionRequest::canonical_candidates(candidates)),
+        Cow::Owned(CallableCandidate::in_canonical_order(candidates)),
         diagnostics,
         rejection_hint,
     )))

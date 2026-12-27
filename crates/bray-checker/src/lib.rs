@@ -107,9 +107,7 @@ pub use typing::representation::{
     DeclaredStorageMember, DeclaredTypeDefinition, DeclaredUnionVariant, RepresentationIntegerType, StoredParts,
     TypeRepresentationContext, check_declared_type_representation, invalid_stored_type_diagnostic, stored_type_problem,
 };
-pub(crate) use typing::selection::{
-    CallableCandidate, CallableCandidateState, CallableSelectionRequest, ReceiverSelection,
-};
+pub(crate) use typing::selection::{CallableCandidate, CallableCandidateState, ReceiverSelection};
 pub use typing::selection::{
     CandidateSelection, CompilerKnownOperationEvidence, ConstructionInputSurface, ImplementationSelectionEvidence,
     IterationSourceCandidate, IterationSourceSelectionRequest, OperationCandidate, OperationCandidateState,
