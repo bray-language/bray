@@ -29,43 +29,80 @@ pub(in crate::compilation) struct TypePart {
     pub(in crate::compilation) ty: TypeId,
 }
 
+/// What the declaration of a struct or union shows of its fields.
+#[derive(Clone, Debug)]
+pub(in crate::compilation) enum TypeFields {
+    /// The fields, with their types in one application.
+    Shown(Arc<[TypePart]>),
+    /// The type is opaque.
+    Opaque,
+    /// The declaration has an error, which was reported where it is written.
+    Invalid,
+}
+
 impl Compilation {
     /// Returns the fields of a struct or union with their types in this application, or nothing when the type doesn't
-    /// show its parts.
+    /// show its parts. An invalid declaration has no fields.
     pub(in crate::compilation) fn type_fields(
         &self,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<Option<Arc<[TypePart]>>, FactQueryError> {
+        Ok(match self.declared_fields(definition, substitution, cancellation)? {
+            TypeFields::Shown(fields) => Some(fields),
+            TypeFields::Opaque => None,
+            TypeFields::Invalid => Some(Arc::default()),
+        })
+    }
+
+    /// Returns the fields of a named type, or nothing when its structure isn't known here. What an invalid declaration
+    /// shows may not be all of it.
+    pub(in crate::compilation) fn known_fields(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Arc<[TypePart]>>, FactQueryError> {
+        Ok(match self.declared_fields(definition, substitution, cancellation)? {
+            TypeFields::Shown(fields) => Some(fields),
+            TypeFields::Opaque | TypeFields::Invalid => None,
+        })
+    }
+
+    fn declared_fields(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<TypeFields, FactQueryError> {
         let cell = self.state.type_fields.cell((definition, substitution));
 
         cell.get_or_compute(
             &self.state.fact_runtime,
             CompilationFactKey::TypeFields(definition, substitution),
             cancellation,
-            || self.compute_type_fields(definition, substitution, cancellation),
+            || self.compute_declared_fields(definition, substitution, cancellation),
         )
         .cloned()
     }
 
-    fn compute_type_fields(
+    fn compute_declared_fields(
         &self,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<Arc<[TypePart]>>, FactQueryError> {
+    ) -> Result<TypeFields, FactQueryError> {
         let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
 
         let declared = representation.value();
 
-        // An invalid declaration was reported where it is written.
         if declared.is_recovered() || declared.is_incomplete() {
-            return Ok(Some(Arc::default()));
+            return Ok(TypeFields::Invalid);
         }
 
         if declared.opaque_size().is_some() {
-            return Ok(None);
+            return Ok(TypeFields::Opaque);
         }
 
         let members: Vec<_> = match declared.storage() {
@@ -106,7 +143,7 @@ impl Compilation {
                 })
             })
             .collect::<Result<_, _>>()
-            .map(Some)
+            .map(TypeFields::Shown)
     }
 
     /// Returns a type with the type members of traits, such as `T(Source).Input`, replaced by the types that the

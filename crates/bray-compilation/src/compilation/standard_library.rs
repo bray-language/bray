@@ -78,23 +78,20 @@ impl Compilation {
         substitution: bray_symbols::GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<Option<bray_symbols::TypeId>, FactQueryError> {
-        let context = self.binding_context(cancellation)?;
-
-        if !recognized_declaration(&context, definition.into_any(), &RAW_BUFFER)? {
-            return Ok(None);
-        }
-
         let arguments = self.semantic_value_store()?.generic_substitution_data(substitution);
 
+        // A buffer has one type argument. That rules out most types without a look at where they are declared.
         let [binding] = arguments.bindings() else {
-            panic!("recognized RawBuffer {definition:?} requires exactly one type argument, got {arguments:?}");
+            return Ok(None);
         };
 
         let bray_symbols::GenericArgument::Type(element) = binding.argument() else {
-            panic!("recognized RawBuffer {definition:?} requires an element type, got {binding:?}");
+            return Ok(None);
         };
 
-        Ok(Some(element))
+        let context = self.binding_context(cancellation)?;
+
+        Ok(recognized_declaration(&context, definition.into_any(), &RAW_BUFFER)?.then_some(element))
     }
 
     pub(in crate::compilation) fn is_slot_buffer(
