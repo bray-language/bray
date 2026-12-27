@@ -134,7 +134,8 @@ impl Compilation {
                         trusted_lambdas.push(SyntaxAnchor::from_node(&node));
                     }
 
-                    has_clauses |= node.kind().is_contract_clause() && SyntaxAnchor::from_node(&node).body_region().is_some();
+                    has_clauses |=
+                        node.kind().is_contract_clause() && SyntaxAnchor::from_node(&node).body_region().is_some();
                 }
 
                 SyntaxWalkControl::Continue
