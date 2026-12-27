@@ -1,4 +1,5 @@
 mod arm;
+mod boolean;
 mod choice;
 mod elements;
 #[cfg(test)]
