@@ -84,6 +84,9 @@ A match expression over a closed union performs coverage checking against the un
 
 A match expression over a nullable value performs coverage checking over absent state and present contained values.
 
+A match expression over a tuple, a product, or a fixed-size array performs coverage checking over the values of its
+parts.
+
 Coverage analysis tracks the pattern coverage region for each arm.
 
 An unguarded arm contributes its whole pattern coverage region.
@@ -97,6 +100,28 @@ If the guard truth is statically unknown for some part of the arm's pattern cove
 the arm at runtime, but it does not contribute to exhaustiveness.
 
 Alternative patterns contribute coverage for each alternative.
+
+Nested patterns contribute the values that they accept, so several arms can cover one case together:
+
+```bray
+union Reason
+{
+    TooLong;
+    Empty;
+}
+
+func describe(pos outcome: Result<i32, Reason>) -> string
+{
+    return match outcome
+    {
+        case Ok(_) { yield "done"; }
+        case Error(Reason.TooLong) { yield "too long"; }
+        case Error(Reason.Empty) { yield "empty"; }
+    };
+}
+```
+
+The last two arms cover `Error` together, because they cover every `Reason`.
 
 Arm order is semantically meaningful.
 
