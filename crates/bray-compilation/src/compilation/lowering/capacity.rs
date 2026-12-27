@@ -68,7 +68,7 @@ impl Compilation {
         )
     }
 
-    pub(in crate::compilation) fn declared_type(
+    fn declared_type(
         &self,
         declared: &TypeExpressionTemplate,
         cancellation: &CancellationToken,

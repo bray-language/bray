@@ -542,6 +542,9 @@ fn a_constructor_returns_its_type_alone_or_in_a_nullable_or_result() {
         "Point?",
         "Result<Point, i32>",
         "Self.Whole",
+        "Point(Shaped).Own",
+        "Point(Shaped).Own?",
+        "Point(Shaped).Maybe",
     ] {
         assert_source_errors(&constructor_with_result(result), &[], result);
     }
@@ -556,6 +559,7 @@ fn a_constructor_returns_its_type_alone_or_in_a_nullable_or_result() {
         "Self??",
         "[Self; 1 + 1]",
         "Self.Part",
+        "Point(Shaped).Element",
     ] {
         assert_source_errors(
             &constructor_with_result(result),
@@ -586,6 +590,28 @@ fn an_unknown_type_in_a_constructor_result_has_one_error() {
         let source = format!("{} impl Point {{ type Bad = Missing; }}", constructor_with_result(result));
 
         assert_source_errors(&source, &[(DiagnosticKind::BindingUnresolvedName, "Missing")], result);
+    }
+
+    for result in [
+        "Grid<missing>",
+        "Grid<missing>?",
+        "Result<Grid<missing>, i32>",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Grid<const N: usize>
+            {{
+                construct() -> {result}
+                {{
+                    return panic("unused");
+                }}
+            }}
+            "#
+        );
+
+        assert_source_errors(&source, &[(DiagnosticKind::BindingUnresolvedName, "missing")], result);
     }
 }
 
@@ -618,6 +644,39 @@ fn every_kind_of_constructor_returns_its_type() {
 
         assert_source_errors(&source, errors, result);
     }
+
+    assert_source_errors(
+        r#"
+        module app;
+
+        trait Source
+        {
+            type Item;
+        }
+
+        struct Numbers {}
+
+        impl Numbers(Source)
+        {
+            type Item = i32;
+        }
+
+        struct Reader<T>
+        {
+            next: T;
+        }
+
+        impl Reader<Numbers(Source).Item>
+        {
+            construct at(pos next: i32) -> Reader<i32>
+            {
+                return panic("unused");
+            }
+        }
+        "#,
+        &[],
+        "an implementation that names its argument through a type member",
+    );
 
     for (result, errors) in [
         ("Shape", &[][..]),
@@ -664,6 +723,20 @@ fn constructor_with_result(result: &str) -> String {
         {{
             type Whole = Self;
             type Part = i32;
+        }}
+
+        trait Shaped
+        {{
+            type Own;
+            type Maybe;
+            type Element;
+        }}
+
+        impl Point(Shaped)
+        {{
+            type Own = Point;
+            type Maybe = Self?;
+            type Element = i32;
         }}
         "#
     )

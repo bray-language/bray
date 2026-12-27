@@ -1,6 +1,9 @@
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_checker::{TypeNormalizer, resolve_callable_signature_template, resolve_type_expression_template};
+use bray_checker::{
+    TypeNormalizer, normalize_type_valued_members, resolve_callable_signature_template,
+    resolve_type_expression_template,
+};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind};
 use bray_symbols::{
@@ -174,11 +177,11 @@ impl Compilation {
         let values = binding_context.semantic_values();
 
         // A constant that can't be computed has an error of its own.
-        let Some(result) = self.declared_type(declared, binding_context.cancellation())? else {
+        let Some(result) = self.computed_type(binding_context, declared)? else {
             return Ok(None);
         };
 
-        let constructed = match values.type_data(result) {
+        let constructed_type = |result: TypeId| match values.type_data(result) {
             TypeData::Nullable(value) => *value,
             _ => self
                 .available_compiler_known_symbols()
@@ -195,17 +198,28 @@ impl Compilation {
             .intern_type(TypeData::ContextualSelf(own))
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        if constructed == own || matches!(values.type_data(constructed), TypeData::Error) {
+        if constructed_type(result) == own {
             return Ok(None);
         }
 
-        // The type can also be written by its name or as a type member. The implementation reports its own errors.
-        let mut subject_diagnostics = DiagnosticBag::new();
+        // The type can also be written by its name or as a type member. Its declaration reports its own errors.
+        let checker = super::checker::CompilationCheckerContext::new(*binding_context);
+        let mut declaration_errors = DiagnosticBag::new();
 
-        let own = self.resolve_contextual_self_type(binding_context, own, &mut subject_diagnostics)?;
-        let constructed = self.resolve_contextual_self_type(binding_context, constructed, &mut subject_diagnostics)?;
+        let mut meaning = |ty: TypeId| {
+            let ty = self.resolve_contextual_self_type(binding_context, ty, &mut declaration_errors)?;
 
-        if constructed == own || subject_diagnostics.has_errors() {
+            normalize_type_valued_members(&checker, ty, &mut declaration_errors).map_err(FactQueryError::from)
+        };
+
+        let own = meaning(own)?;
+        let result = meaning(result)?;
+        let constructed = meaning(constructed_type(result))?;
+
+        if constructed == own
+            || matches!(values.type_data(constructed), TypeData::Error)
+            || declaration_errors.has_errors()
+        {
             return Ok(None);
         }
 
@@ -218,6 +232,26 @@ impl Compilation {
         );
 
         Ok(Some(diagnostic.with_arg(DiagnosticArg::actual_type(actual))))
+    }
+
+    /// Returns the type that a template means, or `None` when it contains a constant with an error.
+    pub(in crate::compilation) fn computed_type(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        template: &TypeExpressionTemplate,
+    ) -> Result<Option<TypeId>, FactQueryError> {
+        let constants =
+            self.checked_constant_terms_for_templates_with_cancellation([template], binding_context.cancellation())?;
+
+        if constants.diagnostics().has_errors() {
+            return Ok(None);
+        }
+
+        Ok(resolve_type_expression_template(
+            binding_context.semantic_values(),
+            template,
+            constants.value(),
+        ))
     }
 
     /// Returns the signature of an instance, with what its declaration promises where some conditions are known.
