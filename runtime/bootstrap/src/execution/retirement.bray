@@ -39,7 +39,7 @@ trusted internal func withdraw_inactive_driver(pos owner: &Current) -> bray.runt
 
 trusted internal func take_retiring_resources(
     pos owner: &bray.runtime.bootstrap.host.ExecutionOwner,
-    pos identity: u64
+    identity: u64
 ) -> (bray.runtime.bootstrap.host.attachment.Owner?, bray.runtime.bootstrap.host.ExecutionOwner?)
     requires(
         trusted bray.runtime.bootstrap.host.execution_owned(owner = owner),
@@ -110,8 +110,8 @@ trusted internal func prepare_retirement(pos owner: &bray.runtime.bootstrap.host
 
 trusted internal func retire_driver_resources(
     pos attachment: bray.runtime.bootstrap.host.attachment.Owner?,
-    pos mut previous: bray.runtime.bootstrap.host.ExecutionOwner?,
-    pos identity: u64
+    mut previous: bray.runtime.bootstrap.host.ExecutionOwner?,
+    identity: u64
 ) -> u32
     requires(
         trusted acquired_attachment_option(owner = &attachment),
@@ -129,7 +129,7 @@ trusted internal func retire_driver_resources(
         {
             trusted bray.runtime.bootstrap.host.enter_attachment_execution(&mut previous);
 
-            return trusted bray.runtime.bootstrap.host.retire_execution(previous, identity);
+            return trusted bray.runtime.bootstrap.host.retire_execution(previous, identity = identity);
         }
 
         return 0;
@@ -154,7 +154,7 @@ trusted internal func retire_driver(pos owner: bray.runtime.bootstrap.host.Execu
 {
     let address = trusted core.target.expose_address<u8>(owner.resource.address);
     let pointer = trusted core.target.from_exposed_address<Context>(address = address);
-    let status = trusted retire_context(owner, identity);
+    let status = trusted retire_context(owner, identity = identity);
 
     bray.runtime.bootstrap.heap.free_value_memory<Context>(pointer);
 
@@ -172,17 +172,17 @@ trusted internal func retire_nested_driver(
         identity == 0 || trusted bray.runtime.bootstrap.host.execution_exit()
     )
 {
-    return trusted retire_context(owner, identity);
+    return trusted retire_context(owner, identity = identity);
 }
 
-trusted internal func retire_context(pos owner: bray.runtime.bootstrap.host.ExecutionOwner, pos identity: u64) -> u32
+trusted internal func retire_context(pos owner: bray.runtime.bootstrap.host.ExecutionOwner, identity: u64) -> u32
     requires(
         trusted bray.runtime.bootstrap.host.execution_owned(owner = &owner),
         identity == 0 || trusted bray.runtime.bootstrap.host.execution_exit()
     )
     uses(raw_memory, intrinsic)
 {
-    let (attachment, previous) = trusted take_retiring_resources(&owner, identity);
+    let (attachment, previous) = trusted take_retiring_resources(&owner, identity = identity);
 
     trusted prepare_retirement(&owner);
 
@@ -200,7 +200,7 @@ trusted internal func retire_context(pos owner: bray.runtime.bootstrap.host.Exec
     };
 
     let retired = trusted std.memory.read<Context>(pointer);
-    let status = trusted retire_driver_resources(attachment, previous, identity);
+    let status = trusted retire_driver_resources(attachment, previous = previous, identity = identity);
     _ = retired;
 
     return status;

@@ -4,7 +4,7 @@ using std.numeric;
 
 // A normalized 128/64 division uses two base-2^32 quotient digits. All scalar
 // divisions have 64-bit operands; double-width products keep correction exact.
-internal func divide_word(pos high: u64, pos low: u64, pos divisor: u64) -> (u64, u64)
+internal func divide_word(pos high: u64, pos low: u64, divisor: u64) -> (u64, u64)
 {
     assert(divisor >> 63 != 0 && high < divisor);
 
@@ -56,14 +56,14 @@ internal func divide_word(pos high: u64, pos low: u64, pos divisor: u64) -> (u64
 // Once per divisor: floor((2^128 - 1) / divisor) - 2^64.
 internal func reciprocal_word(pos divisor: u64) -> u64
 {
-    let (inverse, _) = divide_word(~divisor, 0xffffffffffffffff, divisor);
+    let (inverse, _) = divide_word(~divisor, 0xffffffffffffffff, divisor = divisor);
 
     return inverse;
 }
 
 // Granlund/Montgomery preinversion: two multiplies replace repeated hardware
 // division. The two bounded corrections also produce the exact remainder.
-internal func divide_preinverted(pos high: u64, pos low: u64, pos divisor: u64, pos inverse: u64) -> (u64, u64)
+internal func divide_preinverted(pos high: u64, pos low: u64, divisor: u64, inverse: u64) -> (u64, u64)
 {
     let base: u128 = 18446744073709551616;
     let product: u128 = high as u128 * inverse as u128;
@@ -89,24 +89,19 @@ internal func divide_preinverted(pos high: u64, pos low: u64, pos divisor: u64, 
     return (quotient, remainder);
 }
 
-trusted internal func divide_small(pos value: &Natural, pos divisor: u64) -> (Natural, bool)
+trusted internal func divide_small(pos value: &Natural, divisor: u64) -> (Natural, bool)
 {
     assert(divisor != 0);
 
     let source = read_words(value);
     let mut result = zeroed(source.length());
     let destination = write_words(&mut result);
-    let inexact: bool = divide_word_slice(source, 0, divisor, destination);
+    let inexact: bool = divide_word_slice(source, source_shift = 0, divisor = divisor, destination = destination);
 
     return (trim(result), inexact);
 }
 
-internal func divide_word_slice(
-    pos source: &[u64],
-    pos source_shift: usize,
-    pos divisor: u64,
-    pos destination: &mut [u64]
-) -> bool
+internal func divide_word_slice(pos source: &[u64], source_shift: usize, divisor: u64, destination: &mut [u64]) -> bool
     ensures(isolated(storage = source.*, from = destination))
 {
     let shift: u64 = std.numeric.truncate_to<u64>(64 - significant_bits(divisor));
@@ -119,14 +114,14 @@ internal func divide_word_slice(
     {
         count -= 1;
 
-        let digit: u64 = shifted_slice_word(source, count, std.numeric.truncate_to<i64>(source_shift));
+        let digit: u64 = shifted_slice_word(source, count, shift = std.numeric.truncate_to<i64>(source_shift));
         let combined: u128 = (remainder as u128 << 64 | digit as u128) << shift as u128;
 
         let (quotient, rest) = divide_preinverted(
             std.numeric.truncate_to<u64>(combined >> 64),
             std.numeric.truncate_to<u64>(combined),
-            normalized,
-            inverse
+            divisor = normalized,
+            inverse = inverse
         );
 
         destination[count] = quotient;
@@ -143,20 +138,20 @@ trusted internal func divide(pos numerator: &Natural, pos denominator: &Natural)
 
     assert(b_count != 0);
 
-    if compare_shifted(numerator, denominator, 0, false) < 0
+    if compare_shifted(numerator, denominator, shift = 0, low_one = false) < 0
     {
         return (zeroed(0), a_count != 0);
     }
 
     if b_count == 1
     {
-        return divide_small(numerator, word(denominator, 0));
+        return divide_small(numerator, divisor = word(denominator, 0));
     }
 
     let shift: usize = 64 - significant_bits(word(denominator, b_count - 1));
-    let normalized = shift_left(denominator, shift);
+    let normalized = shift_left(denominator, count = shift);
     let mut remaining = zeroed(a_count + 1);
-    let shifted = shift_left(numerator, shift);
+    let shifted = shift_left(numerator, count = shift);
     let source = read_words(&shifted);
     let u = write_words(&mut remaining);
     let v = read_words(&normalized);
@@ -168,14 +163,14 @@ trusted internal func divide(pos numerator: &Natural, pos denominator: &Natural)
 
     let mut result = zeroed(a_count - b_count + 1);
     let q = write_words(&mut result);
-    let inexact: bool = divide_normalized(u, v, q);
+    let inexact: bool = divide_normalized(u, v, q = q);
 
     return (trim(result), inexact);
 }
 
 // u has one extra high word, v is normalized and q has u.length - v.length
 // words. All three ranges are initialized and mutually disjoint.
-internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u64]) -> bool
+internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], q: &mut [u64]) -> bool
 {
     let b_count: usize = v.length();
 
@@ -190,7 +185,12 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u
         {
             position -= 1;
 
-            let (digit, remainder) = divide_preinverted(u[position + 1], u[position], high, inverse);
+            let (digit, remainder) = divide_preinverted(
+                u[position + 1],
+                u[position],
+                divisor = high,
+                inverse = inverse
+            );
 
             q[position] = digit;
             u[position] = remainder;
@@ -213,7 +213,7 @@ internal func divide_normalized(pos u: &mut [u64], pos v: &[u64], pos q: &mut [u
 
         if top < high
         {
-            let (digit, remainder) = divide_preinverted(top, next, high, inverse);
+            let (digit, remainder) = divide_preinverted(top, next, divisor = high, inverse = inverse);
 
             estimate = digit;
             rest = remainder as u128;

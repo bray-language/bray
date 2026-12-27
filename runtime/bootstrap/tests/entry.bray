@@ -52,8 +52,8 @@ trusted func start_entry() -> u32
 
     return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.entry.root(
         callback_address(),
-        0,
-        std.memory.address_of_mut<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportOutcome>(&mut outcome)
+        context = 0,
+        outcome = std.memory.address_of_mut<bray_runtime_bootstrap.bray.runtime.bootstrap.ReportOutcome>(&mut outcome)
     );
 }
 

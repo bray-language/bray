@@ -35,7 +35,7 @@ trusted internal func take_report(pos pointer: DataPointer<PanicReportData>) -> 
 // Moving the primary header leaves the disjoint incident slot untouched.
 trusted internal func take_primary_report(
     pos primary: DataPointer<PanicReportData>,
-    pos incident: DataPointer<PanicReportData>
+    incident: DataPointer<PanicReportData>
 ) -> PanicReportData
     requires(
         trusted native_report_slot_callbacks(pointer = primary),
@@ -77,7 +77,7 @@ trusted internal func take_primary_report(
 @abi(c)
 trusted internal func panic_report_suppression(
     pos primary: DataPointer<PanicReportData>,
-    pos incident: DataPointer<PanicReportData>
+    incident: DataPointer<PanicReportData>
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -104,7 +104,7 @@ trusted internal func panic_report_suppression(
     )
     uses(raw_memory, unchecked_init)
 {
-    let report: PanicReportData = trusted take_primary_report(primary, incident);
+    let report: PanicReportData = trusted take_primary_report(primary, incident = incident);
     let suppressed: PanicReportData = trusted take_report(incident);
     let merged = trusted suppress_report(report, suppressed);
 
@@ -180,13 +180,13 @@ trusted internal func retain_report(pos report: PanicReportData) -> ReportRecord
     let reserved = report.reserved;
     let primary = trusted stored_primary(report_primary_value(report));
 
-    return trusted retain_primary(primary, remaining, reserved);
+    return trusted retain_primary(primary, remaining, reserved = reserved);
 }
 
 trusted internal func retain_primary(
     pos primary: StoredReportPrimary,
     pos remaining: ReportRecords,
-    pos reserved: usize
+    reserved: usize
 ) -> ReportRecords
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {

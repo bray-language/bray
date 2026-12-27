@@ -49,13 +49,13 @@ trusted internal func create(
         trusted bray.runtime.bootstrap.execution.scheduler_reference(&execution)
     );
 
-    return Ok(trusted initialize(memory, scheduler, execution));
+    return Ok(trusted initialize(memory, scheduler, execution = execution));
 }
 
 trusted internal func initialize(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    pos execution: bray.runtime.bootstrap.execution.Reference
+    execution: bray.runtime.bootstrap.execution.Reference
 ) -> Reference
     requires(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),

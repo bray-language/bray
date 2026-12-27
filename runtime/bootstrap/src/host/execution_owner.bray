@@ -32,7 +32,7 @@ trusted internal func exchange_attachment_execution(pos execution: ExecutionOwne
 
     if let ?mut storage = host.storage
     {
-        let selected = find_attachment(&mut storage, identity, 0);
+        let selected = find_attachment(&mut storage, identity = identity, native_thread = 0);
 
         if let ?entry = selected
         {
@@ -63,7 +63,7 @@ trusted internal func attach_worker(pos worker: AttachedWorker)
 
     if let ?mut storage = host.storage
     {
-        if let ?entry = find_attachment(&mut storage, identity, 0)
+        if let ?entry = find_attachment(&mut storage, identity = identity, native_thread = 0)
         {
             entry.worker = worker;
 
@@ -115,7 +115,7 @@ trusted internal func exchange_closing_execution(
 
     if let ?mut storage = host.storage
     {
-        let selected = find_attachment(&mut storage, owner.identity, 0);
+        let selected = find_attachment(&mut storage, identity = owner.identity, native_thread = 0);
 
         if let ?entry = selected
         {
@@ -173,7 +173,7 @@ trusted internal func recorded_execution(pos identity: u64) -> RecordedExecution
 
     if let ?mut storage = host.storage
     {
-        if let ?entry = find_attachment(&mut storage, identity, 0)
+        if let ?entry = find_attachment(&mut storage, identity = identity, native_thread = 0)
         {
             if entry.worker matches ?_ || leaves_domain(&entry.*)
             {
@@ -261,10 +261,10 @@ trusted internal func retire_attachment_execution(pos owner: ExecutionOwner?, po
 
     trusted authorize(scope);
 
-    return trusted retire_execution(owner, scope.identity);
+    return trusted retire_execution(owner, identity = scope.identity);
 }
 
-trusted internal func retire_execution(pos owner: ExecutionOwner?, pos identity: u64) -> u32
+trusted internal func retire_execution(pos owner: ExecutionOwner?, identity: u64) -> u32
     requires(
         owner matches ?_,
         owner matches none || trusted execution_option_owned(owner = &owner),

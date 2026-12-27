@@ -20,7 +20,7 @@ struct Cursor
 }
 
 // Writes the text that the format composes from the value at `payload` to standard error.
-trusted internal func write_report(pos program: DataPointer<u8>, pos length: usize, pos payload: usize) -> u32
+trusted internal func write_report(pos program: DataPointer<u8>, length: usize, payload: usize) -> u32
     requires(trusted composed(program = program, length = length, payload = payload))
     uses(intrinsic)
 {
@@ -54,32 +54,32 @@ trusted internal func write_report(pos program: DataPointer<u8>, pos length: usi
 trusted func instruction(pos cursor: &mut Cursor) -> u32
     uses(intrinsic)
 {
-    match operand(cursor, 1)
+    match operand(cursor, width = 1)
     {
         case 1 { return literal(cursor); }
         case 2
         {
-            let width = size_operand(cursor, 1);
+            let width = size_operand(cursor, width = 1);
 
-            return bray.runtime.bootstrap.report.output.number(field(cursor, width));
+            return bray.runtime.bootstrap.report.output.number(field(cursor, width = width));
         }
         case 3
         {
-            let width = size_operand(cursor, 1);
-            let value = signed(field(cursor, width), width);
+            let width = size_operand(cursor, width = 1);
+            let value = signed(field(cursor, width = width), width = width);
 
             return bray.runtime.bootstrap.report.output.signed_number(value);
         }
         case 4
         {
-            if field(cursor, 1) == 0
+            if field(cursor, width = 1) == 0
             {
                 return bray.runtime.bootstrap.report.output.write(&b"false"[..]);
             }
 
             return bray.runtime.bootstrap.report.output.write(&b"true"[..]);
         }
-        case 5 { return character(std.numeric.truncate_to<u32>(field(cursor, 4))); }
+        case 5 { return character(std.numeric.truncate_to<u32>(field(cursor, width = 4))); }
         case 6 { return quoted(cursor); }
         case 7
         {
@@ -89,7 +89,7 @@ trusted func instruction(pos cursor: &mut Cursor) -> u32
         }
         case 8
         {
-            let distance = size_operand(cursor, 4);
+            let distance = size_operand(cursor, width = 4);
 
             cursor.position += distance;
 
@@ -102,26 +102,26 @@ trusted func instruction(pos cursor: &mut Cursor) -> u32
 // Text that doesn't depend on the value.
 trusted func literal(pos cursor: &mut Cursor) -> u32
 {
-    let length = size_operand(cursor, 4);
+    let length = size_operand(cursor, width = 4);
     let start = cursor.position;
 
     cursor.position += length;
 
-    return write_part(cursor.program, start, length);
+    return write_part(cursor.program, offset = start, length = length);
 }
 
 // Continues at the alternative whose number the value holds, or behind all of them.
 trusted func choose(pos cursor: &mut Cursor)
 {
-    let width = size_operand(cursor, 1);
-    let selected = field(cursor, width);
-    let count = size_operand(cursor, 4);
-    let mut distance = size_operand(cursor, 4);
+    let width = size_operand(cursor, width = 1);
+    let selected = field(cursor, width = width);
+    let count = size_operand(cursor, width = 4);
+    let mut distance = size_operand(cursor, width = 4);
 
     for _ in 0..count
     {
-        let number = operand(cursor, 8);
-        let candidate = size_operand(cursor, 4);
+        let number = operand(cursor, width = 8);
+        let candidate = size_operand(cursor, width = 4);
 
         if number == selected
         {
@@ -135,9 +135,9 @@ trusted func choose(pos cursor: &mut Cursor)
 trusted func quoted(pos cursor: &mut Cursor) -> u32
     uses(intrinsic)
 {
-    let width = size_operand(cursor, 1);
-    let address = std.numeric.truncate_to<usize>(field(cursor, width));
-    let length = std.numeric.truncate_to<usize>(field(cursor, width));
+    let width = size_operand(cursor, width = 1);
+    let address = std.numeric.truncate_to<usize>(field(cursor, width = width));
+    let length = std.numeric.truncate_to<usize>(field(cursor, width = width));
     let text = trusted core.target.from_exposed_address<u8>(address = address);
     let mut status = bray.runtime.bootstrap.report.output.write(&b"\""[..]);
     let mut written: usize = 0;
@@ -149,14 +149,14 @@ trusted func quoted(pos cursor: &mut Cursor) -> u32
             return status;
         }
 
-        let byte = std.numeric.truncate_to<u8>(little_endian(at(text, index), 1));
+        let byte = std.numeric.truncate_to<u8>(little_endian(at(text, offset = index), width = 1));
 
         if byte >= 32 && byte != 127 && byte != 34 && byte != 92
         {
             continue;
         }
 
-        status = write_part(text, written, index - written);
+        status = write_part(text, offset = written, length = index - written);
         written = index + 1;
 
         if status == bray.runtime.bootstrap.STATUS_SUCCESS
@@ -167,7 +167,7 @@ trusted func quoted(pos cursor: &mut Cursor) -> u32
 
     if status == bray.runtime.bootstrap.STATUS_SUCCESS
     {
-        status = write_part(text, written, length - written);
+        status = write_part(text, offset = written, length = length - written);
     }
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
@@ -178,11 +178,11 @@ trusted func quoted(pos cursor: &mut Cursor) -> u32
     return bray.runtime.bootstrap.report.output.write(&b"\""[..]);
 }
 
-trusted func write_part(pos text: DataPointer<u8>, pos offset: usize, pos length: usize) -> u32
+trusted func write_part(pos text: DataPointer<u8>, offset: usize, length: usize) -> u32
 {
-    let part = bray.runtime.bootstrap.report.output.part(text, offset, length as u64);
+    let part = bray.runtime.bootstrap.report.output.part(text, offset = offset, length = length as u64);
 
-    return trusted bray.runtime.bootstrap.report.output.write_from(part, length as u64);
+    return trusted bray.runtime.bootstrap.report.output.write_from(part, length = length as u64);
 }
 
 trusted func character(pos value: u32) -> u32
@@ -274,35 +274,35 @@ trusted func escaped(pos byte: u8) -> u32
 }
 
 // Reads the next operand of the format.
-trusted func operand(pos cursor: &mut Cursor, pos width: usize) -> u64
+trusted func operand(pos cursor: &mut Cursor, width: usize) -> u64
 {
-    let value = little_endian(at(cursor.program, cursor.position), width);
+    let value = little_endian(at(cursor.program, offset = cursor.position), width = width);
 
     cursor.position += width;
 
     return value;
 }
 
-trusted func size_operand(pos cursor: &mut Cursor, pos width: usize) -> usize
+trusted func size_operand(pos cursor: &mut Cursor, width: usize) -> usize
 {
-    return std.numeric.truncate_to<usize>(operand(cursor, width));
+    return std.numeric.truncate_to<usize>(operand(cursor, width = width));
 }
 
 // Reads the part of the value whose offset is the next operand.
-trusted func field(pos cursor: &mut Cursor, pos width: usize) -> u64
+trusted func field(pos cursor: &mut Cursor, width: usize) -> u64
 {
-    let offset = size_operand(cursor, 4);
+    let offset = size_operand(cursor, width = 4);
 
-    return little_endian(at(cursor.payload, offset), width);
+    return little_endian(at(cursor.payload, offset = offset), width = width);
 }
 
-func at(pos pointer: DataPointer<u8>, pos offset: usize) -> DataPointer<u8>
+func at(pos pointer: DataPointer<u8>, offset: usize) -> DataPointer<u8>
 {
     return std.memory.offset<u8>(pointer, elements = std.numeric.truncate_to<isize, usize>(offset));
 }
 
 // Reads byte by byte, because neither operands nor the fields of packed values are aligned.
-trusted func little_endian(pos source: DataPointer<u8>, pos width: usize) -> u64
+trusted func little_endian(pos source: DataPointer<u8>, width: usize) -> u64
     uses(raw_memory)
 {
     let readable = trusted lambda(pos pointer: DataPointer<u8>) -> DataPointer<u8>
@@ -320,7 +320,7 @@ trusted func little_endian(pos source: DataPointer<u8>, pos width: usize) -> u64
 
     for index in 0..width
     {
-        let byte = trusted std.memory.read<u8>(readable(at(source, width - 1 - index)));
+        let byte = trusted std.memory.read<u8>(readable(at(source, offset = width - 1 - index)));
 
         value = value << 8 | byte as u64;
     }
@@ -328,7 +328,7 @@ trusted func little_endian(pos source: DataPointer<u8>, pos width: usize) -> u64
     return value;
 }
 
-func signed(pos value: u64, pos width: usize) -> i64
+func signed(pos value: u64, width: usize) -> i64
 {
     match width
     {

@@ -58,10 +58,10 @@ trusted internal func create_arena() -> ArenaReference?
         return none;
     }
 
-    return trusted initialize_arena(memory, identity);
+    return trusted initialize_arena(memory, identity = identity);
 }
 
-trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Arena>, pos identity: u64) -> ArenaReference
+trusted internal func initialize_arena(pos memory: core.memory.OwnedPointer<Arena>, identity: u64) -> ArenaReference
     requires(
         identity != 0,
         trusted core.memory.valid_write<Arena>(pointer = memory.address, count = 1),
@@ -264,7 +264,7 @@ trusted internal func release_records(pos entries: &mut Entries)
 
         if record.count != 0
         {
-            _ = trusted bray.runtime.bootstrap.consume_record_values(record, 0);
+            _ = trusted bray.runtime.bootstrap.consume_record_values(record, reporting = 0);
         }
     }
 }

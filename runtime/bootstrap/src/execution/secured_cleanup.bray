@@ -28,8 +28,8 @@ internal const FIRST_LEVEL: usize = 4;
 @abi(c)
 trusted internal func waiting_admission(
     pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>,
-    pos waits: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    waits: usize,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -44,7 +44,7 @@ trusted internal func waiting_admission(
     let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
     let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
-    if trusted secure_waits(synchronization, waits)
+    if trusted secure_waits(synchronization, waits = waits)
     {
         if trusted bray.runtime.bootstrap.outgoing.accept(bundle)
         {
@@ -71,10 +71,7 @@ trusted internal func refuse_waits(pos outcome: DataPointer<bray.runtime.bootstr
 }
 
 @abi(c)
-trusted internal func waiting_discharge(
-    pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>,
-    pos waits: usize
-)
+trusted internal func waiting_discharge(pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>, waits: usize)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer, count = 1),
@@ -96,7 +93,7 @@ trusted internal func waiting_discharge(
 // Counts the waits. The caller withdraws them again if this or a later step is refused.
 trusted internal func secure_waits(
     pos synchronization: &bray.runtime.bootstrap.host.Synchronization,
-    pos waits: usize
+    waits: usize
 ) -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
@@ -156,7 +153,7 @@ trusted internal func raise_level(pos required: usize) -> bool
 
     loop
     {
-        match consume trusted next_unsecured(required, level)
+        match consume trusted next_unsecured(required, target = level)
         {
             case Ok(execution)
             {
@@ -166,7 +163,7 @@ trusted internal func raise_level(pos required: usize) -> bool
                 }
 
                 let owner = trusted take_pin(execution);
-                let secured = trusted secure_execution(&owner, level);
+                let secured = trusted secure_execution(&owner, count = level);
 
                 trusted release_pin(owner);
 
@@ -203,7 +200,7 @@ internal const func present_result(pos owner: &Result<(Reference?), bool>) -> &(
 
 // Returns an open execution that lacks storage for `target` waits. If none does, it publishes the
 // level. The error says whether the host is open and only the shared execution is missing.
-trusted internal func next_unsecured(pos required: usize, pos target: usize) -> Result<(Reference?), bool>
+trusted internal func next_unsecured(pos required: usize, target: usize) -> Result<(Reference?), bool>
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted pinned_result(owner = &result))
 {
@@ -271,7 +268,7 @@ trusted internal func open_reference(pos address: usize) -> Reference
     };
 }
 
-trusted internal func secure_execution(pos owner: &Reference, pos count: usize) -> bool
+trusted internal func secure_execution(pos owner: &Reference, count: usize) -> bool
     requires(
         count != 0,
         trusted retained(owner = owner),
@@ -282,7 +279,7 @@ trusted internal func secure_execution(pos owner: &Reference, pos count: usize) 
 {
     let value = trusted domain(owner);
 
-    if !trusted bray.runtime.bootstrap.task.secure_cells(owner, count)
+    if !trusted bray.runtime.bootstrap.task.secure_cells(owner, count = count)
     {
         return false;
     }
@@ -324,7 +321,7 @@ trusted internal func secure_open(pos execution: usize, pos count: usize) -> boo
 
     let owner = open_reference(execution);
 
-    return trusted secure_execution(&owner, count);
+    return trusted secure_execution(&owner, count = count);
 }
 
 // Every secured wait can run in the execution once it is open.
@@ -445,7 +442,7 @@ trusted internal func form_shared() -> bool
         return false;
     }
 
-    let formed = trusted form_domain(shared_configuration(), 0, shared = true);
+    let formed = trusted form_domain(shared_configuration(), main = 0, shared = true);
 
     if formed matches none
     {
@@ -650,7 +647,7 @@ trusted internal func shared_context(pos attachment: bray.runtime.bootstrap.host
 
         trusted bray.runtime.bootstrap.scheduler.join_main(
             trusted scheduler_reference(&execution),
-            attachment.identity
+            thread = attachment.identity
         );
 
         yield trusted root_context(attachment);

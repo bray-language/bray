@@ -55,7 +55,7 @@ trusted internal func retire(pos mut cursor: Cursor) -> bray.runtime.bootstrap.R
 
     let (ancestor, remaining, outcome) = trusted consuming(cursor, before.parent);
 
-    let mut discarded = trusted deliver(ancestor, before.disposition, outcome);
+    let mut discarded = trusted deliver(ancestor, disposition = before.disposition, incoming = outcome);
 
     // All header access has ended before report disposal can invoke native code.
     trusted bray.runtime.bootstrap.activation.execution.report_unreceived(
@@ -91,8 +91,8 @@ trusted internal func take_child_outcome(pos cursor: &mut Cursor) -> bray.runtim
 // Returns the outcome that the parent does not receive.
 trusted internal func deliver(
     pos mut cursor: Cursor,
-    pos disposition: u32,
-    pos incoming: bray.runtime.bootstrap.activation.Progress,
+    disposition: u32,
+    incoming: bray.runtime.bootstrap.activation.Progress,
 ) -> bray.runtime.bootstrap.activation.Progress
     requires(
         trusted selected(cursor = &cursor),

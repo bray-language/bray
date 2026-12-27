@@ -7,7 +7,7 @@ using internal std.memory;
 using internal bray.runtime.bootstrap.heap;
 
 // Returns the identity of the entry. Zero means that the store is full or that there is no memory.
-trusted internal func register(pos owner: &Reference, pos deadline: u64, pos event: usize) -> u64
+trusted internal func register(pos owner: &Reference, deadline: u64, event: usize) -> u64
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -15,7 +15,12 @@ trusted internal func register(pos owner: &Reference, pos deadline: u64, pos eve
 
     while true
     {
-        let required = match consume trusted try_register(owner, &mut prepared, deadline, event)
+        let required = match consume trusted try_register(
+            owner,
+            prepared = &mut prepared,
+            deadline = deadline,
+            event = event
+        )
         {
             case Ok(identity)
             {
@@ -42,9 +47,9 @@ trusted internal func register(pos owner: &Reference, pos deadline: u64, pos eve
 // Returns the number of entries to prepare memory for when the current memory is full.
 trusted internal func try_register(
     pos owner: &Reference,
-    pos prepared: &mut(std.memory.RawBuffer<Entry>?),
-    pos deadline: u64,
-    pos event: usize
+    prepared: &mut(std.memory.RawBuffer<Entry>?),
+    deadline: u64,
+    event: usize
 ) -> Result<u64, usize>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -59,7 +64,7 @@ trusted internal func try_register(
         return Ok(0);
     }
 
-    match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut current.entries, prepared)
+    match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut current.entries, prepared = prepared)
     {
         case Error(required) { return Error(required); }
         case Ok(ready)

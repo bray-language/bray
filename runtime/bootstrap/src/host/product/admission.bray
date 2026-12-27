@@ -6,7 +6,7 @@ using std.memory;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.pool;
 
-trusted internal func admit_static(pos entry: &Static, pos live: bool) -> AdmittedStatic?
+trusted internal func admit_static(pos entry: &Static, live: bool) -> AdmittedStatic?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut owner: AdmittedStatic =
@@ -31,7 +31,7 @@ trusted internal func admit_static(pos entry: &Static, pos live: bool) -> Admitt
         yield 0;
     };
 
-    owner.source = trusted reserve_static_cleanup(entry.finalizer.admission, reporting);
+    owner.source = trusted reserve_static_cleanup(entry.finalizer.admission, reporting = reporting);
 
     // Rejected outgoing admission leaves no owner to publish.
     if !owner.source
@@ -43,14 +43,14 @@ trusted internal func admit_static(pos entry: &Static, pos live: bool) -> Admitt
 }
 
 // Reserves what the cleanup of one static needs, and reports a refusal if `reporting` is 1.
-trusted internal func reserve_static_cleanup(pos admission: Admission, pos reporting: u32) -> bool
+trusted internal func reserve_static_cleanup(pos admission: Admission, reporting: u32) -> bool
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
 {
     let mut outcome = completed_outcome();
     let output = std.memory.address_of_mut<bray.runtime.bootstrap.ReportOutcome>(&mut outcome);
 
-    trusted admission(0, output);
+    trusted admission(0, outcome = output);
 
     return (trusted drain_outcome(output, reporting = reporting)) == 0;
 }

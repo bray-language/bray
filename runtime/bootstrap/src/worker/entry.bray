@@ -109,7 +109,7 @@ trusted internal func run_entry(pos context: DataPointer<u8>)
         core.atomic.store<u32, 2>(&row.startup, 2);
         core.atomic.notify_all<u32>(&row.startup);
 
-        _ = trusted bray.runtime.bootstrap.host.retire_execution(rejected, 0);
+        _ = trusted bray.runtime.bootstrap.host.retire_execution(rejected, identity = 0);
         _ = trusted bray.runtime.bootstrap.host.attachment.finish(attachment);
 
         return;
@@ -176,7 +176,7 @@ trusted internal func run(
             continue;
         }
 
-        let seen = trusted bray.runtime.bootstrap.scheduler.changes(trusted scheduler_reference(pool), lanes);
+        let seen = trusted bray.runtime.bootstrap.scheduler.changes(trusted scheduler_reference(pool), lanes = lanes);
 
         if core.atomic.load<u32, 0>(&row.detach) != 0 && core.atomic.exchange<u32, 3>(&row.detach, 0) != 0
         {
@@ -197,9 +197,9 @@ trusted internal func run(
 
         trusted bray.runtime.bootstrap.scheduler.park_reference(
             trusted scheduler_reference(pool),
-            lanes,
-            seen,
-            trusted bray.runtime.bootstrap.execution.worker_wait(scope)
+            lanes = lanes,
+            seen = seen,
+            milliseconds = trusted bray.runtime.bootstrap.execution.worker_wait(scope)
         );
     }
 }

@@ -18,7 +18,7 @@ trusted internal predicate entry(
 @abi(c)
 trusted internal func broadcast(
     pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
 )
     requires(
         trusted entry(frame = frame, outcome = outcome),
@@ -28,13 +28,13 @@ trusted internal func broadcast(
     )
     ensures(!trusted entry(frame = frame, outcome = outcome))
 {
-    trusted execute(frame, outcome, disposing = false);
+    trusted execute(frame, outcome = outcome, disposing = false);
 }
 
 @abi(c)
 trusted internal func dispose(
     pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
 )
     requires(
         trusted entry(frame = frame, outcome = outcome),
@@ -47,12 +47,12 @@ trusted internal func dispose(
         !trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame)
     )
 {
-    trusted execute(frame, outcome, disposing = true);
+    trusted execute(frame, outcome = outcome, disposing = true);
 }
 
 trusted internal func execute(
     pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
     disposing: bool,
 )
     requires(
@@ -119,20 +119,20 @@ trusted internal func resolve(
     {
         yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
             &mut cursor,
-            0,
-            bray.runtime.bootstrap.activation.callback.RESOLVE,
-            bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL,
-            &mut progress
+            driver = 0,
+            operation = bray.runtime.bootstrap.activation.callback.RESOLVE,
+            argument = bray.runtime.bootstrap.activation.callback.SYNCHRONOUS_DISPOSAL,
+            outcome = &mut progress
         );
     }
     else
     {
         yield trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
             &mut cursor,
-            0,
-            bray.runtime.bootstrap.activation.callback.BROADCAST,
-            0,
-            &mut progress
+            driver = 0,
+            operation = bray.runtime.bootstrap.activation.callback.BROADCAST,
+            argument = 0,
+            outcome = &mut progress
         );
     };
 
@@ -160,7 +160,7 @@ trusted internal func resolve(
     let remaining = trusted bray.runtime.bootstrap.activation.execution.destroy(&mut cursor);
 
     // A report owns its record separately from the records that the frame did not use.
-    if trusted bray.runtime.bootstrap.consume_record_values(remaining, 0) != 0
+    if trusted bray.runtime.bootstrap.consume_record_values(remaining, reporting = 0) != 0
     {
         trusted core.target.abort();
     }

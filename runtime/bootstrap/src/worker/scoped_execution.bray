@@ -206,7 +206,7 @@ trusted internal func release_scope(pos owner: bray.runtime.bootstrap.host.Execu
         return 0;
     }
 
-    return trusted bray.runtime.bootstrap.host.retire_execution(execution, 0);
+    return trusted bray.runtime.bootstrap.host.retire_execution(execution, identity = 0);
 }
 
 // Publish the precise rejection before startup acknowledgement releases the

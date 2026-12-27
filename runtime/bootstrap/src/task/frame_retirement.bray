@@ -39,6 +39,6 @@ trusted internal func release_frame(pos address: usize)
 
     _ = trusted bray.runtime.bootstrap.consume_record_values(
         trusted bray.runtime.bootstrap.activation.execution.destroy(&mut selected),
-        0
+        reporting = 0
     );
 }

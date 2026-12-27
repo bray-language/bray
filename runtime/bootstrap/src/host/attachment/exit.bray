@@ -77,7 +77,7 @@ trusted internal func complete_attachment_exit(pos owner: AttachmentExit) -> u32
 
             let record: DataPointer<Attachment> =
             {
-                let row = find_attachment(payload, identity, 0);
+                let row = find_attachment(payload, identity = identity, native_thread = 0);
 
                 yield match consume row
                 {
@@ -245,7 +245,7 @@ trusted internal func request_attachment_exit(
 trusted internal func select_attachment_exit(
     pos lease: &HostLease,
     pos anchor: &mut HostAnchor,
-    pos scope: &AttachmentExitRequest
+    scope: &AttachmentExitRequest
 ) -> AttachmentExitSelection
     requires(
         trusted attachment_exit_request_live(scope = scope, lease = lease),
@@ -286,7 +286,7 @@ trusted internal func select_attachment_exit(
     }
 
     {
-        let found = find_attachment(storage, scope.identity, 0);
+        let found = find_attachment(storage, identity = scope.identity, native_thread = 0);
 
         match consume found
         {
@@ -342,7 +342,7 @@ trusted internal func finish_attachment(pos scope: &bray.runtime.bootstrap.threa
     {
         let (lease, request) = trusted request_attachment_exit(scope);
         let mut anchor = trusted host_anchor(&lease);
-        let selection = trusted select_attachment_exit(&lease, &mut anchor, &request);
+        let selection = trusted select_attachment_exit(&lease, &mut anchor, scope = &request);
 
         yield match consume selection
         {

@@ -257,7 +257,7 @@ trusted func event() -> (bray_runtime_bootstrap.bray.runtime.bootstrap.event.Ref
     }
 
     let owner = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.take_optional_reference(allocated);
-    let name = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.publish(&owner, RUNTIME);
+    let name = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.publish(&owner, runtime = RUNTIME);
 
     assert(name != 0);
 
@@ -320,7 +320,7 @@ trusted func withdraw(pos waiter: &bray_runtime_bootstrap.bray.runtime.bootstrap
     bray.runtime.bootstrap.tests.task_cell.permit_native_host();
 
     assert(trusted waits(waiter));
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.withdraw_wait(waiter, false));
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.withdraw_wait(waiter, preserve_unready = false));
     assert(!trusted waits(waiter));
 }
 
@@ -335,5 +335,5 @@ trusted func destroy(pos runtime: u64, pos name: usize) -> u32
 {
     bray.runtime.bootstrap.tests.task_cell.permit_native_host();
 
-    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.destruction(runtime, name);
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.event.destruction(runtime, identity = name);
 }

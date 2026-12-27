@@ -11,7 +11,7 @@ trusted internal func earlier(pos left: &Entry, pos right: &Entry) -> bool
     return left.deadline < right.deadline || left.deadline == right.deadline && left.identity < right.identity;
 }
 
-internal func swap(pos rows: &mut [Entry], pos left: usize, pos right: usize)
+internal func swap(pos rows: &mut [Entry], left: usize, right: usize)
     requires(left < rows.length(), right < rows.length())
 {
     let saved = rows[left];
@@ -32,7 +32,7 @@ trusted internal func sift_up(pos rows: &mut [Entry], pos mut index: usize)
             return;
         }
 
-        swap(rows, index, parent);
+        swap(rows, left = index, right = parent);
         index = parent;
     }
 }
@@ -53,7 +53,7 @@ trusted internal func sift_down(pos rows: &mut [Entry], pos mut index: usize)
             return;
         }
 
-        swap(rows, index, child);
+        swap(rows, left = index, right = child);
         index = child;
     }
 }
@@ -67,7 +67,7 @@ trusted internal func remove_at(pos owner: &mut State, pos index: usize) -> Entr
     {
         let last = entries.initialized - 1;
 
-        swap(trusted std.memory.initialized_slice_mut<Entry>(&mut entries), index, last);
+        swap(trusted std.memory.initialized_slice_mut<Entry>(&mut entries), left = index, right = last);
 
         let removed = internal std.memory.take_last<Entry>(&mut entries);
 

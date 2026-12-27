@@ -70,10 +70,7 @@ trusted internal func root_observation(pos handle: u64) -> bray.runtime.bootstra
 }
 
 // A test whose root never started is reported like one whose root failed.
-trusted internal func publish_start_failure(
-    pos status: u32,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
-)
+trusted internal func publish_start_failure(pos status: u32, outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
     requires(trusted bray.runtime.bootstrap.entry.native_entry())
     uses(raw_memory)
 {
@@ -148,7 +145,7 @@ trusted internal func observe_reference(
             }
         }
 
-        trusted wait_for_task(selected, reference, seen);
+        trusted wait_for_task(selected, reference, seen = seen);
     }
 }
 
@@ -203,8 +200,8 @@ trusted internal func begin_wait(pos selected: &Current, pos reference: &bray.ru
 
     trusted bray.runtime.bootstrap.scheduler.watch_registration(
         trusted scheduler_reference(execution),
-        trusted bray.runtime.bootstrap.task.registration_of(reference),
-        waiter
+        registration = trusted bray.runtime.bootstrap.task.registration_of(reference),
+        waiter = waiter
     );
 }
 
@@ -213,7 +210,7 @@ trusted internal func begin_wait(pos selected: &Current, pos reference: &bray.ru
 trusted internal func wait_for_task(
     pos selected: &Current,
     pos reference: &bray.runtime.bootstrap.task.Reference,
-    pos seen: u32
+    seen: u32
 )
     requires(
         selected.status == 0,
@@ -243,5 +240,10 @@ trusted internal func wait_for_task(
         yield none;
     };
 
-    trusted wait_ready(selected, trusted bray.runtime.bootstrap.task.execution_reference(reference), seen, within);
+    trusted wait_ready(
+        selected,
+        trusted bray.runtime.bootstrap.task.execution_reference(reference),
+        seen = seen,
+        within = within
+    );
 }

@@ -10,16 +10,16 @@ using internal bray.runtime.bootstrap;
 trusted internal func reserve_bundle(
     pos pool: &mut bray.runtime.bootstrap.ReportPool,
     pos descriptors: &[Descriptor],
-    pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
+    prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
 {
     for acquired in 0..descriptors.length()
     {
-        let reserved = reserve_frame(pool, &descriptors[acquired], prepared);
+        let reserved = reserve_frame(pool, &descriptors[acquired], prepared = prepared);
 
         if !(reserved matches Ok(true))
         {
-            discharge_bundle(pool, descriptors, acquired);
+            discharge_bundle(pool, descriptors, acquired = acquired);
 
             return reserved;
         }
@@ -31,7 +31,7 @@ trusted internal func reserve_bundle(
 trusted internal func reserve_frame(
     pos pool: &mut bray.runtime.bootstrap.ReportPool,
     pos descriptor: &Descriptor,
-    pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
+    prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
 {
     let index = class_index(descriptor);
@@ -42,7 +42,7 @@ trusted internal func reserve_frame(
     }
 
     let requested = pool.classes[index].credits + 1;
-    let reserved = reserve_blocks(pool, index, requested, prepared);
+    let reserved = reserve_blocks(pool, index, count = requested, prepared = prepared);
 
     if reserved matches Ok(true)
     {
@@ -55,7 +55,7 @@ trusted internal func reserve_frame(
 trusted internal func discharge_bundle(
     pos pool: &mut bray.runtime.bootstrap.ReportPool,
     pos descriptors: &[Descriptor],
-    pos acquired: usize
+    acquired: usize
 )
     requires(acquired <= descriptors.length())
     uses(intrinsic)

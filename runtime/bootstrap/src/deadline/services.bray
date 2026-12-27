@@ -67,7 +67,7 @@ trusted internal func poll(pos owner: &Reference) -> Result<unit, std.platform.P
     };
 }
 
-trusted internal func wait(pos owner: &Reference, pos maximum: u32) -> Result<u32, std.platform.PlatformStatus>
+trusted internal func wait(pos owner: &Reference, maximum: u32) -> Result<u32, std.platform.PlatformStatus>
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(foreign_call)
@@ -161,7 +161,7 @@ internal const func optional_view(pos owner: &((&Reference)?)) -> &Reference
 
 trusted internal func borrow_reference(
     pos input: &DataPointer<Reference>,
-    pos pointer: DataPointer<Reference>
+    pointer: DataPointer<Reference>
 ) -> &Reference
     requires(trusted reference_slot(pointer = pointer))
     ensures(trusted retained(owner = result))

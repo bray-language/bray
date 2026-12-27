@@ -678,8 +678,8 @@ internal const LOG_ANCHORS: [[u64; 16]; 22] = [
 
 trusted internal func arctangent_anchor(
     pos index: usize,
-    pos precision: usize,
-    pos pi: &bray.runtime.bootstrap.numeric.number.Number
+    precision: usize,
+    pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     if index == 0
@@ -689,16 +689,16 @@ trusted internal func arctangent_anchor(
 
     if index == 16
     {
-        return bray.runtime.bootstrap.numeric.number.scale_by(pi, -2);
+        return bray.runtime.bootstrap.numeric.number.scale_by(pi, amount = -2);
     }
 
-    return table_constant(&ATAN_ANCHORS[index - 1], -1024, precision);
+    return table_constant(&ATAN_ANCHORS[index - 1], scale = -1024, precision = precision);
 }
 
 trusted internal func logarithm_anchor(
     pos index: usize,
-    pos precision: usize,
-    pos ln2: &bray.runtime.bootstrap.numeric.number.Number
+    precision: usize,
+    ln2: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     if index == 16
@@ -725,7 +725,7 @@ trusted internal func logarithm_anchor(
         yield index - 10;
     };
 
-    let mut result = table_constant(&LOG_ANCHORS[ordinal], -1024, precision);
+    let mut result = table_constant(&LOG_ANCHORS[ordinal], scale = -1024, precision = precision);
 
     result.negative = index < 16;
 

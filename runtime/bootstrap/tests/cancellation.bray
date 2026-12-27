@@ -24,24 +24,54 @@ trusted func a_task_sees_a_request_once_every_shield_ended()
     let tasks = bray.runtime.bootstrap.tests.task_cell.execution();
     let owner = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
 
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, READ) == 0);
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, ENTER_SHIELD) == 0);
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, ENTER_SHIELD) == 0);
-
     assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, REQUEST) == REQUESTED
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, operation = READ) == 0
     );
 
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, READ) == REQUESTED);
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, LEAVE_SHIELD) == 0);
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(
+            &owner,
+            operation = ENTER_SHIELD
+        ) == 0
+    );
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(
+            &owner,
+            operation = ENTER_SHIELD
+        ) == 0
+    );
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, operation = REQUEST) ==
+            REQUESTED
+    );
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, operation = READ) ==
+            REQUESTED
+    );
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(
+            &owner,
+            operation = LEAVE_SHIELD
+        ) == 0
+    );
+
     assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_observable(&owner));
 
     // Only the end of the last shield asks for a wake.
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, LEAVE_SHIELD) == 1);
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(
+            &owner,
+            operation = LEAVE_SHIELD
+        ) == 1
+    );
 
     assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, READ) == REQUESTED |
-            OBSERVABLE
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, operation = READ) ==
+            REQUESTED | OBSERVABLE
     );
 
     assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_observable(&owner));
@@ -57,11 +87,14 @@ trusted func a_second_request_changes_nothing()
     let owner = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
 
     assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, REQUEST) == REQUESTED |
-            OBSERVABLE
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, operation = REQUEST) ==
+            REQUESTED | OBSERVABLE
     );
 
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, REQUEST) == 0);
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, operation = REQUEST) == 0
+    );
+
     assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_observable(&owner));
 
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(owner);
@@ -77,7 +110,13 @@ trusted func an_ended_task_takes_no_request()
 
     trusted bray.runtime.bootstrap.tests.task_cell.end_task(owner);
 
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&observer, REQUEST) == 0);
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(
+            &observer,
+            operation = REQUEST
+        ) == 0
+    );
+
     assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_observable(&observer));
 
     trusted bray.runtime.bootstrap.tests.task_cell.release_task(observer);
@@ -95,11 +134,16 @@ trusted func a_reused_cell_starts_without_a_request()
     {
         let owner = trusted bray.runtime.bootstrap.tests.task_cell.task(&tasks);
 
-        assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, READ) == 0);
+        assert(
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, operation = READ) ==
+                0
+        );
 
         assert(
-            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(&owner, REQUEST) ==
-                REQUESTED | OBSERVABLE
+            trusted bray_runtime_bootstrap.bray.runtime.bootstrap.task.cancellation_change(
+                &owner,
+                operation = REQUEST
+            ) == REQUESTED | OBSERVABLE
         );
 
         trusted bray.runtime.bootstrap.tests.task_cell.end_task(owner);

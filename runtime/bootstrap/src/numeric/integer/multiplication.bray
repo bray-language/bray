@@ -6,11 +6,11 @@ using std.numeric;
 // scratch are disjoint; recursion reuses scratch after each child finishes.
 internal func multiply_words(
     pos storage: &mut [u64],
-    pos left: usize,
-    pos right: usize,
-    pos output: usize,
-    pos count: usize,
-    pos scratch: usize,
+    left: usize,
+    right: usize,
+    output: usize,
+    count: usize,
+    scratch: usize,
 )
 {
     for index in 0..count * 2
@@ -42,8 +42,16 @@ internal func multiply_words(
 
     let half: usize = count / 2;
 
-    multiply_words(storage, left, right, output, half, scratch);
-    multiply_words(storage, left + half, right + half, output + count, half, scratch);
+    multiply_words(storage, left = left, right = right, output = output, count = half, scratch = scratch);
+
+    multiply_words(
+        storage,
+        left = left + half,
+        right = right + half,
+        output = output + count,
+        count = half,
+        scratch = scratch
+    );
 
     // Difference-form Karatsuba keeps recursive operands exactly half-sized.
     let mut left_order: i32 = 0;
@@ -109,7 +117,14 @@ internal func multiply_words(
 
     let cross: usize = scratch + count;
 
-    multiply_words(storage, scratch, scratch + half, cross, half, scratch + count * 2 + 1);
+    multiply_words(
+        storage,
+        left = scratch,
+        right = scratch + half,
+        output = cross,
+        count = half,
+        scratch = scratch + count * 2 + 1
+    );
 
     let mut carry: i128 = 0;
 
@@ -179,7 +194,7 @@ trusted internal func multiply_large(pos left: &Natural, pos right: &Natural) ->
         storage[count + index] = b[index];
     }
 
-    multiply_words(storage, 0, count, count * 2, count, count * 4);
+    multiply_words(storage, left = 0, right = count, output = count * 2, count = count, scratch = count * 4);
 
     let mut result = zeroed(a.length() + b.length());
     let destination = write_words(&mut result);

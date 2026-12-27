@@ -6,7 +6,7 @@ using internal bray.runtime.bootstrap.numeric.integer;
 
 trusted internal func atanh_series(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize
+    precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     if bray.runtime.bootstrap.numeric.number.is_zero(value)
@@ -14,7 +14,7 @@ trusted internal func atanh_series(
         return bray.runtime.bootstrap.numeric.number.duplicate(value);
     }
 
-    let step = bray.runtime.bootstrap.numeric.number.product(value, value, precision);
+    let step = bray.runtime.bootstrap.numeric.number.product(value, value, precision = precision);
     let mut power = bray.runtime.bootstrap.numeric.number.duplicate(value);
     let mut total = bray.runtime.bootstrap.numeric.number.duplicate(value);
     let mut index: u64 = 1;
@@ -22,9 +22,14 @@ trusted internal func atanh_series(
 
     while true
     {
-        bray.runtime.bootstrap.numeric.number.product_assign(&mut power, &step, precision);
+        bray.runtime.bootstrap.numeric.number.product_assign(&mut power, &step, precision = precision);
         bray.runtime.bootstrap.numeric.number.copy_from(&mut term, &power);
-        bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut term, index * 2 + 1, precision);
+
+        bray.runtime.bootstrap.numeric.number.divide_small_assign(
+            &mut term,
+            divisor = index * 2 + 1,
+            precision = precision
+        );
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&term) || bray.runtime.bootstrap.numeric.number.exponent(
             &term
@@ -33,7 +38,13 @@ trusted internal func atanh_series(
             break;
         }
 
-        bray.runtime.bootstrap.numeric.number.combine_assign(&mut total, &term, false, precision);
+        bray.runtime.bootstrap.numeric.number.combine_assign(
+            &mut total,
+            &term,
+            subtract = false,
+            precision = precision
+        );
+
         index += 1;
     }
 
@@ -42,29 +53,29 @@ trusted internal func atanh_series(
 
 trusted internal func logarithm(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize,
-    pos ln2: &bray.runtime.bootstrap.numeric.number.Number,
-    pos pi: &bray.runtime.bootstrap.numeric.number.Number,
+    precision: usize,
+    ln2: &bray.runtime.bootstrap.numeric.number.Number,
+    pi: &bray.runtime.bootstrap.numeric.number.Number,
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     if value.kind == 2 || value.negative
     {
-        return bray.runtime.bootstrap.numeric.number.special(2, false);
+        return bray.runtime.bootstrap.numeric.number.special(2, negative = false);
     }
 
     if bray.runtime.bootstrap.numeric.number.is_zero(value)
     {
-        return bray.runtime.bootstrap.numeric.number.special(1, true);
+        return bray.runtime.bootstrap.numeric.number.special(1, negative = true);
     }
 
     if value.kind == 1
     {
-        return bray.runtime.bootstrap.numeric.number.special(1, false);
+        return bray.runtime.bootstrap.numeric.number.special(1, negative = false);
     }
 
     let work: usize = precision + 64;
     let one = bray.runtime.bootstrap.numeric.number.integer(1);
-    let half = bray.runtime.bootstrap.numeric.number.scale_by(&one, -1);
+    let half = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = -1);
     let two = bray.runtime.bootstrap.numeric.number.integer(2);
     let mut normalized = bray.runtime.bootstrap.numeric.number.duplicate(value);
     let mut binary_exponent: i64 = 0;
@@ -97,7 +108,7 @@ trusted internal func logarithm(
 
         factor.negative = binary_exponent < 0;
 
-        return bray.runtime.bootstrap.numeric.number.product(&factor, ln2, precision);
+        return bray.runtime.bootstrap.numeric.number.product(&factor, ln2, precision = precision);
     }
 
     let mut local = bray.runtime.bootstrap.numeric.number.zero(false);
@@ -109,18 +120,18 @@ trusted internal func logarithm(
 
         rational.scale -= 4;
 
-        let delta = bray.runtime.bootstrap.numeric.number.difference(&normalized, &rational, 0);
-        let denominator = bray.runtime.bootstrap.numeric.number.sum(&normalized, &rational, work);
-        let ratio = bray.runtime.bootstrap.numeric.number.divide(&delta, &denominator, work);
-        let series = atanh_series(&ratio, work);
-        let anchor = logarithm_anchor(index, work, ln2);
+        let delta = bray.runtime.bootstrap.numeric.number.difference(&normalized, &rational, precision = 0);
+        let denominator = bray.runtime.bootstrap.numeric.number.sum(&normalized, &rational, precision = work);
+        let ratio = bray.runtime.bootstrap.numeric.number.divide(&delta, &denominator, precision = work);
+        let series = atanh_series(&ratio, precision = work);
+        let anchor = logarithm_anchor(index, precision = work, ln2 = ln2);
 
-        local = bray.runtime.bootstrap.numeric.number.scale_by(&series, 1);
-        bray.runtime.bootstrap.numeric.number.combine_assign(&mut local, &anchor, false, work);
+        local = bray.runtime.bootstrap.numeric.number.scale_by(&series, amount = 1);
+        bray.runtime.bootstrap.numeric.number.combine_assign(&mut local, &anchor, subtract = false, precision = work);
     }
     else
     {
-        let difference = bray.runtime.bootstrap.numeric.number.difference(&normalized, &one, 0);
+        let difference = bray.runtime.bootstrap.numeric.number.difference(&normalized, &one, precision = 0);
 
         if precision > 1024 && bray.runtime.bootstrap.numeric.number.exponent(&difference) > -8
         {
@@ -128,24 +139,24 @@ trusted internal func logarithm(
             // omitted elliptic-integral tail smaller than the working ulp.
             let m: i64 = std.numeric.truncate_to<i64>(work / 2 + 32);
 
-            let large = bray.runtime.bootstrap.numeric.number.scale_by(&normalized, m);
+            let large = bray.runtime.bootstrap.numeric.number.scale_by(&normalized, amount = m);
             let four = bray.runtime.bootstrap.numeric.number.integer(4);
-            let small = bray.runtime.bootstrap.numeric.number.divide(&four, &large, work);
-            let mean = arithmetic_geometric_mean(&one, &small, work);
-            let divisor = bray.runtime.bootstrap.numeric.number.scale_by(&mean, 1);
-            let logarithm_scaled = bray.runtime.bootstrap.numeric.number.divide(pi, &divisor, work);
+            let small = bray.runtime.bootstrap.numeric.number.divide(&four, &large, precision = work);
+            let mean = arithmetic_geometric_mean(&one, &small, precision = work);
+            let divisor = bray.runtime.bootstrap.numeric.number.scale_by(&mean, amount = 1);
+            let logarithm_scaled = bray.runtime.bootstrap.numeric.number.divide(pi, &divisor, precision = work);
             let factor = bray.runtime.bootstrap.numeric.number.integer(std.numeric.truncate_to<u64>(m));
-            let correction = bray.runtime.bootstrap.numeric.number.product(&factor, ln2, work);
+            let correction = bray.runtime.bootstrap.numeric.number.product(&factor, ln2, precision = work);
 
-            local = bray.runtime.bootstrap.numeric.number.difference(&logarithm_scaled, &correction, work);
+            local = bray.runtime.bootstrap.numeric.number.difference(&logarithm_scaled, &correction, precision = work);
         }
         else
         {
-            let denominator = bray.runtime.bootstrap.numeric.number.sum(&normalized, &one, work);
-            let ratio = bray.runtime.bootstrap.numeric.number.divide(&difference, &denominator, work);
-            let series = atanh_series(&ratio, work);
+            let denominator = bray.runtime.bootstrap.numeric.number.sum(&normalized, &one, precision = work);
+            let ratio = bray.runtime.bootstrap.numeric.number.divide(&difference, &denominator, precision = work);
+            let series = atanh_series(&ratio, precision = work);
 
-            local = bray.runtime.bootstrap.numeric.number.scale_by(&series, 1);
+            local = bray.runtime.bootstrap.numeric.number.scale_by(&series, amount = 1);
         }
     }
 
@@ -166,12 +177,12 @@ trusted internal func logarithm(
 
         factor.negative = binary_exponent < 0;
 
-        let correction = bray.runtime.bootstrap.numeric.number.product(&factor, ln2, work);
+        let correction = bray.runtime.bootstrap.numeric.number.product(&factor, ln2, precision = work);
 
-        local = bray.runtime.bootstrap.numeric.number.sum(&local, &correction, work);
+        local = bray.runtime.bootstrap.numeric.number.sum(&local, &correction, precision = work);
     }
 
-    return bray.runtime.bootstrap.numeric.number.round(local, precision);
+    return bray.runtime.bootstrap.numeric.number.round(local, precision = precision);
 }
 
 trusted internal func integer_part(pos value: &bray.runtime.bootstrap.numeric.number.Number) -> i64
@@ -182,14 +193,14 @@ trusted internal func integer_part(pos value: &bray.runtime.bootstrap.numeric.nu
     {
         magnitude = bray.runtime.bootstrap.numeric.integer.shift_left(
             &value.mantissa,
-            std.numeric.truncate_to<usize>(value.scale)
+            count = std.numeric.truncate_to<usize>(value.scale)
         );
     }
     else
     {
         magnitude = bray.runtime.bootstrap.numeric.integer.shift_right(
             &value.mantissa,
-            std.numeric.truncate_to<usize>(-value.scale)
+            count = std.numeric.truncate_to<usize>(-value.scale)
         );
     }
 
@@ -207,7 +218,7 @@ trusted internal func integer_part(pos value: &bray.runtime.bootstrap.numeric.nu
 
 trusted internal func exponential_series(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize
+    precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     let mut reductions: usize = 4;
@@ -217,7 +228,10 @@ trusted internal func exponential_series(
         reductions += 1;
     }
 
-    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(value, -std.numeric.truncate_to<i64>(reductions));
+    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(
+        value,
+        amount = -std.numeric.truncate_to<i64>(reductions)
+    );
 
     let mut total = bray.runtime.bootstrap.numeric.number.integer(1);
     let mut term = bray.runtime.bootstrap.numeric.number.integer(1);
@@ -225,8 +239,8 @@ trusted internal func exponential_series(
 
     while true
     {
-        bray.runtime.bootstrap.numeric.number.product_assign(&mut term, &reduced, precision);
-        bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut term, index, precision);
+        bray.runtime.bootstrap.numeric.number.product_assign(&mut term, &reduced, precision = precision);
+        bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut term, divisor = index, precision = precision);
 
         if bray.runtime.bootstrap.numeric.number.is_zero(&term) || bray.runtime.bootstrap.numeric.number.exponent(
             &term
@@ -235,13 +249,19 @@ trusted internal func exponential_series(
             break;
         }
 
-        bray.runtime.bootstrap.numeric.number.combine_assign(&mut total, &term, false, precision);
+        bray.runtime.bootstrap.numeric.number.combine_assign(
+            &mut total,
+            &term,
+            subtract = false,
+            precision = precision
+        );
+
         index += 1;
     }
 
     while reductions != 0
     {
-        bray.runtime.bootstrap.numeric.number.square_assign(&mut total, precision);
+        bray.runtime.bootstrap.numeric.number.square_assign(&mut total, precision = precision);
         reductions -= 1;
     }
 
@@ -250,14 +270,14 @@ trusted internal func exponential_series(
 
 trusted internal func exponential(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize,
-    pos ln2: &bray.runtime.bootstrap.numeric.number.Number,
-    pos pi: &bray.runtime.bootstrap.numeric.number.Number,
+    precision: usize,
+    ln2: &bray.runtime.bootstrap.numeric.number.Number,
+    pi: &bray.runtime.bootstrap.numeric.number.Number,
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     if value.kind == 2
     {
-        return bray.runtime.bootstrap.numeric.number.special(2, false);
+        return bray.runtime.bootstrap.numeric.number.special(2, negative = false);
     }
 
     if value.kind == 1 || !bray.runtime.bootstrap.numeric.number.is_zero(value) &&
@@ -272,7 +292,7 @@ trusted internal func exponential(
             {
                 yield 1;
             },
-            false
+            negative = false
         );
     }
 
@@ -282,12 +302,12 @@ trusted internal func exponential(
     }
 
     let work: usize = precision + 64;
-    let ratio = bray.runtime.bootstrap.numeric.number.divide(value, ln2, work);
+    let ratio = bray.runtime.bootstrap.numeric.number.divide(value, ln2, precision = work);
     let binary_exponent: i64 = integer_part(&ratio);
 
     if binary_exponent > 2147483646
     {
-        return bray.runtime.bootstrap.numeric.number.special(1, false);
+        return bray.runtime.bootstrap.numeric.number.special(1, negative = false);
     }
 
     if binary_exponent < -2147483646
@@ -310,13 +330,13 @@ trusted internal func exponential(
 
     factor.negative = binary_exponent < 0;
 
-    let offset = bray.runtime.bootstrap.numeric.number.product(&factor, ln2, work);
-    let reduced = bray.runtime.bootstrap.numeric.number.difference(value, &offset, work);
+    let offset = bray.runtime.bootstrap.numeric.number.product(&factor, ln2, precision = work);
+    let reduced = bray.runtime.bootstrap.numeric.number.difference(value, &offset, precision = work);
     let mut result = bray.runtime.bootstrap.numeric.number.integer(1);
 
     if work <= 2048
     {
-        result = exponential_series(&reduced, work);
+        result = exponential_series(&reduced, precision = work);
     }
     else
     {
@@ -324,7 +344,7 @@ trusted internal func exponential(
         // full-precision exponential series at large working precisions.
         let mut bits: usize = 128;
 
-        result = exponential_series(&reduced, bits + 64);
+        result = exponential_series(&reduced, precision = bits + 64);
 
         while bits < work
         {
@@ -335,18 +355,22 @@ trusted internal func exponential(
                 bits = work;
             }
 
-            let logarithm_value = logarithm(&result, bits + 32, ln2, pi);
+            let logarithm_value = logarithm(&result, precision = bits + 32, ln2 = ln2, pi = pi);
 
-            let residual = bray.runtime.bootstrap.numeric.number.difference(&reduced, &logarithm_value, bits + 32);
+            let residual = bray.runtime.bootstrap.numeric.number.difference(
+                &reduced,
+                &logarithm_value,
+                precision = bits + 32
+            );
 
             let one = bray.runtime.bootstrap.numeric.number.integer(1);
-            let correction = bray.runtime.bootstrap.numeric.number.sum(&one, &residual, bits + 32);
+            let correction = bray.runtime.bootstrap.numeric.number.sum(&one, &residual, precision = bits + 32);
 
-            result = bray.runtime.bootstrap.numeric.number.product(&result, &correction, bits + 32);
+            result = bray.runtime.bootstrap.numeric.number.product(&result, &correction, precision = bits + 32);
         }
     }
 
     result.scale += binary_exponent;
 
-    return bray.runtime.bootstrap.numeric.number.round(result, precision);
+    return bray.runtime.bootstrap.numeric.number.round(result, precision = precision);
 }

@@ -53,14 +53,14 @@ trusted internal func task_allocation() -> Admission
     let owner = trusted bray.runtime.bootstrap.task.take_retained(admitted);
 
     // The returned handle carries the claim.
-    return trusted publish_admission(&owner, 0);
+    return trusted publish_admission(&owner, status = 0);
 }
 
 @abi(c)
 trusted internal func task_start(
     pos handle: u64,
-    pos frame: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    frame: usize,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
         trusted resolution_input(owner = &handle),
@@ -86,7 +86,7 @@ trusted internal func task_start(
     let owner = trusted bray.runtime.bootstrap.task.borrow_source_claim(&handle);
     let token = trusted root_frame(&frame);
 
-    return trusted token.start_frame(&selected, &owner, none, outcome);
+    return trusted token.start_frame(&selected, &owner, driver = none, outcome = outcome);
 }
 
 @abi(c)
@@ -143,7 +143,7 @@ trusted internal func cancellation_action(pos handle: &u64) -> u32
 {
     let owner = trusted bray.runtime.bootstrap.task.borrow_source_claim(handle);
 
-    let requested = trusted bray.runtime.bootstrap.task.cancellation_change(&owner, 1);
+    let requested = trusted bray.runtime.bootstrap.task.cancellation_change(&owner, operation = 1);
 
     // The wake result reports whether the task was queued, not a request failure.
     if requested & 2 != 0

@@ -57,11 +57,11 @@ trusted internal func announce_blocking(pos entering: bool)
 
     if selected.status == 0 && trusted has_execution(&selected)
     {
-        trusted announce(&selected, entering);
+        trusted announce(&selected, entering = entering);
     }
 }
 
-trusted internal func announce(pos selected: &Current, pos entering: bool)
+trusted internal func announce(pos selected: &Current, entering: bool)
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,
@@ -99,7 +99,10 @@ trusted internal func announce(pos selected: &Current, pos entering: bool)
     {
         if let ?service = trusted workers(trusted bound_execution(selected))
         {
-            _ = trusted bray.runtime.bootstrap.worker.request(service, bray.runtime.bootstrap.worker.UNBLOCK);
+            _ = trusted bray.runtime.bootstrap.worker.request(
+                service,
+                operation = bray.runtime.bootstrap.worker.UNBLOCK
+            );
         }
 
         core.atomic.store<u32, 0>(&value.stranded, 0);
@@ -119,7 +122,7 @@ trusted internal func enter_blocking(pos value: &Context, pos execution: &Refere
 {
     if let ?service = trusted workers(execution)
     {
-        _ = trusted bray.runtime.bootstrap.worker.request(service, bray.runtime.bootstrap.worker.BLOCK);
+        _ = trusted bray.runtime.bootstrap.worker.request(service, operation = bray.runtime.bootstrap.worker.BLOCK);
 
         // The task that this thread runs, or that waits on it, can't continue elsewhere.
         let running = core.atomic.load<u64, 0>(&value.registration);
@@ -133,14 +136,20 @@ trusted internal func enter_blocking(pos value: &Context, pos execution: &Refere
             yield running;
         };
 
-        if !(trusted bray.runtime.bootstrap.scheduler.has_other_movable(trusted scheduler_reference(execution), held))
+        if !(trusted bray.runtime.bootstrap.scheduler.has_other_movable(
+            trusted scheduler_reference(execution),
+            registration = held
+        ))
         {
             return;
         }
 
         // Only a native host attaches workers. A failed start leaves the blocked
         // worker's tasks for the workers that remain.
-        if (trusted bray.runtime.bootstrap.worker.request(service, bray.runtime.bootstrap.worker.REPLACE)).stage != 0
+        if (trusted bray.runtime.bootstrap.worker.request(
+            service,
+            operation = bray.runtime.bootstrap.worker.REPLACE
+        )).stage != 0
         {
             core.atomic.store<u32, 0>(&value.stranded, 1);
         }
@@ -169,7 +178,7 @@ trusted internal func relieve(pos selected: &Current)
     }
 
     core.atomic.store<u32, 0>(&value.relief, ANNOUNCED);
-    trusted announce(selected, true);
+    trusted announce(selected, entering = true);
 }
 
 trusted internal func end_relief(pos selected: &Current)
@@ -188,13 +197,13 @@ trusted internal func end_relief(pos selected: &Current)
 
         authorize();
 
-        trusted announce(selected, false);
+        trusted announce(selected, entering = false);
     }
 }
 
 // The first turn of a nested wait starts no other worker, because most tasks end in it. Later turns leave the
 // movable tasks to the other workers, unless none could start.
-trusted internal func waiting_lanes(pos selected: &Current, pos nested: bool) -> u32
+trusted internal func waiting_lanes(pos selected: &Current, nested: bool) -> u32
     requires(
         trusted view_owned(owner = &selected.acquisition),
         selected.status == 0,

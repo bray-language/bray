@@ -275,7 +275,7 @@ trusted internal func root_callbacks() -> DataPointer<bray.runtime.bootstrap.pro
 
 trusted internal predicate registered_storage<T>(binding: &Binding, pointer: DataPointer<Uninit<T>>);
 
-trusted internal func anchor<T>(pos binding: &Binding, pos pointer: DataPointer<Uninit<T>>) -> &Uninit<T>
+trusted internal func anchor<T>(pos binding: &Binding, pointer: DataPointer<Uninit<T>>) -> &Uninit<T>
     requires(trusted registered_storage<T>(binding = binding, pointer = pointer))
     executes(total)
     uses(raw_memory, unchecked_alias)
@@ -322,7 +322,7 @@ trusted internal func host_storage() -> &Uninit<bray.runtime.bootstrap.host.Host
 
     trusted registered(&selection, &current, &BINDING);
 
-    return trusted anchor<bray.runtime.bootstrap.host.HostOwner>(&BINDING, current.host);
+    return trusted anchor<bray.runtime.bootstrap.host.HostOwner>(&BINDING, pointer = current.host);
 }
 
 trusted internal func synchronization_storage() -> &Uninit<bray.runtime.bootstrap.host.Synchronization>
@@ -352,7 +352,7 @@ trusted internal func synchronization_storage() -> &Uninit<bray.runtime.bootstra
 
     trusted registered(&selection, &current, &BINDING);
 
-    return trusted anchor<bray.runtime.bootstrap.host.Synchronization>(&BINDING, current.synchronization);
+    return trusted anchor<bray.runtime.bootstrap.host.Synchronization>(&BINDING, pointer = current.synchronization);
 }
 
 trusted internal func pool_storage() -> &Uninit<bray.runtime.bootstrap.pool.ReportDomain>
@@ -381,7 +381,7 @@ trusted internal func pool_storage() -> &Uninit<bray.runtime.bootstrap.pool.Repo
 
     trusted registered(&selection, &current, &BINDING);
 
-    return trusted anchor<bray.runtime.bootstrap.pool.ReportDomain>(&BINDING, current.pool);
+    return trusted anchor<bray.runtime.bootstrap.pool.ReportDomain>(&BINDING, pointer = current.pool);
 }
 
 // The native caller lends one exclusive destination through the whole export.

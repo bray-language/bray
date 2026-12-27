@@ -80,7 +80,7 @@ fn activation_tokens_require_both_producer_and_entry_authority() {
                 requires(trusted bray.runtime.bootstrap.pool.protocol_access())
                 {requirements}
             {{
-                return bray.runtime.bootstrap.activation.begin(token, origin);
+                return bray.runtime.bootstrap.activation.begin(token, origin = origin);
             }}
         "#
         );
@@ -88,7 +88,7 @@ fn activation_tokens_require_both_producer_and_entry_authority() {
         (
             caller,
             missing.map(|_| bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            "bray.runtime.bootstrap.activation.begin(token, origin)",
+            "bray.runtime.bootstrap.activation.begin(token, origin = origin)",
             missing.unwrap_or_default(),
         )
     });
@@ -195,7 +195,7 @@ fn inactive_execution_requires_the_exact_native_frame_and_outcome_pair() {
                     !trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
                 )
             {{
-                execute(frame, outcome, disposing = true);
+                execute(frame, outcome = outcome, disposing = true);
             }}
             "#,
         );
@@ -203,7 +203,7 @@ fn inactive_execution_requires_the_exact_native_frame_and_outcome_pair() {
         (
             source,
             (!valid).then_some(CheckingTrustedObligationNotProven),
-            "execute(frame, outcome, disposing = true)",
+            "execute(frame, outcome = outcome, disposing = true)",
             "entry",
         )
     });

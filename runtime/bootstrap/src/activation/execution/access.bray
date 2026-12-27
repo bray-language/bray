@@ -81,7 +81,7 @@ trusted internal func access(
     writes()
     uses(raw_memory, unchecked_alias)
 {
-    trusted certify(&cursor.*, false);
+    trusted certify(&cursor.*, root = false);
 
     let pointer = cursor.pointer;
 
@@ -100,7 +100,7 @@ trusted internal func root(
     writes()
     uses(raw_memory, unchecked_alias)
 {
-    trusted certify(&cursor.*, true);
+    trusted certify(&cursor.*, root = true);
 
     let pointer = cursor.root;
 
@@ -141,7 +141,7 @@ trusted internal func describe(
     return trusted std.memory.read<bray.runtime.bootstrap.activation.Descriptor>(descriptor);
 }
 
-trusted internal func certify(pos cursor: &bray.runtime.bootstrap.activation.run.Cursor, pos root: bool)
+trusted internal func certify(pos cursor: &bray.runtime.bootstrap.activation.run.Cursor, root: bool)
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = cursor))
     when(root)
     {

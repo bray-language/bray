@@ -11,10 +11,10 @@ using internal bray.runtime.bootstrap.pool;
 
 trusted internal func select_domain_exit_locked(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos identity: u64,
-    pos key: usize,
-    pos explicit: bool,
-    pos cleanup: &mut PendingCleanup
+    identity: u64,
+    key: usize,
+    explicit: bool,
+    cleanup: &mut PendingCleanup
 ) -> u32
     requires(
         trusted native_host(),
@@ -27,7 +27,7 @@ trusted internal func select_domain_exit_locked(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
 
-    if let ?domain = domain_in_host(host, identity, key)
+    if let ?domain = domain_in_host(host, identity = identity, key = key)
     {
         if domain.closing || explicit && domain.depth == 0 || !explicit && domain.depth != 0
         {
@@ -56,9 +56,9 @@ trusted internal func select_domain_exit_locked(
 
 trusted internal func acknowledge_domain_locked(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos identity: u64,
-    pos key: usize,
-    pos cleanup: &mut PendingCleanup
+    identity: u64,
+    key: usize,
+    cleanup: &mut PendingCleanup
 ) -> Observation
     requires(
         trusted native_host(),
@@ -72,7 +72,7 @@ trusted internal func acknowledge_domain_locked(
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(lease);
     let host = trusted bray.runtime.bootstrap.host.host_value(lease, &mut anchor);
 
-    let worker: bool = if let ?domain = domain_in_host(host, identity, key)
+    let worker: bool = if let ?domain = domain_in_host(host, identity = identity, key = key)
     {
         if !domain.closing
         {
@@ -92,9 +92,9 @@ trusted internal func acknowledge_domain_locked(
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
-            product.state.incidents = add_count(product.state.incidents, cleanup.incidents);
+            product.state.incidents = add_count(product.state.incidents, additional = cleanup.incidents);
 
             if cleanup.incidents != 0
             {
@@ -120,7 +120,7 @@ trusted internal func acknowledge_domain_locked(
     trusted core.target.abort();
 }
 
-trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explicit: bool) -> Observation
+trusted internal func leave_domain(pos identity: u64, key: usize, explicit: bool) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(intrinsic)
 {
@@ -145,12 +145,18 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
             return unavailable(5);
         }
 
-        yield trusted select_domain_exit_locked(&lease, identity, key, explicit, &mut cleanup);
+        yield trusted select_domain_exit_locked(
+            &lease,
+            identity = identity,
+            key = key,
+            explicit = explicit,
+            cleanup = &mut cleanup
+        );
     };
 
     if selected != 0
     {
-        let mut current = trusted transition(key, 6);
+        let mut current = trusted transition(key, operation = 6);
 
         if selected == 3
         {
@@ -172,7 +178,7 @@ trusted internal func leave_domain(pos identity: u64, pos key: usize, pos explic
             trusted core.target.abort();
         }
 
-        yield trusted acknowledge_domain_locked(&lease, identity, key, &mut cleanup);
+        yield trusted acknowledge_domain_locked(&lease, identity = identity, key = key, cleanup = &mut cleanup);
     };
 
     // Reporting and destruction finish before release can trigger product teardown or worker join.
@@ -201,7 +207,11 @@ trusted internal func cleanup_domains(pos identity: u64)
 
             if let ?mut storage = host.storage
             {
-                if let ?attachment = bray.runtime.bootstrap.host.find_attachment(&mut storage, identity, 0)
+                if let ?attachment = bray.runtime.bootstrap.host.find_attachment(
+                    &mut storage,
+                    identity = identity,
+                    native_thread = 0
+                )
                 {
                     if let ?mut domains = attachment.domains
                     {
@@ -228,7 +238,7 @@ trusted internal func cleanup_domains(pos identity: u64)
 
             if selected == 0
             {
-                vacate_reservations(&mut host.products, identity);
+                vacate_reservations(&mut host.products, attachment = identity);
             }
 
             yield selected;
@@ -239,7 +249,7 @@ trusted internal func cleanup_domains(pos identity: u64)
             return;
         }
 
-        let result = trusted leave_domain(identity, key, false);
+        let result = trusted leave_domain(identity, key = key, explicit = false);
 
         if result.status == 5
         {
@@ -249,7 +259,7 @@ trusted internal func cleanup_domains(pos identity: u64)
 }
 
 // Asks every worker that is a member of the product to leave it. The host lock keeps their records live.
-trusted internal func detach_workers(pos input: &mut(bray.runtime.bootstrap.host.HostStorage?), pos key: usize)
+trusted internal func detach_workers(pos input: &mut(bray.runtime.bootstrap.host.HostStorage?), key: usize)
     uses(raw_memory, foreign_call)
 {
     let registered = trusted lambda(pos context: core.memory.SharedPointer<u8>)
@@ -268,7 +278,7 @@ trusted internal func detach_workers(pos input: &mut(bray.runtime.bootstrap.host
             {
                 if let ?mut domains = attachment.domains
                 {
-                    if !attachment.closing && find_domain(&mut domains, key) matches ?_
+                    if !attachment.closing && find_domain(&mut domains, key = key) matches ?_
                     {
                         let context = worker.context;
 
@@ -311,7 +321,11 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
 
             if let ?mut storage = host.storage
             {
-                if let ?current = bray.runtime.bootstrap.host.find_attachment(&mut storage, attachment.identity, 0)
+                if let ?current = bray.runtime.bootstrap.host.find_attachment(
+                    &mut storage,
+                    identity = attachment.identity,
+                    native_thread = 0
+                )
                 {
                     if let ?domains = current.domains
                     {
@@ -321,7 +335,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
                         {
                             if row.identity != 0 && row.worker && row.depth == 0 && !row.closing && detaching_product(
                                 &host.products,
-                                row.key
+                                key = row.key
                             )
                             {
                                 selected = row.key;
@@ -341,7 +355,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
             return;
         }
 
-        let result = trusted leave_domain(attachment.identity, key, false);
+        let result = trusted leave_domain(attachment.identity, key = key, explicit = false);
 
         if result.status == 3 || result.status >= 5
         {
@@ -352,7 +366,7 @@ trusted internal func drain_detaching_domains(pos attachment: &bray.runtime.boot
     }
 }
 
-trusted internal func detaching_product(pos products: &(std.memory.RawBuffer<Product>?), pos key: usize) -> bool
+trusted internal func detaching_product(pos products: &(std.memory.RawBuffer<Product>?), key: usize) -> bool
     executes(pure, total)
     uses(raw_memory)
 {

@@ -9,7 +9,7 @@ trusted internal func anchor_index(pos value: &bray.runtime.bootstrap.numeric.nu
 {
     let source = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
     let shift: i64 = value.scale + 4;
-    let mut index: u64 = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(source, 0, shift);
+    let mut index: u64 = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(source, 0, shift = shift);
 
     if shift < 0
     {
@@ -18,7 +18,7 @@ trusted internal func anchor_index(pos value: &bray.runtime.bootstrap.numeric.nu
         let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(source, guard_index / 64) & 1 <<
             std.numeric.truncate_to<u64>(guard_index % 64) != 0;
 
-        if guard && (index & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(source, guard_index))
+        if guard && (index & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(source, bits = guard_index))
         {
             index += 1;
         }
@@ -37,10 +37,10 @@ trusted internal func nearest_integer(
     }
 
     let shift: usize = std.numeric.truncate_to<usize>(-value.scale);
-    let mut magnitude = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, shift);
+    let mut magnitude = bray.runtime.bootstrap.numeric.integer.shift_right(&value.mantissa, count = shift);
 
     if bray.runtime.bootstrap.numeric.integer.bit(&value.mantissa, shift - 1) &&
-        bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, shift - 1) ||
+        bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, count = shift - 1) ||
         bray.runtime.bootstrap.numeric.integer.bit(&magnitude, 0)
     {
         bray.runtime.bootstrap.numeric.integer.increment(&mut magnitude);
@@ -57,13 +57,13 @@ trusted internal func nearest_integer(
 
 trusted internal func arctangent(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize,
-    pos pi: &bray.runtime.bootstrap.numeric.number.Number
+    precision: usize,
+    pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     if value.kind == 2
     {
-        return bray.runtime.bootstrap.numeric.number.special(2, false);
+        return bray.runtime.bootstrap.numeric.number.special(2, negative = false);
     }
 
     if bray.runtime.bootstrap.numeric.number.is_zero(value)
@@ -78,25 +78,25 @@ trusted internal func arctangent(
 
     if value.kind == 1
     {
-        let mut half = bray.runtime.bootstrap.numeric.number.scale_by(pi, -1);
+        let mut half = bray.runtime.bootstrap.numeric.number.scale_by(pi, amount = -1);
 
         half.negative = value.negative;
 
-        return bray.runtime.bootstrap.numeric.number.round(half, precision);
+        return bray.runtime.bootstrap.numeric.number.round(half, precision = precision);
     }
 
     if bray.runtime.bootstrap.numeric.number.magnitude_order(&x, &one) == 0
     {
-        let mut quarter = bray.runtime.bootstrap.numeric.number.scale_by(pi, -2);
+        let mut quarter = bray.runtime.bootstrap.numeric.number.scale_by(pi, amount = -2);
 
         quarter.negative = value.negative;
 
-        return bray.runtime.bootstrap.numeric.number.round(quarter, precision);
+        return bray.runtime.bootstrap.numeric.number.round(quarter, precision = precision);
     }
 
     if bray.runtime.bootstrap.numeric.number.magnitude_order(&x, &one) > 0
     {
-        x = bray.runtime.bootstrap.numeric.number.divide(&one, &x, work);
+        x = bray.runtime.bootstrap.numeric.number.divide(&one, &x, precision = work);
         reciprocal = true;
     }
 
@@ -111,12 +111,12 @@ trusted internal func arctangent(
 
         rational.scale -= 4;
 
-        let difference = bray.runtime.bootstrap.numeric.number.difference(&x, &rational, work);
-        let product = bray.runtime.bootstrap.numeric.number.product(&x, &rational, work);
-        let divisor = bray.runtime.bootstrap.numeric.number.sum(&one, &product, work);
+        let difference = bray.runtime.bootstrap.numeric.number.difference(&x, &rational, precision = work);
+        let product = bray.runtime.bootstrap.numeric.number.product(&x, &rational, precision = work);
+        let divisor = bray.runtime.bootstrap.numeric.number.sum(&one, &product, precision = work);
 
-        x = bray.runtime.bootstrap.numeric.number.divide(&difference, &divisor, work);
-        anchor = arctangent_anchor(index, work, pi);
+        x = bray.runtime.bootstrap.numeric.number.divide(&difference, &divisor, precision = work);
+        anchor = arctangent_anchor(index, precision = work, pi = pi);
         desired = 0;
     }
 
@@ -130,16 +130,16 @@ trusted internal func arctangent(
 
     while reductions < desired && (bray.runtime.bootstrap.numeric.number.exponent(&x) > -8)
     {
-        let squared = bray.runtime.bootstrap.numeric.number.product(&x, &x, work);
-        let radicand = bray.runtime.bootstrap.numeric.number.sum(&one, &squared, work);
-        let root = bray.runtime.bootstrap.numeric.number.square_root(&radicand, work);
-        let divisor = bray.runtime.bootstrap.numeric.number.sum(&one, &root, work);
+        let squared = bray.runtime.bootstrap.numeric.number.product(&x, &x, precision = work);
+        let radicand = bray.runtime.bootstrap.numeric.number.sum(&one, &squared, precision = work);
+        let root = bray.runtime.bootstrap.numeric.number.square_root(&radicand, precision = work);
+        let divisor = bray.runtime.bootstrap.numeric.number.sum(&one, &root, precision = work);
 
-        x = bray.runtime.bootstrap.numeric.number.divide(&x, &divisor, work);
+        x = bray.runtime.bootstrap.numeric.number.divide(&x, &divisor, precision = work);
         reductions += 1;
     }
 
-    let step = bray.runtime.bootstrap.numeric.number.product(&x, &x, work);
+    let step = bray.runtime.bootstrap.numeric.number.product(&x, &x, precision = work);
     let mut power = bray.runtime.bootstrap.numeric.number.duplicate(&x);
     let mut result = bray.runtime.bootstrap.numeric.number.duplicate(&x);
     let mut index: u64 = 1;
@@ -147,9 +147,9 @@ trusted internal func arctangent(
 
     while true
     {
-        bray.runtime.bootstrap.numeric.number.product_assign(&mut power, &step, work);
+        bray.runtime.bootstrap.numeric.number.product_assign(&mut power, &step, precision = work);
         bray.runtime.bootstrap.numeric.number.copy_from(&mut term, &power);
-        bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut term, index * 2 + 1, work);
+        bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut term, divisor = index * 2 + 1, precision = work);
 
         term.negative = x.negative != (index & 1 != 0);
 
@@ -160,36 +160,36 @@ trusted internal func arctangent(
             break;
         }
 
-        bray.runtime.bootstrap.numeric.number.combine_assign(&mut result, &term, false, work);
+        bray.runtime.bootstrap.numeric.number.combine_assign(&mut result, &term, subtract = false, precision = work);
         index += 1;
     }
 
     result.scale += std.numeric.truncate_to<i64>(reductions);
-    bray.runtime.bootstrap.numeric.number.combine_assign(&mut result, &anchor, false, work);
+    bray.runtime.bootstrap.numeric.number.combine_assign(&mut result, &anchor, subtract = false, precision = work);
 
     if reciprocal
     {
-        let half = bray.runtime.bootstrap.numeric.number.scale_by(pi, -1);
+        let half = bray.runtime.bootstrap.numeric.number.scale_by(pi, amount = -1);
 
-        result = bray.runtime.bootstrap.numeric.number.difference(&half, &result, work);
+        result = bray.runtime.bootstrap.numeric.number.difference(&half, &result, precision = work);
     }
 
     result.negative = value.negative;
 
-    return bray.runtime.bootstrap.numeric.number.round(result, precision);
+    return bray.runtime.bootstrap.numeric.number.round(result, precision = precision);
 }
 
 trusted internal func sine_cosine(
     pos angle: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize,
-    pos pi: &bray.runtime.bootstrap.numeric.number.Number
+    precision: usize,
+    pi: &bray.runtime.bootstrap.numeric.number.Number
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
 {
     if angle.kind != 0
     {
         return [
-            bray.runtime.bootstrap.numeric.number.special(2, false),
-            bray.runtime.bootstrap.numeric.number.special(2, false)
+            bray.runtime.bootstrap.numeric.number.special(2, negative = false),
+            bray.runtime.bootstrap.numeric.number.special(2, negative = false)
         ];
     }
 
@@ -214,11 +214,11 @@ trusted internal func sine_cosine(
     };
 
     let reduction_precision: usize = work + growth + 32;
-    let mut half_pi = bray.runtime.bootstrap.numeric.number.scale_by(pi, -1);
-    let turns = bray.runtime.bootstrap.numeric.number.divide(angle, &half_pi, reduction_precision);
+    let mut half_pi = bray.runtime.bootstrap.numeric.number.scale_by(pi, amount = -1);
+    let turns = bray.runtime.bootstrap.numeric.number.divide(angle, &half_pi, precision = reduction_precision);
     let nearest = nearest_integer(&turns);
-    let mut offset = bray.runtime.bootstrap.numeric.number.product(&nearest, &half_pi, 0);
-    let mut remainder = bray.runtime.bootstrap.numeric.number.difference(angle, &offset, 0);
+    let mut offset = bray.runtime.bootstrap.numeric.number.product(&nearest, &half_pi, precision = 0);
+    let mut remainder = bray.runtime.bootstrap.numeric.number.difference(angle, &offset, precision = 0);
     let mut available: usize = bray.runtime.bootstrap.numeric.integer.bit_length(&pi.mantissa);
 
     // Near a multiple of half pi, cancellation determines the required constant
@@ -247,9 +247,9 @@ trusted internal func sine_cosine(
 
         let refined = bray.runtime.bootstrap.numeric.math.pi(required + 64);
 
-        half_pi = bray.runtime.bootstrap.numeric.number.scale_by(&refined, -1);
-        offset = bray.runtime.bootstrap.numeric.number.product(&nearest, &half_pi, 0);
-        remainder = bray.runtime.bootstrap.numeric.number.difference(angle, &offset, 0);
+        half_pi = bray.runtime.bootstrap.numeric.number.scale_by(&refined, amount = -1);
+        offset = bray.runtime.bootstrap.numeric.number.product(&nearest, &half_pi, precision = 0);
+        remainder = bray.runtime.bootstrap.numeric.number.difference(angle, &offset, precision = 0);
         available = required + 64;
     }
 
@@ -279,13 +279,16 @@ trusted internal func sine_cosine(
         reductions += 1;
     }
 
-    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(&remainder, -std.numeric.truncate_to<i64>(reductions));
+    let reduced = bray.runtime.bootstrap.numeric.number.scale_by(
+        &remainder,
+        amount = -std.numeric.truncate_to<i64>(reductions)
+    );
 
-    let step = bray.runtime.bootstrap.numeric.number.product(&reduced, &reduced, work);
+    let step = bray.runtime.bootstrap.numeric.number.product(&reduced, &reduced, precision = work);
 
     let mut sine = bray.runtime.bootstrap.numeric.number.round(
         bray.runtime.bootstrap.numeric.number.duplicate(&reduced),
-        work
+        precision = work
     );
 
     let mut cosine = bray.runtime.bootstrap.numeric.number.integer(1);
@@ -295,12 +298,20 @@ trusted internal func sine_cosine(
 
     while true
     {
-        bray.runtime.bootstrap.numeric.number.product_assign(&mut sine_term, &step, work);
-        bray.runtime.bootstrap.numeric.number.product_assign(&mut cosine_term, &step, work);
+        bray.runtime.bootstrap.numeric.number.product_assign(&mut sine_term, &step, precision = work);
+        bray.runtime.bootstrap.numeric.number.product_assign(&mut cosine_term, &step, precision = work);
 
-        bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut sine_term, index * 2 * (index * 2 + 1), work);
+        bray.runtime.bootstrap.numeric.number.divide_small_assign(
+            &mut sine_term,
+            divisor = index * 2 * (index * 2 + 1),
+            precision = work
+        );
 
-        bray.runtime.bootstrap.numeric.number.divide_small_assign(&mut cosine_term, index * 2 * (index * 2 - 1), work);
+        bray.runtime.bootstrap.numeric.number.divide_small_assign(
+            &mut cosine_term,
+            divisor = index * 2 * (index * 2 - 1),
+            precision = work
+        );
 
         sine_term.negative = index & 1 != 0 && !reduced.negative || index & 1 == 0 && reduced.negative;
         cosine_term.negative = index & 1 != 0;
@@ -318,8 +329,15 @@ trusted internal func sine_cosine(
             break;
         }
 
-        bray.runtime.bootstrap.numeric.number.combine_assign(&mut sine, &sine_term, false, work);
-        bray.runtime.bootstrap.numeric.number.combine_assign(&mut cosine, &cosine_term, false, work);
+        bray.runtime.bootstrap.numeric.number.combine_assign(&mut sine, &sine_term, subtract = false, precision = work);
+
+        bray.runtime.bootstrap.numeric.number.combine_assign(
+            &mut cosine,
+            &cosine_term,
+            subtract = false,
+            precision = work
+        );
+
         index += 1;
     }
 
@@ -328,18 +346,18 @@ trusted internal func sine_cosine(
     while reductions != 0
     {
         bray.runtime.bootstrap.numeric.number.copy_from(&mut next_sine, &sine);
-        bray.runtime.bootstrap.numeric.number.product_assign(&mut next_sine, &cosine, work);
+        bray.runtime.bootstrap.numeric.number.product_assign(&mut next_sine, &cosine, precision = work);
         next_sine.scale += 1;
-        bray.runtime.bootstrap.numeric.number.square_assign(&mut sine, work);
+        bray.runtime.bootstrap.numeric.number.square_assign(&mut sine, precision = work);
         sine.scale += 1;
-        bray.runtime.bootstrap.numeric.number.set_integer(&mut cosine, 1);
-        bray.runtime.bootstrap.numeric.number.combine_assign(&mut cosine, &sine, true, work);
+        bray.runtime.bootstrap.numeric.number.set_integer(&mut cosine, whole = 1);
+        bray.runtime.bootstrap.numeric.number.combine_assign(&mut cosine, &sine, subtract = true, precision = work);
         bray.runtime.bootstrap.numeric.number.copy_from(&mut sine, &next_sine);
         reductions -= 1;
     }
 
-    let c = bray.runtime.bootstrap.numeric.number.round(cosine, precision);
-    let s = bray.runtime.bootstrap.numeric.number.round(sine, precision);
+    let c = bray.runtime.bootstrap.numeric.number.round(cosine, precision = precision);
+    let s = bray.runtime.bootstrap.numeric.number.round(sine, precision = precision);
 
     if quadrant == 1
     {
