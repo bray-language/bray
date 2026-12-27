@@ -1,5 +1,6 @@
 use hashbrown::{HashMap, HashSet};
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -182,7 +183,13 @@ pub(super) struct TrustedConditions<'find, 'body> {
 pub(super) struct HeldValues {
     pub(super) at_start: HashMap<MirBlockId, Rc<[HeldValue]>>,
     pub(super) after: HashMap<MirOperationId, Rc<[HeldValue]>>,
+    /// Whether a carrier is among some of these values. Most operations leave the values as they are, so the points share
+    /// them, and where they lie tells them apart.
+    pub(super) carriers: RefCell<HashMap<(*const [HeldValue], NamedCarrier), bool>>,
 }
+
+/// A carrier of evidence, by its position, with the name that the body has for it at a point.
+type NamedCarrier = (EvidenceId, usize, ExecutionCondition);
 
 #[derive(Clone, Eq, PartialEq)]
 pub(super) struct HeldValue {

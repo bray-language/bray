@@ -51,28 +51,45 @@ impl EvidenceFlow<'_, '_> {
                     .carriers
                     .iter()
                     .zip(&**names)
-                    .map(|(carrier, name)| self.current_name(held, evidence, carrier, name))
+                    .enumerate()
+                    .map(|(position, (carrier, name))| {
+                        if self.holds(held, *id, position, name) {
+                            return Some(name.clone());
+                        }
+
+                        self.renamed(held, evidence, carrier, name)
+                    })
                     .collect()
             });
         }
     }
 
-    /// Returns what a carrier is called among the values that the body has. `None` when the body doesn't have it.
+    /// Whether one of the values that the body has at a point is or contains the carrier of evidence at a position, which
+    /// has this name there.
+    fn holds(&self, held: &[HeldValue], id: EvidenceId, position: usize, name: &ExecutionCondition) -> bool {
+        // Terms share their parts.
+        let key = (std::ptr::from_ref(held), (id, position, name.clone()));
+
+        *self.conditions.held.carriers.borrow_mut().entry(key).or_insert_with(|| {
+            let carrier = &self.conditions.evidence[id.index()].carriers[position];
+
+            self.conditions.holds(held, &carrier.named(name))
+        })
+    }
+
+    /// Returns the new name of a carrier that the values which the body has don't show by its name. `None` when the body
+    /// doesn't have it.
     ///
     /// A write that the check doesn't follow, or a merge of paths after one, gives a value or a value that holds it a new
     /// name, but the body still has the value. Evidence that speaks only of raw memory follows it to that name where the
     /// parts that it speaks of stay the same, because a change of the memory ends such evidence on its own.
-    fn current_name(
+    fn renamed(
         &self,
         held: &[HeldValue],
         evidence: &Evidence,
         carrier: &Carrier,
         name: &ExecutionCondition,
     ) -> Option<ExecutionCondition> {
-        if self.conditions.holds(held, &carrier.named(name)) {
-            return Some(name.clone());
-        }
-
         let renamed = renamed(held, carrier, name)?;
 
         self.conditions.speaks_of_memory(&evidence.condition).then_some(renamed)
@@ -258,17 +275,20 @@ impl EvidenceFlow<'_, '_> {
                     .carriers
                     .iter()
                     .zip(&**names)
-                    .map(|(carrier, name)| {
+                    .enumerate()
+                    .map(|(position, (carrier, name))| {
                         // A name that the second block gives belongs to a value from before the edge.
-                        if !self.conditions.is_named_at_start(name, to)
-                            && self.conditions.holds(held, &carrier.named(name))
-                        {
+                        if !self.conditions.is_named_at_start(name, to) && self.holds(held, *id, position, name) {
                             return Some(name.clone());
                         }
 
                         let met = self.conditions.met_name(&carrier.named(name), from, to)?;
 
-                        self.current_name(held, evidence, carrier, &met)
+                        if self.holds(held, *id, position, &met) {
+                            return Some(met);
+                        }
+
+                        self.renamed(held, evidence, carrier, &met)
                     })
                     .collect()
             });
