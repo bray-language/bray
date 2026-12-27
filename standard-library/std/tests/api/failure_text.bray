@@ -59,7 +59,7 @@ func numeric_errors_and_rules_describe_themselves() -> Result<unit, std.memory.M
     assert(rule == std.numeric.RoundingRule.TowardZero);
     assert(rule != std.numeric.RoundingRule.AwayFromZero);
 
-    try assert_text<std.numeric.ParseError>(&text, "the text has a character that is no digit");
+    try assert_text<std.numeric.ParseError>(&text, "the text has a character that is no digit at byte 1");
     try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
 
     return assert_text<std.numeric.RoundingRule>(&rule, "toward zero");

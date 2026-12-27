@@ -1,5 +1,6 @@
 module bray.standard_library_tests.hash;
 
+using std.collection;
 using std.hash;
 using std.hash.BooleanHashable;
 using std.hash.CharacterHashable;
@@ -72,6 +73,49 @@ func equal_signed_numbers_have_equal_hashes()
     assert(std.hash.stable_hash(&large) == expected);
     assert(std.hash.stable_hash(&size) == expected);
     assert(std.hash.stable_hash(&opposite) != expected);
+}
+
+@test
+func small_signed_numbers_have_different_hashes()
+{
+    for left in -20..20
+    {
+        for right in -20..20
+        {
+            let first: i32 = left;
+            let second: i32 = right;
+
+            assert((std.hash.stable_hash(&first) == std.hash.stable_hash(&second)) == (first == second));
+        }
+    }
+
+    let lowest: i128 = i128.MIN;
+    let highest: i128 = i128.MAX;
+
+    assert(std.hash.stable_hash(&lowest) == std.hash.stable_hash(&lowest));
+    assert(std.hash.stable_hash(&lowest) != std.hash.stable_hash(&highest));
+}
+
+@test
+func signed_numbers_are_keys_of_a_map()
+{
+    let mut names: std.collection.HashMap<i32, i32> = std.collection.HashMap<i32, i32>();
+
+    for key in -10..10
+    {
+        _ = names.insert(key, key * 2);
+    }
+
+    assert(names.length() == 20);
+
+    for key in -10..10
+    {
+        assert(match names.get(&key)
+        {
+            case ?value { yield value.* == key * 2; }
+            case none { yield false; }
+        });
+    }
 }
 
 @test

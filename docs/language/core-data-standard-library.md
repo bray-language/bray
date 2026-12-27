@@ -93,6 +93,9 @@ without intermediate machine overflow. Compound values contribute semantic compo
 contributions produce equal hashes across processes and targets. Changing this algorithm requires a separately named
 API.
 
+An integer that isn't negative contributes itself. A negative integer `n` contributes `2 ** 128 - 2 + n`, which is
+congruent to `n` for this modulus. Equal integers of different types contribute the same component.
+
 A string contributes its UTF-8 bytes in blocks of 15. Each component holds the bytes of one block, with the first byte
 in the lowest eight bits, and the number of bytes in the block from bit 120 on. The last block always has fewer than 15
 bytes. It is empty when the byte length is a multiple of 15.

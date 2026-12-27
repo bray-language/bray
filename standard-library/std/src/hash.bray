@@ -9,7 +9,7 @@ const STABLE_MODULUS: u128 = 170141183460469231731687303715884105727;
 
 const STABLE_MULTIPLIER: u128 = 1099511628211;
 
-const STABLE_LOW_BITS: u128 = 18446744073709551615;
+const STABLE_LOW_BITS: u128 = u64.MAX as u128;
 
 // A block and its number of bytes stay below the modulus, so different blocks are different components.
 const STRING_BLOCK_BYTES: usize = 15;
@@ -169,11 +169,15 @@ impl UsizeHashable = usize(Hashable<Sink>)
     }
 }
 
-// Values of every signed type contribute the number itself, so equal numbers of different widths agree.
+// A number that isn't negative contributes itself, as an unsigned one does. A negative number `-k` contributes
+// `2 ** 128 - 2 - k`. That is `-k` for the modulus of the stable hash, so it differs from every small number.
 internal func contribute_signed<Value, Sink>(pos value: Value, pos sink: &mut Sink) -> unit
     with(Value: ConvertTo<i128>, Sink: HashSink)
 {
-    sink.write(std.numeric.truncate_to<u128>(value as i128));
+    let number: i128 = value as i128;
+    let bits: u128 = std.numeric.truncate_to<u128>(number);
+
+    sink.write(if number < 0 { yield bits - 2; } else { yield bits; });
 }
 
 impl I8Hashable = i8(Hashable<Sink>)

@@ -103,7 +103,7 @@ internal func transferred_error(pos error: IoError, transferred: usize) -> IoErr
 
 internal func prefixed_error(pos error: IoError, prefix: usize) -> IoError
 {
-    let maximum: usize = ~0;
+    let maximum: usize = usize.MAX;
 
     if error.transferred > maximum - prefix
     {

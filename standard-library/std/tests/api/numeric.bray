@@ -249,6 +249,22 @@ func texts_are_read_as_integers()
 }
 
 @test
+func the_widest_integers_are_read_up_to_their_limits()
+{
+    let smallest: Result<i128, std.numeric.ParseError> = i128.parse(&"-170141183460469231731687303715884105728");
+    let largest: Result<i128, std.numeric.ParseError> = i128.parse(&"170141183460469231731687303715884105727");
+    let size: Result<isize, std.numeric.ParseError> = isize.parse(&"-9223372036854775808");
+    let unsigned_size: Result<usize, std.numeric.ParseError> = usize.parse(&"18446744073709551615");
+
+    assert(std.testing.assert_ok<i128, std.numeric.ParseError>(smallest) == i128.MIN);
+    assert(std.testing.assert_ok<i128, std.numeric.ParseError>(largest) == i128.MAX);
+    assert(std.testing.assert_ok<isize, std.numeric.ParseError>(size) == isize.MIN);
+    assert(std.testing.assert_ok<usize, std.numeric.ParseError>(unsigned_size) == usize.MAX);
+    assert(i128.parse(&"-170141183460469231731687303715884105729") matches Error(std.numeric.ParseError.Overflow));
+    assert(u128.parse(&"340282366920938463463374607431768211456") matches Error(std.numeric.ParseError.Overflow));
+}
+
+@test
 func a_text_that_is_no_integer_names_the_reason()
 {
     assert(parse_failure(&"") == std.numeric.ParseError.Empty);
@@ -257,15 +273,21 @@ func a_text_that_is_no_integer_names_the_reason()
     assert(parse_failure(&"--4") == std.numeric.ParseError.InvalidDigit(1));
     assert(parse_failure(&"128") == std.numeric.ParseError.Overflow);
     assert(parse_failure(&"-129") == std.numeric.ParseError.Overflow);
+    assert(parse_failure(&"999z") == std.numeric.ParseError.InvalidDigit(3));
     assert(std.numeric.ParseError.InvalidDigit(1) != std.numeric.ParseError.InvalidDigit(2));
 
     // An unsigned type has no negative numbers, so it doesn't know the sign.
     assert(u8.parse(&"-1") matches Error(std.numeric.ParseError.InvalidDigit(0)));
 }
 
-func parse_failure(pos text: &string, radix: u8 = 10) -> std.numeric.ParseError
+func reads_zero(radix: u8) -> bool
 {
-    return std.testing.assert_error<i8, std.numeric.ParseError>(i8.parse(text, radix = radix));
+    return i8.parse(&"0", radix = radix) matches Ok(0);
+}
+
+func parse_failure(pos text: &string) -> std.numeric.ParseError
+{
+    return std.testing.assert_error<i8, std.numeric.ParseError>(i8.parse(text));
 }
 
 struct ConvertedNumber
@@ -452,6 +474,8 @@ func wrapped_integers()
 @test
 func a_radix_that_has_no_digits_is_a_bug()
 {
-    assert((catch parse_failure(&"0", radix = 1)) matches Error(_));
-    assert((catch parse_failure(&"0", radix = 37)) matches Error(_));
+    assert((catch reads_zero(radix = 1)) matches Error(_));
+    assert((catch reads_zero(radix = 2)) matches Ok(true));
+    assert((catch reads_zero(radix = 36)) matches Ok(true));
+    assert((catch reads_zero(radix = 37)) matches Error(_));
 }
