@@ -263,7 +263,7 @@ impl TraitDeclarationSyntax {
 mod tests {
     use bray_source::{SourceSnapshot, TextSize};
 
-    use crate::test_support::{keyword, snapshot as test_snapshot, token};
+    use crate::test_support::{SPACE, keyword, snapshot as test_snapshot, source_token, token};
     use crate::{SyntaxKind, SyntaxText, TraitBodySyntax, TraitDeclarationSyntax, TraitModifiersSyntax};
 
     #[test]
@@ -273,7 +273,11 @@ mod tests {
 
         builder.push_trait_modifiers(trait_modifiers(snapshot.clone()));
         builder.push_trait_keyword(keyword(SyntaxKind::TraitKeyword, 7, 12, true));
-        builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 13, 20, true));
+
+        builder.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 13, 20).with_trailing_trivia([SPACE]),
+        );
+
         builder.push_trait_body(trait_body(snapshot));
 
         let declaration = builder.build();

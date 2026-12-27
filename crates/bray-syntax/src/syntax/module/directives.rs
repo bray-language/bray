@@ -200,12 +200,12 @@ impl fmt::Debug for ModuleDirectivesSyntaxBuilder {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceSnapshot, TextRange, TextSize};
+    use bray_source::{SourceSnapshot, TextSize};
 
     use super::{ModuleDirectivesSyntax, ModuleDirectivesSyntaxBuilder};
-    use crate::test_support::{directive_argument, snapshot as test_snapshot, token};
+    use crate::test_support::{SPACE, directive_argument, snapshot as test_snapshot, source_token, token};
     use crate::{
-        DirectiveArgumentListSyntax, LinkDirectiveSyntax, SyntaxKind, SyntaxText, SyntaxTrivia, TargetDirectiveSyntax,
+        DirectiveArgumentListSyntax, LinkDirectiveSyntax, SyntaxKind, SyntaxText, TargetDirectiveSyntax,
         TestDirectiveSyntax,
     };
 
@@ -256,9 +256,8 @@ mod tests {
 
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
 
-        builder.push_name_token(token(SyntaxKind::IdentifierToken, 1, 5).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(5), TextSize::new(6))),
-        ]));
+        builder
+            .push_name_token(source_token(snapshot, SyntaxKind::IdentifierToken, 1, 5).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -267,7 +266,7 @@ mod tests {
         let mut builder = TargetDirectiveSyntax::builder(snapshot.clone(), TextSize::new(6));
 
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 6, 7));
-        builder.push_name_token(token(SyntaxKind::IdentifierToken, 7, 13));
+        builder.push_name_token(source_token(snapshot, SyntaxKind::IdentifierToken, 7, 13));
         builder.push_directive_argument_list(target_argument_list(snapshot));
 
         builder.build()
@@ -280,9 +279,7 @@ mod tests {
 
         builder.push_directive_argument(directive_argument(snapshot.clone(), SyntaxKind::IdentifierToken, 14, 15));
 
-        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 15, 16).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(16), TextSize::new(17))),
-        ]));
+        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 15, 16).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -291,7 +288,7 @@ mod tests {
         let mut builder = LinkDirectiveSyntax::builder(snapshot.clone(), TextSize::new(17));
 
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 17, 18));
-        builder.push_name_token(token(SyntaxKind::IdentifierToken, 18, 22));
+        builder.push_name_token(source_token(snapshot, SyntaxKind::IdentifierToken, 18, 22));
         builder.push_directive_argument_list(link_argument_list(snapshot));
 
         builder.build()

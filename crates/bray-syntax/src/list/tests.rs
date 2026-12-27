@@ -19,20 +19,17 @@ macro_rules! test_token_list_syntax {
             };
 
             use super::{$item_syntax, $list_syntax};
-            use $crate::{SeparatedSyntaxNode, SourceSyntaxNode, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTrivia};
+            use $crate::test_support::{SPACE, source_token};
+            use $crate::{SeparatedSyntaxNode, SourceSyntaxNode, SyntaxNode, SyntaxText, SyntaxToken};
 
             #[test]
             fn stores_items_separators_and_source_text() {
                 let snapshot = snapshot("a, b");
-                let first_token = token(0, 1);
+                let first_token = token(&snapshot, 0, 1);
 
-                let separator = SyntaxToken::new($separator_kind, TextRange::new(TextSize::new(1), TextSize::new(2)))
-                    .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                        TextSize::new(2),
-                        TextSize::new(3),
-                    ))]);
+                let separator = source_token(&snapshot, $separator_kind, 1, 2).with_trailing_trivia([SPACE]);
 
-                let second_token = token(3, 4);
+                let second_token = token(&snapshot, 3, 4);
                 let first = item(&snapshot, first_token.clone());
                 let second = item(&snapshot, second_token.clone());
 
@@ -63,13 +60,10 @@ macro_rules! test_token_list_syntax {
             fn preserves_missing_separators() {
                 let snapshot = snapshot("a b");
 
-                let first_token = token(0, 1).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                    TextSize::new(1),
-                    TextSize::new(2),
-                ))]);
+                let first_token = token(&snapshot, 0, 1).with_trailing_trivia([SPACE]);
 
                 let missing_separator = SyntaxToken::missing($separator_kind, TextSize::new(2));
-                let second_token = token(2, 3);
+                let second_token = token(&snapshot, 2, 3);
 
                 let list = $list_syntax::builder(snapshot.clone(), TextSize::ZERO)
                     .item(item(&snapshot, first_token))
@@ -90,14 +84,12 @@ macro_rules! test_token_list_syntax {
                 let snapshot = snapshot("a$ b");
 
                 let skipped_token =
-                    SyntaxToken::invalid(TextRange::new(TextSize::new(1), TextSize::new(2))).with_trailing_trivia([
-                        SyntaxTrivia::whitespace(TextRange::new(TextSize::new(2), TextSize::new(3))),
-                    ]);
+                    source_token(&snapshot, $crate::SyntaxKind::InvalidToken, 1, 2).with_trailing_trivia([SPACE]);
 
                 let list = $list_syntax::builder(snapshot.clone(), TextSize::ZERO)
-                    .item(item(&snapshot, token(0, 1)))
+                    .item(item(&snapshot, token(&snapshot, 0, 1)))
                     .skipped_tokens([skipped_token.clone()])
-                    .item(item(&snapshot, token(3, 4)))
+                    .item(item(&snapshot, token(&snapshot, 3, 4)))
                     .build();
 
                 let skipped_syntax = list.skipped_syntax().collect::<Vec<_>>();
@@ -115,7 +107,7 @@ macro_rules! test_token_list_syntax {
             #[test]
             fn items_expose_their_named_token_slot() {
                 let snapshot = snapshot("main");
-                let token = token(0, 4);
+                let token = token(&snapshot, 0, 4);
                 let item = item(&snapshot, token.clone());
 
                 assert_eq!(item.kind(), $item_kind);
@@ -139,7 +131,7 @@ macro_rules! test_token_list_syntax {
             #[test]
             fn typed_nodes_implement_syntax_node_contract() {
                 let snapshot = snapshot("a");
-                let item = item(&snapshot, token(0, 1));
+                let item = item(&snapshot, token(&snapshot, 0, 1));
 
                 let list = $list_syntax::builder(snapshot, TextSize::ZERO).item(item.clone()).build();
 
@@ -157,16 +149,16 @@ macro_rules! test_token_list_syntax {
                 $item_syntax::builder(snapshot.clone()).$token_method(token).build()
             }
 
-            fn token(start: u32, end: u32) -> SyntaxToken {
-                SyntaxToken::new($token_kind, TextRange::new(TextSize::new(start), TextSize::new(end)))
+            fn token(snapshot: &SourceSnapshot, start: u32, end: u32) -> SyntaxToken {
+                source_token(snapshot, $token_kind, start, end)
             }
 
             fn assert_node_kind(node: &impl SyntaxNode, kind: $crate::SyntaxKind) {
                 assert_eq!(node.kind(), kind);
             }
 
-            fn assert_source_node_text(node: &impl SourceSyntaxNode, text: &str) {
-                assert_eq!(node.full_text_from(text), text);
+            fn assert_source_node_text(node: &impl SyntaxText, text: &str) {
+                assert_eq!(node.full_text(), text);
             }
 
             fn assert_source_node_source(node: &impl SourceSyntaxNode, text: &str) {
@@ -207,18 +199,16 @@ macro_rules! test_token_list_syntax {
             };
 
             use super::{$item_syntax, $list_syntax};
-            use $crate::{SourceSyntaxNode, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTrivia};
+            use $crate::test_support::{SPACE, source_token};
+            use $crate::{SourceSyntaxNode, SyntaxNode, SyntaxText, SyntaxToken};
 
             #[test]
             fn stores_items_and_source_text() {
                 let snapshot = snapshot("@test @target");
 
-                let first_token = token(0, 5).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                    TextSize::new(5),
-                    TextSize::new(6),
-                ))]);
+                let first_token = token(&snapshot, 0, 5).with_trailing_trivia([SPACE]);
 
-                let second_token = token(6, 13);
+                let second_token = token(&snapshot, 6, 13);
                 let first = item(&snapshot, first_token.clone());
                 let second = item(&snapshot, second_token.clone());
 
@@ -246,20 +236,12 @@ macro_rules! test_token_list_syntax {
                 let snapshot = snapshot("@test $ @target");
 
                 let skipped_token =
-                    SyntaxToken::invalid(TextRange::new(TextSize::new(6), TextSize::new(7))).with_trailing_trivia([
-                        SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8))),
-                    ]);
+                    source_token(&snapshot, $crate::SyntaxKind::InvalidToken, 6, 7).with_trailing_trivia([SPACE]);
 
                 let list = $list_syntax::builder(snapshot.clone(), TextSize::ZERO)
-                    .item(item(
-                        &snapshot,
-                        token(0, 5).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                            TextSize::new(5),
-                            TextSize::new(6),
-                        ))]),
-                    ))
+                    .item(item(&snapshot, token(&snapshot, 0, 5).with_trailing_trivia([SPACE])))
                     .skipped_tokens([skipped_token.clone()])
-                    .item(item(&snapshot, token(8, 15)))
+                    .item(item(&snapshot, token(&snapshot, 8, 15)))
                     .build();
 
                 let skipped_syntax = list.skipped_syntax().collect::<Vec<_>>();
@@ -277,7 +259,7 @@ macro_rules! test_token_list_syntax {
             #[test]
             fn items_expose_their_named_token_slot() {
                 let snapshot = snapshot("@test");
-                let token = token(0, 5);
+                let token = token(&snapshot, 0, 5);
                 let item = item(&snapshot, token.clone());
 
                 assert_eq!(item.kind(), $item_kind);
@@ -301,7 +283,7 @@ macro_rules! test_token_list_syntax {
             #[test]
             fn typed_nodes_implement_syntax_node_contract() {
                 let snapshot = snapshot("@test");
-                let item = item(&snapshot, token(0, 5));
+                let item = item(&snapshot, token(&snapshot, 0, 5));
 
                 let list = $list_syntax::builder(snapshot.clone(), TextSize::ZERO)
                     .item(item.clone())
@@ -325,16 +307,16 @@ macro_rules! test_token_list_syntax {
                 $item_syntax::builder(snapshot.clone()).$token_method(token).build()
             }
 
-            fn token(start: u32, end: u32) -> SyntaxToken {
-                SyntaxToken::new($token_kind, TextRange::new(TextSize::new(start), TextSize::new(end)))
+            fn token(snapshot: &SourceSnapshot, start: u32, end: u32) -> SyntaxToken {
+                source_token(snapshot, $token_kind, start, end)
             }
 
             fn assert_node_kind(node: &impl SyntaxNode, kind: $crate::SyntaxKind) {
                 assert_eq!(node.kind(), kind);
             }
 
-            fn assert_source_node_text(node: &impl SourceSyntaxNode, text: &str) {
-                assert_eq!(node.full_text_from(text), text);
+            fn assert_source_node_text(node: &impl SyntaxText, text: &str) {
+                assert_eq!(node.full_text(), text);
             }
 
             fn assert_source_node_source(node: &impl SourceSyntaxNode, text: &str) {

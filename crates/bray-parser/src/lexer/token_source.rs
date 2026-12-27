@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_diagnostics::{Diagnostic, DiagnosticBag};
 use bray_source::{SourceSnapshot, TextSize};
-use bray_syntax::SyntaxToken;
+use bray_syntax::{SharedTexts, SyntaxToken};
 
 use super::scanner::{LexerScanMode, scan_token_at};
 use super::stream::lex_source_unit;
@@ -113,7 +113,7 @@ impl LexerTokenSource {
     }
 
     pub(crate) fn at_generic_close(&self) -> bool {
-        self.peek().text(self.snapshot.text()).is_some_and(|text| text.starts_with('>'))
+        self.peek().text().starts_with('>')
     }
 
     /// Moves forward to an offset, which can lie inside a token that was read in another mode.
@@ -146,7 +146,8 @@ impl LexerTokenSource {
     /// Reads a part of a token. What is wrong with it joins the diagnostics where its text stands in the source.
     fn scan_token_at(&mut self, offset: TextSize, mode: LexerScanMode) -> SyntaxToken {
         let mut diagnostics = DiagnosticBag::new();
-        let token = scan_token_at(&self.snapshot, offset, mode, &mut diagnostics);
+        let mut texts = SharedTexts::default();
+        let token = scan_token_at(&self.snapshot, offset, mode, &mut texts, &mut diagnostics);
 
         if !diagnostics.is_empty() {
             let end = token.full_range().end();
@@ -173,15 +174,13 @@ impl LexerTokenSource {
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::DiagnosticKind;
-    use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceVersion};
-    use bray_testing::{assert_goal_state_diagnostics, diagnostics_of_kind};
-    use std::ops::Deref;
-
     use super::LexerTokenSource;
     use crate::test_support::{diagnostic_kinds, token_kinds};
+    use bray_diagnostics::DiagnosticKind;
+    use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceVersion};
     use bray_source::{SourceSnapshot, TextRange, TextSize};
     use bray_syntax::{SyntaxKind, SyntaxToken, SyntaxTrivia};
+    use bray_testing::{assert_goal_state_diagnostics, diagnostics_of_kind};
 
     #[test]
     fn peek_does_not_consume_the_next_token() {
@@ -193,7 +192,7 @@ mod tests {
         let token = source.peek().clone();
 
         assert_eq!(token.kind(), SyntaxKind::IdentifierToken);
-        assert_eq!(token_text(source.source().text(), &token), "ab");
+        assert_eq!(token.text(), "ab");
 
         assert_eq!(token.range(), TextRange::new(TextSize::ZERO, TextSize::new(2)));
 
@@ -209,7 +208,7 @@ mod tests {
     fn lookahead_is_zero_based_and_does_not_advance() {
         let source = LexerTokenSource::new(snapshot("a b c"));
 
-        let texts = [0, 1, 2, 3].map(|distance| token_text(source.source().text(), source.lookahead(distance)));
+        let texts = [0, 1, 2, 3].map(|distance| source.lookahead(distance).text());
 
         assert_eq!(texts, ["a", "b", "c", ""]);
         assert_eq!(source.lookahead(3).kind(), SyntaxKind::EndOfFileToken);
@@ -227,7 +226,7 @@ mod tests {
         let eof = source.consume();
 
         assert_eq!(invalid.kind(), SyntaxKind::InvalidToken);
-        assert_eq!(token_text(source.source().text(), &invalid), "é");
+        assert_eq!(invalid.text(), "é");
 
         assert_eq!(invalid.range(), TextRange::new(TextSize::ZERO, TextSize::new(2)));
 
@@ -269,7 +268,7 @@ mod tests {
         assert_eq!(eof.kind(), SyntaxKind::EndOfFileToken);
         assert_eq!(eof.range(), TextRange::empty(TextSize::new(4)));
 
-        assert_eq!(trivia_texts(source.source().text(), eof.leading_trivia()), [" \t\r\n"]);
+        assert_eq!(trivia_texts(eof.leading_trivia()), [" \t\r\n"]);
 
         assert_eq!(source.current_offset(), TextSize::new(4));
     }
@@ -297,15 +296,15 @@ mod tests {
         let cached_ordinary_next = source.lookahead(0).clone();
         let tuple_index = source.consume_tuple_element_index_after_dot();
 
-        assert_eq!(token_text(source.source().text(), &dot), ".");
+        assert_eq!(dot.text(), ".");
         assert_eq!(dot.kind(), SyntaxKind::DotToken);
 
-        assert_eq!(token_text(source.source().text(), &cached_ordinary_next), "1");
+        assert_eq!(cached_ordinary_next.text(), "1");
 
         assert_eq!(cached_ordinary_next.kind(), SyntaxKind::DecimalIntegerLiteralToken);
 
         assert_eq!(tuple_index.kind(), SyntaxKind::TupleElementIndexToken);
-        assert_eq!(token_text(source.source().text(), &tuple_index), "1");
+        assert_eq!(tuple_index.text(), "1");
 
         assert_eq!(tuple_index.range(), TextRange::new(TextSize::new(1), TextSize::new(2)));
 
@@ -536,7 +535,7 @@ mod tests {
 
         assert_eq!(source.consume_tuple_element_index_after_dot().range().start(), TextSize::new(2));
 
-        let rest = [0, 1, 2].map(|distance| token_text(source.source().text(), source.lookahead(distance)));
+        let rest = [0, 1, 2].map(|distance| source.lookahead(distance).text());
 
         assert_eq!(rest, [".", "2.3", ">>="]);
 
@@ -547,8 +546,8 @@ mod tests {
 
         assert_eq!(fork.consume_type_punctuation().kind(), SyntaxKind::GreaterToken);
         assert_eq!(fork.peek().kind(), SyntaxKind::GreaterEqualsToken);
-        assert_eq!(token_text(fork.source().text(), fork.lookahead(1)), "y");
-        assert_eq!(token_text(source.source().text(), source.peek()), ".");
+        assert_eq!(fork.lookahead(1).text(), "y");
+        assert_eq!(source.peek().text(), ".");
     }
 
     #[test]
@@ -960,7 +959,7 @@ mod tests {
         let token = source.consume_tuple_element_index_after_dot();
 
         assert_eq!(token.kind(), SyntaxKind::InvalidToken);
-        assert_eq!(token_text(source.source().text(), &token), "01");
+        assert_eq!(token.text(), "01");
     }
 
     #[test]
@@ -972,13 +971,13 @@ mod tests {
 
         assert_eq!(function_keyword.kind(), SyntaxKind::FuncKeyword);
 
-        assert_eq!(token_text(source.source().text(), &function_keyword), "func");
+        assert_eq!(function_keyword.text(), "func");
 
         assert_eq!(function_keyword.range(), TextRange::new(TextSize::new(2), TextSize::new(6)));
 
         assert_eq!(trivia_kinds(function_keyword.leading_trivia()), [SyntaxKind::WhitespaceTrivia]);
 
-        assert_eq!(trivia_texts(source.source().text(), function_keyword.leading_trivia()), ["  "]);
+        assert_eq!(trivia_texts(function_keyword.leading_trivia()), ["  "]);
 
         assert_eq!(
             trivia_kinds(function_keyword.trailing_trivia()),
@@ -989,17 +988,14 @@ mod tests {
             ]
         );
 
-        assert_eq!(
-            trivia_texts(source.source().text(), function_keyword.trailing_trivia()),
-            [" ", "// hi", "\r\n"]
-        );
+        assert_eq!(trivia_texts(function_keyword.trailing_trivia()), [" ", "// hi", "\r\n"]);
 
         assert_eq!(main_identifier.kind(), SyntaxKind::IdentifierToken);
-        assert_eq!(token_text(source.source().text(), &main_identifier), "main");
+        assert_eq!(main_identifier.text(), "main");
 
         assert_eq!(trivia_kinds(main_identifier.leading_trivia()), [SyntaxKind::WhitespaceTrivia]);
 
-        assert_eq!(trivia_texts(source.source().text(), main_identifier.leading_trivia()), ["  "]);
+        assert_eq!(trivia_texts(main_identifier.leading_trivia()), ["  "]);
 
         assert!(main_identifier.trailing_trivia().next().is_none());
     }
@@ -1013,7 +1009,7 @@ mod tests {
 
         assert_eq!(function_keyword.kind(), SyntaxKind::FuncKeyword);
 
-        assert_eq!(trivia_texts(source.source().text(), function_keyword.trailing_trivia()), ["\n"]);
+        assert_eq!(trivia_texts(function_keyword.trailing_trivia()), ["\n"]);
 
         assert_eq!(eof.kind(), SyntaxKind::EndOfFileToken);
         assert_eq!(eof.range(), TextRange::empty(TextSize::new(15)));
@@ -1023,7 +1019,7 @@ mod tests {
             [SyntaxKind::LineCommentTrivia, SyntaxKind::WhitespaceTrivia,]
         );
 
-        assert_eq!(trivia_texts(source.source().text(), eof.leading_trivia()), ["// final", "\r\n"]);
+        assert_eq!(trivia_texts(eof.leading_trivia()), ["// final", "\r\n"]);
 
         assert!(eof.trailing_trivia().next().is_none());
     }
@@ -1052,7 +1048,7 @@ mod tests {
         );
 
         assert_eq!(
-            trivia_texts(tokens.source_text(), value.leading_trivia()),
+            trivia_texts(value.leading_trivia()),
             [
                 "/// line",
                 "\n",
@@ -1069,7 +1065,7 @@ mod tests {
         let text = "  func // hi\r\n/** docs */\nvalue /* tail */\n// eof\n";
         let tokens = token_stream(text);
 
-        let reconstructed: String = tokens.iter().map(|token| token.full_text(tokens.source_text())).collect();
+        let reconstructed: String = tokens.iter().map(SyntaxToken::full_text).collect();
 
         assert_eq!(reconstructed, text);
     }
@@ -1081,28 +1077,8 @@ mod tests {
 
     fn assert_send_sync<T: Send + Sync>() {}
 
-    struct TokenStream {
-        snapshot: SourceSnapshot,
-        tokens: Vec<SyntaxToken>,
-    }
-
-    impl TokenStream {
-        fn source_text(&self) -> &str {
-            self.snapshot.text()
-        }
-    }
-
-    impl Deref for TokenStream {
-        type Target = [SyntaxToken];
-
-        fn deref(&self) -> &Self::Target {
-            &self.tokens
-        }
-    }
-
-    fn token_stream(text: &str) -> TokenStream {
-        let snapshot = snapshot(text);
-        let mut source = LexerTokenSource::new(snapshot.clone());
+    fn token_stream(text: &str) -> Vec<SyntaxToken> {
+        let mut source = LexerTokenSource::new(snapshot(text));
         let mut tokens = Vec::new();
 
         loop {
@@ -1112,33 +1088,21 @@ mod tests {
             tokens.push(token);
 
             if is_eof {
-                return TokenStream { snapshot, tokens };
+                return tokens;
             }
         }
     }
 
-    fn token_texts(tokens: &TokenStream) -> Vec<&str> {
-        tokens.iter().map(|token| token_text(tokens.source_text(), token)).collect()
+    fn token_texts(tokens: &[SyntaxToken]) -> Vec<&str> {
+        tokens.iter().map(SyntaxToken::text).collect()
     }
 
-    fn trivia_kinds(trivia: impl Iterator<Item = SyntaxTrivia>) -> Vec<SyntaxKind> {
+    fn trivia_kinds<'token>(trivia: impl Iterator<Item = SyntaxTrivia<'token>>) -> Vec<SyntaxKind> {
         trivia.map(SyntaxTrivia::kind).collect()
     }
 
-    fn trivia_texts(source_text: &str, trivia: impl Iterator<Item = SyntaxTrivia>) -> Vec<&str> {
-        trivia
-            .map(|trivia| match trivia.text(source_text) {
-                Some(text) => text,
-                None => panic!("test trivia range should resolve into source text"),
-            })
-            .collect()
-    }
-
-    fn token_text<'source>(source_text: &'source str, token: &SyntaxToken) -> &'source str {
-        match token.text(source_text) {
-            Some(text) => text,
-            None => panic!("test token range should resolve into source text"),
-        }
+    fn trivia_texts<'token>(trivia: impl Iterator<Item = SyntaxTrivia<'token>>) -> Vec<&'token str> {
+        trivia.map(SyntaxTrivia::text).collect()
     }
 
     fn consumed_source(text: &str) -> LexerTokenSource {

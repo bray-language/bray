@@ -221,9 +221,8 @@ fn read_properties(
     for syntax in clause.properties() {
         let token = syntax.identifier_token();
         let source = node.source().span(token.range());
-        let name = token.text(node.source().text()).unwrap_or_default();
 
-        match ExecutionProperty::from_name(name) {
+        match ExecutionProperty::from_name(token.text()) {
             Some(property) => properties.push(DeclaredExecutionProperty { property, source }),
             None => diagnostics.add(
                 Diagnostic::new(DiagnosticKind::CheckingUnknownExecutionProperty, SeverityKind::Error)

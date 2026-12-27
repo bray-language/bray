@@ -408,10 +408,7 @@ fn module_surface_error(
 }
 
 fn path_name(path: &PathSyntax) -> Option<SymbolName> {
-    let token = path.identifier_tokens().last()?;
-    let text = token.text(path.source().text())?;
-
-    SymbolName::try_new(text)
+    SymbolName::try_new(path.identifier_tokens().last()?.shared_text())
 }
 
 fn path_components(path: &PathSyntax) -> Option<Box<[String]>> {
@@ -420,9 +417,7 @@ fn path_components(path: &PathSyntax) -> Option<Box<[String]>> {
     }
 
     // The resolver owns canonical path text because typed syntax handles are short-lived views.
-    path.identifier_tokens()
-        .map(|token| token.text(path.source().text()).map(str::to_owned))
-        .collect()
+    Some(path.identifier_tokens().map(|token| token.text().to_owned()).collect())
 }
 
 fn path_has_acknowledged_prefix(path: &[String], acknowledged: &BTreeSet<Box<[String]>>) -> bool {

@@ -35,9 +35,10 @@ the token list, so speculation reads no source text again except inside such a t
 Parser builders publish immutable green syntax in source order. Typed syntax views expose concrete grammar shapes and
 recovery state without exposing green storage internals.
 
-Present tokens retain their spelling and trivia. Skipped input remains in explicit recovery nodes, and missing syntax
-has zero-width tokens. These representations let editors, formatters, and later compiler phases work with incomplete
-source while preserving exact reconstruction.
+Tokens store their text and trivia, so the text of a tree can be written without its source. Tokens with the same text
+share it. Skipped input remains in explicit recovery nodes, and missing syntax has zero-width tokens. These
+representations let editors, formatters, and later compiler phases work with incomplete source while preserving exact
+reconstruction.
 
 Concrete grammar nodes belong together in the syntax representation. Reusable node traits, list storage, builders, and
 definition macros belong in shared syntax infrastructure. Macros can remove typed-node boilerplate while grammar

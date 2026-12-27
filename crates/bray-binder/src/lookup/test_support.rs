@@ -1,6 +1,6 @@
 use bray_source::{SourceLayoutBuilder, TextRange, TextSize};
 use bray_symbols::{ModuleOwnerId, ModuleSymbolId, SymbolOrigin};
-use bray_syntax::{PathSyntax, SyntaxKind, SyntaxToken};
+use bray_syntax::{PathSyntax, SharedTexts, SyntaxKind, SyntaxToken};
 use bray_testing::{test_source_at, test_source_store};
 
 use crate::BindingQueryContext;
@@ -32,24 +32,17 @@ pub(super) fn path(text: &str) -> PathSyntax {
     });
 
     let mut builder = PathSyntax::builder(snapshot);
-    let mut segment_start = 0;
+    let mut start = 0;
 
-    for (index, byte) in text.bytes().enumerate() {
-        if byte != b'.' {
-            continue;
+    for (index, name) in text.split('.').enumerate() {
+        if index > 0 {
+            builder.push_dot_token(token(SyntaxKind::DotToken, start, "."));
+            start += 1;
         }
 
-        builder.push_identifier_token(SyntaxToken::new(SyntaxKind::IdentifierToken, text_range(segment_start, index)));
-
-        builder.push_dot_token(SyntaxToken::new(SyntaxKind::DotToken, text_range(index, index + 1)));
-
-        segment_start = index + 1;
+        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, start, name));
+        start += name.len();
     }
-
-    builder.push_identifier_token(SyntaxToken::new(
-        SyntaxKind::IdentifierToken,
-        text_range(segment_start, text.len()),
-    ));
 
     builder.build()
 }
@@ -60,4 +53,8 @@ pub(super) fn text_range(start: usize, end: usize) -> TextRange {
     };
 
     TextRange::new(TextSize::new(start), TextSize::new(end))
+}
+
+pub(super) fn token(kind: SyntaxKind, start: usize, text: &str) -> SyntaxToken {
+    SyntaxToken::new(kind, text_range(start, start).start(), text, &mut SharedTexts::default())
 }

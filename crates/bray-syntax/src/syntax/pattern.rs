@@ -456,7 +456,8 @@ mod tests {
     use bray_source::TextSize;
 
     use crate::test_support::{
-        identifier_path, identifier_path_with_trailing_space, keyword, snapshot as test_snapshot, token,
+        SPACE, identifier_path, identifier_path_with_trailing_space, keyword, snapshot as test_snapshot, source_token,
+        token,
     };
     use crate::{
         CasePatternEntrySyntax, CasePatternSyntax, IrrefutablePatternEntrySyntax, IrrefutablePatternSyntax, SyntaxKind,
@@ -474,9 +475,12 @@ mod tests {
         let mut remaining = IrrefutablePatternEntrySyntax::builder(snapshot.clone(), TextSize::new(23));
 
         nested.push_mut_keyword(keyword(SyntaxKind::MutKeyword, 12, 15, true));
-        nested.push_identifier_token(token(SyntaxKind::IdentifierToken, 16, 21));
+        nested.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 16, 21));
 
-        field.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 8, 9, true));
+        field.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 8, 9).with_trailing_trivia([SPACE]),
+        );
+
         field.push_equals_token(keyword(SyntaxKind::EqualsToken, 10, 11, true));
         field.push_irrefutable_pattern(nested.build());
 

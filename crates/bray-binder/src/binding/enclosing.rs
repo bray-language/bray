@@ -5,7 +5,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{CallableSymbolId, LocalScopeId, SymbolOrdinal};
 use bray_syntax::{
-    BlockExpressionSyntax, BlockItemSyntax, ParameterSyntax, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxToken,
+    BlockExpressionSyntax, BlockItemSyntax, ParameterSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken,
     SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes, walk_syntax_node,
 };
 
@@ -49,7 +49,7 @@ where
         });
 
         for constant in constants {
-            let Some(name) = symbol_name(constant.source(), &constant.identifier_token()) else {
+            let Some(name) = symbol_name(&constant.identifier_token()) else {
                 continue;
             };
 
@@ -79,7 +79,7 @@ where
             return false;
         }
 
-        let Some(name) = symbol_name(source, token) else {
+        let Some(name) = symbol_name(token) else {
             return false;
         };
 
@@ -140,7 +140,7 @@ where
                     None => binding_token(node),
                 };
 
-                if let Some(token) = token.filter(|token| token.text(node.source().text()) == Some(name)) {
+                if let Some(token) = token.filter(|token| token.text() == name) {
                     declaration = Some(node.source().span(token.range()));
 
                     return SyntaxWalkControl::Stop;

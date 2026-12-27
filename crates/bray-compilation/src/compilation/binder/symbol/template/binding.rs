@@ -14,8 +14,8 @@ use bray_symbols::{
     UnionPayloadFieldDefaultTemplateQuery,
 };
 use bray_syntax::{
-    ExpressionSyntax, PredicateDeclarationSyntax, PredicateParameterListSyntax, SourceSyntaxNode, SyntaxKind,
-    SyntaxNodeView, SyntaxWalkControl, TraitPredicateMemberDeclarationSyntax, UsesClauseSyntax, WithClauseSyntax,
+    ExpressionSyntax, PredicateDeclarationSyntax, PredicateParameterListSyntax, SyntaxKind, SyntaxNodeView,
+    SyntaxWalkControl, TraitPredicateMemberDeclarationSyntax, UsesClauseSyntax, WithClauseSyntax,
     walk_direct_child_nodes,
 };
 
@@ -443,10 +443,7 @@ fn bind_predicate_signature_template(
             .zip(syntax)
             .zip(types)
             .map(|((parameter, syntax), ty)| {
-                let name = syntax
-                    .identifier_token()
-                    .text(syntax.source().text())
-                    .and_then(bray_symbols::CallableParameterName::try_new)
+                let name = bray_symbols::CallableParameterName::try_new(syntax.identifier_token().shared_text())
                     .ok_or_else(|| syntax_contract(SyntaxAnchor::from_node(&syntax)))?;
 
                 Ok(PredicateParameterTemplate::new(parameter, name, ty))

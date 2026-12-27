@@ -254,9 +254,9 @@ mod tests {
         };
 
         assert_eq!(list.full_text(), "a,$,b");
-        assert_eq!(first.identifier_token().text(snapshot.text()), Some("a"));
+        assert_eq!(first.identifier_token().text(), "a");
         assert!(recovered.identifier_token().is_missing());
-        assert_eq!(last.identifier_token().text(snapshot.text()), Some("b"));
+        assert_eq!(last.identifier_token().text(), "b");
         assert_eq!(skipped.full_text(), "$");
 
         assert_eq!(

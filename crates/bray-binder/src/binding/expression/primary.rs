@@ -8,7 +8,7 @@ use bray_syntax::{
     AccessExpressionSyntax, ArrayExpressionSyntax, AwaitExpressionSyntax, ConditionalExpressionSyntax,
     ForExpressionSyntax, GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
     LiteralExpressionSyntax, MatchExpressionSyntax, PrimaryExpressionSyntax, SourceSyntaxNode, SyntaxKind,
-    SyntaxNodeView, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax, WithExpressionSyntax,
+    SyntaxNodeView, SyntaxToken, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax, WithExpressionSyntax,
     walk_direct_child_nodes,
 };
 
@@ -96,10 +96,7 @@ impl ExpressionBinder {
             return true;
         };
 
-        let components = route_tokens
-            .iter()
-            .filter_map(|token| token.text(syntax.source().text()))
-            .collect::<Vec<_>>();
+        let components = route_tokens.iter().map(SyntaxToken::text).collect::<Vec<_>>();
 
         let lookup = MemberLookupResult::Found(ResolvedName::Surface(namespace));
 
@@ -446,10 +443,7 @@ impl ExpressionBinder {
             )
             && binder.binding_context().imported_symbols()?.is_some()
         {
-            let components = route_tokens
-                .iter()
-                .filter_map(|token| token.text(syntax.source().text()))
-                .collect::<Vec<_>>();
+            let components = route_tokens.iter().map(SyntaxToken::text).collect::<Vec<_>>();
 
             if let Some(module) = context.module()
                 && crate::lookup::module_using_access(
@@ -547,7 +541,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let name = token.text(syntax.source().text()).and_then(SymbolName::try_new);
+        let name = SymbolName::try_new(token.shared_text());
 
         // The root name is recovered only when its own token is. Recovery later in the access, such as a
         // missing member name, belongs to the member access that follows.

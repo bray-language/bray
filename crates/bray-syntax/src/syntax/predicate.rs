@@ -365,12 +365,14 @@ impl TraitPredicateMemberDeclarationSyntax {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{TextRange, TextSize};
+    use bray_source::TextSize;
 
-    use crate::test_support::{snapshot as test_snapshot, token, token_expression_from_token, typed_identifier};
+    use crate::test_support::{
+        SPACE, snapshot as test_snapshot, source_token, token, token_expression_from_token, typed_identifier,
+    };
     use crate::{
         ExpressionSyntax, PredicateDeclarationSyntax, PredicateModifiersSyntax, PredicateParameterListSyntax,
-        PredicateParameterSyntax, SyntaxKind, SyntaxText, SyntaxTrivia, TraitPredicateMemberDeclarationSyntax,
+        PredicateParameterSyntax, SyntaxKind, SyntaxText, TraitPredicateMemberDeclarationSyntax,
         TraitPredicateMemberModifiersSyntax,
     };
 
@@ -382,19 +384,15 @@ mod tests {
 
         builder.push_predicate_modifiers(predicate_modifiers(snapshot.clone()));
 
-        builder.push_predicate_keyword(token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(17), TextSize::new(18))),
-        ]));
+        builder.push_predicate_keyword(token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([SPACE]));
 
-        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 18, 23));
+        builder.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 18, 23));
         builder.push_predicate_parameter_list(predicate_parameter_list(snapshot.clone()));
 
-        builder.push_equals_token(token(SyntaxKind::EqualsToken, 35, 36).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(36), TextSize::new(37))),
-        ]));
+        builder.push_equals_token(token(SyntaxKind::EqualsToken, 36, 37).with_trailing_trivia([SPACE]));
 
         builder.push_expression(predicate_body_expression(snapshot.clone()));
-        builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 46, 47));
+        builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 47, 48));
 
         let declaration = builder.build();
 
@@ -428,19 +426,15 @@ mod tests {
 
         builder.push_trait_predicate_member_modifiers(trait_predicate_member_modifiers(snapshot.clone()));
 
-        builder.push_predicate_keyword(token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(17), TextSize::new(18))),
-        ]));
+        builder.push_predicate_keyword(token(SyntaxKind::PredicateKeyword, 8, 17).with_trailing_trivia([SPACE]));
 
-        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 18, 23));
+        builder.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 18, 23));
         builder.push_predicate_parameter_list(predicate_parameter_list(snapshot.clone()));
 
-        builder.push_equals_token(token(SyntaxKind::EqualsToken, 35, 36).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(36), TextSize::new(37))),
-        ]));
+        builder.push_equals_token(token(SyntaxKind::EqualsToken, 36, 37).with_trailing_trivia([SPACE]));
 
         builder.push_expression(predicate_body_expression(snapshot.clone()));
-        builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 46, 47));
+        builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 47, 48));
 
         let declaration = builder.build();
 
@@ -469,9 +463,7 @@ mod tests {
     fn predicate_modifiers(snapshot: bray_source::SourceSnapshot) -> PredicateModifiersSyntax {
         let mut builder = PredicateModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_trusted_token(token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8))),
-        ]));
+        builder.push_trusted_token(token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -479,9 +471,7 @@ mod tests {
     fn trait_predicate_member_modifiers(snapshot: bray_source::SourceSnapshot) -> TraitPredicateMemberModifiersSyntax {
         let mut builder = TraitPredicateMemberModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_trusted_token(token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8))),
-        ]));
+        builder.push_trusted_token(token(SyntaxKind::TrustedKeyword, 0, 7).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -492,9 +482,7 @@ mod tests {
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 23, 24));
         builder.push_predicate_parameter(predicate_parameter(snapshot));
 
-        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 34, 35).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(35), TextSize::new(36))),
-        ]));
+        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 34, 35).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -508,22 +496,18 @@ mod tests {
     }
 
     fn predicate_body_expression(snapshot: bray_source::SourceSnapshot) -> ExpressionSyntax {
-        let mut builder = ExpressionSyntax::builder(snapshot.clone(), TextSize::new(37));
+        let mut builder = ExpressionSyntax::builder(snapshot.clone(), TextSize::new(38));
 
         builder.push_expression(token_expression_from_token(
             snapshot.clone(),
-            token(SyntaxKind::IdentifierToken, 37, 42).with_trailing_trivia([SyntaxTrivia::whitespace(
-                TextRange::new(TextSize::new(42), TextSize::new(43)),
-            )]),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 38, 43).with_trailing_trivia([SPACE]),
         ));
 
-        builder.push_operator_token(token(SyntaxKind::GreaterToken, 43, 44).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(44), TextSize::new(45))),
-        ]));
+        builder.push_operator_token(token(SyntaxKind::GreaterToken, 44, 45).with_trailing_trivia([SPACE]));
 
         builder.push_expression(token_expression_from_token(
-            snapshot,
-            token(SyntaxKind::DecimalIntegerLiteralToken, 45, 46),
+            snapshot.clone(),
+            source_token(&snapshot, SyntaxKind::DecimalIntegerLiteralToken, 46, 47),
         ));
 
         builder.build()

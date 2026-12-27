@@ -299,7 +299,5 @@ pub(crate) fn token_reference(source: &SourceSnapshot, token: SyntaxToken) -> Op
         return None;
     }
 
-    let text = token.text(source.text())?;
-
-    (!text.is_empty()).then(|| NameReference::new(source, token.range()))
+    (!token.text().is_empty()).then(|| NameReference::new(source, token.range()))
 }

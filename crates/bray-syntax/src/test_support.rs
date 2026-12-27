@@ -3,7 +3,7 @@ use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, Source
 use crate::{
     BlockExpressionSyntax, CallableBodyBlockExpressionSyntax, DirectiveArgumentSyntax, ExpressionSyntax,
     ImplementationBodySyntax, ImplementationSubjectSyntax, ImplementationTypeMemberBindingSyntax, PathSyntax,
-    PrimaryExpressionSyntax, SyntaxKind, SyntaxToken, SyntaxTrivia, TraitApplicationSyntax, TypeAnnotationSyntax,
+    PrimaryExpressionSyntax, SharedTexts, SyntaxKind, SyntaxToken, TraitApplicationSyntax, TypeAnnotationSyntax,
     TypeExpressionSyntax, TypedIdentifierSyntax,
 };
 
@@ -15,21 +15,39 @@ pub(crate) fn func_keyword() -> SyntaxToken {
     token(SyntaxKind::FuncKeyword, 0, 4)
 }
 
-pub(crate) fn keyword(kind: SyntaxKind, start: u32, end: u32, has_trailing_space: bool) -> SyntaxToken {
-    let token = token(kind, start, end);
+/// Creates a token of a kind that has a fixed text.
+pub(crate) fn token(kind: SyntaxKind, start: u32, end: u32) -> SyntaxToken {
+    let token = text_token(kind, start, kind.fixed_text().expect("the kind has a fixed text"));
 
-    if has_trailing_space {
-        return token.with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-            TextSize::new(end),
-            TextSize::new(end + 1),
-        ))]);
-    }
+    assert_eq!(token.end(), TextSize::new(end));
 
     token
 }
 
-pub(crate) fn token(kind: SyntaxKind, start: u32, end: u32) -> SyntaxToken {
-    SyntaxToken::new(kind, TextRange::new(TextSize::new(start), TextSize::new(end)))
+/// Creates a token with the text at its place in the source.
+pub(crate) fn source_token(source: &SourceSnapshot, kind: SyntaxKind, start: u32, end: u32) -> SyntaxToken {
+    let range = TextRange::new(TextSize::new(start), TextSize::new(end));
+
+    text_token(kind, start, source.text_slice(range).expect("the source contains the token"))
+}
+
+pub(crate) fn text_token(kind: SyntaxKind, start: u32, text: &str) -> SyntaxToken {
+    SyntaxToken::new(kind, TextSize::new(start), text, &mut SharedTexts::default())
+}
+
+/// The space after a token.
+pub(crate) const SPACE: (SyntaxKind, &str) = (SyntaxKind::WhitespaceTrivia, " ");
+
+pub(crate) fn keyword(kind: SyntaxKind, start: u32, end: u32, has_trailing_space: bool) -> SyntaxToken {
+    with_optional_space(token(kind, start, end), has_trailing_space)
+}
+
+fn with_optional_space(token: SyntaxToken, has_trailing_space: bool) -> SyntaxToken {
+    if has_trailing_space {
+        token.with_trailing_trivia([SPACE])
+    } else {
+        token
+    }
 }
 
 pub(crate) fn identifier_path(snapshot: SourceSnapshot, start: u32, end: u32) -> PathSyntax {
@@ -62,7 +80,12 @@ pub(crate) fn typed_identifier(
 ) -> TypedIdentifierSyntax {
     let mut builder = TypedIdentifierSyntax::builder(snapshot.clone(), TextSize::new(identifier_start));
 
-    builder.push_identifier_token(token(SyntaxKind::IdentifierToken, identifier_start, identifier_end));
+    builder.push_identifier_token(source_token(
+        &snapshot,
+        SyntaxKind::IdentifierToken,
+        identifier_start,
+        identifier_end,
+    ));
 
     builder.push_type_annotation(type_annotation(
         snapshot,
@@ -90,7 +113,9 @@ pub(crate) fn directive_argument(
 }
 
 pub(crate) fn token_expression(snapshot: SourceSnapshot, kind: SyntaxKind, start: u32, end: u32) -> ExpressionSyntax {
-    token_expression_from_token(snapshot, token(kind, start, end))
+    let token = source_token(&snapshot, kind, start, end);
+
+    token_expression_from_token(snapshot, token)
 }
 
 pub(crate) fn token_expression_from_token(snapshot: SourceSnapshot, token: SyntaxToken) -> ExpressionSyntax {
@@ -179,7 +204,9 @@ pub(crate) fn implementation_type_member_binding(
 
     builder.push_type_keyword(keyword(SyntaxKind::TypeKeyword, start, start + 4, true));
 
-    builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, start + 5, start + 9, true));
+    builder.push_identifier_token(
+        source_token(&snapshot, SyntaxKind::IdentifierToken, start + 5, start + 9).with_trailing_trivia([SPACE]),
+    );
 
     builder.push_equals_token(keyword(SyntaxKind::EqualsToken, start + 10, start + 11, true));
 
@@ -234,9 +261,10 @@ fn identifier_path_with_optional_trailing_space(
     end: u32,
     has_trailing_space: bool,
 ) -> PathSyntax {
+    let token = source_token(&snapshot, SyntaxKind::IdentifierToken, start, end);
     let mut builder = PathSyntax::builder(snapshot);
 
-    builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, start, end, has_trailing_space));
+    builder.push_identifier_token(with_optional_space(token, has_trailing_space));
 
     builder.build()
 }

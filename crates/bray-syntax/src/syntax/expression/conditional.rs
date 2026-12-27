@@ -149,7 +149,9 @@ impl ConditionalElseSyntax {
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{block_expression, keyword, snapshot as test_snapshot, token_expression_from_token};
+    use crate::test_support::{
+        SPACE, block_expression, keyword, snapshot as test_snapshot, source_token, token_expression_from_token,
+    };
     use crate::{ConditionalElseSyntax, ConditionalExpressionSyntax, SyntaxKind, SyntaxText};
 
     #[test]
@@ -164,7 +166,7 @@ mod tests {
 
         conditional.push_expression(token_expression_from_token(
             snapshot.clone(),
-            keyword(SyntaxKind::IdentifierToken, 3, 8, true),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 3, 8).with_trailing_trivia([SPACE]),
         ));
 
         conditional.push_block_expression(block_expression(snapshot.clone(), 9, true));

@@ -171,7 +171,7 @@ define_required_operand_keyword_expression! {
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{keyword, snapshot as test_snapshot, token_expression_from_token};
+    use crate::test_support::{keyword, snapshot as test_snapshot, source_token, token_expression_from_token};
     use crate::{BorrowExpressionSyntax, SyntaxKind, SyntaxText};
 
     #[test]
@@ -184,8 +184,8 @@ mod tests {
         builder.push_mut_keyword(keyword(SyntaxKind::MutKeyword, 2, 5, true));
 
         builder.push_expression(token_expression_from_token(
-            snapshot,
-            keyword(SyntaxKind::IdentifierToken, 6, 11, false),
+            snapshot.clone(),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 6, 11),
         ));
 
         let expression = builder.build();

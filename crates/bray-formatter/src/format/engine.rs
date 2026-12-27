@@ -19,7 +19,7 @@ use super::model::{FormatTextError, FormattedSource, SourceSyntaxErrors};
 use super::rewrite::simplify_nested_conditionals;
 use super::syntax::{
     braced_body_is_empty, compact_match_arm_body_is_empty, is_close_delimiter, is_declaration_clause_keyword,
-    is_documentation_comment, is_open_delimiter, required_token_text, required_trivia_text,
+    is_documentation_comment, is_open_delimiter,
 };
 use super::writer::FormatWriter;
 use crate::{FormatterConfiguration, FormatterDecision, FormatterRule};
@@ -71,7 +71,7 @@ pub(crate) fn format_snapshot(
 /// Formats one parsed Bray source unit.
 ///
 /// Token spellings, comments, and skipped recovery nodes are copied from the
-/// owning source snapshot. A source unit containing recovery is left
+/// syntax tree. A source unit containing recovery is left
 /// unformatted so whitespace edits cannot move its recovery boundaries. It is
 /// reported with the parser's diagnostics.
 pub fn format_source_unit(
@@ -108,7 +108,7 @@ pub fn format_source_unit(
         "\n"
     };
 
-    let mut formatter = Formatter::new(source_text, line_ending, configuration);
+    let mut formatter = Formatter::new(line_ending, source_text.ends_with(['\r', '\n']), configuration);
 
     walk_source_unit(source_unit, |event| formatter.visit(event));
 
@@ -118,8 +118,7 @@ pub fn format_source_unit(
     Ok(FormattedSource { text, changed })
 }
 
-struct Formatter<'source, 'configuration> {
-    source_text: &'source str,
+struct Formatter<'configuration> {
     configuration: &'configuration FormatterConfiguration,
     writer: FormatWriter,
     nodes: Vec<SyntaxKind>,
@@ -139,19 +138,18 @@ struct CompactMatchArm {
     empty: bool,
 }
 
-impl<'source, 'configuration> Formatter<'source, 'configuration> {
+impl<'configuration> Formatter<'configuration> {
     fn new(
-        source_text: &'source str,
         line_ending: &'static str,
+        ends_with_line_break: bool,
         configuration: &'configuration FormatterConfiguration,
     ) -> Self {
         Self {
-            source_text,
             configuration,
             writer: FormatWriter::new(
                 line_ending,
                 configuration.maximum_line_width().into(),
-                configuration.is_enabled(FormatterRule::FinalNewline) || source_text.ends_with(['\r', '\n']),
+                configuration.is_enabled(FormatterRule::FinalNewline) || ends_with_line_break,
             ),
             nodes: Vec::new(),
             previous: PreviousToken::default(),
@@ -336,7 +334,7 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             }
         }
 
-        self.writer.write(required_token_text(token, self.source_text));
+        self.writer.write(token.text());
 
         // A group ends at its closing delimiter, so line breaks around a
         // trailing comment cannot break the group.
@@ -649,12 +647,12 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         }
     }
 
-    fn write_trivia(&mut self, trivia: impl Iterator<Item = SyntaxTrivia>) {
+    fn write_trivia<'token>(&mut self, trivia: impl Iterator<Item = SyntaxTrivia<'token>>) {
         let mut line_breaks = 0_u8;
         let mut last_comment = None;
 
         for item in trivia {
-            let text = required_trivia_text(&item, self.source_text);
+            let text = item.text();
 
             if item.kind() == SyntaxKind::WhitespaceTrivia {
                 let item_line_breaks = line_ending::count(text);

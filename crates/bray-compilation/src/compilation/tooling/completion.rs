@@ -311,7 +311,7 @@ impl Compilation {
                 match token.kind() {
                     SyntaxKind::DotToken => follows_dot = true,
                     SyntaxKind::IdentifierToken => {
-                        let Some(name) = token.text(path.source().text()).and_then(SymbolName::try_new) else {
+                        let Some(name) = SymbolName::try_new(token.shared_text()) else {
                             return SyntaxWalkControl::Stop;
                         };
 

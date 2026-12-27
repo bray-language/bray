@@ -139,11 +139,11 @@ impl CallableContractDeclarationSyntax {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{TextRange, TextSize};
+    use bray_source::TextSize;
 
-    use crate::test_support::{snapshot as test_snapshot, token};
+    use crate::test_support::{SPACE, snapshot as test_snapshot, source_token, token};
     use crate::{
-        CallableContractDeclarationSyntax, CallableContractModifiersSyntax, SyntaxKind, SyntaxText, SyntaxTrivia,
+        CallableContractDeclarationSyntax, CallableContractModifiersSyntax, SyntaxKind, SyntaxText,
         TypeExpressionSyntax,
     };
 
@@ -158,17 +158,13 @@ mod tests {
 
         builder.push_callable_contract_modifiers(callable_contract_modifiers(snapshot.clone()));
 
-        builder.push_callable_keyword(token(SyntaxKind::CallableKeyword, 7, 15).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
-        ]));
+        builder.push_callable_keyword(token(SyntaxKind::CallableKeyword, 7, 15).with_trailing_trivia([SPACE]));
 
-        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 16, 22).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(22), TextSize::new(23))),
-        ]));
+        builder.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 16, 22).with_trailing_trivia([SPACE]),
+        );
 
-        builder.push_equals_token(token(SyntaxKind::EqualsToken, 23, 24).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(24), TextSize::new(25))),
-        ]));
+        builder.push_equals_token(token(SyntaxKind::EqualsToken, 23, 24).with_trailing_trivia([SPACE]));
 
         builder.push_type_expression(callable_type_expression(snapshot.clone()));
         builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 49, 50));
@@ -193,33 +189,23 @@ mod tests {
     fn callable_contract_modifiers(snapshot: bray_source::SourceSnapshot) -> CallableContractModifiersSyntax {
         let mut builder = CallableContractModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_visibility_token(token(SyntaxKind::PublicKeyword, 0, 6).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
-        ]));
+        builder.push_visibility_token(token(SyntaxKind::PublicKeyword, 0, 6).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
 
     fn callable_type_expression(snapshot: bray_source::SourceSnapshot) -> TypeExpressionSyntax {
-        let mut builder = TypeExpressionSyntax::builder(snapshot, TextSize::new(25));
+        let mut builder = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::new(25));
 
         builder.push_skipped_tokens([
             token(SyntaxKind::FuncKeyword, 25, 29),
             token(SyntaxKind::OpenParenToken, 29, 30),
-            token(SyntaxKind::IdentifierToken, 30, 35),
-            token(SyntaxKind::ColonToken, 35, 36).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(36),
-                TextSize::new(37),
-            ))]),
-            token(SyntaxKind::IdentifierToken, 37, 40),
-            token(SyntaxKind::CloseParenToken, 40, 41).with_trailing_trivia([SyntaxTrivia::whitespace(
-                TextRange::new(TextSize::new(41), TextSize::new(42)),
-            )]),
-            token(SyntaxKind::ArrowToken, 42, 44).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(44),
-                TextSize::new(45),
-            ))]),
-            token(SyntaxKind::IdentifierToken, 45, 49),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 30, 35),
+            token(SyntaxKind::ColonToken, 35, 36).with_trailing_trivia([SPACE]),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 37, 40),
+            token(SyntaxKind::CloseParenToken, 40, 41).with_trailing_trivia([SPACE]),
+            token(SyntaxKind::ArrowToken, 42, 44).with_trailing_trivia([SPACE]),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 45, 49),
         ]);
 
         builder.build()

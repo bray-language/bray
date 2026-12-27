@@ -15,7 +15,6 @@ use super::names::identifier_declaration_name;
 use super::surface::{modifier_token_surface, runtime_default_surface};
 use super::syntax::{cast_node, discovered_declaration, discovered_declaration_with_surface};
 use crate::chunk::DiscoveredDeclaration;
-use crate::name::DeclarationName;
 use crate::record::DeclarationKind;
 use crate::surface::DeclarationSurface;
 
@@ -339,7 +338,7 @@ fn identifier_node_declaration<N>(kind: DeclarationKind, node: &N, token: Syntax
 where
     N: SourceSyntaxNode,
 {
-    discovered_declaration(kind, identifier_node_name(node, token), node)
+    discovered_declaration(kind, identifier_declaration_name(token), node)
 }
 
 fn identifier_node_declaration_with_surface<N>(
@@ -351,12 +350,5 @@ fn identifier_node_declaration_with_surface<N>(
 where
     N: SourceSyntaxNode,
 {
-    discovered_declaration_with_surface(kind, identifier_node_name(node, token), node, surface)
-}
-
-fn identifier_node_name<N>(node: &N, token: SyntaxToken) -> Option<DeclarationName>
-where
-    N: SourceSyntaxNode,
-{
-    identifier_declaration_name(node.source().text(), token)
+    discovered_declaration_with_surface(kind, identifier_declaration_name(token), node, surface)
 }

@@ -1,5 +1,3 @@
-use std::fmt;
-
 use bray_source::{SourceSnapshot, TextRange};
 use bray_syntax::{SourceSyntaxNode, SyntaxKind, SyntaxNode};
 
@@ -22,10 +20,6 @@ impl SyntaxNode for ExternalSourceNode {
 impl SourceSyntaxNode for ExternalSourceNode {
     fn source(&self) -> &SourceSnapshot {
         panic!("compile-time contract test does not access a source")
-    }
-
-    fn write_full_text_from(&self, _source_text: &str, _writer: &mut dyn fmt::Write) -> fmt::Result {
-        Ok(())
     }
 }
 
