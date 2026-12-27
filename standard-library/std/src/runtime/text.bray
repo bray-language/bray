@@ -2,6 +2,7 @@ trusted internal module std.runtime.text;
 
 using core.memory;
 using std.bytes;
+using internal std.bytes;
 using std.memory;
 using std.numeric;
 
@@ -110,40 +111,12 @@ trusted internal func compare(
         trusted core.memory.valid_read<u8>(pointer = right_data, count = right_length),
         trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
     )
-    uses(raw_memory)
 {
     // UTF-8 bytes in order compare like the code points they encode.
-    let mut index: usize = 0;
-
-    while index < left_length && index < right_length
-    {
-        let left: u8 = trusted internal std.memory.byte_buffer_read(left_data, index = index);
-        let right: u8 = trusted internal std.memory.byte_buffer_read(right_data, index = index);
-
-        if left < right
-        {
-            return Ordering.Less;
-        }
-
-        if left > right
-        {
-            return Ordering.Greater;
-        }
-
-        index += 1;
-    }
-
-    if left_length < right_length
-    {
-        return Ordering.Less;
-    }
-
-    if left_length > right_length
-    {
-        return Ordering.Greater;
-    }
-
-    return Ordering.Equal;
+    return internal std.bytes.compare(
+        trusted text_bytes(left_data, left_length),
+        trusted text_bytes(right_data, right_length)
+    );
 }
 
 trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> u32?

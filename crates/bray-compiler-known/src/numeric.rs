@@ -31,11 +31,9 @@ impl ScalarShape {
     /// Resolves a scalar's shape using the selected target's pointer width.
     pub const fn for_role(role: RepresentationRole, target_width: u16) -> Option<Self> {
         if let Some(integer) = role.integer_representation() {
-            return Some(match integer {
-                crate::IntegerRepresentation::Signed(width) => Self::Signed(width),
-                crate::IntegerRepresentation::Unsigned(width) => Self::Unsigned(width),
-                crate::IntegerRepresentation::TargetSigned => Self::Signed(target_width),
-                crate::IntegerRepresentation::TargetUnsigned => Self::Unsigned(target_width),
+            return Some(match integer.shape(target_width) {
+                (width, true) => Self::Signed(width),
+                (width, false) => Self::Unsigned(width),
             });
         }
 

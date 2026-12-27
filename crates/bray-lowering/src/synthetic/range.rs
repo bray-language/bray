@@ -7,8 +7,8 @@ use bray_ir::{
 };
 use bray_symbols::{TypeData, TypeId};
 
-use super::integer::truncate;
 use super::iteration::{IterationLowerer, IterationStep};
+use super::scalar::truncate;
 use crate::lowering::LoweringError;
 
 impl IterationLowerer<'_> {

@@ -286,6 +286,7 @@ fn operation_parts(
                 "policy",
                 match kind {
                     bray_ir::MirNumericConversionKind::Truncate => "truncate",
+                    bray_ir::MirNumericConversionKind::Reinterpret => "reinterpret",
                 },
             );
 

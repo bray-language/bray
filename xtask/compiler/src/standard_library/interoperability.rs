@@ -161,7 +161,7 @@ fn build_native_fixture(root: &Path, output: &Path, target: NativeTarget) -> Res
 
     let clang = native_tool(DiagnosticLlvmToolRole::CompilerDriver)?;
 
-    crate::native_product::compile_c_fixture(&clang, &source, &shared_object, &["BRAY_SHARED_FIXTURE=1"])
+    crate::native_product::compile_c_fixture(&clang, &source, &shared_object, target, &["BRAY_SHARED_FIXTURE=1"])
         .map_err(|error| BuildError::conformance("foreign interoperability", error))?;
 
     let mut shared_command = Command::new(&clang);
@@ -175,7 +175,7 @@ fn build_native_fixture(root: &Path, output: &Path, target: NativeTarget) -> Res
     xtask::command::require_success(shared_command, "linking foreign interoperability fixture")
         .map_err(|error| BuildError::conformance("foreign interoperability", error))?;
 
-    crate::native_product::compile_c_fixture(&clang, &source, &static_object, &[])
+    crate::native_product::compile_c_fixture(&clang, &source, &static_object, target, &[])
         .map_err(|error| BuildError::conformance("foreign interoperability", error))?;
 
     if archive.exists() {

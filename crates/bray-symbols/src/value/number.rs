@@ -177,6 +177,16 @@ impl RealConstantBits {
         }
     }
 
+    /// Returns the raw IEEE bits.
+    pub const fn to_bits(self) -> u128 {
+        match self {
+            Self::Binary16(bits) => bits as u128,
+            Self::Binary32(bits) => bits as u128,
+            Self::Binary64(bits) => bits as u128,
+            Self::Binary128(bytes) => u128::from_be_bytes(bytes),
+        }
+    }
+
     /// Encodes raw IEEE bits for the selected real representation, rejecting excess bits.
     pub fn from_bits(role: bray_compiler_known::RepresentationRole, bits: u128) -> Option<Self> {
         use bray_compiler_known::RepresentationRole;

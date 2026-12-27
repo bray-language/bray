@@ -8,6 +8,7 @@ mod generic_needs;
 mod growth;
 mod header;
 mod instantiation;
+mod named_members;
 mod predicate;
 mod query;
 

@@ -17,6 +17,11 @@ pub(crate) fn llvm_tool(root: &Path, tool: bray_diagnostics::DiagnosticLlvmToolR
     }
 }
 
+/// Whether programs for `target` run on `host`. Rosetta runs programs for Intel Macs on ARM Macs.
+pub(crate) fn host_runs(host: NativeTarget, target: NativeTarget) -> bool {
+    host == target || (host, target) == (NativeTarget::Aarch64MacOs, NativeTarget::X86_64MacOs)
+}
+
 pub(crate) fn retain_failed_artifacts<E>(directory: tempfile::TempDir, result: Result<(), E>) -> Result<(), E> {
     if result.is_err() {
         eprintln!("failed native artifacts retained at {}", directory.keep().display());

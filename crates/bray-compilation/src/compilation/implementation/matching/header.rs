@@ -25,33 +25,66 @@ pub(super) struct HeaderTypes {
     pub(super) trait_application: Option<TraitApplicationId>,
 }
 
+impl HeaderTypes {
+    pub(super) fn substituted(
+        self,
+        substitution: GenericSubstitutionId,
+        values: &SemanticValueStore,
+    ) -> Result<Self, SemanticValueStoreError> {
+        Ok(Self {
+            subject: values.substitute_type(self.subject, substitution)?,
+            trait_application: self
+                .trait_application
+                .map(|application| values.substitute_trait_application(application, substitution))
+                .transpose()?,
+        })
+    }
+}
+
 /// How an implementation header relates to the types of a use.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug)]
 pub(super) enum HeaderMatch {
     Applies(GenericSubstitutionId),
     Differs,
-    /// Only constants differ, and one of them has no value yet, such as `3 + 1`.
-    NeedsValues,
+    /// Only parts differ that have no value yet: a constant such as `3 + 1`, or a type member of the header such as
+    /// `T(Source).Item`. The other parts give these arguments.
+    NeedsValues(HeaderArguments),
+}
+
+/// What the types of a use give the generic parameters of an implementation header.
+#[derive(Clone, Debug, Default)]
+pub(super) struct HeaderArguments {
+    pub(super) arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
+    /// What satisfies the constraints of the implementation, where the actual types state it.
+    choices: InferredChoices,
 }
 
 impl HeaderMatch {
     pub(super) fn substitution(self) -> Option<GenericSubstitutionId> {
         match self {
             Self::Applies(substitution) => Some(substitution),
-            Self::Differs | Self::NeedsValues => None,
+            Self::Differs | Self::NeedsValues(_) => None,
         }
     }
 }
 
+/// Matches a header with the types of a use. The pattern of a second match has its values and contains the `known`
+/// arguments that the first one found.
 pub(super) fn match_header(
     implementation: ImplementationSymbolId,
     parameters: &[GenericParameterSymbolId],
-    pattern: HeaderTypes,
-    actual: HeaderTypes,
+    [pattern, actual]: [HeaderTypes; 2],
+    known: Option<HeaderArguments>,
     values: &SemanticValueStore,
     usize: TypeId,
 ) -> Result<HeaderMatch, ImplementationMatchError> {
     let mut matcher = HeaderMatcher::new(parameters, values, usize);
+
+    if let Some(known) = known {
+        matcher.parameters.retain(|parameter| !known.arguments.contains_key(parameter));
+        matcher.known = known;
+        matcher.has_values = true;
+    }
 
     let is_match = matcher.match_type(pattern.subject, actual.subject)?
         && match (pattern.trait_application, actual.trait_application) {
@@ -64,25 +97,53 @@ pub(super) fn match_header(
     }
 
     if matcher.needs_values {
-        return Ok(HeaderMatch::NeedsValues);
+        return Ok(HeaderMatch::NeedsValues(matcher.known));
     }
 
-    Ok(match matcher.finish(implementation, parameters)? {
-        Some(substitution) => HeaderMatch::Applies(substitution),
-        None => HeaderMatch::Differs,
-    })
+    matcher
+        .known
+        .substitution(implementation, parameters, values)
+        .map(HeaderMatch::Applies)
 }
 
 pub(super) struct HeaderMatcher<'values> {
     pub(super) parameters: BTreeSet<GenericParameterSymbolId>,
-    pub(super) arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
-    /// What satisfies the constraints of the implementation, where the actual types state it.
-    choices: InferredChoices,
+    pub(super) known: HeaderArguments,
     pub(super) values: &'values SemanticValueStore,
     /// The type of an argument that comes from the length of an array.
     pub(super) usize: TypeId,
-    /// Whether constants differ that only their values can compare. They count as equal until then.
+    /// Whether parts differ that only their values can compare. They count as equal until then.
     needs_values: bool,
+    /// Whether the type members of the pattern have their values.
+    has_values: bool,
+}
+
+impl HeaderArguments {
+    /// Returns the arguments for all parameters. A parameter without one stays open.
+    pub(super) fn substitution(
+        &self,
+        implementation: ImplementationSymbolId,
+        parameters: &[GenericParameterSymbolId],
+        values: &SemanticValueStore,
+    ) -> Result<GenericSubstitutionId, ImplementationMatchError> {
+        let arguments = parameters
+            .iter()
+            .map(|parameter| match self.arguments.get(parameter) {
+                Some(argument) => Ok(*argument),
+                None => values.intern_generic_parameter_argument(*parameter),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let owner = bray_symbols::GenericOwnerId::try_new(implementation.into_any())
+            .expect("an implementation can have generic parameters");
+
+        let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
+            .map_err(ImplementationMatchError::InvalidSubstitution)?
+            // The choices stay with the arguments, which can take part in a second match.
+            .with_choices(self.choices.clone().into_choices());
+
+        Ok(values.intern_generic_substitution(substitution)?)
+    }
 }
 
 impl<'values> HeaderMatcher<'values> {
@@ -93,52 +154,12 @@ impl<'values> HeaderMatcher<'values> {
     ) -> Self {
         Self {
             parameters: parameters.iter().copied().collect(),
-            arguments: BTreeMap::new(),
-            choices: InferredChoices::default(),
+            known: HeaderArguments::default(),
             values,
             usize,
             needs_values: false,
+            has_values: false,
         }
-    }
-
-    fn finish(
-        mut self,
-        implementation: ImplementationSymbolId,
-        parameters: &[GenericParameterSymbolId],
-    ) -> Result<Option<GenericSubstitutionId>, ImplementationMatchError> {
-        for parameter in parameters {
-            if self.arguments.contains_key(parameter) {
-                continue;
-            }
-
-            let argument = self
-                .values
-                .intern_generic_parameter_argument(*parameter)
-                .map_err(ImplementationMatchError::SemanticValue)?;
-
-            self.arguments.insert(*parameter, argument);
-        }
-
-        let Some(arguments) = parameters
-            .iter()
-            .map(|parameter| self.arguments.get(parameter).copied())
-            .collect::<Option<Vec<_>>>()
-        else {
-            return Ok(None);
-        };
-
-        let Some(owner) = bray_symbols::GenericOwnerId::try_new(implementation.into_any()) else {
-            return Ok(None);
-        };
-
-        let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
-            .map_err(ImplementationMatchError::InvalidSubstitution)?
-            .with_choices(self.choices.into_choices());
-
-        self.values
-            .intern_generic_substitution(substitution)
-            .map(Some)
-            .map_err(ImplementationMatchError::SemanticValue)
     }
 
     pub(super) fn match_type(&mut self, pattern: TypeId, actual: TypeId) -> Result<bool, SemanticValueStoreError> {
@@ -155,6 +176,13 @@ impl<'values> HeaderMatcher<'values> {
         }
 
         if pattern_id == actual {
+            return Ok(true);
+        }
+
+        // The type member can be any type until the type that has it is known.
+        if !self.has_values && matches!(pattern, TypeData::TypeValuedMemberProjection { .. }) {
+            self.needs_values = true;
+
             return Ok(true);
         }
 
@@ -325,7 +353,7 @@ impl<'values> HeaderMatcher<'values> {
             }
         }
 
-        Ok(self.choices.match_choices(pattern.choices(), actual.choices()))
+        Ok(self.known.choices.match_choices(pattern.choices(), actual.choices()))
     }
 
     fn match_argument(
@@ -379,10 +407,10 @@ impl<'values> HeaderMatcher<'values> {
     }
 
     pub(super) fn bind(&mut self, parameter: GenericParameterSymbolId, argument: GenericArgument) -> bool {
-        match self.arguments.get(&parameter) {
+        match self.known.arguments.get(&parameter) {
             Some(previous) => *previous == argument,
             None => {
-                self.arguments.insert(parameter, argument);
+                self.known.arguments.insert(parameter, argument);
 
                 true
             }
@@ -423,7 +451,10 @@ pub(super) mod tests {
 
         assert_eq!(type_matcher.match_type(ty, ty), Ok(true));
 
-        assert_eq!(type_matcher.arguments.get(&type_parameter_id), Some(&GenericArgument::Type(ty)));
+        assert_eq!(
+            type_matcher.known.arguments.get(&type_parameter_id),
+            Some(&GenericArgument::Type(ty))
+        );
 
         let const_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(2));
         let const_parameter_id = GenericParameterSymbolId::Const(const_parameter);
@@ -437,7 +468,7 @@ pub(super) mod tests {
         assert_eq!(const_matcher.match_constant(term, term), Ok(true));
 
         assert_eq!(
-            const_matcher.arguments.get(&const_parameter_id),
+            const_matcher.known.arguments.get(&const_parameter_id),
             Some(&GenericArgument::Constant(term))
         );
     }
@@ -459,12 +490,12 @@ pub(super) mod tests {
 
         let matcher = HeaderMatcher::new(&[parameter], &values, usize_type(&values));
 
-        assert_eq!(matcher.arguments.get(&parameter), None);
+        assert_eq!(matcher.known.arguments.get(&parameter), None);
 
         let substitution = matcher
-            .finish(implementation, &[parameter])
-            .unwrap_or_else(|error| panic!("identity substitution must build: {error:?}"))
-            .unwrap_or_else(|| panic!("identity substitution must be present"));
+            .known
+            .substitution(implementation, &[parameter], &values)
+            .unwrap_or_else(|error| panic!("identity substitution must build: {error:?}"));
 
         let substitution = values.generic_substitution_data(substitution);
 
@@ -490,7 +521,7 @@ pub(super) mod tests {
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let types = HeaderTypes { subject: pattern, trait_application: None };
 
-                match_header(implementation, &[], types, types, &second, usize_type(&second))
+                match_header(implementation, &[], [types, types], None, &second, usize_type(&second))
             }))
             .is_err()
         );

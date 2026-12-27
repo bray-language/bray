@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundExpressionId, SelectedArgument, SelectedCall};
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirBlockId, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind, MirSourceAnchor};
-use bray_symbols::{CallableInstanceData, NumericTruncation};
+use bray_symbols::{CallableInstanceData, NumericDomain};
 
 use super::super::LoweringError;
 use super::super::block::LoweredExpression;
@@ -25,10 +25,7 @@ impl Lowerer<'_> {
             return Ok(self.lower_support_query(id, current, source, contract.callable(), hook));
         }
 
-        let is_domain_query = matches!(
-            hook,
-            ImplementationHook::NumericTruncationDomain | ImplementationHook::NumericSaturationDomain
-        );
+        let is_domain_query = hook.is_numeric_domain_query();
 
         // The comparisons of a domain query show the flow checker what its answer says about the value.
         if !(hook == ImplementationHook::NumericTruncate
@@ -106,13 +103,14 @@ impl Lowerer<'_> {
             return None;
         }
 
-        let supported = NumericTruncation::is_supported(
+        let supported = NumericDomain::for_instance(
             self.input.semantic_values(),
             self.input.available_compiler_known_symbols(),
             callable,
             hook,
             self.input.target().machine().pointer_width_bits().get(),
-        );
+        )
+        .is_some();
 
         let value = MirOperand::Immediate {
             value: MirImmediateValue::Boolean(supported),

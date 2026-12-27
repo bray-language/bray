@@ -1,5 +1,78 @@
 module std.numeric;
 
+/// Which of two neighboring values a rounding conversion gives for a number between them.
+@copy
+union RoundingRule
+{
+    /// The nearer one, or the one with an even last digit when both are equally near.
+    NearestEven;
+
+    /// The one nearer to zero.
+    TowardZero;
+
+    /// The smaller one.
+    TowardNegativeInfinity;
+
+    /// The larger one.
+    TowardPositiveInfinity;
+
+    /// The one farther from zero.
+    AwayFromZero;
+}
+
+/// Whether the scalar type pair supports the rounding policy: a real target and an integer or a real source, or an
+/// integer target and a real source.
+extern const func supports_rounding<Target, Source>() -> bool
+    executes(pure, total);
+
+/// Whether source can be rounded to the target type. A real target accepts every value. An integer target accepts the
+/// values from its minimum to its maximum.
+extern const func in_rounding_domain<Target, Source>(pos source: Source) -> bool
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    executes(pure, total);
+
+/// Converts a number to the target type, or to the neighboring value that rule selects when the type doesn't hold it.
+/// The neighbors of a number beyond the largest finite value of a real target are that value and infinity.
+const func round_to<Target, Source>(pos source: Source, rule: RoundingRule = RoundingRule.NearestEven) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total)
+{
+    match rule
+    {
+        case RoundingRule.NearestEven { return round_nearest_even<Target, Source>(source); }
+        case RoundingRule.TowardZero { return round_toward_zero<Target, Source>(source); }
+        case RoundingRule.TowardNegativeInfinity { return round_toward_negative_infinity<Target, Source>(source); }
+        case RoundingRule.TowardPositiveInfinity { return round_toward_positive_infinity<Target, Source>(source); }
+        case RoundingRule.AwayFromZero { return round_away_from_zero<Target, Source>(source); }
+    }
+}
+
+extern internal const func round_nearest_even<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_toward_zero<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_toward_negative_infinity<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_toward_positive_infinity<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
+extern internal const func round_away_from_zero<Target, Source>(pos source: Source) -> Target
+    with(Source: Copyable, supports_rounding<Target, Source>())
+    requires(in_rounding_domain<Target, Source>(source))
+    executes(pure, total);
+
 /// Whether the scalar type pair supports the truncation policy.
 extern const func supports_truncation<Target, Source>() -> bool
     executes(pure, total);

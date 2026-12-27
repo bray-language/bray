@@ -11,6 +11,8 @@ mod numeric;
 mod operator;
 mod ordering;
 mod range;
+mod rounding;
+mod scalar;
 mod sequence;
 
 pub use comparison::{TypeFormPart, lower_type_form_comparison};

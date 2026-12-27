@@ -6,7 +6,8 @@ use bray_symbols::{
     CheckedConstraintKind, GenericConstraintsQuery, GenericTypeConstraintsQuery, TraitApplicationId, TypeData, TypeId,
 };
 
-use super::constraints::{active_generic_constraints, constraint_follows};
+use super::constraints::constraint_follows;
+use super::surrounding::active_generic_constraints;
 use crate::typing::inference::possible_values;
 use crate::{
     CallableCandidate, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,

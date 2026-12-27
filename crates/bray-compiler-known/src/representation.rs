@@ -114,6 +114,33 @@ pub enum IntegerRepresentation {
     TargetUnsigned,
 }
 
+impl IntegerRepresentation {
+    /// Returns the bit count, and whether the type is signed.
+    pub const fn shape(self, pointer_width: u16) -> (u16, bool) {
+        match self {
+            Self::Signed(bits) => (bits, true),
+            Self::Unsigned(bits) => (bits, false),
+            Self::TargetSigned => (pointer_width, true),
+            Self::TargetUnsigned => (pointer_width, false),
+        }
+    }
+}
+
+/// How a number is rounded that lies between two neighboring values of the target type.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum RoundingRule {
+    /// To the nearer value, or to the one with an even last digit when both are equally near.
+    NearestEven,
+    /// To the value nearer to zero.
+    TowardZero,
+    /// To the smaller value.
+    TowardNegativeInfinity,
+    /// To the larger value.
+    TowardPositiveInfinity,
+    /// To the value farther from zero.
+    AwayFromZero,
+}
+
 impl RepresentationRole {
     /// Returns the numeric representation category for this role.
     pub const fn numeric_kind(self) -> Option<NumericRepresentationKind> {

@@ -360,7 +360,8 @@ pub(super) fn c_fixture_library(
     let compiler =
         llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver).map_err(CommandError::NativeCompilerToolUnavailable)?;
 
-    crate::native_product::compile_c_fixture(&compiler, &source, &object, &[]).map_err(CommandError::EntrySmoke)?;
+    crate::native_product::compile_c_fixture(&compiler, &source, &object, target, &[])
+        .map_err(CommandError::EntrySmoke)?;
 
     let bytes = fs::read(&object).map_err(|error| CommandError::read(&object, error))?;
 

@@ -1,7 +1,7 @@
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirBinaryOperator, MirImmediateValue, MirNumericConversionKind, MirOperand, MirOperationKind};
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, CallableInstanceData, ConstantValueData, ConstantValueKind, NumericTruncation,
+    AvailableCompilerKnownSymbols, CallableInstanceData, ConstantValueData, ConstantValueKind, NumericDomain,
     SemanticValueStore, TypeId,
 };
 
@@ -33,16 +33,12 @@ pub(crate) fn lower_numeric_value<E>(
         ty: result,
     };
 
+    let domain = || NumericDomain::for_instance(values, symbols, callable, hook, pointer_width);
+
     if hook.is_numeric_support_query() {
         assert!(input.is_none(), "numeric type query has no value arguments");
 
-        return Ok(boolean(NumericTruncation::is_supported(
-            values,
-            symbols,
-            callable,
-            hook,
-            pointer_width,
-        )));
+        return Ok(boolean(domain().is_some()));
     }
 
     let Some((input, ty)) = input else {
@@ -60,32 +56,23 @@ pub(crate) fn lower_numeric_value<E>(
         );
     }
 
-    assert!(
-        matches!(
-            hook,
-            ImplementationHook::NumericTruncationDomain | ImplementationHook::NumericSaturationDomain
-        ),
-        "{hook:?} asks whether a numeric policy accepts a value"
-    );
+    let domain = domain().expect("checked numeric policy satisfies its supported scalar type constraint");
 
-    let plan = NumericTruncation::for_instance(values, symbols, callable, pointer_width)
-        .expect("checked numeric policy satisfies its supported scalar type constraint");
-
-    let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } = plan else {
-        return Ok(boolean(true));
-    };
-
-    if hook == ImplementationHook::NumericSaturationDomain {
+    let range = match domain {
+        NumericDomain::All => return Ok(boolean(true)),
         // Only NaN isn't equal to itself.
-        return emit(
-            MirOperationKind::Binary {
-                operator: MirBinaryOperator::Equal,
-                left: input.clone(),
-                right: input,
-            },
-            result,
-        );
-    }
+        NumericDomain::NotNan => {
+            return emit(
+                MirOperationKind::Binary {
+                    operator: MirBinaryOperator::Equal,
+                    left: input.clone(),
+                    right: input,
+                },
+                result,
+            );
+        }
+        NumericDomain::Range(range) => range,
+    };
 
     let bound = |bits| {
         values
@@ -93,12 +80,12 @@ pub(crate) fn lower_numeric_value<E>(
             .map(|value| MirOperand::Constant { value, ty })
     };
 
-    let minimum = bound(minimum).map_err(&value_error)?;
-    let maximum = bound(maximum).map_err(value_error)?;
+    let minimum = bound(range.minimum).map_err(&value_error)?;
+    let maximum = bound(range.maximum).map_err(value_error)?;
 
     let lower = emit(
         MirOperationKind::Binary {
-            operator: if minimum_inclusive {
+            operator: if range.minimum_inclusive {
                 MirBinaryOperator::GreaterThanOrEqual
             } else {
                 MirBinaryOperator::GreaterThan
@@ -111,7 +98,11 @@ pub(crate) fn lower_numeric_value<E>(
 
     let upper = emit(
         MirOperationKind::Binary {
-            operator: MirBinaryOperator::LessThan,
+            operator: if range.maximum_inclusive {
+                MirBinaryOperator::LessThanOrEqual
+            } else {
+                MirBinaryOperator::LessThan
+            },
             left: input,
             right: maximum,
         },

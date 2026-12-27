@@ -6,3 +6,4 @@ mod total_functions;
 mod type_members;
 
 pub(in crate::compilation) use check::TELLING_VERSIONS;
+pub(in crate::compilation) use type_members::named_type_members;
