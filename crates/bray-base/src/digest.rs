@@ -213,7 +213,14 @@ mod tests {
         let bytes = (0..=u8::MAX).cycle().take(5 * PENDING_BYTES).collect::<Vec<_>>();
         let expected = *blake3::hash(&bytes).as_bytes();
 
-        for part in [1, 7, PENDING_BYTES - 1, PENDING_BYTES, PENDING_BYTES + 1, bytes.len()] {
+        for part in [
+            1,
+            7,
+            PENDING_BYTES - 1,
+            PENDING_BYTES,
+            PENDING_BYTES + 1,
+            bytes.len(),
+        ] {
             let mut hasher = StableDigestHasher::new();
 
             for part in bytes.chunks(part) {
