@@ -123,6 +123,8 @@ internal struct State
 }
 
 // The number of changes that the threads of one kind can act on, and whether one of them sleeps until the next change.
+// Waiting threads read it all the time, so it has cache lines of its own. A line has up to 128 bytes.
+@layout(stable, align = 128)
 internal struct Idle
 {
     changes: core.atomic.Atomic<u32>;
