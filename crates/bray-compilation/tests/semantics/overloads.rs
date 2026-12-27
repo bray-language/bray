@@ -594,3 +594,50 @@ fn an_arm_conflicts_when_a_parameter_can_equal_an_expression_of_itself() {
 
     assert_eq!(source_errors(apart), []);
 }
+
+#[test]
+fn arms_compare_parameters_that_stand_for_each_other() {
+    let errors = |first: &str, second: &str| {
+        source_errors(&format!(
+            "module app; struct Wrap<T> {{ value: T; }} struct Two<const A: usize, const B: usize> {{ value: u8; }}
+            func first{first} {{}} func second{second} {{}}
+            overload both = {{ first, second }}"
+        ))
+    };
+
+    // `A` is `Wrap<B>` and `B` is `Wrap<A>`, which no types are.
+    for (first, second) in [
+        ("<A>(pos a: &A, pos b: &Wrap<A>)", "<B>(pos a: &Wrap<B>, pos b: &B)"),
+        (
+            "<A>(pos a: &A, pos b: &Wrap<A>, pos c: &A)",
+            "<B>(pos a: &Wrap<B>, pos b: &B, pos c: &B)",
+        ),
+    ] {
+        assert_eq!(errors(first, second), [], "{first} {second}");
+    }
+
+    let conflicts =
+        ["first", "second"].map(|arm| (DiagnosticKind::CheckingConflictingCallableOverloadSignature, arm.to_owned()));
+
+    // All parameters are the same one.
+    for (first, second) in [
+        (
+            "<A, D>(pos a: &A, pos b: &A, pos c: &D, pos d: &D, pos e: &D)",
+            "<B, C>(pos a: &B, pos b: &C, pos c: &C, pos d: &B, pos e: &Wrap<i32>)",
+        ),
+        (
+            "<const A: usize, const D: usize>(pos a: &Two<A, A>, pos b: &Two<D, D>, pos c: &Two<D, D>)",
+            "<const B: usize, const C: usize>(pos a: &Two<B, C>, pos b: &Two<C, B>, pos c: &Two<5, 5>)",
+        ),
+    ] {
+        assert_eq!(errors(first, second), conflicts, "{first} {second}");
+    }
+
+    assert_eq!(
+        errors(
+            "<const A: usize, const D: usize>(pos a: &Two<A, A>, pos b: &Two<D, D>, pos c: &Two<D, D>)",
+            "<const B: usize, const C: usize>(pos a: &Two<B, C>, pos b: &Two<C, B>, pos c: &Two<5, 6>)",
+        ),
+        []
+    );
+}

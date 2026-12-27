@@ -39,7 +39,8 @@ pub(in crate::compilation::overlap) fn named_parameters(
 }
 
 impl SemanticUnifier<'_> {
-    /// Returns whether binding the parameter to this type or constant would make the binding contain itself.
+    /// Returns whether binding the parameter to this type or constant would make the binding contain itself, also
+    /// through the bindings of other type parameters.
     pub(super) fn contains_parameter(&self, root: SemanticReference, parameter: GenericParameterSymbolId) -> bool {
         let mut pending = vec![root];
         let mut visited = BTreeSet::new();
@@ -65,7 +66,13 @@ impl SemanticUnifier<'_> {
                 // A member of an open type can be any type, so also one that makes a binding of that type to itself true.
                 (SemanticReference::Type(ty), GenericParameterSymbolId::Type(_))
                     if matches!(self.values.type_data(*ty), TypeData::TypeValuedMemberProjection { .. }) => {}
-                _ => self.values.written_references(reference, |reference| pending.push(reference)),
+                _ => {
+                    if let SemanticReference::Type(ty) = reference {
+                        pending.push(SemanticReference::Type(self.followed_type(ty)));
+                    }
+
+                    self.values.written_references(reference, |reference| pending.push(reference));
+                }
             }
         }
 

@@ -29,23 +29,18 @@ impl<'values> SemanticUnifier<'values> {
     }
 
     pub(in crate::compilation::overlap) fn types_may_overlap(&mut self, left: TypeId, right: TypeId) -> bool {
+        let left = self.followed_type(left);
+        let right = self.followed_type(right);
+
         if left == right {
             return true;
         }
 
         if let Some(parameter) = self.header_type_parameter(left) {
-            if let Some(bound) = self.type_bindings.get(&parameter).copied() {
-                return self.types_may_overlap(bound, right);
-            }
-
             return self.bind_type_parameter(parameter, right);
         }
 
         if let Some(parameter) = self.header_type_parameter(right) {
-            if let Some(bound) = self.type_bindings.get(&parameter).copied() {
-                return self.types_may_overlap(left, bound);
-            }
-
             return self.bind_type_parameter(parameter, left);
         }
 
@@ -156,33 +151,47 @@ impl<'values> SemanticUnifier<'values> {
         self.values.intern_generic_substitution(data)
     }
 
-    fn resolved_type(&self, mut parameter: GenericTypeParameterSymbolId) -> Option<TypeId> {
-        loop {
-            let bound = self.type_bindings.get(&parameter).copied()?;
-
-            match self.header_type_parameter(bound) {
-                Some(next) => parameter = next,
-                None => return Some(bound),
-            }
+    /// Returns the type that a type stands for: the end of its bindings when it is a parameter, or else itself.
+    ///
+    /// Only the end of a chain gets a binding, so parameters never stand for each other in a circle.
+    pub(super) fn followed_type(&self, mut ty: TypeId) -> TypeId {
+        while let Some(bound) = self
+            .header_type_parameter(ty)
+            .and_then(|parameter| self.type_bindings.get(&parameter))
+        {
+            ty = *bound;
         }
+
+        ty
     }
 
-    fn resolved_constant(&self, mut parameter: GenericConstParameterSymbolId) -> Option<ConstantTermId> {
-        loop {
-            let bound = self.constant_bindings.get(&parameter).copied()?;
-
-            match self.header_const_parameter(bound) {
-                Some(next) => parameter = next,
-                None => {
-                    let open = self
-                        .parameters
-                        .iter()
-                        .any(|parameter| self.contains_parameter(SemanticReference::ConstantTerm(bound), *parameter));
-
-                    return (!open).then_some(bound);
-                }
-            }
+    /// Returns the constant that a constant stands for, as `followed_type` does for a type.
+    fn followed_constant(&self, mut term: ConstantTermId) -> ConstantTermId {
+        while let Some(bound) = self
+            .header_const_parameter(term)
+            .and_then(|parameter| self.constant_bindings.get(&parameter))
+        {
+            term = *bound;
         }
+
+        term
+    }
+
+    fn resolved_type(&self, parameter: GenericTypeParameterSymbolId) -> Option<TypeId> {
+        let bound = self.followed_type(*self.type_bindings.get(&parameter)?);
+
+        self.header_type_parameter(bound).is_none().then_some(bound)
+    }
+
+    fn resolved_constant(&self, parameter: GenericConstParameterSymbolId) -> Option<ConstantTermId> {
+        let bound = self.followed_constant(*self.constant_bindings.get(&parameter)?);
+
+        let open = self
+            .parameters
+            .iter()
+            .any(|parameter| self.contains_parameter(SemanticReference::ConstantTerm(bound), *parameter));
+
+        (!open).then_some(bound)
     }
 
     fn header_type_parameter(&self, ty: TypeId) -> Option<GenericTypeParameterSymbolId> {
@@ -259,26 +268,21 @@ impl<'values> SemanticUnifier<'values> {
     }
 
     fn constants_may_overlap(&mut self, left: ConstantTermId, right: ConstantTermId) -> bool {
+        let left = self.followed_constant(left);
+        let right = self.followed_constant(right);
+
         if left == right {
             return true;
         }
 
+        // An expression of the parameter itself, such as `N / 2`, can have the value of the parameter.
         if let Some(parameter) = self.header_const_parameter(left) {
-            if let Some(bound) = self.constant_bindings.get(&parameter).copied() {
-                return self.constants_may_overlap(bound, right);
-            }
-
-            // An expression of the parameter itself, such as `N / 2`, can have the value of the parameter.
             self.constant_bindings.insert(parameter, right);
 
             return true;
         }
 
         if let Some(parameter) = self.header_const_parameter(right) {
-            if let Some(bound) = self.constant_bindings.get(&parameter).copied() {
-                return self.constants_may_overlap(left, bound);
-            }
-
             self.constant_bindings.insert(parameter, left);
 
             return true;

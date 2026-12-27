@@ -67,6 +67,9 @@ An overload declaration is rejected when a call could match two of its arms. Two
 still allowed when a static constraint of one of them never holds for these arguments. An arm for a `T` with
 `with(integer<T>())` and an arm for a structure around `T` are such a pair.
 
+In this comparison, an expression with a constant parameter counts as equal to any value of its type. So arms for
+`Two<N, N>` and `Two<N, N + 1>` are rejected.
+
 For the overload above:
 
 ```bray
