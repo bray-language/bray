@@ -1,5 +1,4 @@
 use bray_checker::CheckerRequestContext;
-use bray_codegen::CodegenTarget;
 use bray_compiler_known::{
     COMPILER_KNOWN_CATALOG, ImplementationHook, RecognizedStandardLibraryDeclarationKey,
     RecognizedStandardLibraryDeclarationOwner,
@@ -21,12 +20,11 @@ impl Compilation {
     pub(super) fn concrete_standard_library_helper(
         &self,
         helper: MirStandardLibraryHelper,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let callable = self.standard_library_helper_callable(helper, cancellation)?;
 
-        self.concrete_codegen_callable(callable, [], target, cancellation)
+        self.concrete_codegen_callable(callable, [], cancellation)
     }
 
     pub(in crate::compilation) fn standard_library_helper_callable(
@@ -308,18 +306,13 @@ mod tests {
             compilation.check_diagnostics()
         );
 
-        let target = compilation
-            .selected_target()
-            .codegen_target()
-            .unwrap_or_else(|error| panic!("code generation target must resolve: {error:?}"));
-
         for helper in [
             MirStandardLibraryHelper::MemoryAllocate,
             MirStandardLibraryHelper::MemoryReallocate,
             MirStandardLibraryHelper::MemoryDeallocate,
         ] {
             compilation
-                .concrete_standard_library_helper(helper, &target, &CancellationToken::new())
+                .concrete_standard_library_helper(helper, &CancellationToken::new())
                 .unwrap_or_else(|error| panic!("runtime memory helper must realize: {error:?}"));
         }
     }

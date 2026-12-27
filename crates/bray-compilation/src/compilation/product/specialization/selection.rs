@@ -1,7 +1,5 @@
-use bray_codegen::{
-    CodegenImplementationWitness, CodegenInstanceKey, CodegenSpecialization, CodegenTarget, DemandedCallableInstance,
-};
-use bray_ir::{MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirHelperReference, MirTargetContract, MirUnitKey};
+use bray_codegen::{CodegenImplementationWitness, CodegenInstanceKey, CodegenSpecialization, DemandedCallableInstance};
+use bray_ir::{MirGeneratedLifecycleKey, MirGeneratedLifecycleRole, MirHelperReference, MirUnitKey};
 use bray_symbols::{
     CallableInstanceData, ExactSymbolId, ImplementationInstanceId, ImplementationRequirementKey, StaticInstanceKey,
     StaticReferenceSelection, TraitCallableMemberSymbolId,
@@ -122,7 +120,6 @@ impl Compilation {
     pub(in crate::compilation::product) fn concrete_codegen_lifecycle(
         &self,
         reference: MirHelperReference,
-        target: &CodegenTarget,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let reference = self.canonical_lifecycle_reference(reference, &self.state.cancellation)?;
 
@@ -148,7 +145,7 @@ impl Compilation {
             )),
             CodegenSpecialization::NonGeneric,
             [],
-            MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
+            self.mir_target(),
         );
 
         let context = ProductQueryContext::Instance(key.clone());
@@ -166,10 +163,9 @@ impl Compilation {
         &self,
         callable: CallableInstanceData,
         witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
-        self.concrete_codegen_callable_with_context(callable, witnesses, None, None, target, cancellation)
+        self.concrete_codegen_callable_with_context(callable, witnesses, None, None, cancellation)
     }
 
     fn concrete_codegen_callable_with_context(
@@ -178,7 +174,6 @@ impl Compilation {
         witnesses: impl IntoIterator<Item = ImplementationInstanceId>,
         contextual_self_witness: Option<ImplementationInstanceId>,
         default_provider: Option<bray_symbols::DefaultValueProvider>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         cancellation.check()?;
@@ -199,7 +194,7 @@ impl Compilation {
         let specialization = self.codegen_specialization(callable.substitution())?;
         let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
 
-        let target = MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi());
+        let target = self.mir_target();
 
         if default_provider.is_some() {
             return Ok(ConcreteCodegenInstance::specialized_helper(
@@ -237,10 +232,9 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         demand: &DemandedCallableInstance,
         default_provider: Option<bray_symbols::DefaultValueProvider>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
-        let callee = self.concrete_codegen_selected_callee(owner, demand, default_provider, target, cancellation)?;
+        let callee = self.concrete_codegen_selected_callee(owner, demand, default_provider, cancellation)?;
 
         Ok(match callee {
             ConcreteCodegenCallee::Instance(callee) if demand.completes_directly() => {
@@ -255,11 +249,10 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         demand: &DemandedCallableInstance,
         default_provider: Option<bray_symbols::DefaultValueProvider>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
         if demand.trait_dispatch().is_some() {
-            return self.concrete_codegen_generic_callee(owner, demand, default_provider, target, cancellation);
+            return self.concrete_codegen_generic_callee(owner, demand, default_provider, cancellation);
         }
 
         let values = self.semantic_value_store()?;
@@ -291,7 +284,7 @@ impl Compilation {
             cancellation,
         )?);
 
-        self.concrete_codegen_callable_with_context(callable, witnesses, None, default_provider, target, cancellation)
+        self.concrete_codegen_callable_with_context(callable, witnesses, None, default_provider, cancellation)
             .map(ConcreteCodegenCallee::Instance)
     }
 
@@ -401,7 +394,6 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         demand: &DemandedCallableInstance,
         default_provider: Option<bray_symbols::DefaultValueProvider>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
         let requirement = demand
@@ -471,7 +463,6 @@ impl Compilation {
                     witnesses,
                     Some(witness),
                     default_provider,
-                    target,
                     cancellation,
                 )
                 .map(ConcreteCodegenCallee::Instance);
@@ -519,7 +510,6 @@ impl Compilation {
             witnesses,
             callable.uses_trait_default().then_some(witness),
             None,
-            target,
             cancellation,
         )
         .and_then(|callee| self.entered_through_trait(callee, cancellation))
@@ -554,10 +544,9 @@ impl Compilation {
         &self,
         owner: &ConcreteCodegenInstance,
         callable: &CallableInstanceData,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
-        self.concrete_codegen_constant_function(owner, callable, None, target, cancellation)
+        self.concrete_codegen_constant_function(owner, callable, None, cancellation)
     }
 
     /// Returns the function that a constant holds. `implementation` is the one that keeps its body from the trait.
@@ -566,7 +555,6 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         callable: &CallableInstanceData,
         implementation: Option<ImplementationInstanceId>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
@@ -594,6 +582,6 @@ impl Compilation {
             cancellation,
         )?);
 
-        self.concrete_codegen_callable_with_context(callable, witnesses, implementation, None, target, cancellation)
+        self.concrete_codegen_callable_with_context(callable, witnesses, implementation, None, cancellation)
     }
 }

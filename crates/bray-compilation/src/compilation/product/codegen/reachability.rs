@@ -311,7 +311,7 @@ impl Compilation {
         let crossing = self.expand_boundary_mir(realization, raw, cancellation)?;
         let raw = crossing.as_ref().unwrap_or(raw);
 
-        let empty = self.empty_outgoing_operations(realization, raw, target, cancellation)?;
+        let empty = self.empty_outgoing_operations(realization, raw, cancellation)?;
 
         let admitted = bray_lowering::resolve_empty_admissions(raw, &empty)?;
         let raw = admitted.as_ref().unwrap_or(raw);
@@ -498,7 +498,7 @@ impl Compilation {
         let instances = current.chain(retained).collect::<Vec<_>>();
 
         let (requirements, helper_requirements) =
-            self.frame_execution_requirements(instances.iter().copied(), target, cancellation)?;
+            self.frame_execution_requirements(instances.iter().copied(), cancellation)?;
 
         let cancellation_free = crate::compilation::product::realization::cancellation_free_lifecycles(
             instances,

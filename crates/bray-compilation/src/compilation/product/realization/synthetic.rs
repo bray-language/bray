@@ -142,17 +142,10 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         &self,
         callable: CallableInstanceData,
     ) -> Result<std::sync::Arc<bray_lowering::DestructionBody>, Self::Error> {
-        let target = self
-            .compilation
-            .selected_target()
-            .codegen_target()
-            .expect("selected cleanup target supports native realization");
-
         let instance = match self.realization {
-            Some(owner) => {
-                self.compilation
-                    .concrete_codegen_callable_data(owner, &callable, &target, self.cancellation)?
-            }
+            Some(owner) => self
+                .compilation
+                .concrete_codegen_callable_data(owner, &callable, self.cancellation)?,
             None => {
                 let witnesses = self.compilation.concrete_codegen_callable_witnesses(
                     callable.definition().symbol(),
@@ -162,7 +155,7 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
                 )?;
 
                 self.compilation
-                    .concrete_codegen_callable(callable, witnesses, &target, self.cancellation)?
+                    .concrete_codegen_callable(callable, witnesses, self.cancellation)?
             }
         };
 

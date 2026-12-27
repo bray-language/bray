@@ -5,7 +5,7 @@ use super::super::synthetic::CompilationSyntheticLoweringContext;
 use crate::compilation::{CodegenPreparationError, Compilation};
 use crate::fact::{CancellationToken, FactQueryError};
 use bray_base::StableDigestHasher;
-use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenTarget};
+use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping};
 use bray_ir::{MirPredicateReference, MirUnit, MirUnitId, MirUnitKey};
 use bray_symbols::{CallableAbi, CallableExecution, PredicateDefinitionSymbolId};
 use std::hash::{Hash, Hasher};
@@ -16,7 +16,6 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         operation: &bray_ir::MirOperationKind,
         reference: &MirPredicateReference,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let (context, reference) = match reference {
@@ -35,13 +34,8 @@ impl Compilation {
                         .is_some_and(|own| own.definition() == callable.instance().definition())
                 });
 
-                let callee = self.concrete_codegen_constant_function(
-                    owner,
-                    &callable.instance(),
-                    implementation,
-                    target,
-                    cancellation,
-                )?;
+                let callee =
+                    self.concrete_codegen_constant_function(owner, &callable.instance(), implementation, cancellation)?;
 
                 let instance = callee
                     .callable_instance()
