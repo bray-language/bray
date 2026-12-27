@@ -192,6 +192,9 @@ jobs:
       - name: Run the standard library tests for Intel Macs
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler standard-library test --target x86_64-apple-darwin
+      - name: Run the native execution readiness checks for Intel Macs
+        if: ${{ !cancelled() }}
+        run: ./target/ci/xtask-compiler readiness native-execution --target x86_64-apple-darwin
 
   # Builds the standard library API and outcome test products with `bray` and runs them.
   standard-library-api:
