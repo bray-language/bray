@@ -274,7 +274,9 @@ impl Compilation {
 
         let mut types = vec![coherence.value().subject()];
 
-        self.report_type_applications(TypePlace::Subject, types.iter().copied(), span, cancellation, &mut diagnostics)?;
+        let place = TypePlace::Subject(implementation);
+
+        self.report_type_applications(place, types.iter().copied(), span, cancellation, &mut diagnostics)?;
 
         if let Some(application) = coherence.value().trait_application() {
             let application = self.applied_trait(application)?;
@@ -289,6 +291,8 @@ impl Compilation {
 
             types.push(application);
         }
+
+        self.report_named_type_members(place, types.iter().copied(), span, cancellation, &mut diagnostics)?;
 
         FailedUseSearch::new(self, cancellation)?.report_types(types, span, &mut diagnostics)?;
 
@@ -330,6 +334,14 @@ impl Compilation {
             let refined = self.applied_trait(refined)?;
 
             self.report_type_applications(
+                TypePlace::Declaration(refinement.into()),
+                [refined],
+                span,
+                cancellation,
+                &mut diagnostics,
+            )?;
+
+            self.report_named_type_members(
                 TypePlace::Declaration(refinement.into()),
                 [refined],
                 span,
@@ -394,6 +406,14 @@ impl Compilation {
         let span = span_of(anchor);
 
         self.report_type_applications(
+            TypePlace::Declaration(declaration),
+            types.iter().copied(),
+            span,
+            cancellation,
+            &mut diagnostics,
+        )?;
+
+        self.report_named_type_members(
             TypePlace::Declaration(declaration),
             types.iter().copied(),
             span,

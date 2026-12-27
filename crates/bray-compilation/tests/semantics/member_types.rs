@@ -91,7 +91,14 @@ fn a_type_member_of_another_use_of_the_trait_is_another_type() {
 
     let kinds = source_errors(source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
 
-    assert_eq!(kinds, [DiagnosticKind::CheckingIncompatibleTraitFulfillment]);
+    // The type has no implementation for the other use.
+    assert_eq!(
+        kinds,
+        [
+            DiagnosticKind::CheckingInapplicableMember,
+            DiagnosticKind::CheckingIncompatibleTraitFulfillment
+        ]
+    );
 }
 
 #[test]

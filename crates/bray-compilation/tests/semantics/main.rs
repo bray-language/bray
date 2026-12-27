@@ -156,6 +156,7 @@ mod trait_refinements;
 mod trait_requirements;
 mod trait_result_dependencies;
 mod trait_selection;
+mod trait_type_members;
 mod trait_views;
 mod trust_boundaries;
 mod trusted_calls;

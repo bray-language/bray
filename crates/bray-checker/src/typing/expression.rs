@@ -12,8 +12,8 @@ mod variable;
 pub(crate) use built_in_operator::is_boolean_result_operator;
 pub(crate) use candidate::is_sequence;
 pub use candidate::{
-    active_constraint_evidence, constrains_implementing_type, constraint_follows, declared_constraint_outcome,
-    generic_constraint_outcome,
+    active_constraint_evidence, constrains_implementing_type, constraint_follows, constraint_follows_in_declaration,
+    constraint_follows_in_unit, declared_constraint_outcome, generic_constraint_outcome,
 };
 pub use check::ExpressionCheckInput;
 pub(crate) use check::check_expression_semantics;

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use bray_compiler_known::CompilerKnownDeclarationKey;
-use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticNoteKind};
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery, GenericOwnerId,
     GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationRequirementKey, ImplementationSelection,
@@ -9,6 +9,7 @@ use bray_symbols::{
 };
 
 use super::super::generic_inference::InferenceFailure;
+use super::surrounding::{active_generic_constraints, declared_constraints};
 use crate::{
     CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
     CheckerUnitView,
@@ -341,18 +342,46 @@ where
         + ?Sized,
 {
     constraint_outcome(context, obligation, diagnostics, |normalizer, diagnostics| {
-        let mut active = surrounding_constraints(context, declaration, diagnostics, normalizer, |_| {
-            Ok(DiagnosticResult::without_diagnostics(crate::GenericConstraintScope::Complete))
-        })?;
-
-        for constraint in context.declaration_placement_constraints(declaration)? {
-            active.insert(normalizer.normalize_constraint(constraint)?.kind());
-        }
-
-        diagnostics.extend(normalizer.take_diagnostics());
-
-        Ok(active)
+        declared_constraints(context, declaration, diagnostics, normalizer)
     })
+}
+
+/// Whether a constraint follows from what a unit can rely on.
+pub fn constraint_follows_in_unit<C>(
+    request: CheckerUnitView<'_, C>,
+    constraint: CheckedConstraintKind,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let context = request.context();
+    let mut normalizer = crate::TypeNormalizer::new(context, None);
+    let active = active_generic_constraints(context, request.semantic_context(), diagnostics, &mut normalizer)?;
+
+    constraint_follows(context, constraint, &active, diagnostics)
+}
+
+/// Whether a constraint follows from what a declaration and the declarations around it state.
+pub fn constraint_follows_in_declaration<C>(
+    context: &C,
+    declaration: AnySymbolId,
+    constraint: CheckedConstraintKind,
+    diagnostics: &mut DiagnosticBag,
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let mut normalizer = crate::TypeNormalizer::new(context, None);
+    let active = declared_constraints(context, declaration, diagnostics, &mut normalizer)?;
+
+    constraint_follows(context, constraint, &active, diagnostics)
 }
 
 /// Proves constraints from what the surrounding declarations state, and otherwise from the arguments themselves.
@@ -553,115 +582,6 @@ pub fn constrains_implementing_type(
         .expect("a checked constraint belongs to its semantic store");
 
     replaced != constraint
-}
-
-/// Returns the normalized constraints of the caller's generic scopes.
-pub fn active_constraint_evidence<C>(
-    context: &C,
-    semantic_context: &crate::SemanticUnitContext,
-    diagnostics: &mut DiagnosticBag,
-) -> CheckerQueryResult<Vec<CheckedConstraintKind>, C::UpstreamError>
-where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
-        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
-        + ?Sized,
-{
-    let mut normalizer = crate::TypeNormalizer::new(context, None);
-    let active = active_generic_constraints(context, semantic_context, diagnostics, &mut normalizer)?;
-
-    Ok(active.into_iter().collect())
-}
-
-pub(super) fn active_generic_constraints<C>(
-    context: &C,
-    semantic_context: &crate::SemanticUnitContext,
-    diagnostics: &mut DiagnosticBag,
-    normalizer: &mut crate::TypeNormalizer<'_, C>,
-) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>
-where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
-        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
-        + ?Sized,
-{
-    let Some(owner) = context.symbols().symbol_for_key(semantic_context.key().declared_owner()) else {
-        panic!("bound generic context retains its declaration identity");
-    };
-
-    let mut active = surrounding_constraints(context, owner, diagnostics, normalizer, |owner| {
-        context.generic_constraint_scope(semantic_context, owner)
-    })?;
-
-    for constraint in context.placement_constraints(semantic_context)? {
-        active.insert(normalizer.normalize_constraint(constraint)?.kind());
-    }
-
-    diagnostics.extend(normalizer.take_diagnostics());
-
-    Ok(active)
-}
-
-/// Returns the normalized constraints of a declaration and of the declarations around it, as far as `scope` lets the
-/// caller rely on them.
-fn surrounding_constraints<C>(
-    context: &C,
-    mut owner: AnySymbolId,
-    diagnostics: &mut DiagnosticBag,
-    normalizer: &mut crate::TypeNormalizer<'_, C>,
-    scope: impl Fn(GenericOwnerId) -> CheckerQueryResult<DiagnosticResult<crate::GenericConstraintScope>, C::UpstreamError>,
-) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>
-where
-    C: CheckerRequestContext
-        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
-        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
-        + ?Sized,
-{
-    let mut active = BTreeSet::new();
-
-    loop {
-        if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
-            let scope = scope(generic_owner)?;
-
-            diagnostics.extend(scope.diagnostics().iter().cloned());
-
-            let constraints = match scope.value() {
-                crate::GenericConstraintScope::Unavailable => {
-                    let Some(container) = context.symbols().containing_symbol(owner) else {
-                        break;
-                    };
-
-                    owner = container;
-                    continue;
-                }
-                crate::GenericConstraintScope::TypeHeader => {
-                    context
-                        .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))?
-                }
-                crate::GenericConstraintScope::Complete => {
-                    context.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner))?
-                }
-            };
-
-            if constraints.diagnostics().has_errors() {
-                diagnostics.extend(constraints.diagnostics().iter().cloned());
-            } else {
-                for constraint in constraints.value().constraints() {
-                    active.insert(normalizer.normalize_constraint(*constraint)?.kind());
-                }
-
-                diagnostics.extend(normalizer.take_diagnostics());
-            }
-        }
-
-        let Some(container) = context.symbols().containing_symbol(owner) else {
-            break;
-        };
-
-        owner = container;
-    }
-
-    Ok(active)
 }
 
 fn generic_constraint_implementation_selections<C>(
