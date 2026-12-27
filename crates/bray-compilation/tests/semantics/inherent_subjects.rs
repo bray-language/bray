@@ -7,7 +7,7 @@ use crate::support::fixtures::assert_source_errors;
 #[test]
 fn an_unknown_name_is_no_subject_without_a_trait() {
     assert_source_errors(
-        "module app; struct Point {} impl Pont { func length() -> u32 { return 1; } }",
+        "module app; struct Point { x: u32; } impl Pont { func value() -> u32 { return self.x; } }",
         &[(DiagnosticKind::BindingUnresolvedName, "Pont")],
         "a misspelled type",
     );
@@ -33,7 +33,7 @@ fn a_package_adds_members_only_to_its_own_types() {
     ] {
         assert_source_errors(
             &format!(
-                "module app; struct Point {{}} struct Pair<T> {{ value: T; }} impl {subject} {{ static func one() -> u32 {{ return 1; }} }}"
+                "module app; struct Point {{}} struct Pair<T> {{ value: T; }} callable Callback = func(); impl {subject} {{ static func one() -> u32 {{ return 1; }} }}"
             ),
             errors,
             subject,

@@ -225,8 +225,15 @@ fn a_package_adds_no_members_to_a_type_of_another_package() {
         trait Limits { func most() -> i32; }",
     );
 
-    bray_testing::assert_goal_state_diagnostic_kind(
-        consumer.check_diagnostics(),
-        DiagnosticKind::CheckingForeignInherentImplementation,
+    let errors = consumer
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic).message().to_owned())
+        .collect::<Vec<_>>();
+
+    assert_eq!(
+        errors,
+        ["this package doesn't own the type 'example.package.api.Widget', so it can't add members to it"]
     );
 }
