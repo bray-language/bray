@@ -461,8 +461,6 @@ pub(crate) enum CompilationFactKey {
     UnitCheck(BoundUnitKey),
     /// The lowering result for one exact checked semantic unit.
     LoweredUnit(BoundUnitKey),
-    /// Completed source checks and raw MIR required by an output consumer.
-    SourceOutputUnit(BoundUnitKey),
     /// One exact backend artifact contribution requested from a code generation unit.
     CodegenArtifact(Arc<CodegenArtifactQueryKey>),
     /// One optimized concrete MIR body for exact instance and generation policy.
@@ -630,7 +628,6 @@ impl CompilationFactKey {
             | Self::CheckedBodyBehavior(key)
             | Self::UnitCheck(key)
             | Self::LoweredUnit(key)
-            | Self::SourceOutputUnit(key)
             | Self::DeclaredValueTypeTemplates(key)
             | Self::ExpressionSemantics(key)
             | Self::SymbolicConstantTerm(key)

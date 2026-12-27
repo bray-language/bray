@@ -426,6 +426,41 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
 }
 
 #[test]
+fn storage_results_stay_after_a_check_only_for_the_export_of_an_interface() {
+    let source = "module app; public func identity<T>(pos value: T) -> T { return value; }";
+    let exporting = profiled_compilation_from_sources_with_worker_budget([source], WorkerBudget::serial());
+    let checking = crate::test_support::compilation(source);
+
+    for (compilation, stays) in [(&exporting, true), (&checking, false)] {
+        assert!(compilation.check_diagnostics().is_empty());
+
+        let body = crate::test_support::source_function_body_key(compilation, "identity");
+
+        assert_eq!(compilation.state.storage_plans.is_published(&body), Ok(stays));
+        assert_eq!(compilation.state.memory_operations.is_published(&body), Ok(stays));
+    }
+
+    let planned = query_evaluations(&exporting, bray_profile::ProfileQueryKind::StoragePlan);
+
+    export(&exporting);
+
+    assert_eq!(
+        query_evaluations(&exporting, bray_profile::ProfileQueryKind::StoragePlan),
+        planned
+    );
+}
+
+fn query_evaluations(compilation: &Compilation, kind: bray_profile::ProfileQueryKind) -> u64 {
+    compilation
+        .profile_report()
+        .expect("the compilation must have a profile")
+        .queries
+        .iter()
+        .find(|query| query.id == kind.id())
+        .map_or(0, |query| query.evaluations)
+}
+
+#[test]
 fn non_library_products_cannot_export_package_interfaces() {
     for (product_kind, source) in [
         (ProductKind::Executable, "module app; func main() {}"),

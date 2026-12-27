@@ -60,26 +60,43 @@ fn resolve_borrowed_access(
 
     let inherited = resolved.get(capability.access().storage_index()?)?.as_ref()?;
 
-    let (logical_root, logical_projections, paths) = match retained {
+    let (logical, reached) = match retained {
         None => (
-            inherited.logical.root,
-            shared_slice(inherited.logical.projections.iter().chain(access.projections()).copied()),
-            shared_slice(inherited.paths.iter().map(|path| StoragePath {
-                root: path.root,
-                projections: shared_slice(path.projections.iter().chain(access.projections()).copied()),
-            })),
+            projected(&inherited.logical, access),
+            inherited
+                .reached
+                .as_deref()
+                .map(|paths| shared_slice(paths.iter().map(|path| projected(path, access)))),
         ),
-        Some(storage) => (storage, Arc::clone(access.projections_shared()), Arc::clone(&inherited.paths)),
+        Some(root) => (
+            StoragePath {
+                root,
+                projections: Arc::clone(access.projections_shared()),
+            },
+            // The paths and their projections are shared.
+            Some(
+                inherited
+                    .reached
+                    .clone()
+                    .unwrap_or_else(|| Arc::from([inherited.logical.clone()])),
+            ),
+        ),
     };
 
-    Some(ResolvedStorageAccess {
-        logical: StoragePath {
-            root: logical_root,
-            projections: logical_projections,
-        },
-        paths,
-        reference: None,
-    })
+    Some(ResolvedStorageAccess { logical, reached, reference: None })
+}
+
+/// Returns the path of the place that the access names in the place at `path`.
+fn projected(path: &StoragePath, access: &StorageAccess) -> StoragePath {
+    let projections = if path.projections.is_empty() {
+        Arc::clone(access.projections_shared())
+    } else if access.projections().is_empty() {
+        Arc::clone(&path.projections)
+    } else {
+        shared_slice(path.projections.iter().chain(access.projections()).copied())
+    };
+
+    StoragePath { root: path.root, projections }
 }
 
 fn resolve_storage_access(
@@ -97,7 +114,7 @@ fn resolve_storage_access(
         projections: Arc::clone(access.projections_shared()),
     };
 
-    let paths = match identity {
+    let reached = match identity {
         StorageIdentity::Alternative { alternative, .. } => {
             if alternative.unit() != unit {
                 return None;
@@ -114,17 +131,13 @@ fn resolve_storage_access(
 
                 let branch = resolved.get(branch.storage_index()?)?.as_ref()?;
 
-                paths.extend(branch.paths.iter().map(|path| StoragePath {
-                    root: path.root,
-                    projections: shared_slice(path.projections.iter().chain(access.projections()).copied()),
-                }));
+                paths.extend(branch.paths().iter().map(|path| projected(path, access)));
             }
 
-            paths
+            Some(paths.into())
         }
-        // The path shares its projections with the access.
-        _ => vec![logical.clone()],
+        _ => None,
     };
 
-    Some(ResolvedStorageAccess { logical, paths: paths.into(), reference: None })
+    Some(ResolvedStorageAccess { logical, reached, reference: None })
 }

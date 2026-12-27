@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use super::plan::ValueConsumption;
 use crate::{
     BorrowCapabilityId, BoundUnitId, BoundUnitKind, PlannedBorrowCapability, StorageAccess, StorageAccessId,
     StorageAccessPlan, StorageAccessPurpose, StorageAlternative, StorageAlternativeId, StorageBinding,
@@ -35,8 +36,7 @@ pub struct StoragePlanBuilder {
     pub(super) static_slots: BTreeMap<Arc<StaticReferenceSelection>, StorageIdentityId>,
     pub(super) temporaries: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
     pub(super) value_slots: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
-    pub(super) value_consumptions:
-        BTreeMap<(crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), BTreeSet<crate::StoragePath>>,
+    pub(super) value_consumptions: BTreeSet<ValueConsumption>,
     pub(super) identity_types: BTreeMap<StorageIdentityId, TypeId>,
     pub(super) owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
     pub(super) raw_places: BTreeMap<(TypeId, crate::RawPlaceAccess), (bray_symbols::CallableInstanceData, TypeId)>,
@@ -63,7 +63,7 @@ impl StoragePlanBuilder {
             static_slots: BTreeMap::new(),
             temporaries: BTreeMap::new(),
             value_slots: BTreeMap::new(),
-            value_consumptions: BTreeMap::new(),
+            value_consumptions: BTreeSet::new(),
             identity_types: BTreeMap::new(),
             owned_borrows: BTreeMap::new(),
             raw_places: BTreeMap::new(),
@@ -171,7 +171,7 @@ impl StoragePlanBuilder {
             return Err(StoragePlanBuildError::BindingIdentityMismatch);
         }
 
-        self.value_consumptions.entry((occurrence, phase)).or_default().insert(path);
+        self.value_consumptions.insert(((occurrence, phase), path));
 
         Ok(())
     }

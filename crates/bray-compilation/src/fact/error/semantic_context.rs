@@ -206,11 +206,6 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "checked_body_behavior"
         }
-        Fact::SourceOutputUnit(unit) => {
-            push_bound_unit_key(fields, unit);
-
-            "source_output_unit"
-        }
         Fact::ExecutionGuaranteeDiagnostics => "execution_guarantee_diagnostics",
         Fact::ImportedStandardLibraryRecognition => "imported_standard_library_recognition",
         Fact::UnitCheck(unit) => {

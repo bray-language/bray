@@ -154,12 +154,10 @@ fn production_native_paths_preserve_their_admitted_input_contracts() {
                 failures.push((target, name, "lowering", lowered.diagnostics().clone()));
             }
 
-            let output = compilation
-                .source_output_unit(key, &crate::CancellationToken::new())
-                .expect("the native path wrapper completes the production Source-output boundary");
+            let diagnostics = crate::test_support::declaration_diagnostics(&compilation, &key);
 
-            if output.has_errors() {
-                failures.push((target, name, "Source output", output.diagnostic_bag()));
+            if diagnostics.has_errors() {
+                failures.push((target, name, "check", diagnostics));
             }
         }
     }
@@ -296,13 +294,8 @@ fn production_bounded_channel_creation_retains_its_cleanup_evidence() {
 
     let body = compilation.lowered_unit(key.clone()).expect("channel creation lowers");
 
-    let output = compilation
-        .source_output_unit(key, &crate::CancellationToken::new())
-        .expect("channel creation publishes Source output");
-
     assert!(!properties.has_errors(), "{:?}", properties);
     assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
-    assert!(!output.has_errors(), "{:?}", output.diagnostic_bag());
 }
 
 #[test]
@@ -399,13 +392,8 @@ fn production_windows_environment_storage_retains_its_cleanup_evidence() {
 
     let body = compilation.lowered_unit(key.clone()).expect("environment storage lowers");
 
-    let output = compilation
-        .source_output_unit(key, &crate::CancellationToken::new())
-        .expect("environment storage publishes Source output");
-
     assert!(!properties.has_errors(), "{:?}", properties);
     assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());
-    assert!(!output.has_errors(), "{:?}", output.diagnostic_bag());
 }
 
 #[test]

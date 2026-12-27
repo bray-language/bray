@@ -257,7 +257,6 @@ impl Compilation {
                 checked_body_behaviors: UnitQueryCache::new(),
                 unit_checks: UnitQueryCache::new(),
                 lowered_units: UnitQueryCache::new(),
-                source_outputs: FactCellMap::new(),
                 codegen,
                 codegen_artifacts: FactCellMap::new(),
                 generated_lifecycle: FactCellMap::new(),

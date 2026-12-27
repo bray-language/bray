@@ -9,3 +9,4 @@ pub use contracts::{
     StorageAlternative, StorageBinding, StorageBindingTarget, StorageValueConsumptionPhase,
 };
 pub use model::StoragePlan;
+pub(super) use model::ValueConsumption;

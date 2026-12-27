@@ -59,8 +59,8 @@ impl StoragePlan {
 
         let mut relationship = None;
 
-        for left in left.paths.iter() {
-            for right in right.paths.iter() {
+        for left in left.paths() {
+            for right in right.paths() {
                 let current = self.path_relationship(left, right);
 
                 relationship = Some(match relationship {

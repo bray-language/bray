@@ -10,6 +10,7 @@ use crate::{
 };
 use bray_symbols::{BorrowKind, StaticReferenceSelection, TypeId};
 use std::collections::{BTreeMap, BTreeSet};
+use std::slice;
 use std::sync::Arc;
 
 /// Immutable storage identities and occurrence-specific access plans for one bound unit.
@@ -21,8 +22,7 @@ pub struct StoragePlan {
     static_slots: BTreeMap<Arc<StaticReferenceSelection>, StorageIdentityId>,
     temporaries: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
     value_slots: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
-    value_consumptions:
-        BTreeMap<(crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), BTreeSet<StoragePath>>,
+    value_consumptions: Box<[ValueConsumption]>,
     identity_types: BTreeMap<StorageIdentityId, TypeId>,
     copyable_types: BTreeSet<TypeId>,
     owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
@@ -40,11 +40,23 @@ pub struct StoragePlan {
     assignment_destinations: BTreeMap<crate::BoundExpressionId, StorageAccessPlan>,
 }
 
+/// The boundary at which a slot path is consumed, before the path. Sorted, so the paths of one boundary are neighbors.
+pub(in crate::storage) type ValueConsumption =
+    ((crate::BoundExecutionSite, crate::StorageValueConsumptionPhase), StoragePath);
+
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(super) struct ResolvedStorageAccess {
     pub(super) logical: StoragePath,
-    pub(super) paths: Arc<[StoragePath]>,
+    /// The paths that the access can reach, or none when it reaches only its logical path.
+    pub(super) reached: Option<Arc<[StoragePath]>>,
     pub(super) reference: Option<(TypeId, StorageReferencePath)>,
+}
+
+impl ResolvedStorageAccess {
+    /// Returns the paths that the access can reach.
+    pub(super) fn paths(&self) -> &[StoragePath] {
+        self.reached.as_deref().unwrap_or(slice::from_ref(&self.logical))
+    }
 }
 
 impl StoragePlan {
@@ -159,7 +171,7 @@ impl StoragePlan {
             static_slots,
             temporaries,
             value_slots,
-            value_consumptions,
+            value_consumptions: value_consumptions.into_iter().collect(),
             identity_types,
             owned_borrows,
             raw_places,
@@ -222,7 +234,13 @@ impl StoragePlan {
         occurrence: crate::BoundExecutionSite,
         phase: crate::StorageValueConsumptionPhase,
     ) -> impl Iterator<Item = &StoragePath> {
-        self.value_consumptions.get(&(occurrence, phase)).into_iter().flatten()
+        let boundary = (occurrence, phase);
+        let first = self.value_consumptions.partition_point(|(other, _)| *other < boundary);
+
+        self.value_consumptions[first..]
+            .iter()
+            .take_while(move |(other, _)| *other == boundary)
+            .map(|(_, path)| path)
     }
 
     /// Admitted private inputs retain current observations until the callee completes.
@@ -532,7 +550,7 @@ impl StoragePlan {
     pub fn retained_roots(&self, access: StorageAccessId) -> impl Iterator<Item = StorageIdentityId> + '_ {
         self.resolved_access(access)
             .into_iter()
-            .flat_map(|access| access.paths.iter().map(|path| path.root))
+            .flat_map(|access| access.paths().iter().map(|path| path.root))
     }
 
     /// Returns the complete resolved projection path reached by one access.
@@ -552,9 +570,9 @@ impl StoragePlan {
         }
 
         contained
-            .paths
+            .paths()
             .iter()
-            .all(|contained| container.paths.iter().any(|container| container.contains(contained)))
+            .all(|contained| container.paths().iter().any(|container| container.contains(contained)))
     }
 
     /// Returns whether an access names its complete persistent storage root.

@@ -1,4 +1,5 @@
 use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use bray_base::shared_slice;
 use bray_bound_tree::StorageProjection;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{TypeData, TypeId};
@@ -221,7 +222,7 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
 
     Ok(Some((
         ty,
-        bray_bound_tree::StorageReferencePath::new(projections, steps.into()),
+        bray_bound_tree::StorageReferencePath::new(projections, shared_slice(steps)),
     )))
 }
 

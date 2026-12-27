@@ -111,7 +111,6 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::ContractClauseEntries(_) => "contract_clause_entries",
         Value::SelectedBodyBehavior(_) => "selected_body_behavior",
         Value::CheckedBodyBehavior(_) => "checked_body_behavior",
-        Value::SourceOutputUnit(_) => "source_output_unit",
         Value::ExecutionGuaranteeDiagnostics => "execution_guarantee_diagnostics",
         Value::ImportedStandardLibraryRecognition => "imported_standard_library_recognition",
         Value::UnitCheck(_) => "unit_check",
