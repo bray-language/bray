@@ -1,15 +1,11 @@
 use std::sync::Arc;
 
 /// Creates an immutable shared slice from an ordered item sequence.
+///
+/// An empty slice gets its own count of owners. `Arc::default()` returns one value for the whole process instead, and
+/// threads that copy and drop it slow each other down.
 pub fn shared_slice<T>(items: impl IntoIterator<Item = T>) -> Arc<[T]> {
-    let items = items.into_iter().collect::<Vec<_>>();
-
-    // Many of the slices are empty, and the default needs no memory of its own.
-    if items.is_empty() {
-        return Arc::default();
-    }
-
-    Arc::from(items)
+    Arc::from(items.into_iter().collect::<Vec<_>>())
 }
 
 /// Creates a deterministically sorted, duplicate-free immutable shared slice.

@@ -3,9 +3,9 @@ mod iteration;
 mod operation;
 mod result;
 
+pub(crate) use call::CallableSelectionRequest;
 pub use call::{
-    CallableCandidate, CallableCandidateState, CallableSelectionRequest, ImplementationSelectionEvidence,
-    ReceiverCapability, ReceiverSelection,
+    CallableCandidate, CallableCandidateState, ImplementationSelectionEvidence, ReceiverCapability, ReceiverSelection,
 };
 pub use iteration::{IterationSourceCandidate, IterationSourceSelectionRequest};
 pub(in crate::typing::selection) use operation::OperationCandidatePlan;

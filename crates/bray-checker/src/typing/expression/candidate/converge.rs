@@ -14,14 +14,15 @@ use super::super::generic_inference::InferenceFailure;
 use super::super::pattern_reference::PreparedPatternReferences;
 use crate::typing::inference::{ExpressionTypeSession, SessionProgress, has_reported_part};
 use crate::typing::representation::is_unsized;
+use crate::typing::selection::CallableSelectionRequest;
 use crate::{
-    CallableCandidate, CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryError,
-    CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+    CallableCandidate, CandidateSelection, CheckerOutcome, CheckerQueryError, CheckerQueryResult,
+    CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
 };
 
 use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
-use super::materialize::{dependency_progress, materialize_call_candidates};
+use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
 use super::view::formed_views;
@@ -239,26 +240,35 @@ where
 
         diagnostics.add_range(materialized.diagnostics);
 
-        match select_prepared_call(
+        let has_reported_argument = has_reported_argument(
             request,
             types,
+            &references.deferred,
+            || type_diagnostics.errors().chain(references.diagnostics.errors()),
             prepared_call,
-            &prepared.member_targets,
-            &materialized.candidates,
-            true,
-        ) {
+        );
+
+        let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
+
+        // What is wrong with an argument says more than that some candidates have other parameters.
+        let mut candidates = materialized.candidates;
+
+        if materialized.is_incomplete
+            && (has_reported_argument || materialized.rejection_hint.is_some())
+            && let Some(BoundExpression::Call(call)) = request.view().expression(prepared_call.expression)
+        {
+            candidates
+                .to_mut()
+                .retain(|candidate| takes_arguments(request, candidate, call.arguments(), true));
+        } else if !materialized.unfit.is_empty() {
+            let fitting = candidates.into_owned().into_iter();
+
+            candidates = CallableCandidate::in_canonical_order(fitting.chain(materialized.unfit)).into();
+        }
+
+        match select_prepared_call(request, types, prepared_call, &prepared.member_targets, &candidates, true) {
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
-
-                let has_reported_argument = has_reported_argument(
-                    request,
-                    types,
-                    &references.deferred,
-                    || type_diagnostics.errors().chain(references.diagnostics.errors()),
-                    prepared_call,
-                );
-
-                let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
 
                 // The error about the argument also says why the call doesn't give its callee a type.
                 if has_reported_argument && !matches!(selection, CandidateSelection::Selected(_)) {
@@ -510,25 +520,26 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let input = match call_selection_request(request, types, prepared, member_targets, candidates) {
-        Ok(input) => input.with_final_types(is_final),
+    let input = match call_selection_request(request, types, prepared, member_targets, candidates, is_final) {
+        Ok(input) => input,
         Err(CheckerQueryError::Cancelled) => return CheckerOutcome::Cancelled,
         Err(CheckerQueryError::Upstream(error)) => {
             return CheckerOutcome::UpstreamFailure(error);
         }
     };
 
-    crate::typing::selection::select_callable_candidates(request, types, &input, candidates)
+    crate::typing::selection::select_callable(request, types, &input, candidates)
 }
 
 /// Returns what the selection of one of `candidates` needs. The candidates themselves stay outside the request.
-pub(super) fn call_selection_request<C>(
-    request: CheckerUnitView<'_, C>,
+pub(super) fn call_selection_request<'call, C>(
+    request: CheckerUnitView<'call, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
     prepared: &PreparedCall,
-    member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
+    member_targets: &'call BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
     candidates: &[CallableCandidate],
-) -> CheckerQueryResult<CallableSelectionRequest, C::UpstreamError>
+    is_final: bool,
+) -> CheckerQueryResult<CallableSelectionRequest<'call>, C::UpstreamError>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<CallableSignatureQuery>
@@ -543,9 +554,9 @@ where
         );
     };
 
-    let member = member_targets.get(&call.callee()).cloned();
+    let member = member_targets.get(&call.callee());
 
-    let receiver = member.as_ref().filter(|member| member.is_callable_declaration()).and_then(|_| {
+    let receiver = member.filter(|member| member.is_callable_declaration()).and_then(|_| {
         match request.view().expression(call.callee()) {
             Some(BoundExpression::MemberAccess(member)) => Some(member.receiver()),
             Some(BoundExpression::TraitQualifiedMember(member)) => Some(member.receiver()),
@@ -561,13 +572,12 @@ where
         })
         .transpose()?;
 
-    Ok(CallableSelectionRequest::new(
-        prepared.expression,
-        member,
+    Ok(CallableSelectionRequest {
+        expression: prepared.expression,
+        call,
+        callee_member: member,
         receiver,
-        call.generic_arguments().iter().copied(),
-        call.arguments().iter().cloned(),
-        [],
-    )
-    .with_formed_views(formed_views(request, types, call.arguments(), candidates)?))
+        formed_views: formed_views(request, types, call.arguments(), candidates)?,
+        is_final,
+    })
 }

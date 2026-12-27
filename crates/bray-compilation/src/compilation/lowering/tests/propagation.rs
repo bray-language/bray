@@ -307,6 +307,37 @@ fn result_propagation_requires_a_compatible_lexical_boundary() {
 }
 
 #[test]
+fn propagation_of_an_impossible_error_needs_no_boundary() {
+    let compilation = compilation(
+        r#"
+module app;
+
+func main(pos value: Result<i32, never>) -> i32
+{
+    return try value;
+}
+"#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
+
+    let result = compilation
+        .lowered_unit(source_callable_body_key(&compilation))
+        .unwrap_or_else(|error| panic!("result propagation MIR must be available: {error:?}"));
+
+    assert!(
+        lowered_mir(&result)
+            .blocks()
+            .iter()
+            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::PatternBranch { .. }))
+    );
+}
+
+#[test]
 fn nullable_propagation_requires_a_nullable_lexical_boundary() {
     let compilation = compilation(INCOMPATIBLE_NULLABLE_PROPAGATION_SOURCE);
     let key = source_callable_body_key(&compilation);
