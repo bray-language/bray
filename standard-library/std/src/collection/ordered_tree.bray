@@ -33,7 +33,7 @@ internal func ordered_tree_require_nodes(pos count: usize)
 {
     assert(
         count <= ORDERED_TREE_NODE_LIMIT && count <= internal std.memory.SIZE_LIMIT / ORDERED_TREE_NODE_CAPACITY,
-        "no allocation can hold this many elements",
+        "no allocation can hold this many elements"
     );
 }
 

@@ -47,13 +47,9 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
         yield capacity;
     };
 
-    let storage: std.memory.SlotBuffer<T, std.collection.ring.Ring> = match internal std.collection.ring.allocate<T>(
+    let storage: std.memory.SlotBuffer<T, std.collection.ring.Ring> = internal std.collection.ring.allocate<T>(
         capacity = storage_capacity
-    )
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(ChannelError.CapacityOverflow); }
-    };
+    );
 
     let state: ChannelState<T> =
     {

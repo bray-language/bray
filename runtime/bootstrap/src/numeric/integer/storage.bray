@@ -1,6 +1,5 @@
 trusted internal module bray.runtime.bootstrap.numeric.integer;
 
-using core.target;
 using std.collection;
 using std.numeric;
 
@@ -19,7 +18,6 @@ internal struct Natural
 }
 
 trusted internal func zeroed(pos count: usize) -> Natural
-    uses(intrinsic)
 {
     if count <= 16
     {
