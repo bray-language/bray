@@ -188,12 +188,9 @@ trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, s
         case Error(status) { return Error(status); }
     };
 
-    for byte in text.*
+    if std.bytes.find(text, b"="[0]) matches ?_
     {
-        if byte.* == 61
-        {
-            return Error(internal std.platform.invalid_input_status());
-        }
+        return Error(internal std.platform.invalid_input_status());
     }
 
     return Ok(length);

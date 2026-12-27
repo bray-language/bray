@@ -305,7 +305,9 @@ func full_byte_buffer_push_relocates_before_initializing_spare_storage() -> Resu
 
 const TEXT: bytes<20> = b"0123456789abcdefghij";
 
-const FOUND: usize? = std.bytes.find(&TEXT[..], b"h"[0]);
+const FOUND_IN_VECTOR: usize? = std.bytes.find(&TEXT[..], b"5"[0]);
+
+const FOUND_AFTER_VECTOR: usize? = std.bytes.find(&TEXT[..], b"h"[0]);
 
 const MISSING: usize? = std.bytes.find(&TEXT[..], b"z"[0]);
 
@@ -363,6 +365,7 @@ func a_byte_is_found_where_the_search_of_ordered_elements_finds_it()
 @test
 func a_byte_can_be_found_at_compile_time()
 {
-    assert(FOUND == 17);
+    assert(FOUND_IN_VECTOR == 5);
+    assert(FOUND_AFTER_VECTOR == 17);
     assert(MISSING matches none);
 }
