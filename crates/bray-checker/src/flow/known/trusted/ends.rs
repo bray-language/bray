@@ -316,11 +316,9 @@ impl TrustedConditions<'_, '_> {
                         &mut Vec::new(),
                     );
 
-                    earlier.writes.push(ConditionWrite {
-                        location,
-                        before,
-                        after: condition.clone(),
-                    });
+                    earlier
+                        .writes
+                        .push(ConditionWrite { location, before, after: condition.clone() });
                 }
             }
 
