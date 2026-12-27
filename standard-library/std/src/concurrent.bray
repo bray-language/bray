@@ -10,11 +10,7 @@ async func first<T, const N: usize>(pos computations: [Future<T>; N]) -> RunResu
     with(N > 0)
 {
     // The first announcement decides the race, so the channel holds only one.
-    let (sender, receiver) = match std.channel.bounded<usize>(capacity = 1)
-    {
-        case Ok(endpoints) { yield endpoints; }
-        case Error(_) { panic("a channel for one index has no storage layout"); }
-    };
+    let (sender, receiver) = std.channel.bounded<usize>(capacity = 1);
 
     let mut index: usize = 0;
 
@@ -62,7 +58,7 @@ internal struct Announcement
 
     destruct()
     {
-        _ = self.sender.try_send(self.index);
+        _ = self.sender.send_now(self.index);
     }
 }
 
@@ -81,8 +77,8 @@ internal async func decide<T, const N: usize>(
 {
     let winner: usize = match await receiver.receive()
     {
-        case Received(index) { yield index; }
-        case Closed { panic("the computations of a race ended without an announcement"); }
+        case ?index { yield index; }
+        case none { panic("the computations of a race ended without an announcement"); }
     };
 
     let losers: [Task<T>?; N] = [

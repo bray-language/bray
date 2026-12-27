@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use bray_codegen::{
-    CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenInstance, CodegenTarget,
+    CodegenCallableMapping, CodegenConstantMapping, CodegenConstantTermMapping, CodegenInstance,
     CodegenTerminatorMapping, CodegenUnit, child_constants, demanded_callable_instances, demanded_constants,
 };
 use bray_symbols::ConstantValueKind;
@@ -15,7 +15,6 @@ impl Compilation {
     pub(super) fn codegen_callables(
         &self,
         unit: &CodegenUnit,
-        target: &CodegenTarget,
         reachability: &ConcreteCodegenReachability,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CodegenCallableMapping>, CodegenPreparationError> {
@@ -29,7 +28,7 @@ impl Compilation {
                 )
             })?;
 
-            let mapping = match self.concrete_codegen_callee(owner_realization, &demand, None, target, cancellation)? {
+            let mapping = match self.concrete_codegen_callee(owner_realization, &demand, None, cancellation)? {
                 ConcreteCodegenCallee::Instance(instance) => CodegenCallableMapping::new(
                     owner.clone(),
                     demand.site(),

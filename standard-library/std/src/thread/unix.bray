@@ -24,7 +24,6 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
             ThreadNameError.Platform(
                 {
                     code = status as i64,
-                    has_code = true,
                 },
             )
         );

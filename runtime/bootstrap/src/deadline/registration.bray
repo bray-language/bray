@@ -15,7 +15,7 @@ trusted internal func register(pos owner: &Reference, deadline: u64, event: usiz
 
     while true
     {
-        let required = match consume trusted try_register(
+        let required = match consume trusted register_prepared(
             owner,
             prepared = &mut prepared,
             deadline = deadline,
@@ -45,7 +45,7 @@ trusted internal func register(pos owner: &Reference, deadline: u64, event: usiz
 }
 
 // Returns the number of entries to prepare memory for when the current memory is full.
-trusted internal func try_register(
+trusted internal func register_prepared(
     pos owner: &Reference,
     prepared: &mut(std.memory.RawBuffer<Entry>?),
     deadline: u64,

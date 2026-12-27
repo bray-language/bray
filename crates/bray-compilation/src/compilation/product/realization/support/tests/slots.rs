@@ -3,7 +3,6 @@ use bray_ir::{
 };
 
 use super::lifecycle_fixtures::{generated_lifecycle, standard_memory_request};
-use super::targets::codegen_target;
 use crate::{CancellationToken, Compilation};
 
 const SLOT_BUFFER: &str = r#"
@@ -92,10 +91,9 @@ fn a_slot_buffer_admits_its_traversal_when_it_is_made() {
 #[test]
 fn a_slot_buffer_gives_up_a_slot_before_its_element_ends_and_gives_back_all_capacity() {
     let compilation = Compilation::load(standard_memory_request(SLOT_BUFFER, false));
-    let target = codegen_target(&compilation);
     let buffer = crate::test_support::source_function_parameter_type(&compilation, "inspect");
 
-    let destruction = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(buffer), 140);
+    let destruction = generated_lifecycle(&compilation, MirHelperReference::Destroy(buffer), 140);
 
     assert_eq!(destruction.validate(), Ok(()));
 

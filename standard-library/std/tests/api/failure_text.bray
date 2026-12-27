@@ -1,0 +1,45 @@
+module bray.standard_library_tests.failure_text;
+
+using std.bytes;
+using std.channel;
+using std.channel.SendErrorFormat;
+using std.channel.SendNowErrorFormat;
+using std.format;
+using std.format.ByteSinkFormatting;
+using std.memory;
+using std.sync;
+using std.sync.LockErrorFormat;
+
+internal func assert_text<Value>(
+    pos value: &Value,
+    pos expected: string,
+    width: usize = 0
+) -> Result<unit, std.memory.MemoryLayoutError>
+    with(Value: std.format.Format<std.format.ByteSink>)
+{
+    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
+    let options: std.format.Options = std.format.Options(width = width);
+
+    try std.format.Argument<Value>(value, options = options).write_to<std.format.ByteSink>(&mut sink);
+
+    assert(std.bytes.equals(sink.as_bytes(), expected.as_bytes()));
+
+    return Ok(unit);
+}
+
+@test
+func every_concurrency_error_describes_itself() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let closed: std.channel.SendError<i32> = .Closed(1);
+    let refused: std.channel.SendNowError<i32> = .Closed(1);
+    let full: std.channel.SendNowError<i32> = .Full(1);
+    let interrupted: std.sync.LockError = .Interrupted;
+
+    try assert_text<std.channel.SendError<i32>>(&closed, "the receiver of the channel is closed");
+    try assert_text<std.channel.SendNowError<i32>>(&refused, "the receiver of the channel is closed");
+    try assert_text<std.channel.SendNowError<i32>>(&full, "the channel has no room for another message");
+    try assert_text<std.sync.LockError>(&interrupted, "a change to the value behind a lock didn't finish");
+    try assert_text<std.channel.SendError<i32>>(&closed, "   the receiver of the channel is closed", width = 40);
+
+    return Ok(unit);
+}

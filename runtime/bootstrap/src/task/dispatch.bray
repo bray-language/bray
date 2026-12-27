@@ -71,7 +71,7 @@ trusted internal func complete_dispatch(
     {
         let mut guard = trusted lock_cell(reference);
 
-        return trusted publish_outcome(owner, guard.get(), outcome = Phase.Completed(progress.payload));
+        return trusted publish_outcome(owner, guard.get_mut(), outcome = Phase.Completed(progress.payload));
     }
 
     let mut outcome: bray.runtime.bootstrap.ReportOutcome =
@@ -82,7 +82,7 @@ trusted internal func complete_dispatch(
     };
 
     let mut guard = trusted lock_cell(reference);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     // Implicit resolution can retain an unobserved panic as a suppressed report,
     // which needs a preadmitted record. The unused failure record becomes it.
@@ -138,7 +138,7 @@ trusted internal func add_worker_failure(
     let reserved =
     {
         let mut guard = trusted lock_cell(reference);
-        let control = guard.get();
+        let control = guard.get_mut();
 
         yield std.memory.replace<bray.runtime.bootstrap.ReportRecords>(
             &mut control.failure_records,

@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
@@ -97,8 +98,25 @@ struct CodegenInstanceData {
 }
 
 /// Stable identity of one concrete MIR definition generated for one target.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CodegenInstanceKey(Arc<CodegenInstanceData>);
+
+impl Ord for CodegenInstanceKey {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // Most lookups find the key itself, which `Arc` checks only for equality.
+        if Arc::ptr_eq(&self.0, &other.0) {
+            Ordering::Equal
+        } else {
+            self.0.cmp(&other.0)
+        }
+    }
+}
+
+impl PartialOrd for CodegenInstanceKey {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
 
 impl CodegenInstanceKey {
     /// Creates a concrete identity from its template, specialization, witnesses, and target.

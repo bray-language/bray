@@ -19,9 +19,8 @@ impl super::Compilation {
 
     /// Returns the target that the bodies of this compilation are lowered for.
     pub(in crate::compilation) fn mir_target(&self) -> bray_ir::MirTargetContract {
-        let target = self.selected_target();
-
-        bray_ir::MirTargetContract::new(target.profile().clone(), target.runtime_abi())
+        // The units and keys of generated code own their share of the target.
+        self.selected_target().mir().clone()
     }
 }
 

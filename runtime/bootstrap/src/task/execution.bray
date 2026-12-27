@@ -26,7 +26,7 @@ trusted internal func next_execution(pos owner: &Reference) -> bray.runtime.boot
         ensures(trusted resolution_owner(owner = owner))
     }
 {
-    let mut guard = trusted lock_cell(owner);
+    let guard = trusted lock_cell(owner);
     let control = guard.get();
 
     return control.execution;
@@ -74,7 +74,7 @@ trusted internal func release_dispatch(
     let reference = trusted dispatch_reference(&owner);
     let mut guard = trusted lock_cell(reference);
 
-    let control = guard.get();
+    let control = guard.get_mut();
 
     if owner.failed
     {
@@ -116,7 +116,7 @@ trusted internal func acquire_dispatch(
     let (root, failure) =
     {
         let mut guard = trusted lock_cell(reference);
-        let control = guard.get();
+        let control = guard.get_mut();
         let failure = control.failure;
 
         if !available || !begin_dispatch(control)
@@ -166,7 +166,7 @@ trusted internal func withdraw_stale_wait(pos reference: &Reference) -> bool
 {
     let failed =
     {
-        let mut guard = trusted lock_cell(reference);
+        let guard = trusted lock_cell(reference);
 
         yield guard.get().failure.stage != 0;
     };

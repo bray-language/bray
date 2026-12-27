@@ -168,7 +168,7 @@ impl Compilation {
             let (callable, witnesses) =
                 self.product_root_callable(symbol, definition, &binding_context, cancellation)?;
 
-            let callable = self.concrete_codegen_callable(callable, witnesses, target, cancellation)?;
+            let callable = self.concrete_codegen_callable(callable, witnesses, cancellation)?;
 
             if semantic.kind() == ProductKind::Library {
                 roots.extend(
@@ -242,7 +242,7 @@ impl Compilation {
             instance,
             specialization,
             &witnesses,
-            bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
+            self.mir_target(),
         )))
     }
 

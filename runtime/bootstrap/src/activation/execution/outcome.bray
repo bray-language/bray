@@ -92,7 +92,7 @@ trusted internal func admitted_record(pos admitted: &mut bray.runtime.bootstrap.
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool: &mut bray.runtime.bootstrap.ReportPool = guard.get();
+    let pool: &mut bray.runtime.bootstrap.ReportPool = guard.get_mut();
 
     return bray.runtime.bootstrap.detach_record(pool, admitted);
 }

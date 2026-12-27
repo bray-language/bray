@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget};
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
-use crate::typing::inference::{ExpressionTypeSession, SessionProgress};
+use crate::typing::inference::{ExpressionTypeSession, SessionProgress, element_values, possible_values};
 use crate::{
     CallableCandidate, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
     NestedCallableEvidence,
@@ -159,7 +159,21 @@ where
             );
         };
 
-        add_parameter_expectations(request, candidates.iter(), call.arguments(), session);
+        // The own type of a function name or a lambda can still select a candidate that is left out until then, so the
+        // other candidates don't decide yet what the arguments become.
+        if materialized.is_incomplete
+            && call
+                .arguments()
+                .iter()
+                .any(|argument| hides_own_type(request, types, session, argument.expression()))
+        {
+            continue;
+        }
+
+        // While a candidate is left out, only the candidates that accept the arguments say what they expect.
+        if !materialized.is_incomplete {
+            add_parameter_expectations(request, candidates.iter(), call.arguments(), session);
+        }
 
         let Some(candidates) = viable_candidates(request, types, prepared_call, &prepared.member_targets, candidates)?
         else {
@@ -174,6 +188,25 @@ where
     }
 
     Ok(SessionProgress::Complete(()))
+}
+
+/// Whether an argument can have a function or a lambda as its value, or in a tuple or an array, whose own type calls can't
+/// see yet.
+fn hides_own_type<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &bray_bound_tree::CheckedExpressionTypes,
+    session: &ExpressionTypeSession<'_, C>,
+    argument: BoundExpressionId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    possible_values(request, types, argument).into_iter().any(|(value, _)| {
+        session.hides_own_type(value)
+            || element_values(request.view(), value)
+                .into_iter()
+                .any(|element| hides_own_type(request, types, session, element))
+    })
 }
 
 fn viable_candidates<'candidate, C>(

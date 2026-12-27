@@ -684,7 +684,6 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
         .concrete_codegen_callable(
             CallableInstanceData::new(definition, callable_substitution),
             [witness],
-            &target,
             &cancellation,
         )
         .unwrap_or_else(|error| panic!("test concrete root must realize: {error:?}"));

@@ -19,9 +19,11 @@ struct SpinLockGuard<T>
 
     internal trusted func pointer() -> DataPointer<T>
         ensures(
+            trusted core.memory.valid_read<T>(pointer = result, count = 1),
             trusted core.memory.valid_write<T>(pointer = result, count = 1),
             trusted core.memory.aligned_for<T>(pointer = result),
             trusted core.memory.initialized_as<T>(pointer = result),
+            trusted core.memory.shared_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.exclusive_alias_valid<T>(pointer = result, count = 1),
             trusted core.memory.epoch_current<T>(pointer = result, count = 1),
             trusted core.memory.synchronized_access<T>(pointer = result, count = 1),
@@ -33,7 +35,17 @@ struct SpinLockGuard<T>
         return core.memory.guarded_address<T>(&self.lock.value);
     }
 
-    trusted mut func get() -> &mut T
+    trusted func get() -> &T
+        executes(pure, total)
+        borrows(&self)
+        uses(raw_memory, unchecked_alias)
+    {
+        let value = self.pointer();
+
+        return trusted &value.*;
+    }
+
+    trusted mut func get_mut() -> &mut T
         executes(pure, total)
         borrows(&mut self)
         uses(raw_memory, unchecked_alias)

@@ -967,7 +967,7 @@ fn values_from_guard_helpers_keep_what_the_guard_requires() {
             ensures(trusted std.sync.spin_lock.acquired(&guard.acquisition))
             borrows(guard)
         {
-            return guard.get();
+            return guard.get_mut();
         }
 
         func bump(pos state: &mut State) { state.count += 1; }
@@ -1010,7 +1010,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
         func increment(pos lock: &std.sync.SpinLock<i32>)
             requires(trusted std.sync.spin_lock.valid(marker = &lock.instance)) {
             let mut guard: std.sync.SpinLockGuard<i32> = lock.lock();
-            let value: &mut i32 = guard.get();
+            let value: &mut i32 = guard.get_mut();
 
             value.* += 1;
 
@@ -1038,7 +1038,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
                 let lock: std.sync.SpinLock<i32> = std.sync.SpinLock<i32>(7);
                 let mut guard: std.sync.SpinLockGuard<i32> = lock.lock();
 
-                return guard.get();
+                return guard.get_mut();
             }
         "#,
             bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
@@ -1054,7 +1054,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
             func use_after_unlock(pos lock: &std.sync.SpinLock<i32>)
                 requires(trusted std.sync.spin_lock.valid(marker = &lock.instance)) {
                 let mut guard: std.sync.SpinLockGuard<i32> = lock.lock();
-                let value: &mut i32 = guard.get();
+                let value: &mut i32 = guard.get_mut();
 
                 guard.unlock();
 
@@ -3769,12 +3769,12 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
             ensures(trusted std.sync.spin_lock.acquired(&result.acquisition)) { return LOCK.lock(); }
         func static_caller(pos callback: func() -> unit) {
             let mut guard = acquire();
-            change(guard.get(), callback);
+            change(guard.get_mut(), callback);
         }
         func access(pos guard: &mut std.sync.SpinLockGuard<u32>) -> &mut u32
             requires(trusted std.sync.spin_lock.acquired(&guard.acquisition))
             ensures(trusted std.sync.spin_lock.acquired(&guard.acquisition)) {
-            return guard.get();
+            return guard.get_mut();
         }
         func change(pos value: &mut u32, pos callback: func() -> unit) { callback(); value.* += 1; }
         func caller(pos callback: func() -> unit) {
@@ -3786,7 +3786,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
             let constructed = std.sync.SpinLock<u32>(7);
             let owner = constructed;
             let mut guard = owner.lock();
-            let value = guard.get();
+            let value = guard.get_mut();
             value.* += 1;
         }
         func reconstructed_owner() {

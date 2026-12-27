@@ -86,7 +86,7 @@ trusted internal func test_entry_selection(pos entry: u32) -> u8
 {
     {
         let mut guard = session_lock().lock();
-        let session = guard.get();
+        let session = guard.get_mut();
 
         if session matches none
         {
@@ -134,7 +134,7 @@ internal func fail(pos kind: u8, pos detail: u64?)
 {
     let mut guard = session_lock().lock();
 
-    if let ?mut session = guard.get()
+    if let ?mut session = guard.get_mut()
     {
         session.fail(kind, detail);
     }
@@ -171,7 +171,7 @@ internal func observe_event(pos event: bray_runtime_bootstrap.bray.runtime.boots
         {
             let mut guard = session_lock().lock();
 
-            if let ?mut session = guard.get()
+            if let ?mut session = guard.get_mut()
             {
                 session.leaving.count += 1;
 
@@ -191,7 +191,7 @@ internal func start_timer()
 {
     let limit =
     {
-        let mut guard = session_lock().lock();
+        let guard = session_lock().lock();
 
         yield match guard.get()
         {
@@ -217,7 +217,7 @@ internal func record_outcome(pos state: u32, pos payload: usize)
 {
     let mut guard = session_lock().lock();
 
-    if let ?mut session = guard.get()
+    if let ?mut session = guard.get_mut()
     {
         match state
         {
@@ -259,7 +259,7 @@ internal func record_returned_error()
 {
     let mut guard = session_lock().lock();
 
-    if let ?mut session = guard.get()
+    if let ?mut session = guard.get_mut()
     {
         if session.command.error_type().length() == 0
         {
@@ -368,7 +368,7 @@ trusted internal func record_report(
     let excess = bray.runtime.test_host.outcome.encode_report(&mut encoded, &report, message.as_slice());
     let mut guard = session_lock().lock();
 
-    if let ?mut session = guard.get()
+    if let ?mut session = guard.get_mut()
     {
         if !session.record.observe(
             {
@@ -389,7 +389,7 @@ internal func keep_failure(pos kind: u8, pos detail: u64?)
 {
     let mut guard = session_lock().lock();
 
-    if let ?mut session = guard.get()
+    if let ?mut session = guard.get_mut()
     {
         session.record.fail(kind, detail);
     }
@@ -402,7 +402,7 @@ internal func finish()
     {
         let mut guard = session_lock().lock();
 
-        yield std.memory.replace<(Session?)>(guard.get(), none);
+        yield std.memory.replace<(Session?)>(guard.get_mut(), none);
     };
 
     if let ?current = taken
@@ -533,7 +533,7 @@ internal func wait_for_limit()
 
     let mut guard = session_lock().lock();
 
-    if let ?mut session = guard.get()
+    if let ?mut session = guard.get_mut()
     {
         _ = session.observe(encoded);
     }

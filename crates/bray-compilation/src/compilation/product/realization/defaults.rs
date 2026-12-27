@@ -1,5 +1,4 @@
 use bray_binder::BindingQueryContext;
-use bray_codegen::CodegenTarget;
 use bray_ir::{
     MirExecutableTemplateId, MirHelperReference, MirImportedExecutableKey, MirOperationId, MirOperationKind, MirUnitKey,
 };
@@ -19,7 +18,6 @@ impl Compilation {
         operation_id: MirOperationId,
         operation: &MirOperationKind,
         provider: DefaultValueProvider,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let reference = MirHelperReference::DefaultValue(provider);
@@ -46,7 +44,7 @@ impl Compilation {
                 );
 
                 let super::super::specialization::ConcreteCodegenCallee::Instance(callee) =
-                    self.concrete_codegen_callee(owner, &demand, Some(provider), target, cancellation)?
+                    self.concrete_codegen_callee(owner, &demand, Some(provider), cancellation)?
                 else {
                     panic!("runtime default owner selects an executable body: {callable:?}");
                 };

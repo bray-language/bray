@@ -31,25 +31,17 @@ struct Session
 
         std.run.checkpoint();
 
-        match consume std.channel.bounded<i32>(capacity = 1)
+        let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
+        let sending = send_later(sender).start();
+
+        // The wait of the channel reaches a checkpoint of its own.
+        match await receiver.receive()
         {
-            case Ok(endpoints)
-            {
-                let (sender, mut receiver) = endpoints;
-                let sending = send_later(sender).start();
-
-                // The wait of the channel reaches a checkpoint of its own.
-                match consume await receiver.receive()
-                {
-                    case .Received(value) { assert(value == 7, "the channel lost its value"); }
-                    case _ { panic("the channel closed too early"); }
-                }
-
-                try await sending.join();
-            }
-            case Error(_) { panic("the channel was not created"); }
+            case ?value { assert(value == 7, "the channel lost its value"); }
+            case none { panic("the channel closed too early"); }
         }
 
+        try await sending.join();
         await std.task.checkpoint();
 
         _ = core.atomic.fetch_add<usize, 3>(&FINALIZED, value = 1);

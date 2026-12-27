@@ -52,7 +52,7 @@ trusted internal func cover(pos owner: &Reference, rows: usize) -> bool
         {
             let mut guard = trusted lock(trusted domain(owner));
 
-            yield match consume add_rows(guard.get(), &mut entries, prepared_queues = &mut queues, rows = rows)
+            yield match consume add_rows(guard.get_mut(), &mut entries, prepared_queues = &mut queues, rows = rows)
             {
                 case Ok(ready) { return ready; }
                 case Error(request) { yield request; }
@@ -167,7 +167,7 @@ trusted internal func register(
 
     {
         let mut guard = trusted lock(value);
-        let state = guard.get();
+        let state = guard.get_mut();
         let index = std.numeric.truncate_to<usize, u64>(registration & 0xffffffff);
         let row = entry(state, index);
 

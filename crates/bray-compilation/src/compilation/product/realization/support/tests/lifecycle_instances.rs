@@ -5,8 +5,6 @@ use bray_ir::{MirCleanupPhase, MirHelperReference};
 use bray_symbols::TypeData;
 use bray_testing::{test_mir_unit, test_mir_unit_for_target, test_mir_unit_with_declaration};
 
-use super::targets::codegen_target;
-
 use crate::compilation::product::realization::support::dependency_symbol;
 use crate::compilation::product::specialization::ConcreteCodegenInstance;
 use crate::test_support::compilation;
@@ -14,7 +12,6 @@ use crate::test_support::compilation;
 #[test]
 fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -40,7 +37,7 @@ fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
         .cloned()
         .map(|reference| {
             compilation
-                .concrete_codegen_lifecycle(reference, &target)
+                .concrete_codegen_lifecycle(reference)
                 .expect("lifecycle instance must realize")
         })
         .collect::<Vec<_>>();
@@ -100,8 +97,6 @@ fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
 
     assert!(!compilation.check_diagnostics().has_errors());
 
-    let target = codegen_target(&compilation);
-
     let symbols = compilation
         .symbol_graph()
         .expect("fixture compilation must build its symbol graph");
@@ -123,7 +118,7 @@ fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
 
     let realize = |reference| {
         compilation
-            .concrete_codegen_lifecycle(reference, &target)
+            .concrete_codegen_lifecycle(reference)
             .expect("lifecycle instance must realize")
     };
 
@@ -171,11 +166,11 @@ fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
         .expect("second aggregate type must intern");
 
     let first = first
-        .concrete_codegen_lifecycle(MirHelperReference::Destroy(first_type), &codegen_target(&first))
+        .concrete_codegen_lifecycle(MirHelperReference::Destroy(first_type))
         .expect("first lifecycle instance must realize");
 
     let second = second
-        .concrete_codegen_lifecycle(MirHelperReference::Destroy(second_type), &codegen_target(&second))
+        .concrete_codegen_lifecycle(MirHelperReference::Destroy(second_type))
         .expect("second lifecycle instance must realize");
 
     assert_eq!(first.key(), second.key());
@@ -194,7 +189,6 @@ fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
 #[test]
 fn lifecycle_payload_must_match_the_stable_key_role() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let ty = compilation
         .semantic_value_store()
@@ -203,7 +197,7 @@ fn lifecycle_payload_must_match_the_stable_key_role() {
         .expect("test type must intern");
 
     let finalize = compilation
-        .concrete_codegen_lifecycle(MirHelperReference::StaticFinalize(ty), &target)
+        .concrete_codegen_lifecycle(MirHelperReference::StaticFinalize(ty))
         .expect("finalization instance must realize");
 
     assert!(
@@ -274,8 +268,6 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
 
     assert!(!compilation.check_diagnostics().has_errors());
 
-    let target = codegen_target(&compilation);
-
     let symbols = compilation
         .symbol_graph()
         .expect("fixture compilation must build its symbol graph");
@@ -300,7 +292,7 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
         let reference = MirHelperReference::Destroy(ty);
 
         let owner = compilation
-            .concrete_codegen_lifecycle(reference.clone(), &target)
+            .concrete_codegen_lifecycle(reference.clone())
             .expect("lifecycle instance must realize");
 
         let mir = compilation

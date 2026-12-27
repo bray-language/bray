@@ -6,14 +6,14 @@ using internal std.platform.heap;
 
 trusted func allocate(bytes: usize, align: usize) -> DataPointer<u8>
 {
-    let allocation: DataPointer<u8> = try_allocate(bytes, align = align);
+    let allocation: DataPointer<u8> = allocate_or_null(bytes, align = align);
 
     assert(!std.memory.is_null<u8>(allocation), "memory allocation failed");
 
     return allocation;
 }
 
-trusted internal func try_allocate(pos bytes: usize, align: usize) -> DataPointer<u8>
+trusted internal func allocate_or_null(pos bytes: usize, align: usize) -> DataPointer<u8>
 {
     assert(align != 0 && align & align - 1 == 0, "memory allocation alignment must be a nonzero power of two");
 

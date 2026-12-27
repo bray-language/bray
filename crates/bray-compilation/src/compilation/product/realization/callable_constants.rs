@@ -2,13 +2,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_binder::BindingQueryContext;
 use bray_codegen::{
-    CodegenConstantCallableMapping, CodegenStaticStorageMapping, CodegenSymbolKey, CodegenTarget, CodegenUnit,
-    child_constants, demanded_constants,
+    CodegenConstantCallableMapping, CodegenStaticStorageMapping, CodegenSymbolKey, CodegenUnit, child_constants,
+    demanded_constants,
 };
-use bray_ir::{
-    MirAnonymousCallableReference, MirExecutableTemplateId, MirImportedExecutableKey, MirTargetContract, MirUnit,
-    MirUnitKey,
-};
+use bray_ir::{MirAnonymousCallableReference, MirExecutableTemplateId, MirImportedExecutableKey, MirUnit, MirUnitKey};
 use bray_symbols::{
     CallableDefinitionId, CallableExecution, ConstantCallable, ConstantCode, ConstantValueId, ConstantValueKind,
     GenericOwnerId, GenericSubstitutionData, ImplementationInstanceId, ImplementationRequirementKey, SelfTypeContext,
@@ -59,7 +56,6 @@ impl Compilation {
         &self,
         unit: &CodegenUnit,
         static_storages: &[CodegenStaticStorageMapping],
-        target: &CodegenTarget,
         reachability: &ConcreteCodegenReachability,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CodegenConstantCallableMapping>, CodegenPreparationError> {
@@ -75,8 +71,7 @@ impl Compilation {
                 .find(|storage| storage.owner() == instance.key() && storage.defines_storage())
                 .map(CodegenStaticStorageMapping::initial_value);
 
-            let callables =
-                self.codegen_constant_callables(owner, instance.mir(), initial_value, target, cancellation)?;
+            let callables = self.codegen_constant_callables(owner, instance.mir(), initial_value, cancellation)?;
 
             mappings.extend(callables.into_iter().map(|(value, callable)| {
                 let key = callable.instance.key().clone();
@@ -100,7 +95,6 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         mir: &MirUnit,
         initial_value: Option<ConstantValueId>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<ConstantValueId, ConcreteConstantCallable>, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
@@ -120,14 +114,13 @@ impl Compilation {
                         owner,
                         values.callable_instance_data(*callable),
                         *implementation,
-                        target,
                         cancellation,
                     )?;
 
                     // The value doesn't say whether a path through a trait selected the function.
                     self.entered_through_trait(function, cancellation)?
                 }
-                ConstantCallable::Code(lambda) => self.concrete_codegen_lambda(owner, lambda, target, cancellation)?,
+                ConstantCallable::Code(lambda) => self.concrete_codegen_lambda(owner, lambda, cancellation)?,
             };
 
             let TypeData::Callable(ty) = values.type_data(data.ty()) else {
@@ -145,7 +138,6 @@ impl Compilation {
         &self,
         owner: &ConcreteCodegenInstance,
         lambda: &ConstantCode,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let reference = match self.constant_code_unit(lambda) {
@@ -196,7 +188,7 @@ impl Compilation {
             self.codegen_specialization(substitution)?,
             &self.concrete_codegen_witnesses(witnesses, cancellation)?,
             implementation,
-            MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
+            self.mir_target(),
         );
 
         self.concrete_codegen_anonymous_callable(&around, &reference, lambda.ty)

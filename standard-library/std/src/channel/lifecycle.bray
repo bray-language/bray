@@ -127,7 +127,7 @@ trusted internal func register_waiter<T>(pos shared: &ChannelCore<T>, pos kind: 
     )
 {
     let mut state = shared.state.lock();
-    let channel: &mut ChannelState<T> = state.get();
+    let channel: &mut ChannelState<T> = state.get_mut();
 
     let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
         ensures(trusted std.channel.owner.valid(marker))
@@ -164,7 +164,7 @@ trusted internal func withdraw_waiter<T>(pos shared: &ChannelCore<T>, ticket: us
     let message: T? =
     {
         let mut state = shared.state.lock();
-        let channel: &mut ChannelState<T> = state.get();
+        let channel: &mut ChannelState<T> = state.get_mut();
 
         let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.valid(marker))
@@ -226,7 +226,7 @@ trusted internal func notify_channel<T>(pos shared: &ChannelCore<T>)
     requires(trusted std.sync.spin_lock.valid(&shared.state.instance))
 {
     let mut state = shared.state.lock();
-    let channel: &mut ChannelState<T> = state.get();
+    let channel: &mut ChannelState<T> = state.get_mut();
 
     channel.wake_waiters();
 }
@@ -309,7 +309,7 @@ trusted internal func release_receiver<T>(
     let messages: (std.memory.SlotBuffer<T, std.collection.ring.Ring>)? =
     {
         let mut state = shared.state.lock();
-        let channel: &mut ChannelState<T> = state.get();
+        let channel: &mut ChannelState<T> = state.get_mut();
 
         let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.valid(marker))

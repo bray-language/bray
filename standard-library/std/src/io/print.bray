@@ -17,7 +17,7 @@ internal func flush_after_write<Sink>(pos sink: &mut Sink, written: usize) -> Re
     return checked_flush_result(result = result, written = written);
 }
 
-internal func try_print(pos text: string) -> Result<unit, IoError>
+internal func write_to_output(pos text: string) -> Result<unit, IoError>
 {
     let lock: StandardOutputLock = try acquire_standard_output();
     let mut output: UnlockedStandardOutput = unlocked_standard_output();
@@ -29,7 +29,7 @@ internal func try_print(pos text: string) -> Result<unit, IoError>
     return flush_after_write(&mut output, written = length);
 }
 
-internal func try_print_line(pos text: string) -> Result<unit, IoError>
+internal func write_line_to_output(pos text: string) -> Result<unit, IoError>
 {
     let lock: StandardOutputLock = try acquire_standard_output();
     let mut output: UnlockedStandardOutput = unlocked_standard_output();
@@ -51,7 +51,7 @@ internal func try_print_line(pos text: string) -> Result<unit, IoError>
 /// Writes text to standard output and flushes the stream. Panics if output fails.
 func print(pos text: string)
 {
-    match consume try_print(text)
+    match consume write_to_output(text)
     {
         case Ok(_) {}
         case Error(_) { panic("standard output failed"); }
@@ -61,7 +61,7 @@ func print(pos text: string)
 /// Writes text and a line ending to standard output, then flushes. Panics if output fails.
 func print_line(pos text: string)
 {
-    match consume try_print_line(text)
+    match consume write_line_to_output(text)
     {
         case Ok(_) {}
         case Error(_) { panic("standard output failed"); }
@@ -71,11 +71,11 @@ func print_line(pos text: string)
 /// Writes text and flushes standard output, returning exact accepted progress on failure.
 async func print_async(pos text: string) -> Result<unit, IoError>
 {
-    return try_print(text);
+    return write_to_output(text);
 }
 
 /// Writes text and a line ending, then flushes standard output, returning exact progress on failure.
 async func print_line_async(pos text: string) -> Result<unit, IoError>
 {
-    return try_print_line(text);
+    return write_line_to_output(text);
 }

@@ -54,7 +54,7 @@ impl Compilation {
         let mut initial_value = None;
 
         for demand in demanded_callable_instances_for_mir(mir) {
-            let callee = self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?;
+            let callee = self.concrete_codegen_callee(owner, &demand, None, cancellation)?;
 
             if let ConcreteCodegenCallee::Instance(dependency) = callee {
                 dependencies.push(ConcreteCodegenDemand::definition(
@@ -94,7 +94,6 @@ impl Compilation {
                     operation.kind(),
                     result_type,
                     &reference,
-                    target,
                     cancellation,
                 )? {
                     dependencies.push(ConcreteCodegenDemand::definition(
@@ -126,7 +125,7 @@ impl Compilation {
         }
 
         for callable in self
-            .codegen_constant_callables(owner, mir, initial_value, target, cancellation)?
+            .codegen_constant_callables(owner, mir, initial_value, cancellation)?
             .into_values()
         {
             dependencies.push(ConcreteCodegenDemand::definition(
@@ -173,10 +172,10 @@ impl Compilation {
 
         let native_storages = self.codegen_native_static_storages(unit, reachability, cancellation)?;
 
-        let callables = self.codegen_callables(unit, target, reachability, cancellation)?;
+        let callables = self.codegen_callables(unit, reachability, cancellation)?;
 
         let constant_callables =
-            self.codegen_constant_callable_mappings(unit, &static_storages, target, reachability, cancellation)?;
+            self.codegen_constant_callable_mappings(unit, &static_storages, reachability, cancellation)?;
 
         let symbols = self.codegen_symbols(
             product,
@@ -459,11 +458,11 @@ impl Compilation {
         // The type of a static is disposable, so a finalizer that still runs is synchronous and returns unit.
         let finalize = (!self
             .codegen_lifecycle_is_trivial(&bray_ir::MirHelperReference::StaticFinalize(ty), cancellation)?)
-        .then(|| self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::StaticFinalize(ty), target))
+        .then(|| self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::StaticFinalize(ty)))
         .transpose()?;
 
         let destroy = (!self.codegen_lifecycle_is_trivial(&bray_ir::MirHelperReference::Destroy(ty), cancellation)?)
-            .then(|| self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::Destroy(ty), target))
+            .then(|| self.concrete_codegen_lifecycle(bray_ir::MirHelperReference::Destroy(ty)))
             .transpose()?;
 
         let evaluated = self.evaluate_static_initializer(

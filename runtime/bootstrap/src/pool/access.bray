@@ -91,7 +91,7 @@ trusted internal func release() -> bool
         _ =
         {
             let mut guard = trusted lock();
-            let pool = guard.get();
+            let pool = guard.get_mut();
 
             if pool.credits != 0 || pool.available != pool.total || !bray.runtime.bootstrap.storage.blocks_released(
                 &pool.*
@@ -121,7 +121,7 @@ trusted internal func release() -> bool
     }
 
     // Deallocation may reenter admission. A newly allocated pool needs a later drain.
-    let mut guard = trusted lock();
+    let guard = trusted lock();
 
     let pool = guard.get();
 

@@ -152,7 +152,7 @@ trusted internal func watch_registration(pos owner: &Reference, registration: u6
     let audience: Audience =
     {
         let mut guard = trusted lock(value);
-        let state = guard.get();
+        let state = guard.get_mut();
         let index = index_of(state, registration = registration);
 
         if index == 0
