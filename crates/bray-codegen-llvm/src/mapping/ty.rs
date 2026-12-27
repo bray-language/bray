@@ -430,7 +430,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             .layout()
             .expect("LLVM type realization requires an established mapping or value");
 
-        // Words as wide as the alignment allows let a small value travel in registers.
+        // Words as wide as the alignment allows keep the number of parts small.
         let word = layout
             .alignment()
             .get()

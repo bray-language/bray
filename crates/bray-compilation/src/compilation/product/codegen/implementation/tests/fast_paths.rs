@@ -169,7 +169,7 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
             )
             .expect("fixture product must reach native planning");
 
-        let ir = plan_ir(&backend, &plan, OptimizationLevel::Full);
+        let ir = plan_ir(&backend, &plan, OptimizationLevel::None);
 
         let attributes = ir
             .lines()

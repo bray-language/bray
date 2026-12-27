@@ -1,6 +1,5 @@
 use bray_codegen::{CodegenAggregateCoercion, CodegenFailure};
 use bray_symbols::TypeId;
-use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValue, BasicValueEnum, PointerValue};
 
 use super::core::UnitTranslator;
@@ -14,12 +13,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: TypeId,
         coercion: &CodegenAggregateCoercion,
     ) -> Result<Vec<BasicValueEnum<'context>>, CodegenFailure> {
-        let storage = if self.types.is_address_value(ty)? {
+        let storage = if self.types.is_address_value(ty)? && !self.registers_exceed_value(ty, coercion)? {
             super::support::pointer_value(value).expect("ABI aggregate has its storage carrier")
         } else {
-            let storage = self.allocate_abi_storage(value.get_type(), coercion)?;
+            let storage = self.allocate_abi_storage(ty, coercion)?;
 
-            llvm(self.builder.build_store(storage, value))?;
+            self.store_value(storage, value, ty)?;
 
             storage
         };
@@ -67,19 +66,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<(), CodegenFailure> {
         assert_eq!(coercion.pieces().len(), pieces.len(), "ABI register pieces match their mapping");
 
-        let mapped = self.types.map(ty)?;
-        let target = self.types.target_data();
-        let size = target.get_store_size(&mapped);
-        let written = pieces.iter().map(|piece| target.get_store_size(&piece.get_type())).sum::<u64>();
-
-        // Only the first bytes of a register that is larger than the value belong to it.
-        let storage = if written > size {
-            self.allocate_abi_storage(mapped, coercion)?
+        let storage = if self.registers_exceed_value(ty, coercion)? {
+            self.allocate_abi_storage(ty, coercion)?
         } else {
             destination
         };
 
-        if written < size {
+        let mapped = self.types.map(ty)?;
+
+        if self.register_bytes(coercion)? < self.types.target_data().get_store_size(&mapped) {
             clear_storage(&self.builder, self.types, storage, mapped)?;
         }
 
@@ -100,24 +95,47 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    /// Allocates storage for a value that also holds its register pieces, because a register can be larger than the value.
+    /// Allocates storage for a value that also holds its registers, which can be larger than the value.
     fn allocate_abi_storage(
-        &self,
-        value: BasicTypeEnum<'context>,
+        &mut self,
+        ty: TypeId,
         coercion: &CodegenAggregateCoercion,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
-        let mut storage = value;
-
-        if let [piece] = coercion.pieces() {
-            let piece = self.types.abi_scalar_type(piece.scalar)?;
-            let target = self.types.target_data();
-
-            if target.get_abi_size(&piece) > target.get_abi_size(&value) {
-                storage = piece;
-            }
-        }
+        let storage = match coercion.pieces() {
+            [piece] if self.registers_exceed_value(ty, coercion)? => self.types.abi_scalar_type(piece.scalar)?,
+            _ => self.types.map(ty)?,
+        };
 
         self.allocate_temporary(storage, "abi.value")
+    }
+
+    /// Whether only the first bytes of the register belong to the value, as for a small structure on ARM.
+    fn registers_exceed_value(
+        &mut self,
+        ty: TypeId,
+        coercion: &CodegenAggregateCoercion,
+    ) -> Result<bool, CodegenFailure> {
+        let mapped = self.types.map(ty)?;
+        let exceed = self.register_bytes(coercion)? > self.types.target_data().get_store_size(&mapped);
+
+        assert!(
+            !exceed || coercion.pieces().len() == 1,
+            "several registers never hold more than their value: {coercion:?}"
+        );
+
+        Ok(exceed)
+    }
+
+    fn register_bytes(&self, coercion: &CodegenAggregateCoercion) -> Result<u64, CodegenFailure> {
+        coercion
+            .pieces()
+            .iter()
+            .map(|piece| {
+                let register = self.types.abi_scalar_type(piece.scalar)?;
+
+                Ok(self.types.target_data().get_store_size(&register))
+            })
+            .sum()
     }
 
     pub(super) fn encode_abi_result(
