@@ -125,14 +125,12 @@ macro_rules! impl_pattern_syntax {
             }
 
             fn pattern_name(&self) -> Option<SymbolName> {
-                self.identifier_token()
-                    .and_then(|token| symbol_name(self.source(), &token))
-                    .or_else(|| {
-                        self.paths()
-                            .next()
-                            .and_then(|path| path.identifier_tokens().last())
-                            .and_then(|token| symbol_name(self.source(), &token))
-                    })
+                self.identifier_token().and_then(|token| symbol_name(&token)).or_else(|| {
+                    self.paths()
+                        .next()
+                        .and_then(|path| path.identifier_tokens().last())
+                        .and_then(|token| symbol_name(&token))
+                })
             }
 
             fn pattern_literal(&self) -> Option<BoundPatternLiteral> {
@@ -255,7 +253,7 @@ pub(super) fn case_alternative_binding_occurrences(syntax: &CasePatternSyntax) -
 
 fn collect_case_binding_occurrences(syntax: &CasePatternSyntax, occurrences: &mut Vec<BindingOccurrence>) {
     if let Some(token) = syntax.simple_binding_token() {
-        push_binding_occurrence(syntax, SyntaxAnchor::from_node(syntax), token, occurrences);
+        push_binding_occurrence(SyntaxAnchor::from_node(syntax), token, occurrences);
     }
 
     for entry in syntax.case_pattern_entries() {
@@ -265,7 +263,7 @@ fn collect_case_binding_occurrences(syntax: &CasePatternSyntax, occurrences: &mu
             && entry.dot_dot_token().is_none()
             && let Some(token) = entry.identifier_token()
         {
-            push_binding_occurrence(&entry, SyntaxAnchor::from_node(&entry), token, occurrences);
+            push_binding_occurrence(SyntaxAnchor::from_node(&entry), token, occurrences);
         }
 
         for child in nested {
@@ -278,21 +276,12 @@ fn collect_case_binding_occurrences(syntax: &CasePatternSyntax, occurrences: &mu
     }
 }
 
-fn push_binding_occurrence(
-    syntax: &impl SourceSyntaxNode,
-    anchor: SyntaxAnchor,
-    token: SyntaxToken,
-    occurrences: &mut Vec<BindingOccurrence>,
-) {
+fn push_binding_occurrence(anchor: SyntaxAnchor, token: SyntaxToken, occurrences: &mut Vec<BindingOccurrence>) {
     if token.is_missing() {
         return;
     }
 
-    let Some(text) = token.text(syntax.source().text()) else {
-        return;
-    };
-
-    let Some(name) = SymbolName::try_new(text) else {
+    let Some(name) = SymbolName::try_new(token.shared_text()) else {
         return;
     };
 

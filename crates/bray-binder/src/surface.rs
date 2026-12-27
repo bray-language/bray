@@ -62,9 +62,8 @@ where
 
             for (ordinal, parameter) in parameters.parameters().enumerate() {
                 let token = parameter.identifier_token();
-                let source = bray_syntax::SourceSyntaxNode::source(&parameter);
 
-                if let Some(name) = token.text(source.text()).and_then(bray_symbols::SymbolName::try_new) {
+                if let Some(name) = bray_symbols::SymbolName::try_new(token.shared_text()) {
                     crate::entry::push_contract_parameter(
                         binder,
                         scope,

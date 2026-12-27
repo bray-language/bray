@@ -273,7 +273,7 @@ mod tests {
     use bray_source::TextSize;
 
     use crate::test_support::{
-        block_expression, identifier_path_with_trailing_space, keyword, snapshot as test_snapshot,
+        SPACE, block_expression, identifier_path_with_trailing_space, keyword, snapshot as test_snapshot, source_token,
         token_expression_from_token,
     };
     use crate::{IrrefutablePatternSyntax, SyntaxKind, SyntaxText, WithExpressionSyntax};
@@ -294,7 +294,7 @@ mod tests {
 
         builder.push_expression(token_expression_from_token(
             snapshot.clone(),
-            keyword(SyntaxKind::IdentifierToken, 12, 17, true),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 12, 17).with_trailing_trivia([SPACE]),
         ));
 
         builder.push_block_expression(block_expression(snapshot, 18, false));

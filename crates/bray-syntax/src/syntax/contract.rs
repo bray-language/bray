@@ -1,7 +1,7 @@
 use crate::node::define_source_syntax_node;
 use crate::{
-    AccessExpressionSyntax, CallOperationSyntax, ExpressionSyntax, PathSyntax, SourceSyntaxNode, SyntaxKind,
-    SyntaxToken, SyntaxWalkControl, TraitApplicationSyntax, TypeExpressionSyntax, walk_direct_child_nodes,
+    AccessExpressionSyntax, CallOperationSyntax, ExpressionSyntax, PathSyntax, SyntaxKind, SyntaxToken,
+    SyntaxWalkControl, TraitApplicationSyntax, TypeExpressionSyntax, walk_direct_child_nodes,
 };
 
 /// A trait-satisfaction constraint retained inside a static predicate expression.
@@ -144,7 +144,7 @@ impl ExpressionSyntax {
 
         let name = callee.identifier_token()?;
 
-        (steps == 0 && name.text(callee.source().text()) == Some("isolated")).then_some(call)
+        (steps == 0 && name.text() == "isolated").then_some(call)
     }
 }
 

@@ -1,6 +1,6 @@
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::{CallableParameterMode, LocalScopeId, SymbolOrdinal};
-use bray_syntax::{LambdaExpressionSyntax, SourceSyntaxNode};
+use bray_syntax::LambdaExpressionSyntax;
 
 use super::name::symbol_name;
 use super::{BindingError, BindingResult};
@@ -57,7 +57,7 @@ where
 
             let token = parameter.identifier_token();
 
-            let Some(name) = symbol_name(parameter.source(), &token) else {
+            let Some(name) = symbol_name(&token) else {
                 continue;
             };
 

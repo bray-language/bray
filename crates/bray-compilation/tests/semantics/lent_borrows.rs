@@ -522,6 +522,7 @@ fn a_clause_entry_names_targets_tuple_elements_elements_and_ranges() {
             DiagnosticKind::CheckingAccessPathClauseUnsupported,
         ),
         ("borrows(shelf.items[0..missing])", DiagnosticKind::BindingUnresolvedName),
+        ("borrows(shelf.4294967296)", DiagnosticKind::CheckingAccessPathClauseUnsupported),
         ("borrows(shelf.count[0])", DiagnosticKind::CheckingAccessPathClauseUnsupported),
         (
             "borrows(shelf.items[0].*)",

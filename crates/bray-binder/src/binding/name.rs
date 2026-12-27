@@ -4,18 +4,14 @@ use bray_diagnostics::{
 };
 use bray_source::SourceSpan;
 use bray_symbols::{MemberLookupResult, SymbolName};
-use bray_syntax::{PathSyntax, SourceSyntaxNode, SyntaxToken};
+use bray_syntax::{PathSyntax, SyntaxToken};
 
 use crate::BindingQueryContext;
 use crate::binder::Binder;
 use crate::lookup::{PathBindingContext, ResolvedName, lookup_unqualified_name};
 
-pub(crate) fn symbol_name(source: &bray_source::SourceSnapshot, token: &SyntaxToken) -> Option<SymbolName> {
-    if token.is_missing() {
-        return None;
-    }
-
-    SymbolName::try_new(token.text(source.text())?)
+pub(crate) fn symbol_name(token: &SyntaxToken) -> Option<SymbolName> {
+    SymbolName::try_new(token.shared_text())
 }
 
 pub(super) fn is_bytes_type_path(path: &PathSyntax) -> bool {
@@ -25,7 +21,7 @@ pub(super) fn is_bytes_type_path(path: &PathSyntax) -> bool {
         return false;
     };
 
-    tokens.next().is_none() && token.text(path.source().text()) == Some("bytes")
+    tokens.next().is_none() && token.text() == "bytes"
 }
 
 pub(super) fn name_is_available<C>(
@@ -37,7 +33,7 @@ pub(super) fn name_is_available<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let Some(name) = token.text(source.text()).and_then(SymbolName::try_new) else {
+    let Some(name) = SymbolName::try_new(token.shared_text()) else {
         return false;
     };
 

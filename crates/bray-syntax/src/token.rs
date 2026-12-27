@@ -1,11 +1,14 @@
+use std::collections::HashSet;
 use std::fmt::{self, Write};
+use std::sync::Arc;
 
+use bray_base::ContentHashBuilder;
 use bray_source::{TextRange, TextSize};
 
-use crate::green::{GreenToken, checked_add};
-use crate::text::text_from_writer;
-use crate::trivia::TriviaList;
-use crate::{SyntaxKind, SyntaxTrivia};
+use crate::SyntaxKind;
+use crate::green::{checked_add, checked_sub};
+use crate::text::{text_from_writer, text_width};
+use crate::trivia::{SyntaxTrivia, Trivia, TriviaRef, Whitespace};
 
 /// Presence state for a syntax token.
 ///
@@ -32,11 +35,206 @@ impl SyntaxTokenPresence {
     }
 }
 
+/// The texts of the tokens of one source, so tokens with the same text share it.
+#[derive(Debug, Default)]
+pub struct SharedTexts(HashSet<Arc<str>, ContentHashBuilder>);
+
+impl SharedTexts {
+    fn share(&mut self, text: &str) -> Arc<str> {
+        if let Some(shared) = self.0.get(text) {
+            return Arc::clone(shared);
+        }
+
+        let shared = Arc::<str>::from(text);
+
+        self.0.insert(Arc::clone(&shared));
+
+        shared
+    }
+}
+
+/// A token without its position, as green syntax nodes store it.
+///
+/// A tree has a token for every few bytes of its source, so the common ones take little memory.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum GreenToken {
+    /// A token with the fixed text of its kind, or without text for a kind that has none.
+    Fixed {
+        kind: SyntaxKind,
+        leading: Whitespace,
+        trailing: Whitespace,
+    },
+    /// A token with another text.
+    Text {
+        kind: SyntaxKind,
+        leading: Whitespace,
+        trailing: Whitespace,
+        text: Arc<str>,
+    },
+    /// A token with comments or unusual whitespace around it.
+    Commented {
+        kind: SyntaxKind,
+        token: Arc<CommentedToken>,
+    },
+    /// A token that syntax recovery inserted.
+    Missing {
+        kind: SyntaxKind,
+    },
+    /// The place of a body whose content is hidden.
+    Hidden {
+        width: TextSize,
+        leading: TextSize,
+        trailing: TextSize,
+    },
+}
+
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct CommentedToken {
+    /// The text, unless the kind has it.
+    text: Option<Arc<str>>,
+    leading: Trivia,
+    trailing: Trivia,
+}
+
+impl GreenToken {
+    fn new(kind: SyntaxKind, text: &str, texts: &mut SharedTexts) -> Self {
+        let (leading, trailing) = (Whitespace::NONE, Whitespace::NONE);
+
+        if text == fixed_text(kind) {
+            Self::Fixed { kind, leading, trailing }
+        } else {
+            Self::Text { kind, leading, trailing, text: texts.share(text) }
+        }
+    }
+
+    pub(crate) const fn kind(&self) -> SyntaxKind {
+        match self {
+            Self::Fixed { kind, .. }
+            | Self::Text { kind, .. }
+            | Self::Commented { kind, .. }
+            | Self::Missing { kind } => *kind,
+            Self::Hidden { .. } => SyntaxKind::HiddenBodyToken,
+        }
+    }
+
+    pub(crate) const fn presence(&self) -> SyntaxTokenPresence {
+        match self {
+            Self::Missing { .. } => SyntaxTokenPresence::Missing,
+            _ => SyntaxTokenPresence::Present,
+        }
+    }
+
+    /// Returns the text without trivia. A hidden body has none.
+    pub(crate) fn text(&self) -> &str {
+        match self {
+            Self::Fixed { kind, .. } => fixed_text(*kind),
+            Self::Text { text, .. } => text,
+            Self::Commented { kind, token } => token.text.as_deref().unwrap_or_else(|| fixed_text(*kind)),
+            Self::Missing { .. } | Self::Hidden { .. } => "",
+        }
+    }
+
+    /// Returns the width of the source that the token covers without its trivia.
+    pub(crate) fn width(&self) -> TextSize {
+        match self {
+            Self::Hidden { width, .. } => *width,
+            _ => text_width(self.text()),
+        }
+    }
+
+    pub(crate) fn full_width(&self) -> TextSize {
+        let with_leading = checked_add(self.leading_trivia_width(), self.width(), "green token width");
+
+        checked_add(with_leading, self.trailing_trivia_width(), "green token width")
+    }
+
+    /// Returns the range of the token text, without trivia, for a token whose trivia begins at `start`.
+    pub(crate) fn range(&self, start: TextSize) -> TextRange {
+        let token_start = checked_add(start, self.leading_trivia_width(), "green token start");
+
+        TextRange::new(token_start, checked_add(token_start, self.width(), "green token end"))
+    }
+
+    pub(crate) fn leading_trivia_width(&self) -> TextSize {
+        match self {
+            Self::Hidden { leading, .. } => *leading,
+            _ => self.leading_trivia().width(),
+        }
+    }
+
+    pub(crate) fn trailing_trivia_width(&self) -> TextSize {
+        match self {
+            Self::Hidden { trailing, .. } => *trailing,
+            _ => self.trailing_trivia().width(),
+        }
+    }
+
+    pub(crate) fn leading_trivia(&self) -> TriviaRef<'_> {
+        match self {
+            Self::Fixed { leading, .. } | Self::Text { leading, .. } => TriviaRef::Whitespace(*leading),
+            Self::Commented { token, .. } => token.leading.as_ref(),
+            Self::Missing { .. } | Self::Hidden { .. } => TriviaRef::NONE,
+        }
+    }
+
+    pub(crate) fn trailing_trivia(&self) -> TriviaRef<'_> {
+        match self {
+            Self::Fixed { trailing, .. } | Self::Text { trailing, .. } => TriviaRef::Whitespace(*trailing),
+            Self::Commented { token, .. } => token.trailing.as_ref(),
+            Self::Missing { .. } | Self::Hidden { .. } => TriviaRef::NONE,
+        }
+    }
+
+    fn set_leading_trivia(&mut self, trivia: Trivia) {
+        match (self, trivia) {
+            (Self::Fixed { leading, .. } | Self::Text { leading, .. }, Trivia::Whitespace(whitespace)) => {
+                *leading = whitespace;
+            }
+            (token, trivia) => token.commented().leading = trivia,
+        }
+    }
+
+    fn set_trailing_trivia(&mut self, trivia: Trivia) {
+        match (self, trivia) {
+            (Self::Fixed { trailing, .. } | Self::Text { trailing, .. }, Trivia::Whitespace(whitespace)) => {
+                *trailing = whitespace;
+            }
+            (token, trivia) => token.commented().trailing = trivia,
+        }
+    }
+
+    /// Returns the representation that holds any trivia.
+    fn commented(&mut self) -> &mut CommentedToken {
+        let (text, leading, trailing) = match self {
+            Self::Commented { token, .. } => return Arc::make_mut(token),
+            Self::Fixed { leading, trailing, .. } => (None, *leading, *trailing),
+            Self::Text { leading, trailing, text, .. } => (Some(Arc::clone(text)), *leading, *trailing),
+            Self::Missing { .. } | Self::Hidden { .. } => panic!("only tokens with source text carry trivia"),
+        };
+
+        let token = Arc::new(CommentedToken {
+            text,
+            leading: Trivia::Whitespace(leading),
+            trailing: Trivia::Whitespace(trailing),
+        });
+
+        *self = Self::Commented { kind: self.kind(), token };
+
+        self.commented()
+    }
+}
+
+/// Returns the text of a token that stores none.
+const fn fixed_text(kind: SyntaxKind) -> &'static str {
+    match kind.fixed_text() {
+        Some(text) => text,
+        None => "",
+    }
+}
+
 /// Range-bearing syntax token produced by lexical analysis or syntax traversal.
 ///
-/// A token stores its position plus leading and trailing trivia. Token text
-/// is resolved from immutable source text by range, so tokens stay compact and
-/// do not duplicate source spelling.
+/// A token has its text, the trivia around it and its position.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct SyntaxToken {
     token: GreenToken,
@@ -45,55 +243,18 @@ pub struct SyntaxToken {
 }
 
 impl SyntaxToken {
-    /// Creates a token with no leading or trailing trivia.
+    /// Creates a token without trivia whose text begins at `start`.
     ///
     /// Panics when `kind` is not a token kind.
-    pub fn new(kind: SyntaxKind, range: TextRange) -> Self {
-        Self::with_trivia(kind, range, [], [])
-    }
-
-    /// Creates a token with explicit leading and trailing trivia.
-    ///
-    /// Panics when `kind` is not a token kind.
-    pub fn with_trivia(
-        kind: SyntaxKind,
-        range: TextRange,
-        leading_trivia: impl IntoIterator<Item = SyntaxTrivia>,
-        trailing_trivia: impl IntoIterator<Item = SyntaxTrivia>,
-    ) -> Self {
-        Self::with_trivia_and_presence(kind, range, SyntaxTokenPresence::Present, leading_trivia, trailing_trivia)
-    }
-
-    fn with_trivia_and_presence(
-        kind: SyntaxKind,
-        range: TextRange,
-        presence: SyntaxTokenPresence,
-        leading_trivia: impl IntoIterator<Item = SyntaxTrivia>,
-        trailing_trivia: impl IntoIterator<Item = SyntaxTrivia>,
-    ) -> Self {
+    pub fn new(kind: SyntaxKind, start: TextSize, text: &str, texts: &mut SharedTexts) -> Self {
         assert!(kind.is_token());
 
-        assert!(
-            presence.is_present() || range.is_empty(),
-            "missing syntax tokens must be zero-width"
-        );
-
-        let token = GreenToken {
-            kind,
-            presence,
-            width: range.len(),
-            leading_trivia: TriviaList::Empty,
-            trailing_trivia: TriviaList::Empty,
-        };
-
-        Self { token, start: range.start() }
-            .with_leading_trivia(leading_trivia)
-            .with_trailing_trivia(trailing_trivia)
+        Self { token: GreenToken::new(kind, text, texts), start }
     }
 
     /// Creates an end-of-file token at `offset`.
     pub fn end_of_file(offset: TextSize) -> Self {
-        Self::new(SyntaxKind::EndOfFileToken, TextRange::empty(offset))
+        Self::new(SyntaxKind::EndOfFileToken, offset, "", &mut SharedTexts::default())
     }
 
     /// Creates a missing token with the expected `kind` at `offset`.
@@ -103,62 +264,45 @@ impl SyntaxToken {
     ///
     /// Panics when `kind` is not a token kind.
     pub fn missing(kind: SyntaxKind, offset: TextSize) -> Self {
-        Self::with_trivia_and_presence(kind, TextRange::empty(offset), SyntaxTokenPresence::Missing, [], [])
-    }
-
-    /// Creates an invalid token covering `range`.
-    pub fn invalid(range: TextRange) -> Self {
-        Self::new(SyntaxKind::InvalidToken, range)
-    }
-
-    /// Reclassifies a token for a contextual syntax role while preserving its source and trivia.
-    ///
-    /// Panics when `kind` is not a token kind.
-    pub fn with_kind(mut self, kind: SyntaxKind) -> Self {
         assert!(kind.is_token());
 
-        self.token.kind = kind;
+        Self { token: GreenToken::Missing { kind }, start: offset }
+    }
+
+    /// Reclassifies a token for a contextual syntax role while preserving its text and trivia.
+    ///
+    /// Panics when `kind` is not a token kind.
+    pub fn with_kind(self, kind: SyntaxKind) -> Self {
+        if self.is_missing() {
+            return Self::missing(kind, self.start);
+        }
+
+        let mut token = Self::new(kind, self.start, self.text(), &mut SharedTexts::default());
+
+        // The trivia keep their place, so the token still begins where they do.
+        token.token.set_leading_trivia(self.token.leading_trivia().to_owned());
+        token.token.set_trailing_trivia(self.token.trailing_trivia().to_owned());
+
+        token
+    }
+
+    /// Adds trivia before a token that has none there.
+    pub fn with_leading_trivia<'text>(mut self, trivia: impl IntoIterator<Item = (SyntaxKind, &'text str)>) -> Self {
+        assert_eq!(self.token.leading_trivia_width(), TextSize::ZERO);
+
+        let trivia = Trivia::new(trivia);
+
+        self.start = checked_sub(self.start, trivia.as_ref().width(), "leading trivia start");
+        self.token.set_leading_trivia(trivia);
 
         self
     }
 
-    /// Replaces the token's leading trivia. The new trivia must end where the token text starts.
-    pub fn with_leading_trivia(mut self, trivia: impl IntoIterator<Item = SyntaxTrivia>) -> Self {
-        let (leading_trivia, covered) = TriviaList::new(trivia);
+    /// Adds trivia after a token that has none there.
+    pub fn with_trailing_trivia<'text>(mut self, trivia: impl IntoIterator<Item = (SyntaxKind, &'text str)>) -> Self {
+        assert_eq!(self.token.trailing_trivia_width(), TextSize::ZERO);
 
-        let start = self.start();
-
-        assert!(
-            self.is_present() || leading_trivia.is_empty(),
-            "missing syntax tokens cannot carry trivia"
-        );
-
-        assert!(
-            covered.is_none_or(|covered| covered.end() == start),
-            "leading trivia must end at the token"
-        );
-
-        self.start = covered.map_or(start, TextRange::start);
-        self.token.leading_trivia = leading_trivia;
-
-        self
-    }
-
-    /// Replaces the token's trailing trivia. The new trivia must start where the token text ends.
-    pub fn with_trailing_trivia(mut self, trivia: impl IntoIterator<Item = SyntaxTrivia>) -> Self {
-        let (trailing_trivia, covered) = TriviaList::new(trivia);
-
-        assert!(
-            self.is_present() || trailing_trivia.is_empty(),
-            "missing syntax tokens cannot carry trivia"
-        );
-
-        assert!(
-            covered.is_none_or(|covered| covered.start() == self.end()),
-            "trailing trivia must start at the token"
-        );
-
-        self.token.trailing_trivia = trailing_trivia;
+        self.token.set_trailing_trivia(Trivia::new(trivia));
 
         self
     }
@@ -170,27 +314,27 @@ impl SyntaxToken {
 
     /// Returns the token kind.
     pub const fn kind(&self) -> SyntaxKind {
-        self.token.kind
+        self.token.kind()
     }
 
     /// Returns whether this token is the end-of-file marker.
     pub const fn is_end_of_file(&self) -> bool {
-        matches!(self.token.kind, SyntaxKind::EndOfFileToken)
+        matches!(self.token.kind(), SyntaxKind::EndOfFileToken)
     }
 
     /// Returns this token's presence state.
     pub const fn presence(&self) -> SyntaxTokenPresence {
-        self.token.presence
+        self.token.presence()
     }
 
     /// Returns whether this token corresponds to source text.
     pub const fn is_present(&self) -> bool {
-        self.token.presence.is_present()
+        self.token.presence().is_present()
     }
 
     /// Returns whether this token was inserted by syntax recovery.
     pub const fn is_missing(&self) -> bool {
-        self.token.presence.is_missing()
+        self.token.presence().is_missing()
     }
 
     /// Returns the token source byte range, excluding trivia.
@@ -208,22 +352,28 @@ impl SyntaxToken {
         self.range().end()
     }
 
-    /// Returns the exact token text from `source_text`, excluding trivia.
-    ///
-    /// Returns `None` when the token range is outside `source_text` or does not
-    /// align with UTF-8 scalar boundaries.
-    pub fn text<'source>(&self, source_text: &'source str) -> Option<&'source str> {
-        self.range().slice_str(source_text)
+    /// Returns the exact token text, excluding trivia. A missing token has none.
+    pub fn text(&self) -> &str {
+        self.token.text()
+    }
+
+    /// Returns the exact token text, excluding trivia. Names share it with the token.
+    pub fn shared_text(&self) -> Arc<str> {
+        match &self.token {
+            GreenToken::Text { text, .. } => Arc::clone(text),
+            GreenToken::Commented { token, .. } if let Some(text) = &token.text => Arc::clone(text),
+            token => Arc::from(token.text()),
+        }
     }
 
     /// Returns the leading trivia attached to this token.
-    pub fn leading_trivia(&self) -> impl ExactSizeIterator<Item = SyntaxTrivia> + Clone {
-        self.token.leading_trivia.at(self.start)
+    pub fn leading_trivia(&self) -> impl ExactSizeIterator<Item = SyntaxTrivia<'_>> + Clone {
+        self.token.leading_trivia().at(self.start)
     }
 
     /// Returns the trailing trivia attached to this token.
-    pub fn trailing_trivia(&self) -> impl ExactSizeIterator<Item = SyntaxTrivia> + Clone {
-        self.token.trailing_trivia.at(self.end())
+    pub fn trailing_trivia(&self) -> impl ExactSizeIterator<Item = SyntaxTrivia<'_>> + Clone {
+        self.token.trailing_trivia().at(self.end())
     }
 
     /// Returns the source byte range covering this token and all attached trivia.
@@ -231,25 +381,9 @@ impl SyntaxToken {
         TextRange::new(self.start, checked_add(self.start, self.token.full_width(), "token end"))
     }
 
-    /// Appends this token's leading trivia, token text, and trailing trivia.
-    ///
-    /// Panics when `source_text` does not contain the token or trivia ranges.
-    pub fn write_full_text(&self, source_text: &str, writer: &mut dyn Write) -> fmt::Result {
-        writer.write_str(required_text(source_text, self.full_range()))
-    }
-
     /// Returns this token's leading trivia, token text, and trailing trivia.
-    ///
-    /// Panics when `source_text` does not contain the token or trivia ranges.
-    pub fn full_text(&self, source_text: &str) -> String {
-        text_from_writer(|writer| self.write_full_text(source_text, writer))
-    }
-}
-
-fn required_text(source_text: &str, range: TextRange) -> &str {
-    match range.slice_str(source_text) {
-        Some(text) => text,
-        None => panic!("syntax range is not covered by source text"),
+    pub fn full_text(&self) -> String {
+        text_from_writer(|writer| SyntaxTokenView::new(&self.token, self.start).write_full_text(writer))
     }
 }
 
@@ -277,6 +411,11 @@ impl<'syntax> SyntaxTokenView<'syntax> {
         self.token.range(self.start)
     }
 
+    /// Returns the exact token text, without trivia. A missing token has none.
+    pub fn text(self) -> &'syntax str {
+        self.token.text()
+    }
+
     /// Returns whether syntax recovery inserted this token.
     pub fn is_missing(self) -> bool {
         self.token.presence().is_missing()
@@ -284,8 +423,15 @@ impl<'syntax> SyntaxTokenView<'syntax> {
 
     /// Creates the token with its leading and trailing trivia.
     pub fn to_token(self) -> SyntaxToken {
-        // The token shares its immutable trivia with the tree.
+        // The token shares its immutable text and trivia with the tree.
         SyntaxToken { token: self.token.clone(), start: self.start }
+    }
+
+    pub(crate) fn write_full_text(self, writer: &mut dyn Write) -> fmt::Result {
+        writer.write_str(self.token.leading_trivia().text())?;
+        writer.write_str(self.token.text())?;
+
+        writer.write_str(self.token.trailing_trivia().text())
     }
 }
 
@@ -293,41 +439,26 @@ impl<'syntax> SyntaxTokenView<'syntax> {
 mod tests {
     use bray_source::{TextRange, TextSize};
 
-    use super::{SyntaxToken, SyntaxTokenPresence};
+    use super::{SharedTexts, SyntaxToken, SyntaxTokenPresence};
     use crate::green::{GreenElement, GreenNode};
+    use crate::test_support::{SPACE, text_token, token};
     use crate::{SyntaxKind, SyntaxTrivia};
 
     #[test]
-    fn contextual_reclassification_preserves_source_and_trivia() {
-        let leading = SyntaxTrivia::whitespace(TextRange::new(TextSize::new(0), TextSize::new(1)));
-        let trailing = SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8)));
-        let range = TextRange::new(TextSize::new(1), TextSize::new(7));
-
-        let original = SyntaxToken::with_trivia(SyntaxKind::StaticKeyword, range, [leading], [trailing]);
-
+    fn contextual_reclassification_preserves_text_and_trivia() {
+        let with_trivia = |token: SyntaxToken| token.with_leading_trivia([SPACE]).with_trailing_trivia([SPACE]);
+        let original = with_trivia(token(SyntaxKind::StaticKeyword, 1, 7));
         let contextual = original.clone().with_kind(SyntaxKind::IdentifierToken);
 
-        assert_eq!(
-            contextual,
-            SyntaxToken::with_trivia(SyntaxKind::IdentifierToken, range, [leading], [trailing])
-        );
-
+        assert_eq!(contextual, with_trivia(text_token(SyntaxKind::IdentifierToken, 1, "static")));
         assert_eq!(original.kind(), SyntaxKind::StaticKeyword);
     }
 
     #[test]
-    fn tokens_carry_kind_range_and_trivia() {
-        let source_text = " func\n";
-        let leading = SyntaxTrivia::whitespace(TextRange::new(TextSize::ZERO, TextSize::new(1)));
-
-        let trailing = SyntaxTrivia::whitespace(TextRange::new(TextSize::new(5), TextSize::new(6)));
-
-        let token = SyntaxToken::with_trivia(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::new(1), TextSize::new(5)),
-            [leading],
-            [trailing],
-        );
+    fn tokens_carry_kind_range_text_and_trivia() {
+        let token = token(SyntaxKind::FuncKeyword, 1, 5)
+            .with_leading_trivia([SPACE])
+            .with_trailing_trivia([(SyntaxKind::WhitespaceTrivia, "\n")]);
 
         assert_eq!(token.kind(), SyntaxKind::FuncKeyword);
         assert_eq!(token.presence(), SyntaxTokenPresence::Present);
@@ -340,11 +471,27 @@ mod tests {
         assert_eq!(token.start(), TextSize::new(1));
         assert_eq!(token.end(), TextSize::new(5));
 
-        assert_eq!(token.text(source_text), Some("func"));
-        assert!(token.leading_trivia().eq([leading]));
-        assert!(token.trailing_trivia().eq([trailing]));
+        assert_eq!(token.text(), "func");
+        assert!(token.leading_trivia().map(SyntaxTrivia::text).eq([" "]));
+        assert!(token.trailing_trivia().map(SyntaxTrivia::text).eq(["\n"]));
 
         assert_eq!(token.full_range(), TextRange::new(TextSize::ZERO, TextSize::new(6)));
+    }
+
+    #[test]
+    fn tokens_share_equal_texts() {
+        let mut texts = SharedTexts::default();
+
+        let mut identifier = |start, text| {
+            SyntaxToken::new(SyntaxKind::IdentifierToken, TextSize::new(start), text, &mut texts).shared_text()
+        };
+
+        let first = identifier(0, "value");
+        let second = identifier(6, "value");
+        let other = identifier(12, "other");
+
+        assert!(std::sync::Arc::ptr_eq(&first, &second));
+        assert_eq!(other.as_ref(), "other");
     }
 
     #[test]
@@ -358,8 +505,8 @@ mod tests {
         assert!(!token.is_missing());
 
         assert_eq!(token.range(), TextRange::empty(TextSize::new(8)));
-        assert_eq!(token.text("abcdefgh"), Some(""));
-        assert_eq!(token.full_text("abcdefgh"), "");
+        assert_eq!(token.text(), "");
+        assert_eq!(token.full_text(), "");
     }
 
     #[test]
@@ -376,8 +523,8 @@ mod tests {
         assert_eq!(token.range(), TextRange::empty(TextSize::new(4)));
         assert_eq!(token.leading_trivia().len(), 0);
         assert_eq!(token.trailing_trivia().len(), 0);
-        assert_eq!(token.text("func"), Some(""));
-        assert_eq!(token.full_text("func"), "");
+        assert_eq!(token.text(), "");
+        assert_eq!(token.full_text(), "");
 
         assert_eq!(eof.kind(), SyntaxKind::EndOfFileToken);
         assert!(!eof.is_missing());
@@ -385,36 +532,23 @@ mod tests {
 
     #[test]
     fn invalid_tokens_use_invalid_kind() {
-        let token = SyntaxToken::invalid(TextRange::new(TextSize::new(2), TextSize::new(5)));
+        let token = text_token(SyntaxKind::InvalidToken, 2, "???");
 
         assert_eq!(token.kind(), SyntaxKind::InvalidToken);
-        assert_eq!(token.text("?????"), Some("???"));
+        assert_eq!(token.text(), "???");
     }
 
     #[test]
     fn tokens_reconstruct_exact_source_text_with_trivia() {
-        let source_text = "// docs\nmain ";
-        let leading = SyntaxTrivia::line_comment(TextRange::new(TextSize::ZERO, TextSize::new(7)));
+        let token = text_token(SyntaxKind::IdentifierToken, 8, "main")
+            .with_leading_trivia([
+                (SyntaxKind::LineCommentTrivia, "// docs"),
+                (SyntaxKind::WhitespaceTrivia, "\n"),
+            ])
+            .with_trailing_trivia([SPACE]);
 
-        let separator = SyntaxTrivia::whitespace(TextRange::new(TextSize::new(7), TextSize::new(8)));
-
-        let token = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(8), TextSize::new(12)))
-            .with_leading_trivia([leading, separator])
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(12),
-                TextSize::new(13),
-            ))]);
-
-        assert_eq!(token.full_text(source_text), source_text);
-
-        let mut written_text = String::new();
-
-        match token.write_full_text(source_text, &mut written_text) {
-            Ok(()) => {}
-            Err(error) => panic!("writing token text should succeed: {error:?}"),
-        }
-
-        assert_eq!(written_text, source_text);
+        assert_eq!(token.full_text(), "// docs\nmain ");
+        assert_eq!(token.full_range(), TextRange::new(TextSize::ZERO, TextSize::new(13)));
     }
 
     #[test]
@@ -425,15 +559,13 @@ mod tests {
     #[test]
     #[should_panic]
     fn tokens_reject_non_token_kinds() {
-        let _ = SyntaxToken::new(SyntaxKind::SourceUnit, TextRange::EMPTY);
+        let _ = text_token(SyntaxKind::SourceUnit, 0, "");
     }
 
     #[test]
     #[should_panic]
     fn missing_tokens_reject_trivia() {
-        let _ = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4)).with_leading_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(3), TextSize::new(4))),
-        ]);
+        let _ = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4)).with_leading_trivia([SPACE]);
     }
 
     fn assert_send_sync<T: Send + Sync>() {}
@@ -442,18 +574,9 @@ mod tests {
     fn token_views_describe_the_token_that_they_create() {
         let range = TextRange::new(TextSize::new(5), TextSize::new(9));
 
-        let token = SyntaxToken::with_trivia(
-            SyntaxKind::FuncKeyword,
-            range,
-            [SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(3),
-                TextSize::new(5),
-            ))],
-            [SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(9),
-                TextSize::new(10),
-            ))],
-        );
+        let token = token(SyntaxKind::FuncKeyword, 5, 9)
+            .with_leading_trivia([(SyntaxKind::WhitespaceTrivia, "  ")])
+            .with_trailing_trivia([SPACE]);
 
         let node = GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(token.clone())]);
         let view = node.child_tokens(TextSize::new(3)).next().expect("the node has one token");

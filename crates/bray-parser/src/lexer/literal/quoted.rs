@@ -1,15 +1,17 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SyntaxKind, SyntaxToken};
+use bray_syntax::SyntaxKind;
 
 use super::super::diagnostic;
-use super::super::text::{character_len_at, first_character, make_token, text_size_from_usize, text_size_to_usize};
+use super::super::text::{
+    ScannedItem, character_len_at, first_character, make_token, text_size_from_usize, text_size_to_usize,
+};
 
 pub(in crate::lexer) fn scan_character_literal(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let start_index = text_size_to_usize(start);
     let body_index = start_index + 1;
 
@@ -34,7 +36,7 @@ pub(in crate::lexer) fn scan_string_literal(
     start: TextSize,
     byte_string: bool,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let mut index = text_size_to_usize(start) + 1 + usize::from(byte_string);
     let bytes = snapshot.bytes();
 
@@ -266,7 +268,7 @@ fn make_invalid_character_literal_token(
     start: TextSize,
     error: CharacterLiteralError,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let end = quoted_literal_recovery_end(snapshot, start, b'\'');
     let range = TextRange::new(start, end);
     let token = make_token(SyntaxKind::InvalidToken, start, end);
@@ -286,7 +288,7 @@ fn make_invalid_string_literal_token(
     start: TextSize,
     error: StringLiteralError,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let end = quoted_literal_recovery_end(snapshot, start, b'"');
     let range = TextRange::new(start, end);
     let token = make_token(SyntaxKind::InvalidToken, start, end);

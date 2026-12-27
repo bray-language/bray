@@ -272,10 +272,6 @@ fn signatures(compilation: &Compilation) -> BTreeMap<SyntaxAnchor, String> {
     let mut signatures = BTreeMap::new();
 
     for unit in compilation.syntax_tree().source_units() {
-        let source = compilation
-            .source(SyntaxAnchor::from_node(unit).source_id())
-            .expect("a parsed source is loaded");
-
         let mut open = Vec::<(SyntaxAnchor, Vec<SyntaxToken>)>::new();
 
         walk_syntax_node(unit, |event| {
@@ -300,7 +296,7 @@ fn signatures(compilation: &Compilation) -> BTreeMap<SyntaxAnchor, String> {
                     let anchor = SyntaxAnchor::from_node(&node);
 
                     if let Some((_, tokens)) = open.pop_if(|(open, _)| *open == anchor) {
-                        signatures.insert(anchor, signature(kinds[&anchor], &tokens, source.text()));
+                        signatures.insert(anchor, signature(kinds[&anchor], &tokens));
                     }
                 }
             }
@@ -342,13 +338,13 @@ fn is_implementation(kind: SyntaxKind) -> bool {
     )
 }
 
-fn signature(kind: DeclarationKind, tokens: &[SyntaxToken], source: &str) -> String {
+fn signature(kind: DeclarationKind, tokens: &[SyntaxToken]) -> String {
     let has_value = matches!(kind, DeclarationKind::Constant | DeclarationKind::Static);
 
     let mut words = tokens
         .iter()
         .take_while(|token| !has_value || token.kind() != SyntaxKind::EqualsToken)
-        .filter_map(|token| token.text(source))
+        .map(SyntaxToken::text)
         .collect::<Vec<_>>();
 
     // Every operating system names its own types, so only the fact that a type is native counts.

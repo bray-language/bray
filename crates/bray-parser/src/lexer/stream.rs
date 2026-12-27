@@ -1,6 +1,6 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextSize};
-use bray_syntax::SyntaxToken;
+use bray_syntax::{SharedTexts, SyntaxToken};
 
 use super::scanner::{LexerScanMode, scan_token_at};
 
@@ -36,11 +36,12 @@ impl LexResult {
 pub fn lex_source_unit(snapshot: &SourceSnapshot) -> LexResult {
     // A token with its trivia takes more than three bytes on average, so the list rarely has to move while it grows.
     let mut tokens = Vec::with_capacity(snapshot.bytes().len() / 3);
+    let mut texts = SharedTexts::default();
     let mut diagnostics = DiagnosticBag::new();
     let mut offset = TextSize::ZERO;
 
     loop {
-        let token = scan_token_at(snapshot, offset, LexerScanMode::Normal, &mut diagnostics);
+        let token = scan_token_at(snapshot, offset, LexerScanMode::Normal, &mut texts, &mut diagnostics);
         let reached_end = token.is_end_of_file();
 
         offset = token.full_range().end();

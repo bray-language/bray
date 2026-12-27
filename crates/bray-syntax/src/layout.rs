@@ -1,6 +1,6 @@
-use bray_source::{SourceLayout, SourceLayoutBuilder, TextRange, TextSize};
+use bray_source::{SourceLayout, SourceLayoutBuilder, TextSize};
 
-use crate::green::{GreenElement, GreenNode, checked_add, checked_sub};
+use crate::green::{GreenElement, GreenNode, checked_add};
 use crate::kind::SyntaxKind;
 
 /// Returns the stable position table for the syntax of a whole source.
@@ -33,12 +33,7 @@ pub(crate) fn source_layout(root: &GreenNode) -> SourceLayout {
             GreenElement::Token(token) => {
                 let full_end = checked_add(offset, token.full_width(), "layout token end");
 
-                let text = TextRange::new(
-                    checked_add(offset, token.leading_trivia_width(), "layout token text start"),
-                    checked_sub(full_end, token.trailing_trivia_width(), "layout token text end"),
-                );
-
-                builder.push_token(text, full_end);
+                builder.push_token(token.range(offset), full_end);
                 offset = full_end;
             }
             GreenElement::Node(node) => {

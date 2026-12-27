@@ -27,8 +27,7 @@ impl Parser {
         let name = self.lookahead(1);
 
         if name.kind() == SyntaxKind::IdentifierToken
-            && let Some(text) = self.token_text(name)
-            && let Some(kind) = SyntaxKind::directive_from_name(text)
+            && let Some(kind) = SyntaxKind::directive_from_name(name.text())
         {
             let source = self.syntax_source();
 
@@ -237,7 +236,7 @@ impl Parser {
 
         let name_token = self.lookahead(1);
 
-        name_token.kind() == SyntaxKind::IdentifierToken && self.token_text(name_token) == Some(name)
+        name_token.kind() == SyntaxKind::IdentifierToken && name_token.text() == name
     }
 
     fn at_static_directive_selector(&mut self) -> bool {
@@ -301,11 +300,7 @@ impl Parser {
 
             let name_token = self.consume();
 
-            let directive_kind = self
-                .token_text(&name_token)
-                .map_or(DirectiveScanKind::Unknown, &mut classify_directive);
-
-            match directive_kind {
+            match classify_directive(name_token.text()) {
                 DirectiveScanKind::ArgumentList => {
                     self.consume_directive_argument_list_for_scan(stop_kinds);
                 }

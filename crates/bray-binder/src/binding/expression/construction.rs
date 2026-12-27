@@ -2,7 +2,7 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructConstructionExpression, BoundStructFieldInitializer,
 };
 use bray_symbols::LocalScopeId;
-use bray_syntax::{BlockExpressionSyntax, SourceSyntaxNode, StructConstructionBodySyntax};
+use bray_syntax::{BlockExpressionSyntax, StructConstructionBodySyntax};
 
 use super::ExpressionBinder;
 use crate::BindingQueryContext;
@@ -69,7 +69,7 @@ impl ExpressionBinder {
         for field in syntax.field_initializers() {
             let expression = self.bind_expression(binder, scope, Some(&field.expression()))?;
             let token = field.identifier_token();
-            let name = symbol_name(field.source(), &token);
+            let name = symbol_name(&token);
 
             let is_recovered = field.is_recovered() || name.is_none() || binder.expression_is_recovered(expression);
 

@@ -1,4 +1,4 @@
-use bray_syntax::{MatchArmSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken, SyntaxTrivia};
+use bray_syntax::{MatchArmSyntax, SyntaxKind, SyntaxNodeView, SyntaxToken};
 
 const fn is_braced_body(kind: SyntaxKind) -> bool {
     matches!(
@@ -77,20 +77,6 @@ pub(super) const fn is_close_delimiter(kind: SyntaxKind) -> bool {
         kind,
         SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::GreaterToken
     )
-}
-
-pub(super) fn required_token_text<'source>(token: &SyntaxToken, source_text: &'source str) -> &'source str {
-    match token.text(source_text) {
-        Some(text) => text,
-        None => panic!("syntax token range must be covered by its source snapshot"),
-    }
-}
-
-pub(super) fn required_trivia_text<'source>(trivia: &SyntaxTrivia, source_text: &'source str) -> &'source str {
-    match trivia.text(source_text) {
-        Some(text) => text,
-        None => panic!("syntax trivia range must be covered by its source snapshot"),
-    }
 }
 
 /// Whether trivia of `kind` is a Braydoc comment.

@@ -191,8 +191,8 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
 
         let kind = declaration_kind(declaration);
 
-        let elements = declaration_elements(declaration, text, source.kind())
-            .map_err(|kind| invalid_surface(surface.anchor(), kind))?;
+        let elements =
+            declaration_elements(declaration, source.kind()).map_err(|kind| invalid_surface(surface.anchor(), kind))?;
 
         self.declaration_surfaces.insert(
             surface.anchor(),
@@ -225,7 +225,7 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
             return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         }
 
-        let elements = collect_surface_elements(result.type_expression(), text, source.kind())
+        let elements = collect_surface_elements(result.type_expression(), source.kind())
             .map_err(|kind| invalid_surface(surface.anchor(), kind))?;
 
         self.type_surfaces.insert(
@@ -316,12 +316,11 @@ pub(super) fn declaration_kind(declaration: &DeclarationFragmentSyntax) -> Catal
 
 fn declaration_elements(
     declaration: &DeclarationFragmentSyntax,
-    source_text: &str,
     catalog: CatalogKind,
 ) -> Result<Vec<CatalogSurfaceElement>, CatalogDiagnosticKind> {
     macro_rules! elements {
         ($syntax:expr) => {
-            collect_surface_elements($syntax, source_text, catalog)
+            collect_surface_elements($syntax, catalog)
         };
     }
 
@@ -364,7 +363,6 @@ fn declaration_elements(
 /// expression, while a recognized one is evaluated where the standard library declares it.
 fn collect_surface_elements(
     node: &impl SyntaxWalkRoot,
-    source_text: &str,
     catalog: CatalogKind,
 ) -> Result<Vec<CatalogSurfaceElement>, CatalogDiagnosticKind> {
     let mut elements = Vec::new();
@@ -384,14 +382,9 @@ fn collect_surface_elements(
 
                 CatalogSurfaceElement::EnterNode(node.kind())
             }
-            SyntaxWalkEvent::Token(token) => match token.to_token().text(source_text) {
-                Some(spelling) => CatalogSurfaceElement::Token(CatalogSurfaceToken::new(token.kind(), spelling)),
-                None => {
-                    failure = Some(CatalogDiagnosticKind::InvalidDeclarationSurface);
-
-                    return SyntaxWalkControl::Stop;
-                }
-            },
+            SyntaxWalkEvent::Token(token) => {
+                CatalogSurfaceElement::Token(CatalogSurfaceToken::new(token.kind(), token.text()))
+            }
             SyntaxWalkEvent::ExitNode(node) => CatalogSurfaceElement::ExitNode(node.kind()),
         };
 
@@ -453,7 +446,7 @@ mod tests {
             let declaration = parsed.declaration().expect("the fragment declares a struct");
 
             assert_eq!(
-                declaration_elements(declaration, &text, CatalogKind::CompilerKnown).is_ok(),
+                declaration_elements(declaration, CatalogKind::CompilerKnown).is_ok(),
                 accepted,
                 "{with}"
             );

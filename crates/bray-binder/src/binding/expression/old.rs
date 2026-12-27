@@ -49,7 +49,6 @@ impl ExpressionBinder {
         &self,
         binder: &Binder<'_, C>,
         scope: LocalScopeId,
-        source: &bray_source::SourceSnapshot,
         name: Option<&SyntaxToken>,
     ) -> BindingResult<Option<EntryScope>, C::UpstreamError>
     where
@@ -59,7 +58,7 @@ impl ExpressionBinder {
             return Ok(None);
         };
 
-        if name.and_then(|name| name.text(source.text())) != Some(OLD) {
+        if name.is_none_or(|name| name.text() != OLD) {
             return Ok(None);
         }
 
@@ -98,7 +97,7 @@ impl ExpressionBinder {
     {
         let root = syntax.identifier_token();
 
-        let Some(entry) = self.old_scope(binder, scope, syntax.source(), root.as_ref())? else {
+        let Some(entry) = self.old_scope(binder, scope, root.as_ref())? else {
             return Ok(None);
         };
 
@@ -138,11 +137,11 @@ impl ExpressionBinder {
         }
 
         // The parser reports a missing name.
-        let Some(spelling) = name.text(source.text()).filter(|_| !name.is_missing()) else {
+        if name.is_missing() {
             return self.push_error(binder, Some(syntax)).map(Some);
-        };
+        }
 
-        let Some(input) = input_named(binder, entry.scope, spelling) else {
+        let Some(input) = input_named(binder, entry.scope, name.text()) else {
             let reference = NameReference::new(source, name.range());
 
             binder.add_diagnostic(unresolved_name(&reference));
@@ -183,7 +182,7 @@ impl ExpressionBinder {
             return Ok(None);
         };
 
-        let Some(entry) = self.old_scope(binder, scope, source, Some(&name))? else {
+        let Some(entry) = self.old_scope(binder, scope, Some(&name))? else {
             return Ok(None);
         };
 
@@ -197,8 +196,7 @@ impl ExpressionBinder {
             .filter(|path| {
                 let root = path.identifier_token().or_else(|| path.self_token());
 
-                root.and_then(|root| root.text(source.text()))
-                    .is_some_and(|root| input_named(binder, entry.scope, root).is_some())
+                root.is_some_and(|root| input_named(binder, entry.scope, root.text()).is_some())
             });
 
         let Some(path) = path else {

@@ -137,9 +137,10 @@ pub(crate) fn require_token_kind(actual: SyntaxKind, expected: SyntaxKind, slot_
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{TextRange, TextSize};
+    use bray_source::TextSize;
 
     use super::{GreenNodeBuilder, RequiredSyntaxSlot, require_token_kind};
+    use crate::test_support::{text_token, token};
     use crate::{SyntaxKind, SyntaxToken};
 
     #[test]
@@ -172,10 +173,7 @@ mod tests {
     fn green_node_builders_accept_token_elements() {
         let mut child_builder = GreenNodeBuilder::new();
 
-        child_builder.push_token(SyntaxToken::new(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        ));
+        child_builder.push_token(token(SyntaxKind::FuncKeyword, 0, 4));
 
         let child = child_builder.build(SyntaxKind::SourceUnit);
 
@@ -195,10 +193,7 @@ mod tests {
         let mut first_builder = GreenNodeBuilder::new();
         let mut second_builder = GreenNodeBuilder::new();
 
-        first_builder.push_token(SyntaxToken::new(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        ));
+        first_builder.push_token(token(SyntaxKind::FuncKeyword, 0, 4));
 
         second_builder.push_token(SyntaxToken::end_of_file(TextSize::new(4)));
 
@@ -219,15 +214,9 @@ mod tests {
     fn green_node_builders_attach_skipped_syntax_nodes() {
         let mut builder = GreenNodeBuilder::new();
 
-        builder.push_token(SyntaxToken::new(
-            SyntaxKind::FuncKeyword,
-            TextRange::new(TextSize::ZERO, TextSize::new(4)),
-        ));
+        builder.push_token(token(SyntaxKind::FuncKeyword, 0, 4));
 
-        builder.push_skipped_tokens([SyntaxToken::invalid(TextRange::new(
-            TextSize::new(4),
-            TextSize::new(5),
-        ))]);
+        builder.push_skipped_tokens([text_token(SyntaxKind::InvalidToken, 4, "@")]);
 
         builder.push_token(SyntaxToken::end_of_file(TextSize::new(5)));
 

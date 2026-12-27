@@ -494,13 +494,6 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
     }
 }
 
-pub(super) fn token_text<'source>(
-    source: &'source bray_source::SourceSnapshot,
-    token: &SyntaxToken,
-) -> Option<&'source str> {
-    if token.is_missing() {
-        return None;
-    }
-
-    token.text(source.text())
+pub(super) fn token_text(token: &SyntaxToken) -> Option<&str> {
+    (!token.is_missing()).then(|| token.text())
 }

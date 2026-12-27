@@ -106,7 +106,9 @@ define_source_syntax_node! {
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{implementation_type_member_binding, keyword, snapshot as test_snapshot, token};
+    use crate::test_support::{
+        implementation_type_member_binding, keyword, snapshot as test_snapshot, source_token, token,
+    };
     use crate::{SyntaxKind, SyntaxText};
 
     #[test]
@@ -127,10 +129,10 @@ mod tests {
     fn trait_type_member_declarations_store_name_and_semicolon() {
         let snapshot = test_snapshot("syntax-trait-type-member-test", "type Item;");
 
-        let mut builder = super::TraitTypeMemberDeclarationSyntax::builder(snapshot, TextSize::ZERO);
+        let mut builder = super::TraitTypeMemberDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_type_keyword(keyword(SyntaxKind::TypeKeyword, 0, 4, true));
-        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 5, 9));
+        builder.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 5, 9));
         builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 9, 10));
 
         let declaration = builder.build();

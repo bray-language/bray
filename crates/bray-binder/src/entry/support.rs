@@ -141,9 +141,7 @@ pub(crate) fn push_callable_input_names_for<C>(
                 return None;
             }
 
-            let source = bray_syntax::SourceSyntaxNode::source(&parameter);
-
-            token.text(source.text()).and_then(SymbolName::try_new)
+            SymbolName::try_new(token.shared_text())
         });
 
         if let Some(name) = name {

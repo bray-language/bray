@@ -376,7 +376,7 @@ mod tests {
 
         assert_eq!(declarations.len(), 1);
 
-        assert_eq!(declarations[0].identifier_token().text(source), Some("NativeMutex"));
+        assert_eq!(declarations[0].identifier_token().text(), "NativeMutex");
     }
 
     #[test]
@@ -495,7 +495,7 @@ mod tests {
 
         assert_eq!(tag.directive_argument_list().directive_arguments().count(), 1);
 
-        assert_eq!(some.identifier_token().text(source), Some("Some"));
+        assert_eq!(some.identifier_token().text(), "Some");
         assert_eq!(some_payload.separator_tokens().count(), 1);
 
         assert_eq!(

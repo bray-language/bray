@@ -123,13 +123,7 @@ struct TokenInspectionToken {
 
 impl TokenInspectionToken {
     fn from_token(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Self {
-        let text = token.text(snapshot.text()).unwrap_or_else(|| {
-            panic!(
-                "lexed token must reference its source text: source={:?}, range={:?}",
-                snapshot.source_id(),
-                token.range()
-            )
-        });
+        let text = token.text();
 
         Self {
             kind: token.kind().as_str(),

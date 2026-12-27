@@ -153,12 +153,12 @@ impl LambdaExpressionSyntax {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{TextRange, TextSize};
+    use bray_source::TextSize;
 
-    use crate::test_support::{callable_body_block_expression, keyword, snapshot as test_snapshot, token};
+    use crate::test_support::{SPACE, callable_body_block_expression, keyword, snapshot as test_snapshot, token};
     use crate::{
         CallableDirectivesSyntax, CallableModifiersSyntax, LambdaExpressionSyntax, ParameterListSyntax, SyntaxKind,
-        SyntaxText, SyntaxTrivia,
+        SyntaxText,
     };
 
     #[test]
@@ -173,9 +173,7 @@ mod tests {
 
         parameters.push_open_paren_token(token(SyntaxKind::OpenParenToken, 13, 14));
 
-        parameters.push_close_paren_token(token(SyntaxKind::CloseParenToken, 14, 15).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
-        ]));
+        parameters.push_close_paren_token(token(SyntaxKind::CloseParenToken, 14, 15).with_trailing_trivia([SPACE]));
 
         let mut builder = LambdaExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 

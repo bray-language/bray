@@ -1,5 +1,5 @@
 use bray_source::{SourceId, TextSize};
-use bray_syntax::{SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
+use bray_syntax::{SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_node};
 
 use crate::compilation::state::Compilation;
 
@@ -11,7 +11,6 @@ impl Compilation {
     pub fn declaration_documentation(&self, source_id: SourceId, start: TextSize) -> Option<String> {
         let syntax = self.source_unit_syntax(source_id)?;
         let source_unit = syntax.source_unit();
-        let text = source_unit.source().text();
         let mut first = None;
 
         walk_syntax_node(source_unit, |event| match event {
@@ -27,7 +26,7 @@ impl Compilation {
         let lines = first?
             .leading_trivia()
             .filter_map(|trivia| {
-                let comment = trivia.range().slice_str(text).expect("trivia lies within its source text");
+                let comment = trivia.text();
 
                 match trivia.kind() {
                     SyntaxKind::DocumentationLineCommentTrivia => Some(vec![comment_line(&comment[3..])]),

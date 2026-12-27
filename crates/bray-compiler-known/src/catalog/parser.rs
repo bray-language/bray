@@ -142,7 +142,7 @@ impl CatalogParser {
 
     fn parse_catalog_kind(&mut self) -> Option<Anchored<CatalogKind>> {
         let token = self.consume_identifier(CatalogExpectation::Identifier)?;
-        let spelling = self.token_text(&token);
+        let spelling = token.shared_text();
 
         let kind = match spelling.as_ref() {
             COMPILER_KNOWN_WORD => CatalogKind::CompilerKnown,
@@ -162,7 +162,7 @@ impl CatalogParser {
 
     fn parse_catalog_revision(&mut self) -> Option<Anchored<CatalogGrammarRevision>> {
         let token = self.peek();
-        let spelling = self.token_text(&token);
+        let spelling = token.shared_text();
 
         if token.kind() != SyntaxKind::DecimalIntegerLiteralToken {
             if token.kind() == SyntaxKind::EndOfFileToken {
@@ -234,7 +234,7 @@ impl CatalogParser {
     fn parse_scope_location(&mut self) -> Option<Anchored<ParsedScopeLocation>> {
         let first = self.consume_identifier(CatalogExpectation::ScopeLocation)?;
         let start = first.start();
-        let first_text = self.token_text(&first);
+        let first_text = first.shared_text();
 
         if first_text.as_ref() == AMBIENT_WORD && !self.at(SyntaxKind::DotToken) {
             return Some(Anchored::new(ParsedScopeLocation::Ambient, self.anchor(first.range())));
@@ -250,7 +250,7 @@ impl CatalogParser {
 
             end = segment.end();
 
-            segments.push(self.token_text(&segment));
+            segments.push(segment.shared_text());
         }
 
         Some(Anchored::new(
@@ -261,7 +261,7 @@ impl CatalogParser {
 
     fn parse_entry(&mut self) -> Option<ParsedEntry> {
         let token = self.peek();
-        let spelling = self.token_text(&token);
+        let spelling = token.shared_text();
 
         match spelling.as_ref() {
             DECLARATION_WORD => self.parse_declaration().map(ParsedEntry::Declaration),
@@ -303,7 +303,7 @@ impl CatalogParser {
 
     fn parse_declaration_field(&mut self) -> Option<ParsedDeclarationField> {
         let field = self.peek();
-        let spelling = self.token_text(&field);
+        let spelling = field.shared_text();
 
         match spelling.as_ref() {
             KIND_WORD => self.parse_identifier_field(KIND_WORD).map(ParsedDeclarationField::Kind),
@@ -354,20 +354,17 @@ impl CatalogParser {
         self.expect_word(IDENTITY_WORD)?;
 
         let identity_kind = self.consume_identifier(CatalogExpectation::DeclarationIdentityKind)?;
-        let spelling = self.token_text(&identity_kind);
+        let spelling = identity_kind.shared_text();
 
         let identity = match spelling.as_ref() {
             NAME_WORD => {
                 let name = self.consume_identifier(CatalogExpectation::DeclarationIdentityValue)?;
 
-                Anchored::new(
-                    ParsedDeclarationIdentity::Name(self.token_text(&name)),
-                    self.anchor(name.range()),
-                )
+                Anchored::new(ParsedDeclarationIdentity::Name(name.shared_text()), self.anchor(name.range()))
             }
             ORDINAL_WORD => {
                 let ordinal = self.peek();
-                let spelling = self.token_text(&ordinal);
+                let spelling = ordinal.shared_text();
 
                 let Some(value) = decimal_u32(&spelling) else {
                     self.diagnostics.push(CatalogDiagnostic::new(
@@ -421,7 +418,7 @@ impl CatalogParser {
 
     fn parse_value_field(&mut self) -> Option<ParsedValueField> {
         let field = self.peek();
-        let spelling = self.token_text(&field);
+        let spelling = field.shared_text();
 
         match spelling.as_ref() {
             SPELLING_WORD => {
@@ -443,7 +440,7 @@ impl CatalogParser {
 
                 let token = self.tokens.consume();
                 let anchor = self.anchor(token.range());
-                let spelling = CatalogTokenSpelling::new(self.token_text(&token));
+                let spelling = CatalogTokenSpelling::new(token.shared_text());
 
                 self.expect_kind(SyntaxKind::SemicolonToken, CatalogExpectation::Semicolon)?;
 
@@ -485,7 +482,7 @@ impl CatalogParser {
         self.expect_word(word)?;
 
         let value = self.consume_identifier(CatalogExpectation::Identifier)?;
-        let anchored = Anchored::new(self.token_text(&value), self.anchor(value.range()));
+        let anchored = Anchored::new(value.shared_text(), self.anchor(value.range()));
 
         self.expect_kind(SyntaxKind::SemicolonToken, CatalogExpectation::Semicolon)?;
 
@@ -532,13 +529,13 @@ impl CatalogParser {
     fn parse_stable_key(&mut self) -> Option<Anchored<Arc<str>>> {
         let token = self.consume_identifier(CatalogExpectation::StableKey)?;
 
-        Some(Anchored::new(self.token_text(&token), self.anchor(token.range())))
+        Some(Anchored::new(token.shared_text(), self.anchor(token.range())))
     }
 
     fn expect_word(&mut self, word: &'static str) -> Option<SyntaxToken> {
         let token = self.peek();
 
-        if self.token_text(&token).as_ref() == word {
+        if token.text() == word {
             return Some(self.tokens.consume());
         }
 
@@ -645,16 +642,7 @@ impl CatalogParser {
     }
 
     fn at_word(&self, word: &str) -> bool {
-        let token = self.peek();
-
-        self.token_text(&token).as_ref() == word
-    }
-
-    fn token_text(&self, token: &SyntaxToken) -> Arc<str> {
-        match token.text(self.source.text()) {
-            Some(text) => Arc::from(text),
-            None => Arc::from(""),
-        }
+        self.peek().text() == word
     }
 
     fn anchor(&self, range: TextRange) -> CatalogSourceAnchor {

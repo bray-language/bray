@@ -14,7 +14,7 @@ use bray_symbols::{
     AnySymbolId, ImplementationCoherenceDomainKey, ModuleSurfaceQuery, ModuleSymbolId, SymbolGraph, SymbolOrigin,
     SymbolQueryRequest,
 };
-use bray_syntax::{AccessExpressionSyntax, PathSyntax, SourceSyntaxNode, SyntaxKind};
+use bray_syntax::{AccessExpressionSyntax, PathSyntax, SyntaxKind};
 
 use crate::compilation::Compilation;
 use crate::compilation::tooling::{VisitEnd, declaration_containers};
@@ -250,7 +250,7 @@ impl Compilation {
 
             return access_path_tokens(&access)
                 .iter()
-                .filter_map(|token| token.text(access.source().text()).map(str::to_owned))
+                .map(|token| token.text().to_owned())
                 .collect();
         }
 
@@ -258,8 +258,6 @@ impl Compilation {
             return Vec::new();
         };
 
-        path.identifier_tokens()
-            .filter_map(|token| token.text(path.source().text()).map(str::to_owned))
-            .collect()
+        path.identifier_tokens().map(|token| token.text().to_owned()).collect()
     }
 }

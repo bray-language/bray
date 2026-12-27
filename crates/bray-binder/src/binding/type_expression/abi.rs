@@ -61,7 +61,7 @@ fn parse_abi(directive: &AbiDirectiveSyntax) -> Option<CallableAbi> {
         return None;
     }
 
-    match token_text(expression.source(), &token) {
+    match token_text(&token) {
         Some("c") => Some(CallableAbi::C),
         Some("system") => Some(CallableAbi::System),
         Some(_) | None => None,

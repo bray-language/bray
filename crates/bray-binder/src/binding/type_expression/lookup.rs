@@ -189,7 +189,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return Ok(MemberLookupResult::Malformed(Box::new([])));
         };
 
-        let Some(text) = token_text(syntax.source(), &token) else {
+        let Some(text) = token_text(&token) else {
             return Ok(MemberLookupResult::Malformed(Box::new([])));
         };
 
@@ -324,7 +324,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return;
         };
 
-        if token_text(path.source(), &token).is_none() {
+        if token_text(&token).is_none() {
             return;
         }
 

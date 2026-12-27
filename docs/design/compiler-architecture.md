@@ -64,8 +64,8 @@ Construction state stays local to builders and analysis tasks. Published source 
 symbols, bound units, semantic results, MIR, plans, and diagnostics are immutable.
 
 Syntax uses shareable parentless green storage with relative widths. Typed views add source context and named components
-without duplicating child storage. Token trivia and explicit missing or skipped syntax retain source reconstruction and
-recovery information.
+without duplicating child storage. The text and trivia of tokens and explicit missing or skipped syntax retain source
+reconstruction and recovery information.
 
 Typed IDs distinguish identities owned by different representations. Kinds classify objects, and source spans locate
 them. Neither substitutes for semantic identity. Persistent interfaces use structural keys and source anchors rather

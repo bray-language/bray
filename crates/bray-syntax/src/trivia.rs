@@ -1,158 +1,235 @@
-use std::slice;
-use std::sync::Arc;
+use std::str;
 
 use bray_source::{TextRange, TextSize};
 
 use crate::SyntaxKind;
 use crate::green::checked_add;
+use crate::text::text_width;
 
-/// Trivia attached to a syntax token.
-///
-/// Trivia stores a kind and source byte range. Text is resolved from immutable
-/// source text by range, avoiding duplicated whitespace and comment spelling.
+/// Whitespace or a comment before or after the text of a token.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub struct SyntaxTrivia {
+pub struct SyntaxTrivia<'token> {
     kind: SyntaxKind,
-    range: TextRange,
+    start: TextSize,
+    text: &'token str,
 }
 
-impl SyntaxTrivia {
-    /// Creates trivia of a trivia syntax kind.
-    ///
-    /// Panics when `kind` is not a trivia kind.
-    pub fn new(kind: SyntaxKind, range: TextRange) -> Self {
-        assert!(kind.is_trivia());
-
-        Self { kind, range }
-    }
-
-    /// Creates whitespace trivia.
-    pub fn whitespace(range: TextRange) -> Self {
-        Self::new(SyntaxKind::WhitespaceTrivia, range)
-    }
-
-    /// Creates line comment trivia.
-    pub fn line_comment(range: TextRange) -> Self {
-        Self::new(SyntaxKind::LineCommentTrivia, range)
-    }
-
-    /// Creates block comment trivia.
-    pub fn block_comment(range: TextRange) -> Self {
-        Self::new(SyntaxKind::BlockCommentTrivia, range)
-    }
-
-    /// Creates line documentation comment trivia.
-    pub fn documentation_line_comment(range: TextRange) -> Self {
-        Self::new(SyntaxKind::DocumentationLineCommentTrivia, range)
-    }
-
-    /// Creates block documentation comment trivia.
-    pub fn documentation_block_comment(range: TextRange) -> Self {
-        Self::new(SyntaxKind::DocumentationBlockCommentTrivia, range)
-    }
-
+impl<'token> SyntaxTrivia<'token> {
     /// Returns the trivia kind.
     pub const fn kind(self) -> SyntaxKind {
         self.kind
     }
 
+    /// Returns the exact text of the trivia.
+    pub const fn text(self) -> &'token str {
+        self.text
+    }
+
     /// Returns the trivia source byte range.
-    pub const fn range(self) -> TextRange {
-        self.range
-    }
-
-    /// Returns the start byte offset.
-    pub const fn start(self) -> TextSize {
-        self.range.start()
-    }
-
-    /// Returns the exclusive end byte offset.
-    pub const fn end(self) -> TextSize {
-        self.range.end()
-    }
-
-    /// Returns the exact trivia text from `source_text`.
-    ///
-    /// Returns `None` when the trivia range is outside `source_text` or does
-    /// not align with UTF-8 scalar boundaries.
-    pub fn text(self, source_text: &str) -> Option<&str> {
-        self.range.slice_str(source_text)
+    pub fn range(self) -> TextRange {
+        TextRange::new(self.start, checked_add(self.start, text_width(self.text), "trivia end"))
     }
 }
 
-/// The trivia before or after a token, without its position.
-///
-/// Most tokens have at most one trivia on a side, so that needs no allocation.
+/// The trivia on one side of a token.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) enum TriviaList {
-    Empty,
-    One(TriviaWidth),
-    Many(Arc<[TriviaWidth]>),
+pub(crate) enum Trivia {
+    Whitespace(Whitespace),
+    List(TriviaList),
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct TriviaWidth {
-    kind: SyntaxKind,
-    width: TextSize,
-}
+impl Trivia {
+    /// Creates the trivia of one side from kinds and texts in source order.
+    pub(crate) fn new<'text>(trivia: impl IntoIterator<Item = (SyntaxKind, &'text str)>) -> Self {
+        let mut trivia = trivia.into_iter();
 
-impl TriviaList {
-    /// Creates a list from trivia that follow each other in the source, and returns the range that they cover.
-    pub(crate) fn new(trivia: impl IntoIterator<Item = SyntaxTrivia>) -> (Self, Option<TextRange>) {
-        let mut covered = None::<TextRange>;
-
-        let mut widths = trivia.into_iter().map(|trivia| {
-            let start = covered.map_or(trivia.start(), TextRange::start);
-
-            assert!(
-                covered.is_none_or(|covered| covered.end() == trivia.start()),
-                "the trivia of a token follow each other"
-            );
-
-            covered = Some(TextRange::new(start, trivia.end()));
-
-            TriviaWidth { kind: trivia.kind(), width: trivia.range().len() }
-        });
-
-        let list = match (widths.next(), widths.next()) {
-            (None, _) => Self::Empty,
-            (Some(only), None) => Self::One(only),
-            (Some(first), Some(second)) => Self::Many([first, second].into_iter().chain(widths).collect()),
+        let Some(first) = trivia.next() else {
+            return Self::Whitespace(Whitespace::NONE);
         };
 
-        (list, covered)
+        let second = trivia.next();
+
+        if let (SyntaxKind::WhitespaceTrivia, text) = first
+            && second.is_none()
+            && let Some(whitespace) = Whitespace::from_text(text)
+        {
+            return Self::Whitespace(whitespace);
+        }
+
+        Self::List(TriviaList::new([first].into_iter().chain(second).chain(trivia)))
     }
 
-    fn as_slice(&self) -> &[TriviaWidth] {
+    pub(crate) fn as_ref(&self) -> TriviaRef<'_> {
         match self {
-            Self::Empty => &[],
-            Self::One(only) => slice::from_ref(only),
-            Self::Many(all) => all,
+            Self::Whitespace(whitespace) => TriviaRef::Whitespace(*whitespace),
+            Self::List(list) => TriviaRef::List(list),
+        }
+    }
+}
+
+/// Borrowed trivia on one side of a token.
+#[derive(Clone, Copy)]
+pub(crate) enum TriviaRef<'token> {
+    Whitespace(Whitespace),
+    List(&'token TriviaList),
+}
+
+impl<'token> TriviaRef<'token> {
+    pub(crate) const NONE: Self = Self::Whitespace(Whitespace::NONE);
+
+    pub(crate) fn to_owned(self) -> Trivia {
+        match self {
+            Self::Whitespace(whitespace) => Trivia::Whitespace(whitespace),
+            // Only reclassified tokens copy their comments, which is rare.
+            Self::List(list) => Trivia::List(list.clone()),
         }
     }
 
-    pub(crate) fn is_empty(&self) -> bool {
-        matches!(self, Self::Empty)
+    /// Returns the text of all trivia together.
+    pub(crate) fn text(self) -> &'token str {
+        match self {
+            Self::Whitespace(whitespace) => whitespace.text(),
+            Self::List(list) => &list.text,
+        }
     }
 
     /// Returns the width of all trivia together.
-    pub(crate) fn width(&self) -> TextSize {
-        self.as_slice()
-            .iter()
-            .fold(TextSize::ZERO, |width, trivia| checked_add(width, trivia.width, "trivia width"))
+    pub(crate) fn width(self) -> TextSize {
+        match self {
+            Self::Whitespace(whitespace) => whitespace.width(),
+            Self::List(list) => text_width(&list.text),
+        }
     }
 
-    /// Returns the trivia of a list that begins at `start`.
-    pub(crate) fn at(&self, start: TextSize) -> impl ExactSizeIterator<Item = SyntaxTrivia> + Clone {
-        let mut end = start;
+    /// Returns the trivia one by one when the first one begins at `start`.
+    pub(crate) fn at(self, start: TextSize) -> impl ExactSizeIterator<Item = SyntaxTrivia<'token>> + Clone {
+        let count = match self {
+            Self::Whitespace(whitespace) => usize::from(whitespace != Whitespace::NONE),
+            Self::List(list) => list.items.len(),
+        };
 
-        self.as_slice().iter().map(move |trivia| {
-            let start = end;
+        let mut offset = 0;
 
-            end = checked_add(start, trivia.width, "trivia end");
+        (0..count).map(move |index| {
+            let (kind, end) = match self {
+                Self::Whitespace(whitespace) => (SyntaxKind::WhitespaceTrivia, whitespace.text().len()),
+                Self::List(list) => list.items[index],
+            };
 
-            SyntaxTrivia::new(trivia.kind, TextRange::new(start, end))
+            let text = &self.text()[offset..end];
+            let start = checked_add(start, text_width(&self.text()[..offset]), "trivia start");
+
+            offset = end;
+
+            SyntaxTrivia { kind, start, text }
         })
+    }
+}
+
+/// Trivia that have a comment among them, or whitespace that [`Whitespace`] can't describe.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct TriviaList {
+    text: Box<str>,
+    /// The kind of each trivia and where its part of the text ends.
+    items: Box<[(SyntaxKind, usize)]>,
+}
+
+impl TriviaList {
+    fn new<'text>(trivia: impl Iterator<Item = (SyntaxKind, &'text str)>) -> Self {
+        let mut text = String::new();
+
+        let items = trivia
+            .map(|(kind, item)| {
+                assert!(kind.is_trivia(), "a token has only trivia around its text");
+
+                text.push_str(item);
+
+                (kind, text.len())
+            })
+            .collect();
+
+        Self { text: text.into(), items }
+    }
+}
+
+/// Line breaks of one kind followed by spaces, or nothing. Almost all whitespace between tokens has this form.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) struct Whitespace {
+    /// Twice the number of line breaks, plus one when each of them is a carriage return with a line feed.
+    line_breaks: u8,
+    spaces: u8,
+}
+
+const LINE_FEEDS: &str = line_breaks_and_spaces(&spacing::<{ MAX_LINE_BREAKS + MAX_SPACES }>(b"\n"));
+const CARRIAGE_RETURNS: &str = line_breaks_and_spaces(&spacing::<{ 2 * MAX_LINE_BREAKS + MAX_SPACES }>(b"\r\n"));
+
+const MAX_LINE_BREAKS: usize = (u8::MAX / 2) as usize;
+const MAX_SPACES: usize = u8::MAX as usize;
+
+/// Returns the largest number of line breaks followed by the largest number of spaces.
+const fn spacing<const LENGTH: usize>(line_break: &[u8]) -> [u8; LENGTH] {
+    let mut text = [b' '; LENGTH];
+    let mut index = 0;
+
+    while index < MAX_LINE_BREAKS * line_break.len() {
+        text[index] = line_break[index % line_break.len()];
+        index += 1;
+    }
+
+    text
+}
+
+const fn line_breaks_and_spaces(text: &'static [u8]) -> &'static str {
+    match str::from_utf8(text) {
+        Ok(text) => text,
+        Err(_) => panic!("line breaks and spaces are ASCII"),
+    }
+}
+
+impl Whitespace {
+    pub(crate) const NONE: Self = Self { line_breaks: 0, spaces: 0 };
+
+    /// Describes `text`, unless it has tabs, spaces before a line break, both kinds of line breaks or too much of them.
+    fn from_text(text: &str) -> Option<Self> {
+        let line_breaks = text.trim_end_matches(' ');
+        let is_carriage_return = line_breaks.starts_with('\r');
+        let count = line_breaks.len() / (1 + usize::from(is_carriage_return));
+
+        if text.is_empty() || count > MAX_LINE_BREAKS {
+            return None;
+        }
+
+        let whitespace = Self {
+            line_breaks: u8::try_from(2 * count + usize::from(is_carriage_return)).ok()?,
+            spaces: u8::try_from(text.len() - line_breaks.len()).ok()?,
+        };
+
+        (whitespace.text() == text).then_some(whitespace)
+    }
+
+    /// Returns the longest line breaks and spaces of this kind, and how many bytes the line breaks of this value take.
+    const fn line_break_text(self) -> (&'static str, usize) {
+        let count = (self.line_breaks / 2) as usize;
+
+        if self.line_breaks.is_multiple_of(2) {
+            (LINE_FEEDS, count)
+        } else {
+            (CARRIAGE_RETURNS, 2 * count)
+        }
+    }
+
+    fn text(self) -> &'static str {
+        let (longest, line_breaks) = self.line_break_text();
+
+        let first_space = longest.len() - MAX_SPACES;
+
+        &longest[first_space - line_breaks..first_space + usize::from(self.spaces)]
+    }
+
+    fn width(self) -> TextSize {
+        let (_, line_breaks) = self.line_break_text();
+
+        TextSize::try_from(line_breaks + usize::from(self.spaces)).expect("short whitespace fits in a source")
     }
 }
 
@@ -160,73 +237,82 @@ impl TriviaList {
 mod tests {
     use bray_source::{TextRange, TextSize};
 
-    use super::{SyntaxTrivia, TriviaList};
+    use super::{SyntaxTrivia, Trivia, TriviaRef, Whitespace};
     use crate::SyntaxKind;
 
     #[test]
-    fn trivia_carries_kind_and_range() {
-        let source_text = "abc\t ";
-        let range = TextRange::new(TextSize::new(3), TextSize::new(5));
-        let trivia = SyntaxTrivia::whitespace(range);
+    fn whitespace_keeps_its_exact_text() {
+        let spaces = [0, 1, 4, 255, 256].map(|count| " ".repeat(count));
 
-        assert_eq!(trivia.kind(), SyntaxKind::WhitespaceTrivia);
-        assert_eq!(trivia.range(), range);
-        assert_eq!(trivia.start(), TextSize::new(3));
-        assert_eq!(trivia.end(), TextSize::new(5));
-        assert_eq!(trivia.text(source_text), Some("\t "));
-    }
+        let line_breaks = ["\n", "\r\n"]
+            .into_iter()
+            .flat_map(|line_break| [0, 1, 2, 127, 128].map(|count| line_break.repeat(count)));
 
-    #[test]
-    fn documentation_comment_trivia_has_distinct_kinds() {
-        let line = SyntaxTrivia::documentation_line_comment(TextRange::new(TextSize::new(0), TextSize::new(8)));
+        let mut texts = line_breaks
+            .flat_map(|line_breaks| spaces.iter().map(move |spaces| format!("{line_breaks}{spaces}")))
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>();
 
-        let block = SyntaxTrivia::documentation_block_comment(TextRange::new(TextSize::new(9), TextSize::new(20)));
+        texts.extend(["\t", " \n", "\r\n\n", "\n\r\n", "\n \t", "  \n  "].map(str::to_owned));
 
-        assert_eq!(line.kind(), SyntaxKind::DocumentationLineCommentTrivia);
-        assert_eq!(block.kind(), SyntaxKind::DocumentationBlockCommentTrivia);
-    }
+        for text in texts {
+            let trivia = Trivia::new([(SyntaxKind::WhitespaceTrivia, &*text)]);
+            let trivia = trivia.as_ref();
 
-    #[test]
-    fn trivia_lists_return_their_trivia_at_any_position() {
-        let range = |start, end| TextRange::new(TextSize::new(start), TextSize::new(end));
+            assert_eq!(trivia.text(), text);
+            assert_eq!(trivia.width().bytes() as usize, text.len());
+            assert_eq!(trivia.at(TextSize::ZERO).map(SyntaxTrivia::text).collect::<Vec<_>>(), [&*text]);
 
-        let trivia = [
-            SyntaxTrivia::whitespace(range(3, 5)),
-            SyntaxTrivia::line_comment(range(5, 9)),
-            SyntaxTrivia::whitespace(range(9, 10)),
-        ];
+            let line_breaks = text.trim_end_matches(' ');
 
-        for count in 0..=trivia.len() {
-            let (list, covered) = TriviaList::new(trivia[..count].iter().copied());
+            let is_plain = text.len() - line_breaks.len() < 256
+                && ["\n", "\r\n"]
+                    .iter()
+                    .any(|line_break| (0..128).any(|count| line_break.repeat(count) == line_breaks));
 
-            assert_eq!(list.at(TextSize::new(3)).collect::<Vec<_>>(), &trivia[..count]);
-            assert_eq!(covered.map_or(TextSize::ZERO, TextRange::len), list.width());
-
-            let moved = list.at(TextSize::new(13)).map(SyntaxTrivia::range).collect::<Vec<_>>();
-
-            assert_eq!(moved, &[range(13, 15), range(15, 19), range(19, 20)][..count]);
+            assert_eq!(matches!(trivia, TriviaRef::Whitespace(_)), is_plain, "{text:?}");
         }
     }
 
     #[test]
-    #[should_panic(expected = "follow each other")]
-    fn trivia_lists_reject_gaps() {
-        let _ = TriviaList::new(
-            [0, 2]
-                .map(|start| SyntaxTrivia::whitespace(TextRange::new(TextSize::new(start), TextSize::new(start + 1)))),
-        );
+    fn trivia_return_their_parts_at_any_position() {
+        let parts = [
+            (SyntaxKind::WhitespaceTrivia, "  "),
+            (SyntaxKind::LineCommentTrivia, "// é"),
+            (SyntaxKind::WhitespaceTrivia, "\n"),
+        ];
+
+        for count in 0..=parts.len() {
+            let trivia = Trivia::new(parts[..count].iter().copied());
+            let trivia = trivia.as_ref();
+            let items = trivia.at(TextSize::new(3));
+
+            assert_eq!(items.len(), count);
+
+            assert!(
+                items
+                    .clone()
+                    .map(|item| (item.kind(), item.text()))
+                    .eq(parts[..count].iter().copied())
+            );
+
+            let ranges = [(3, 5), (5, 10), (10, 11)]
+                .map(|(start, end)| TextRange::new(TextSize::new(start), TextSize::new(end)));
+
+            assert!(items.map(SyntaxTrivia::range).eq(ranges[..count].iter().copied()));
+            assert_eq!(trivia.text(), parts[..count].iter().map(|(_, text)| *text).collect::<String>());
+        }
     }
 
     #[test]
-    fn syntax_trivia_is_send_and_sync() {
-        assert_send_sync::<SyntaxTrivia>();
+    fn no_trivia_have_no_text() {
+        assert_eq!(TriviaRef::NONE.text(), "");
+        assert_eq!(Whitespace::NONE.width(), TextSize::ZERO);
     }
 
     #[test]
-    #[should_panic]
-    fn trivia_rejects_non_trivia_kinds() {
-        let _ = SyntaxTrivia::new(SyntaxKind::IdentifierToken, TextRange::EMPTY);
+    #[should_panic(expected = "only trivia")]
+    fn trivia_reject_other_kinds() {
+        let _ = Trivia::new([(SyntaxKind::IdentifierToken, "a")]);
     }
-
-    fn assert_send_sync<T: Send + Sync>() {}
 }

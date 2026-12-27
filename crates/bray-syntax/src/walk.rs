@@ -5,6 +5,7 @@ use bray_source::{SourceSnapshot, TextRange, TextSize};
 
 use crate::green::{GreenElement, GreenNode, checked_add};
 use crate::node::{GreenSourceSyntaxNode, GreenSyntaxNode, full_range_from_width};
+use crate::text::SyntaxText;
 use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTokenView, SyntaxTree};
 
 /// Opaque view of a source syntax node during traversal.
@@ -107,9 +108,11 @@ impl SourceSyntaxNode for SyntaxNodeView<'_> {
     fn source(&self) -> &SourceSnapshot {
         self.source
     }
+}
 
-    fn write_full_text_from(&self, source_text: &str, writer: &mut dyn Write) -> fmt::Result {
-        self.node.write_source_text(source_text, self.start, writer)
+impl SyntaxText for SyntaxNodeView<'_> {
+    fn write_full_text(&self, writer: &mut dyn Write) -> fmt::Result {
+        self.node.write_text(writer)
     }
 }
 
@@ -366,7 +369,7 @@ mod tests {
         SyntaxNodeView, SyntaxWalkControl, SyntaxWalkEvent, walk_direct_child_nodes, walk_source_unit,
         walk_syntax_node, walk_syntax_tree,
     };
-    use crate::test_support::{snapshot, token};
+    use crate::test_support::{snapshot, source_token, token};
     use crate::{
         IdentifierListItemSyntax, IdentifierListSyntax, SourceUnitSyntax, SyntaxKind, SyntaxText, SyntaxToken,
         SyntaxTree,
@@ -560,7 +563,7 @@ mod tests {
     #[test]
     fn skipped_syntax_walks_as_recovered_node() {
         let source = snapshot("syntax-walk-test", "$");
-        let skipped = token(SyntaxKind::InvalidToken, 0, 1);
+        let skipped = source_token(&source, SyntaxKind::InvalidToken, 0, 1);
 
         let source_unit = SourceUnitSyntax::builder(source)
             .skipped_tokens([skipped])
@@ -599,11 +602,11 @@ mod tests {
         let source = snapshot("syntax-walk-test", "a,b");
 
         let first = IdentifierListItemSyntax::builder(source.clone())
-            .identifier_token(token(SyntaxKind::IdentifierToken, 0, 1))
+            .identifier_token(source_token(&source, SyntaxKind::IdentifierToken, 0, 1))
             .build();
 
         let second = IdentifierListItemSyntax::builder(source.clone())
-            .identifier_token(token(SyntaxKind::IdentifierToken, 2, 3))
+            .identifier_token(source_token(&source, SyntaxKind::IdentifierToken, 2, 3))
             .build();
 
         let mut list = IdentifierListSyntax::builder(source.clone(), TextSize::ZERO);
