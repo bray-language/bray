@@ -9,7 +9,7 @@ use bray_symbols::{
 
 use super::named_parameters;
 
-pub(in crate::compilation) struct SemanticUnifier<'values> {
+pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
     parameters: BTreeSet<GenericParameterSymbolId>,
     type_bindings: BTreeMap<GenericTypeParameterSymbolId, TypeId>,
     constant_bindings: BTreeMap<GenericConstParameterSymbolId, ConstantTermId>,
@@ -35,7 +35,7 @@ impl<'values> SemanticUnifier<'values> {
 
     /// Returns whether two types can be equal in addition to everything that was found before. Every generic parameter
     /// that they name can stand for any type or constant.
-    pub(in crate::compilation) fn types_may_be_equal(&mut self, left: TypeId, right: TypeId) -> bool {
+    pub(in crate::compilation::overlap) fn types_may_be_equal(&mut self, left: TypeId, right: TypeId) -> bool {
         self.parameters.extend(named_parameters(
             [SemanticReference::Type(left), SemanticReference::Type(right)],
             self.values,

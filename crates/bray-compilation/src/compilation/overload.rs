@@ -21,7 +21,6 @@ use super::Compilation;
 use super::binder::{CompilationBindingContext, binding_query_error};
 use super::diagnostics::symbol_diagnostic_identity;
 use super::foreign::diagnostic::template_diagnostic_type;
-use super::overlap::callable_selection_overlaps;
 use super::substitution::identity_substitution;
 use crate::compilation::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
@@ -187,7 +186,9 @@ impl Compilation {
                         continue;
                     }
 
-                    if self.callable_arms_conflict([left, right], cancellation)? {
+                    let arms = [left, right].map(|arm| (&arm.signature, arm.generic.value()));
+
+                    if self.callables_conflict(arms, cancellation)? {
                         diagnostics.add(problem_diagnostic(
                             left.anchor,
                             DiagnosticKind::CheckingConflictingCallableOverloadSignature,
@@ -213,43 +214,6 @@ impl Compilation {
         }
 
         Ok(diagnostics)
-    }
-
-    /// Returns whether one call can match both arms: their parameters fit the same arguments, the `with(...)` clause of
-    /// neither arm is disproven for them, and the types that both clauses state as equal can be equal together.
-    fn callable_arms_conflict(
-        &self,
-        [left, right]: [&CallableArm; 2],
-        cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
-        let overlaps = callable_selection_overlaps(
-            &left.signature,
-            left.generic.value(),
-            &right.signature,
-            right.generic.value(),
-            self.semantic_value_store()?,
-        )
-        .map_err(FactQueryError::SemanticValueStore)?;
-
-        'overlaps: for mut overlap in overlaps {
-            let arms = [left, right].map(|arm| arm.generic.value());
-
-            for (generic, substitution) in arms.into_iter().zip(overlap.substitutions) {
-                if self.generic_declaration_excluded(generic, substitution, cancellation)? {
-                    continue 'overlaps;
-                }
-
-                for (left, right) in self.stated_type_equalities(generic, substitution, cancellation)? {
-                    if !overlap.unifier.types_may_be_equal(left, right) {
-                        continue 'overlaps;
-                    }
-                }
-            }
-
-            return Ok(true);
-        }
-
-        Ok(false)
     }
 
     /// Returns the declarations that an overload lists. The check of the overload reports a name that isn't found.

@@ -1,56 +1,77 @@
 use std::collections::BTreeMap;
 
 use bray_symbols::{
-    CallableParameterData, CallablePosition, CallableSignature, GenericDeclarationTemplate, GenericSubstitutionId,
-    SemanticValueStore, SemanticValueStoreError, TypeData,
+    CallableParameterData, CallablePosition, CallableSignature, GenericDeclarationTemplate, SemanticValueStore,
+    TypeData,
 };
 
+use super::super::Compilation;
 use super::semantic::SemanticUnifier;
+use crate::fact::{CancellationToken, FactQueryError};
 
-/// One way to write a call that matches the parameters of two callables.
-pub(in crate::compilation) struct CallableOverlap<'values> {
-    /// What the generic parameters of either callable stand for.
-    pub(in crate::compilation) substitutions: [GenericSubstitutionId; 2],
-    /// What is known about the generic parameters of both callables together.
-    pub(in crate::compilation) unifier: SemanticUnifier<'values>,
-}
+impl Compilation {
+    /// Returns whether one call can match two callables: their parameters fit the same arguments, the `with(...)` clause
+    /// of neither is disproven for them, and the types that both clauses state as equal can be equal together.
+    pub(in crate::compilation) fn callables_conflict(
+        &self,
+        callables: [(&CallableSignature, &GenericDeclarationTemplate); 2],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let [left, right] = callables.map(|(signature, _)| signature);
+        let parameters = [left, right].map(|signature| selection_parameters(signature, values));
+        let max_positional = parameters.map(positional_prefix_len).into_iter().min().unwrap_or(0);
 
-/// Returns how one call can match both callables.
-pub(in crate::compilation) fn callable_selection_overlaps<'values>(
-    left: &CallableSignature,
-    left_generic: &GenericDeclarationTemplate,
-    right: &CallableSignature,
-    right_generic: &GenericDeclarationTemplate,
-    values: &'values SemanticValueStore,
-) -> Result<Vec<CallableOverlap<'values>>, SemanticValueStoreError> {
-    let left_parameters = selection_parameters(left, values);
-    let right_parameters = selection_parameters(right, values);
-    let max_positional = positional_prefix_len(left_parameters).min(positional_prefix_len(right_parameters));
-    let mut overlaps = Vec::new();
+        for positional_count in 0..=max_positional {
+            let [left_generic, right_generic] = callables.map(|(_, generic)| generic.parameters());
+            let mut unifier = SemanticUnifier::new(left_generic, right_generic, values);
 
-    for positional_count in 0..=max_positional {
-        let mut unifier = SemanticUnifier::new(left_generic.parameters(), right_generic.parameters(), values);
+            let receivers_overlap = match (left.receiver(), right.receiver()) {
+                (None, None) => true,
+                (Some(left), Some(right)) => unifier.types_may_overlap(left.ty(), right.ty()),
+                (None, Some(_)) | (Some(_), None) => false,
+            };
 
-        let receivers_overlap = match (left.receiver(), right.receiver()) {
-            (None, None) => true,
-            (Some(left), Some(right)) => unifier.types_may_overlap(left.ty(), right.ty()),
-            (None, Some(_)) | (Some(_), None) => false,
-        };
-
-        if receivers_overlap
-            && call_shape_may_overlap(left_parameters, right_parameters, positional_count, &mut unifier)
-        {
-            overlaps.push(CallableOverlap {
-                substitutions: [
-                    unifier.substitution(left_generic)?,
-                    unifier.substitution(right_generic)?,
-                ],
-                unifier,
-            });
+            if receivers_overlap
+                && call_shape_may_overlap(parameters[0], parameters[1], positional_count, &mut unifier)
+                && self.constraints_may_hold_together(callables.map(|(_, generic)| generic), unifier, cancellation)?
+            {
+                return Ok(true);
+            }
         }
+
+        Ok(false)
     }
 
-    Ok(overlaps)
+    /// Returns whether the constraints of two declarations can hold together for the arguments that a unifier found.
+    fn constraints_may_hold_together(
+        &self,
+        declarations: [&GenericDeclarationTemplate; 2],
+        mut unifier: SemanticUnifier<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        // The type equalities bind more parameters, but only the parameters of the callables select the arguments.
+        let [left, right] = declarations.map(|generic| unifier.substitution(generic));
+
+        let substitutions = [
+            left.map_err(FactQueryError::SemanticValueStore)?,
+            right.map_err(FactQueryError::SemanticValueStore)?,
+        ];
+
+        for (generic, substitution) in declarations.into_iter().zip(substitutions) {
+            if self.generic_declaration_excluded(generic, substitution, cancellation)? {
+                return Ok(false);
+            }
+
+            for (left, right) in self.stated_type_equalities(generic, substitution, cancellation)? {
+                if !unifier.types_may_be_equal(left, right) {
+                    return Ok(false);
+                }
+            }
+        }
+
+        Ok(true)
+    }
 }
 
 fn selection_parameters<'values>(
