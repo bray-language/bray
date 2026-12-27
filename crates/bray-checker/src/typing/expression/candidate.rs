@@ -5,6 +5,7 @@ mod materialize;
 mod prepare;
 mod receiver;
 mod resolved;
+mod stated;
 mod surrounding;
 mod view;
 

@@ -1841,6 +1841,11 @@ const CHECKING_IMPLEMENTATION_NOT_IMPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" is not imported"),
 ];
 
+const CHECKING_FOREIGN_INHERENT_IMPLEMENTATION: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("this package can't add members to "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+];
+
 const CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("this use of "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2528,6 +2533,9 @@ const NOTE_MEET_TYPE_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart
 const NOTE_MEET_MEMBER_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use a type that matches the subject and the `with(...)` clause of the implementation that declares the member.",
 )];
+const NOTE_ADD_BEHAVIOR_OUTSIDE_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A package can add members only to the structs and unions that it declares. Write a function that takes the value, or declare a trait and implement it for this type.",
+)];
 const NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Remove one of the two implementations, or make them apply to different types.",
 )];
@@ -2761,6 +2769,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConstrainRefinedTrait
         | DiagnosticNoteKind::MeetMemberImplementation
         | DiagnosticNoteKind::SeparateOverlappingImplementations
+        | DiagnosticNoteKind::AddBehaviorOutsideType
         | DiagnosticNoteKind::GroupImplementationOverloads
         | DiagnosticNoteKind::ListMatchingImplementations
         | DiagnosticNoteKind::ListInOneOverloadFamily
@@ -3086,6 +3095,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
         DiagnosticKind::CheckingUnmetViewRefinement => MessageTemplate::new(CHECKING_UNMET_VIEW_REFINEMENT),
         DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
+        DiagnosticKind::CheckingForeignInherentImplementation => {
+            MessageTemplate::new(CHECKING_FOREIGN_INHERENT_IMPLEMENTATION)
+        }
         DiagnosticKind::CheckingUndeterminedImplementationParameter => {
             MessageTemplate::new(CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER)
         }
@@ -4070,6 +4082,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ConstrainRefinedTrait
         | DiagnosticNoteKind::MeetMemberImplementation
         | DiagnosticNoteKind::SeparateOverlappingImplementations
+        | DiagnosticNoteKind::AddBehaviorOutsideType
         | DiagnosticNoteKind::GroupImplementationOverloads
         | DiagnosticNoteKind::ListMatchingImplementations
         | DiagnosticNoteKind::ListInOneOverloadFamily
@@ -4239,6 +4252,7 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::SeparateOverlappingImplementations => {
             MessageTemplate::new(NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS)
         }
+        DiagnosticNoteKind::AddBehaviorOutsideType => MessageTemplate::new(NOTE_ADD_BEHAVIOR_OUTSIDE_TYPE),
         DiagnosticNoteKind::GroupImplementationOverloads => MessageTemplate::new(NOTE_GROUP_IMPLEMENTATION_OVERLOADS),
         DiagnosticNoteKind::ListMatchingImplementations => MessageTemplate::new(NOTE_LIST_MATCHING_IMPLEMENTATIONS),
         DiagnosticNoteKind::ListInOneOverloadFamily => MessageTemplate::new(NOTE_LIST_IN_ONE_OVERLOAD_FAMILY),

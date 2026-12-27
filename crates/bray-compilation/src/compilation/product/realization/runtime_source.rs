@@ -78,6 +78,7 @@ macro_rules! define_runtime_source_fields {
     (@field Usize) => { USIZE };
     (@field Pointer) => { AbiField::NativePointer };
     (@field PanicReportPointer) => { AbiField::NativePointer };
+    (@field OutcomePointer) => { AbiField::NativePointer };
     (@field PanicReport) => { PANIC_REPORT };
     (@field FrameState) => { AbiField::Struct(&[U32, U32]) };
     (@field RootStart) => { AbiField::Struct(&[U32, U64]) };

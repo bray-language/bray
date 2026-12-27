@@ -440,6 +440,7 @@ define_diagnostic_categories! {
     /// How to use a member of a constrained implementation.
     MeetMemberImplementation,
     SeparateOverlappingImplementations,
+    AddBehaviorOutsideType,
     GroupImplementationOverloads,
     ListMatchingImplementations,
     ListInOneOverloadFamily,
@@ -666,6 +667,7 @@ impl DiagnosticNoteKind {
             Self::ConstrainRefinedTrait => "constrain_refined_trait",
             Self::MeetMemberImplementation => "meet_member_implementation",
             Self::SeparateOverlappingImplementations => "separate_overlapping_implementations",
+            Self::AddBehaviorOutsideType => "add_behavior_outside_type",
             Self::GroupImplementationOverloads => "group_implementation_overloads",
             Self::ListMatchingImplementations => "list_matching_implementations",
             Self::ListInOneOverloadFamily => "list_in_one_overload_family",

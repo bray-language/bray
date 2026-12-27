@@ -19,6 +19,7 @@ use bray_symbols::ProductKind;
 use bray_target::ObjectFormat;
 use bray_target::{CodeModel, NativeTarget, RelocationModel, TargetArchitecture};
 use inkwell::context::Context;
+use inkwell::llvm_sys::core::LLVMContextSetDiscardValueNames;
 use inkwell::module::Module;
 
 use crate::bitcode::thin_lto_bitcode;
@@ -161,6 +162,19 @@ impl LlvmCodeGenerator {
     fn generate_artifacts(&self, request: CodegenRequest<'_>) -> Result<CodegenOutcome, CodegenFailure> {
         let context = Context::create();
 
+        let read_by_people = request.artifacts().entries().iter().any(|entry| {
+            matches!(
+                entry.id().kind(),
+                BackendArtifactKind::Assembly
+                    | BackendArtifactKind::BackendIr
+                    | BackendArtifactKind::UnoptimizedBackendIr
+            )
+        });
+
+        if !read_by_people {
+            discard_value_names(&context);
+        }
+
         let Some((machine, module)) = self.prepare_module(request, &context)? else {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         };
@@ -169,7 +183,10 @@ impl LlvmCodeGenerator {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
 
-        verify_generated_module(&module, request.target(), "before optimization");
+        // Invalid IR is a bug of the compiler. CI finds it, because it builds the compiler with debug assertions.
+        if cfg!(debug_assertions) {
+            verify_generated_module(&module, request.target(), "before optimization");
+        }
 
         let mut serialized: BTreeMap<BackendArtifactKind, Result<SerializedArtifact, CodegenFailure>> = BTreeMap::new();
 
@@ -204,7 +221,9 @@ impl LlvmCodeGenerator {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
 
-        verify_generated_module(&module, request.target(), "after optimization");
+        if cfg!(debug_assertions) {
+            verify_generated_module(&module, request.target(), "after optimization");
+        }
 
         let mut contributions = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
@@ -338,6 +357,13 @@ impl CodeGenerator for LlvmCodeGenerator {
         self.generate_artifacts(request)
             .unwrap_or_else(|failure| CodegenOutcome::failed(request, failure, DiagnosticBag::new()))
     }
+}
+
+/// Makes LLVM forget the names of values and blocks, which only the text of a module shows.
+#[expect(unsafe_code, reason = "Inkwell 0.11.0 does not expose this property of a context")]
+fn discard_value_names(context: &Context) {
+    // SAFETY: The context is alive, because it is borrowed.
+    unsafe { LLVMContextSetDiscardValueNames(context.raw(), 1) };
 }
 
 /// Names a unit by the definitions that it generates.

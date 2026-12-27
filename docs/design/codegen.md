@@ -13,8 +13,8 @@ Compilation receives backend services through the compiler composition root. It 
 depending on LLVM or downcasting backend state. Bray Tack invokes the compiler as a separate tool.
 
 A backend generates a complete unit rather than implementing a universal instruction-builder interface. It creates
-private low-level IR, finalizes metadata, verifies, optimizes, verifies again, and serializes the requested artifacts.
-Mutable modules never cross the service boundary.
+private low-level IR, finalizes metadata, optimizes, and serializes the requested artifacts. Compiler builds with debug
+assertions also verify the IR before and after optimization. Mutable modules never cross the service boundary.
 
 ## Prepared semantics and mappings
 

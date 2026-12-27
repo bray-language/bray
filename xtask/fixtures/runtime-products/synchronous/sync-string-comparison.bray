@@ -82,6 +82,15 @@ func compare_borrowed()
 
     // The built-in comparisons of other types look through a borrow too.
     assert(number == 7 && number != 8 && number < 8);
+
+    let present: (&string)? = borrowed;
+
+    // A pattern with a literal does too.
+    assert(number matches 7);
+
+    assert(!(number matches 8));
+    assert(!(borrowed matches "A"));
+    assert(!(present matches ?"A"));
 }
 
 trusted func main()
