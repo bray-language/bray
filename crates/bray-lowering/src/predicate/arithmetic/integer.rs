@@ -71,7 +71,7 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
                 let pointer = self.builder.target().profile().machine().pointer_width_bits().get();
 
-                Some(crate::overflow::integer_shape(representation, pointer))
+                Some(representation.shape(pointer))
             }
             _ => None,
         }

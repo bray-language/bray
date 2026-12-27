@@ -292,6 +292,20 @@ define_catalog_enum! {
         NumericSaturationSupported => "NumericSaturationSupported",
         /// Observes whether a scalar value belongs to its selected saturation domain.
         NumericSaturationDomain => "NumericSaturationDomain",
+        /// Checks the supported scalar type domain of numeric rounding.
+        NumericRoundingSupported => "NumericRoundingSupported",
+        /// Observes whether a scalar value belongs to its selected rounding domain.
+        NumericRoundingDomain => "NumericRoundingDomain",
+        /// Rounds to the nearer value of the target type, or to the even one of two equally near values.
+        NumericRoundNearestEven => "NumericRoundNearestEven",
+        /// Rounds to the neighboring value of the target type that is nearer to zero.
+        NumericRoundTowardZero => "NumericRoundTowardZero",
+        /// Rounds to the smaller neighboring value of the target type.
+        NumericRoundTowardNegativeInfinity => "NumericRoundTowardNegativeInfinity",
+        /// Rounds to the larger neighboring value of the target type.
+        NumericRoundTowardPositiveInfinity => "NumericRoundTowardPositiveInfinity",
+        /// Rounds to the neighboring value of the target type that is farther from zero.
+        NumericRoundAwayFromZero => "NumericRoundAwayFromZero",
         /// Adds two integers, wrapping the result to the type's bit width.
         IntegerWrappingAdd => "IntegerWrappingAdd",
         /// Subtracts two integers, wrapping the result to the type's bit width.
@@ -415,20 +429,47 @@ impl ImplementationHook {
                 | Self::NumericSaturate
                 | Self::NumericSaturationSupported
                 | Self::NumericSaturationDomain
+                | Self::NumericRoundingSupported
+                | Self::NumericRoundingDomain
                 | Self::IntegerCheckedConvert
-        ) || self.is_integer_arithmetic()
+        ) || self.rounding_rule().is_some()
+            || self.is_integer_arithmetic()
             || self.is_integer_bit_operation()
     }
 
     /// Whether this hook asks which types a numeric policy supports.
     pub const fn is_numeric_support_query(self) -> bool {
-        matches!(self, Self::NumericTruncationSupported | Self::NumericSaturationSupported)
+        matches!(
+            self,
+            Self::NumericTruncationSupported | Self::NumericSaturationSupported | Self::NumericRoundingSupported
+        )
+    }
+
+    /// Whether this hook asks whether a numeric policy accepts a value.
+    pub const fn is_numeric_domain_query(self) -> bool {
+        matches!(
+            self,
+            Self::NumericTruncationDomain | Self::NumericSaturationDomain | Self::NumericRoundingDomain
+        )
+    }
+
+    /// Returns the rule of a rounding conversion.
+    pub const fn rounding_rule(self) -> Option<crate::RoundingRule> {
+        Some(match self {
+            Self::NumericRoundNearestEven => crate::RoundingRule::NearestEven,
+            Self::NumericRoundTowardZero => crate::RoundingRule::TowardZero,
+            Self::NumericRoundTowardNegativeInfinity => crate::RoundingRule::TowardNegativeInfinity,
+            Self::NumericRoundTowardPositiveInfinity => crate::RoundingRule::TowardPositiveInfinity,
+            Self::NumericRoundAwayFromZero => crate::RoundingRule::AwayFromZero,
+            _ => return None,
+        })
     }
 
     /// Whether this operation branches on its inputs, so every call runs its compiler-provided body.
     pub const fn branches(self) -> bool {
         self.is_integer_arithmetic()
             || self.is_ordering_method()
+            || self.rounding_rule().is_some()
             || matches!(self, Self::IntegerCheckedConvert | Self::NumericSaturate)
     }
 
@@ -735,6 +776,13 @@ mod tests {
             ImplementationHook::NumericSaturate,
             ImplementationHook::NumericSaturationSupported,
             ImplementationHook::NumericSaturationDomain,
+            ImplementationHook::NumericRoundingSupported,
+            ImplementationHook::NumericRoundingDomain,
+            ImplementationHook::NumericRoundNearestEven,
+            ImplementationHook::NumericRoundTowardZero,
+            ImplementationHook::NumericRoundTowardNegativeInfinity,
+            ImplementationHook::NumericRoundTowardPositiveInfinity,
+            ImplementationHook::NumericRoundAwayFromZero,
             ImplementationHook::IntegerWrappingAdd,
             ImplementationHook::IntegerWrappingSubtract,
             ImplementationHook::IntegerWrappingMultiply,

@@ -3,7 +3,7 @@ use bray_symbols::ConstantValueKind;
 
 use super::fixtures::{execution_consumer, source_constant_value, standard_library_compilation};
 
-const NUMERIC_SOURCES: [&str; 3] = [
+pub(super) const NUMERIC_SOURCES: [&str; 3] = [
     include_str!("../../../../../../../standard-library/std/src/std.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
@@ -110,6 +110,7 @@ fn a_test_of_the_input_domain_allows_the_conversion() {
     for (policy, domain) in [
         ("truncate_to", "in_truncation_domain"),
         ("saturate_to", "in_saturation_domain"),
+        ("round_to", "in_rounding_domain"),
     ] {
         let source = format!(
             r#"
@@ -145,7 +146,7 @@ fn a_test_of_the_input_domain_allows_the_conversion() {
 }
 
 #[test]
-fn numeric_saturation_and_wrapping_reject_types_without_integer_limits() {
+fn numeric_policies_reject_types_that_they_have_no_result_for() {
     let provider = standard_library_compilation(NUMERIC_SOURCES);
 
     for (policy, source_type, target_type) in [
@@ -154,6 +155,9 @@ fn numeric_saturation_and_wrapping_reject_types_without_integer_limits() {
         ("saturate_to", "bool", "u8"),
         ("saturate_to", "char", "u32"),
         ("saturate_to", "c64", "u8"),
+        ("round_to", "i32", "i64"),
+        ("round_to", "bool", "r32"),
+        ("round_to", "r64", "c64"),
         ("wrap_to", "r64", "u8"),
         ("wrap_to", "u8", "r64"),
         ("wrap_to", "char", "u8"),

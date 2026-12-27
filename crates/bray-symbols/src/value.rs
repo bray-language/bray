@@ -42,4 +42,4 @@ pub use ty::{
 };
 pub use walk::TypeWalk;
 
-pub use numeric::{NumericTruncation, integer_policy_representation};
+pub use numeric::{NumericDomain, NumericTruncation, RealRange, integer_policy_representation, real_power_of_two};

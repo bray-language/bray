@@ -388,6 +388,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     fn numeric_conversion_kind(&mut self, kind: MirNumericConversionKind) {
         self.wire.write_u32(match kind {
             MirNumericConversionKind::Truncate => 0,
+            MirNumericConversionKind::Reinterpret => 1,
         });
     }
 

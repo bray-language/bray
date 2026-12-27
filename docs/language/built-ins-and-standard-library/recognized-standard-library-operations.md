@@ -38,7 +38,26 @@ that type. It accepts every source value.
 Ordinary calls, callable values, constant evaluation and imported contracts use the same domains. Predicate calls must
 establish the selected input requirements. The `const` modifier does not itself confer totality.
 
-`std.numeric.round_to` accepts the recognized `std.numeric.RoundingRule` union.
+`std.numeric.round_to` exposes `const`. It converts a real number to an integer type, or an integer or a real number to a
+real type. A value that the target type holds stays the same. Any other value lies between two neighboring values of the
+target type, and the `std.numeric.RoundingRule` argument selects one of them:
+
+| Rule | Result |
+| --- | --- |
+| `NearestEven` | The nearer one. When both are equally near, the one whose last binary digit is zero. |
+| `TowardZero` | The one nearer to zero. |
+| `TowardNegativeInfinity` | The smaller one. |
+| `TowardPositiveInfinity` | The larger one. |
+| `AwayFromZero` | The one farther from zero. |
+
+For a value beyond the largest finite value of a real target type, the neighbors are that largest value and infinity.
+`NearestEven` then gives infinity when the value is at least as far away as the middle between the largest value and the
+power of two after it. Infinity and NaN stay infinity and NaN, and a result of zero keeps the sign of the source.
+
+A real target type accepts every source value. An integer target type accepts the real numbers from its minimum to its
+maximum, whichever rule is selected. The ordinary requirement rejects other values, NaN and infinity.
+`std.numeric.supports_rounding<Target, Source>()` reports the supported type domain, and
+`std.numeric.in_rounding_domain<Target, Source>(source)` observes the value domain for a supported pair.
 
 The public string API consists of `string.length()`, `string.is_empty()`, `string.get(index)`, `string.slice(start,
 end)`, `string.characters()`, `string.as_bytes()`, and `string.from_utf8(bytes)`. These are ordinary standard-library

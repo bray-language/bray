@@ -47,6 +47,6 @@ pub use catalog_revision::CatalogGrammarRevision;
 pub use implementation::ImplementationHook;
 pub use iteration::CompilerKnownIterationRole;
 pub use operation::CompilerKnownOperationRole;
-pub use representation::{IntegerRepresentation, NumericRepresentationKind, RepresentationRole};
+pub use representation::{IntegerRepresentation, NumericRepresentationKind, RepresentationRole, RoundingRule};
 
 pub use numeric::ScalarShape;

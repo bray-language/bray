@@ -300,6 +300,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         match read_u32(&mut self.reader, field)? {
             0 => Ok(MirNumericConversionKind::Truncate),
+            1 => Ok(MirNumericConversionKind::Reinterpret),
             other => Err(unknown_tag(field, other)),
         }
     }

@@ -1,12 +1,11 @@
-use bray_compiler_known::ImplementationHook;
 use bray_symbols::{
     CallablePhaseBehaviors, CallableSignature, ConstantBinaryOperation, ConstantTermData, ConstantTermId,
-    ConstantValueData, ConstantValueKind, NumericTruncation, PredicateDomain, TypeData,
+    ConstantValueData, ConstantValueKind, NumericDomain, PredicateDomain, TypeData,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
 
-/// Instantiates the fixed numerical meaning of ordinary truncation and saturation requirements.
+/// Instantiates the fixed numerical meaning of the ordinary requirements of numeric policies.
 /// This publishes value conditions before callers perform their ordinary contract analysis.
 pub fn normalize_numeric_requirements<C: CheckerRequestContext + ?Sized>(
     request: &C,
@@ -107,17 +106,15 @@ pub fn normalize_numeric_condition<C: CheckerRequestContext + ?Sized>(
                     return Ok(original);
                 };
 
-                if !matches!(
-                    hook,
-                    ImplementationHook::NumericTruncationDomain | ImplementationHook::NumericSaturationDomain
-                ) {
+                if !hook.is_numeric_domain_query() {
                     return Ok(original);
                 }
 
-                let Some(plan) = NumericTruncation::for_instance(
+                let Some(domain) = NumericDomain::for_instance(
                     values,
                     request.available_compiler_known_symbols(),
                     *callable,
+                    hook,
                     request.selected_target().machine().pointer_width_bits().get(),
                 ) else {
                     // Open generic contracts retain their original query until instantiation.
@@ -145,22 +142,27 @@ pub fn normalize_numeric_condition<C: CheckerRequestContext + ?Sized>(
                         .expect("derived numerical condition belongs to its semantic store")
                 };
 
-                let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } = plan else {
-                    return Ok(intern(ConstantTermData::Value(
-                        values
-                            .intern_constant_value(ConstantValueData::new(boolean, ConstantValueKind::Boolean(true)))
-                            .expect("derived Boolean belongs to its semantic store"),
-                    )));
-                };
-
-                if hook == ImplementationHook::NumericSaturationDomain {
+                let range = match domain {
+                    NumericDomain::All => {
+                        return Ok(intern(ConstantTermData::Value(
+                            values
+                                .intern_constant_value(ConstantValueData::new(
+                                    boolean,
+                                    ConstantValueKind::Boolean(true),
+                                ))
+                                .expect("derived Boolean belongs to its semantic store"),
+                        )));
+                    }
                     // Only NaN isn't equal to itself.
-                    return Ok(intern(ConstantTermData::Binary {
-                        operation: ConstantBinaryOperation::Equal,
-                        left: argument,
-                        right: argument,
-                    }));
-                }
+                    NumericDomain::NotNan => {
+                        return Ok(intern(ConstantTermData::Binary {
+                            operation: ConstantBinaryOperation::Equal,
+                            left: argument,
+                            right: argument,
+                        }));
+                    }
+                    NumericDomain::Range(range) => range,
+                };
 
                 let substitution = values.generic_substitution_data(callable.substitution());
 
@@ -177,19 +179,23 @@ pub fn normalize_numeric_condition<C: CheckerRequestContext + ?Sized>(
                 };
 
                 let lower = intern(ConstantTermData::Binary {
-                    operation: if minimum_inclusive {
+                    operation: if range.minimum_inclusive {
                         ConstantBinaryOperation::GreaterOrEqual
                     } else {
                         ConstantBinaryOperation::Greater
                     },
                     left: argument,
-                    right: bound(minimum),
+                    right: bound(range.minimum),
                 });
 
                 let upper = intern(ConstantTermData::Binary {
-                    operation: ConstantBinaryOperation::Less,
+                    operation: if range.maximum_inclusive {
+                        ConstantBinaryOperation::LessOrEqual
+                    } else {
+                        ConstantBinaryOperation::Less
+                    },
                     left: argument,
-                    right: bound(maximum),
+                    right: bound(range.maximum),
                 });
 
                 return Ok(intern(ConstantTermData::Binary {

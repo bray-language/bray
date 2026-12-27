@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::BoundOperator;
 use bray_ir::{
-    MirAggregateKind, MirBinaryOperator, MirNullableQueryKind, MirOperationKind, MirStorageId, MirUnaryOperator,
-    MirValueId,
+    MirAggregateKind, MirBinaryOperator, MirNullableQueryKind, MirNumericConversionKind, MirOperationKind,
+    MirStorageId, MirUnaryOperator, MirValueId,
 };
 use bray_symbols::{ConstantValueData, ConstantValueKind, TypeData, TypeId};
 
@@ -97,7 +97,9 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
 
                 self.intern_folded(result, folded)
             }
-            MirOperationKind::NumericConversion { operand, .. } => {
+            MirOperationKind::NumericConversion {
+                kind: MirNumericConversionKind::Truncate, operand, ..
+            } => {
                 let state = self.operand(operand, local);
 
                 let Scalar::Constant(value) = state else {

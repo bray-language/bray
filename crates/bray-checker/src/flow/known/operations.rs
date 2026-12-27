@@ -1,7 +1,8 @@
 use bray_bound_tree::{BoundOperator, CheckedMemoryOperationKind, ConversionTarget, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirConstantCall, MirMemoryOperation,
-    MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind, MirPlace, MirValueId,
+    MirNumericConversionKind, MirOperand, MirOperation, MirOperationContract, MirOperationId, MirOperationKind,
+    MirPlace, MirValueId,
 };
 use bray_symbols::{
     CallableInstanceData, CallablePhaseBehaviors, ConstantTermId, PredicateDomain, PredicateSemanticSummary,
@@ -528,7 +529,10 @@ impl<'pass, 'body> BlockPass<'pass, 'body> {
         }
 
         // A truncation between integers keeps every value that fits the target type.
-        if let MirOperationKind::NumericConversion { operand, .. } = operation.kind() {
+        if let MirOperationKind::NumericConversion {
+            kind: MirNumericConversionKind::Truncate, operand, ..
+        } = operation.kind()
+        {
             let operand = terms.operand(operand);
             let types = self.premises.groups.types();
 

@@ -47,10 +47,94 @@ scope StandardNumeric at std.numeric {
         identity name round_to;
 
         surface {
-            func round_to<Target, Source>(
+            const func round_to<Target, Source>(
                 pos source: Source,
                 rule: RoundingRule = RoundingRule.NearestEven,
-            ) -> Target;
+            ) -> Target
+                with(Source: Copyable, supports_rounding<Target, Source>())
+                requires(in_rounding_domain<Target, Source>(source))
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRoundingSupported {
+        identity name supports_rounding;
+        implementation NumericRoundingSupported;
+
+        surface {
+            extern const func supports_rounding<Target, Source>() -> bool
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRoundingDomain {
+        identity name in_rounding_domain;
+        implementation NumericRoundingDomain;
+
+        surface {
+            extern const func in_rounding_domain<Target, Source>(pos source: Source) -> bool
+                with(Source: Copyable, supports_rounding<Target, Source>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRoundNearestEven {
+        identity name round_nearest_even;
+        implementation NumericRoundNearestEven;
+
+        surface {
+            extern internal const func round_nearest_even<Target, Source>(pos source: Source) -> Target
+                with(Source: Copyable, supports_rounding<Target, Source>())
+                requires(in_rounding_domain<Target, Source>(source))
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRoundTowardZero {
+        identity name round_toward_zero;
+        implementation NumericRoundTowardZero;
+
+        surface {
+            extern internal const func round_toward_zero<Target, Source>(pos source: Source) -> Target
+                with(Source: Copyable, supports_rounding<Target, Source>())
+                requires(in_rounding_domain<Target, Source>(source))
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRoundTowardNegativeInfinity {
+        identity name round_toward_negative_infinity;
+        implementation NumericRoundTowardNegativeInfinity;
+
+        surface {
+            extern internal const func round_toward_negative_infinity<Target, Source>(pos source: Source) -> Target
+                with(Source: Copyable, supports_rounding<Target, Source>())
+                requires(in_rounding_domain<Target, Source>(source))
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRoundTowardPositiveInfinity {
+        identity name round_toward_positive_infinity;
+        implementation NumericRoundTowardPositiveInfinity;
+
+        surface {
+            extern internal const func round_toward_positive_infinity<Target, Source>(pos source: Source) -> Target
+                with(Source: Copyable, supports_rounding<Target, Source>())
+                requires(in_rounding_domain<Target, Source>(source))
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardRoundAwayFromZero {
+        identity name round_away_from_zero;
+        implementation NumericRoundAwayFromZero;
+
+        surface {
+            extern internal const func round_away_from_zero<Target, Source>(pos source: Source) -> Target
+                with(Source: Copyable, supports_rounding<Target, Source>())
+                requires(in_rounding_domain<Target, Source>(source))
+                executes(pure, total);
         }
     }
 
