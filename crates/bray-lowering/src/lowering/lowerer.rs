@@ -571,7 +571,13 @@ mod tests {
     #[test]
     fn lowering_panics_with_the_missing_checked_expression_identity() {
         let mut fixture = lowering_fixture(101, BoundOperator::Add);
-        let missing = fixture.types.entries().next().expect("the fixture has expressions").expression();
+
+        let missing = fixture
+            .types
+            .entries()
+            .next()
+            .expect("the fixture has expressions")
+            .expression();
 
         fixture.types = CheckedExpressionTypes::new(fixture.unit.unit(), fixture.unit.key().kind(), []);
 
