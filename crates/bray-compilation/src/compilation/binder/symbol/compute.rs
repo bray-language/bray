@@ -574,7 +574,9 @@ impl CompilationSymbolQueryEvaluator<ImplementationCoherenceQuery> for Compilati
                 .expect("checked implementation retains its trait application");
 
                 let checker = crate::compilation::checker::CompilationCheckerContext::new(*context);
-                let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
+
+                // Finding the values of type members needs the headers of all implementations.
+                let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None).keeping_type_members();
 
                 let application = normalizer.normalize_trait_application(application).map_err(|error| {
                     bray_binder::BindingQueryError::Upstream(crate::fact::FactQueryError::from(error))

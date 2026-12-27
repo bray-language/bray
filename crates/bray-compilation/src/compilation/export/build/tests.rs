@@ -15,6 +15,7 @@ mod fixtures;
 mod generic_needs;
 mod generics;
 mod guarantees;
+mod header_type_members;
 mod indexing;
 mod layout;
 mod lifecycle;

@@ -54,6 +54,7 @@ where
     equalities: BTreeMap<TypeId, TypeId>,
     normalized: BTreeMap<TypeId, TypeId>,
     active: BTreeSet<TypeId>,
+    keeps_type_members: bool,
 }
 
 impl<'request, C> TypeNormalizer<'request, C>
@@ -74,7 +75,16 @@ where
             equalities: representatives,
             normalized: BTreeMap::new(),
             active: BTreeSet::new(),
+            keeps_type_members: false,
         }
+    }
+
+    /// Leaves type members such as `T(Source).Item` as they are written, with normalized arguments.
+    #[must_use]
+    pub const fn keeping_type_members(mut self) -> Self {
+        self.keeps_type_members = true;
+
+        self
     }
 
     /// Returns whether a term is the error value of a constant whose failure was reported where it is written.
@@ -241,11 +251,17 @@ where
                 let subject = self.normalize_type(*subject)?;
                 let application = self.normalize_trait_application(*application)?;
 
-                let result = self.request.selected_type_valued_member(subject, application, *member)?;
+                let selected = if self.keeps_type_members {
+                    None
+                } else {
+                    let result = self.request.selected_type_valued_member(subject, application, *member)?;
 
-                self.diagnostics.extend(result.diagnostics().iter().cloned());
+                    self.diagnostics.extend(result.diagnostics().iter().cloned());
 
-                match *result.value() {
+                    *result.value()
+                };
+
+                match selected {
                     Some(selected) if selected != ty => self.normalize_type(selected)?,
                     Some(_) | None => {
                         self.intern(TypeData::TypeValuedMemberProjection { subject, application, member: *member })?
