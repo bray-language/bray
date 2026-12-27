@@ -170,7 +170,7 @@ async func cancelling_a_rendezvous_wait_withdraws_it_before_reuse()
     receiver.close();
 }
 
-trusted internal func has_registered_sender(pos receiver: &std.channel.Receiver<i32>) -> bool
+internal func has_registered_sender(pos receiver: &std.channel.Receiver<i32>) -> bool
 {
     let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
         ensures(trusted std.channel.owner.access(marker))

@@ -13,21 +13,7 @@ struct Sender<T>
 {
     owner: std.channel.owner.Owner<T>;
 
-    static const func result_marker(
-        pos value: &Result<(Sender<T>, Receiver<T>), ChannelError>
-    ) -> &std.channel.owner.Marker
-        requires(value matches Ok(_))
-        executes(pure, total)
-    {
-        match value
-        {
-            case Ok((endpoint, _)) { return &endpoint.owner.instance; }
-            case Error(_) { panic("missing channel endpoints"); }
-        }
-    }
-
     trusted destruct()
-        ensures(trusted std.channel.owner.live(&self.owner.instance))
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -67,7 +53,7 @@ struct Sender<T>
         };
     }
 
-    trusted async func send(pos value: T) -> Result<unit, SendError<T>>
+    async func send(pos value: T) -> Result<unit, SendError<T>>
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
 
@@ -186,7 +172,7 @@ struct Sender<T>
         return Error(unreachable_failure);
     }
 
-    trusted func try_send(pos value: T) -> Result<unit, TrySendError<T>>
+    func try_send(pos value: T) -> Result<unit, TrySendError<T>>
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -225,7 +211,7 @@ struct Sender<T>
         return Ok(unit);
     }
 
-    trusted consume func close()
+    consume func close()
     {
         // The receiver ends the queued messages when it ends, so the last owner of the channel holds none.
         let vouch = trusted lambda(pos value: &Sender<T>)
@@ -247,21 +233,7 @@ struct Receiver<T>
     // The queued messages belong to the receiver, so they can't contain it.
     internal messages: core.memory.SharedOwner<ChannelCore<T>>;
 
-    static const func result_marker(
-        pos value: &Result<(Sender<T>, Receiver<T>), ChannelError>
-    ) -> &std.channel.owner.Marker
-        requires(value matches Ok(_))
-        executes(pure, total)
-    {
-        match value
-        {
-            case Ok((_, endpoint)) { return &endpoint.owner.instance; }
-            case Error(_) { panic("missing channel endpoints"); }
-        }
-    }
-
     trusted destruct()
-        ensures(trusted std.channel.owner.live(&self.owner.instance))
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -372,7 +344,7 @@ struct Receiver<T>
         return ReceiveResult.Closed;
     }
 
-    trusted func try_receive() -> TryReceiveResult<T>
+    func try_receive() -> TryReceiveResult<T>
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -407,6 +379,6 @@ struct Receiver<T>
         return TryReceiveResult.Empty;
     }
 
-    trusted consume func close()
+    consume func close()
         with(disposable<T>()) {}
 }

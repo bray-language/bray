@@ -37,12 +37,6 @@ union ChannelError
 
 func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelError>
     with(transferable<T>(), self_contained<T>())
-    ensures(
-        !(result matches Ok(_)) || trusted std.channel.owner.live(Sender<T>.result_marker(&result)),
-        !(result matches Ok(_)) || trusted std.channel.owner.sender(Sender<T>.result_marker(&result)),
-        !(result matches Ok(_)) || trusted std.channel.owner.live(Receiver<T>.result_marker(&result)),
-        !(result matches Ok(_)) || trusted std.channel.owner.receiver(Receiver<T>.result_marker(&result)),
-    )
 {
     let storage_capacity: usize = if capacity == 0
     {
