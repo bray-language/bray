@@ -584,6 +584,8 @@ define_diagnostic_categories! {
     CheckingIncompleteLifecycleStorage,
     /// An operation may introduce graceful ownership through a destructor receiver.
     CheckingDestructorOwnershipIntroduction,
+    /// A constructor declares a result type that is not `Self`, `Self?` or `Result<Self, E>`.
+    CheckingInvalidConstructorResult,
     /// A destructor operation has no proof of preservation on every outcome.
     CheckingUnprovedDestructorEffects,
     /// An operation conflicts with an active overlapping borrow.
@@ -1182,6 +1184,7 @@ impl DiagnosticKind {
             Self::CheckingUseOfMovedStorage => 7035,
             Self::CheckingIncompleteLifecycleStorage => 7116,
             Self::CheckingDestructorOwnershipIntroduction => 7127,
+            Self::CheckingInvalidConstructorResult => 7312,
             Self::CheckingUnprovedDestructorEffects => 7128,
             Self::CheckingConflictingBorrow => 7036,
             Self::CheckingMissingMutationAuthority => 7037,
@@ -1622,6 +1625,7 @@ impl DiagnosticKind {
             Self::CheckingUseOfMovedStorage => "checking_use_of_moved_storage",
             Self::CheckingIncompleteLifecycleStorage => "checking_incomplete_lifecycle_storage",
             Self::CheckingDestructorOwnershipIntroduction => "checking_destructor_ownership_introduction",
+            Self::CheckingInvalidConstructorResult => "checking_invalid_constructor_result",
             Self::CheckingUnprovedDestructorEffects => "checking_unproved_destructor_effects",
             Self::CheckingConflictingBorrow => "checking_conflicting_borrow",
             Self::CheckingMissingMutationAuthority => "checking_missing_mutation_authority",

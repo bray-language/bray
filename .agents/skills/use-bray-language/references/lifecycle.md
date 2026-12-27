@@ -78,7 +78,7 @@ func create_connections(pos endpoint: &Endpoint, pos handle: Handle) -> Result<C
 }
 ```
 
-`construct(...)` is the primary [constructor](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/construction.md) and is selected through `Connection(...)`. `construct detached(...)` is a named constructor and is selected through `Connection.detached(...)`. A constructor is synchronous, has no receiver or `self` binding, and returns `Self` or `Result<Self, E>`.
+`construct(...)` is the primary [constructor](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/construction.md) and is selected through `Connection(...)`. `construct detached(...)` is a named constructor and is selected through `Connection.detached(...)`. A constructor is synchronous, has no receiver or `self` binding, and returns `Self`, `Self?` or `Result<Self, E>`.
 
 A constructor declared with `const construct` can also run at compile time, under the same rules as a `const func`. A static or a constant can then use it directly, as in `static TOTAL: std.sync.Mutex<i32> = std.sync.Mutex<i32>(0);`. `const` is always written, never inferred.
 
@@ -237,7 +237,7 @@ impl File(DurableResource<FileLease>)
 }
 ```
 
-[Trait lifecycle requirements](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md) end with a semicolon. Traits can require `finalize`, `destruct`, and paired `enter` plus `exit`. Constructor requirements use static callable members returning `Self` or `Result<Self, E>`.
+[Trait lifecycle requirements](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md) end with a semicolon. Traits can require `finalize`, `destruct`, and paired `enter` plus `exit`. Constructor requirements use static callable members returning `Self`, `Self?` or `Result<Self, E>`.
 
 The concrete subject supplies compatible type-wide finalization and destruction. A trait implementation can define only the `enter` and `exit` bodies required by that exact trait, as shown above.
 
@@ -282,14 +282,14 @@ Panic and cancellation preserve ordinary lifecycle order. Cleanup that can suspe
 
 ## Choose the lifecycle mechanism by intent
 
-| Intent                                    | Bray surface                                                                                                                            |
-|-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
-| Establish a complete value                | [`construct(...) -> Self` or `Result<Self, E>`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/construction.md)    |
-| Complete fallible or asynchronous cleanup | [`finalize`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/finalization.md)                                       |
-| Perform universal synchronous teardown    | [`destruct`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/destruction.md)                                        |
-| Grant temporary scoped authority          | [`enter` plus `exit`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/scoped-use.md)                                |
-| Use a scoped capability                   | [`with pattern = initializer { ... }`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/with-expressions.md)         |
-| Require lifecycle behavior generically    | [Trait lifecycle requirements](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md) |
-| Move one represented part                 | [Partial values](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/partial-values-and-replacement.md)                 |
+| Intent                                    | Bray surface                                                                                                                                  |
+|-------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|
+| Establish a complete value                | [`construct(...) -> Self`, `Self?` or `Result<Self, E>`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/construction.md) |
+| Complete fallible or asynchronous cleanup | [`finalize`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/finalization.md)                                             |
+| Perform universal synchronous teardown    | [`destruct`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/destruction.md)                                              |
+| Grant temporary scoped authority          | [`enter` plus `exit`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/scoped-use.md)                                      |
+| Use a scoped capability                   | [`with pattern = initializer { ... }`](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/with-expressions.md)               |
+| Require lifecycle behavior generically    | [Trait lifecycle requirements](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/lifecycle-requirements-in-traits.md)       |
+| Move one represented part                 | [Partial values](https://github.com/lejmer/bray/blob/develop/docs/language/lifecycle/partial-values-and-replacement.md)                       |
 
 **Remember:** Construct complete values, finalize obligations that can fail or suspend, destruct synchronously and infallibly, pair scoped entry with exit, and run whole-value lifecycle behavior only while the value is fully initialized.

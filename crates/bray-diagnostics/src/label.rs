@@ -268,6 +268,8 @@ define_diagnostic_categories! {
     CallableResultRequired,
     /// A conditional without an else body whose condition can fail.
     ConditionCanFail,
+    /// Label for the declared result of a constructor that does not return its type.
+    InvalidConstructorResult,
     /// Label for a callable that cannot serve as a product entry.
     InvalidProductEntry,
     /// Label for a program without an entry function.
@@ -448,6 +450,7 @@ impl DiagnosticLabelKind {
             Self::ExecutionRequirementFailure => "execution_requirement_failure",
             Self::CallableResultRequired => "callable_result_required",
             Self::ConditionCanFail => "condition_can_fail",
+            Self::InvalidConstructorResult => "invalid_constructor_result",
             Self::InvalidProductEntry => "invalid_product_entry",
             Self::MissingEntrypoint => "missing_entrypoint",
             Self::DuplicateEntrypoint => "duplicate_entrypoint",

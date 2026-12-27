@@ -1783,7 +1783,8 @@ constructor-member-modifier =
 
 `construct` followed by an identifier declares a named constructor under the type.
 
-The result clause is required. Semantic checking accepts `Self` or `Result<Self, E>` according to lifecycle rules.
+The result clause is required. Semantic checking accepts `Self`, `Self?` or `Result<Self, E>` according to lifecycle
+rules.
 
 Constructors are synchronous. Trusted constructors use the same `trusted` modifier and callable contract clauses as
 other trusted declarations. Const constructors use the same `const` modifier as
@@ -2029,7 +2030,7 @@ Trait lifecycle requirements use lifecycle keywords and end with semicolons.
 
 Lifecycle requirements do not have bodies in trait declarations.
 
-Constructor requirements are expressed as static callable members that return `Self` or `Result<Self, E>`.
+Constructor requirements are expressed as static callable members that return `Self`, `Self?` or `Result<Self, E>`.
 
 ---
 

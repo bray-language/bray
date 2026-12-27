@@ -1,4 +1,4 @@
-use super::support::fixtures::source_errors;
+use super::support::fixtures::{assert_source_errors, source_errors};
 use super::support::selection::selection_rejections;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
@@ -529,4 +529,215 @@ fn a_method_is_called_directly_on_a_union_variant() {
     ));
 
     assert_eq!(errors, []);
+}
+
+#[test]
+fn a_constructor_returns_its_type_alone_or_in_a_nullable_or_result() {
+    for result in [
+        "Self",
+        "Self?",
+        "Result<Self, i32>",
+        "Result<Self, [u8; 1 + 1]>",
+        "Point",
+        "Point?",
+        "Result<Point, i32>",
+        "Self.Whole",
+        "Point(Shaped).Own",
+        "Point(Shaped).Own?",
+        "Point(Shaped).Maybe",
+    ] {
+        assert_source_errors(&constructor_with_result(result), &[], result);
+    }
+
+    for result in [
+        "i32",
+        "i32?",
+        "&Point",
+        "Other",
+        "Result<i32, Self>",
+        "Result<Self?, i32>",
+        "Self??",
+        "[Self; 1 + 1]",
+        "Self.Part",
+        "Point(Shaped).Element",
+    ] {
+        assert_source_errors(
+            &constructor_with_result(result),
+            &[(DiagnosticKind::CheckingInvalidConstructorResult, result)],
+            result,
+        );
+    }
+
+    let compilation = compilation(&constructor_with_result("i32"));
+
+    assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingInvalidConstructorResult,
+    );
+}
+
+#[test]
+fn an_unknown_type_in_a_constructor_result_has_one_error() {
+    for result in ["Missing", "Missing?", "Result<Missing, i32>"] {
+        assert_source_errors(
+            &constructor_with_result(result),
+            &[(DiagnosticKind::BindingUnresolvedName, "Missing")],
+            result,
+        );
+    }
+
+    for result in ["Self.Bad", "Self.Bad?", "Result<Self.Bad, i32>"] {
+        let source = format!("{} impl Point {{ type Bad = Missing; }}", constructor_with_result(result));
+
+        assert_source_errors(&source, &[(DiagnosticKind::BindingUnresolvedName, "Missing")], result);
+    }
+
+    for result in [
+        "Grid<missing>",
+        "Grid<missing>?",
+        "Result<Grid<missing>, i32>",
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Grid<const N: usize>
+            {{
+                construct() -> {result}
+                {{
+                    return panic("unused");
+                }}
+            }}
+            "#
+        );
+
+        assert_source_errors(&source, &[(DiagnosticKind::BindingUnresolvedName, "missing")], result);
+    }
+}
+
+#[test]
+fn every_kind_of_constructor_returns_its_type() {
+    for (result, errors) in [
+        ("Self", &[][..]),
+        ("Pair<T>", &[]),
+        ("Pair<i32>", &[(DiagnosticKind::CheckingInvalidConstructorResult, "Pair<i32>")]),
+        ("T", &[(DiagnosticKind::CheckingInvalidConstructorResult, "T")]),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Pair<T>
+            {{
+                first: T;
+            }}
+
+            impl Pair<T>
+            {{
+                construct filled(pos first: T) -> {result}
+                {{
+                    return panic("unused");
+                }}
+            }}
+            "#
+        );
+
+        assert_source_errors(&source, errors, result);
+    }
+
+    assert_source_errors(
+        r#"
+        module app;
+
+        trait Source
+        {
+            type Item;
+        }
+
+        struct Numbers {}
+
+        impl Numbers(Source)
+        {
+            type Item = i32;
+        }
+
+        struct Reader<T>
+        {
+            next: T;
+        }
+
+        impl Reader<Numbers(Source).Item>
+        {
+            construct at(pos next: i32) -> Reader<i32>
+            {
+                return panic("unused");
+            }
+        }
+        "#,
+        &[],
+        "an implementation that names its argument through a type member",
+    );
+
+    for (result, errors) in [
+        ("Shape", &[][..]),
+        ("i32", &[(DiagnosticKind::CheckingInvalidConstructorResult, "i32")]),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            union Shape
+            {{
+                Empty;
+
+                construct empty() -> {result}
+                {{
+                    return panic("unused");
+                }}
+            }}
+            "#
+        );
+
+        assert_source_errors(&source, errors, result);
+    }
+}
+
+fn constructor_with_result(result: &str) -> String {
+    format!(
+        r#"
+        module app;
+
+        struct Other {{}}
+
+        struct Point
+        {{
+            x: i32;
+
+            construct() -> {result}
+            {{
+                return panic("unused");
+            }}
+        }}
+
+        impl Point
+        {{
+            type Whole = Self;
+            type Part = i32;
+        }}
+
+        trait Shaped
+        {{
+            type Own;
+            type Maybe;
+            type Element;
+        }}
+
+        impl Point(Shaped)
+        {{
+            type Own = Point;
+            type Maybe = Self?;
+            type Element = i32;
+        }}
+        "#
+    )
 }
