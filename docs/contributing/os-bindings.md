@@ -35,7 +35,10 @@ cargo xtask standard-library os-bindings probe [--target <triple>] --sdk-root <p
 
 The SDK root is the exact Linux sysroot, macOS SDK directory, or Windows Kits root named by the model. The probe removes
 ambient SDK include and library paths, selects that root explicitly, and verifies the recorded SDK revision before it
-checks emitted constants, scalar mappings, layouts, field offsets, callable signatures, and linked symbols. On macOS it also checks that each function uses the symbol that the SDK headers select, which can differ from the native name.
+checks emitted constants, scalar mappings, layouts, field offsets, and callable signatures. Linking fails when no library
+has a declared symbol. On macOS the probe also checks that each function uses the symbol that the SDK headers select,
+which can differ from the native name.
+
 A probe runs only on a host that runs programs for its target. That is the target itself, and an ARM Mac with Rosetta
 for Intel Macs. For checks across all supported targets, use
 [standard-library verification](standard-library.md#verify-conformance-and-reproducibility).
@@ -51,8 +54,9 @@ CI runs the probes for Linux and Windows with the SDK of the runner, which has a
 compiles the probe for the other architecture. A CI run on `macos-15` runs the probes for both macOS targets with the
 pinned revision, because that runner has the pinned SDK and Rosetta.
 
-Windows probes also require `--compiler-root` naming the exact Visual C++ tools revision recorded by the model. This
-provides the UCRT compiler headers and libraries without restoring ambient Visual Studio discovery.
+Windows probes also require `--compiler-root` naming the Visual C++ tools. Without `--any-revision`, they must have the
+exact revision recorded by the model. This provides the UCRT compiler headers and libraries without restoring ambient
+Visual Studio discovery.
 
 ## Choose an SDK baseline
 

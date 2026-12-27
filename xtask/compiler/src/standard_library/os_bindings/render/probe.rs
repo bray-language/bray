@@ -106,24 +106,24 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
 
     source.push('\n');
 
+    // The compiler drops an address that is not used, and the linker then accepts a symbol that no library has. A
+    // volatile store keeps the reference.
+    writeln!(source, "const volatile void *volatile bray_probe_address;").expect("writing to a string must succeed");
+
+    source.push('\n');
+
     writeln!(source, "int main(void)").expect("writing to a string must succeed");
     writeln!(source, "{{").expect("writing to a string must succeed");
 
     let mut failure = 1;
 
     for function in &target.functions {
-        writeln!(source, "    (void)&{};", probe_function_name(target, function))
-            .expect("writing to a string must succeed");
-
-        render_symbol_lookup(&mut source, target, &function.link, function.symbol.as_ref(), &mut failure);
+        render_symbol_reference(&mut source, &probe_function_name(target, function));
         render_header_symbol_check(&mut source, target, function, &mut failure);
     }
 
     for static_ in &target.statics {
-        writeln!(source, "    (void)&{};", probe_static_name(target, static_))
-            .expect("writing to a string must succeed");
-
-        render_symbol_lookup(&mut source, target, &static_.link, Some(&static_.symbol), &mut failure);
+        render_symbol_reference(&mut source, &probe_static_name(target, static_));
     }
 
     writeln!(source, "    return 0;").expect("writing to a string must succeed");
@@ -137,7 +137,7 @@ fn render_sdk_revision_contract(source: &mut String, revision: &SdkRevision) {
         return;
     }
 
-    // A probe that is only compiled accepts the headers of other revisions.
+    // With `--any-revision`, the probe accepts the headers of other revisions.
     writeln!(source, "#ifndef BRAY_PROBE_ANY_REVISION").expect("writing to a string must succeed");
 
     match revision {
@@ -404,46 +404,9 @@ fn render_header_symbol_check(
     );
 }
 
-fn render_symbol_lookup(
-    source: &mut String,
-    target: &TargetDescription,
-    link_name: &str,
-    symbol: Option<&SymbolDescription>,
-    failure: &mut u32,
-) {
-    let Some(symbol) = symbol else {
-        return;
-    };
-
-    if target.system != "windows" {
-        return;
-    }
-
-    let library = format!("{}.dll", c_string(link_name));
-    let identifier = *failure;
-
-    writeln!(
-        source,
-        "    HMODULE bray_probe_symbol_library_{identifier} = LoadLibraryA(\"{library}\");"
-    )
-    .expect("writing to a string must succeed");
-
-    render_failure_check(source, &format!("bray_probe_symbol_library_{identifier} == NULL"), failure);
-
-    writeln!(
-        source,
-        "    FARPROC bray_probe_symbol_{identifier} = GetProcAddress(bray_probe_symbol_library_{identifier}, \"{}\");",
-        c_string(&symbol.name)
-    )
-    .expect("writing to a string must succeed");
-
-    render_failure_check(source, &format!("bray_probe_symbol_{identifier} == NULL"), failure);
-
-    render_failure_check(
-        source,
-        &format!("!FreeLibrary(bray_probe_symbol_library_{identifier})"),
-        failure,
-    );
+fn render_symbol_reference(source: &mut String, name: &str) {
+    writeln!(source, "    bray_probe_address = (const volatile void *)&{name};")
+        .expect("writing to a string must succeed");
 }
 
 fn c_string(value: &str) -> String {
