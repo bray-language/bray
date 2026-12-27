@@ -109,16 +109,9 @@ fn barrier_preserves_its_nested_mutex_authority() {
         using std.sync;
         func caller()
         {
-            match consume std.sync.Barrier(participants = 1)
-            {
-                case Ok(barrier)
-                {
-                    _ = barrier.wait();
-                }
-                case Error(_)
-                {
-                }
-            }
+            let barrier = std.sync.Barrier(participants = 1);
+
+            _ = barrier.wait();
         }
     "#,
     );
@@ -167,16 +160,13 @@ fn production_owner_transport_and_async_observations_check_without_errors() {
         }
         func pair()
         {
-            let (sender, receiver) = std.testing.assert_ok<
-                (std.channel.Sender<u32>, std.channel.Receiver<u32>), std.channel.ChannelError
-            >(std.channel.bounded<u32>(capacity = 1));
+            let (sender, receiver) = std.channel.bounded<u32>(capacity = 1);
             sender.close();
             receiver.close();
         }
         func barrier_case()
         {
-            let barrier = std.testing.assert_ok<std.sync.Barrier, std.sync.BarrierError>(
-                std.sync.Barrier(participants = 1));
+            let barrier = std.sync.Barrier(participants = 1);
             _ = barrier.wait();
         }
         func once_case(pos callback: func() -> u32)
@@ -186,9 +176,7 @@ fn production_owner_transport_and_async_observations_check_without_errors() {
         }
         async func channel_wait_case()
         {
-            let (sender, receiver) = std.testing.assert_ok<
-                (std.channel.Sender<u32>, std.channel.Receiver<u32>), std.channel.ChannelError
-            >(std.channel.bounded<u32>(capacity = 1));
+            let (sender, receiver) = std.channel.bounded<u32>(capacity = 1);
             _ = catch { _ = await sender.send(1); };
         }
         func completed_file_case(pos path: &std.path.Path) -> Result<unit, std.io.IoError>

@@ -12,7 +12,7 @@ trusted internal func activation() -> usize
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    return bray.runtime.bootstrap.activate_records(guard.get(), count = 1).head;
+    return bray.runtime.bootstrap.activate_records(guard.get_mut(), count = 1).head;
 }
 
 @abi(c)
@@ -57,7 +57,7 @@ trusted internal func take_claim(
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool = guard.get();
+    let pool = guard.get_mut();
 
     return
     {

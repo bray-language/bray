@@ -2,6 +2,7 @@ trusted module std.channel;
 
 using core.atomic;
 using std.channel.owner;
+using std.format;
 using std.memory;
 using std.sync;
 
@@ -10,32 +11,59 @@ union SendError<T>
     Closed(pos value: T);
 }
 
-union TrySendError<T>
+impl SendErrorFormat = SendError<T>(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(
+            destination,
+            "the receiver of the channel is closed",
+            options = options
+        );
+    }
+}
+
+union SendNowError<T>
 {
     Full(pos value: T);
     Closed(pos value: T);
 }
 
-union ReceiveResult<T>
+impl SendNowErrorFormat = SendNowError<T>(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
 {
-    Received(pos value: T);
-    Closed;
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return match self
+        {
+            case SendNowError.Full(_)
+            {
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the channel has no room for another message",
+                    options = options
+                );
+            }
+            case SendNowError.Closed(_)
+            {
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the receiver of the channel is closed",
+                    options = options
+                );
+            }
+        };
+    }
 }
 
-union TryReceiveResult<T>
-{
-    Received(pos value: T);
-    Empty;
-    Closed;
-}
-
-@copy
-union ChannelError
-{
-    CapacityOverflow;
-}
-
-func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelError>
+func bounded<T>(capacity: usize) -> (Sender<T>, Receiver<T>)
     with(transferable<T>(), self_contained<T>())
 {
     let storage_capacity: usize = if capacity == 0
@@ -52,7 +80,7 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
     )
     {
         case Ok(value) { yield value; }
-        case Error(_) { return Error(ChannelError.CapacityOverflow); }
+        case Error(_) { panic("no allocation can hold the messages of a channel with this capacity"); }
     };
 
     let state: ChannelState<T> =
@@ -104,5 +132,5 @@ func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelErro
     let sender = make_sender(pointer);
     let receiver = make_receiver(pointer);
 
-    return Ok((sender, receiver));
+    return (sender, receiver);
 }

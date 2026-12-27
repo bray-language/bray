@@ -399,14 +399,14 @@ func configuration() -> &Configuration
     return CONFIGURATION.get_or_init(load_configuration);
 }
 
-async func channel_round_trip(pos first: Message, pos second: Message) -> Result<unit, ChannelError>
+async func channel_round_trip(pos first: Message, pos second: Message)
 {
-    let (sender, receiver) = try std.channel.bounded<Message>(capacity = 2);
+    let (sender, receiver) = std.channel.bounded<Message>(capacity = 2);
 
     let duplicate = sender.duplicate();
 
     let first_send = sender.send(first).start();
-    let second_send = duplicate.try_send(second);
+    let second_send = duplicate.send_now(second);
     let received = await receiver.receive();
     let first_result = await first_send.join();
 
@@ -415,8 +415,6 @@ async func channel_round_trip(pos first: Message, pos second: Message) -> Result
     duplicate.close();
     sender.close();
     receiver.close();
-
-    return Ok(unit);
 }
 
 async func race(pos left: Request, pos right: Request) -> RunResult<Response>

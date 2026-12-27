@@ -17,7 +17,7 @@ internal func acquire(pos owner: &Reference, thread: u64, lanes: u32, within: u6
     let value = trusted domain(owner);
 
     let mut guard = trusted lock(value);
-    let state = guard.get();
+    let state = guard.get_mut();
 
     let index = if let ?registration = within
     {
@@ -137,7 +137,7 @@ trusted internal func release_registration(
     let (handover, lane): (Handover, Lane) =
     {
         let mut guard = trusted lock(value);
-        let state = guard.get();
+        let state = guard.get_mut();
         let index = index_of(state, registration = registration);
         let row = entry(state, index);
 

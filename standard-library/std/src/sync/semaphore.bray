@@ -3,44 +3,29 @@ trusted module std.sync;
 using core.atomic;
 using std.run;
 
-@copy
-union SemaphoreError
-{
-    ZeroMaximum;
-    InitialExceedsMaximum;
-    CapacityOverflow;
-}
-
 struct Semaphore
 {
     internal permits: core.atomic.Atomic<usize>;
     internal generation: core.atomic.Atomic<u32>;
     internal maximum: usize;
 
-    const construct(initial: usize, maximum: usize) -> Result<Self, SemaphoreError>
+    const construct(initial: usize, maximum: usize) -> Self
+        requires(
+            assert(maximum > 0, "a semaphore has room for at least one permit"),
+            assert(initial <= maximum, "a semaphore starts with at most its maximum of permits")
+        )
     {
-        if maximum == 0
+        return
         {
-            return Error(SemaphoreError.ZeroMaximum);
-        }
-
-        if initial > maximum
-        {
-            return Error(SemaphoreError.InitialExceedsMaximum);
-        }
-
-        return Ok(
-            {
-                permits = core.atomic.initialize<usize>(initial),
-                generation = core.atomic.initialize<u32>(0),
-                maximum = maximum,
-            }
-        );
+            permits = core.atomic.initialize<usize>(initial),
+            generation = core.atomic.initialize<u32>(0),
+            maximum = maximum,
+        };
     }
 
     func acquire()
     {
-        while !self.try_acquire()
+        while self.try_acquire() matches none
         {
             let generation: u32 = core.atomic.load<u32, 0>(&self.generation);
 
@@ -54,7 +39,7 @@ struct Semaphore
         }
     }
 
-    func try_acquire() -> bool
+    func try_acquire() -> unit?
     {
         let mut available: usize = core.atomic.load<usize, 0>(&self.permits);
 
@@ -68,30 +53,27 @@ struct Semaphore
 
             if acquired
             {
-                return true;
+                return unit;
             }
 
             available = observed;
         }
 
-        return false;
+        return none;
     }
 
-    func release(count: usize = 1) -> Result<unit, SemaphoreError>
+    func release(count: usize = 1)
     {
         if count == 0
         {
-            return Ok(unit);
+            return unit;
         }
 
         let mut available: usize = core.atomic.load<usize, 0>(&self.permits);
 
         while true
         {
-            if count > self.maximum - available
-            {
-                return Error(SemaphoreError.CapacityOverflow);
-            }
+            assert(count <= self.maximum - available, "a semaphore has at most its maximum of permits after a release");
 
             let (observed, released) = core.atomic.compare_exchange<usize, 2, 0>(
                 &self.permits,
@@ -112,13 +94,11 @@ struct Semaphore
                     core.atomic.notify_all<u32>(&self.generation);
                 }
 
-                return Ok(unit);
+                return unit;
             }
 
             available = observed;
         }
-
-        return Error(SemaphoreError.CapacityOverflow);
     }
 
     func available() -> usize

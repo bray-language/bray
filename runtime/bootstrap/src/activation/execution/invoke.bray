@@ -164,7 +164,7 @@ trusted internal func destroy(
 
     let records = header.outgoing;
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool = guard.get();
+    let pool = guard.get_mut();
 
     trusted bray.runtime.bootstrap.storage.release_block(
         pool,

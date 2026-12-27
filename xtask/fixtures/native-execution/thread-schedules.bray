@@ -61,11 +61,9 @@ internal async func increment(pos counter: &std.atomic.Atomic<u32>)
 
 internal async func channel_senders_keep_their_order()
 {
-    match consume std.channel.bounded<i32>(capacity = 2)
-    {
-        case Ok((sender, receiver)) { await receive_from_two_senders(sender, receiver); }
-        case Error(_) { panic("a small channel must fit in memory"); }
-    }
+    let (sender, receiver) = std.channel.bounded<i32>(capacity = 2);
+
+    await receive_from_two_senders(sender, receiver);
 }
 
 internal async func receive_from_two_senders(
@@ -83,7 +81,7 @@ internal async func receive_from_two_senders(
 
     while received < 16
     {
-        if let Received(value) = try await receiver.receive().start().join()
+        if let ?value = try await receiver.receive().start().join()
         {
             if value < 1_000
             {
@@ -254,11 +252,9 @@ internal async func take_turns(pos stage: &std.sync.Mutex<u32>, pos changed: &st
 
 internal async func barrier_releases_every_round()
 {
-    match consume std.sync.Barrier(participants = 2)
-    {
-        case Ok(barrier) { await cross_barrier_together(&barrier); }
-        case Error(_) { panic("two participants must be valid"); }
-    }
+    let barrier: std.sync.Barrier = std.sync.Barrier(participants = 2);
+
+    await cross_barrier_together(&barrier);
 }
 
 internal async func cross_barrier_together(pos barrier: &std.sync.Barrier)
@@ -301,7 +297,7 @@ internal async func free_spin_lock_admits_any_running_thread()
     try await second.join();
     try await third.join();
 
-    let mut guard: std.sync.SpinLockGuard<u32> = counter.lock();
+    let guard: std.sync.SpinLockGuard<u32> = counter.lock();
 
     assert(guard.get() == 24);
 }
@@ -320,7 +316,7 @@ trusted internal async func increment_spin_lock(pos counter: &std.sync.SpinLock<
 
             trusted pause_at_spin(0);
 
-            let value: &mut u32 = guard.get();
+            let value: &mut u32 = guard.get_mut();
 
             value.* += 1;
         }

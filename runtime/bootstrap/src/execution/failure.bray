@@ -22,7 +22,7 @@ trusted internal func record_task_failure(
     }
 {
     let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     if control.failure.stage == 0
     {
@@ -41,7 +41,7 @@ trusted internal func record_clock_failure(
 
     {
         let mut guard = value.failure.lock();
-        let failure = guard.get();
+        let failure = guard.get_mut();
 
         if failure.stage == 0
         {
@@ -63,7 +63,7 @@ trusted internal func execution_failure(
     requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
     ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
 {
-    let mut guard = trusted (trusted domain(owner)).failure.lock();
+    let guard = trusted (trusted domain(owner)).failure.lock();
     let failure = guard.get();
 
     return
@@ -91,7 +91,7 @@ trusted internal func fail_observed_task(pos reference: &bray.runtime.bootstrap.
 
     {
         let mut guard = trusted bray.runtime.bootstrap.task.lock_cell(reference);
-        let control = guard.get();
+        let control = guard.get_mut();
 
         if control.phase matches bray.runtime.bootstrap.task.Phase.Resolved
         {
