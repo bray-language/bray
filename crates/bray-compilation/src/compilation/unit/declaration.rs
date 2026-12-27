@@ -8,7 +8,7 @@ use bray_syntax::{
     LambdaExpressionSyntax, SyntaxCast, SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
 };
 
-use super::syntax_index::{ClauseSource, SemanticSyntaxIndex, is_clause};
+use super::syntax_index::{ClauseSource, SemanticSyntaxIndex};
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
@@ -124,13 +124,18 @@ impl Compilation {
 
             walk_source_unit(source.source_unit(), |event| {
                 if let SyntaxWalkEvent::EnterNode(node) = event {
+                    if !node.has_contract_syntax() {
+                        return SyntaxWalkControl::SkipChildren;
+                    }
+
                     if let Some(lambda) = LambdaExpressionSyntax::cast_from(node)
                         && lambda.callable_modifiers().trusted_token().is_some()
                     {
                         trusted_lambdas.push(SyntaxAnchor::from_node(&node));
                     }
 
-                    has_clauses |= is_clause(node.kind()) && SyntaxAnchor::from_node(&node).body_region().is_some();
+                    has_clauses |=
+                        node.kind().is_contract_clause() && SyntaxAnchor::from_node(&node).body_region().is_some();
                 }
 
                 SyntaxWalkControl::Continue

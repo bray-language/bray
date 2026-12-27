@@ -17,7 +17,7 @@ struct Duration
 {
     internal state: DurationState;
 
-    const construct(pos seconds: i64, pos nanoseconds: u32) -> Result<Self, ClockError>
+    const construct(pos seconds: i64, nanoseconds: u32) -> Result<Self, ClockError>
     {
         if nanoseconds >= NANOSECONDS_PER_SECOND
         {
@@ -309,7 +309,7 @@ trusted func monotonic_nanoseconds() -> Result<u64, ClockError>
         std.memory.address_of_mut<u64>(&mut ticks)
     );
 
-    try checked_clock_status(status.category, status.reserved, status.native_code);
+    try checked_clock_status(status.category, reserved = status.reserved, native_code = status.native_code);
 
     return Ok(ticks);
 }
@@ -329,7 +329,7 @@ trusted internal func wall_now_from_platform() -> Result<Timestamp, ClockError>
         nanoseconds = std.memory.address_of_mut<u32>(&mut nanoseconds),
     );
 
-    try checked_clock_status(status.category, status.reserved, status.native_code);
+    try checked_clock_status(status.category, reserved = status.reserved, native_code = status.native_code);
 
     if nanoseconds >= NANOSECONDS_PER_SECOND
     {
@@ -359,7 +359,7 @@ trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, 
         );
     };
 
-    return checked_clock_status(status.category, status.reserved, status.native_code);
+    return checked_clock_status(status.category, reserved = status.reserved, native_code = status.native_code);
 }
 
 trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockError>
@@ -399,11 +399,7 @@ internal const func timestamp_from_parts(seconds: i64, nanoseconds: u32) -> Time
     };
 }
 
-internal func checked_clock_status(
-    pos category: u32,
-    pos reserved: u32,
-    pos native_code: i64
-) -> Result<unit, ClockError>
+internal func checked_clock_status(pos category: u32, reserved: u32, native_code: i64) -> Result<unit, ClockError>
 {
     if reserved != 0
     {

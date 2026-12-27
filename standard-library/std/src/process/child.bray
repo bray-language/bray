@@ -379,8 +379,8 @@ trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildP
 
 trusted internal func spawn_child_request(
     pos executable: &[u8],
-    pos arguments: &std.collection.List<&[u8]>,
-    pos environment: &std.collection.List<PlatformEnvironmentEntry>,
+    arguments: &std.collection.List<&[u8]>,
+    environment: &std.collection.List<PlatformEnvironmentEntry>,
     working_directory: &[u8],
     standard_input: ChildStreamPolicy,
     standard_output: ChildStreamPolicy,

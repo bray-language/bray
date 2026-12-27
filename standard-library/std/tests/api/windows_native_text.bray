@@ -129,7 +129,7 @@ trusted func windows_process_text_buffers_preserve_validation_and_layout()
     let command: std.memory.RawBuffer<u16> = std.testing.assert_ok<
         std.memory.RawBuffer<u16>,
         std.platform.PlatformStatus
-    >(internal std.process.windows_command_line(&executable[..], &arguments[..]));
+    >(internal std.process.windows_command_line(&executable[..], arguments = &arguments[..]));
 
     let units: &[u16] = trusted std.memory.initialized_slice<u16>(&command);
 

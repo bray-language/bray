@@ -27,8 +27,8 @@ trusted func main() -> i32
     core.atomic.store<u32, 2>(&counter, 2);
 
     let exchanged = core.atomic.exchange<u32, 3>(&counter, 3);
-    let strong = core.atomic.compare_exchange<u32, 4, 1>(&counter, 3, 5);
-    let weak = core.atomic.compare_exchange_weak<u32, 1, 0>(&counter, 5, 7);
+    let strong = core.atomic.compare_exchange<u32, 4, 1>(&counter, expected = 3, desired = 5);
+    let weak = core.atomic.compare_exchange_weak<u32, 1, 0>(&counter, expected = 5, desired = 7);
 
     let expected: u32 = if weak.1
     {
@@ -57,7 +57,7 @@ trusted func main() -> i32
     core.atomic.store<bool, 4>(&flag, true);
 
     let flag_previous = core.atomic.exchange<bool, 3>(&flag, false);
-    let flag_exchange = core.atomic.compare_exchange<bool, 4, 1>(&flag, false, true);
+    let flag_exchange = core.atomic.compare_exchange<bool, 4, 1>(&flag, expected = false, desired = true);
 
     let sized = core.atomic.initialize<usize>(4);
     let sized_previous = core.atomic.fetch_add<usize, 3>(&sized, 3);
@@ -72,14 +72,14 @@ trusted func main() -> i32
 
     let pointer_exchange = core.atomic.compare_exchange<DataPointer<u32>, 4, 1>(
         &pointer,
-        second_pointer,
-        loaded_pointer
+        expected = second_pointer,
+        desired = loaded_pointer
     );
 
     let pointer_restore = core.atomic.compare_exchange<DataPointer<u32>, 4, 1>(
         &pointer,
-        loaded_pointer,
-        second_pointer
+        expected = loaded_pointer,
+        desired = second_pointer
     );
 
     let final_pointer = core.atomic.load<DataPointer<u32>, 1>(&pointer);
@@ -127,12 +127,12 @@ trusted func main() -> i32
 
     let pair_exchange = core.atomic.compare_exchange<Pair, 4, 1>(
         &pair,
-        Pair
+        expected = Pair
         {
             low = 3,
             high = 4
         },
-        Pair
+        desired = Pair
         {
             low = 5,
             high = 6

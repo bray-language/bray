@@ -78,7 +78,11 @@ trusted internal func start_environment() -> Result<std.memory.RawBuffer<u8>, Pl
 
             assert(text.length() <= copy.capacity - copy.initialized);
 
-            let initialized: usize = internal std.memory.copy_spare_bytes(&mut copy, text, count = text.length());
+            let initialized: usize = internal std.memory.copy_spare_bytes(
+                &mut copy,
+                bytes = text,
+                count = text.length()
+            );
 
             trusted std.memory.set_initialized_count<u8>(&mut copy, count = initialized);
 

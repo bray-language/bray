@@ -19,7 +19,7 @@ func exact_growth_reaches_the_size_limit()
 
     let capacity: usize = internal std.memory.growth_capacity(
         maximum - extra,
-        maximum - extra,
+        current_capacity = maximum - extra,
         additional = extra,
         growth = internal std.memory.CapacityGrowth.Exact,
     );
@@ -34,7 +34,7 @@ func amortized_growth_stops_doubling_at_the_size_limit()
 
     let capacity: usize = internal std.memory.growth_capacity(
         half,
-        half,
+        current_capacity = half,
         additional = 1,
         growth = internal std.memory.CapacityGrowth.Amortized,
     );

@@ -35,7 +35,7 @@ internal func digit_value(pos byte: u8) -> u8?
     return none;
 }
 
-internal func parse_magnitude(pos text: &string, pos start: usize, radix: u8) -> Result<u128, ParseError>
+internal func parse_magnitude(pos text: &string, start: usize, radix: u8) -> Result<u128, ParseError>
 {
     if radix < 2 || radix > 36
     {

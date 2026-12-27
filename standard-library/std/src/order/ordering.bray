@@ -35,7 +35,7 @@ func maximum<Value>(pos left: Value, pos right: Value) -> Value
     return right;
 }
 
-func clamp<Value>(pos value: Value, pos minimum: Value, pos maximum: Value) -> Value
+func clamp<Value>(pos value: Value, minimum: Value, maximum: Value) -> Value
     with(Value: Comparable<Value>, disposable<Value>())
 {
     if value < minimum

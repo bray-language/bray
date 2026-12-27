@@ -83,15 +83,15 @@ trusted internal func shift_slots<T>(pos slots: &mut RawBuffer<T>, from: usize, 
     let destination: DataPointer<T> = slot_pointer<T>(&slots.*, to, count = count);
     let source: DataPointer<T> = element_pointer<T>(&slots.*, from, count = count);
 
-    trusted copy_overlapping<T>(source, destination, count = count);
+    trusted copy_overlapping<T>(source = source, destination = destination, count = count);
 
     keep_prefix<T>(slots.pointer.address, count = slots.initialized);
 }
 
 /// Moves `count` slots to empty slots of another buffer. A slot without an element stays one.
 trusted internal func move_slots<T>(
-    pos source: &mut RawBuffer<T>,
-    pos destination: &mut RawBuffer<T>,
+    source: &mut RawBuffer<T>,
+    destination: &mut RawBuffer<T>,
     from: usize,
     to: usize,
     count: usize,
@@ -127,7 +127,7 @@ trusted internal func move_slots<T>(
 
     authorize(old_place, new_place, count);
 
-    trusted copy<Uninit<T>>(old_place, new_place, count = count);
+    trusted copy<Uninit<T>>(source = old_place, destination = new_place, count = count);
 
     keep_prefix<T>(source.pointer.address, count = source.initialized);
     keep_prefix<T>(destination.pointer.address, count = destination.initialized);

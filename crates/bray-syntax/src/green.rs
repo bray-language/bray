@@ -24,6 +24,8 @@ struct GreenNodeData {
     full_width: TextSize,
     /// Whether the children contain missing tokens or skipped syntax outside bodies. Each anchor of a node asks for it.
     contains_recovery: bool,
+    /// Whether this subtree has a contract clause or a `trusted` modifier. Few bodies do.
+    has_contract_syntax: bool,
     /// The width of the trivia before the first and after the last token text. Each anchor of a node asks for them.
     leading_trivia_width: TextSize,
     trailing_trivia_width: TextSize,
@@ -40,19 +42,24 @@ impl GreenNode {
         let mut children = children.into_iter().collect::<Vec<_>>().into_boxed_slice();
         let mut full_width = TextSize::ZERO;
         let mut contains_recovery = false;
+        let mut has_contract_syntax = kind.is_contract_clause();
         let mut node_count = 1_u32;
         let mut leading_trivia_width = TextSize::ZERO;
         let mut trailing_trivia_width = TextSize::ZERO;
 
         for child in &mut children {
             match child {
-                GreenElement::Token(token) => contains_recovery |= token.presence.is_missing(),
+                GreenElement::Token(token) => {
+                    contains_recovery |= token.presence.is_missing();
+                    has_contract_syntax |= token.kind() == SyntaxKind::TrustedKeyword;
+                }
                 GreenElement::Node(node) => {
                     if node.contains_recovery() && is_body(kind, node) {
                         *node = node.with_contained_recovery();
                     }
 
                     contains_recovery |= node.is_recovered();
+                    has_contract_syntax |= node.has_contract_syntax();
 
                     node_count = node_count
                         .checked_add(node.node_count())
@@ -80,6 +87,7 @@ impl GreenNode {
                 kind,
                 full_width,
                 contains_recovery,
+                has_contract_syntax,
                 leading_trivia_width,
                 trailing_trivia_width,
                 node_count,
@@ -189,6 +197,11 @@ impl GreenNode {
     /// A body itself never does. The nodes in it do.
     pub(crate) fn contains_recovery(&self) -> bool {
         self.data.contains_recovery
+    }
+
+    /// Returns whether this node or a node inside it is a contract clause or has a `trusted` modifier.
+    pub(crate) fn has_contract_syntax(&self) -> bool {
+        self.data.has_contract_syntax
     }
 
     /// Returns whether this node is skipped syntax or contains recovery.
@@ -594,6 +607,25 @@ mod tests {
         assert_eq!(shifted[0].full_range(), TextRange::new(TextSize::new(20), TextSize::new(27)));
 
         assert_eq!(shifted[0].range(), TextRange::new(TextSize::new(22), TextSize::new(26)));
+    }
+
+    #[test]
+    fn green_nodes_know_whether_they_hold_contract_syntax() {
+        let node = |kind, token| {
+            let token = SyntaxToken::new(token, TextRange::new(TextSize::ZERO, TextSize::new(7)));
+
+            GreenNode::new(kind, [GreenElement::from(token)])
+        };
+
+        let around = |child: GreenNode| GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(child)]);
+        let clause = node(SyntaxKind::RequiresClause, SyntaxKind::RequiresKeyword);
+        let trusted = node(SyntaxKind::FunctionModifiers, SyntaxKind::TrustedKeyword);
+        let other = node(SyntaxKind::FunctionModifiers, SyntaxKind::AsyncKeyword);
+
+        assert!(clause.has_contract_syntax());
+        assert!(around(around(clause)).has_contract_syntax());
+        assert!(around(around(trusted)).has_contract_syntax());
+        assert!(!around(around(other)).has_contract_syntax());
     }
 
     #[test]

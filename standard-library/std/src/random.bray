@@ -65,7 +65,7 @@ struct Generator
     mut func next_u64() -> u64
     {
         let multiplied: u64 = std.numeric.wrapping_multiply<u64>(self.state1, 5);
-        let rotated: u64 = std.numeric.rotate_left<u64>(multiplied, 7);
+        let rotated: u64 = std.numeric.rotate_left<u64>(multiplied, count = 7);
         let result: u64 = std.numeric.wrapping_multiply<u64>(rotated, 9);
         let shifted: u64 = self.state1 << 17;
 
@@ -74,7 +74,7 @@ struct Generator
         self.state1 ^= self.state2;
         self.state0 ^= self.state3;
         self.state2 ^= shifted;
-        self.state3 = std.numeric.rotate_left<u64>(self.state3, 45);
+        self.state3 = std.numeric.rotate_left<u64>(self.state3, count = 45);
 
         return result;
     }

@@ -50,6 +50,11 @@ impl<'syntax> SyntaxNodeView<'syntax> {
         self.node.is_recovered()
     }
 
+    /// Returns whether this node or a node inside it is a contract clause or has a `trusted` modifier.
+    pub fn has_contract_syntax(&self) -> bool {
+        self.node.has_contract_syntax()
+    }
+
     /// Returns descendant syntax tokens in source order.
     pub fn tokens(&self) -> impl Iterator<Item = SyntaxToken> + 'syntax {
         self.node.syntax_tokens(self.start).map(SyntaxTokenView::to_token)

@@ -34,7 +34,7 @@ struct Date
     /// Creates a validated date from calendar components.
     construct(pos year: i32, pos month: u32, pos day: u32) -> Result<Self, TimeError>
     {
-        return validate_date(year, month, day);
+        return validate_date(year, month = month, day = day);
     }
 
     /// Parses an ISO 8601 date.
@@ -62,7 +62,7 @@ struct Date
 
     func add(pos period: CalendarPeriod, adjustment: DateAdjustment = Reject) -> Result<Date, TimeError>
     {
-        return add_date(&self, period, adjustment = adjustment);
+        return add_date(&self, period = period, adjustment = adjustment);
     }
 
     func iso8601() -> Result<string, TimeError>
@@ -71,26 +71,26 @@ struct Date
     }
 }
 
-trusted internal func validate_date(pos year: i32, pos month: u32, pos day: u32) -> Result<Date, TimeError>
+trusted internal func validate_date(pos year: i32, month: u32, day: u32) -> Result<Date, TimeError>
     uses(foreign_call)
 {
     let mut outcome: u32 = TEMPORAL_SUCCESS;
 
     let status: std.platform.PlatformStatus = trusted platform_time_date_validate(
         year,
-        month,
-        day,
+        month = month,
+        day = day,
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome);
+    try checked_temporal_call(status, outcome = outcome);
 
-    return Ok(date_from_parts(year, month, day));
+    return Ok(date_from_parts(year, month = month, day = day));
 }
 
 trusted internal func add_date(
     pos value: &Date,
-    pos period: CalendarPeriod,
+    period: CalendarPeriod,
     adjustment: DateAdjustment,
 ) -> Result<Date, TimeError>
     uses(foreign_call)
@@ -100,15 +100,15 @@ trusted internal func add_date(
 
     let status: std.platform.PlatformStatus = trusted platform_time_date_add(
         date_to_platform(value),
-        period.years(),
-        period.months(),
-        period.days(),
-        adjustment_value(adjustment),
+        years = period.years(),
+        months = period.months(),
+        days = period.days(),
+        adjustment = adjustment_value(adjustment),
         result = std.memory.address_of_mut<PlatformDateTime>(&mut result),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome);
+    try checked_temporal_call(status, outcome = outcome);
 
     return Ok(date_from_platform(&result));
 }
@@ -133,7 +133,7 @@ struct TimeOfDay
             return Error(TimeError.InvalidValue);
         }
 
-        return Ok(time_from_parts(hour, minute, second, nanosecond));
+        return Ok(time_from_parts(hour, minute = minute, second = second, nanosecond = nanosecond));
     }
 
     /// Parses an ISO 8601 time.
@@ -233,9 +233,9 @@ struct LocalDateTime
 
         let time: TimeOfDay = time_from_parts(
             self.state.time.hour(),
-            self.state.time.minute(),
-            self.state.time.second(),
-            self.state.time.nanosecond(),
+            minute = self.state.time.minute(),
+            second = self.state.time.second(),
+            nanosecond = self.state.time.nanosecond(),
         );
 
         return Ok(LocalDateTime(date, time));
@@ -287,7 +287,7 @@ struct CalendarPeriod
     }
 }
 
-internal func date_from_parts(pos year: i32, pos month: u32, pos day: u32) -> Date
+internal func date_from_parts(pos year: i32, month: u32, day: u32) -> Date
 {
     return
     {
@@ -300,7 +300,7 @@ internal func date_from_parts(pos year: i32, pos month: u32, pos day: u32) -> Da
     };
 }
 
-internal const func time_from_parts(pos hour: u32, pos minute: u32, pos second: u32, pos nanosecond: u32) -> TimeOfDay
+internal const func time_from_parts(pos hour: u32, minute: u32, second: u32, nanosecond: u32) -> TimeOfDay
 {
     return
     {
@@ -316,12 +316,12 @@ internal const func time_from_parts(pos hour: u32, pos minute: u32, pos second: 
 
 internal func date_from_platform(pos value: &PlatformDateTime) -> Date
 {
-    return date_from_parts(value.year, value.month, value.day);
+    return date_from_parts(value.year, month = value.month, day = value.day);
 }
 
 internal func time_from_platform(pos value: &PlatformDateTime) -> TimeOfDay
 {
-    return time_from_parts(value.hour, value.minute, value.second, value.nanosecond);
+    return time_from_parts(value.hour, minute = value.minute, second = value.second, nanosecond = value.nanosecond);
 }
 
 internal func local_from_platform(pos value: &PlatformDateTime) -> LocalDateTime

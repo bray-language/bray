@@ -609,7 +609,7 @@ func main() -> Result<unit, std.io.IoError>
         let mut file: std.fs.File = try std.fs.File.open(&source, options = options);
         std.testing.assert_ok<unit, std.io.IoError>(file.close());
         _ = try std.fs.metadata(&source);
-        try std.fs.rename(&source, &destination);
+        try std.fs.rename(source = &source, destination = &destination);
         try std.fs.remove_file(&destination);
         try std.fs.remove_directory(&directory);
         index += 1;

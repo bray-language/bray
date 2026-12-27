@@ -690,6 +690,7 @@ dependencies = [
  "bray-syntax",
  "bray-target",
  "bray-testing",
+ "foldhash",
  "hashbrown 0.17.1",
  "semver",
 ]

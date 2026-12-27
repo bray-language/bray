@@ -40,7 +40,7 @@ trusted internal func joined_start_path(pos path: PlatformPath) -> Result<std.pa
         return Ok(none);
     }
 
-    return start_path(trusted internal std.runtime.text.text_bytes(path.address, path.length as usize));
+    return start_path(trusted internal std.runtime.text.text_bytes(path.address, length = path.length as usize));
 }
 
 @abi(c)
@@ -117,7 +117,7 @@ trusted internal func platform_path_remove_directory(pos path: PlatformPath) -> 
 @abi(c)
 trusted internal func platform_path_rename(
     pos source: PlatformPath,
-    pos new_path: PlatformPath,
+    new_path: PlatformPath,
 ) -> std.platform.PlatformStatus
     requires(
         trusted core.memory.valid_read<u8>(pointer = source.address, count = source.length as usize),

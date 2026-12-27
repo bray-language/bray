@@ -214,8 +214,8 @@ scope CoreMemory at core.memory {
 
         surface {
             trusted func copy<T>(
-                pos source: DataPointer<T>,
-                pos destination: DataPointer<T>,
+                source: DataPointer<T>,
+                destination: DataPointer<T>,
                 count: usize,
             ) -> unit
                 requires(
@@ -248,8 +248,8 @@ scope CoreMemory at core.memory {
 
         surface {
             trusted func copy_overlapping<T>(
-                pos source: DataPointer<T>,
-                pos destination: DataPointer<T>,
+                source: DataPointer<T>,
+                destination: DataPointer<T>,
                 count: usize,
             ) -> unit
                 requires(

@@ -237,11 +237,7 @@ impl FixedSinkFormatting = FixedSink(Sink)
     }
 }
 
-internal func ensure_fixed_capacity(
-    pos length: usize,
-    pos capacity: usize,
-    pos count: usize,
-) -> Result<unit, FixedSinkError>
+internal func ensure_fixed_capacity(pos length: usize, capacity: usize, count: usize) -> Result<unit, FixedSinkError>
 {
     if length > capacity
     {

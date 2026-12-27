@@ -34,7 +34,7 @@ struct ForeignError
     }
 }
 
-func foreign_error(pos kind: ForeignErrorKind, pos native_code: i64? = none) -> ForeignError
+func foreign_error(pos kind: ForeignErrorKind, native_code: i64? = none) -> ForeignError
 {
     return
     {
@@ -43,7 +43,7 @@ func foreign_error(pos kind: ForeignErrorKind, pos native_code: i64? = none) -> 
     };
 }
 
-internal func platform_foreign_error_kind(pos category: u32, pos not_found_kind: ForeignErrorKind) -> ForeignErrorKind
+internal func platform_foreign_error_kind(pos category: u32, not_found_kind: ForeignErrorKind) -> ForeignErrorKind
 {
     match category
     {
@@ -59,7 +59,7 @@ internal func platform_foreign_error_kind(pos category: u32, pos not_found_kind:
 
 internal func platform_foreign_error(
     pos status: std.platform.PlatformStatus,
-    pos not_found_kind: ForeignErrorKind,
+    not_found_kind: ForeignErrorKind,
 ) -> ForeignError
 {
     let mut native_code: i64? = none;
@@ -70,29 +70,29 @@ internal func platform_foreign_error(
     }
 
     return foreign_error(
-        kind = platform_foreign_error_kind(status.category, not_found_kind),
+        kind = platform_foreign_error_kind(status.category, not_found_kind = not_found_kind),
         native_code = native_code,
     );
 }
 
 internal func checked_foreign_status(pos status: std.platform.PlatformStatus) -> Result<unit, ForeignError>
 {
-    return checked_foreign_status_with_not_found(status, ForeignErrorKind.Other);
+    return checked_foreign_status_with_not_found(status, not_found_kind = ForeignErrorKind.Other);
 }
 
 internal func checked_foreign_library_status(pos status: std.platform.PlatformStatus) -> Result<unit, ForeignError>
 {
-    return checked_foreign_status_with_not_found(status, ForeignErrorKind.UnavailableLibrary);
+    return checked_foreign_status_with_not_found(status, not_found_kind = ForeignErrorKind.UnavailableLibrary);
 }
 
 internal func checked_foreign_symbol_status(pos status: std.platform.PlatformStatus) -> Result<unit, ForeignError>
 {
-    return checked_foreign_status_with_not_found(status, ForeignErrorKind.UnavailableSymbol);
+    return checked_foreign_status_with_not_found(status, not_found_kind = ForeignErrorKind.UnavailableSymbol);
 }
 
 internal func checked_foreign_status_with_not_found(
     pos status: std.platform.PlatformStatus,
-    pos not_found_kind: ForeignErrorKind,
+    not_found_kind: ForeignErrorKind,
 ) -> Result<unit, ForeignError>
 {
     if status.reserved != 0
@@ -102,7 +102,7 @@ internal func checked_foreign_status_with_not_found(
 
     if status.category != 0
     {
-        return Error(platform_foreign_error(status, not_found_kind));
+        return Error(platform_foreign_error(status, not_found_kind = not_found_kind));
     }
 
     return Ok(unit);

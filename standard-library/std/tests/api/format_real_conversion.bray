@@ -39,10 +39,38 @@ func shortest_decimal(pos fraction: u128, pos exponent: u32, pos fraction_bits: 
 
     return match fraction_bits
     {
-        case 10 { yield internal std.format.shortest_real_decimal<10>(significand, binary_exponent, closer); }
-        case 23 { yield internal std.format.shortest_real_decimal<23>(significand, binary_exponent, closer); }
-        case 52 { yield internal std.format.shortest_real_decimal<52>(significand, binary_exponent, closer); }
-        case _ { yield internal std.format.shortest_real_decimal<112>(significand, binary_exponent, closer); }
+        case 10
+        {
+            yield internal std.format.shortest_real_decimal<10>(
+                significand,
+                binary_exponent = binary_exponent,
+                closer = closer
+            );
+        }
+        case 23
+        {
+            yield internal std.format.shortest_real_decimal<23>(
+                significand,
+                binary_exponent = binary_exponent,
+                closer = closer
+            );
+        }
+        case 52
+        {
+            yield internal std.format.shortest_real_decimal<52>(
+                significand,
+                binary_exponent = binary_exponent,
+                closer = closer
+            );
+        }
+        case _
+        {
+            yield internal std.format.shortest_real_decimal<112>(
+                significand,
+                binary_exponent = binary_exponent,
+                closer = closer
+            );
+        }
     };
 }
 
@@ -130,27 +158,34 @@ trusted func assert_binary_real_format(
         {
             yield internal std.format.write_real_bits<std.format.FixedSink, 10, 5, std.format.REAL_16_WORDS>(
                 &mut sink,
-                bits,
-                &options
+                bits = bits,
+                options = &options
             );
         }
         case 23
         {
             yield internal std.format.write_real_bits<std.format.FixedSink, 23, 8, std.format.REAL_32_WORDS>(
                 &mut sink,
-                bits,
-                &options
+                bits = bits,
+                options = &options
             );
         }
         case 52
         {
             yield internal std.format.write_real_bits<std.format.FixedSink, 52, 11, std.format.REAL_64_WORDS>(
                 &mut sink,
-                bits,
-                &options
+                bits = bits,
+                options = &options
             );
         }
-        case _ { yield internal std.format.write_wide_real_bits<std.format.FixedSink>(&mut sink, bits, &options); }
+        case _
+        {
+            yield internal std.format.write_wide_real_bits<std.format.FixedSink>(
+                &mut sink,
+                bits = bits,
+                options = &options
+            );
+        }
     };
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(written);
@@ -313,13 +348,17 @@ func assert_long_decimal(
     {
         yield internal std.format.write_real_bits<std.format.FixedSink, 52, 11, std.format.REAL_64_WORDS>(
             &mut sink,
-            bits,
-            &options
+            bits = bits,
+            options = &options
         );
     }
     else
     {
-        yield internal std.format.write_wide_real_bits<std.format.FixedSink>(&mut sink, bits, &options);
+        yield internal std.format.write_wide_real_bits<std.format.FixedSink>(
+            &mut sink,
+            bits = bits,
+            options = &options
+        );
     };
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(written);
@@ -454,7 +493,7 @@ trusted func every_ieee_width_formats_finite_decimal_and_radix_values()
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        internal std.format.write_wide_real_bits<std.format.CountingSink>(&mut sink, maximum, &options)
+        internal std.format.write_wide_real_bits<std.format.CountingSink>(&mut sink, bits = maximum, options = &options)
     );
 
     assert(sink.length() == 122);

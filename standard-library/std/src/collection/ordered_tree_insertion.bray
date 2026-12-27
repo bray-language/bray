@@ -55,7 +55,7 @@ trusted internal func ordered_tree_place<Item>(
 
     assert(length < ORDERED_TREE_NODE_CAPACITY && position <= length, "ordered-tree node has no room at the position");
 
-    let index: usize = ordered_tree_slot(node, position);
+    let index: usize = ordered_tree_slot(node, position = position);
 
     if position < length
     {
@@ -103,7 +103,7 @@ trusted internal func ordered_tree_insert_split<Item>(
 
         let middle: Item = internal std.memory.take_slot<Item>(
             &mut tree.storage.slots,
-            index = ordered_tree_slot(node, kept),
+            index = ordered_tree_slot(node, position = kept),
         );
 
         if position <= kept
@@ -186,8 +186,8 @@ trusted internal func ordered_tree_split_node<Item>(pos tree: &mut OrderedTree<I
 
     internal std.memory.shift_slots<Item>(
         &mut tree.storage.slots,
-        from = ordered_tree_slot(node, kept + 1),
-        to = ordered_tree_slot(sibling, 0),
+        from = ordered_tree_slot(node, position = kept + 1),
+        to = ordered_tree_slot(sibling, position = 0),
         count = moved,
     );
 

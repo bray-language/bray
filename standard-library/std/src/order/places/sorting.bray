@@ -37,7 +37,7 @@ impl PlacesOrderedSequence = Places<T>(std.order.OrderedSequence)
 
     mut func swap_indices(pos left: usize, pos right: usize)
     {
-        swap_places<T>(self.first, left, right);
+        swap_places<T>(self.first, left = left, right = right);
     }
 }
 
@@ -169,12 +169,20 @@ trusted internal func sort_part<T>(
         left_steps -= 1;
 
         let pivot: usize = internal std.order.choose_pivot<Places<T>>(&places.*, start = first, count = last - first);
-        let split: usize = split_at<T>(&mut places.*, spare, pivot, start = first, end = last, keeps_equal = false);
+
+        let split: usize = split_at<T>(
+            &mut places.*,
+            spare,
+            pivot = pivot,
+            start = first,
+            end = last,
+            keeps_equal = false
+        );
 
         // The pivot is then the smallest element of the part, and still where it was.
         if split == first
         {
-            first = split_at<T>(&mut places.*, spare, pivot, start = first, end = last, keeps_equal = true);
+            first = split_at<T>(&mut places.*, spare, pivot = pivot, start = first, end = last, keeps_equal = true);
 
             continue;
         }
@@ -204,7 +212,7 @@ trusted internal func sort_part<T>(
 trusted internal func split_at<T>(
     pos places: &mut Places<T>,
     pos spare: DataPointer<T>,
-    pos pivot: usize,
+    pivot: usize,
     start: usize,
     end: usize,
     keeps_equal: bool,
@@ -231,8 +239,8 @@ trusted internal func split_at<T>(
         // would take a jump that nobody can predict.
         let behind: usize = count - 1 - (offset - front);
 
-        copy_place<T>(places.first, index, spare, front, count = 1);
-        copy_place<T>(places.first, index, spare, behind, count = 1);
+        copy_place<T>(places.first, from = index, destination = spare, to = front, count = 1);
+        copy_place<T>(places.first, from = index, destination = spare, to = behind, count = 1);
 
         if index == pivot
         {
@@ -252,12 +260,18 @@ trusted internal func split_at<T>(
         }
     }
 
-    copy_place<T>(places.first, pivot, spare, pivot_place, count = 1);
-    copy_place<T>(spare, 0, places.first, start, count = front);
+    copy_place<T>(places.first, from = pivot, destination = spare, to = pivot_place, count = 1);
+    copy_place<T>(spare, from = 0, destination = places.first, to = start, count = front);
 
     for offset in front..count
     {
-        copy_place<T>(spare, count - 1 - (offset - front), places.first, start + offset, count = 1);
+        copy_place<T>(
+            spare,
+            from = count - 1 - (offset - front),
+            destination = places.first,
+            to = start + offset,
+            count = 1
+        );
     }
 
     return start + front;
@@ -279,12 +293,12 @@ trusted internal func merge<T>(pos places: &mut Places<T>, pos spare: DataPointe
 
         if places.compare_indices(right, left) == Ordering.Less
         {
-            copy_place<T>(places.first, right, spare, new_place, count = 1);
+            copy_place<T>(places.first, from = right, destination = spare, to = new_place, count = 1);
             right += 1;
         }
         else
         {
-            copy_place<T>(places.first, left, spare, new_place, count = 1);
+            copy_place<T>(places.first, from = left, destination = spare, to = new_place, count = 1);
             left += 1;
         }
     }
@@ -292,8 +306,8 @@ trusted internal func merge<T>(pos places: &mut Places<T>, pos spare: DataPointe
     // The rest of the second group is already in its place.
     let merged: usize = left + (right - middle);
 
-    copy_place<T>(places.first, left, spare, merged, count = middle - left);
-    copy_place<T>(spare, 0, places.first, 0, count = right);
+    copy_place<T>(places.first, from = left, destination = spare, to = merged, count = middle - left);
+    copy_place<T>(spare, from = 0, destination = places.first, to = 0, count = right);
 }
 
 /// Merges the sorted neighbors in front of `middle` and behind it when there are few elements behind it.
@@ -312,7 +326,7 @@ trusted internal func merge_few<T>(pos places: &mut Places<T>, pos spare: DataPo
 
     for right in middle..count
     {
-        let end: usize = place_behind<T>(&places.*, right, start = left, end = middle);
+        let end: usize = place_behind<T>(&places.*, index = right, start = left, end = middle);
 
         if right == middle
         {
@@ -320,21 +334,21 @@ trusted internal func merge_few<T>(pos places: &mut Places<T>, pos spare: DataPo
         }
         else
         {
-            copy_place<T>(places.first, left, spare, filled, count = end - left);
+            copy_place<T>(places.first, from = left, destination = spare, to = filled, count = end - left);
             filled += end - left;
         }
 
-        copy_place<T>(places.first, right, spare, filled, count = 1);
+        copy_place<T>(places.first, from = right, destination = spare, to = filled, count = 1);
         filled += 1;
         left = end;
     }
 
-    copy_place<T>(places.first, left, spare, filled, count = middle - left);
-    copy_place<T>(spare, 0, places.first, first, count = count - first);
+    copy_place<T>(places.first, from = left, destination = spare, to = filled, count = middle - left);
+    copy_place<T>(spare, from = 0, destination = places.first, to = first, count = count - first);
 }
 
 /// Returns the index in the sorted range behind all elements that aren't greater than the one at `index`.
-internal func place_behind<T>(pos places: &Places<T>, pos index: usize, start: usize, end: usize) -> usize
+internal func place_behind<T>(pos places: &Places<T>, index: usize, start: usize, end: usize) -> usize
     with(T: TotalOrder<T>)
 {
     let mut first: usize = start;
@@ -375,7 +389,7 @@ trusted internal func borrow_place<T>(pos first: DataPointer<T>, pos index: usiz
     return trusted &address.*;
 }
 
-trusted internal func swap_places<T>(pos first: DataPointer<T>, pos left: usize, pos right: usize)
+trusted internal func swap_places<T>(pos first: DataPointer<T>, left: usize, right: usize)
     uses(raw_memory, unchecked_init)
 {
     let displaced: T = trusted std.memory.read<T>(place<T>(first, left, count = 1));
@@ -388,9 +402,9 @@ trusted internal func swap_places<T>(pos first: DataPointer<T>, pos left: usize,
 /// Copies `count` elements between the slice and the spare memory, which share no memory.
 trusted internal func copy_place<T>(
     pos source: DataPointer<T>,
-    pos from: usize,
-    pos destination: DataPointer<T>,
-    pos to: usize,
+    from: usize,
+    destination: DataPointer<T>,
+    to: usize,
     count: usize,
 )
     uses(raw_memory, unchecked_init)
@@ -406,7 +420,7 @@ trusted internal func copy_place<T>(
 
     authorize(old_place, new_place, count);
 
-    trusted std.memory.copy<T>(old_place, new_place, count = count);
+    trusted std.memory.copy<T>(source = old_place, destination = new_place, count = count);
 }
 
 /// Returns the address of `count` elements behind `first`. The caller vouches that the memory holds them.

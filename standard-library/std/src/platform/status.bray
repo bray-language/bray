@@ -72,7 +72,7 @@ internal func native_error_status(pos code: i64) -> PlatformStatus
     return native_status(category = 10, code = code);
 }
 
-internal func native_status(pos category: u32, pos code: i64) -> PlatformStatus
+internal func native_status(pos category: u32, code: i64) -> PlatformStatus
     executes(pure, total)
 {
     return

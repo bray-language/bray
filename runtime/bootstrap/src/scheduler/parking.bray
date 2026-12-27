@@ -72,7 +72,11 @@ trusted internal func park_reference(pos owner: &Reference, pos lanes: u32, pos 
 
     if core.atomic.load<u32, 4>(&threads.changes) == seen
     {
-        internal std.atomic.platform_wait_word_for(&threads.changes, seen, milliseconds);
+        internal std.atomic.platform_wait_word_for(
+            &threads.changes,
+            expected = seen,
+            timeout_milliseconds = milliseconds
+        );
     }
 }
 

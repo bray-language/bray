@@ -64,36 +64,36 @@ internal struct PlatformTemporalValue
 @abi(c)
 extern trusted internal func platform_time_date_validate(
     pos year: i32,
-    pos month: u32,
-    pos day: u32,
-    pos outcome: DataPointer<u32>,
+    month: u32,
+    day: u32,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     uses(foreign_call);
 
 @abi(c)
 extern trusted internal func platform_time_date_add(
     pos value: PlatformDateTime,
-    pos years: i32,
-    pos months: i32,
-    pos days: i32,
-    pos adjustment: u32,
-    pos result: DataPointer<PlatformDateTime>,
-    pos outcome: DataPointer<u32>,
+    years: i32,
+    months: i32,
+    days: i32,
+    adjustment: u32,
+    result: DataPointer<PlatformDateTime>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     uses(foreign_call);
 
 @abi(c)
 extern trusted internal func platform_time_zone_load(
     pos name: std.platform.NativeTextSpan,
-    pos handle: DataPointer<u64>,
-    pos outcome: DataPointer<u32>,
+    handle: DataPointer<u64>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     uses(foreign_call);
 
 @abi(c)
 extern trusted internal func platform_time_zone_local(
     pos handle: DataPointer<u64>,
-    pos outcome: DataPointer<u32>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     uses(foreign_call);
 
@@ -109,9 +109,9 @@ extern trusted internal func platform_time_zone_close(pos handle: u64) -> std.pl
 extern trusted internal func platform_time_zone_name(
     pos handle: u64,
     pos destination: DataPointer<u8>,
-    pos capacity: u64,
-    pos written_or_required: DataPointer<u64>,
-    pos outcome: DataPointer<u32>,
+    capacity: u64,
+    written_or_required: DataPointer<u64>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     requires(
         capacity == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = capacity as usize),
@@ -129,14 +129,14 @@ extern trusted internal func platform_time_zone_name(
 @abi(c)
 extern trusted internal func platform_time_observe(
     pos zone: u64,
-    pos fixed_offset_seconds: i32,
-    pos seconds: i64,
-    pos nanoseconds: u32,
-    pos observation: DataPointer<PlatformTemporalObservation>,
-    pos abbreviation: DataPointer<u8>,
-    pos capacity: u64,
-    pos written_or_required: DataPointer<u64>,
-    pos outcome: DataPointer<u32>,
+    fixed_offset_seconds: i32,
+    seconds: i64,
+    nanoseconds: u32,
+    observation: DataPointer<PlatformTemporalObservation>,
+    abbreviation: DataPointer<u8>,
+    capacity: u64,
+    written_or_required: DataPointer<u64>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     requires(
         capacity == 0 || trusted core.memory.valid_write<u8>(pointer = abbreviation, count = capacity as usize),
@@ -157,10 +157,10 @@ extern trusted internal func platform_time_observe(
 @abi(c)
 extern trusted internal func platform_time_resolve(
     pos zone: u64,
-    pos fixed_offset_seconds: i32,
-    pos local: PlatformDateTime,
-    pos resolution: DataPointer<PlatformTemporalResolution>,
-    pos outcome: DataPointer<u32>,
+    fixed_offset_seconds: i32,
+    local: PlatformDateTime,
+    resolution: DataPointer<PlatformTemporalResolution>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     uses(foreign_call);
 
@@ -168,9 +168,9 @@ extern trusted internal func platform_time_resolve(
 extern trusted internal func platform_time_parse(
     pos kind: u32,
     pos text: std.platform.NativeTextSpan,
-    pos value: DataPointer<PlatformTemporalValue>,
-    pos invalid_offset: DataPointer<u64>,
-    pos outcome: DataPointer<u32>,
+    value: DataPointer<PlatformTemporalValue>,
+    invalid_offset: DataPointer<u64>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     uses(foreign_call);
 
@@ -178,10 +178,10 @@ extern trusted internal func platform_time_parse(
 extern trusted internal func platform_time_format(
     pos kind: u32,
     pos value: PlatformTemporalValue,
-    pos destination: DataPointer<u8>,
-    pos capacity: u64,
-    pos written_or_required: DataPointer<u64>,
-    pos outcome: DataPointer<u32>,
+    destination: DataPointer<u8>,
+    capacity: u64,
+    written_or_required: DataPointer<u64>,
+    outcome: DataPointer<u32>,
 ) -> std.platform.PlatformStatus
     requires(
         capacity == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = capacity as usize),
@@ -244,7 +244,7 @@ internal func temporal_error(pos outcome: u32, invalid_offset: usize = 0) -> Tim
 
 internal func checked_temporal_call(
     pos status: std.platform.PlatformStatus,
-    pos outcome: u32,
+    outcome: u32,
     invalid_offset: usize = 0,
 ) -> Result<unit, TimeError>
 {

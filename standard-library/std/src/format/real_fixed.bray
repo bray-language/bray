@@ -33,7 +33,7 @@ internal const func powers_of_ten() -> [u64; DECIMAL_CHUNK_DIGITS + 1]
 }
 
 // Writes a number to words that are zero, from the least significant word on. The bits must fit.
-internal func place_real_bits(pos words: &mut [u64], pos value: u128, pos position: usize)
+internal func place_real_bits(pos words: &mut [u64], pos value: u128, position: usize)
 {
     let shift: u64 = (position % 64) as u64;
     let mut index: usize = position / 64;
@@ -50,7 +50,7 @@ internal func place_real_bits(pos words: &mut [u64], pos value: u128, pos positi
 }
 
 // Multiplies the fraction that the words hold and returns the new integer part.
-internal func multiply_real_fraction(pos words: &mut [u64], pos factor: u64) -> u64
+internal func multiply_real_fraction(pos words: &mut [u64], factor: u64) -> u64
 {
     let mut carry: u64 = 0;
 
@@ -67,7 +67,7 @@ internal func multiply_real_fraction(pos words: &mut [u64], pos factor: u64) -> 
 
 // Writes the digits of a fraction with one word from `start` to `end` and returns the rest of the fraction. This needs
 // no division, unlike the digits of a larger product. The storage already holds the zeroes after the last other digit.
-internal func render_real_fraction(pos digits: &mut [u8], pos start: usize, pos end: usize, pos fraction: u64) -> u64
+internal func render_real_fraction(pos digits: &mut [u8], start: usize, end: usize, fraction: u64) -> u64
 {
     let mut position: usize = start;
     let mut rest: u64 = fraction;
@@ -115,7 +115,7 @@ internal func divide_real_integer(pos words: &mut [u64]) -> u64
 }
 
 // Writes the digits of an integer before `end` and returns the position of the first one. The words end up as zero.
-internal func render_real_integer(pos digits: &mut [u8], pos end: usize, pos words: &mut [u64]) -> usize
+internal func render_real_integer(pos digits: &mut [u8], end: usize, words: &mut [u64]) -> usize
 {
     let mut start: usize = end;
     let mut count: usize = words.length();
@@ -131,10 +131,10 @@ internal func render_real_integer(pos digits: &mut [u8], pos end: usize, pos wor
 
         if count == 0 || count == 1 && words[0] == 0
         {
-            return render_decimal_digits(digits, start, chunk);
+            return render_decimal_digits(digits, end = start, value = chunk);
         }
 
-        _ = render_decimal_digits(digits, start, chunk);
+        _ = render_decimal_digits(digits, end = start, value = chunk);
 
         start -= 9;
     }
@@ -145,9 +145,9 @@ internal func render_real_integer(pos digits: &mut [u8], pos end: usize, pos wor
 /// The storage starts out with zero digits.
 internal func fixed_real_text<const WORDS: usize>(
     pos storage: &mut [u8],
-    pos significand: u128,
-    pos exponent: i32,
-    pos precision: usize,
+    significand: u128,
+    exponent: i32,
+    precision: usize,
 ) -> RealText
 {
     let point: usize = WORDS * REAL_WORD_INTEGER_DIGITS;
@@ -159,16 +159,16 @@ internal func fixed_real_text<const WORDS: usize>(
 
         let start: usize = if shift < 128 && significand <= std.numeric.U128_MAX >> shift
         {
-            yield render_wide_decimal_digits(storage, point, significand << shift);
+            yield render_wide_decimal_digits(storage, end = point, value = significand << shift);
         }
         else
         {
-            place_real_bits(&mut words[..], significand, std.numeric.truncate_to<usize>(exponent));
+            place_real_bits(&mut words[..], significand, position = std.numeric.truncate_to<usize>(exponent));
 
-            yield render_real_integer(storage, point, &mut words[..]);
+            yield render_real_integer(storage, end = point, words = &mut words[..]);
         };
 
-        return finish_fixed_real_text(storage, start, point, precision);
+        return finish_fixed_real_text(storage, start = start, point = point, precision = precision);
     }
 
     let fraction_bits: usize = std.numeric.truncate_to<usize>(-exponent);
@@ -176,14 +176,14 @@ internal func fixed_real_text<const WORDS: usize>(
     let mut whole: u128 = 0;
 
     // The words above the fraction receive the integer part. It is zero where they don't exist.
-    place_real_bits(&mut words[..], significand, count * 64 - fraction_bits);
+    place_real_bits(&mut words[..], significand, position = count * 64 - fraction_bits);
 
     if count + 1 < WORDS
     {
         whole = words[count + 1] as u128 << 64 | words[count] as u128;
     }
 
-    let mut start: usize = render_wide_decimal_digits(storage, point, whole);
+    let mut start: usize = render_wide_decimal_digits(storage, end = point, value = whole);
     let mut end: usize = point;
     let mut position: usize = point + 1;
     let mut first: usize = 0;
@@ -202,11 +202,11 @@ internal func fixed_real_text<const WORDS: usize>(
     while position < end && count - first > 1
     {
         let digits: usize = lesser(end - position, DECIMAL_CHUNK_DIGITS);
-        let chunk: u64 = multiply_real_fraction(&mut words[first..count], POWERS_OF_TEN[digits]);
+        let chunk: u64 = multiply_real_fraction(&mut words[first..count], factor = POWERS_OF_TEN[digits]);
 
         position += digits;
 
-        _ = render_decimal_digits(storage, position, chunk);
+        _ = render_decimal_digits(storage, end = position, value = chunk);
 
         while words[first] == 0 && first < count - 1
         {
@@ -216,7 +216,7 @@ internal func fixed_real_text<const WORDS: usize>(
 
     if position < end && first < count
     {
-        words[first] = render_real_fraction(storage, position, end, words[first]);
+        words[first] = render_real_fraction(storage, start = position, end = end, fraction = words[first]);
     }
 
     let half: u64 = 9223372036854775808;
@@ -225,14 +225,14 @@ internal func fixed_real_text<const WORDS: usize>(
     // The digits have the same parity as their characters.
     if rest > half || rest == half && (first < count - 1 || storage[end - 1] % 2 != 0)
     {
-        start = lesser(start, increment_real_text(storage, end, point));
+        start = lesser(start, increment_real_text(storage, end = end, point = point));
     }
 
-    return finish_fixed_real_text(storage, start, point, precision);
+    return finish_fixed_real_text(storage, start = start, point = point, precision = precision);
 }
 
 // Adds one to the last digit before `end` and returns the position of the first digit that changed.
-internal func increment_real_text(pos storage: &mut [u8], pos end: usize, pos point: usize) -> usize
+internal func increment_real_text(pos storage: &mut [u8], end: usize, point: usize) -> usize
 {
     let mut index: usize = end - 1;
 
@@ -248,12 +248,7 @@ internal func increment_real_text(pos storage: &mut [u8], pos end: usize, pos po
 }
 
 // Adds the point and the zeroes that follow the digits. The storage already holds as many zeroes as fit.
-internal func finish_fixed_real_text(
-    pos storage: &mut [u8],
-    pos start: usize,
-    pos point: usize,
-    pos precision: usize,
-) -> RealText
+internal func finish_fixed_real_text(pos storage: &mut [u8], start: usize, point: usize, precision: usize) -> RealText
 {
     if precision == 0
     {

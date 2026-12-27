@@ -57,7 +57,7 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
 
     let replacement: usize = internal std.memory.growth_capacity(
         used,
-        previous,
+        current_capacity = previous,
         additional = additional,
         growth = growth,
     );
@@ -81,8 +81,8 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
     );
 
     internal std.memory.move_slots<Item>(
-        &mut tree.storage.slots,
-        &mut items,
+        source = &mut tree.storage.slots,
+        destination = &mut items,
         from = 0,
         to = 0,
         count = initialized_nodes * ORDERED_TREE_NODE_CAPACITY,
@@ -163,7 +163,7 @@ trusted internal func ordered_tree_take_for_iteration<Item>(
 {
     let item: Item = internal std.memory.take_slot<Item>(
         &mut tree.storage.slots,
-        index = ordered_tree_slot(place.node, place.position)
+        index = ordered_tree_slot(place.node, position = place.position)
     );
 
     // The items before this one are gone already.
