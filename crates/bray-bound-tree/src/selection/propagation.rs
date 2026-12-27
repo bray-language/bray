@@ -58,7 +58,7 @@ impl SelectedPropagation {
             Self::Nullable { .. } => None,
             Self::Result { success, .. } | Self::Infallible { success } | Self::CurrentRun { success, .. } => {
                 Some(*success)
-            },
+            }
         }
     }
 

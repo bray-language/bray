@@ -179,7 +179,8 @@ impl Lowerer<'_> {
         let (success, value, error, error_value) = self.branch_result_value(current, &source, operand, operand_type)?;
 
         let Some((target, conversion)) = propagation else {
-            self.builder.set_terminator(error, Self::retained_source(&source), MirTerminatorKind::Unreachable);
+            self.builder
+                .set_terminator(error, Self::retained_source(&source), MirTerminatorKind::Unreachable);
 
             return Ok(LoweredExpression::continuing(success, Some(value), source));
         };
