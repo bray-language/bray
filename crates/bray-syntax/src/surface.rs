@@ -2,9 +2,10 @@ use std::slice;
 
 use bray_source::{TextRange, TextSize};
 
-use crate::green::{GreenElement, GreenNode, GreenToken, checked_add, hidden_token};
+use crate::green::{GreenElement, GreenNode, checked_add, hidden_token};
 use crate::layout::is_body;
 use crate::node::GreenSyntaxNode;
+use crate::token::GreenToken;
 use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind};
 
 impl SourceUnitSyntax {

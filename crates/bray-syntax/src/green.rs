@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_source::{TextRange, TextSize};
 
 use crate::layout::is_body;
-use crate::trivia::TriviaList;
+use crate::token::GreenToken;
 use crate::{SyntaxKind, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView};
 
 /// Canonical immutable syntax tree node.
@@ -50,7 +50,7 @@ impl GreenNode {
         for child in &mut children {
             match child {
                 GreenElement::Token(token) => {
-                    contains_recovery |= token.presence.is_missing();
+                    contains_recovery |= token.presence().is_missing();
                     has_contract_syntax |= token.kind() == SyntaxKind::TrustedKeyword;
                 }
                 GreenElement::Node(node) => {
@@ -233,14 +233,13 @@ pub(crate) fn hidden_token(children: &[GreenElement]) -> Option<GreenElement> {
     let full_width = full_width_for_children(children);
     let width = checked_sub(full_width, first.leading_trivia_width(), "hidden body text start");
 
-    Some(GreenElement::Token(GreenToken {
-        kind: SyntaxKind::HiddenBodyToken,
-        width: checked_sub(width, last.trailing_trivia_width(), "hidden body text end"),
-        presence: SyntaxTokenPresence::Present,
-        // The hidden text shares the trivia of its outer tokens.
-        leading_trivia: first.leading_trivia.clone(),
-        trailing_trivia: last.trailing_trivia.clone(),
-    }))
+    Some(GreenElement::Token(GreenToken::new(
+        SyntaxKind::HiddenBodyToken,
+        SyntaxTokenPresence::Present,
+        checked_sub(width, last.trailing_trivia_width(), "hidden body text end"),
+        first.leading_trivia(),
+        last.trailing_trivia(),
+    )))
 }
 
 impl Drop for GreenNodeData {
@@ -303,52 +302,6 @@ impl From<SyntaxToken> for GreenElement {
 impl From<GreenNode> for GreenElement {
     fn from(node: GreenNode) -> Self {
         Self::Node(node)
-    }
-}
-
-/// A token without its position, as green syntax nodes store it.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct GreenToken {
-    pub(crate) kind: SyntaxKind,
-    pub(crate) presence: SyntaxTokenPresence,
-    /// The width of the token text.
-    pub(crate) width: TextSize,
-    pub(crate) leading_trivia: TriviaList,
-    pub(crate) trailing_trivia: TriviaList,
-}
-
-impl GreenToken {
-    pub(crate) fn kind(&self) -> SyntaxKind {
-        self.kind
-    }
-
-    pub(crate) fn presence(&self) -> SyntaxTokenPresence {
-        self.presence
-    }
-
-    pub(crate) fn width(&self) -> TextSize {
-        self.width
-    }
-
-    pub(crate) fn full_width(&self) -> TextSize {
-        let with_leading = checked_add(self.leading_trivia_width(), self.width, "green token width");
-
-        checked_add(with_leading, self.trailing_trivia_width(), "green token width")
-    }
-
-    /// Returns the range of the token text, without trivia, for a token whose trivia begins at `start`.
-    pub(crate) fn range(&self, start: TextSize) -> TextRange {
-        let token_start = checked_add(start, self.leading_trivia_width(), "green token start");
-
-        TextRange::new(token_start, checked_add(token_start, self.width, "green token end"))
-    }
-
-    pub(crate) fn leading_trivia_width(&self) -> TextSize {
-        self.leading_trivia.width()
-    }
-
-    pub(crate) fn trailing_trivia_width(&self) -> TextSize {
-        self.trailing_trivia.width()
     }
 }
 
@@ -765,6 +718,13 @@ mod tests {
 
         assert_eq!(node.range(TextSize::new(20)), range(23, 32));
         assert_eq!(only_missing.range(TextSize::new(5)), TextRange::empty(TextSize::new(5)));
+    }
+
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn a_child_takes_sixteen_bytes() {
+        // Tokens and nodes are most of the memory of a syntax tree.
+        assert_eq!(size_of::<GreenElement>(), 16);
     }
 
     #[test]

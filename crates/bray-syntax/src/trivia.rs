@@ -135,6 +135,26 @@ impl TriviaList {
         matches!(self, Self::Empty)
     }
 
+    /// Creates the list of one whitespace trivia, or an empty list for no width.
+    pub(crate) fn whitespace(width: TextSize) -> Self {
+        if width == TextSize::ZERO {
+            return Self::Empty;
+        }
+
+        Self::One(TriviaWidth { kind: SyntaxKind::WhitespaceTrivia, width })
+    }
+
+    /// Returns the width that [`TriviaList::whitespace`] creates this list from, unless the list has other trivia.
+    pub(crate) fn whitespace_width(&self) -> Option<TextSize> {
+        match self {
+            Self::Empty => Some(TextSize::ZERO),
+            Self::One(TriviaWidth { kind: SyntaxKind::WhitespaceTrivia, width }) if *width != TextSize::ZERO => {
+                Some(*width)
+            }
+            Self::One(_) | Self::Many(_) => None,
+        }
+    }
+
     /// Returns the width of all trivia together.
     pub(crate) fn width(&self) -> TextSize {
         self.as_slice()
@@ -143,10 +163,11 @@ impl TriviaList {
     }
 
     /// Returns the trivia of a list that begins at `start`.
-    pub(crate) fn at(&self, start: TextSize) -> impl ExactSizeIterator<Item = SyntaxTrivia> + Clone {
+    pub(crate) fn at(self, start: TextSize) -> impl ExactSizeIterator<Item = SyntaxTrivia> + Clone {
         let mut end = start;
 
-        self.as_slice().iter().map(move |trivia| {
+        (0..self.as_slice().len()).map(move |index| {
+            let trivia = self.as_slice()[index];
             let start = end;
 
             end = checked_add(start, trivia.width, "trivia end");
@@ -199,8 +220,10 @@ mod tests {
         for count in 0..=trivia.len() {
             let (list, covered) = TriviaList::new(trivia[..count].iter().copied());
 
-            assert_eq!(list.at(TextSize::new(3)).collect::<Vec<_>>(), &trivia[..count]);
+            assert_eq!(list.clone().at(TextSize::new(3)).collect::<Vec<_>>(), &trivia[..count]);
             assert_eq!(covered.map_or(TextSize::ZERO, TextRange::len), list.width());
+
+            assert_eq!(list.whitespace_width().is_some(), count < 2);
 
             let moved = list.at(TextSize::new(13)).map(SyntaxTrivia::range).collect::<Vec<_>>();
 
