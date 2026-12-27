@@ -1,9 +1,6 @@
 use super::support::traversal::{first_expression, first_pattern_reference};
 use crate::test_support::{assert_type_representation, compilation, pattern_compilation, source_callable_body_key};
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundReferenceTarget, BoundWalkControl, BoundWalkEvent, SemanticSelection,
-    walk_bound_unit_view,
-};
+use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticKind;
 
@@ -312,22 +309,12 @@ fn bare_variants_never_activate_provisional_bindings_for_guards_or_bodies() {
 
     assert!(bound.value().local_symbols().bindings().is_empty());
 
-    let mut contextual_variants = 0;
-
-    walk_bound_unit_view(bound.value().view(), bound.value().root(), |event| {
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-            return BoundWalkControl::Continue;
-        };
-
-        if matches!(
-            bound.value().view().expression(expression),
-            Some(BoundExpression::UnqualifiedVariant(_))
-        ) {
-            contextual_variants += 1;
-        }
-
-        BoundWalkControl::Continue
-    });
+    let contextual_variants = bound
+        .value()
+        .view()
+        .expressions_in(bound.value().root())
+        .filter(|(_, expression)| matches!(expression, BoundExpression::UnqualifiedVariant(_)))
+        .count();
 
     assert_eq!(contextual_variants, 2);
 }

@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundPatternId, BoundWalkControl,
-    BoundWalkEvent, BoundWalkOutcome, CheckedPatterns, PatternBindingTypeEntry, PatternCheckEntry,
-    walk_bound_unit_view,
+    AnyBoundNodeId, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundPatternId, CheckedPatterns,
+    PatternBindingTypeEntry, PatternCheckEntry,
 };
 use bray_symbols::LocalBindingSymbolId;
 
@@ -153,11 +152,7 @@ where
     let mut inner_targets = BTreeSet::new();
     let mut is_self_contained = true;
 
-    let outcome = walk_bound_unit_view(view, expression, |event| {
-        let BoundWalkEvent::Enter(node) = event else {
-            return BoundWalkControl::Continue;
-        };
-
+    for node in view.nodes(expression) {
         match node {
             AnyBoundNodeId::Block(block) => {
                 let block = view.block(block).expect("a visited block is committed");
@@ -187,15 +182,7 @@ where
             }
             AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_) => {}
         }
-
-        BoundWalkControl::Continue
-    });
-
-    assert_eq!(
-        outcome,
-        BoundWalkOutcome::Completed,
-        "the expression {expression:?} must be committed"
-    );
+    }
 
     (variables, is_self_contained)
 }

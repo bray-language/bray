@@ -134,8 +134,6 @@ pub enum BindingError<Upstream = std::convert::Infallible> {
         /// The number of source path components supplied to the lookup.
         component_count: usize,
     },
-    /// A bound-tree walk stopped without a more specific retained failure.
-    BoundWalkStopped(bray_bound_tree::AnyBoundNodeId),
     /// Bound-tree or local-symbol construction rejected an exact relationship.
     Construction(BoundUnitConstructionError),
     /// A callable signature template violated its typed contract.
@@ -213,7 +211,6 @@ impl<Upstream: Hash> Hash for BindingError<Upstream> {
                 package.hash(state);
                 component_count.hash(state);
             }
-            Self::BoundWalkStopped(root) => root.hash(state),
             Self::Cancelled
             | Self::DependencyUnavailable
             | Self::IdentityCapacityExceeded
@@ -317,7 +314,6 @@ impl BindingError {
             Self::ImportedPathUnavailable { package, component_count } => {
                 BindingError::ImportedPathUnavailable { package, component_count }
             }
-            Self::BoundWalkStopped(root) => BindingError::BoundWalkStopped(root),
             Self::Construction(error) => BindingError::Construction(error),
             Self::CallableSignature(error) => BindingError::CallableSignature(error),
             Self::GenericSubstitution(error) => BindingError::GenericSubstitution(error),

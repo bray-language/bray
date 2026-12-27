@@ -1,10 +1,7 @@
 use std::sync::Arc;
 
 use bray_binder::malformed_directive_argument_diagnostic;
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundOperator, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitKind,
-    BoundWalkControl, BoundWalkEvent, walk_bound_unit_view,
-};
+use bray_bound_tree::{BoundExpression, BoundOperator, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitKind};
 use bray_checker::{
     ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker, constant_eligibility_diagnostic,
     evaluate_constant_term, semantic_unit_context,
@@ -451,15 +448,8 @@ impl Compilation {
     /// Finds the first expression that a target gate can't contain.
     fn expression_outside_target_gate(&self, unit: &BoundUnit) -> Option<SourceSpan> {
         let provider = self.available_compiler_known_symbols().provider();
-        let mut outside = None;
 
-        let _outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
-            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event else {
-                return BoundWalkControl::Continue;
-            };
-
-            let expression = unit.view().expression(id).expect("walked gate expression exists");
-
+        unit.view().expressions_in(unit.root()).find_map(|(_, expression)| {
             let is_permitted = match expression {
                 BoundExpression::Literal(_) | BoundExpression::UnresolvedReference(_) | BoundExpression::Error(_) => {
                     true
@@ -476,16 +466,8 @@ impl Compilation {
                 _ => false,
             };
 
-            if is_permitted {
-                return BoundWalkControl::Continue;
-            }
-
-            outside = Some(expression.origin().source_anchor().span());
-
-            BoundWalkControl::Stop
-        });
-
-        outside
+            (!is_permitted).then(|| expression.origin().source_anchor().span())
+        })
     }
 
     fn target_gate_reference(

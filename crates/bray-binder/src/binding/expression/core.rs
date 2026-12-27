@@ -517,7 +517,7 @@ mod tests {
     use crate::query::test_support::TestFixture;
     use bray_bound_tree::{
         BoundAssignmentOperator, BoundControlTransferKind, BoundExpression, BoundLiteralKind, BoundOperator,
-        BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, walk_bound_unit_view,
+        BoundStructuredExpressionKind,
     };
 
     #[test]
@@ -628,19 +628,7 @@ mod tests {
         let mut saw_mutable_borrow = false;
         let mut saw_with_pattern = false;
 
-        walk_bound_unit_view(result.unit().view(), block, |event| {
-            let BoundWalkEvent::Enter(node) = event else {
-                return BoundWalkControl::Continue;
-            };
-
-            let bray_bound_tree::AnyBoundNodeId::Expression(expression) = node else {
-                return BoundWalkControl::Continue;
-            };
-
-            let Some(expression) = result.unit().tree().expression(expression) else {
-                return BoundWalkControl::Continue;
-            };
-
+        for (_, expression) in result.unit().view().expressions_in(block) {
             assert!(expression.ty().is_none());
 
             match expression {
@@ -755,9 +743,7 @@ mod tests {
                 }
                 _ => {}
             }
-
-            BoundWalkControl::Continue
-        });
+        }
 
         assert!(saw_add);
         assert!(saw_add_assignment);
@@ -944,19 +930,7 @@ mod tests {
         let mut generator_region = None;
         let mut yield_target = None;
 
-        walk_bound_unit_view(result.unit().view(), block, |event| {
-            let BoundWalkEvent::Enter(node) = event else {
-                return BoundWalkControl::Continue;
-            };
-
-            let bray_bound_tree::AnyBoundNodeId::Expression(expression) = node else {
-                return BoundWalkControl::Continue;
-            };
-
-            let Some(expression) = result.unit().tree().expression(expression) else {
-                return BoundWalkControl::Continue;
-            };
-
+        for (_, expression) in result.unit().view().expressions_in(block) {
             match expression {
                 BoundExpression::StructConstruction(expression)
                     if expression.fields().len() == 1
@@ -992,9 +966,7 @@ mod tests {
                 }
                 _ => {}
             }
-
-            BoundWalkControl::Continue
-        });
+        }
 
         assert!(explicit_construction);
         assert!(expected_construction);

@@ -1,4 +1,4 @@
-use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKey, BoundWalkOutcome};
+use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundUnitId, BoundUnitKey};
 use bray_source::{SourceId, SourceSpan};
 use bray_symbols::{
     AnySymbolId, GenericOwnerId, GenericSubstitutionShapeError, ImplementationCoherenceDomainKey, PackageIdentity,
@@ -192,7 +192,6 @@ pub(crate) enum SemanticQueryViolation {
     },
     MissingBoundNode(AnyBoundNodeId),
     MissingCheckedTemplateNode(bray_bound_tree::CheckedTemplateNodeId),
-    UnexpectedWalkOutcome(BoundWalkOutcome),
     CountMismatch {
         data: SemanticDataKind,
         expected: usize,

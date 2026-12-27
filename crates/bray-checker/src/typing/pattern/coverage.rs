@@ -1,9 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPattern, BoundPatternId,
-    BoundPatternKind, BoundPatternTarget, BoundWalkControl, BoundWalkEvent, MatchCoverageEntry, PatternPredicate,
-    PatternRefutability, walk_bound_unit_view,
+    BoundExpression, BoundExpressionId, BoundNodeOrigin, BoundPattern, BoundPatternId, BoundPatternKind,
+    BoundPatternTarget, MatchCoverageEntry, PatternPredicate, PatternRefutability,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -30,23 +29,13 @@ where
         + ?Sized,
 {
     pub(super) fn check_matches(&mut self) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        let mut matches = Vec::new();
+        let view = self.request.view();
 
-        walk_bound_unit_view(self.request.view(), self.request.unit().root(), |event| {
-            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event else {
-                return BoundWalkControl::Continue;
+        for (id, expression) in view.expressions_in(self.request.unit().root()) {
+            let BoundExpression::Match(expression) = expression else {
+                continue;
             };
 
-            let Some(BoundExpression::Match(expression)) = self.request.view().expression(id) else {
-                return BoundWalkControl::Continue;
-            };
-
-            matches.push((id, expression));
-
-            BoundWalkControl::Continue
-        });
-
-        for (id, expression) in matches {
             if self.request.is_cancelled() {
                 break;
             }

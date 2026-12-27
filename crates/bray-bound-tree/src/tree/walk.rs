@@ -1,168 +1,173 @@
-use crate::{AnyBoundNodeId, BoundUnitView};
+use crate::{AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundUnitView};
 
-/// Controls deterministic traversal after one bound-tree event.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum BoundWalkControl {
-    /// Visit the current node's children in source-semantic order.
-    Continue,
-    /// Do not visit the current node's children.
-    SkipChildren,
-    /// Stop traversal immediately.
-    Stop,
+/// The nodes below a root of a bound tree, each before its children, in source order.
+#[derive(Clone, Debug)]
+pub struct BoundNodes<'unit> {
+    view: BoundUnitView<'unit>,
+    pending: Vec<AnyBoundNodeId>,
+    /// Where the children of the last node start in the pending nodes.
+    children: usize,
 }
 
-/// One enter or exit event in deterministic bound-tree traversal.
+impl BoundNodes<'_> {
+    /// Leaves out everything below the node that came last.
+    pub fn skip_children(&mut self) {
+        self.pending.truncate(self.children);
+    }
+}
+
+impl Iterator for BoundNodes<'_> {
+    type Item = AnyBoundNodeId;
+
+    fn next(&mut self) -> Option<AnyBoundNodeId> {
+        let node = self.pending.pop()?;
+
+        self.children = self.pending.len();
+
+        push_children(self.view, node, &mut self.pending, |child| child);
+
+        Some(node)
+    }
+}
+
+/// One step of a walk through a bound tree.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum BoundWalkEvent {
-    /// Traversal entered a node before its children.
+    /// The walk comes to a node, before its children.
     Enter(AnyBoundNodeId),
-    /// Traversal exited a node after its children or after explicitly skipping them.
+    /// The walk leaves a node, after its children.
     Exit(AnyBoundNodeId),
 }
 
-/// The reason a bound-tree traversal finished.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum BoundWalkOutcome {
-    /// The root and all selected descendants were visited.
-    Completed,
-    /// The visitor stopped traversal explicitly.
-    Stopped,
-    /// The root or a committed relationship did not resolve in this tree.
-    MissingNode(AnyBoundNodeId),
+/// The steps of a walk through a bound tree in source order. It leaves every node that it enters.
+#[derive(Clone, Debug)]
+pub struct BoundWalk<'unit> {
+    view: BoundUnitView<'unit>,
+    pending: Vec<BoundWalkEvent>,
 }
 
-enum PendingEvent {
-    Enter(AnyBoundNodeId),
-    Exit(AnyBoundNodeId),
+impl Iterator for BoundWalk<'_> {
+    type Item = BoundWalkEvent;
+
+    fn next(&mut self) -> Option<BoundWalkEvent> {
+        let event = self.pending.pop()?;
+
+        if let BoundWalkEvent::Enter(node) = event {
+            self.pending.push(BoundWalkEvent::Exit(node));
+
+            push_children(self.view, node, &mut self.pending, BoundWalkEvent::Enter);
+        }
+
+        Some(event)
+    }
 }
 
-/// Walks one bound-unit view in deterministic source-semantic order.
-///
-/// Node relationships are resolved through the supplied read-only view.
-pub fn walk_bound_unit_view(
-    view: BoundUnitView<'_>,
-    root: impl Into<AnyBoundNodeId>,
-    mut visitor: impl FnMut(BoundWalkEvent) -> BoundWalkControl,
-) -> BoundWalkOutcome {
-    let mut pending = vec![PendingEvent::Enter(root.into())];
-
-    while let Some(event) = pending.pop() {
-        match event {
-            PendingEvent::Enter(node) => {
-                if !contains(view, node) {
-                    return BoundWalkOutcome::MissingNode(node);
-                }
-
-                match visitor(BoundWalkEvent::Enter(node)) {
-                    BoundWalkControl::Continue => {
-                        pending.push(PendingEvent::Exit(node));
-                        push_children(view, node, &mut pending);
-                    }
-                    BoundWalkControl::SkipChildren => {
-                        if visitor(BoundWalkEvent::Exit(node)) == BoundWalkControl::Stop {
-                            return BoundWalkOutcome::Stopped;
-                        }
-                    }
-                    BoundWalkControl::Stop => return BoundWalkOutcome::Stopped,
-                }
-            }
-            PendingEvent::Exit(node) => {
-                if visitor(BoundWalkEvent::Exit(node)) == BoundWalkControl::Stop {
-                    return BoundWalkOutcome::Stopped;
-                }
-            }
+impl<'unit> BoundUnitView<'unit> {
+    /// Returns a node and everything below it.
+    pub fn nodes(self, root: impl Into<AnyBoundNodeId>) -> BoundNodes<'unit> {
+        BoundNodes {
+            view: self,
+            pending: pending(root.into()),
+            children: 0,
         }
     }
 
-    BoundWalkOutcome::Completed
-}
+    /// Returns the expressions among a node and everything below it.
+    pub fn expressions_in(
+        self,
+        root: impl Into<AnyBoundNodeId>,
+    ) -> impl Iterator<Item = (BoundExpressionId, &'unit BoundExpression)> {
+        self.nodes(root).filter_map(move |node| match node {
+            AnyBoundNodeId::Expression(id) => Some((id, self.expression(id).unwrap_or_else(|| missing(node)))),
+            AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::Block(_) | AnyBoundNodeId::CallableBody(_) => None,
+        })
+    }
 
-fn contains(view: BoundUnitView<'_>, node: AnyBoundNodeId) -> bool {
-    match node {
-        AnyBoundNodeId::Expression(id) => view.expression(id).is_some(),
-        AnyBoundNodeId::Pattern(id) => view.pattern(id).is_some(),
-        AnyBoundNodeId::Block(id) => view.block(id).is_some(),
-        AnyBoundNodeId::CallableBody(id) => view.callable_body(id).is_some(),
+    /// Walks through a node and everything below it.
+    pub fn walk(self, root: impl Into<AnyBoundNodeId>) -> BoundWalk<'unit> {
+        BoundWalk {
+            view: self,
+            pending: pending(BoundWalkEvent::Enter(root.into())),
+        }
     }
 }
 
-fn push_children(view: BoundUnitView<'_>, node: AnyBoundNodeId, pending: &mut Vec<PendingEvent>) {
+/// Starts a list that has room for the pending nodes of most bodies.
+fn pending<T>(root: T) -> Vec<T> {
+    let mut pending = Vec::with_capacity(32);
+
+    pending.push(root);
+
+    pending
+}
+
+fn missing(node: AnyBoundNodeId) -> ! {
+    panic!("bound node {node:?} must belong to the tree")
+}
+
+fn push_children<T>(
+    view: BoundUnitView<'_>,
+    node: AnyBoundNodeId,
+    pending: &mut Vec<T>,
+    step: impl Fn(AnyBoundNodeId) -> T,
+) {
     match node {
         AnyBoundNodeId::Expression(id) => {
-            if let Some(expression) = view.expression(id) {
-                pending.extend(expression.child_blocks().rev().map(|block| PendingEvent::Enter(block.into())));
+            let expression = view.expression(id).unwrap_or_else(|| missing(node));
 
-                pending.extend(
-                    expression
-                        .child_patterns()
-                        .rev()
-                        .map(|pattern| PendingEvent::Enter(pattern.into())),
-                );
-
-                pending.extend(
-                    expression
-                        .child_expressions()
-                        .rev()
-                        .map(|expression| PendingEvent::Enter(expression.into())),
-                );
-            }
+            pending.extend(expression.child_blocks().rev().map(|block| step(block.into())));
+            pending.extend(expression.child_patterns().rev().map(|pattern| step(pattern.into())));
+            pending.extend(expression.child_expressions().rev().map(|child| step(child.into())));
         }
         AnyBoundNodeId::Pattern(id) => {
-            if let Some(pattern) = view.pattern(id) {
-                pending.extend(
-                    pattern
-                        .children()
-                        .iter()
-                        .rev()
-                        .map(|pattern| PendingEvent::Enter((*pattern).into())),
-                );
-            }
+            let pattern = view.pattern(id).unwrap_or_else(|| missing(node));
+
+            pending.extend(pattern.children().iter().rev().map(|child| step((*child).into())));
         }
         AnyBoundNodeId::Block(id) => {
-            if let Some(block) = view.block(id) {
-                for item in block.items().iter().rev() {
-                    if let Some(expression) = item.expression() {
-                        pending.push(PendingEvent::Enter(expression.into()));
-                    }
+            let block = view.block(id).unwrap_or_else(|| missing(node));
 
-                    if let Some(pattern) = item.pattern() {
-                        pending.push(PendingEvent::Enter(pattern.into()));
-                    }
-                }
+            for item in block.items().iter().rev() {
+                pending.extend(item.expression().map(|expression| step(expression.into())));
+                pending.extend(item.pattern().map(|pattern| step(pattern.into())));
             }
         }
         AnyBoundNodeId::CallableBody(id) => {
-            if let Some(block) = view.callable_body(id).and_then(|body| body.block_id()) {
-                pending.push(PendingEvent::Enter(block.into()));
-            }
+            let body = view.callable_body(id).unwrap_or_else(|| missing(node));
+
+            pending.extend(body.block_id().map(|block| step(block.into())));
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_unit_view};
+    use super::BoundWalkEvent;
     use crate::test_support::{error_expression, expression_unit};
     use crate::{
         AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitId, BoundUnitRoot,
     };
 
     #[test]
-    fn traversal_uses_deterministic_relationship_order() {
+    fn nodes_come_in_source_order_before_their_children() {
         let (unit, root, block, [first, second]) = unit_with_two_expressions();
 
-        let mut events = Vec::new();
+        let nodes = unit.view().nodes(root).collect::<Vec<_>>();
+        let expected: [AnyBoundNodeId; 4] = [root.into(), block.into(), first.into(), second.into()];
 
-        let outcome = walk_bound_unit_view(unit.view(), root, |event| {
-            events.push(event);
+        assert_eq!(nodes, expected);
 
-            BoundWalkControl::Continue
-        });
+        let expressions = unit.view().expressions_in(root).map(|(id, _)| id).collect::<Vec<_>>();
 
-        assert_eq!(outcome, BoundWalkOutcome::Completed);
+        assert_eq!(expressions, [first, second]);
+    }
+
+    #[test]
+    fn a_walk_leaves_every_node_after_its_children() {
+        let (unit, root, block, [first, second]) = unit_with_two_expressions();
 
         assert_eq!(
-            events,
+            unit.view().walk(root).collect::<Vec<_>>(),
             [
                 BoundWalkEvent::Enter(root.into()),
                 BoundWalkEvent::Enter(block.into()),
@@ -177,46 +182,30 @@ mod tests {
     }
 
     #[test]
-    fn traversal_can_skip_or_stop_without_mutating_the_tree() {
-        let (unit, root, block, _) = unit_with_two_expressions();
+    fn skipped_children_leave_the_nodes_after_them() {
+        let (unit, root, _, [first, second]) = unit_with_two_expressions();
 
-        let mut events = Vec::new();
+        let mut nodes = unit.view().nodes(root);
 
-        let outcome = walk_bound_unit_view(unit.view(), root, |event| {
-            events.push(event);
+        assert_eq!(nodes.by_ref().nth(2), Some(first.into()));
 
-            match event {
-                BoundWalkEvent::Enter(node) if node == AnyBoundNodeId::from(block) => BoundWalkControl::SkipChildren,
-                _ => BoundWalkControl::Continue,
-            }
-        });
+        // The first expression has no children.
+        nodes.skip_children();
+        assert_eq!(nodes.next(), Some(second.into()));
 
-        assert_eq!(outcome, BoundWalkOutcome::Completed);
+        let mut nodes = unit.view().nodes(root);
 
-        assert_eq!(
-            events,
-            [
-                BoundWalkEvent::Enter(root.into()),
-                BoundWalkEvent::Enter(block.into()),
-                BoundWalkEvent::Exit(block.into()),
-                BoundWalkEvent::Exit(root.into()),
-            ]
-        );
-
-        let outcome = walk_bound_unit_view(unit.view(), root, |_| BoundWalkControl::Stop);
-
-        assert_eq!(outcome, BoundWalkOutcome::Stopped);
+        nodes.next();
+        nodes.skip_children();
+        assert_eq!(nodes.next(), None);
     }
 
     #[test]
-    fn traversal_rejects_a_root_from_another_unit() {
+    #[should_panic(expected = "must belong to the tree")]
+    fn a_root_from_another_unit_is_a_compiler_bug() {
         let (unit, ..) = unit_with_two_expressions();
 
-        let foreign = BoundExpressionId::from_slot(BoundUnitId::new(9), 0);
-
-        let outcome = walk_bound_unit_view(unit.view(), foreign, |_| BoundWalkControl::Continue);
-
-        assert_eq!(outcome, BoundWalkOutcome::MissingNode(AnyBoundNodeId::from(foreign)));
+        unit.view().nodes(BoundExpressionId::from_slot(BoundUnitId::new(9), 0)).next();
     }
 
     fn unit_with_two_expressions() -> (BoundUnit, BoundCallableBodyId, BoundBlockId, [BoundExpressionId; 2]) {

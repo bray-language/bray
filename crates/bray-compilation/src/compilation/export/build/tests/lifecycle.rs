@@ -1089,8 +1089,7 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
                     unreachable!()
                 };
 
-                let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value())
-                    .expect("fixture `bray_bound_tree::StorageScopeOwners::collect` call must succeed");
+                let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value());
 
                 assert_eq!(
                     owners.identity_scope(storage.value(), identity),

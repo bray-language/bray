@@ -1,7 +1,6 @@
 use bray_bound_tree::{
     AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundLiteralKind,
-    BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes,
-    walk_bound_unit_view,
+    BoundStructuredExpressionKind, CheckedExpressionTypes,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -84,27 +83,18 @@ where
 {
     let mut initializers = Vec::new();
 
-    let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
-        if request.is_cancelled() {
-            return BoundWalkControl::Stop;
-        }
+    for node in request.view().nodes(request.outermost_node()) {
+        let AnyBoundNodeId::Block(id) = node else {
+            continue;
+        };
 
-        if let BoundWalkEvent::Enter(AnyBoundNodeId::Block(id)) = event {
-            let block = request.view().block(id).expect("a visited block is committed");
+        let block = request.view().block(id).expect("a visited block is committed");
 
-            initializers.extend(block.items().iter().filter_map(|item| match item {
-                BoundBlockItem::LocalBinding(binding) if binding.infers_byte_extent() => Some(binding.initializer()),
-                _ => None,
-            }));
-        }
-
-        BoundWalkControl::Continue
-    });
-
-    assert!(
-        request.is_cancelled() || outcome == BoundWalkOutcome::Completed,
-        "the walk over the blocks of a committed unit must complete: {outcome:?}"
-    );
+        initializers.extend(block.items().iter().filter_map(|item| match item {
+            BoundBlockItem::LocalBinding(binding) if binding.infers_byte_extent() => Some(binding.initializer()),
+            _ => None,
+        }));
+    }
 
     initializers
 }
