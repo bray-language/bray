@@ -49,7 +49,6 @@ where
         | BindingError::CompilerKnownHeapStoragePolicyUnavailable
         | BindingError::ImportedPackageUnavailable(_)
         | BindingError::ImportedPathUnavailable { .. }
-        | BindingError::BoundWalkStopped(_)
         | BindingError::RollbackFailed
         | BindingError::ControlTargetMismatch
         | BindingError::UnsupportedSyntax

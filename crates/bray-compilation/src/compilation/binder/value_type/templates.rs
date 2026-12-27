@@ -1,9 +1,8 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingError, BindingQueryContext, BindingQueryError};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundUnit, BoundWalkControl, BoundWalkEvent,
-    BoundWalkOutcome, DeclaredValueTypeConstraint, DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence,
-    DeclaredValueTypeTemplates, DeclaredValueTypeTerm, walk_bound_unit_view,
+    AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundReferenceTarget, BoundUnit, DeclaredValueTypeConstraint,
+    DeclaredValueTypeConstraintKind, DeclaredValueTypeEvidence, DeclaredValueTypeTemplates, DeclaredValueTypeTerm,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, TypeData, TypeExpressionTemplate};
@@ -80,39 +79,13 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
     }
 
     fn bind_bound_tree(&mut self) -> BindingQueryResult<()> {
-        let root = AnyBoundNodeId::from(self.unit.root());
+        for node in self.unit.view().nodes(self.unit.root()) {
+            self.context.cancellation.check().map_err(binder_error)?;
 
-        let mut failure = None;
-
-        let outcome = walk_bound_unit_view(self.unit.view(), root, |event| {
-            if let Err(error) = self.context.cancellation.check() {
-                failure = Some(binder_error(error));
-
-                return BoundWalkControl::Stop;
-            }
-
-            if let BoundWalkEvent::Enter(node) = event
-                && let Err(error) = self.bind_node(node)
-            {
-                failure = Some(error);
-
-                return BoundWalkControl::Stop;
-            }
-
-            BoundWalkControl::Continue
-        });
-
-        if let Some(error) = failure {
-            return Err(error);
+            self.bind_node(node)?;
         }
 
-        match outcome {
-            BoundWalkOutcome::Completed => Ok(()),
-            BoundWalkOutcome::Stopped => Err(BindingQueryError::Binding(BindingError::BoundWalkStopped(root))),
-            BoundWalkOutcome::MissingNode(node) => {
-                panic!("committed bound node {node:?} must exist")
-            }
-        }
+        Ok(())
     }
 
     fn bind_node(&mut self, node: AnyBoundNodeId) -> BindingQueryResult<()> {

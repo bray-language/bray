@@ -1,6 +1,5 @@
 use bray_bound_tree::{
     AnyBoundNodeId, BoundBlockItem, BoundExpression, BoundExpressionId, BoundPatternId, BoundStructuredExpressionKind,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_unit_view,
 };
 
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -48,13 +47,9 @@ where
 {
     let mut sources = Vec::new();
 
-    let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
-        if request.is_cancelled() {
-            return BoundWalkControl::Stop;
-        }
-
-        match event {
-            BoundWalkEvent::Enter(AnyBoundNodeId::Block(id)) => {
+    for node in request.view().nodes(request.outermost_node()) {
+        match node {
+            AnyBoundNodeId::Block(id) => {
                 let block = request.view().block(id).expect("a visited block is committed");
 
                 sources.extend(block.items().iter().filter_map(|item| match item {
@@ -66,21 +61,14 @@ where
                     _ => None,
                 }));
             }
-            BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) => {
+            AnyBoundNodeId::Expression(id) => {
                 let expression = request.view().expression(id).expect("a visited expression is committed");
 
                 add_expression_sources(id, expression, &mut sources);
             }
-            BoundWalkEvent::Enter(_) | BoundWalkEvent::Exit(_) => {}
+            AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_) => {}
         }
-
-        BoundWalkControl::Continue
-    });
-
-    assert!(
-        request.is_cancelled() || outcome == BoundWalkOutcome::Completed,
-        "the walk over the patterns of a committed unit must complete: {outcome:?}"
-    );
+    }
 
     sources
 }

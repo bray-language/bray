@@ -125,17 +125,13 @@ fn predicate_domain(
     root: BoundExpressionId,
     predicates: Option<&BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>>,
 ) -> bray_symbols::PredicateDomain {
-    use bray_bound_tree::{AnyBoundNodeId, BoundWalkControl, BoundWalkEvent, SemanticSelection};
+    use bray_bound_tree::SemanticSelection;
     use bray_symbols::PredicateDomain;
 
     let mut domain = PredicateDomain::Value;
 
-    let outcome = bray_bound_tree::walk_bound_unit_view(unit.view(), root, |event| {
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-            return BoundWalkControl::Continue;
-        };
-
-        if matches!(unit.view().expression(expression), Some(BoundExpression::Structured(operation))
+    for (expression, node) in unit.view().expressions_in(root) {
+        if matches!(node, BoundExpression::Structured(operation)
             if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary)
         {
             domain = domain.max(PredicateDomain::Trusted);
@@ -153,19 +149,9 @@ fn predicate_domain(
         }
 
         if domain == PredicateDomain::Execution {
-            BoundWalkControl::Stop
-        } else {
-            BoundWalkControl::Continue
+            break;
         }
-    });
-
-    assert!(
-        matches!(
-            outcome,
-            bray_bound_tree::BoundWalkOutcome::Completed | bray_bound_tree::BoundWalkOutcome::Stopped
-        ),
-        "checked predicate domain retains its complete source graph: {outcome:?}"
-    );
+    }
 
     domain
 }

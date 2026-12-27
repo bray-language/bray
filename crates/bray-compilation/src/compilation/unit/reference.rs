@@ -1,9 +1,8 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedSemanticSelections,
-    MemberTarget, SelectedCallableReference, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
-    walk_bound_unit_view,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey, CheckedExpressionTypes,
+    CheckedSemanticSelections, MemberTarget, SelectedCallableReference, SelectedOperation, SemanticSelection,
+    SemanticSelectionEntry,
 };
 use bray_checker::check_generic_arguments;
 use bray_declarations::SyntaxAnchor;
@@ -16,7 +15,7 @@ use bray_symbols::{
 };
 use bray_syntax::{GenericArgumentListSyntax, GenericArgumentSyntax};
 
-use super::support::{unit_contract_failure, unit_walk_failure};
+use super::support::unit_contract_failure;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
 use crate::compilation::generic_constraint::KnownConditions;
@@ -212,21 +211,14 @@ impl Compilation {
         let view = unit.view();
         let mut names = Vec::new();
 
-        let outcome = walk_bound_unit_view(view, unit.unit().root(), |event| {
-            if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event
-                && let Some(BoundExpression::Name(name)) = view.expression(expression)
+        for (expression, node) in view.expressions_in(unit.unit().root()) {
+            if let BoundExpression::Name(name) = node
                 && let BoundReferenceTarget::Surface(symbol) = name.target()
                 && let Some(definition) = CallableDefinitionId::try_new(symbol)
                 && !view.is_callee(expression)
             {
                 names.push((expression, *name, definition));
             }
-
-            BoundWalkControl::Continue
-        });
-
-        if outcome != BoundWalkOutcome::Completed {
-            return Err(unit_walk_failure(unit.unit().key(), outcome));
         }
 
         let mut types = Vec::with_capacity(names.len());

@@ -316,8 +316,7 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return Ok(Arc::clone(requirements));
         }
 
-        let owners = bray_bound_tree::StorageScopeOwners::collect(self.request.unit())
-            .expect("checked bound unit has balanced lexical scopes");
+        let owners = bray_bound_tree::StorageScopeOwners::collect(self.request.unit());
 
         let requirements = Arc::new(storage_requirements(self.request, storage, &owners, self)?);
 

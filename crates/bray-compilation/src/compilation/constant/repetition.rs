@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundWalkControl,
-    BoundWalkEvent, CheckedExpressionSemantics, walk_bound_unit_view,
+    BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, CheckedExpressionSemantics,
 };
 use bray_checker::{
     CheckerRequestContext, CheckerUnitView, ConstantChecker, ConstantForm, ConstantTermInput, DefaultConstantChecker,
@@ -163,18 +162,12 @@ fn names_enclosing_local(bound: &BoundUnit, count: BoundExpressionId) -> bool {
         .source_anchor()
         .range();
 
-    let mut is_found = false;
-
-    walk_bound_unit_view(bound.view(), count, |event| {
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-            return BoundWalkControl::Continue;
+    bound.view().expressions_in(count).any(|(_, expression)| {
+        let BoundExpression::Name(name) = expression else {
+            return false;
         };
 
-        let Some(BoundExpression::Name(name)) = bound.view().expression(expression) else {
-            return BoundWalkControl::Continue;
-        };
-
-        is_found = match name.target() {
+        match name.target() {
             BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_)) => false,
             BoundReferenceTarget::Local(local) => bound
                 .local_symbols()
@@ -185,14 +178,6 @@ fn names_enclosing_local(bound: &BoundUnit, count: BoundExpressionId) -> bool {
             BoundReferenceTarget::Surface(symbol) => {
                 matches!(symbol, AnySymbolId::CallableParameter(_) | AnySymbolId::ReceiverParameter(_))
             }
-        };
-
-        if is_found {
-            BoundWalkControl::Stop
-        } else {
-            BoundWalkControl::Continue
         }
-    });
-
-    is_found
+    })
 }

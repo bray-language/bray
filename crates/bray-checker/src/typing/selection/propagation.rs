@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, SelectedPropagation,
-    SelectedPropagationBoundary, SemanticSelection, SemanticSelectionEntry, walk_bound_unit_view,
+    BoundWalkEvent, CheckedExpressionTypes, SelectedPropagation, SelectedPropagationBoundary, SemanticSelection,
+    SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
@@ -38,32 +38,16 @@ where
 
     let block_owners = crate::unit::expression_block_owners(request, expressions());
 
-    let mut events = Vec::new();
-
-    let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
-        if request.is_cancelled() {
-            return BoundWalkControl::Stop;
-        }
-
-        events.push(event);
-
-        BoundWalkControl::Continue
-    });
-
-    match outcome {
-        BoundWalkOutcome::Completed => {}
-        BoundWalkOutcome::Stopped => return Ok(None),
-        BoundWalkOutcome::MissingNode(node) => {
-            panic!("bound node {:?} must belong to the committed tree and checked inputs", node);
-        }
-    }
-
     let mut boundaries = Vec::new();
     let mut entered_blocks = Vec::new();
     let mut entries = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
 
-    for event in events {
+    for event in request.view().walk(request.outermost_node()) {
+        if request.is_cancelled() {
+            return Ok(None);
+        }
+
         match event {
             BoundWalkEvent::Enter(AnyBoundNodeId::Block(block)) => {
                 let boundary = block_owners
