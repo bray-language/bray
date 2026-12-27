@@ -533,11 +533,25 @@ fn a_method_is_called_directly_on_a_union_variant() {
 
 #[test]
 fn a_constructor_returns_self_alone_or_in_a_nullable_or_result() {
-    for result in ["Self", "Self?", "Result<Self, i32>"] {
+    for result in [
+        "Self",
+        "Self?",
+        "Result<Self, i32>",
+        "Result<Self, [u8; 1 + 1]>",
+    ] {
         assert_source_errors(&constructor_with_result(result), &[], result);
     }
 
-    for result in ["i32", "i32?", "Point", "&Point", "Result<i32, Self>", "Result<Self?, i32>", "Self??"] {
+    for result in [
+        "i32",
+        "i32?",
+        "Point",
+        "&Point",
+        "Result<i32, Self>",
+        "Result<Self?, i32>",
+        "Self??",
+        "[Self; 1 + 1]",
+    ] {
         assert_source_errors(
             &constructor_with_result(result),
             &[(DiagnosticKind::CheckingInvalidConstructorResult, result)],
