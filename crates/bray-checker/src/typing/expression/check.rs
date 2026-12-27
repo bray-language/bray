@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns,
-    CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, SemanticSelection,
-    SemanticSelectionEntry,
+    CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, SelectedOperation,
+    SemanticSelection, SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
@@ -244,6 +244,30 @@ where
     }
 }
 
+/// Whether the types that a construction of a box or a conversion was selected for are still the types of its
+/// expressions.
+fn fits_types<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &CheckedExpressionTypes,
+    entry: &SemanticSelectionEntry,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match (request.view().expression(entry.expression()), entry.selection()) {
+        (Some(BoundExpression::BoxConstruction(_)), selection) => {
+            selection.result_type() == types.expression(entry.expression()).map(|ty| ty.ty())
+        }
+        (
+            Some(BoundExpression::Conversion(source)),
+            SemanticSelection::Operation(SelectedOperation::Conversion(conversion)),
+        ) => types
+            .expression(source.operand())
+            .is_some_and(|operand| operand.is_recovered() || operand.ty() == conversion.source_type()),
+        _ => true,
+    }
+}
+
 fn finish_expression_check<C>(
     request: CheckerUnitView<'_, C>,
     input: &ExpressionCheckInput,
@@ -304,21 +328,12 @@ where
 
     entries.retain(|entry| !operations.contains(&entry.expression()));
 
-    // The operations selected since then can give a box the type that its context expects. Discovery then selects its
-    // construction again.
+    // The operations selected since then can give a box the type that its context expects, or the operand of a
+    // conversion its exact type. Discovery then selects the construction or the conversion again.
     entries.extend(
         operation_selections
             .iter()
-            .filter(|entry| {
-                let is_box = matches!(
-                    request.view().expression(entry.expression()),
-                    Some(BoundExpression::BoxConstruction(_))
-                );
-
-                let current = types.expression(entry.expression()).map(|ty| ty.ty());
-
-                !is_box || entry.selection().result_type() == current
-            })
+            .filter(|entry| fits_types(request, &types, entry))
             .cloned(),
     );
 
