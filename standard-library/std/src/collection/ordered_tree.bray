@@ -25,21 +25,26 @@ internal trait OrderedTreeItem<Key>
     func compare_key(pos key: &Key) -> Ordering;
 }
 
+/// The number of nodes that the links of a node can tell apart.
+internal const ORDERED_TREE_NODE_LIMIT: usize = std.numeric.U32_MAX as usize + 1;
+
 /// The links of one node. Its items fill the slots from `first` to `length` of its part of the item storage.
+///
+/// The links take a large part of the memory of a tree, so each has the smallest type that is large enough.
 @copy
 internal struct OrderedTreeNode
 {
     // A free node keeps the next free node here.
-    mut parent: usize?;
+    mut parent: u32?;
     // Which child of its parent the node is.
-    mut position: usize;
+    mut position: u8;
     // Zero, unless a cursor has moved items out of the node.
-    mut first: usize;
-    mut length: usize;
+    mut first: u8;
+    mut length: u8;
     // The distance to the leaves. All leaves have the same depth.
-    mut level: usize;
+    mut level: u8;
     // Child `n` holds the items before item `n` of this node, and the last child holds the items after all of them.
-    mut children: [usize; ORDERED_TREE_NODE_CHILDREN];
+    mut children: [u32; ORDERED_TREE_NODE_CHILDREN];
 }
 
 /// Where an item is, as its node and its position in the node.
@@ -84,7 +89,7 @@ internal struct OrderedTree<Item>
     // Both buffers of the storage grow by whole nodes.
     mut storage: std.memory.SlotBuffer<Item, OrderedTreeNodes>;
     mut root: usize?;
-    mut free: usize?;
+    mut free: u32?;
     mut used: usize;
     mut count: usize;
 
@@ -111,7 +116,8 @@ internal struct OrderedTree<Item>
     {
         let node_capacity: usize = ordered_tree_required_nodes(capacity);
 
-        if node_capacity > internal std.memory.SIZE_LIMIT / ORDERED_TREE_NODE_CAPACITY
+        if node_capacity > ORDERED_TREE_NODE_LIMIT || node_capacity > internal std.memory.SIZE_LIMIT /
+            ORDERED_TREE_NODE_CAPACITY
         {
             return Error(std.memory.MemoryLayoutError.SizeOverflow);
         }
@@ -198,16 +204,16 @@ trusted internal func ordered_tree_previous_end(
     {
         let before: usize = position % ORDERED_TREE_NODE_CAPACITY;
 
-        let end: usize = if before < nodes[node].length
+        let end: usize = if before < nodes[node].length as usize
         {
             yield before;
         }
         else
         {
-            yield nodes[node].length;
+            yield nodes[node].length as usize;
         };
 
-        if end > nodes[node].first
+        if end > nodes[node].first as usize
         {
             return ordered_tree_slot(node, position = end);
         }
@@ -221,7 +227,7 @@ trusted internal func ordered_tree_previous_end(
         {
             if nodes[node].length > nodes[node].first
             {
-                return ordered_tree_slot(node, position = nodes[node].length);
+                return ordered_tree_slot(node, position = nodes[node].length as usize);
             }
         }
     }
@@ -239,7 +245,7 @@ trusted internal func ordered_tree_shorten(pos storage: &mut std.memory.RawBuffe
 
     if node < nodes.length()
     {
-        nodes[node].length = index % ORDERED_TREE_NODE_CAPACITY;
+        nodes[node].length = std.numeric.truncate_to<u8>(index % ORDERED_TREE_NODE_CAPACITY);
     }
 }
 
