@@ -185,9 +185,10 @@ where
                 );
             }
 
-            // An index that is a literal gets the type that the selected contract expects, like an argument.
+            // A literal index or right operand gets the type that the selected implementation expects, like an argument.
             let adapts = |operand: BoundExpressionId, expected: &TypeId| {
-                kind == SelectionKind::Index && numeric_literal_types(request, operand).contains(expected)
+                matches!(kind, SelectionKind::Index | SelectionKind::Operator)
+                    && numeric_literal_types(request, operand).contains(expected)
             };
 
             if !operand_types

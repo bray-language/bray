@@ -538,6 +538,7 @@ impl Lowerer<'_> {
         let source = self.expression_source(id);
         let operand_type = destination.ty();
 
+        // The operator works on the destination from before its right operand runs.
         let left = match selection {
             OperatorTarget::BuiltIn(_) => {
                 let captured = self.materialize_synthetic_place(
@@ -553,15 +554,24 @@ impl Lowerer<'_> {
                 let borrow_type = self
                     .input
                     .semantic_values()
-                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: destination.ty() })?;
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: operand_type })?;
 
-                self.push_typed_value_operation(
+                let borrow = self.push_typed_value_operation(
                     id,
                     current,
                     Self::retained_source(&source),
                     MirOperationKind::Borrow { kind: BorrowKind::Shared, place: destination },
                     borrow_type,
-                )?
+                )?;
+
+                if self.later_evaluation_may_change_block([value]) {
+                    let held =
+                        self.materialize_synthetic_place(current, Self::retained_source(&source), borrow, borrow_type)?;
+
+                    MirOperand::Copy(held)
+                } else {
+                    borrow
+                }
             }
         };
 

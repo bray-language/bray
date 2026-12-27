@@ -1350,6 +1350,29 @@ implementation overload rules as method calls.
 Operand types, [receiver matching](../expressions/method-call-expressions.md#receiver-matching), and the operator trait
 member name can select an implementation arm.
 
+A numeric literal as the right operand matches every implementation for the left operand's type whose operand type is a
+number type that it can [adapt to](../expressions/literal-expressions.md#literal-adaptation), as it matches a
+[parameter](../expressions/arguments.md#argument-type-matching) in a call. If one implementation remains, the literal
+gets its operand type. When the type of the left operand, or the type inside a nullable one, has the operator built in,
+that operator gives the literal its type instead.
+
+```bray
+impl MetersScale = Meters(Multiply<r32>)
+{
+    type Output = Meters;
+
+    func multiply(pos rhs: &r32) -> Output
+    {
+        return Meters(self.value * rhs.*);
+    }
+}
+
+func double(pos length: Meters) -> Meters
+{
+    return length * 2.0; // `2.0` is an `r32`
+}
+```
+
 Result type, expected type, and type-valued member outputs do not select an operator implementation.
 
 No ranking is performed between operator implementation candidates.

@@ -93,6 +93,33 @@ impl TraitOperationCandidate {
     }
 }
 
+/// Returns the implementations that take one of the types that a numeric literal can get. The first type is the one that
+/// the literal has by itself.
+pub(super) fn candidates_for_literal(
+    types: &[TypeId],
+    mut candidate_for: impl FnMut(TypeId) -> Result<Option<TraitOperationCandidate>, FactQueryError>,
+) -> Result<Vec<TraitOperationCandidate>, FactQueryError> {
+    let mut candidates = Vec::<TraitOperationCandidate>::new();
+
+    for &ty in types {
+        let Some(candidate) = candidate_for(ty)? else {
+            continue;
+        };
+
+        // An implementation for any type is one candidate, and it leaves a literal the type it has by itself.
+        let is_repeated = candidate.implementation_selection.is_some()
+            && candidates
+                .first()
+                .is_some_and(|first| first.key == candidate.key && first.operand_types.last() == types.first());
+
+        if !is_repeated {
+            candidates.push(candidate);
+        }
+    }
+
+    Ok(candidates)
+}
+
 pub(super) struct ConversionPlan {
     conversion: SelectedConversion,
     implementation_selections: Vec<ImplementationSelectionEvidence>,
