@@ -448,6 +448,7 @@ where
     fn substitution_of(&self, arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>) -> GenericSubstitutionId {
         let values = self.request.semantic_values();
         let owner = values.generic_substitution_data(self.substitution).owner();
+
         let (parameters, arguments): (Vec<_>, Vec<_>) = arguments.into_iter().unzip();
 
         let data = GenericSubstitutionData::try_new(owner, parameters, arguments)
