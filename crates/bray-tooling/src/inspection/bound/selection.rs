@@ -354,6 +354,7 @@ fn propagation_target(
     let boundary = match propagation.boundary() {
         Some(SelectedPropagationBoundary::Callable) => "callable",
         Some(SelectedPropagationBoundary::YieldRegion(_)) => "yield_region",
+        None if matches!(propagation, SelectedPropagation::Infallible { .. }) => "none",
         None => "current_run",
     };
 

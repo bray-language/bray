@@ -114,7 +114,7 @@ func exchange_registration(
     let mut guard = bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.REGISTRATION.lock();
 
     return std.memory.replace<(bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Registration?)>(
-        guard.get(),
+        guard.get_mut(),
         registration
     );
 }

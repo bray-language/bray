@@ -2,20 +2,23 @@ use std::num::NonZeroU16;
 
 use bray_codegen::{CodegenTarget, CodegenTargetBuildError};
 use bray_compiler_known::AvailabilityRule;
+use bray_ir::MirTargetContract;
 use bray_runtime_interface::RuntimeAbiVersion;
 use bray_target::{BuildTarget, NativeTarget, TargetIdentity, TargetProfile};
 
 /// The target profile and product ABI selected for one compilation.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct SelectedTarget {
-    profile: TargetProfile,
-    runtime_abi: RuntimeAbiVersion,
-}
+pub struct SelectedTarget(MirTargetContract);
 
 impl SelectedTarget {
     /// Creates a selected target from validated language properties and runtime contracts.
-    pub const fn new(profile: TargetProfile, runtime_abi: RuntimeAbiVersion) -> Self {
-        Self { profile, runtime_abi }
+    pub fn new(profile: TargetProfile, runtime_abi: RuntimeAbiVersion) -> Self {
+        Self(MirTargetContract::new(profile, runtime_abi))
+    }
+
+    /// Returns the target that bodies are lowered for.
+    pub(crate) fn mir(&self) -> &MirTargetContract {
+        &self.0
     }
 
     /// Creates the compiler's deterministic baseline target.
@@ -35,22 +38,22 @@ impl SelectedTarget {
 
     /// Returns the native toolchain target and CPU represented by this selection.
     pub fn build_target(&self) -> Option<BuildTarget> {
-        BuildTarget::for_profile(&self.profile)
+        BuildTarget::for_profile(self.profile())
     }
 
     /// Returns the selected language-level target profile.
-    pub const fn profile(&self) -> &TargetProfile {
-        &self.profile
+    pub fn profile(&self) -> &TargetProfile {
+        self.0.profile()
     }
 
     /// Returns the selected private runtime ABI version.
-    pub const fn runtime_abi(&self) -> RuntimeAbiVersion {
-        self.runtime_abi
+    pub fn runtime_abi(&self) -> RuntimeAbiVersion {
+        self.0.runtime_abi()
     }
 
     /// Returns whether the target satisfies one compiler-known availability rule.
-    pub const fn supports(&self, rule: AvailabilityRule) -> bool {
-        let properties = self.profile.properties();
+    pub fn supports(&self, rule: AvailabilityRule) -> bool {
+        let properties = self.profile().properties();
 
         match rule {
             AvailabilityRule::Always => true,
@@ -67,8 +70,8 @@ impl SelectedTarget {
     }
 
     /// Returns the width used by target-sized integer literals and constants.
-    pub const fn integer_width_bits(&self) -> NonZeroU16 {
-        self.profile.machine().pointer_width_bits()
+    pub fn integer_width_bits(&self) -> NonZeroU16 {
+        self.profile().machine().pointer_width_bits()
     }
 
     /// Returns the backend-neutral code generation target.

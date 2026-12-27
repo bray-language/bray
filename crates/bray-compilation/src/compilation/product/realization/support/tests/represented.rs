@@ -44,7 +44,7 @@ fn standalone_shared_generator_next_demands_its_buffer_layout() {
     let cancellation = CancellationToken::new();
 
     let instance = compilation
-        .concrete_codegen_callable(selected.next(), selected.iterator().witness(), &target, &cancellation)
+        .concrete_codegen_callable(selected.next(), selected.iterator().witness(), &cancellation)
         .expect("standalone next has a concrete instance");
 
     let mir = compilation
@@ -164,7 +164,7 @@ fn generator_cleanup_admits_and_expands_suspending_prefix_traversal() {
         }
     );
 
-    let release = generated_lifecycle(&compilation, &codegen_target(&compilation), reference.clone(), 132);
+    let release = generated_lifecycle(&compilation, reference.clone(), 132);
 
     assert_eq!(release.validate(), Ok(()));
     assert!(release.frame_descriptor().is_some());
@@ -353,11 +353,8 @@ fn buffer_traversal_admits_local_work_and_retains_it_after_borrowed_release() {
             );
         }
 
-        let target = codegen_target(&compilation);
-
         let release = generated_lifecycle(
             &compilation,
-            &target,
             MirHelperReference::LifecycleFrame {
                 role: MirGeneratedLifecycleRole::ReleaseBuffer,
                 ty: buffer,
@@ -544,12 +541,7 @@ fn releasing_owned_storage_alone_discharges_its_owner() {
         .intern_type(TypeData::OwnedIndirection { storage, target: payload })
         .expect("owned indirection type must intern");
 
-    let release = generated_lifecycle(
-        &compilation,
-        &codegen_target(&compilation),
-        MirHelperReference::ReleaseOwnedStorage(owned),
-        180,
-    );
+    let release = generated_lifecycle(&compilation, MirHelperReference::ReleaseOwnedStorage(owned), 180);
 
     assert_eq!(release.validate(), Ok(()));
 

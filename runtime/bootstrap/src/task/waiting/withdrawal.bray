@@ -43,7 +43,7 @@ trusted internal func withdraw_task_wait(pos parent: &Reference, awaited: usize,
     let child = waiting_partner(awaited);
 
     let mut guard = trusted lock_cell(&child);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     // The end of the awaited task ends the wait.
     if control.waiter == 0

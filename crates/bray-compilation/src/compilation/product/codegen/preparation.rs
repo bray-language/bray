@@ -280,7 +280,7 @@ impl Compilation {
             Some(host) => {
                 let host_mir = self
                     .profile_native_product_operation(bray_profile::ProfileOperation::NativeHostPreparation, || {
-                        self.lower_native_host(host, &source_roots, entry_roots, &host_statics, target)
+                        self.lower_native_host(host, &source_roots, entry_roots, &host_statics)
                     })?;
 
                 let host = ConcreteCodegenInstance::generated(CodegenInstanceKey::non_generic(&host_mir));
@@ -403,13 +403,11 @@ impl Compilation {
         source_roots: &[ConcreteCodegenRoot],
         entry_roots: &[ConcreteCodegenInstance],
         host_statics: &[ProductStaticHostEntry],
-        target: &CodegenTarget,
     ) -> Result<bray_ir::MirUnit, NativeProductPlanningError> {
         // Generated host MIR owns its target and host contracts after this query returns.
-        let host_target = source_roots.first().map_or_else(
-            || bray_ir::MirTargetContract::new(target.profile().clone(), self.selected_target().runtime_abi()),
-            |root| root.key().target().clone(),
-        );
+        let host_target = source_roots
+            .first()
+            .map_or_else(|| self.mir_target(), |root| root.key().target().clone());
 
         bray_lowering::lower_executable_host(
             bray_lowering::ExecutableHostLoweringInput::new(

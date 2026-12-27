@@ -50,7 +50,7 @@ trusted internal func reserve_attachment(pos identity: u64) -> u32
             return 0;
         }
 
-        let reserved = trusted try_reserve_thread(key, attachment = identity, count = count);
+        let reserved = trusted reserve_thread(key, attachment = identity, count = count);
 
         trusted finish_reservation(key);
 
@@ -206,10 +206,10 @@ trusted internal func unreserved_attachment(
 }
 
 // A refused report record fails the reservation like any other refused memory.
-trusted internal func try_reserve_thread(pos key: usize, attachment: u64, count: usize) -> bool
+trusted internal func reserve_thread(pos key: usize, attachment: u64, count: usize) -> bool
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    return match consume catch trusted reserve_thread(key, attachment = attachment, count = count)
+    return match consume catch trusted reserve_thread_records(key, attachment = attachment, count = count)
     {
         case Ok(reserved) { yield reserved; }
         case Error(_) { yield false; }
@@ -217,7 +217,7 @@ trusted internal func try_reserve_thread(pos key: usize, attachment: u64, count:
 }
 
 // The caller holds back the cleanup of the product, so its admissions stay callable.
-trusted internal func reserve_thread(pos key: usize, attachment: u64, count: usize) -> bool
+trusted internal func reserve_thread_records(pos key: usize, attachment: u64, count: usize) -> bool
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut prepared: PreparedReservation =

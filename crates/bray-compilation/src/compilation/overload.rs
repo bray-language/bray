@@ -794,6 +794,268 @@ overload choose =
         assert!(!diagnostics.contains(&DiagnosticKind::CheckingConflictingCallableOverloadSignature));
     }
 
+    #[test]
+    fn functions_and_lambdas_select_arms_whose_generic_arguments_they_decide() {
+        let compilation = compilation(
+            r#"module app;
+
+struct Failure {}
+
+union Attempt<T, E>
+{
+    Done(pos value: T);
+    Failed(pos error: E);
+}
+
+struct Cell<T>
+{
+    overload fill =
+    {
+        fill_value,
+        fill_attempt,
+    }
+
+    func fill_value(pos make: func() -> T) -> bool
+    {
+        _ = make;
+
+        return true;
+    }
+
+    func fill_attempt<E>(pos make: func() -> Attempt<T, E>) -> E?
+    {
+        _ = make;
+
+        return none;
+    }
+}
+
+func plain() -> i32
+{
+    return 1;
+}
+
+func failing() -> Attempt<i32, Failure>
+{
+    return Attempt.Done(1);
+}
+
+func select(pos cell: &Cell<i32>)
+{
+    let from_function: bool = cell.fill(plain);
+    let from_failing_function: Failure? = cell.fill(failing);
+    let from_lambda: bool = cell.fill(lambda() -> i32 { return 1; });
+    let from_failing_lambda: Failure? = cell.fill(lambda() -> Attempt<i32, Failure> { return Attempt.Done(1); });
+}
+
+func select_whole(pos cell: &Cell<Attempt<i32, Failure>>)
+{
+    let from_function: bool = cell.fill(failing);
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
+    #[test]
+    fn functions_and_lambdas_leave_the_types_of_other_arguments_to_the_remaining_arm() {
+        let compilation = compilation(
+            r#"module app;
+
+overload run =
+{
+    repeat,
+    visit,
+}
+
+func repeat(pos count: i64, pos action: func() -> i32) -> bool
+{
+    _ = count;
+    _ = action;
+
+    return true;
+}
+
+func visit<T>(pos items: &[T], pos action: func() -> i32) -> i32
+{
+    _ = items;
+    _ = action;
+
+    return 1;
+}
+
+func plain() -> i32
+{
+    return 1;
+}
+
+func select()
+{
+    let from_function: bool = run(3, plain);
+    let from_lambda: bool = run(3, lambda() -> i32 { return 1; });
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
+    #[test]
+    fn arms_wait_for_each_argument_that_decides_a_generic_argument() {
+        let compilation = compilation(
+            r#"module app;
+
+union Attempt<T, E>
+{
+    Done(pos value: T);
+    Failed(pos error: E);
+}
+
+overload run =
+{
+    run_value,
+    run_attempt,
+}
+
+func run_value(pos action: func() -> i32, pos count: i64) -> bool
+{
+    _ = action;
+    _ = count;
+
+    return true;
+}
+
+func run_attempt<E, N>(pos action: func() -> Attempt<i32, E>, pos count: N) -> E?
+    with(disposable<N>())
+{
+    _ = action;
+    _ = count;
+
+    return none;
+}
+
+func plain() -> i32
+{
+    return 1;
+}
+
+func failing() -> Attempt<i32, u8>
+{
+    return Attempt.Done(1);
+}
+
+func failing_again() -> Attempt<i32, u8>
+{
+    return Attempt.Done(2);
+}
+
+func select(pos flag: bool)
+{
+    let from_plain: bool = run(plain, 3);
+    let from_failing: u8? = run(failing, 3);
+    let from_choice: u8? = run(if flag { yield failing; } else { yield failing_again; }, 3);
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
+    #[test]
+    fn lambdas_in_tuples_select_arms_whose_generic_arguments_they_decide() {
+        let compilation = compilation(
+            r#"module app;
+
+union Attempt<T, E>
+{
+    Done(pos value: T);
+    Failed(pos error: E);
+}
+
+overload run =
+{
+    run_value,
+    run_attempt,
+}
+
+func run_value(pos job: (func() -> i32, bool)) -> bool
+{
+    _ = job;
+
+    return true;
+}
+
+func run_attempt<E>(pos job: (func() -> Attempt<i32, E>, bool)) -> E?
+{
+    _ = job;
+
+    return none;
+}
+
+func select()
+{
+    let from_plain: bool = run((lambda() -> i32 { return 1; }, true));
+    let from_failing: u8? = run((lambda() -> Attempt<i32, u8> { return Attempt.Done(1); }, true));
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
+    #[test]
+    fn a_wrong_function_is_the_only_error_of_an_overloaded_call() {
+        let compilation = compilation(
+            r#"module app;
+
+overload run =
+{
+    repeat,
+    visit,
+}
+
+func repeat(pos count: i64, pos action: func() -> i32)
+{
+    _ = count;
+    _ = action;
+}
+
+func visit<T>(pos items: &[T], pos action: func() -> i32)
+{
+    _ = items;
+    _ = action;
+}
+
+func wrong() -> bool
+{
+    return true;
+}
+
+func select()
+{
+    run(3, wrong);
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingIncompatibleCandidate],
+            "{diagnostics:#?}"
+        );
+    }
+
     const fn is_callable_overload_diagnostic(kind: DiagnosticKind) -> bool {
         matches!(
             kind,

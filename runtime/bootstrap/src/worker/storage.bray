@@ -183,7 +183,7 @@ trusted internal func locked_state(pos owner: &Reference, pos guard: &mut std.sy
     )
     borrows(guard)
 {
-    return guard.get();
+    return guard.get_mut();
 }
 
 @abi(c)

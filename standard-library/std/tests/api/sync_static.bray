@@ -36,9 +36,9 @@ static OPEN: std.sync.ManualResetEvent = std.sync.ManualResetEvent(set = true);
 
 static TURN: std.sync.AutoResetEvent = std.sync.AutoResetEvent(set = true);
 
-static PERMITS: Result<std.sync.Semaphore, std.sync.SemaphoreError> = std.sync.Semaphore(initial = 1, maximum = 2);
+static PERMITS: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 2);
 
-static MEETING: Result<std.sync.Barrier, std.sync.BarrierError> = std.sync.Barrier(participants = 1);
+static MEETING: std.sync.Barrier = std.sync.Barrier(participants = 1);
 
 internal func add_to_shared(pos state: i32)
 {
@@ -92,13 +92,13 @@ func static_locks_start_with_their_value_and_keep_changes()
 {
     {
         let mut guard: std.sync.SpinLockGuard<i32> = SPIN.lock();
-        let value: &mut i32 = guard.get();
+        let value: &mut i32 = guard.get_mut();
 
         value.* += 1;
     }
 
     {
-        let mut guard: std.sync.SpinLockGuard<i32> = SPIN.lock();
+        let guard: std.sync.SpinLockGuard<i32> = SPIN.lock();
 
         assert(guard.get() == 4);
     }
@@ -131,22 +131,7 @@ func static_signals_start_in_their_chosen_state()
     assert(OPEN.is_set());
     TURN.wait();
 
-    if let Ok(permits) = &PERMITS
-    {
-        assert(permits.try_acquire());
-        assert(!permits.try_acquire());
-    }
-    else
-    {
-        panic("the semaphore was not created");
-    }
-
-    if let Ok(meeting) = &MEETING
-    {
-        assert(meeting.wait() matches Leader);
-    }
-    else
-    {
-        panic("the barrier was not created");
-    }
+    std.testing.assert_present<unit>(PERMITS.try_acquire());
+    std.testing.assert_absent<unit>(PERMITS.try_acquire());
+    assert(MEETING.wait() matches Leader);
 }

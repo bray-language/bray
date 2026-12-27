@@ -111,7 +111,7 @@ static TURNS: [Turn; 3] = [
 internal func select(pos capture: &bray.runtime.test_host.command.Capture)
 {
     let mut guard = output_lock().lock();
-    let output = guard.get();
+    let output = guard.get_mut();
 
     match capture
     {
@@ -130,7 +130,7 @@ internal func select(pos capture: &bray.runtime.test_host.command.Capture)
 internal func take() -> (bray.runtime.test_host.result.Stream, bray.runtime.test_host.result.Stream)
 {
     let mut guard = output_lock().lock();
-    let output = guard.get();
+    let output = guard.get_mut();
 
     output.selected = Destination.Discarded;
 
@@ -196,7 +196,7 @@ internal func flush(pos stream: u32) -> std.platform.PlatformStatus
 internal func keep(pos stream: u32, pos bytes: &[u8]) -> bool
 {
     let mut guard = output_lock().lock();
-    let output = guard.get();
+    let output = guard.get_mut();
 
     if output.selected matches Destination.Inherited
     {

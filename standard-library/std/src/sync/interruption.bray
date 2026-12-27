@@ -1,12 +1,29 @@
 trusted module std.sync;
 
 using core.atomic;
+using std.format;
 
 /// The failure that is reported when a guard ends before the code finished its change to the protected value.
 @copy
 union LockError
 {
     Interrupted;
+}
+
+impl LockErrorFormat = LockError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(
+            destination,
+            "a change to the value behind a lock didn't finish",
+            options = options
+        );
+    }
 }
 
 /// Panics when the last change to the value behind a lock never finished.

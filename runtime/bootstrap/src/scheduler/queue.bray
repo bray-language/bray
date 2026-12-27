@@ -225,7 +225,7 @@ trusted internal func wake_registration(pos owner: &Reference, registration: u64
     let audience: Audience =
     {
         let mut guard = trusted lock(value);
-        let state = guard.get();
+        let state = guard.get_mut();
         let index = index_of(state, registration = registration);
 
         if index == 0
@@ -262,7 +262,7 @@ trusted internal func finish_registration(
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = guard.get();
+    let state = guard.get_mut();
     let index = index_of(state, registration = registration);
     let waiting = index_of(state, registration = waiter);
     let row = entry(state, index);
@@ -330,7 +330,7 @@ trusted internal func withdraw_registration(pos owner: &Reference, registration:
     let audience: Audience =
     {
         let mut guard = trusted lock(value);
-        let state = guard.get();
+        let state = guard.get_mut();
         let index = index_of(state, registration = registration);
 
         if !(entry(state, index).phase matches Phase.Ended)

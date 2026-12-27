@@ -855,7 +855,7 @@ mod tests {
             "    ) -> &T\n",
             "    {}\n",
             "\n",
-            "    trusted func get_or_try_init<E>(\n",
+            "    trusted func get_or_init_result<E>(\n",
             "        pos initializer: func() -> Result<T, E>,\n",
             "    ) -> Result< &T, E>\n",
             "    {}\n",

@@ -35,6 +35,9 @@ A result propagation boundary for a `Result.Error` outcome is:
 
 In either case, `E` must meet [error propagation conversion](#error-propagation-conversion) for `F`.
 
+An error of type `never` can't exist. `try` on an operand of type `Result<T, never>` therefore always evaluates to the
+`value` payload. It propagates nothing and needs no result propagation boundary.
+
 For an operand of type `RunResult<T>`, the normal continuation has type `T`.
 
 If the operand is the `RunResult.Completed` variant, `try` evaluates to its `value` payload.

@@ -305,7 +305,7 @@ trusted internal func enter_domain(pos key: usize, depth: usize) -> u64
     };
 
     // Only a return after an explicit detachment has to secure its cleanup again.
-    let identity: u64 = if trusted try_reserve_thread(key, attachment = attachment, count = count)
+    let identity: u64 = if trusted reserve_thread(key, attachment = attachment, count = count)
     {
         yield trusted activate_domain(key, depth = depth);
     }

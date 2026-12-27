@@ -97,7 +97,7 @@ trusted func release(
         let mut guard = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.pool.lock();
 
         bray_runtime_bootstrap.bray.runtime.bootstrap.storage.release_block(
-            guard.get(),
+            guard.get_mut(),
             descriptor,
             block = claim.address
         );

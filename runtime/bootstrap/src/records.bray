@@ -232,7 +232,7 @@ trusted internal func append_record_values(
     }
 
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool: &mut ReportPool = guard.get();
+    let pool: &mut ReportPool = guard.get_mut();
 
     if left.count != 0
     {
@@ -266,7 +266,7 @@ trusted internal func exchange_record(pos handle: usize, pos value: StoredReport
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let entry: &mut ReportRecord = record(guard.get(), handle = handle);
+    let entry: &mut ReportRecord = record(guard.get_mut(), handle = handle);
 
     return std.memory.replace<StoredReportPrimary>(&mut entry.value, value);
 }

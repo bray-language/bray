@@ -5,20 +5,18 @@ use bray_ir::{
 use bray_symbols::TypeData;
 
 use super::lifecycle_fixtures::{generated_lifecycle, reachable_cleanup_operations};
-use super::targets::codegen_target;
 
 use crate::test_support::compilation;
 
 #[test]
 fn string_release_needs_no_outcome_check() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let string = compilation
         .compiler_known_type(RepresentationRole::String)
         .expect("string representation must resolve");
 
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(string), 79);
+    let generated = generated_lifecycle(&compilation, MirHelperReference::Destroy(string), 79);
 
     assert_eq!(generated.validate(), Ok(()));
 
@@ -36,7 +34,6 @@ fn string_release_needs_no_outcome_check() {
 #[test]
 fn inactive_frame_broadcast_and_resolution_keep_valid_outcome_checks() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation
         .semantic_value_store()
@@ -56,8 +53,7 @@ fn inactive_frame_broadcast_and_resolution_keep_valid_outcome_checks() {
         MirCleanupPhase::TaskCancellation,
         MirCleanupPhase::LifecycleResolution,
     ] {
-        let generated =
-            generated_lifecycle(&compilation, &target, MirHelperReference::Cleanup { phase, ty: future }, 130);
+        let generated = generated_lifecycle(&compilation, MirHelperReference::Cleanup { phase, ty: future }, 130);
 
         assert_eq!(
             generated.validate(),
@@ -70,7 +66,6 @@ fn inactive_frame_broadcast_and_resolution_keep_valid_outcome_checks() {
 #[test]
 fn nullable_cancellation_branches_within_the_cleanup_phase() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -90,7 +85,6 @@ fn nullable_cancellation_branches_within_the_cleanup_phase() {
 
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup {
             phase: MirCleanupPhase::TaskCancellation,
             ty: nullable,
@@ -125,7 +119,6 @@ fn nullable_cancellation_branches_within_the_cleanup_phase() {
 #[test]
 fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -149,7 +142,6 @@ fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
 
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup {
             phase: MirCleanupPhase::TaskCancellation,
             ty: generator,
@@ -169,7 +161,6 @@ fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
 #[test]
 fn task_cleanup_ends_the_completed_payload_of_the_resolved_task() {
     let compilation = compilation("module app;");
-    let target = codegen_target(&compilation);
 
     let values = compilation
         .semantic_value_store()
@@ -187,7 +178,6 @@ fn task_cleanup_ends_the_completed_payload_of_the_resolved_task() {
 
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup {
             phase: bray_ir::MirCleanupPhase::LifecycleResolution,
             ty: task,
@@ -274,7 +264,7 @@ using std.memory;
         0
     );
 
-    let cleanup = generated_lifecycle(&compilation, &codegen_target(&compilation), MirHelperReference::Destroy(ty), 83);
+    let cleanup = generated_lifecycle(&compilation, MirHelperReference::Destroy(ty), 83);
 
     assert!(cleanup.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory)
@@ -324,7 +314,7 @@ fn imported_standard_buffer_cleanup_uses_structural_allowance() {
         0
     );
 
-    let cleanup = generated_lifecycle(&compilation, &codegen_target(&compilation), MirHelperReference::Destroy(ty), 84);
+    let cleanup = generated_lifecycle(&compilation, MirHelperReference::Destroy(ty), 84);
 
     assert!(cleanup.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory)
@@ -530,7 +520,6 @@ fn imported_raw_storage_cannot_adopt_an_allocation_twice() {
 #[test]
 fn cancellation_retains_terminal_task_ownership() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation
         .semantic_value_store()
@@ -548,7 +537,6 @@ fn cancellation_retains_terminal_task_ownership() {
 
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty: task },
         92,
     );
@@ -585,7 +573,6 @@ fn resolved_task_results_receive_their_cancellation_broadcast_first() {
     // A resolved run result can own an inactive future, which must be broadcast before
     // its lifecycle resolution or the runtime rejects it.
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation
         .semantic_value_store()
@@ -614,7 +601,6 @@ fn resolved_task_results_receive_their_cancellation_broadcast_first() {
 
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup {
             phase: bray_ir::MirCleanupPhase::LifecycleResolution,
             ty: task,
@@ -647,7 +633,6 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
     // An unobserved child panic must reach the cleanup outcome instead of being
     // destroyed with the run result.
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation
         .semantic_value_store()
@@ -675,7 +660,6 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
 
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup {
             phase: MirCleanupPhase::LifecycleResolution,
             ty: task,
@@ -726,7 +710,6 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
 #[test]
 fn cancellation_visits_children_without_parent_finalization_or_destruction() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation
         .semantic_value_store()
@@ -752,7 +735,6 @@ fn cancellation_visits_children_without_parent_finalization_or_destruction() {
 
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty: pair },
         93,
     );
@@ -830,11 +812,8 @@ fn cancellation_does_not_select_declared_graceful_or_destructive_calls() {
     )
     .expect("fixture `crate::compilation::substitution::named_type` call must succeed");
 
-    let target = codegen_target(&compilation);
-
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup { phase: MirCleanupPhase::TaskCancellation, ty },
         94,
     );
@@ -857,15 +836,12 @@ fn synchronous_resolution_runs_only_an_async_finalizer_in_its_own_frame() {
     "#,
     );
 
-    let target = codegen_target(&compilation);
-
     // The parts of a pair wait in the cleanup that each of them selects.
     for (function, waits, requirements) in [("waiting", 1, 2), ("graceful", 0, 1), ("pair", 0, 0)] {
         let ty = crate::test_support::source_function_parameter_type(&compilation, function);
 
         let generated = generated_lifecycle(
             &compilation,
-            &target,
             MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty },
             96,
         );
@@ -999,7 +975,6 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             "scope broadcast must include task obligations stored in the buffer"
         );
 
-        let target = codegen_target(&compilation);
         let cancellation = crate::CancellationToken::new();
 
         let reference = MirHelperReference::Cleanup {
@@ -1014,7 +989,7 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             "{reference:?}"
         );
 
-        let generated = generated_lifecycle(&compilation, &target, reference.clone(), 97);
+        let generated = generated_lifecycle(&compilation, reference.clone(), 97);
 
         assert_eq!(generated.validate(), Ok(()), "{generated:?}");
 

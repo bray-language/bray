@@ -262,7 +262,7 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
         let request =
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-            let pool = guard.get();
+            let pool = guard.get_mut();
             let maximum: usize = std.numeric.USIZE_MAX;
 
             if pool.credits == maximum
@@ -355,7 +355,7 @@ trusted internal func panic_message_copy(
     let mut guard = trusted message_copy_lock(destination, count = length);
 
     let storage: &std.memory.RawBuffer<u8> = trusted message_storage(
-        guard.get(),
+        guard.get_mut(),
         handle = address,
         destination = destination,
         count = length
@@ -388,7 +388,7 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool: &mut ReportPool = guard.get();
+    let pool: &mut ReportPool = guard.get_mut();
     let next: usize = pool.free;
 
     let storage: std.memory.RawBuffer<u8>? =

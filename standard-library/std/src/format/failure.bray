@@ -1,0 +1,43 @@
+trusted module std.format;
+
+// The longest description of a failure, including its error code.
+internal const FAILURE_CAPACITY: usize = 128;
+
+/// Writes the description of a failure and, if the system gave one, its error code.
+internal func write_failure<Destination>(
+    pos destination: &mut Destination,
+    pos description: string,
+    code: i64? = none,
+    options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
+    let mut storage: bytes<FAILURE_CAPACITY> = [0; FAILURE_CAPACITY];
+
+    // The width applies to the whole text, so its parts are joined first.
+    let length: usize = match render_failure(&mut storage[..], description = description, code = code)
+    {
+        case Ok(written) { yield written; }
+        case Error(_) { panic("the description of a failure is too long"); }
+    };
+
+    return write_aligned<Destination>(destination, &storage[0..length], options = options);
+}
+
+internal func render_failure(pos storage: &mut [u8], description: string, code: i64?) -> Result<usize, FixedSinkError>
+{
+    let mut sink: FixedSink = FixedSink(storage);
+
+    try sink.write(description.as_bytes());
+
+    if let ?number = code
+    {
+        let options: Options = default_options();
+
+        try sink.write(" (error ".as_bytes());
+        try write_signed_native_integer<FixedSink>(&mut sink, number, options = &options);
+        try sink.write(")".as_bytes());
+    }
+
+    return Ok(sink.finish());
+}
