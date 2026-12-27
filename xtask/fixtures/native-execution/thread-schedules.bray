@@ -63,7 +63,7 @@ internal async func channel_senders_keep_their_order()
 {
     match consume std.channel.bounded<i32>(capacity = 2)
     {
-        case Ok((sender, receiver)) { await trusted receive_from_two_senders(sender, receiver); }
+        case Ok((sender, receiver)) { await receive_from_two_senders(sender, receiver); }
         case Error(_) { panic("a small channel must fit in memory"); }
     }
 }
@@ -72,24 +72,18 @@ internal async func receive_from_two_senders(
     pos mut sender: std.channel.Sender<i32>,
     pos mut receiver: std.channel.Receiver<i32>,
 )
-    requires(
-        trusted std.channel.owner.live(&sender.owner.instance),
-        trusted std.channel.owner.sender(&sender.owner.instance),
-        trusted std.channel.owner.live(&receiver.owner.instance),
-        trusted std.channel.owner.receiver(&receiver.owner.instance),
-    )
 {
-    let first_sender: std.channel.Sender<i32> = trusted sender.duplicate();
-    let second_sender: std.channel.Sender<i32> = trusted sender.duplicate();
-    let first: Task<unit> = trusted send_sequence(first_sender, first = 0).start();
-    let second: Task<unit> = trusted send_sequence(second_sender, first = 1_000).start();
+    let first_sender: std.channel.Sender<i32> = sender.duplicate();
+    let second_sender: std.channel.Sender<i32> = sender.duplicate();
+    let first: Task<unit> = send_sequence(first_sender, first = 0).start();
+    let second: Task<unit> = send_sequence(second_sender, first = 1_000).start();
     let mut first_expected: i32 = 0;
     let mut second_expected: i32 = 1_000;
     let mut received: i32 = 0;
 
     while received < 16
     {
-        if let Received(value) = try await trusted receiver.receive().start().join()
+        if let Received(value) = try await receiver.receive().start().join()
         {
             if value < 1_000
             {
@@ -113,21 +107,17 @@ internal async func receive_from_two_senders(
     try await first.join();
     try await second.join();
 
-    trusted sender.close();
-    trusted receiver.close();
+    sender.close();
+    receiver.close();
 }
 
 internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos first: i32)
-    requires(
-        trusted std.channel.owner.live(&sender.owner.instance),
-        trusted std.channel.owner.sender(&sender.owner.instance),
-    )
 {
     let mut offset: i32 = 0;
 
     while offset < 8
     {
-        let sent: Result<unit, std.channel.SendError<i32>> = await trusted sender.send(first + offset);
+        let sent: Result<unit, std.channel.SendError<i32>> = await sender.send(first + offset);
 
         assert(sent matches Ok(_));
 
@@ -135,7 +125,7 @@ internal async func send_sequence(pos mut sender: std.channel.Sender<i32>, pos f
         await std.task.yield_now();
     }
 
-    trusted sender.close();
+    sender.close();
 }
 
 internal async func mutex_holders_exclude_each_other()

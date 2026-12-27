@@ -94,7 +94,7 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
 
     for (name, rejection) in [
         ("genuine", None),
-        ("fabricated", Some((missing, "sender.try_send(1)"))),
+        ("fabricated", Some((missing, "owner = { instance"))),
         (
             "expose_protocol",
             Some((missing, "std.channel.channel_core<u32>(&sender.owner)")),

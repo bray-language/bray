@@ -45,14 +45,6 @@ struct Sender<T>
             trusted std.channel.owner.live(&result.owner.instance),
             trusted std.channel.owner.sender(&result.owner.instance)
         )
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
-        ensures(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
         borrows(self)
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
@@ -76,14 +68,6 @@ struct Sender<T>
     }
 
     trusted async func send(pos value: T) -> Result<unit, SendError<T>>
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
-        ensures(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
 
@@ -203,14 +187,6 @@ struct Sender<T>
     }
 
     trusted func try_send(pos value: T) -> Result<unit, TrySendError<T>>
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
-        ensures(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -250,14 +226,6 @@ struct Sender<T>
     }
 
     trusted consume func close()
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
-        ensures(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.sender(&self.owner.instance)
-        )
     {
         // The receiver ends the queued messages when it ends, so the last owner of the channel holds none.
         let vouch = trusted lambda(pos value: &Sender<T>)
@@ -323,15 +291,7 @@ struct Receiver<T>
     }
 
     trusted async func receive() -> ReceiveResult<T>
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance)
-        )
-        ensures(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance),
-            !(result matches ReceiveResult.Closed) || trusted core.memory.finished<Receiver<T>>(value = &self)
-        )
+        ensures(!(result matches ReceiveResult.Closed) || trusted core.memory.finished<Receiver<T>>(value = &self))
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
 
@@ -413,14 +373,6 @@ struct Receiver<T>
     }
 
     trusted func try_receive() -> TryReceiveResult<T>
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance)
-        )
-        ensures(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance)
-        )
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -456,13 +408,5 @@ struct Receiver<T>
     }
 
     trusted consume func close()
-        requires(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance)
-        )
-        ensures(
-            trusted std.channel.owner.live(&self.owner.instance),
-            trusted std.channel.owner.receiver(&self.owner.instance)
-        )
         with(disposable<T>()) {}
 }
