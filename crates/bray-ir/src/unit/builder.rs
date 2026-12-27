@@ -142,6 +142,13 @@ impl MirUnitBuilder {
         self.storages[storage.to_index().expect("allocated storage has a local slot")].ty()
     }
 
+    /// Returns what a storage that this builder already allocated is for.
+    pub fn storage_kind(&self, storage: MirStorageId) -> &MirStorageKind {
+        assert_eq!(storage.unit(), self.unit, "storage belongs to this MIR builder");
+
+        self.storages[storage.to_index().expect("allocated storage has a local slot")].kind()
+    }
+
     /// Returns the last operation of a block, when present.
     pub fn last_operation(&self, block: MirBlockId) -> Option<&MirOperation> {
         let operation = self.blocks[self.block_index(block)].operations.last()?;

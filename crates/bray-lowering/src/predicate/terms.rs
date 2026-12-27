@@ -17,6 +17,12 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
 ) -> Result<CheckedTemplate, C::Error> {
     let boolean = context.representation_type(RepresentationRole::ScalarBool)?;
 
+    // The condition is about the value behind an input that a call borrows.
+    let observed = |ty| match context.semantic_values().type_data(ty) {
+        TypeData::Borrow { target, .. } => *target,
+        _ => ty,
+    };
+
     Ok(CheckedTemplate::from_checked_parts(
         CheckedTemplateKind::CallableContract,
         inputs.iter().enumerate().map(|(ordinal, ty)| {
@@ -24,7 +30,7 @@ pub(super) fn condition_template<C: PredicateLoweringContext + ?Sized>(
                 CheckedTemplateInputKind::Parameter(SymbolOrdinal::new(
                     u32::try_from(ordinal).expect("checked callable inputs fit their ordinal table"),
                 )),
-                *ty,
+                observed(*ty),
             )
         }),
         [CheckedTemplateNode::new(

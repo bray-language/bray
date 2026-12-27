@@ -61,7 +61,7 @@ fn operator(hook: ImplementationHook, role: RepresentationRole) -> Operator {
 }
 
 /// Builds the body of a built-in operator implementation for a scalar type. A call through the operator trait doesn't
-/// check the operator's asserted requirements, so the body checks each of `checks` over the borrowed operands and
+/// check the operator's asserted requirements, so the body checks each of `checks` over the operands and
 /// panics where one fails. It then applies the operator, which has a result there.
 #[expect(
     clippy::too_many_arguments,
@@ -107,11 +107,23 @@ pub(super) fn lower(
         ))
     };
 
+    // Each operand is a borrow of a scalar.
+    let operand_type = |place: &MirPlace| {
+        let TypeData::Borrow { target, .. } = values.type_data(place.ty()) else {
+            panic!("a scalar operator borrows its operands");
+        };
+
+        *target
+    };
+
+    let value =
+        |place: &MirPlace| MirOperand::Copy(place.clone().project(MirProjectionKind::Dereference, operand_type(place)));
+
     for check in checks {
         let inputs = check
             .inputs
             .iter()
-            .map(|position| MirOperand::Copy(operands[*position].clone()))
+            .map(|position| value(&operands[*position]))
             .collect::<Vec<_>>();
 
         let call = MirCall::protocol(
@@ -163,18 +175,6 @@ pub(super) fn lower(
 
         block = success;
     }
-
-    // Each operand is a borrow of a scalar.
-    let operand_type = |place: &MirPlace| {
-        let TypeData::Borrow { target, .. } = values.type_data(place.ty()) else {
-            panic!("a scalar operator borrows its operands");
-        };
-
-        *target
-    };
-
-    let value =
-        |place: &MirPlace| MirOperand::Copy(place.clone().project(MirProjectionKind::Dereference, operand_type(place)));
 
     let ty = operand_type(&operands[0]);
 

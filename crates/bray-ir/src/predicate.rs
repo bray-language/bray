@@ -20,17 +20,18 @@ pub enum MirPredicateReference {
     },
     /// One checked named predicate application.
     Predicate(PredicateInstanceData),
-    /// A requirement retained in an erased callable type.
+    /// A requirement of a built-in operator or of an erased callable type.
     Condition {
         /// Checked condition in receiver-first argument order.
         condition: ConstantTermId,
-        /// Observed argument types before the helper adds readonly borrows.
+        /// The type of each argument as a call passes it. A borrow stands for the value behind it, and any other type for
+        /// a value that is copied into the call.
         input_types: Arc<[TypeId]>,
     },
 }
 
 impl MirPredicateReference {
-    /// Creates an erased callable requirement without acquiring or consuming its inputs.
+    /// Creates a requirement that takes arguments of these types.
     pub fn condition(condition: ConstantTermId, input_types: impl IntoIterator<Item = TypeId>) -> Self {
         Self::Condition { condition, input_types: shared_slice(input_types) }
     }

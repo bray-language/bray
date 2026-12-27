@@ -15,9 +15,10 @@ use bray_lowering::{
     OperatorChecks, RestatedMembers, TraitMemberCall,
 };
 use bray_symbols::{
-    CallableAbi, CallableConstness, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
-    CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId,
-    ImplementationRequirementKey, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
+    BorrowKind, CallableAbi, CallableConstness, CallableDefinitionId, CallableInstanceData,
+    CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId,
+    GenericOwnerId, ImplementationRequirementKey, PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest,
+    TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
@@ -383,7 +384,10 @@ impl Compilation {
                 let types = inputs
                     .iter()
                     .map(|position| callable.parameters()[*position].ty())
-                    .chain(reads_result.then_some(callable.result()));
+                    .chain(reads_result.then_some(callable.result()))
+                    .map(|target| values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target }))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(FactQueryError::SemanticValueStore)?;
 
                 Ok::<_, FactQueryError>(EntryCheck {
                     predicate: MirPredicateReference::condition(term, types),

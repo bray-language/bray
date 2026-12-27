@@ -3,13 +3,14 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{CheckedTemplate, CheckedTemplateInput};
 use bray_ir::MirPredicateReference;
-use bray_symbols::{PredicateSignatureTemplateQuery, SymbolQueryRequest};
+use bray_symbols::{BorrowKind, PredicateSignatureTemplateQuery, SymbolQueryRequest, TypeData};
 
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::{CodegenPreparationError, Compilation};
-use crate::fact::CancellationToken;
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
+    /// Returns the type of each input as a call of a predicate passes it.
     pub(in crate::compilation::product::realization) fn predicate_input_types(
         &self,
         reference: &MirPredicateReference,
@@ -17,14 +18,14 @@ impl Compilation {
     ) -> Result<Vec<bray_symbols::TypeId>, CodegenPreparationError> {
         let context = self.binding_context(cancellation)?;
 
-        match reference {
-            MirPredicateReference::Condition { input_types, .. } => Ok(input_types.to_vec()),
+        let observed = match reference {
+            MirPredicateReference::Condition { input_types, .. } => return Ok(input_types.to_vec()),
             MirPredicateReference::Clause { .. } => {
                 let template = self.predicate_checked_template(reference, cancellation)?;
 
-                Ok(crate::compilation::template::clause_helper_inputs(&template)
+                crate::compilation::template::clause_helper_inputs(&template)
                     .map(CheckedTemplateInput::ty)
-                    .collect())
+                    .collect::<Vec<_>>()
             }
             MirPredicateReference::Predicate(predicate) => {
                 let signature = context
@@ -37,14 +38,24 @@ impl Compilation {
                     return Err(CodegenPreparationError::Diagnostics(signature.diagnostics().clone()));
                 }
 
-                Ok(
-                    crate::compilation::template::predicate_template_inputs(self, signature.value(), Vec::new())?
-                        .into_iter()
-                        .map(|input| input.ty)
-                        .collect(),
-                )
+                crate::compilation::template::predicate_template_inputs(self, signature.value(), Vec::new())?
+                    .into_iter()
+                    .map(|input| input.ty)
+                    .collect()
             }
-        }
+        };
+
+        let values = self.semantic_value_store()?;
+
+        // A call of any other helper borrows each input.
+        observed
+            .into_iter()
+            .map(|target| {
+                values
+                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target })
+                    .map_err(|cause| FactQueryError::SemanticValueStore(cause).into())
+            })
+            .collect()
     }
 
     pub(in crate::compilation::product::realization) fn predicate_checked_template(
