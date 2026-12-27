@@ -168,7 +168,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler runtime-artifact smoke-test
 
-  # Builds the standard library, the runtime and the smoke programs for Intel Macs, and runs the programs with Rosetta.
+  # Builds the standard library, its tests, the runtime and the smoke programs for Intel Macs, and runs the programs with
+  # Rosetta.
   # LLVM publishes no toolchain for Intel Macs, so nothing can be built on one.
   intel-mac-programs:
     if: ${{ startsWith(inputs.os, 'macos-') }}
@@ -186,7 +187,11 @@ jobs:
       - name: Install the Rust standard library for Intel Macs
         run: rustup target add x86_64-apple-darwin
       - name: Run runtime artifact smoke tests for Intel Macs
-        run: ./target/ci/xtask-compiler runtime-artifact smoke-test --output target/intel-mac-runtime --target x86_64-apple-darwin
+        run: ./target/ci/xtask-compiler runtime-artifact smoke-test --output target/release/lib/bray/runtime --target x86_64-apple-darwin
+      # Uses the runtime that the smoke test built.
+      - name: Run the standard library tests for Intel Macs
+        if: ${{ !cancelled() }}
+        run: ./target/ci/xtask-compiler standard-library test --target x86_64-apple-darwin
 
   # Builds the standard library API and outcome test products with `bray` and runs them.
   standard-library-api:

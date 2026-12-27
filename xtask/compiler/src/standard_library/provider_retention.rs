@@ -131,6 +131,7 @@ fn link_fixture(
 
     command
         .args(["--driver-mode=g++", "-std=c++17", "-O2", "-fuse-ld=lld"])
+        .arg(format!("--target={}", target.as_str()))
         .arg(format!("-I{}", include.display()))
         .arg(&source)
         .arg(&provider.path)
