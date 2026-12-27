@@ -14,7 +14,6 @@ use crate::standard_library::test_catalog::SourceTestInventory;
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::standard_library) enum TestPart {
     Unicode,
-    ProviderRetention,
     Interoperability,
     Api,
     Outcomes,
@@ -24,7 +23,6 @@ impl TestPart {
     pub(in crate::standard_library) fn parse(value: &str) -> Option<Self> {
         match value {
             "unicode" => Some(Self::Unicode),
-            "provider-retention" => Some(Self::ProviderRetention),
             "interoperability" => Some(Self::Interoperability),
             "api" => Some(Self::Api),
             "outcomes" => Some(Self::Outcomes),
@@ -96,12 +94,6 @@ fn test_in(
     if selected(parts, TestPart::Unicode) {
         xtask::progress::run("Auditing Unicode classification", || {
             super::super::unicode::audit(root, directory, &toolchain, &runtime, target)
-        })?;
-    }
-
-    if selected(parts, TestPart::ProviderRetention) {
-        xtask::progress::run("Auditing native provider retention", || {
-            super::super::provider_retention::audit(root, directory, &toolchain, target)
         })?;
     }
 

@@ -1,0 +1,214 @@
+trusted module std.time;
+
+using std.format;
+using std.hash;
+using std.io;
+using std.memory;
+using std.numeric;
+using std.run;
+using internal std.platform;
+using internal std.task;
+
+/// Why a clock can't be read or waited for.
+@copy
+union ClockError
+{
+    /// The system has no such clock.
+    Unavailable;
+
+    /// The system reported a failure.
+    Platform(pos error: std.io.IoError);
+}
+
+impl ClockErrorEquatable = ClockError(Equatable<ClockError>)
+{
+    func equals(pos rhs: &ClockError) -> bool
+    {
+        return match self
+        {
+            case ClockError.Unavailable { yield rhs matches ClockError.Unavailable; }
+            case ClockError.Platform(error)
+            {
+                if let ClockError.Platform(other) = rhs
+                {
+                    return error == other;
+                }
+
+                yield false;
+            }
+        };
+    }
+}
+
+impl ClockErrorFormat = ClockError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return match self
+        {
+            case ClockError.Unavailable
+            {
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the system has no such clock",
+                    options = options,
+                );
+            }
+            case ClockError.Platform(error)
+            {
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the system couldn't use its clock",
+                    code = error.platform_code,
+                    options = options,
+                );
+            }
+        };
+    }
+}
+
+/// A reading of the monotonic clock, which never goes back. It has a meaning only in the process that read it.
+@copy
+struct Instant
+{
+    internal ticks: u64;
+
+    /// Reads the monotonic clock.
+    construct now() -> Result<Self, ClockError>
+    {
+        return Ok(
+            {
+                ticks = try monotonic_nanoseconds()
+            }
+        );
+    }
+
+    /// Returns the time from an earlier reading to this one, or none when the other reading is later.
+    func duration_since(pos earlier: Instant) -> Duration?
+    {
+        if self.ticks < earlier.ticks
+        {
+            return none;
+        }
+
+        let elapsed: u64 = self.ticks - earlier.ticks;
+
+        return Duration(
+            std.numeric.truncate_to<i64>(elapsed / NANOSECONDS_PER_SECOND as u64),
+            nanoseconds = std.numeric.truncate_to<u32>(elapsed % NANOSECONDS_PER_SECOND as u64),
+        );
+    }
+}
+
+impl InstantEquatable = Instant(Equatable<Instant>)
+{
+    func equals(pos rhs: &Instant) -> bool
+    {
+        return self.ticks == rhs.ticks;
+    }
+}
+
+impl InstantComparable = Instant(Comparable<Instant>)
+{
+    func compare(pos rhs: &Instant) -> Ordering
+    {
+        return self.ticks.compare(&rhs.ticks);
+    }
+}
+
+impl InstantHashable = Instant(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.ticks(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Reads scalar monotonic nanoseconds for trusted runtime components.
+trusted func monotonic_nanoseconds() -> Result<u64, ClockError>
+{
+    let mut ticks: u64 = 0;
+
+    let status: std.platform.PlatformStatus = trusted internal std.platform.clock_monotonic_now(
+        std.memory.address_of_mut<u64>(&mut ticks)
+    );
+
+    try checked_clock_status(status);
+
+    return Ok(ticks);
+}
+
+/// Blocks the thread for a duration. A negative duration ends at once, because its end has passed.
+func sleep(pos duration: Duration) -> Result<unit, ClockError>
+{
+    return sleep_on_platform(duration);
+}
+
+trusted internal func sleep_on_platform(pos duration: Duration) -> Result<unit, ClockError>
+{
+    if duration.seconds() < 0
+    {
+        return Ok(unit);
+    }
+
+    let status: std.platform.PlatformStatus = with _ = std.run.blocking()
+    {
+        yield internal std.platform.clock_sleep(
+            seconds = std.numeric.truncate_to<u64>(duration.seconds()),
+            nanoseconds = duration.nanoseconds(),
+        );
+    };
+
+    return checked_clock_status(status);
+}
+
+/// Suspends the task for a duration. A negative duration ends at once, because its end has passed.
+trusted async func sleep_async(pos duration: Duration) -> Result<unit, ClockError>
+{
+    if duration.seconds() < 0
+    {
+        return Ok(unit);
+    }
+
+    let interval: u64 = std.numeric.saturating_add<u64>(
+        std.numeric.saturating_multiply<u64>(
+            std.numeric.truncate_to<u64>(duration.seconds()),
+            NANOSECONDS_PER_SECOND as u64,
+        ),
+        duration.nanoseconds() as u64,
+    );
+
+    let deadline: u64 = std.numeric.saturating_add<u64>(try monotonic_nanoseconds(), interval);
+
+    if !(await internal std.task.wait_until(deadline))
+    {
+        return Error(ClockError.Unavailable);
+    }
+
+    return Ok(unit);
+}
+
+internal func checked_clock_status(pos status: std.platform.PlatformStatus) -> Result<unit, ClockError>
+{
+    if status.reserved == 0 && status.category == 0
+    {
+        return Ok(unit);
+    }
+
+    if status.reserved == 0 && status.category == 1
+    {
+        return Error(ClockError.Unavailable);
+    }
+
+    if status.reserved != 0
+    {
+        return Error(ClockError.Platform(internal std.io.invalid_transfer_error()));
+    }
+
+    return Error(ClockError.Platform(internal std.io.platform_status_error(status)));
+}

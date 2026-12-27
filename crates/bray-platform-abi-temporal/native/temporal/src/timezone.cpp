@@ -1,15 +1,18 @@
-#include "provider.h"
+#include "bray_temporal.h"
 
 #include "date/tz.h"
 
-#include <atomic>
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <limits>
 #include <mutex>
+#include <stdexcept>
 #include <string>
-#include <unordered_map>
 
 #ifdef _WIN32
 #include <process.h>
@@ -19,17 +22,17 @@
 
 #include "bray_tzdata.inc"
 
-using namespace bray::temporal;
-
 namespace
 {
 
+constexpr std::uint32_t success = 0;
+constexpr std::uint32_t unavailable = 1;
+constexpr std::uint32_t invalid_value = 2;
+constexpr std::uint32_t unknown_zone = 3;
+constexpr std::uint32_t insufficient_buffer = 6;
+constexpr std::uint32_t provider_failure = 7;
+
 std::once_flag database_once;
-std::mutex zones_mutex;
-std::unordered_map<std::uint64_t, const date::time_zone*> zones;
-std::unordered_map<std::string, std::uint64_t> zone_names;
-std::unordered_map<std::uint64_t, std::uint64_t> zone_references;
-std::atomic<std::uint64_t> next_zone{1};
 
 std::uint64_t process_identity()
 {
@@ -95,39 +98,54 @@ void initialize_database()
     );
 }
 
-const date::time_zone* zone(std::uint64_t handle)
+// The database is loaded once and never replaced, so its zones keep their addresses until the process ends.
+std::uint64_t zone_handle(const date::time_zone* value)
 {
-    std::lock_guard lock{zones_mutex};
-    const auto found = zones.find(handle);
-
-    return found == zones.end() ? nullptr : found->second;
+    return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(value));
 }
 
-std::uint32_t publish_zone(const date::time_zone* value, std::uint64_t* handle)
+const date::time_zone* zone(std::uint64_t handle)
 {
-    if (value == nullptr || handle == nullptr)
-        return invalid_value;
+    return reinterpret_cast<const date::time_zone*>(static_cast<std::uintptr_t>(handle));
+}
 
-    std::lock_guard lock{zones_mutex};
-    const auto existing = zone_names.find(value->name());
+constexpr std::int64_t seconds_of_year_start(int year)
+{
+    return std::int64_t{86400} * date::sys_days{date::year{year} / 1 / 1}.time_since_epoch().count();
+}
 
-    if (existing != zone_names.end())
-    {
-        ++zone_references.at(existing->second);
-        *handle = existing->second;
+// Returns a time that has the same clock rule and lies in the years for which the database gives right answers. The
+// calendar repeats every 400 years. No zone has changed its clocks before 1600, and from 2800 on the rules of every
+// year are the same.
+std::int64_t equivalent_time(std::int64_t seconds)
+{
+    constexpr auto first = seconds_of_year_start(1600);
+    constexpr auto last = seconds_of_year_start(2800);
+    constexpr auto cycle = seconds_of_year_start(2000) - first;
 
-        return success;
-    }
+    if (seconds < first)
+        return first + (seconds - first) % cycle;
 
-    const auto id = next_zone.fetch_add(1, std::memory_order_relaxed);
+    if (seconds > last)
+        return last + (seconds - last) % cycle;
 
-    if (id == 0)
-        return out_of_range;
+    return seconds;
+}
 
-    zones.emplace(id, value);
-    zone_names.emplace(value->name(), id);
-    zone_references.emplace(id, 1);
-    *handle = id;
+std::uint32_t copy_text(
+    const std::string& value,
+    std::uint8_t* destination,
+    std::uint64_t capacity,
+    std::uint64_t* written_or_required
+)
+{
+    const auto required = static_cast<std::uint64_t>(value.size());
+    *written_or_required = required;
+
+    if (capacity < required)
+        return insufficient_buffer;
+
+    std::copy(value.begin(), value.end(), destination);
 
     return success;
 }
@@ -136,7 +154,7 @@ std::uint32_t publish_zone(const date::time_zone* value, std::uint64_t* handle)
 
 extern "C" std::uint32_t bray_temporal_zone_load(const std::uint8_t* name, std::uint64_t length, std::uint64_t* handle)
 {
-    if (handle == nullptr || (length != 0 && name == nullptr) || length > std::numeric_limits<std::size_t>::max())
+    if (length > std::numeric_limits<std::size_t>::max())
         return invalid_value;
 
     try
@@ -150,9 +168,11 @@ extern "C" std::uint32_t bray_temporal_zone_load(const std::uint8_t* name, std::
 
     try
     {
-        const auto value = text_value(name, length);
+        const std::string text{reinterpret_cast<const char*>(name), static_cast<std::size_t>(length)};
 
-        return publish_zone(date::locate_zone(value), handle);
+        *handle = zone_handle(date::locate_zone(text));
+
+        return success;
     }
     catch (const std::runtime_error&)
     {
@@ -190,68 +210,19 @@ std::string zone_override()
 
 extern "C" std::uint32_t bray_temporal_zone_local(std::uint64_t* handle)
 {
-    if (handle == nullptr)
-        return invalid_value;
-
     try
     {
         initialize_database();
 
-        if (const auto name = zone_override(); !name.empty())
-            return publish_zone(date::locate_zone(name), handle);
+        const auto name = zone_override();
 
-        return publish_zone(date::current_zone(), handle);
+        *handle = zone_handle(name.empty() ? date::current_zone() : date::locate_zone(name));
+
+        return success;
     }
     catch (...)
     {
         return unavailable;
-    }
-}
-
-extern "C" std::uint32_t bray_temporal_zone_retain(std::uint64_t handle)
-{
-    try
-    {
-        std::lock_guard lock{zones_mutex};
-        const auto found = zone_references.find(handle);
-
-        if (found == zone_references.end() || found->second == std::numeric_limits<std::uint64_t>::max())
-            return invalid_value;
-
-        ++found->second;
-
-        return success;
-    }
-    catch (...)
-    {
-        return provider_failure;
-    }
-}
-
-extern "C" std::uint32_t bray_temporal_zone_close(std::uint64_t handle)
-{
-    try
-    {
-        std::lock_guard lock{zones_mutex};
-        const auto found = zone_references.find(handle);
-
-        if (found == zone_references.end())
-            return invalid_value;
-
-        if (--found->second != 0)
-            return success;
-
-        const auto value = zones.at(handle);
-
-        zone_names.erase(value->name());
-        zones.erase(handle);
-        zone_references.erase(found);
-
-        return success;
-    }
-    catch (...)
-    {
-        return provider_failure;
     }
 }
 
@@ -264,9 +235,7 @@ extern "C" std::uint32_t bray_temporal_zone_name(
 {
     try
     {
-        const auto* value = zone(handle);
-
-        return value == nullptr ? invalid_value : copy_text(value->name(), destination, capacity, written_or_required);
+        return copy_text(zone(handle)->name(), destination, capacity, written_or_required);
     }
     catch (...)
     {
@@ -276,143 +245,62 @@ extern "C" std::uint32_t bray_temporal_zone_name(
 
 extern "C" std::uint32_t bray_temporal_observe(
     std::uint64_t zone_handle,
-    std::int32_t fixed_offset_seconds,
     std::int64_t seconds,
-    std::uint32_t nanoseconds,
     BrayTemporalObservation* observation,
     std::uint8_t* abbreviation,
     std::uint64_t capacity,
     std::uint64_t* written_or_required
 )
 {
-    if (observation == nullptr)
-        return invalid_value;
-
     try
     {
-        const auto instant = timestamp(seconds, nanoseconds);
-        std::chrono::seconds offset{fixed_offset_seconds};
-        std::chrono::minutes save{0};
-        std::string name = "UTC";
-
-        if (zone_handle != 0)
-        {
-            const auto* value = zone(zone_handle);
-
-            if (value == nullptr)
-                return invalid_value;
-
-            const auto info = value->get_info(instant);
-
-            offset = info.offset;
-            save = info.save;
-            name = info.abbrev;
-        }
-
-        const auto local = date::local_time<std::chrono::nanoseconds>{instant.time_since_epoch() + offset};
-        const auto copied = copy_text(name, abbreviation, capacity, written_or_required);
-
-        if (copied != success)
-            return copied;
+        const auto info =
+            zone(zone_handle)->get_info(date::sys_seconds{std::chrono::seconds{equivalent_time(seconds)}});
 
         *observation = {
-            civil_fields(local),
-            static_cast<std::int32_t>(offset.count()),
-            save == std::chrono::minutes{0} ? 0U : 1U,
+            static_cast<std::int32_t>(info.offset.count()),
+            info.save == std::chrono::minutes{0} ? 0U : 1U,
         };
 
-        return success;
-    }
-    catch (const std::invalid_argument&)
-    {
-        return invalid_value;
+        return copy_text(info.abbrev, abbreviation, capacity, written_or_required);
     }
     catch (...)
     {
-        return out_of_range;
+        return provider_failure;
     }
 }
 
 extern "C" std::uint32_t bray_temporal_resolve(
     std::uint64_t zone_handle,
-    std::int32_t fixed_offset_seconds,
-    BrayTemporalDateTime local_value,
+    std::int64_t local_seconds,
     BrayTemporalResolution* resolution
 )
 {
-    if (resolution == nullptr)
-        return invalid_value;
-
     try
     {
-        const auto local = local_time(local_value);
-        date::sys_time<std::chrono::nanoseconds> first;
-        date::sys_time<std::chrono::nanoseconds> second;
-        std::uint32_t kind = 0;
+        const auto equivalent = equivalent_time(local_seconds);
+        const auto info = zone(zone_handle)->get_info(date::local_seconds{std::chrono::seconds{equivalent}});
 
-        if (zone_handle == 0)
+        if (info.result == date::local_info::nonexistent)
         {
-            first = date::sys_time<std::chrono::nanoseconds>{
-                local.time_since_epoch() - std::chrono::seconds{fixed_offset_seconds}
-            };
-            second = first;
+            const auto change = local_seconds - equivalent + info.second.begin.time_since_epoch().count();
+
+            *resolution = {2, 0, change, change};
+
+            return success;
         }
+
+        const auto first = local_seconds - info.first.offset.count();
+
+        if (info.result == date::local_info::ambiguous)
+            *resolution = {1, 0, first, local_seconds - info.second.offset.count()};
         else
-        {
-            const auto* value = zone(zone_handle);
-
-            if (value == nullptr)
-                return invalid_value;
-
-            const auto info = value->get_info(local);
-
-            if (info.result == date::local_info::unique)
-            {
-                first = value->to_sys(local);
-                second = first;
-            }
-            else if (info.result == date::local_info::ambiguous)
-            {
-                kind = 1;
-                first = value->to_sys(local, date::choose::earliest);
-                second = value->to_sys(local, date::choose::latest);
-            }
-            else
-            {
-                kind = 2;
-                first = date::sys_time<std::chrono::nanoseconds>{info.first.end.time_since_epoch()} -
-                    std::chrono::nanoseconds{1};
-                second = date::sys_time<std::chrono::nanoseconds>{info.second.begin.time_since_epoch()};
-            }
-        }
-
-        std::int64_t first_seconds = 0;
-        std::uint32_t first_nanoseconds = 0;
-        std::int64_t second_seconds = 0;
-        std::uint32_t second_nanoseconds = 0;
-
-        timestamp_parts(first, first_seconds, first_nanoseconds);
-        timestamp_parts(second, second_seconds, second_nanoseconds);
-
-        *resolution = {
-            kind,
-            0,
-            first_seconds,
-            first_nanoseconds,
-            0,
-            second_seconds,
-            second_nanoseconds,
-            0,
-        };
+            *resolution = {0, 0, first, first};
 
         return success;
     }
-    catch (const std::invalid_argument&)
-    {
-        return invalid_value;
-    }
     catch (...)
     {
-        return out_of_range;
+        return provider_failure;
     }
 }

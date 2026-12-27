@@ -1,77 +1,83 @@
 trusted module std.time;
 
-using core.memory;
+using std.format;
+using std.hash;
 using std.memory;
+using std.numeric;
+using internal std.format;
+using internal std.memory;
 using internal std.platform;
-
-const MAXIMUM_UTC_OFFSET_SECONDS: i32 = 86399;
 
 const TIME_ZONE_DATABASE_VERSION: string = "2026c";
 
-internal struct UtcOffsetState
+/// Enough room for every name and abbreviation in the time zone database.
+internal const ZONE_TEXT_CAPACITY: usize = 64;
+
+/// Why a time zone can't be loaded.
+@copy
+union TimeZoneError
 {
-    seconds: i32;
+    /// The time zone database has no zone with this name.
+    Unknown;
+
+    /// The system doesn't say which zone it uses, or the time zone database can't be read.
+    Unavailable;
 }
 
-struct UtcOffset
+impl TimeZoneErrorEquatable = TimeZoneError(Equatable<TimeZoneError>)
 {
-    internal state: UtcOffsetState;
-
-    const construct(seconds: i32) -> Result<Self, TimeError>
+    func equals(pos rhs: &TimeZoneError) -> bool
     {
-        if seconds < -MAXIMUM_UTC_OFFSET_SECONDS || seconds > MAXIMUM_UTC_OFFSET_SECONDS
+        return (self matches TimeZoneError.Unknown) == (rhs matches TimeZoneError.Unknown);
+    }
+}
+
+impl TimeZoneErrorFormat = TimeZoneError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let description: string = match self
         {
-            return Error(TimeError.InvalidValue);
-        }
+            case TimeZoneError.Unknown { yield "no time zone has this name"; }
+            case TimeZoneError.Unavailable { yield "the time zone is unavailable"; }
+        };
 
-        return Ok(offset_from_seconds(seconds));
-    }
-
-    const construct utc() -> Self
-    {
-        return offset_from_seconds(0);
-    }
-
-    func seconds() -> i32
-    {
-        return self.state.seconds;
+        return internal std.format.write_failure<Destination>(destination, description, options = options);
     }
 }
 
-/// One counted reference to an entry of the time zone database. Two references can name the same entry.
-internal struct TimeZoneReference
-    requires(trusted TimeZoneReference.owned(value = &self))
-{
-    handle: u64;
-
-    /// Evidence that this value holds one reference to the entry, which nothing else releases.
-    trusted predicate owned(value: &TimeZoneReference);
-
-    trusted destruct()
-        uses(foreign_call)
-    {
-        _ = trusted platform_time_zone_close(self.handle);
-    }
-}
-
+/// A place with common clock rules, from the time zone database of the standard library.
+///
+/// A loaded zone stays in memory until the program ends, so a program holds at most one copy of each zone and a value
+/// of this type can be copied freely.
+@copy
 struct TimeZone
+    requires(trusted TimeZone.loaded(value = &self))
 {
-    internal reference: TimeZoneReference;
-    internal identifier: string;
+    internal handle: u64;
 
-    construct load(pos name: &string) -> Result<Self, TimeError>
+    /// Evidence that the time zone database has given out this handle.
+    trusted predicate loaded(value: &TimeZone);
+
+    /// Loads the zone with a name such as `Europe/Amsterdam`. An alias loads the zone that it stands for.
+    construct load(pos name: &string) -> Result<Self, TimeZoneError>
     {
         return load_zone(name);
     }
 
-    construct local() -> Result<Self, TimeError>
+    /// Loads the zone that the system uses.
+    construct local() -> Result<Self, TimeZoneError>
     {
         return local_zone();
     }
 
     func name() -> string
     {
-        return self.identifier;
+        return zone_name(self.handle);
     }
 
     func database_version() -> string
@@ -79,121 +85,216 @@ struct TimeZone
         return TIME_ZONE_DATABASE_VERSION;
     }
 
-    func at(pos timestamp: Timestamp) -> Result<ZonedDateTime, TimeError>
+    /// Returns what clocks in the zone show at a timestamp, or none when the year is outside the range of `Date`.
+    func at(pos timestamp: Timestamp) -> ZonedDateTime?
     {
-        return zoned_from_timestamp(&self, timestamp = timestamp);
+        return zoned_date_time(self, timestamp = timestamp);
     }
 
-    func resolve(pos local: &LocalDateTime) -> Result<LocalTimeResolution, TimeError>
+    /// Finds the moment when clocks in the zone show a date and time. There are two when the clocks go back over it,
+    /// and none when they skip it.
+    func resolve(pos local: LocalDateTime) -> LocalTimeResolution
     {
-        let resolution: PlatformTemporalResolution = try resolve_local_platform(
-            zone = self.reference.handle,
-            fixed_offset_seconds = 0,
-            local = local_to_platform(local),
-        );
-
-        let first: Timestamp = timestamp_from_parts(
-            seconds = resolution.first_seconds,
-            nanoseconds = resolution.first_nanoseconds,
-        );
-
-        if resolution.kind == 0
-        {
-            return Ok(LocalTimeResolution.Unique(value = try zoned_from_timestamp(&self, timestamp = first)));
-        }
-
-        let second: Timestamp = timestamp_from_parts(
-            seconds = resolution.second_seconds,
-            nanoseconds = resolution.second_nanoseconds,
-        );
-
-        if resolution.kind == 1
-        {
-            return Ok(
-                LocalTimeResolution.Ambiguous(
-                    earlier = try zoned_from_timestamp(&self, timestamp = first),
-                    later = try zoned_from_timestamp(&self, timestamp = second),
-                )
-            );
-        }
-
-        if resolution.kind == 2
-        {
-            return Ok(
-                LocalTimeResolution.Nonexistent(
-                    before = try zoned_from_timestamp(&self, timestamp = first),
-                    after = try zoned_from_timestamp(&self, timestamp = second),
-                )
-            );
-        }
-
-        return Error(TimeError.InvalidValue);
+        return resolved_local_time(self, local = local);
     }
 }
 
-internal struct ZonedDateTimeState
+impl TimeZoneEquatable = TimeZone(Equatable<TimeZone>)
 {
-    timestamp: Timestamp;
-    zone: TimeZone;
-    local: LocalDateTime;
-    offset: UtcOffset;
-    is_daylight_saving: bool;
-    abbreviation: string;
+    func equals(pos rhs: &TimeZone) -> bool
+    {
+        return self.handle == rhs.handle;
+    }
 }
 
+impl TimeZoneHashable = TimeZone(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        // The handle is an address, which differs from run to run.
+        let name: string = self.name();
+
+        name(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl TimeZoneFormat = TimeZone(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let name: string = self.name();
+
+        return internal std.format.write_aligned<Destination>(destination, name.as_bytes(), options = options);
+    }
+}
+
+/// A moment together with what clocks in a time zone show then.
+@copy
 struct ZonedDateTime
 {
-    internal state: ZonedDateTimeState;
+    internal moment: Timestamp;
+    internal time_zone: TimeZone;
+    internal local_time: LocalDateTime;
+    internal utc_offset: UtcOffset;
+    internal has_daylight_saving: bool;
 
     func timestamp() -> Timestamp
+        executes(pure, total)
     {
-        return timestamp_from_parts(
-            seconds = self.state.timestamp.seconds(),
-            nanoseconds = self.state.timestamp.nanoseconds(),
-        );
+        return self.moment;
     }
 
-    func zone() -> &TimeZone
+    func zone() -> TimeZone
+        executes(pure, total)
     {
-        return &self.state.zone;
+        return self.time_zone;
     }
 
-    func local() -> &LocalDateTime
+    func local() -> LocalDateTime
+        executes(pure, total)
     {
-        return &self.state.local;
+        return self.local_time;
     }
 
     func offset() -> UtcOffset
+        executes(pure, total)
     {
-        return offset_from_seconds(self.state.offset.seconds());
+        return self.utc_offset;
     }
 
+    /// Returns the flag that the timezone database has for the clock rule.
+    ///
+    /// Most zones set it in summer, but `Europe/Dublin` sets it in winter, when clocks there go back from standard
+    /// time. Use `offset` to know how far clocks are from UTC.
     func is_daylight_saving() -> bool
+        executes(pure, total)
     {
-        return self.state.is_daylight_saving;
+        return self.has_daylight_saving;
     }
 
+    /// Returns the short name of the clock rule, such as `CEST`.
     func abbreviation() -> string
     {
-        return self.state.abbreviation;
+        let mut text: bytes<ZONE_TEXT_CAPACITY> = [0; ZONE_TEXT_CAPACITY];
+
+        let (_, length) = observed_zone(self.time_zone, seconds = self.moment.seconds(), abbreviation = &mut text[..]);
+
+        return zone_text(&text[0..length]);
     }
 
-    func add(pos period: CalendarPeriod, adjustment: DateAdjustment = Reject) -> Result<LocalTimeResolution, TimeError>
+    /// Adds the years and months, and then the days, to the local date. Returns none when there is no such date.
+    func add(pos period: CalendarPeriod, adjustment: DateAdjustment = DateAdjustment.Reject) -> LocalTimeResolution?
     {
-        let local: LocalDateTime = try self.state.local.add(period, adjustment = adjustment);
+        if let ?local = self.local_time.add(period, adjustment = adjustment)
+        {
+            return self.time_zone.resolve(local);
+        }
 
-        return self.state.zone.resolve(&local);
+        return none;
     }
 }
 
+impl ZonedDateTimeEquatable = ZonedDateTime(Equatable<ZonedDateTime>)
+{
+    func equals(pos rhs: &ZonedDateTime) -> bool
+    {
+        return self.moment == rhs.moment && self.time_zone == rhs.time_zone;
+    }
+}
+
+impl ZonedDateTimeHashable = ZonedDateTime(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.moment(std.hash.Hashable<Sink>).contribute(sink);
+        self.time_zone(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl ZonedDateTimeFormat = ZonedDateTime(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let name: string = self.time_zone.name();
+        let mut text: TemporalText = TemporalText();
+
+        text.append_local(self.local_time);
+        text.append_offset(self.utc_offset);
+        text.append_byte(b"["[0]);
+        text.append(name.as_bytes());
+        text.append_byte(b"]"[0]);
+
+        return text.write<Destination>(destination, options = options);
+    }
+}
+
+/// The moments when clocks in a time zone show a date and time.
+@copy
 union LocalTimeResolution
 {
     Unique(pos value: ZonedDateTime);
+
+    /// The clocks go back, so they show the time twice.
     Ambiguous(pos earlier: ZonedDateTime, pos later: ZonedDateTime);
+
+    /// The clocks go forward over the time. The values are the last nanosecond before that and the first moment after.
     Nonexistent(pos before: ZonedDateTime, pos after: ZonedDateTime);
 }
 
-trusted internal func load_zone(pos name: &string) -> Result<TimeZone, TimeError>
+impl LocalTimeResolutionEquatable = LocalTimeResolution(Equatable<LocalTimeResolution>)
+{
+    func equals(pos rhs: &LocalTimeResolution) -> bool
+    {
+        return match self
+        {
+            case LocalTimeResolution.Unique(value)
+            {
+                yield if let LocalTimeResolution.Unique(other) = rhs
+                {
+                    yield value == other;
+                }
+                else
+                {
+                    yield false;
+                };
+            }
+            case LocalTimeResolution.Ambiguous(earlier, later)
+            {
+                yield if let LocalTimeResolution.Ambiguous(other_earlier, other_later) = rhs
+                {
+                    yield earlier == other_earlier && later == other_later;
+                }
+                else
+                {
+                    yield false;
+                };
+            }
+            case LocalTimeResolution.Nonexistent(before, after)
+            {
+                yield if let LocalTimeResolution.Nonexistent(other_before, other_after) = rhs
+                {
+                    yield before == other_before && after == other_after;
+                }
+                else
+                {
+                    yield false;
+                };
+            }
+        };
+    }
+}
+
+trusted internal func load_zone(pos name: &string) -> Result<TimeZone, TimeZoneError>
     uses(foreign_call)
 {
     let mut handle: u64 = 0;
@@ -205,30 +306,45 @@ trusted internal func load_zone(pos name: &string) -> Result<TimeZone, TimeError
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome = outcome);
-
-    return named_zone(adopt_zone_reference(handle));
+    return loaded_zone(handle, status = status, outcome = outcome);
 }
 
-trusted internal func local_zone() -> Result<TimeZone, TimeError>
+trusted internal func local_zone() -> Result<TimeZone, TimeZoneError>
     uses(foreign_call)
 {
     let mut handle: u64 = 0;
     let mut outcome: u32 = TEMPORAL_SUCCESS;
 
     let status: std.platform.PlatformStatus = trusted platform_time_zone_local(
-        handle = std.memory.address_of_mut<u64>(&mut handle),
+        std.memory.address_of_mut<u64>(&mut handle),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome = outcome);
-
-    return named_zone(adopt_zone_reference(handle));
+    return loaded_zone(handle, status = status, outcome = outcome);
 }
 
-// The platform has just added this reference, so no other value releases it.
-trusted internal func adopt_zone_reference(pos handle: u64) -> TimeZoneReference
-    ensures(trusted TimeZoneReference.owned(value = &result))
+trusted internal func loaded_zone(
+    pos handle: u64,
+    status: std.platform.PlatformStatus,
+    outcome: u32,
+) -> Result<TimeZone, TimeZoneError>
+{
+    if status.category != 0
+    {
+        return Error(TimeZoneError.Unavailable);
+    }
+
+    return match outcome
+    {
+        case TEMPORAL_SUCCESS { yield Ok(adopt_zone(handle)); }
+        case TEMPORAL_UNKNOWN_ZONE { yield Error(TimeZoneError.Unknown); }
+        case _ { yield Error(TimeZoneError.Unavailable); }
+    };
+}
+
+// The time zone database has just given out this handle.
+trusted internal func adopt_zone(pos handle: u64) -> TimeZone
+    ensures(trusted TimeZone.loaded(value = &result))
 {
     return
     {
@@ -236,232 +352,97 @@ trusted internal func adopt_zone_reference(pos handle: u64) -> TimeZoneReference
     };
 }
 
-trusted internal func named_zone(pos reference: TimeZoneReference) -> Result<TimeZone, TimeError>
-{
-    let identifier: string = try zone_name(reference.handle);
-
-    return Ok(
-        {
-            reference = reference,
-            identifier = identifier,
-        }
-    );
-}
-
-trusted internal func retained_zone(pos zone: &TimeZone) -> Result<TimeZone, TimeError>
+trusted internal func zone_name(pos handle: u64) -> string
     uses(foreign_call)
 {
-    let status: std.platform.PlatformStatus = trusted platform_time_zone_retain(zone.reference.handle);
-
-    try checked_platform_status(status);
-
-    return named_zone(adopt_zone_reference(zone.reference.handle));
-}
-
-trusted internal func zone_name(pos handle: u64) -> Result<string, TimeError>
-    uses(foreign_call, unchecked_init)
-{
-    let mut required: u64 = 0;
-    let mut outcome: u32 = TEMPORAL_SUCCESS;
-
-    let measured: std.platform.PlatformStatus = trusted platform_time_zone_name(
-        handle,
-        destination = std.memory.null<u8>(),
-        capacity = 0,
-        written_or_required = std.memory.address_of_mut<u64>(&mut required),
-        outcome = std.memory.address_of_mut<u32>(&mut outcome),
-    );
-
-    try checked_variable_text_measure(measured, outcome = outcome, required = required);
-
-    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(required as usize);
-
-    let copied: (std.platform.PlatformStatus, u32, usize) = fill_zone_name(handle, &mut buffer);
-
-    trusted std.memory.set_initialized_count<u8>(&mut buffer, count = copied.2);
-
-    try checked_temporal_call(copied.0, outcome = copied.1);
-
-    return temporal_text(buffer);
-}
-
-trusted internal func fill_zone_name(
-    pos handle: u64,
-    pos buffer: &mut std.memory.RawBuffer<u8>,
-) -> (std.platform.PlatformStatus, u32, usize)
-    ensures(
-        result.2 <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result.2),
-    )
-    uses(foreign_call, raw_memory)
-{
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
-    let capacity: usize = buffer.capacity - initialized;
-    let mut written: u64 = 0;
+    let mut text: bytes<ZONE_TEXT_CAPACITY> = [0; ZONE_TEXT_CAPACITY];
+    let mut length: u64 = 0;
     let mut outcome: u32 = TEMPORAL_SUCCESS;
 
     let status: std.platform.PlatformStatus = trusted platform_time_zone_name(
         handle,
-        destination = trusted std.memory.spare_pointer<u8>(buffer),
-        capacity = capacity as u64,
-        written_or_required = std.memory.address_of_mut<u64>(&mut written),
+        destination = internal std.memory.slice_pointer_mut<u8>(&mut text[..], count = ZONE_TEXT_CAPACITY),
+        capacity = ZONE_TEXT_CAPACITY as u64,
+        written_or_required = std.memory.address_of_mut<u64>(&mut length),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    if status.category != 0 || outcome != TEMPORAL_SUCCESS
+    require_zone_answer(status, outcome = outcome);
+
+    return zone_text(&text[0..length as usize]);
+}
+
+internal func zone_text(pos text: &[u8]) -> string
+{
+    match string.from_utf8(text)
     {
-        return (status, outcome, initialized);
+        case Ok(name) { return name; }
+        case Error(_) { panic("the names in the time zone database are ASCII"); }
     }
+}
 
-    let length: usize = written as usize;
+internal func require_zone_answer(pos status: std.platform.PlatformStatus, outcome: u32)
+{
+    assert(status.category == 0 && outcome == TEMPORAL_SUCCESS, "the time zone database gave no answer");
+}
 
-    if length as u64 != written || length > capacity
+/// Reads the clock rule of a zone at a time and writes its short name. Returns the rule and the length of the name.
+trusted internal func observed_zone(
+    pos zone: TimeZone,
+    seconds: i64,
+    abbreviation: &mut [u8],
+) -> (PlatformTemporalObservation, usize)
+    uses(foreign_call)
+{
+    let mut observation: PlatformTemporalObservation =
     {
-        panic("the platform temporal output exceeds its storage");
-    }
-
-    return (status, outcome, initialized + length);
-}
-
-trusted internal func zoned_from_timestamp(
-    pos zone: &TimeZone,
-    timestamp: Timestamp,
-) -> Result<ZonedDateTime, TimeError>
-{
-    let observation: TemporalObservation = try observe_timestamp(
-        zone = zone.reference.handle,
-        fixed_offset_seconds = 0,
-        timestamp = &timestamp,
-    );
-
-    let retained: TimeZone = try retained_zone(zone);
-
-    return Ok(
-        {
-            state =
-            {
-                timestamp = timestamp,
-                zone = retained,
-                local = local_from_platform(&observation.value.local),
-                offset = offset_from_seconds(observation.value.offset_seconds),
-                is_daylight_saving = observation.value.daylight != 0,
-                abbreviation = observation.abbreviation,
-            }
-        }
-    );
-}
-
-internal struct TemporalObservation
-{
-    value: PlatformTemporalObservation;
-    abbreviation: string;
-}
-
-trusted internal func observe_timestamp(
-    pos zone: u64,
-    fixed_offset_seconds: i32,
-    timestamp: &Timestamp,
-) -> Result<TemporalObservation, TimeError>
-    uses(foreign_call, unchecked_init)
-{
-    let mut value: PlatformTemporalObservation =
-    {
-        local = platform_date_time(year = 1970, month = 1, day = 1),
         offset_seconds = 0,
         daylight = 0,
     };
 
-    let mut required: u64 = 0;
-    let mut outcome: u32 = TEMPORAL_SUCCESS;
-
-    let measured: std.platform.PlatformStatus = trusted platform_time_observe(
-        zone,
-        fixed_offset_seconds = fixed_offset_seconds,
-        seconds = timestamp.seconds(),
-        nanoseconds = timestamp.nanoseconds(),
-        observation = std.memory.address_of_mut<PlatformTemporalObservation>(&mut value),
-        abbreviation = std.memory.null<u8>(),
-        capacity = 0,
-        written_or_required = std.memory.address_of_mut<u64>(&mut required),
-        outcome = std.memory.address_of_mut<u32>(&mut outcome),
-    );
-
-    try checked_variable_text_measure(measured, outcome = outcome, required = required);
-
-    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(required as usize);
-
-    let observed: (std.platform.PlatformStatus, u32, usize) = fill_temporal_observation(
-        zone,
-        fixed_offset_seconds = fixed_offset_seconds,
-        seconds = timestamp.seconds(),
-        nanoseconds = timestamp.nanoseconds(),
-        observation = &mut value,
-        buffer = &mut buffer,
-    );
-
-    trusted std.memory.set_initialized_count<u8>(&mut buffer, count = observed.2);
-
-    try checked_temporal_call(observed.0, outcome = observed.1);
-
-    return Ok(
-        {
-            value = value,
-            abbreviation = try temporal_text(buffer),
-        }
-    );
-}
-
-trusted internal func fill_temporal_observation(
-    pos zone: u64,
-    fixed_offset_seconds: i32,
-    seconds: i64,
-    nanoseconds: u32,
-    observation: &mut PlatformTemporalObservation,
-    buffer: &mut std.memory.RawBuffer<u8>,
-) -> (std.platform.PlatformStatus, u32, usize)
-    ensures(
-        result.2 <= buffer.capacity,
-        trusted core.memory.initialized_range_as<u8>(pointer = buffer.pointer.address, count = result.2),
-    )
-    uses(foreign_call, raw_memory)
-{
-    let initialized: usize = std.memory.initialized_count<u8>(&buffer.*);
-    let capacity: usize = buffer.capacity - initialized;
-    let mut written: u64 = 0;
+    let capacity: usize = abbreviation.length();
+    let mut length: u64 = 0;
     let mut outcome: u32 = TEMPORAL_SUCCESS;
 
     let status: std.platform.PlatformStatus = trusted platform_time_observe(
-        zone,
-        fixed_offset_seconds = fixed_offset_seconds,
+        zone.handle,
         seconds = seconds,
-        nanoseconds = nanoseconds,
-        observation = std.memory.address_of_mut<PlatformTemporalObservation>(observation),
-        abbreviation = trusted std.memory.spare_pointer<u8>(buffer),
+        observation = std.memory.address_of_mut<PlatformTemporalObservation>(&mut observation),
+        abbreviation = internal std.memory.slice_pointer_mut<u8>(abbreviation, count = capacity),
         capacity = capacity as u64,
-        written_or_required = std.memory.address_of_mut<u64>(&mut written),
+        written_or_required = std.memory.address_of_mut<u64>(&mut length),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    if status.category != 0 || outcome != TEMPORAL_SUCCESS
-    {
-        return (status, outcome, initialized);
-    }
+    require_zone_answer(status, outcome = outcome);
 
-    let length: usize = written as usize;
-
-    if length as u64 != written || length > capacity
-    {
-        panic("the platform temporal output exceeds its storage");
-    }
-
-    return (status, outcome, initialized + length);
+    return (observation, length as usize);
 }
 
-trusted internal func resolve_local_platform(
-    pos zone: u64,
-    fixed_offset_seconds: i32,
-    local: PlatformDateTime,
-) -> Result<PlatformTemporalResolution, TimeError>
+internal func zoned_date_time(pos zone: TimeZone, timestamp: Timestamp) -> ZonedDateTime?
+{
+    let mut abbreviation: bytes<ZONE_TEXT_CAPACITY> = [0; ZONE_TEXT_CAPACITY];
+
+    let (observation, _) = observed_zone(zone, seconds = timestamp.seconds(), abbreviation = &mut abbreviation[..]);
+
+    let offset: UtcOffset = offset_from_seconds(observation.offset_seconds);
+
+    if let ?local = timestamp.local_at(offset)
+    {
+        return
+        {
+            moment = timestamp,
+            time_zone = zone,
+            local_time = local,
+            utc_offset = offset,
+            has_daylight_saving = observation.daylight != 0,
+        };
+    }
+
+    return none;
+}
+
+trusted internal func resolved_local_time(pos zone: TimeZone, local: LocalDateTime) -> LocalTimeResolution
     uses(foreign_call)
 {
     let mut resolution: PlatformTemporalResolution =
@@ -469,35 +450,52 @@ trusted internal func resolve_local_platform(
         kind = 0,
         reserved = 0,
         first_seconds = 0,
-        first_nanoseconds = 0,
-        first_reserved = 0,
         second_seconds = 0,
-        second_nanoseconds = 0,
-        second_reserved = 0,
     };
 
     let mut outcome: u32 = TEMPORAL_SUCCESS;
 
     let status: std.platform.PlatformStatus = trusted platform_time_resolve(
-        zone,
-        fixed_offset_seconds = fixed_offset_seconds,
-        local = local,
+        zone.handle,
+        local_seconds = local.seconds_from_epoch(),
         resolution = std.memory.address_of_mut<PlatformTemporalResolution>(&mut resolution),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome = outcome);
+    require_zone_answer(status, outcome = outcome);
 
-    return Ok(resolution);
-}
+    let subsecond: u32 = local.time().nanosecond();
+    let first: Timestamp = Timestamp(resolution.first_seconds, nanoseconds = subsecond);
+    let second: Timestamp = Timestamp(resolution.second_seconds, nanoseconds = subsecond);
 
-internal const func offset_from_seconds(pos seconds: i32) -> UtcOffset
-{
-    return
+    return match resolution.kind
     {
-        state =
+        case 0 { yield LocalTimeResolution.Unique(existing_date_time(zone, timestamp = first)); }
+        case 1
         {
-            seconds = seconds,
+            yield LocalTimeResolution.Ambiguous(
+                existing_date_time(zone, timestamp = first),
+                existing_date_time(zone, timestamp = second),
+            );
+        }
+        case _
+        {
+            // Both times are the moment of the change here.
+            let before: Timestamp = Timestamp(resolution.first_seconds - 1, nanoseconds = NANOSECONDS_PER_SECOND - 1);
+
+            yield LocalTimeResolution.Nonexistent(
+                existing_date_time(zone, timestamp = before),
+                existing_date_time(zone, timestamp = Timestamp(resolution.second_seconds)),
+            );
         }
     };
+}
+
+internal func existing_date_time(pos zone: TimeZone, timestamp: Timestamp) -> ZonedDateTime
+{
+    match zoned_date_time(zone, timestamp = timestamp)
+    {
+        case ?value { return value; }
+        case none { panic("a local date and time has a year that dates have"); }
+    }
 }

@@ -176,10 +176,10 @@ fn a_library_handle_without_an_owner_cannot_be_released() {
 }
 
 #[test]
-fn a_time_zone_cannot_be_built_around_another_reference() {
+fn a_time_zone_cannot_be_built_around_another_handle() {
     for body in [
-        "let forged: std.time.TimeZoneReference = { handle = 5 };",
-        "let forged: std.time.TimeZoneReference = { handle = zone.reference.handle };",
+        "let forged: std.time.TimeZone = { handle = 5 };",
+        "let forged: std.time.TimeZone = { handle = zone.handle };",
     ] {
         assert_eq!(
             errors("std.time", "pos zone: std.time.TimeZone", body),

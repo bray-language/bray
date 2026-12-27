@@ -11,7 +11,7 @@ pub enum PlatformServiceFamily {
     Process,
     /// Operating-system thread creation and ownership.
     Thread,
-    /// Calendar, timezone, and temporal representation services.
+    /// Services of the timezone database.
     Temporal,
     /// Dynamic-library loading and symbol lookup.
     DynamicLibrary,

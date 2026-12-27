@@ -743,7 +743,7 @@ func main() -> Result<unit, std.time.ClockError>
 
     while index < 1024
     {
-        _ = try std.time.monotonic_now();
+        _ = try std.time.Instant.now();
         index += 1;
     }
 

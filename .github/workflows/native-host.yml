@@ -224,8 +224,8 @@ jobs:
         with:
           os: ${{ inputs.os }}
           prebuilt: 'true'
-      - name: Run the standard library Unicode, provider and interoperability audits
-        run: ./target/ci/xtask-compiler standard-library test --part unicode --part provider-retention --part interoperability
+      - name: Run the standard library Unicode and interoperability audits
+        run: ./target/ci/xtask-compiler standard-library test --part unicode --part interoperability
       # Checks the source of the standard library and the runtime for all six targets. That needs no SDK, so it
       # covers the targets that no runner can execute.
       - name: Verify every target's source and the reproducibility of the bundle

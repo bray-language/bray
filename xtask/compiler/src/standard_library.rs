@@ -5,7 +5,6 @@ mod interoperability;
 mod native;
 mod os_bindings;
 mod provider_override;
-mod provider_retention;
 mod target;
 mod test_catalog;
 mod unicode;
