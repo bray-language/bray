@@ -12,6 +12,7 @@ use crate::{
 use super::converge::call_selection_request;
 use super::materialize::{dependency_progress, materialize_call_candidates};
 use super::prepare::{PreparedCall, SelectedExpressions};
+use super::stated::stated_arguments;
 
 pub(super) fn defer_callable_selection<C>(
     request: CheckerUnitView<'_, C>,
@@ -185,6 +186,14 @@ where
         }
 
         add_parameter_expectations(request, candidates.iter().copied(), call.arguments(), session);
+
+        if candidates.is_empty() && !session.is_final() {
+            let stated = stated_arguments(request, types, prepared_call.expression, &materialized.undecided)?;
+
+            for (argument, expected) in stated {
+                session.add_expectation(argument, expected);
+            }
+        }
     }
 
     Ok(SessionProgress::Complete(()))

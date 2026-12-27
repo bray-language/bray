@@ -2,9 +2,9 @@ use std::{borrow::Cow, collections::BTreeMap};
 
 use bray_bound_tree::{BoundArgument, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundResolvedCall};
 use bray_diagnostics::DiagnosticBag;
-use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
+use bray_symbols::{GenericConstraintsQuery, GenericParameterSymbolId, GenericTypeConstraintsQuery, TypeData, TypeId};
 
-use super::super::generic_inference::infer_call_generic_arguments;
+use super::super::generic_inference::{InferenceFailure, infer_call_generic_arguments};
 use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_candidate_arguments};
 use super::constraints::CandidateRejection;
 use crate::typing::inference::SessionProgress;
@@ -28,6 +28,9 @@ pub(super) struct MaterializedCallCandidates<'prepared> {
     /// The generic candidates that were left out because their parameters don't go with the arguments of the call. They
     /// say nothing about its types.
     pub(super) unfit: Vec<CallableCandidate>,
+    /// The generic candidates that were left out because an argument still has no type, with the generic parameters that
+    /// the call leaves out.
+    pub(super) undecided: Vec<(CallableCandidate, Vec<GenericParameterSymbolId>)>,
     /// Whether another generic candidate was left out.
     pub(super) is_incomplete: bool,
 }
@@ -51,6 +54,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
             diagnostics,
             rejection_hint,
             unfit: Vec::new(),
+            undecided: Vec::new(),
             is_incomplete: false,
         }
     }
@@ -161,6 +165,7 @@ where
 
     let candidate_count = candidates.len() + templates.len();
     let mut unfit = Vec::new();
+    let mut undecided = Vec::new();
 
     // Nothing else uses the call while it is checked.
     let mut resolved = prepared.resolved.borrow_mut();
@@ -180,6 +185,8 @@ where
 
         let parameters = resolved.omitted_parameters();
 
+        let mut is_undecided = false;
+
         let (candidate, rejection) =
             match infer_call_generic_arguments(request, prepared.expression, open, parameters, types, is_final) {
                 Ok(Some(inferred)) => {
@@ -191,7 +198,11 @@ where
                     (instance.candidate.clone(), instance.rejection)
                 }
                 Ok(None) => (None, None),
-                Err(failure) => (None, is_only_candidate.then_some(CandidateRejection::GenericArguments(failure))),
+                Err(failure) => {
+                    is_undecided = matches!(failure, InferenceFailure::UntypedArgument);
+
+                    (None, is_only_candidate.then_some(CandidateRejection::GenericArguments(failure)))
+                }
             };
 
         let Some(open) = resolved.open.as_ref().filter(|_| candidate.is_none()) else {
@@ -202,6 +213,10 @@ where
 
         if takes_arguments(request, open, call.arguments(), !is_only_candidate) {
             rejection_hint = rejection_hint.or(rejection);
+
+            if is_undecided {
+                undecided.push((open.clone(), resolved.omitted_parameters().to_vec()));
+            }
         } else {
             unfit.push(open.clone());
         }
@@ -211,6 +226,7 @@ where
         return Ok(Some(MaterializedCallCandidates {
             is_incomplete: candidates.len() + unfit.len() < candidate_count,
             unfit,
+            undecided,
             ..MaterializedCallCandidates::new(
                 request,
                 prepared.expression,

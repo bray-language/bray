@@ -5,7 +5,7 @@ use bray_symbols::{
     SemanticValueStore, SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
 
-use super::semantic::{SemanticUnifier, named_parameters};
+use super::semantic::SemanticUnifier;
 use crate::compilation::implementation::ImplementationHeader;
 
 /// The substitution of each header under which two implementation headers produce the same subject or coherence key.
@@ -76,13 +76,10 @@ pub(in crate::compilation) fn implementation_may_satisfy(
     application: TraitApplicationId,
     values: &SemanticValueStore,
 ) -> bool {
-    let open = named_parameters(
-        [
-            SemanticReference::Type(subject),
-            SemanticReference::Substitution(values.trait_application_data(application).substitution()),
-        ],
-        values,
-    );
+    let open = values.named_parameters([
+        SemanticReference::Type(subject),
+        SemanticReference::Substitution(values.trait_application_data(application).substitution()),
+    ]);
 
     // The constraint can name parameters of this same implementation, and the two uses of one can differ.
     if header.parameters().iter().any(|parameter| open.contains(parameter)) {
