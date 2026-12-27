@@ -157,13 +157,7 @@ trusted internal func form_domain(pos capabilities: u32, main: u64, shared: bool
         return none;
     }
 
-    return trusted initialize_domain(
-        memory,
-        scheduler,
-        arena = arena,
-        services = services,
-        shared = shared
-    );
+    return trusted initialize_domain(memory, scheduler, arena = arena, services = services, shared = shared);
 }
 
 trusted internal func take_owner(pos owner: Owner?) -> Owner

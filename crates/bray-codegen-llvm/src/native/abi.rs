@@ -133,8 +133,7 @@ fn parameter_type<'context>(
 }
 
 fn parameter_is_indirect(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
-    kind == RuntimeAbiType::PanicReport
-        || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
+    kind == RuntimeAbiType::PanicReport || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
 }
 
 fn expands_parameter(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
