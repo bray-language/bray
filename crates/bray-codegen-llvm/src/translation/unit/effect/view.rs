@@ -2,6 +2,7 @@ use super::super::core::UnitTranslator;
 use super::super::support::{extract_value, insert_value, llvm, pointer_value};
 use bray_codegen::{
     CodegenCallableSignature, CodegenFailure, CodegenFieldLayout, CodegenParameterMapping, CodegenResultMapping,
+    CodegenTypeBehavior,
 };
 use bray_ir::{MirOperand, MirOperation, MirOperationId, MirPlace};
 use bray_symbols::{BorrowKind, CallableAbi, TypeId};
@@ -113,6 +114,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     /// Borrows the value that a box of a trait view hides, with the borrow of its storage policy that the view keeps.
+    ///
+    /// The default storage policy is the address of the value, so its borrow only has to read it.
     pub(super) fn translate_hidden_borrow(
         &mut self,
         operation: &MirOperation,
@@ -120,30 +123,39 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         owner: &MirPlace,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let storage = self.place(owner)?;
+        let witnesses = self.witnesses(storage, owner.ty())?;
+        let [policy, table] = self.owned_view_fields(owner.ty());
 
-        let entry = match kind {
-            BorrowKind::Shared => HiddenEntry::Borrow,
-            BorrowKind::Mutable => HiddenEntry::BorrowMut,
-        };
+        let is_heap = self
+            .type_mapping(policy.ty())
+            .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::HeapStorage));
 
-        let (witnesses, function) = self.hidden_entry(storage, owner.ty(), entry)?;
+        let data = if is_heap {
+            let place = self.field_place(storage, &policy)?;
+            let pointer = self.types.context().ptr_type(AddressSpace::default());
 
-        let pointer = self.witnesses_field(owner.ty()).ty();
+            self.load(place, pointer.into(), "view.data")?
+        } else {
+            let entry = match kind {
+                BorrowKind::Shared => HiddenEntry::Borrow,
+                BorrowKind::Mutable => HiddenEntry::BorrowMut,
+            };
 
-        let signature = CodegenCallableSignature::new(
-            [CodegenParameterMapping::direct(pointer, None, [])],
-            CodegenResultMapping::direct(pointer, None, []),
-            CallableAbi::Bray,
-            false,
-        )
-        .with_panic_report_context();
+            let function = self.hidden_entry(witnesses, entry)?;
 
-        // A storage borrow is total, so the outcome stays empty.
-        let context = self.checked_call_panic_report_context()?;
-        let function_type = self.types.function_type(&signature)?;
+            let signature = CodegenCallableSignature::new(
+                [CodegenParameterMapping::direct(table.ty(), None, [])],
+                CodegenResultMapping::direct(table.ty(), None, []),
+                CallableAbi::Bray,
+                false,
+            )
+            .with_panic_report_context();
 
-        let data = self
-            .invoke_indirect_with_panic_report_context(
+            // A storage borrow is total, so the outcome stays empty.
+            let context = self.checked_call_panic_report_context()?;
+            let function_type = self.types.function_type(&signature)?;
+
+            self.invoke_indirect_with_panic_report_context(
                 function_type,
                 function,
                 &signature,
@@ -151,7 +163,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 "view.borrow",
                 Some(context),
             )?
-            .expect("a storage borrow returns the address of the value");
+            .expect("a storage borrow returns the address of the value")
+        };
 
         self.borrowed_view(self.operation_result_type(operation), data, witnesses)
     }
@@ -171,12 +184,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             _ => HiddenEntry::Release,
         };
 
-        let (_, function) = self.hidden_entry(storage, owner.ty(), entry)?;
-
-        let pointer = self.witnesses_field(owner.ty()).ty();
+        let witnesses = self.witnesses(storage, owner.ty())?;
+        let function = self.hidden_entry(witnesses, entry)?;
+        let [_, table] = self.owned_view_fields(owner.ty());
 
         let signature = CodegenCallableSignature::new(
-            [pointer; 3].map(|ty| CodegenParameterMapping::direct(ty, None, [])),
+            [table.ty(); 3].map(|ty| CodegenParameterMapping::direct(ty, None, [])),
             CodegenResultMapping::Void,
             CallableAbi::Bray,
             false,
@@ -198,36 +211,41 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    /// Returns the witness table of a box of a trait view, and one function that the table holds for the hidden box.
-    fn hidden_entry(
+    /// Returns the witness table of a box of a trait view, which starts at `storage`.
+    fn witnesses(
         &mut self,
         storage: PointerValue<'context>,
         owner: TypeId,
-        entry: HiddenEntry,
-    ) -> Result<(PointerValue<'context>, PointerValue<'context>), CodegenFailure> {
-        let field = self.witnesses_field(owner);
-        let place = self.field_place(storage, &field)?;
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        let [_, table] = self.owned_view_fields(owner);
+        let place = self.field_place(storage, &table)?;
         let pointer = self.types.context().ptr_type(AddressSpace::default());
         let witnesses = self.load(place, pointer.into(), "view.witnesses")?;
-        let witnesses = pointer_value(witnesses).expect("the witnesses of a view are a table pointer");
 
+        Ok(pointer_value(witnesses).expect("the witnesses of a view are a table pointer"))
+    }
+
+    /// Returns one function that the witness table of a box of a trait view holds for the hidden box.
+    fn hidden_entry(
+        &mut self,
+        witnesses: PointerValue<'context>,
+        entry: HiddenEntry,
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
         let distance = entry.distance() * u64::from(self.types.target_data().get_pointer_byte_size(None));
         let offset = self.types.context().i64_type().const_int(distance, false).const_neg();
         let address = self.dynamic_offset_pointer(witnesses, offset, 1)?;
+        let pointer = self.types.context().ptr_type(AddressSpace::default());
         let function = llvm(self.builder.build_load(pointer, address, "view.hidden"))?;
 
-        Ok((
-            witnesses,
-            pointer_value(function).expect("the address of a function is a pointer"),
-        ))
+        Ok(pointer_value(function).expect("the address of a function is a pointer"))
     }
 
-    fn witnesses_field(&self, owner: TypeId) -> CodegenFieldLayout {
-        let [_, witnesses] = &*self.aggregate_fields(owner) else {
+    fn owned_view_fields(&self, owner: TypeId) -> [CodegenFieldLayout; 2] {
+        let [policy, witnesses] = &*self.aggregate_fields(owner) else {
             panic!("a box of a trait view consists of its storage policy and its witnesses: {owner:?}");
         };
 
-        witnesses.clone()
+        [policy.clone(), witnesses.clone()]
     }
 
     pub(super) fn translate_trait_view_method(

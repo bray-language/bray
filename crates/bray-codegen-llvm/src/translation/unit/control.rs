@@ -2,7 +2,7 @@ use super::super::panic::build_failure_branch;
 use super::core::UnitTranslator;
 use super::merge::{SharedExit, is_aggregate};
 use super::support::{int_value, integer_constant, llvm, pointer_value};
-use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeKind};
+use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirTerminatorKind, MirValueOrigin};
 use inkwell::builder::Builder;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue, StructValue};
@@ -95,6 +95,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.translate_cancellation_propagation(report)?;
             }
             MirTerminatorKind::PatternBranch { subject, predicate, matched, unmatched } => {
+                let succeeded = self.matches_success(subject, *predicate);
+
                 let condition = match (predicate, subject) {
                     (
                         MirPatternPredicate::NullablePresent | MirPatternPredicate::NullableAbsent,
@@ -125,7 +127,23 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.builder.position_at_end(source);
 
-                llvm(self.builder.build_conditional_branch(condition, matched_route, unmatched_route))?;
+                // An operation that can fail rarely does, whether the program passes the error on or handles it.
+                match succeeded {
+                    Some(true) => {
+                        let failed = llvm(self.builder.build_not(condition, "pattern.failed"))?;
+                        let context = self.types.context();
+
+                        build_failure_branch(context, &self.builder, failed, unmatched_route, matched_route)?;
+                    }
+                    Some(false) => {
+                        let context = self.types.context();
+
+                        build_failure_branch(context, &self.builder, condition, matched_route, unmatched_route)?;
+                    }
+                    None => {
+                        llvm(self.builder.build_conditional_branch(condition, matched_route, unmatched_route))?;
+                    }
+                }
             }
             MirTerminatorKind::Suspend {
                 kind, payload, resume_state, registration, wake, ..
@@ -189,6 +207,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             unit.operation(operation).expect("a value has a valid producer").kind(),
             MirOperationKind::Binary { operator, .. } if operator.tests_overflow()
         )
+    }
+
+    /// Returns whether a value of `Result` that matches a pattern succeeded, or none for any other value or pattern.
+    fn matches_success(&self, subject: &MirOperand, predicate: MirPatternPredicate) -> Option<bool> {
+        let MirPatternPredicate::ActiveUnionVariant(variant) = predicate else {
+            return None;
+        };
+
+        match self.type_mapping(self.operand_type(subject))?.behavior() {
+            Some(CodegenTypeBehavior::Result { success }) => Some(variant == success),
+            _ => None,
+        }
     }
 
     fn translate_suspension(

@@ -349,7 +349,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(grown.into())
     }
 
-    fn store_raw_buffer_field(
+    pub(super) fn store_raw_buffer_field(
         &self,
         buffer: PointerValue<'context>,
         llvm_type: BasicTypeEnum<'context>,
@@ -370,7 +370,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    fn load_raw_buffer(
+    pub(super) fn load_raw_buffer(
         &mut self,
         buffer: &bray_ir::MirOperand,
         buffer_type: bray_symbols::TypeId,

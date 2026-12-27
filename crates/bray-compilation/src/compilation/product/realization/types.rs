@@ -598,6 +598,7 @@ impl Compilation {
         {
             // A box of a value without a size has an allocation too.
             return Ok(pointer_mapping(ty, ty, realization.target, TargetAddressSpaceKind::Default)
+                .with_behavior(Some(bray_codegen::CodegenTypeBehavior::HeapStorage))
                 .with_unused_patterns(Some(CodegenUnusedPatterns::NULL)));
         }
 
@@ -674,7 +675,21 @@ impl Compilation {
                     mapping
                 })
             }
-            NamedTypeSymbolId::Union(union) => self.codegen_union_type(ty, union, substitution, realization),
+            NamedTypeSymbolId::Union(union) => {
+                let mapping = self.codegen_union_type(ty, union, substitution, realization)?;
+
+                if role != Some(bray_compiler_known::RepresentationRole::Result) {
+                    return Ok(mapping);
+                }
+
+                let success = self
+                    .available_compiler_known_symbols()
+                    .result_representation()
+                    .expect("selected compiler-known Result must have its representation")
+                    .success_variant();
+
+                Ok(mapping.with_behavior(Some(bray_codegen::CodegenTypeBehavior::Result { success })))
+            }
         }
     }
 }

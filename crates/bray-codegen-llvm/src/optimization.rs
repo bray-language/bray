@@ -4,6 +4,7 @@ mod elements;
 #[cfg(test)]
 mod fixture;
 mod pipeline;
+mod product;
 mod sum;
 
 pub(crate) use elements::Elements;

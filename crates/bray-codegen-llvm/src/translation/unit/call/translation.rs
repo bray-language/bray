@@ -1,5 +1,6 @@
 use super::super::core::UnitTranslator;
 use super::super::support::pointer_value;
+use crate::mapping::grows_buffer;
 use bray_codegen::{CodegenCallSite, CodegenCallableSignature, CodegenFailure, CodegenHelperMapping, CodegenTypeKind};
 use bray_ir::{MirCall, MirCallTarget};
 use inkwell::values::{BasicValueEnum, FunctionValue};
@@ -14,8 +15,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let helpers = self.operation_helpers(operation)?;
         let mut helpers = helpers.iter();
-        let semantic_arguments = self.evaluate_call_arguments(call)?;
-        let semantic_arguments = semantic_arguments.as_slice();
+        let mut semantic_arguments = self.evaluate_call_arguments(call)?;
+        let semantic_arguments = semantic_arguments.as_mut_slice();
 
         let default_helper = match call.target() {
             MirCallTarget::Lifecycle { role, ty } => Some(super::super::support::next_helper(
@@ -103,9 +104,22 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .unwrap_or_else(|| symbol.signature())
                     .clone();
 
+                let lent = if grows_buffer(function) {
+                    Some(self.lend_buffer(call, semantic_arguments)?)
+                } else {
+                    None
+                };
+
                 self.call_result = result_storage;
 
-                self.invoke_call_function(call, retains_call_outcome, function, &signature, semantic_arguments)
+                let result =
+                    self.invoke_call_function(call, retains_call_outcome, function, &signature, semantic_arguments)?;
+
+                if let Some(lent) = lent {
+                    self.return_buffer(lent)?;
+                }
+
+                Ok(result)
             }
             MirCallTarget::DefaultValue { .. } | MirCallTarget::Predicate(_) | MirCallTarget::Lifecycle { .. } => {
                 let helper =

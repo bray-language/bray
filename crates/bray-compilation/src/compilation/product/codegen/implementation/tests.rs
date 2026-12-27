@@ -1,5 +1,6 @@
 mod emission;
 mod empty_library;
+mod fast_paths;
 mod hosts;
 mod imported_templates;
 mod lifecycle;

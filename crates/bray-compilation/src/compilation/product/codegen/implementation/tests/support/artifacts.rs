@@ -17,9 +17,18 @@ pub(in super::super) fn library_ir(source: &str, optimization: bray_codegen::Opt
 
     let plan = development_native_plan(&compilation).expect("test library must reach native lowering");
 
+    plan_ir(&backend, &plan, optimization)
+}
+
+/// Returns the backend IR of every unit of a product.
+pub(in super::super) fn plan_ir(
+    backend: &bray_codegen_llvm::LlvmCodeGenerator,
+    plan: &crate::compilation::product::codegen::NativeProductPlan,
+    optimization: bray_codegen::OptimizationLevel,
+) -> String {
     let options = plan.options().with_optimization(optimization);
 
-    generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options)
+    generated_artifacts_of_kind_with_options(backend, plan, BackendArtifactKind::BackendIr, &options)
         .into_iter()
         .map(|bytes| String::from_utf8(bytes).expect("backend IR is UTF-8"))
         .collect::<Vec<_>>()

@@ -55,6 +55,11 @@ pub(crate) fn translate_instances<'context, 'request>(
 
         let translate = symbol.linkage() != CodegenLinkage::Import;
 
+        // The attributes also tell how to call a function, so all of them exist before the first body.
+        if translate {
+            apply_instance_optimization_attributes(function, instance, types).map_err(TranslationError::Failed)?;
+        }
+
         let trampoline = symbol.native_entry().filter(|_| translate).map(|entry| {
             module
                 .get_function(entry.name().as_str())
@@ -92,8 +97,6 @@ pub(crate) fn translate_instances<'context, 'request>(
         if !translate {
             continue;
         }
-
-        apply_instance_optimization_attributes(function, instance, types).map_err(TranslationError::Failed)?;
 
         translate_instance(context, module, request, instance, symbol, function, trampoline, types, debug)
             .map_err(TranslationError::Failed)?;

@@ -5,13 +5,19 @@ using core.memory;
 // Makes room for more bytes, or returns `false` and leaves the buffer alone when no memory is available.
 trusted internal func try_reserve_bytes(pos buffer: &mut RawBuffer<u8>, additional: usize) -> bool
     ensures(buffer.initialized == old.buffer.initialized, !result || buffer.initialized + additional <= buffer.capacity)
-    uses(manual_alloc)
 {
     if additional <= buffer.capacity - buffer.initialized
     {
         return true;
     }
 
+    return grow_bytes(&mut buffer.*, additional = additional);
+}
+
+trusted internal func grow_bytes(pos buffer: &mut RawBuffer<u8>, additional: usize) -> bool
+    ensures(buffer.initialized == old.buffer.initialized, !result || buffer.initialized + additional <= buffer.capacity)
+    uses(manual_alloc)
+{
     if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
     {
         return false;

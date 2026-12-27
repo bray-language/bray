@@ -473,6 +473,13 @@ pub enum CodegenTypeBehavior {
     PanicReport,
     /// Immutable UTF-8 text with shared owned storage.
     String,
+    /// The default storage policy of a box, which is the address of the value whatever type the value has.
+    HeapStorage,
+    /// The union of a value and the error that takes its place when an operation fails.
+    Result {
+        /// The variant of an operation that succeeded.
+        success: UnionVariantSymbolId,
+    },
     /// A C-layout product with one flexible trailing element sequence.
     FlexibleAggregate {
         /// Trailing element representation.
