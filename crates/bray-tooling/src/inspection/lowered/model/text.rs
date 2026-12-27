@@ -1,7 +1,7 @@
 use bray_bound_tree::{ConversionTarget, PatternOperation};
 use bray_ir::{
-    MirAggregateKind, MirBinaryOperator, MirBlockKind, MirCleanupPhase, MirImmediateValue, MirRuntimeReference,
-    MirStorageKind, MirStoreKind, MirUnaryOperator, MirUnitKind,
+    MirAggregateKind, MirBinaryOperator, MirBlockKind, MirCleanupPhase, MirElementOperation, MirImmediateValue,
+    MirRuntimeReference, MirStorageKind, MirStoreKind, MirUnaryOperator, MirUnitKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, SemanticValueStore};
 use std::fmt::Write;
@@ -183,6 +183,33 @@ pub(super) fn binary_operator(operator: MirBinaryOperator) -> &'static str {
         MirBinaryOperator::AddOverflows => "add_overflows",
         MirBinaryOperator::SubtractOverflows => "subtract_overflows",
         MirBinaryOperator::MultiplyOverflows => "multiply_overflows",
+    }
+}
+
+pub(super) fn element_operation(operation: MirElementOperation) -> &'static str {
+    match operation {
+        MirElementOperation::Unary(operator) => unary_operator(operator),
+        MirElementOperation::Binary(operator) => binary_operator(operator),
+        MirElementOperation::Minimum => "minimum",
+        MirElementOperation::Maximum => "maximum",
+        MirElementOperation::SaturatingAdd => "saturating_add",
+        MirElementOperation::SaturatingSubtract => "saturating_subtract",
+        MirElementOperation::SaturatingMultiply => "saturating_multiply",
+        MirElementOperation::Select => "select",
+        MirElementOperation::Any => "any",
+        MirElementOperation::All => "all",
+        MirElementOperation::Bits => "bits",
+        MirElementOperation::Permute => "permute",
+        MirElementOperation::InterleaveLow => "interleave_low",
+        MirElementOperation::InterleaveHigh => "interleave_high",
+        MirElementOperation::Convert => "convert",
+        MirElementOperation::Reinterpret => "reinterpret",
+        MirElementOperation::Sum => "sum",
+        MirElementOperation::SumOverflows => "sum_overflows",
+        MirElementOperation::Smallest => "smallest",
+        MirElementOperation::Largest => "largest",
+        MirElementOperation::Load => "load",
+        MirElementOperation::Splat => "splat",
     }
 }
 

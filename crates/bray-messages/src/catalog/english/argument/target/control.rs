@@ -159,6 +159,14 @@ pub(in super::super) fn format_english_target_control_problem(problem: &Problem)
             "constraint {} places a {width}-bit value in a register class of {limit} bits",
             code(constraint)
         ),
+        Problem::RegisterVectorInScalarClass { constraint } => format!(
+            "constraint {} places several values in a register class that holds one",
+            code(constraint)
+        ),
+        Problem::RegisterVectorWidth { constraint, width, register } => format!(
+            "constraint {} places {width} bits of values in registers of {register} bits, which they have to fill exactly",
+            code(constraint)
+        ),
         Problem::TemplateNul => String::from("the template contains a NUL character"),
         Problem::TemplatePlaceholderNumber { placeholder } => {
             format!("template placeholder {} has no operand number", code(placeholder))
@@ -264,6 +272,8 @@ mod tests {
             Problem::RegisterPointerInFloatingClass { constraint: text() },
             Problem::RegisterFloatingInIntegerClass { constraint: text() },
             Problem::RegisterTooWide { constraint: text(), width: 32, limit: 8 },
+            Problem::RegisterVectorInScalarClass { constraint: text() },
+            Problem::RegisterVectorWidth { constraint: text(), width: 128, register: 256 },
             Problem::TemplateNul,
             Problem::TemplatePlaceholderNumber { placeholder: text() },
             Problem::TemplatePlaceholderUnclosed { placeholder: text() },
@@ -304,7 +314,7 @@ mod tests {
         }
 
         // The list above holds every variant once, so a new variant must join it.
-        assert_eq!(keys.len(), 48);
+        assert_eq!(keys.len(), 50);
     }
 
     #[test]

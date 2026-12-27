@@ -70,7 +70,13 @@ pub(in crate::output::diagnostic::json) fn target_control_problem_json(problem: 
         | Problem::RegisterTypeNotScalar { constraint }
         | Problem::RegisterIntegerInFloatingClass { constraint }
         | Problem::RegisterPointerInFloatingClass { constraint }
-        | Problem::RegisterFloatingInIntegerClass { constraint } => vec![text("constraint", constraint)],
+        | Problem::RegisterFloatingInIntegerClass { constraint }
+        | Problem::RegisterVectorInScalarClass { constraint } => vec![text("constraint", constraint)],
+        Problem::RegisterVectorWidth { constraint, width, register } => vec![
+            text("constraint", constraint),
+            problem_count_u64("width", *width),
+            problem_count_u64("register", *register),
+        ],
         Problem::TemplatePlaceholderNumber { placeholder } | Problem::TemplatePlaceholderUnclosed { placeholder } => {
             vec![text("placeholder", placeholder)]
         }

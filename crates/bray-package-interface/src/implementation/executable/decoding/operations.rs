@@ -3,8 +3,9 @@ use bray_bound_tree::{
 };
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirAnonymousCallableReference, MirBinaryOperator, MirConstruction,
-    MirConstructionInput, MirExecutableTemplateId, MirImportedExecutableKey, MirNumericConversionKind,
-    MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
+    MirConstructionInput, MirElementOperation, MirElements, MirExecutableTemplateId, MirImportedExecutableKey,
+    MirNumericConversionKind, MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind,
+    MirUnaryOperator,
 };
 use bray_symbols::SymbolOrdinal;
 
@@ -126,6 +127,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 projection: self.pattern_projection()?,
                 operation: self.pattern_operation()?,
             }),
+            35 => Ok(MirOperationKind::Elements(MirElements::new(
+                self.element_operation()?,
+                self.operands()?,
+            ))),
             11 => Ok(MirOperationKind::Call(Box::new(self.call()?))),
             12 => Ok(MirOperationKind::Memory(Box::new(self.memory_operation()?))),
             13 => Ok(MirOperationKind::Text(self.text_operation()?)),
@@ -291,6 +296,36 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             2 => Ok(MirAggregateKind::RepeatedArray),
             3 => Ok(MirAggregateKind::NullablePresent),
             4 => Ok(MirAggregateKind::Range),
+            other => Err(unknown_tag(field, other)),
+        }
+    }
+
+    fn element_operation(&mut self) -> Result<MirElementOperation, ExecutableTemplateDecodeError> {
+        let field = ExecutableTemplateField::ElementOperation;
+
+        match read_u32(&mut self.reader, field)? {
+            0 => Ok(MirElementOperation::Unary(self.unary_operator()?)),
+            1 => Ok(MirElementOperation::Binary(self.binary_operator()?)),
+            2 => Ok(MirElementOperation::Minimum),
+            3 => Ok(MirElementOperation::Maximum),
+            4 => Ok(MirElementOperation::Select),
+            5 => Ok(MirElementOperation::Any),
+            6 => Ok(MirElementOperation::All),
+            7 => Ok(MirElementOperation::Bits),
+            8 => Ok(MirElementOperation::Permute),
+            9 => Ok(MirElementOperation::InterleaveLow),
+            10 => Ok(MirElementOperation::InterleaveHigh),
+            11 => Ok(MirElementOperation::Convert),
+            12 => Ok(MirElementOperation::Reinterpret),
+            13 => Ok(MirElementOperation::Sum),
+            14 => Ok(MirElementOperation::SumOverflows),
+            15 => Ok(MirElementOperation::Smallest),
+            16 => Ok(MirElementOperation::Largest),
+            17 => Ok(MirElementOperation::Load),
+            18 => Ok(MirElementOperation::Splat),
+            19 => Ok(MirElementOperation::SaturatingAdd),
+            20 => Ok(MirElementOperation::SaturatingSubtract),
+            21 => Ok(MirElementOperation::SaturatingMultiply),
             other => Err(unknown_tag(field, other)),
         }
     }

@@ -2516,6 +2516,12 @@ const NOTE_MEET_TRAIT_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePar
 const NOTE_CONSTRAIN_REFINED_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Whether a type meets a refinement depends only on its implementation of the refined trait. State the constraint on that trait, or in the `with(...)` clause of the code that uses the refinement.",
 )];
+const NOTE_NAME_UNMET_TYPE_CONSTRAINT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("The arguments don't meet the constraint "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" of the type."),
+];
+
 const NOTE_MEET_TYPE_CONSTRAINTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Use type arguments that meet the `with(...)` clause of the type, or state the same constraints in the `with(...)` clause of this declaration.",
 )];
@@ -2682,7 +2688,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::CharacterLiteralMustContainOneScalar
         | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
         | DiagnosticNoteKind::InterfaceDependencyContext
-        | DiagnosticNoteKind::LinkPlanContext => RenderedDiagnosticNoteKind::Note,
+        | DiagnosticNoteKind::LinkPlanContext
+        | DiagnosticNoteKind::NameUnmetTypeConstraint => RenderedDiagnosticNoteKind::Note,
         DiagnosticNoteKind::ReturnRequiredResult
         | DiagnosticNoteKind::AddElseBody
         | DiagnosticNoteKind::FollowTraitRequirement
@@ -3883,7 +3890,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
         | DiagnosticNoteKind::YieldBelongsToRegion
         | DiagnosticNoteKind::LoopControlBelongsToLoop
-        | DiagnosticNoteKind::KeywordCoversWholeExpression => expression_note_template(kind),
+        | DiagnosticNoteKind::KeywordCoversWholeExpression
+        | DiagnosticNoteKind::SeparateStarFromTargetSelection
+        | DiagnosticNoteKind::TargetSelectionNeedsIndirection => expression_note_template(kind),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
@@ -3997,12 +4006,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
-        DiagnosticNoteKind::SeparateStarFromTargetSelection => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Put a space between `.*` and the operator after it, as in `x.* ** 2` to raise the target to a power.",
-        )]),
-        DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
-        )]),
         DiagnosticNoteKind::ParenthesizeComparison
         | DiagnosticNoteKind::ComparePresentValue
         | DiagnosticNoteKind::CompareWhatViewOrCallableGives
@@ -4058,6 +4061,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::CallNeedsTypeCondition
         | DiagnosticNoteKind::WriteGenericArguments
         | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
+        | DiagnosticNoteKind::NameUnmetTypeConstraint
         | DiagnosticNoteKind::MeetTypeConstraints
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly => type_note_template(kind),
         DiagnosticNoteKind::NameTraitArguments
@@ -4082,6 +4086,12 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
 /// Returns the notes about what an expression covers and where its value goes.
 const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
+        DiagnosticNoteKind::SeparateStarFromTargetSelection => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Put a space between `.*` and the operator after it, as in `x.* ** 2` to raise the target to a power.",
+        )]),
+        DiagnosticNoteKind::TargetSelectionNeedsIndirection => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`.*` names the target of a borrow, a box or a `DataPointer<T>`. Remove it to use the value itself, or select the field that holds the pointer, as in `p.address.*`.",
+        )]),
         DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult => MessageTemplate::new(&[MessageTemplatePart::Text(
             "use `_ = expression;` to acknowledge an intentionally unused result",
         )]),
@@ -4185,6 +4195,7 @@ const fn type_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ChangeFieldTypeOrStateCondition => {
             MessageTemplate::new(NOTE_CHANGE_FIELD_TYPE_OR_STATE_CONDITION)
         }
+        DiagnosticNoteKind::NameUnmetTypeConstraint => MessageTemplate::new(NOTE_NAME_UNMET_TYPE_CONSTRAINT),
         DiagnosticNoteKind::MeetTypeConstraints => MessageTemplate::new(NOTE_MEET_TYPE_CONSTRAINTS),
         DiagnosticNoteKind::StoreRecursiveFieldIndirectly => {
             MessageTemplate::new(NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY)

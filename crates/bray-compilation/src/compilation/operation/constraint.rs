@@ -1,17 +1,20 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_checker::GenericConstraintScope;
 use bray_diagnostics::DiagnosticBag;
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_symbols::{
-    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericDeclarationTemplateQuery, GenericOwnerId,
-    GenericTypeConstraintsQuery, ImplementationSymbolId, SelfTypeContext, SymbolOrdinal, SymbolQueryRequest,
-    TraitApplicationData, TypeData,
+    AnySymbolId, CheckedConstraint, CheckedConstraintKind, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
+    GenericOwnerId, GenericTypeConstraintsQuery, ImplementationSymbolId, SelfTypeContext, SymbolOrdinal,
+    SymbolQueryRequest, TraitApplicationData, TypeData,
 };
 
 use crate::compilation::binder::{
     CompilationBindingContext, binding_query_error, enclosing_static_guards, symbol_ancestry,
 };
-use crate::compilation::generic_constraint::{enclosing_header_constraints, implementation_header_constraints};
+use crate::compilation::generic_constraint::{
+    enclosing_header_constraints, generic_constraint_scope, implementation_header_constraints,
+};
 use crate::compilation::substitution::identity_substitution;
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::FactQueryError;
@@ -27,7 +30,10 @@ pub(in crate::compilation) fn unit_generic_constraints(
         .symbol_for_key(key.declared_owner())
         .expect("a checked unit retains its declaration");
 
-    let mut result = generic_constraints_of(binding_context, owner, diagnostics)?;
+    // A clause can't rely on its own predicates while they are checked.
+    let mut result = generic_constraints_of(binding_context, owner, diagnostics, |owner| {
+        Ok(*generic_constraint_scope(binding_context, key, owner)?.value() == GenericConstraintScope::Complete)
+    })?;
 
     result.extend(placement_constraints(binding_context, key, result.len())?);
 
@@ -134,26 +140,32 @@ pub(in crate::compilation) fn enclosing_generic_constraints(
     owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
-    let mut result = generic_constraints_of(binding_context, owner, diagnostics)?;
+    let mut result = generic_constraints_of(binding_context, owner, diagnostics, |_| Ok(false))?;
 
     result.extend(numbered(enclosing_header_constraints(binding_context, owner)?, result.len()));
 
     normalized(binding_context, result, diagnostics)
 }
 
-/// Returns the constraints of a declaration and of the declarations around it, as they state them.
+/// Returns the constraints of a declaration and of the declarations around it, as they state them. Constant predicates
+/// are among them for the declarations that `has_predicates` accepts.
 fn generic_constraints_of(
     binding_context: &CompilationBindingContext<'_>,
     mut owner: AnySymbolId,
     diagnostics: &mut DiagnosticBag,
+    has_predicates: impl Fn(GenericOwnerId) -> Result<bool, FactQueryError>,
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
     let mut result = Vec::new();
 
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
-            let constraints = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))
-                .map_err(binding_query_error)?;
+            let constraints = if has_predicates(generic_owner)? {
+                binding_context.resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(generic_owner))
+            } else {
+                binding_context
+                    .resolve_symbol_query(SymbolQueryRequest::<GenericTypeConstraintsQuery>::new(generic_owner))
+            }
+            .map_err(binding_query_error)?;
 
             *diagnostics = diagnostics.merged(constraints.diagnostics());
 

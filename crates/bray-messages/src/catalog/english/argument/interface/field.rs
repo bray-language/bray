@@ -174,6 +174,7 @@ const fn format_english_executable_template_field(field: DiagnosticExecutableTem
         Field::UnaryOperator => "unary operator",
         Field::BinaryOperator => "binary operator",
         Field::AggregateKind => "aggregate kind",
+        Field::ElementOperation => "array element operation",
         Field::NumericConversionKind => "numeric conversion kind",
         Field::ConstructionTarget => "construction target",
         Field::ConstructionInput => "construction input",

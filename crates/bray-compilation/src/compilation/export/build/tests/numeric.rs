@@ -1,12 +1,13 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_symbols::ConstantValueKind;
 
-use super::fixtures::{execution_consumer, source_constant_value, standard_library_compilation};
+use super::fixtures::{INTEGER_POLICY_NAMES, execution_consumer, source_constant_value, standard_library_compilation};
 
-const NUMERIC_SOURCES: [&str; 3] = [
+const NUMERIC_SOURCES: [&str; 4] = [
     include_str!("../../../../../../../standard-library/std/src/std.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
     include_str!("../../../../../../../standard-library/std/src/numeric/limits.bray"),
+    INTEGER_POLICY_NAMES,
 ];
 
 #[test]

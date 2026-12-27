@@ -192,6 +192,18 @@ pub(super) const MEMORY_SOURCES: [&str; 8] = [
     include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
 ];
 
+/// The policy names that also accept vectors, with only their arms for integers, so a test needs no source of vectors.
+pub(super) const INTEGER_POLICY_NAMES: &str = r#"
+    module std.numeric;
+
+    overload wrapping_add = { wrapping_add_integers }
+    overload wrapping_subtract = { wrapping_subtract_integers }
+    overload wrapping_multiply = { wrapping_multiply_integers }
+    overload saturating_add = { saturating_add_integers }
+    overload saturating_subtract = { saturating_subtract_integers }
+    overload saturating_multiply = { saturating_multiply_integers }
+"#;
+
 /// Compiles the standard-library memory sources followed by `sources` as the `std` package.
 pub(super) fn memory_library_compilation<'source>(sources: impl IntoIterator<Item = &'source str>) -> Compilation {
     standard_library_compilation(MEMORY_SOURCES.into_iter().chain(sources))

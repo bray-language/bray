@@ -19,6 +19,12 @@ scope Ambient at ambient {
         surface { predicate integer<T>(); }
     }
 
+    declaration VectorElementCondition {
+        implementation VectorElementCondition;
+
+        surface { predicate vector_element<T>(); }
+    }
+
     declaration SameStorageCondition {
         implementation SameStorageCondition;
 

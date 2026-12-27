@@ -419,6 +419,7 @@ impl<'body> PromiseScan<'body> {
             | MirOperationKind::Aggregate(_)
             | MirOperationKind::Construct(_)
             | MirOperationKind::Convert { .. }
+            | MirOperationKind::Elements(_)
             | MirOperationKind::NumericConversion { .. }
             | MirOperationKind::NullableQuery(_)
             | MirOperationKind::PatternProjection { .. }

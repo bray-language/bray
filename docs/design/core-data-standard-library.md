@@ -15,6 +15,7 @@ library declaration compiler-known.
 | `std.format`                  | Typed formatting requests and sinks                  |
 | `std.hash`, `std.order`       | Hashing and ordering policies and algorithms         |
 | `std.numeric`                 | Explicit numeric policies and utilities              |
+| `std.simd`                    | Operations on several numbers at once                |
 
 Compiler-known contracts and `std.memory` support bytes, text, and traversal. Hashing and ordering support collections.
 Formatting consumes these lower-level abstractions, and I/O and other service libraries adapt them. Shared contracts
@@ -69,6 +70,19 @@ contracts across containers.
 Numeric utilities build on the language's exact types and conversion rules. Typed bounds and default checked-arithmetic
 methods share behavior across integer implementations. Policy-bearing operations expose rounding, saturation, or
 wrapping explicitly rather than weakening the language's ordinary arithmetic.
+
+## Vectors
+
+`Simd` and `SimdMask` are ordinary structures around an array, and their operators and methods are written in Bray. The
+compiler knows a small set of internal functions on the elements of arrays, not the types. So layout, passing, storage
+and package interfaces need no rules for vectors, and packages built for different CPUs agree on them. Code generation
+loads an array into a vector register for each operation, and LLVM removes the memory between two operations.
+
+Constant evaluation and code generation define each operation on elements independently of the target. LLVM splits a
+vector that is larger than the registers.
+
+Vectors of integers have no `/` or `%`, because no supported CPU divides several integers at once and an operator that
+is slower than a loop would mislead.
 
 ## Related documents
 

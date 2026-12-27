@@ -4,6 +4,7 @@ mod conversion;
 mod diagnostic;
 pub(crate) use diagnostic::diagnostic_operation;
 pub use diagnostic::{constant_cycle_diagnostic, constant_eligibility_diagnostic};
+mod elements;
 mod equality;
 pub(crate) mod floating;
 mod input;

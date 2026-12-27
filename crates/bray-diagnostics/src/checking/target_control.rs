@@ -177,6 +177,14 @@ pub enum DiagnosticTargetControlProblem {
         width: u64,
         limit: u64,
     },
+    RegisterVectorInScalarClass {
+        constraint: DiagnosticSnippet,
+    },
+    RegisterVectorWidth {
+        constraint: DiagnosticSnippet,
+        width: u64,
+        register: u64,
+    },
     TemplateNul,
     TemplatePlaceholderNumber {
         placeholder: DiagnosticSnippet,
@@ -240,6 +248,8 @@ impl DiagnosticTargetControlProblem {
             Self::RegisterPointerInFloatingClass { .. } => "register_pointer_in_floating_class",
             Self::RegisterFloatingInIntegerClass { .. } => "register_floating_in_integer_class",
             Self::RegisterTooWide { .. } => "register_too_wide",
+            Self::RegisterVectorInScalarClass { .. } => "register_vector_in_scalar_class",
+            Self::RegisterVectorWidth { .. } => "register_vector_width",
             Self::TemplateNul => "template_nul",
             Self::TemplatePlaceholderNumber { .. } => "template_placeholder_number",
             Self::TemplatePlaceholderUnclosed { .. } => "template_placeholder_unclosed",

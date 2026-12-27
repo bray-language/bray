@@ -9,10 +9,11 @@ use bray_diagnostics::{
     DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticResult,
 };
 use bray_symbols::{
-    AnySymbolId, CallableOverloadSymbolId, CallableOverloadTemplateQuery, CallableSignatureQuery,
-    CallableSignatureTemplate, CallableSymbolId, GenericDeclarationTemplate, GenericDeclarationTemplateQuery,
-    GenericOwnerId, ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTypeSymbolId,
-    OverloadArmTemplate, SymbolGraph, SymbolOrigin, SymbolQueryRequest, TraitSymbolId, diagnostic_symbol_kind,
+    AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableOverloadSymbolId, CallableOverloadTemplateQuery,
+    CallableSignature, CallableSignatureQuery, CallableSymbolId, GenericDeclarationTemplate,
+    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationSymbolId, ImportedSymbolSkeleton,
+    MemberLookupResult, NamedTypeSymbolId, OverloadArmTemplate, SymbolGraph, SymbolOrigin, SymbolQueryRequest,
+    TraitSymbolId, diagnostic_symbol_kind,
 };
 use bray_syntax::PathSyntax;
 
@@ -20,7 +21,8 @@ use super::Compilation;
 use super::binder::{CompilationBindingContext, binding_query_error};
 use super::diagnostics::symbol_diagnostic_identity;
 use super::foreign::diagnostic::template_diagnostic_type;
-use super::overlap::callable_selection_surfaces_overlap;
+use super::overlap::callable_selection_overlaps;
+use super::substitution::identity_substitution;
 use crate::compilation::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };
@@ -37,7 +39,7 @@ enum CallableFamilyContext {
 #[derive(Clone)]
 struct CallableArm {
     anchor: SyntaxAnchor,
-    signature: Arc<bray_diagnostics::DiagnosticResult<CallableSignatureTemplate>>,
+    signature: CallableSignature,
     generic: Arc<bray_diagnostics::DiagnosticResult<GenericDeclarationTemplate>>,
     context: Option<CallableFamilyContext>,
     may_be_satisfied: bool,
@@ -65,8 +67,6 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
 
         let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
-
-        let values = self.semantic_value_store()?;
 
         let mut diagnostics = DiagnosticBag::new();
         let mut memberships = BTreeMap::new();
@@ -187,13 +187,7 @@ impl Compilation {
                         continue;
                     }
 
-                    if callable_selection_surfaces_overlap(
-                        left.signature.value(),
-                        left.generic.value().parameters(),
-                        right.signature.value(),
-                        right.generic.value().parameters(),
-                        values,
-                    ) {
+                    if self.callable_arms_conflict([left, right], cancellation)? {
                         diagnostics.add(problem_diagnostic(
                             left.anchor,
                             DiagnosticKind::CheckingConflictingCallableOverloadSignature,
@@ -219,6 +213,34 @@ impl Compilation {
         }
 
         Ok(diagnostics)
+    }
+
+    /// Returns whether one call can match both arms: their parameters fit the same arguments, and the `with(...)`
+    /// clause of neither arm is disproven for them.
+    fn callable_arms_conflict(
+        &self,
+        [left, right]: [&CallableArm; 2],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let overlaps = callable_selection_overlaps(
+            &left.signature,
+            left.generic.value(),
+            &right.signature,
+            right.generic.value(),
+            self.semantic_value_store()?,
+        )
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+        for [left_substitution, right_substitution] in overlaps {
+            let disproven = self.generic_declaration_excluded(left.generic.value(), left_substitution, cancellation)?
+                || self.generic_declaration_excluded(right.generic.value(), right_substitution, cancellation)?;
+
+            if !disproven {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     /// Returns the declarations that an overload lists. The check of the overload reports a name that isn't found.
@@ -324,6 +346,22 @@ impl Compilation {
             parameter_types,
             template_diagnostic_type(self, signature.value().result(), cancellation)?,
         );
+
+        let instance = CallableInstanceData::new(
+            CallableDefinitionId::try_new(callable.into_any()).expect("an overload arm is callable"),
+            identity_substitution(self.semantic_value_store()?, owner, generic.value().parameters())?,
+        );
+
+        // The check of the arm's declaration reports what is wrong with its types.
+        let Some(signature) = self.resolve_callable_signature_types(
+            binding_context,
+            instance,
+            &self.checker_context(cancellation)?,
+            &mut DiagnosticBag::new(),
+        )?
+        else {
+            return Ok(None);
+        };
 
         Ok(Some(CallableArm {
             anchor,

@@ -6,8 +6,9 @@ use bray_bound_tree::{
     ConstructionInputId, ConstructionTarget, ConversionTarget, PatternOperation, PatternProjection, SelectedConversion,
 };
 use bray_ir::{
-    MirAggregateKind, MirBinaryOperator, MirConstructionInput, MirHostOperation, MirNumericConversionKind,
-    MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind, MirUnaryOperator,
+    MirAggregateKind, MirBinaryOperator, MirConstructionInput, MirElementOperation, MirHostOperation,
+    MirNumericConversionKind, MirOperationKind, MirPanicCause, MirStoreKind, MirTextOperation, MirTextOperationKind,
+    MirUnaryOperator,
 };
 
 use super::super::support::{write_bool, write_count};
@@ -165,6 +166,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirOperationKind::Memory(operation) => {
                 self.wire.write_u32(12);
                 self.memory_operation(operation)?;
+            }
+            MirOperationKind::Elements(elements) => {
+                self.wire.write_u32(35);
+                self.element_operation(elements.operation());
+                self.operands(elements.operands())?;
             }
             MirOperationKind::Text(operation) => {
                 self.wire.write_u32(13);
@@ -383,6 +389,45 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirAggregateKind::NullablePresent => 3,
             MirAggregateKind::Range => 4,
         });
+    }
+
+    fn element_operation(&mut self, operation: MirElementOperation) {
+        let tag = match operation {
+            MirElementOperation::Unary(operator) => {
+                self.wire.write_u32(0);
+                self.unary_operator(operator);
+
+                return;
+            }
+            MirElementOperation::Binary(operator) => {
+                self.wire.write_u32(1);
+                self.binary_operator(operator);
+
+                return;
+            }
+            MirElementOperation::Minimum => 2,
+            MirElementOperation::Maximum => 3,
+            MirElementOperation::Select => 4,
+            MirElementOperation::Any => 5,
+            MirElementOperation::All => 6,
+            MirElementOperation::Bits => 7,
+            MirElementOperation::Permute => 8,
+            MirElementOperation::InterleaveLow => 9,
+            MirElementOperation::InterleaveHigh => 10,
+            MirElementOperation::Convert => 11,
+            MirElementOperation::Reinterpret => 12,
+            MirElementOperation::Sum => 13,
+            MirElementOperation::SumOverflows => 14,
+            MirElementOperation::Smallest => 15,
+            MirElementOperation::Largest => 16,
+            MirElementOperation::Load => 17,
+            MirElementOperation::Splat => 18,
+            MirElementOperation::SaturatingAdd => 19,
+            MirElementOperation::SaturatingSubtract => 20,
+            MirElementOperation::SaturatingMultiply => 21,
+        };
+
+        self.wire.write_u32(tag);
     }
 
     fn numeric_conversion_kind(&mut self, kind: MirNumericConversionKind) {

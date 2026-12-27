@@ -1,5 +1,5 @@
 use crate::compilation::template::generic_template_inputs;
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundReferenceTarget, CheckedTemplateInputKind, CheckedTemplateKind};
 use bray_package_interface::InterfacePredicateDefinition;
 use bray_symbols::{
@@ -11,11 +11,11 @@ use super::super::PackageInterfaceExportError;
 use super::super::template::export_checked_source_template;
 use super::context::SemanticExporter;
 use super::declarations::ExportedDeclarations;
-use super::defaults::{generic_parameters, push_declaration_template};
+use super::defaults::push_declaration_template;
 use super::implementation::predicate_definition;
 use super::templates::incomplete;
 use crate::compilation::Compilation;
-use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::binder::{CompilationBindingContext, visible_generic_parameters};
 use crate::compilation::template::SourceTemplateInput;
 
 pub(super) fn export_predicate_semantics(
@@ -76,7 +76,7 @@ pub(super) fn export_predicate_semantics(
     }
 
     inputs.extend(
-        generic_template_inputs(compilation, generic_parameters(binder, symbol)?)
+        generic_template_inputs(compilation, visible_generic_parameters(binder.symbols(), symbol))
             .map_err(super::super::fact_query_export_error)?,
     );
 

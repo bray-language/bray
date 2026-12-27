@@ -268,7 +268,7 @@ impl Compilation {
     }
 
     /// Decides a static condition from the types and the values in it alone.
-    fn closed_condition_outcome(
+    pub(super) fn closed_condition_outcome(
         &self,
         condition: CheckedConstraintKind,
         cancellation: &CancellationToken,

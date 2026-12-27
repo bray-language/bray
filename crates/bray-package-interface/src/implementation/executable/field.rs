@@ -62,6 +62,7 @@ define_executable_template_fields! {
     UnaryOperator => "Unary operator.";
     BinaryOperator => "Binary operator.";
     AggregateKind => "Aggregate category.";
+    ElementOperation => "Category of an operation on array elements.";
     NumericConversionKind => "Numeric conversion category.";
     ConstructionTarget => "Construction target category.";
     ConstructionInput => "Construction input category.";

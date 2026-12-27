@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_ir::MirFieldReference;
 use bray_symbols::{CallableAbi, IntegerConstant, TypeId, UnionVariantSymbolId};
-use bray_target::TargetValueLayout;
+use bray_target::{TargetLayoutContract, TargetValueLayout};
 
 use crate::{
     CodegenAggregateCoercion, CodegenBitPattern, CodegenInstanceKey, CodegenUnusedPatterns, TargetAddressSpaceKind,
@@ -492,6 +492,27 @@ impl CodegenTypeKind {
         variants.iter().find(|layout| layout.variant() == variant)
     }
 
+    /// Whether a value stays in memory although it fits two registers, because it has an array of more than two
+    /// elements. Each element would otherwise take a register of its own.
+    pub fn has_long_array<'mapping>(&self, mapping: &impl Fn(TypeId) -> &'mapping CodegenTypeMapping) -> bool {
+        let inside = |ty| mapping(ty).kind().has_long_array(mapping);
+
+        match self {
+            Self::Array { element, length } => {
+                let sized = mapping(*element).layout().is_some_and(|layout| layout.size() > 0);
+
+                *length > 2 && sized || inside(*element)
+            }
+            Self::Nullable { element, .. } => inside(*element),
+            Self::Aggregate(fields) => fields.iter().any(|field| inside(field.ty())),
+            Self::Union { variants, .. } => variants
+                .iter()
+                .flat_map(CodegenUnionVariantLayout::fields)
+                .any(|field| inside(field.ty())),
+            _ => false,
+        }
+    }
+
     /// Returns the single error payload of an established fallible result mapping.
     pub fn fallible_error_field(
         &self,
@@ -576,6 +597,23 @@ impl CodegenTypeMapping {
             behavior: None,
             unused_patterns: None,
         }
+    }
+
+    /// Returns the type of the field that a transparent product has the representation of.
+    pub fn transparent_field(&self) -> Option<TypeId> {
+        let CodegenTypeKind::Aggregate(fields) = &self.kind else {
+            return None;
+        };
+
+        if self.layout?.contract() != TargetLayoutContract::Transparent {
+            return None;
+        }
+
+        let [field] = fields.as_ref() else {
+            panic!("a transparent product has one storage field, got {self:?}");
+        };
+
+        Some(field.ty())
     }
 
     /// Shares this physical representation with another semantic type, without its behavior.

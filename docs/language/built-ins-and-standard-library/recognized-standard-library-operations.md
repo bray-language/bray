@@ -59,6 +59,10 @@ maximum, whichever rule is selected. The ordinary requirement rejects other valu
 `std.numeric.supports_rounding<Target, Source>()` reports the supported type domain, and
 `std.numeric.in_rounding_domain<Target, Source>(source)` observes the value domain for a supported pair.
 
+`std.numeric.converts_losslessly<Target, Source>()` returns whether a numeric type has a built-in
+[plain conversion](../expressions/conversion-expressions.md) to another one. That holds when the target type has an equal
+value for every value of the source type. The answer is `false` when one of the types isn't numeric.
+
 The public string API consists of `string.length()`, `string.is_empty()`, `string.get(index)`, `string.slice(start,
 end)`, `string.characters()`, `string.as_bytes()`, and `string.from_utf8(bytes)`. These are ordinary standard-library
 implementations over the built-in `string` type. String equality and ordering are
@@ -106,6 +110,9 @@ and `total`.
   `checked_divide(left, right)`, `checked_remainder(left, right)`, `checked_shift_left(left, right)`, and
   `checked_shift_right(left, right)` return a `T?`. It holds the operator's result when the operator's requirement
   holds, and is absent otherwise.
+
+The wrapping and saturating names are overloads. Their second arm accepts two
+[vectors](../core-data-standard-library.md#vector-arithmetic) of integers and works on each pair of elements.
 
 ## Integer bit operations
 

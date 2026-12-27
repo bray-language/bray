@@ -549,6 +549,9 @@ fn target_control_diagnostics_name_the_broken_rule_at_its_source() {
         (X86_64LinuxGnu, typed_operands("(DataPointer<u8>,), (i32,)", "=reg,[[xmm]]", "(pointer,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_pointer_in_floating_class", ""),
         (X86_64LinuxGnu, typed_operands("(r32,), (i32,)", "=reg,[[reg]]", "(real,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_floating_in_integer_class", ""),
         (X86_64LinuxGnu, operands("=reg,[[reg_byte]]", "(number,)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_too_wide", "constraint 'reg_byte' places a 32-bit value in a register class of 8 bits"),
+        (X86_64LinuxGnu, typed_operands("([u8; 16],), (i32,)", "=reg,[[reg]]", "([0; 16],)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_vector_in_scalar_class", ""),
+        (X86_64LinuxGnu, typed_operands("([u8; 8],), (i32,)", "=reg,[[xmm]]", "([0; 8],)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_vector_width", "constraint 'xmm' places 64 bits of values in registers of 128 bits, which they have to fill exactly"),
+        (X86_64LinuxGnu, typed_operands("([u128; 1],), (i32,)", "=reg,[[xmm]]", "([0; 1],)"), DiagnosticKind::CheckingInvalidTargetControlContract, "register_type_not_scalar", ""),
         (X86_64LinuxGnu, literal("nop[[\\0]]", "", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "template_nul", ""),
         (X86_64LinuxGnu, literal("mov [[$]]x", "", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "template_placeholder_number", "template placeholder '$' has no operand number"),
         (X86_64LinuxGnu, literal("mov [[${0]]", "", "", "0"), DiagnosticKind::CheckingInvalidTargetControlContract, "template_placeholder_unclosed", ""),
@@ -649,6 +652,47 @@ fn label_row(labels_type: &str, labels: &str) -> String {
     format!(
         "let ignored = core.target.branching_assembly<(i32,), (i32,), {labels_type}>(\n    template = \"\",\n    constraints = \"=reg,reg,[[label]]\",\n    clobbers = \"\",\n    features = \"\",\n    options = 0,\n    inputs = (number,),\n    labels = {labels},\n);"
     )
+}
+
+/// The elements of an array fill a vector register, also inside a transparent structure.
+#[test]
+fn arrays_are_operands_of_vector_registers() {
+    use bray_target::NativeTarget::{Aarch64LinuxGnu, X86_64LinuxGnu};
+    use bray_target::TargetCpu::{Generic, X86_64, X86_64V3};
+
+    for (native, cpu, types, constraints, inputs) in [
+        (X86_64LinuxGnu, X86_64, "([u8; 16],), ([u8; 16],)", "+xmm", "([0; 16],)"),
+        (X86_64LinuxGnu, X86_64, "([r64; 2],), ([i32; 4],)", "={xmm3},xmm", "([0.0; 2],)"),
+        (X86_64LinuxGnu, X86_64V3, "([usize; 4],), ([r32; 8],)", "=ymm,ymm", "([0; 4],)"),
+        (Aarch64LinuxGnu, Generic, "([u16; 8],), ([u16; 8],)", "+vreg", "([0; 8],)"),
+        (Aarch64LinuxGnu, Generic, "(r64,), ([u16; 8],)", "={v0},{v1}", "(1.0,)"),
+    ] {
+        let target = bray_target::BuildTarget::try_new(native, cpu).expect("the target has the CPU");
+        let compilation = compile_main(target, &typed_operands(types, constraints, inputs));
+
+        let operations = compilation
+            .memory_operations(source_function_body_key(&compilation, "main"))
+            .unwrap_or_else(|error| panic!("memory operations must publish: {error:?}"));
+
+        assert!(
+            operations.diagnostics().is_empty(),
+            "{types} {constraints}: {:?}",
+            operations.diagnostics()
+        );
+    }
+
+    let source = "trusted module app;\n\
+        using core.target;\n\
+        @copy @layout(transparent) struct Pack<const N: usize> { internal elements: [u8; N]; }\n\
+        trusted func main(pos pack: Pack<16>) -> Pack<16>\n\
+            uses(intrinsic, raw_memory, device_memory, unchecked_alias, unchecked_init)\n\
+        {\n\
+            let (result,) = trusted core.target.assembly<(Pack<16>,), (Pack<16>,)>(\n\
+                template = \"\", constraints = \"+xmm\", clobbers = \"\", features = \"\", options = 1, inputs = (pack,));\n\
+            return result;\n\
+        }\n";
+
+    assert_eq!(super::support::fixtures::source_errors(source), []);
 }
 
 /// A scalar has no place in a named register that is wider than 128 bits.

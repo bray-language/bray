@@ -175,7 +175,9 @@ where
         ImplementationHook::InlineAssembly
         | ImplementationHook::DivergingInlineAssembly
         | ImplementationHook::BranchingInlineAssembly => {
-            super::assembly::checked_assembly(request, hook, call, types, arguments, literals, selections)
+            let vectors = super::operand::vector_operands(request, types)?;
+
+            super::assembly::checked_assembly(request, hook, call, types, arguments, literals, selections, &vectors)
         }
         _ => return Ok(TargetControlCheck::NotApplicable),
     };
