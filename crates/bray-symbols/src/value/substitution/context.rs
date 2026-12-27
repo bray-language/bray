@@ -189,8 +189,14 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
             return Ok(*value);
         }
 
-        let data = self.store.constant_value_data(*id).map_ids(self)?;
-        let value = self.store.intern_constant_value(data)?;
+        let data = self.store.constant_value_data(*id);
+        let substituted = data.map_ids(self)?;
+
+        let value = if substituted == *data {
+            *id
+        } else {
+            self.store.intern_constant_value(substituted)?
+        };
 
         self.constant_values.insert(*id, value);
 
@@ -226,7 +232,8 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
     }
 
     fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<GenericSubstitutionId, Self::Error> {
-        let mut nested = self.store.generic_substitution_data(*id).map_ids(self)?;
+        let data = self.store.generic_substitution_data(*id);
+        let mut nested = data.map_ids(self)?;
 
         if !nested.choices().is_empty()
             && let Some(outer) = self.substitution.generic()
@@ -236,17 +243,31 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
             nested = nested.with_choices(choices);
         }
 
+        if nested == *data {
+            return Ok(*id);
+        }
+
         self.store.intern_generic_substitution(nested)
     }
 
     fn trait_application(&mut self, id: &TraitApplicationId) -> Result<TraitApplicationId, Self::Error> {
-        let application = self.store.trait_application_data(*id).map_ids(self)?;
+        let data = self.store.trait_application_data(*id);
+        let application = data.map_ids(self)?;
+
+        if application == *data {
+            return Ok(*id);
+        }
 
         self.store.intern_trait_application(application)
     }
 
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<CallableInstanceId, Self::Error> {
-        let callable = self.store.callable_instance_data(*id).map_ids(self)?;
+        let data = self.store.callable_instance_data(*id);
+        let callable = data.map_ids(self)?;
+
+        if callable == *data {
+            return Ok(*id);
+        }
 
         self.store.intern_callable_instance(callable)
     }
@@ -255,7 +276,12 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
         &mut self,
         id: &ImplementationInstanceId,
     ) -> Result<ImplementationInstanceId, Self::Error> {
-        let implementation = self.store.implementation_instance_data(*id).map_ids(self)?;
+        let data = self.store.implementation_instance_data(*id);
+        let implementation = data.map_ids(self)?;
+
+        if implementation == *data {
+            return Ok(*id);
+        }
 
         self.store.intern_implementation_instance(implementation)
     }
