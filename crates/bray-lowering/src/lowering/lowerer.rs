@@ -1739,27 +1739,17 @@ mod tests {
                 .expect("fixture expression has its checked type")
                 .ty();
 
-            let identity = storage
-                .push_identity(StorageIdentity::Temporary(expression))
-                .expect("fixture value identity is local");
+            let identity = storage.push_identity(StorageIdentity::Temporary(expression), Some(ty));
 
-            storage
-                .set_identity_type(identity, ty)
-                .expect("fixture value retains its checked type");
+            storage.set_value_slot(expression, identity);
 
-            storage
-                .set_value_slot(expression, identity)
-                .expect("fixture declares its actual evaluated output");
-
-            storage
-                .push_access(StorageAccess::new(
-                    StorageAccessRoot::Storage(identity),
-                    [],
-                    ty,
-                    unit.key().source(),
-                    false,
-                ))
-                .expect("fixture evaluated output access is local");
+            storage.push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(identity),
+                [],
+                ty,
+                unit.key().source(),
+                false,
+            ));
         }
 
         for entry in selections.entries().iter().filter(|entry| entry.selection().stages_inputs()) {
@@ -1771,30 +1761,21 @@ mod tests {
                 let occurrence = bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal };
                 let ty = input.ty(values);
 
-                let identity = storage
-                    .push_identity(StorageIdentity::InvocationInput { expression, ordinal })
-                    .expect("fixture private input identity is local");
+                let identity =
+                    storage.push_identity(StorageIdentity::InvocationInput { expression, ordinal }, Some(ty));
 
-                storage
-                    .set_identity_type(identity, ty)
-                    .expect("fixture private input retains its target type");
+                storage.bind(
+                    StorageBindingTarget::InvocationInput { expression, ordinal },
+                    StorageBinding::Identity(identity),
+                );
 
-                storage
-                    .bind(
-                        StorageBindingTarget::InvocationInput { expression, ordinal },
-                        StorageBinding::Identity(identity),
-                    )
-                    .expect("fixture binds the selected private input");
-
-                let access = storage
-                    .push_access(StorageAccess::new(
-                        StorageAccessRoot::Storage(identity),
-                        [],
-                        ty,
-                        unit.key().source(),
-                        false,
-                    ))
-                    .expect("fixture private input access is local");
+                let access = storage.push_access(StorageAccess::new(
+                    StorageAccessRoot::Storage(identity),
+                    [],
+                    ty,
+                    unit.key().source(),
+                    false,
+                ));
 
                 if let Some(source) = input.expression() {
                     let source_root = storage
@@ -1806,44 +1787,42 @@ mod tests {
                         .expect("fixture input source has its checked type")
                         .ty();
 
-                    let source_access = storage
-                        .push_access(StorageAccess::new(
-                            StorageAccessRoot::Storage(source_root),
-                            [],
-                            source_ty,
-                            unit.key().source(),
-                            false,
-                        ))
-                        .expect("fixture source access names its produced value");
+                    let source_access = storage.push_access(StorageAccess::new(
+                        StorageAccessRoot::Storage(source_root),
+                        [],
+                        source_ty,
+                        unit.key().source(),
+                        false,
+                    ));
 
-                    storage
-                        .plan_occurrence_access(occurrence, source, StorageAccessPurpose::ValueTransfer, source_access)
-                        .expect("fixture stage captures its actual evaluated source");
+                    storage.plan_occurrence_access(
+                        occurrence,
+                        source,
+                        StorageAccessPurpose::ValueTransfer,
+                        source_access,
+                    );
 
-                    storage
-                        .consume_value(
-                            occurrence,
-                            StorageValueConsumptionPhase::Completion,
-                            StoragePath::root(source_root),
-                        )
-                        .expect("fixture stage consumes its produced source after capture");
+                    storage.consume_value(
+                        occurrence,
+                        StorageValueConsumptionPhase::Completion,
+                        StoragePath::root(source_root),
+                    );
                 }
 
-                storage
-                    .plan_occurrence_access(occurrence, expression, StorageAccessPurpose::Initialize, access)
-                    .expect("fixture stage publishes the private input");
+                storage.plan_occurrence_access(occurrence, expression, StorageAccessPurpose::Initialize, access);
 
-                storage
-                    .plan_occurrence_access(expression.into(), expression, StorageAccessPurpose::ValueTransfer, access)
-                    .expect("fixture callee receives the actual staged input");
+                storage.plan_occurrence_access(
+                    expression.into(),
+                    expression,
+                    StorageAccessPurpose::ValueTransfer,
+                    access,
+                );
 
-                storage
-                    .consume_value(
-                        expression.into(),
-                        StorageValueConsumptionPhase::Admission,
-                        StoragePath::root(identity),
-                    )
-                    .expect("fixture admission consumes the private handle");
+                storage.consume_value(
+                    expression.into(),
+                    StorageValueConsumptionPhase::Admission,
+                    StoragePath::root(identity),
+                );
             }
         }
 

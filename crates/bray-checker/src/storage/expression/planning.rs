@@ -23,7 +23,7 @@ where
         self.check_cancellation()?;
 
         if let Some(access) = self.expression_accesses.get(&id).copied() {
-            self.record_purpose(id, purpose, access)?;
+            self.record_purpose(id, purpose, access);
 
             return Ok(access);
         }
@@ -33,21 +33,21 @@ where
 
         // Reserve result storage before visiting transfers from its nested paths.
         if expression.has_result_region() {
-            let access = self.temporary_access(id)?;
+            let access = self.temporary_access(id);
 
-            self.plan_value_slot(id, access, None)?;
+            self.plan_value_slot(id, access, None);
         }
 
         let access = match &expression {
             _ if let Some(SemanticSelection::StaticReference(selection)) = self.selections.expression(id) => {
-                self.static_access(id, selection)?
+                self.static_access(id, selection)
             }
             _ if self.selections.expression(id).is_some_and(SemanticSelection::stages_inputs) => {
                 let selection = self.selections.expression(id).expect("staged evaluation retains its selection");
 
                 self.plan_selected_inputs(id, selection)?;
 
-                self.temporary_access(id)?
+                self.temporary_access(id)
             }
             BoundExpression::Name(name) => self.reference_access(id, name.target())?,
             BoundExpression::PatternReference(reference) => {
@@ -69,14 +69,14 @@ where
                     .view()
                     .is_compile_time_qualifier(member.receiver(), Some(self.selections))
                 {
-                    self.temporary_access(id)?
+                    self.temporary_access(id)
                 } else {
                     let receiver = self.plan_expression(member.receiver(), None)?;
                     let projection = self.member_projection(id, member.selector())?;
                     let projects = matches!(projection, MemberStorage::Projection(_));
                     let access = self.member_access(id, receiver, projection)?;
 
-                    self.record_purpose(id, Some(StorageAccessPurpose::Member), access)?;
+                    self.record_purpose(id, Some(StorageAccessPurpose::Member), access);
 
                     if !projects {
                         self.consume_expression_value(
@@ -96,14 +96,14 @@ where
                     .view()
                     .is_compile_time_qualifier(member.receiver(), Some(self.selections))
                 {
-                    self.temporary_access(id)?
+                    self.temporary_access(id)
                 } else {
                     let receiver = self.plan_expression(member.receiver(), None)?;
                     let projection = self.selected_member_projection(id)?;
                     let projects = matches!(projection, MemberStorage::Projection(_));
                     let access = self.member_access(id, receiver, projection)?;
 
-                    self.record_purpose(id, Some(StorageAccessPurpose::Member), access)?;
+                    self.record_purpose(id, Some(StorageAccessPurpose::Member), access);
 
                     if !projects {
                         self.consume_expression_value(
@@ -149,7 +149,7 @@ where
 
                 // Another error says why no construction was selected.
                 if self.selections.expression(id).is_none() {
-                    self.recovery_access(id)?
+                    self.recovery_access(id)
                 } else {
                     access
                 }
@@ -180,7 +180,7 @@ where
                     self.plan_block(else_body)?;
                 }
 
-                self.temporary_access(id)?
+                self.temporary_access(id)
             }
             BoundExpression::Generator(expression) => {
                 let element = self.plan_iteration_source(id, expression.source(), expression.source_mode())?;
@@ -188,7 +188,7 @@ where
                 self.plan_pattern(expression.pattern(), id, element)?;
                 self.plan_block(expression.body())?;
 
-                self.temporary_access(id)?
+                self.temporary_access(id)
             }
             BoundExpression::Match(expression) => self.plan_match(id, expression)?,
             BoundExpression::ControlTransfer(transfer) => self.plan_control_transfer(id, transfer)?,
@@ -201,13 +201,13 @@ where
                     self.plan_block(block)?;
                 }
 
-                self.temporary_access(id)?
+                self.temporary_access(id)
             }
         };
 
         self.expression_accesses.insert(id, access);
-        self.record_purpose(id, purpose, access)?;
-        self.plan_value_slot(id, access, None)?;
+        self.record_purpose(id, purpose, access);
+        self.plan_value_slot(id, access, None);
 
         Ok(access)
     }
@@ -224,7 +224,7 @@ where
             self.consume_expression_value(id.into(), phase, operand, StorageAccessPurpose::ValueTransfer);
         }
 
-        self.temporary_access(id)
+        Ok(self.temporary_access(id))
     }
 
     fn plan_match(
@@ -250,7 +250,7 @@ where
             "checked match arms retain their consume or observe mode"
         );
 
-        self.record_purpose(expression.subject(), Some(StorageAccessPurpose::Read), subject)?;
+        self.record_purpose(expression.subject(), Some(StorageAccessPurpose::Read), subject);
 
         if mode == Some(BoundPatternMode::MatchConsume) {
             self.consume_expression_value(
@@ -271,7 +271,7 @@ where
             self.plan_block(arm.body())?;
         }
 
-        self.temporary_access(id)
+        Ok(self.temporary_access(id))
     }
 
     pub(super) fn plan_transferred_operand(
@@ -284,7 +284,7 @@ where
 
         self.consume_expression_value(expression.into(), phase, operand, StorageAccessPurpose::ValueTransfer);
 
-        self.temporary_access(expression)
+        Ok(self.temporary_access(expression))
     }
 
     fn plan_operator(
@@ -306,7 +306,7 @@ where
             self.consume_expression_value(id.into(), phase, *operand, purpose);
         }
 
-        self.temporary_access(id)
+        Ok(self.temporary_access(id))
     }
 
     fn plan_assignment(
@@ -316,7 +316,7 @@ where
         operands: &[BoundExpressionId],
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
         let Some((destination, values)) = operands.split_first() else {
-            return self.recovery_access(id);
+            return Ok(self.recovery_access(id));
         };
 
         let destination_access = self.plan_expression(*destination, None)?;
@@ -332,15 +332,14 @@ where
             {
                 let ty = operator.value_type();
 
-                self.protocol_access(id, StorageIdentity::InvocationResult(id.into()), ty)?;
+                self.protocol_access(id, StorageIdentity::InvocationResult(id.into()), ty);
             }
         }
 
         self.builder_mut()
-            .plan_access(id.into(), *destination, StorageAccessPurpose::Write, destination_access)
-            .expect("assignment checks its destination after evaluating the replacement");
+            .plan_access(id.into(), *destination, StorageAccessPurpose::Write, destination_access);
 
-        self.record_purpose(id, Some(StorageAccessPurpose::Assignment), destination_access)?;
+        self.record_purpose(id, Some(StorageAccessPurpose::Assignment), destination_access);
 
         for value in values {
             let value_purpose = if operator.binary_operator().is_some() {
@@ -353,7 +352,7 @@ where
             self.consume_expression_value(id.into(), self.value_consumer_phase(id), *value, value_purpose);
         }
 
-        self.temporary_access(id)
+        Ok(self.temporary_access(id))
     }
 
     fn is_present_operand(&self, id: BoundExpressionId) -> bool {
@@ -404,9 +403,9 @@ where
         }
 
         if transfer.kind() == BoundControlTransferKind::Return {
-            let access = self.result_access(id, transfer.operand())?;
+            let access = self.result_access(id, transfer.operand());
 
-            self.record_purpose(id, Some(StorageAccessPurpose::Initialize), access)?;
+            self.record_purpose(id, Some(StorageAccessPurpose::Initialize), access);
 
             return Ok(access);
         }
@@ -443,22 +442,20 @@ where
                     bray_bound_tree::StorageAccessRoot::Storage(destination),
                     [projection],
                     bray_bound_tree::ExpressionTypeResult::new(body, result.status()),
-                )?;
+                );
 
-                self.builder_mut()
-                    .bind(
-                        bray_bound_tree::StorageBindingTarget::ScopedResultPayload(id),
-                        bray_bound_tree::StorageBinding::Access(payload),
-                    )
-                    .expect("scoped yield retains its output payload");
+                self.builder_mut().bind(
+                    bray_bound_tree::StorageBindingTarget::ScopedResultPayload(id),
+                    bray_bound_tree::StorageBinding::Access(payload),
+                );
             }
 
             let access =
-                self.push_expression_access(id, bray_bound_tree::StorageAccessRoot::Storage(destination), [], result)?;
+                self.push_expression_access(id, bray_bound_tree::StorageAccessRoot::Storage(destination), [], result);
 
-            self.record_purpose(id, Some(StorageAccessPurpose::Initialize), access)?;
+            self.record_purpose(id, Some(StorageAccessPurpose::Initialize), access);
         }
 
-        self.temporary_access(id)
+        Ok(self.temporary_access(id))
     }
 }

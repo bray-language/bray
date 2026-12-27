@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use hashbrown::HashSet;
+
 use super::plan::ValueConsumption;
 use crate::{
     BorrowCapabilityId, BoundUnitId, BoundUnitKind, PlannedBorrowCapability, StorageAccess, StorageAccessId,
@@ -9,35 +11,19 @@ use crate::{
 };
 use bray_symbols::{BorrowKind, StaticReferenceSelection, TypeId};
 
-/// A contract violation that prevents construction of one storage plan.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum StoragePlanBuildError {
-    /// A record or relationship belongs to another bound unit.
-    ForeignUnit,
-    /// A dense unit-local identity exceeded the supported slot range.
-    CapacityExceeded,
-    /// A relationship references a storage identity that was not established.
-    MissingIdentity,
-    /// A relationship references a storage access that was not established.
-    MissingAccess,
-    /// A relationship references a borrow capability that was not established.
-    MissingBorrowCapability,
-    /// A semantic identity was associated more than once.
-    DuplicateBinding,
-    /// A semantic identity was associated with an incompatible storage origin.
-    BindingIdentityMismatch,
-}
-
-/// Builds one validated immutable storage plan.
+/// Builds the storage plan of one bound unit. A record that belongs to another unit, or that names a record which was not
+/// added before, is a bug of the caller.
 pub struct StoragePlanBuilder {
     pub(super) unit: BoundUnitId,
     pub(super) kind: BoundUnitKind,
     pub(super) identities: Vec<StorageIdentity>,
     pub(super) static_slots: BTreeMap<Arc<StaticReferenceSelection>, StorageIdentityId>,
     pub(super) temporaries: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
-    pub(super) value_slots: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
+    /// The value slot of each expression, by the position of the expression.
+    pub(super) value_slots: Vec<Option<StorageIdentityId>>,
     pub(super) value_consumptions: BTreeSet<ValueConsumption>,
-    pub(super) identity_types: BTreeMap<StorageIdentityId, TypeId>,
+    /// The type of each identity, by the position of the identity.
+    pub(super) identity_types: Vec<Option<TypeId>>,
     pub(super) owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
     pub(super) raw_places: BTreeMap<(TypeId, crate::RawPlaceAccess), (bray_symbols::CallableInstanceData, TypeId)>,
     pub(super) accesses: Vec<StorageAccess>,
@@ -45,7 +31,7 @@ pub struct StoragePlanBuilder {
     pub(super) borrow_capabilities: Vec<PlannedBorrowCapability>,
     pub(super) bindings: BTreeMap<StorageBindingTarget, StorageBinding>,
     pub(super) plans: Vec<StorageAccessPlan>,
-    pub(super) planned_accesses: BTreeSet<(
+    pub(super) planned_accesses: HashSet<(
         crate::BoundExecutionSite,
         crate::BoundExpressionId,
         StorageAccessPurpose,
@@ -62,9 +48,9 @@ impl StoragePlanBuilder {
             identities: Vec::new(),
             static_slots: BTreeMap::new(),
             temporaries: BTreeMap::new(),
-            value_slots: BTreeMap::new(),
+            value_slots: Vec::new(),
             value_consumptions: BTreeSet::new(),
-            identity_types: BTreeMap::new(),
+            identity_types: Vec::new(),
             owned_borrows: BTreeMap::new(),
             raw_places: BTreeMap::new(),
             accesses: Vec::new(),
@@ -72,24 +58,25 @@ impl StoragePlanBuilder {
             borrow_capabilities: Vec::new(),
             bindings: BTreeMap::new(),
             plans: Vec::new(),
-            planned_accesses: BTreeSet::new(),
+            planned_accesses: HashSet::new(),
         }
     }
 
-    /// Adds one persistent storage origin.
-    pub fn push_identity(&mut self, identity: StorageIdentity) -> Result<StorageIdentityId, StoragePlanBuildError> {
-        if !identity.is_valid_for(self.unit) {
-            return Err(StoragePlanBuildError::ForeignUnit);
-        }
+    /// Adds one persistent storage origin with the checked type that it stores, when that is known. A static has the same
+    /// origin at each use.
+    pub fn push_identity(&mut self, identity: StorageIdentity, ty: Option<TypeId>) -> StorageIdentityId {
+        assert!(
+            identity.is_valid_for(self.unit),
+            "a storage identity belongs to the unit of its plan: {identity:?}"
+        );
 
         if let StorageIdentity::Static(selection) = &identity
             && let Some(id) = self.static_slots.get(selection)
         {
-            return Ok(*id);
+            return *id;
         }
 
-        let slot = next_slot(self.identities.len())?;
-        let id = StorageIdentityId::from_storage_slot(self.unit, slot);
+        let id = StorageIdentityId::from_storage_slot(self.unit, next_slot(self.identities.len()));
 
         match &identity {
             StorageIdentity::Static(selection) => {
@@ -102,43 +89,39 @@ impl StoragePlanBuilder {
         }
 
         self.identities.push(identity);
+        self.identity_types.push(ty);
 
-        Ok(id)
+        id
     }
 
     /// Registers the actual value slot produced by one runtime expression.
-    pub fn set_value_slot(
-        &mut self,
-        expression: crate::BoundExpressionId,
-        identity: StorageIdentityId,
-    ) -> Result<(), StoragePlanBuildError> {
-        if expression.unit() != self.unit {
-            return Err(StoragePlanBuildError::ForeignUnit);
+    pub fn set_value_slot(&mut self, expression: crate::BoundExpressionId, identity: StorageIdentityId) {
+        let source = self.established_identity(identity);
+
+        assert!(
+            matches!(source,
+                StorageIdentity::Evaluated(owner) | StorageIdentity::Temporary(owner)
+                    | StorageIdentity::Result(crate::AnyBoundNodeId::Expression(owner)) if *owner == expression),
+            "the value slot of {expression:?} holds its own value, not {source:?}"
+        );
+
+        let index = expression.to_index().expect("an expression has a position in its unit");
+
+        if self.value_slots.len() <= index {
+            self.value_slots.resize(index + 1, None);
         }
 
-        let source = self.identity(identity).ok_or(StoragePlanBuildError::MissingIdentity)?;
+        let previous = self.value_slots[index].replace(identity);
 
-        if !matches!(source,
-            StorageIdentity::Evaluated(owner) | StorageIdentity::Temporary(owner)
-                | StorageIdentity::Result(crate::AnyBoundNodeId::Expression(owner)) if *owner == expression)
-        {
-            return Err(StoragePlanBuildError::BindingIdentityMismatch);
-        }
-
-        match self.value_slots.entry(expression) {
-            std::collections::btree_map::Entry::Vacant(slot) => {
-                slot.insert(identity);
-            }
-            std::collections::btree_map::Entry::Occupied(slot) if *slot.get() == identity => {}
-            std::collections::btree_map::Entry::Occupied(_) => return Err(StoragePlanBuildError::DuplicateBinding),
-        }
-
-        Ok(())
+        assert!(
+            previous.is_none_or(|previous| previous == identity),
+            "{expression:?} has one value slot, not {previous:?} and {identity:?}"
+        );
     }
 
     /// Returns the already planned materialized value slot.
     pub fn value_slot(&self, expression: crate::BoundExpressionId) -> Option<StorageIdentityId> {
-        self.value_slots.get(&expression).copied()
+        value_slot(self.unit, &self.value_slots, expression)
     }
 
     /// Records the evaluated handle consumed after its destination is captured.
@@ -148,18 +131,21 @@ impl StoragePlanBuilder {
         occurrence: crate::BoundExecutionSite,
         phase: crate::StorageValueConsumptionPhase,
         path: crate::StoragePath,
-    ) -> Result<(), StoragePlanBuildError> {
-        if occurrence.node().unit() != self.unit || !path.is_valid_for(self.unit) {
-            return Err(StoragePlanBuildError::ForeignUnit);
-        }
+    ) {
+        self.assert_occurrence(occurrence);
 
-        let identity = self.identity(path.root).ok_or(StoragePlanBuildError::MissingIdentity)?;
+        assert!(
+            path.is_valid_for(self.unit),
+            "a consumed path belongs to the unit of its plan: {path:?}"
+        );
+
+        let identity = self.established_identity(path.root);
 
         let produced = match identity {
             StorageIdentity::Evaluated(expression)
             | StorageIdentity::Temporary(expression)
             | StorageIdentity::Result(crate::AnyBoundNodeId::Expression(expression)) => {
-                self.value_slots.get(expression) == Some(&path.root)
+                self.value_slot(*expression) == Some(path.root)
             }
             StorageIdentity::InvocationInput { .. }
             | StorageIdentity::InvocationResult(_)
@@ -167,44 +153,19 @@ impl StoragePlanBuilder {
             _ => false,
         };
 
-        if !produced {
-            return Err(StoragePlanBuildError::BindingIdentityMismatch);
-        }
+        assert!(produced, "a consumed value has its own slot: {identity:?}");
 
         self.value_consumptions.insert(((occurrence, phase), path));
-
-        Ok(())
     }
 
-    /// Records the checked type stored by one persistent storage origin.
-    pub fn set_identity_type(&mut self, identity: StorageIdentityId, ty: TypeId) -> Result<(), StoragePlanBuildError> {
-        if self.identity(identity).is_none() {
-            return Err(StoragePlanBuildError::MissingIdentity);
-        }
+    /// Records the selected policy borrow of a type.
+    pub fn set_owned_borrow(&mut self, owner: TypeId, kind: BorrowKind, call: crate::StorageProtocolCall) {
+        let previous = self.owned_borrows.insert((owner, kind), call);
 
-        self.identity_types.insert(identity, ty);
-
-        Ok(())
-    }
-
-    /// Records a selected policy borrow, rejecting contradictory selections for the same type.
-    pub fn set_owned_borrow(
-        &mut self,
-        owner: TypeId,
-        kind: BorrowKind,
-        call: crate::StorageProtocolCall,
-    ) -> Result<(), StoragePlanBuildError> {
-        match self.owned_borrows.entry((owner, kind)) {
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(call);
-            }
-            std::collections::btree_map::Entry::Occupied(entry) if *entry.get() == call => {}
-            std::collections::btree_map::Entry::Occupied(_) => {
-                return Err(StoragePlanBuildError::BindingIdentityMismatch);
-            }
-        }
-
-        Ok(())
+        assert!(
+            previous.is_none_or(|previous| previous == call),
+            "a type has one policy borrow of each kind, owner: {owner:?}, kind: {kind:?}"
+        );
     }
 
     /// Records the built-in declaration, and its callable type, whose contract an access of a raw place of `pointee` meets.
@@ -223,52 +184,49 @@ impl StoragePlanBuilder {
     }
 
     /// Adds one planned borrow or reborrow capability.
-    pub fn push_borrow_capability(
-        &mut self,
-        capability: PlannedBorrowCapability,
-    ) -> Result<BorrowCapabilityId, StoragePlanBuildError> {
-        if capability
-            .occurrence()
-            .is_some_and(|occurrence| occurrence.node().unit() != self.unit)
-            || capability.access().unit() != self.unit
-            || capability.parent().is_some_and(|parent| parent.unit() != self.unit)
-        {
-            return Err(StoragePlanBuildError::ForeignUnit);
+    pub fn push_borrow_capability(&mut self, capability: PlannedBorrowCapability) -> BorrowCapabilityId {
+        if let Some(occurrence) = capability.occurrence() {
+            self.assert_occurrence(occurrence);
         }
 
-        if self.access(capability.access()).is_none() {
-            return Err(StoragePlanBuildError::MissingAccess);
+        self.assert_access(capability.access());
+
+        if let Some(parent) = capability.parent() {
+            self.assert_borrow_capability(parent);
         }
 
-        if capability
-            .parent()
-            .is_some_and(|parent| self.borrow_capability(parent).is_none())
-        {
-            return Err(StoragePlanBuildError::MissingBorrowCapability);
-        }
-
-        let slot = next_slot(self.borrow_capabilities.len())?;
-        let id = BorrowCapabilityId::from_storage_slot(self.unit, slot);
+        let id = BorrowCapabilityId::from_storage_slot(self.unit, next_slot(self.borrow_capabilities.len()));
 
         self.borrow_capabilities.push(capability);
 
-        Ok(id)
+        id
     }
 
     /// Adds one evaluated storage-access occurrence.
-    pub fn push_access(&mut self, access: StorageAccess) -> Result<StorageAccessId, StoragePlanBuildError> {
-        if !access.is_valid_for(self.unit) {
-            return Err(StoragePlanBuildError::ForeignUnit);
+    pub fn push_access(&mut self, access: StorageAccess) -> StorageAccessId {
+        assert!(
+            access.is_valid_for(self.unit),
+            "a storage access belongs to the unit of its plan: {access:?}"
+        );
+
+        match access.root() {
+            crate::StorageAccessRoot::Storage(storage)
+            | crate::StorageAccessRoot::Recovery(storage)
+            | crate::StorageAccessRoot::OwnedIndirection { storage, .. } => {
+                self.established_identity(storage);
+            }
+            crate::StorageAccessRoot::Borrow(capability) => self.assert_borrow_capability(capability),
+            crate::StorageAccessRoot::BorrowedStorage { capability, storage } => {
+                self.assert_borrow_capability(capability);
+                self.established_identity(storage);
+            }
         }
 
-        self.validate_access_root(access.root())?;
-
-        let slot = next_slot(self.accesses.len())?;
-        let id = StorageAccessId::from_storage_slot(self.unit, slot);
+        let id = StorageAccessId::from_storage_slot(self.unit, next_slot(self.accesses.len()));
 
         self.accesses.push(access);
 
-        Ok(id)
+        id
     }
 
     /// Adds one branch-dependent alias after all source accesses are established.
@@ -276,50 +234,52 @@ impl StoragePlanBuilder {
         &mut self,
         pattern: crate::BoundPatternId,
         accesses: impl IntoIterator<Item = StorageAccessId>,
-    ) -> Result<StorageAlternativeId, StoragePlanBuildError> {
-        if pattern.unit() != self.unit {
-            return Err(StoragePlanBuildError::ForeignUnit);
-        }
+    ) -> StorageAlternativeId {
+        assert_eq!(
+            pattern.unit(),
+            self.unit,
+            "an alternative pattern belongs to the unit of its plan"
+        );
 
         let accesses = accesses.into_iter().collect::<Vec<_>>();
 
-        if accesses.is_empty() || accesses.iter().any(|access| self.access(*access).is_none()) {
-            return Err(StoragePlanBuildError::MissingAccess);
+        assert!(!accesses.is_empty(), "an alternative has a source access: {pattern:?}");
+
+        for access in &accesses {
+            self.assert_access(*access);
         }
 
-        let slot = next_slot(self.alternatives.len())?;
-        let id = StorageAlternativeId::from_storage_slot(self.unit, slot);
+        let id = StorageAlternativeId::from_storage_slot(self.unit, next_slot(self.alternatives.len()));
 
         self.alternatives.push(StorageAlternative::new(pattern, accesses));
 
-        Ok(id)
+        id
     }
 
     /// Associates a semantic identity with persistent storage or a projected access.
-    pub fn bind(&mut self, target: StorageBindingTarget, binding: StorageBinding) -> Result<(), StoragePlanBuildError> {
-        if let StorageBindingTarget::PatternSubject(pattern) = target
-            && pattern.unit() != self.unit
-        {
-            return Err(StoragePlanBuildError::ForeignUnit);
+    pub fn bind(&mut self, target: StorageBindingTarget, binding: StorageBinding) {
+        if let StorageBindingTarget::PatternSubject(pattern) = target {
+            assert_eq!(pattern.unit(), self.unit, "a pattern subject belongs to the unit of its plan");
         }
 
-        self.validate_binding(binding)?;
-
-        if !self.binding_matches_identity(target, binding) {
-            return Err(StoragePlanBuildError::BindingIdentityMismatch);
+        match binding {
+            StorageBinding::Identity(storage) => {
+                self.established_identity(storage);
+            }
+            StorageBinding::Access(access) => self.assert_access(access),
         }
 
-        if let Some(existing) = self.bindings.get(&target) {
-            return if *existing == binding {
-                Ok(())
-            } else {
-                Err(StoragePlanBuildError::DuplicateBinding)
-            };
-        }
+        assert!(
+            self.binding_matches_identity(target, binding),
+            "{target:?} binds storage of its own kind, not {binding:?}"
+        );
 
-        self.bindings.insert(target, binding);
+        let previous = self.bindings.insert(target, binding);
 
-        Ok(())
+        assert!(
+            previous.is_none_or(|previous| previous == binding),
+            "{target:?} has one binding, not {previous:?} and {binding:?}"
+        );
     }
 
     /// Records an access at its execution node, retaining its source expression.
@@ -329,8 +289,8 @@ impl StoragePlanBuilder {
         expression: crate::BoundExpressionId,
         purpose: StorageAccessPurpose,
         access: StorageAccessId,
-    ) -> Result<(), StoragePlanBuildError> {
-        self.plan_occurrence_access(node.into(), expression, purpose, access)
+    ) {
+        self.plan_occurrence_access(node.into(), expression, purpose, access);
     }
 
     /// Records an access at its exact source or implicit protocol invocation occurrence.
@@ -340,22 +300,19 @@ impl StoragePlanBuilder {
         expression: crate::BoundExpressionId,
         purpose: StorageAccessPurpose,
         access: StorageAccessId,
-    ) -> Result<(), StoragePlanBuildError> {
-        if occurrence.node().unit() != self.unit || expression.unit() != self.unit || access.unit() != self.unit {
-            return Err(StoragePlanBuildError::ForeignUnit);
+    ) {
+        self.assert_occurrence(occurrence);
+        self.assert_access(access);
+
+        assert_eq!(
+            expression.unit(),
+            self.unit,
+            "a planned expression belongs to the unit of its plan"
+        );
+
+        if self.planned_accesses.insert((occurrence, expression, purpose, access)) {
+            self.plans.push(StorageAccessPlan::new(occurrence, expression, purpose, access));
         }
-
-        if self.access(access).is_none() {
-            return Err(StoragePlanBuildError::MissingAccess);
-        }
-
-        if !self.planned_accesses.insert((occurrence, expression, purpose, access)) {
-            return Ok(());
-        }
-
-        self.plans.push(StorageAccessPlan::new(occurrence, expression, purpose, access));
-
-        Ok(())
     }
 
     /// Returns the storage or access already associated with a semantic identity.
@@ -383,48 +340,28 @@ impl StoragePlanBuilder {
         StoragePlan::new(self)
     }
 
-    fn validate_access_root(&self, root: crate::StorageAccessRoot) -> Result<(), StoragePlanBuildError> {
-        match root {
-            crate::StorageAccessRoot::Storage(storage)
-            | crate::StorageAccessRoot::Recovery(storage)
-            | crate::StorageAccessRoot::OwnedIndirection { storage, .. } => {
-                if self.identity(storage).is_none() {
-                    return Err(StoragePlanBuildError::MissingIdentity);
-                }
-            }
-            crate::StorageAccessRoot::Borrow(capability) => {
-                if self.borrow_capability(capability).is_none() {
-                    return Err(StoragePlanBuildError::MissingBorrowCapability);
-                }
-            }
-            crate::StorageAccessRoot::BorrowedStorage { capability, storage } => {
-                if self.borrow_capability(capability).is_none() {
-                    return Err(StoragePlanBuildError::MissingBorrowCapability);
-                }
-
-                if self.identity(storage).is_none() {
-                    return Err(StoragePlanBuildError::MissingIdentity);
-                }
-            }
-        }
-
-        Ok(())
+    fn established_identity(&self, id: StorageIdentityId) -> &StorageIdentity {
+        self.identity(id)
+            .unwrap_or_else(|| panic!("a storage identity is added before its use: {id:?}"))
     }
 
-    fn validate_binding(&self, binding: StorageBinding) -> Result<(), StoragePlanBuildError> {
-        if binding.unit() != self.unit {
-            return Err(StoragePlanBuildError::ForeignUnit);
-        }
+    fn assert_access(&self, id: StorageAccessId) {
+        assert!(self.access(id).is_some(), "a storage access is added before its use: {id:?}");
+    }
 
-        match binding {
-            StorageBinding::Identity(storage) if self.identity(storage).is_none() => {
-                Err(StoragePlanBuildError::MissingIdentity)
-            }
-            StorageBinding::Access(access) if self.access(access).is_none() => {
-                Err(StoragePlanBuildError::MissingAccess)
-            }
-            StorageBinding::Identity(_) | StorageBinding::Access(_) => Ok(()),
-        }
+    fn assert_borrow_capability(&self, id: BorrowCapabilityId) {
+        assert!(
+            self.borrow_capability(id).is_some(),
+            "a borrow capability is added before its use: {id:?}"
+        );
+    }
+
+    fn assert_occurrence(&self, occurrence: crate::BoundExecutionSite) {
+        assert_eq!(
+            occurrence.node().unit(),
+            self.unit,
+            "an occurrence belongs to the unit of its plan: {occurrence:?}"
+        );
     }
 
     fn binding_matches_identity(&self, target: StorageBindingTarget, binding: StorageBinding) -> bool {
@@ -507,15 +444,24 @@ fn checked_entry<T>(
     index.and_then(|index| entries.get(index))
 }
 
-fn next_slot(length: usize) -> Result<u32, StoragePlanBuildError> {
-    u32::try_from(length).map_err(|_| StoragePlanBuildError::CapacityExceeded)
+/// Returns the value slot of an expression in a table by the position of the expression.
+pub(super) fn value_slot(
+    unit: BoundUnitId,
+    slots: &[Option<StorageIdentityId>],
+    expression: crate::BoundExpressionId,
+) -> Option<StorageIdentityId> {
+    *checked_entry(unit, expression.unit(), expression.to_index(), slots)?
+}
+
+fn next_slot(length: usize) -> u32 {
+    u32::try_from(length).expect("a unit has fewer storage records than a slot can number")
 }
 
 #[cfg(test)]
 mod tests {
     use bray_symbols::{CallableParameterSymbolId, SymbolId};
 
-    use super::{StoragePlanBuildError, StoragePlanBuilder};
+    use super::StoragePlanBuilder;
     use crate::{BoundUnitId, BoundUnitKind, StorageBinding, StorageBindingTarget, StorageIdentity};
 
     #[test]
@@ -557,16 +503,9 @@ mod tests {
         let mutable = StorageProtocolCall::new(callable, ty, ty, other);
         let mut builder = StoragePlanBuilder::new(BoundUnitId::new(4), BoundUnitKind::CallableBody);
 
-        assert_eq!(builder.set_owned_borrow(ty, BorrowKind::Shared, shared), Ok(()));
-
-        assert_eq!(builder.set_owned_borrow(ty, BorrowKind::Shared, shared), Ok(()));
-
-        assert_eq!(builder.set_owned_borrow(ty, BorrowKind::Mutable, mutable), Ok(()));
-
-        assert_eq!(
-            builder.set_owned_borrow(ty, BorrowKind::Shared, mutable),
-            Err(StoragePlanBuildError::BindingIdentityMismatch)
-        );
+        builder.set_owned_borrow(ty, BorrowKind::Shared, shared);
+        builder.set_owned_borrow(ty, BorrowKind::Shared, shared);
+        builder.set_owned_borrow(ty, BorrowKind::Mutable, mutable);
 
         let plan = builder.finish();
 
@@ -577,19 +516,14 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "binds storage of its own kind")]
     fn builders_reject_incompatible_identity_relationships() {
         let unit = BoundUnitId::new(4);
         let parameter = CallableParameterSymbolId::from_symbol_id(SymbolId::new(2));
         let mut builder = StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
-        let storage = match builder.push_identity(StorageIdentity::Parameter(parameter)) {
-            Ok(storage) => storage,
-            Err(error) => panic!("test parameter storage must build: {error:?}"),
-        };
+        let storage = builder.push_identity(StorageIdentity::Parameter(parameter), None);
 
-        assert_eq!(
-            builder.bind(StorageBindingTarget::Result, StorageBinding::Identity(storage),),
-            Err(StoragePlanBuildError::BindingIdentityMismatch)
-        );
+        builder.bind(StorageBindingTarget::Result, StorageBinding::Identity(storage));
     }
 }

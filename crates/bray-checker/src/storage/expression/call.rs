@@ -92,7 +92,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             self.consume_expression_value(id.into(), phase, argument, purpose);
         }
 
-        self.temporary_access(id)
+        Ok(self.temporary_access(id))
     }
 
     pub(super) const fn call_receiver_purpose(mode: ReceiverMode) -> StorageAccessPurpose {
@@ -174,9 +174,9 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 source
             } else {
                 let source = if reached == target {
-                    self.borrowable_access(expression, source)?
+                    self.borrowable_access(expression, source)
                 } else {
-                    self.access_with_reached_type(expression, source, target)?
+                    self.access_with_reached_type(expression, source, target)
                 };
 
                 let result = if subject.is_some() {
@@ -185,17 +185,16 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                     self.expression_type(expression).ty()
                 };
 
-                self.borrow_access(occurrence, source, kind, result)?
+                self.borrow_access(occurrence, source, kind, result)
             }
         } else {
             source
         };
 
-        let purpose = self.materialization_purpose(expression, purpose, source)?;
+        let purpose = self.materialization_purpose(expression, purpose, source);
 
         self.builder_mut()
-            .plan_occurrence_access(occurrence, expression, purpose, source)
-            .unwrap_or_else(|error| panic!("input access must match its invocation: {error:?}"));
+            .plan_occurrence_access(occurrence, expression, purpose, source);
 
         if occurrence != expression.into() {
             let phase = if matches!(occurrence, bray_bound_tree::BoundExecutionSite::CallInput { .. }) {
@@ -216,7 +215,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         kind: BorrowKind,
     ) -> Result<(), PlanError<C::UpstreamError>> {
         let access = self.plan_expression(expression, Some(StorageAccessPurpose::Read))?;
-        let access = self.borrowed_value_access(expression, access)?;
+        let access = self.borrowed_value_access(expression, access);
 
         // A newly produced borrow already establishes this occurrence's loan.
         if self.has_fresh_borrow(expression, access) {
@@ -229,11 +228,11 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             panic!("selected call reborrow must have a borrow argument type");
         };
 
-        let source = self.access_with_reached_type(expression, access, *target)?;
+        let source = self.access_with_reached_type(expression, access, *target);
 
-        let borrowed = self.borrow_access(expression, source, kind, self.expression_type(expression).ty())?;
+        let borrowed = self.borrow_access(expression, source, kind, self.expression_type(expression).ty());
 
-        self.record_purpose(expression, Some(StorageAccessPurpose::Borrow(kind)), borrowed)?;
+        self.record_purpose(expression, Some(StorageAccessPurpose::Borrow(kind)), borrowed);
 
         self.expression_accesses.insert(expression, borrowed);
 
@@ -253,7 +252,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             self.plan_expression(*initializer, Some(StorageAccessPurpose::Read))?;
             self.plan_block(*body)?;
 
-            return self.recovery_access(id);
+            return Ok(self.recovery_access(id));
         };
 
         let receiver = scoped.enter().1.receiver().expect("selected enter has a receiver");
@@ -274,7 +273,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 id,
                 StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::ScopedEnter(id)),
                 entry_type,
-            )?;
+            );
         }
 
         if crate::representation::type_representation(self.request, exit_type)
@@ -284,41 +283,34 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 id,
                 StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::ScopedExit(id)),
                 exit_type,
-            )?;
+            );
 
             let slot = self
                 .bind_identity(
                     bray_bound_tree::StorageBindingTarget::ScopedResultReplacement(id),
                     StorageIdentity::ScopedResultReplacement(id),
                     Some(self.expression_type(id).ty()),
-                )?
+                )
                 .expect("fallible exit retains one displaced result owner");
 
-            self.direct_access(id, slot)?;
+            self.direct_access(id, slot);
         }
 
         let capability = self.protocol_access(
             id,
             StorageIdentity::ScopedCapability { expression: id, pattern: *pattern, fallible_entry },
             capability_type,
-        )?;
+        );
 
         self.builder_mut()
-            .plan_access((*pattern).into(), id, StorageAccessPurpose::Initialize, capability)
-            .unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in plan_scoped_use: {error:?}")
-            });
+            .plan_access((*pattern).into(), id, StorageAccessPurpose::Initialize, capability);
 
-        self.builder_mut()
-            .plan_occurrence_access(
-                bray_bound_tree::BoundExecutionSite::ScopedExit(id),
-                id,
-                StorageAccessPurpose::Move,
-                capability,
-            )
-            .unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in plan_scoped_use: {error:?}")
-            });
+        self.builder_mut().plan_occurrence_access(
+            bray_bound_tree::BoundExecutionSite::ScopedExit(id),
+            id,
+            StorageAccessPurpose::Move,
+            capability,
+        );
 
         let bray_bound_tree::StorageAccessRoot::Storage(root) = self
             .builder()
@@ -329,17 +321,15 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             unreachable!("scoped entry produces an owned capability slot");
         };
 
-        self.builder_mut()
-            .consume_value(
-                bray_bound_tree::BoundExecutionSite::ScopedExit(id),
-                StorageValueConsumptionPhase::Admission,
-                bray_bound_tree::StoragePath::root(root),
-            )
-            .expect("scoped exit consumes the actual admitted capability result");
+        self.builder_mut().consume_value(
+            bray_bound_tree::BoundExecutionSite::ScopedExit(id),
+            StorageValueConsumptionPhase::Admission,
+            bray_bound_tree::StoragePath::root(root),
+        );
 
         self.plan_pattern(*pattern, id, capability)?;
         self.plan_block(*body)?;
 
-        self.temporary_access(id)
+        Ok(self.temporary_access(id))
     }
 }

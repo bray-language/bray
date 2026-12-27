@@ -4,7 +4,7 @@ use bray_bound_tree::{
 };
 use bray_symbols::TypeId;
 
-use super::super::plan::{PlanError, Planner, missing_node};
+use super::super::plan::{Planner, missing_node};
 use crate::CheckerRequestContext;
 
 impl<C> Planner<'_, C>
@@ -15,7 +15,7 @@ where
         &mut self,
         expression: BoundExpressionId,
         access: StorageAccessId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         let record = self.builder().access(access).unwrap_or_else(|| {
             panic!(
                 "borrowed_value_access requires planned storage access, expression: {expression:?}, access: {access:?}"
@@ -23,23 +23,23 @@ where
         });
 
         let StorageAccessRoot::Storage(identity) = record.root() else {
-            return Ok(access);
+            return access;
         };
 
         let reached_type = record.reached_type();
 
         let Some(source) = self.borrowed_values.get(&identity).copied() else {
-            return Ok(access);
+            return access;
         };
 
-        let source = self.borrowed_value_access(expression, source)?;
+        let source = self.borrowed_value_access(expression, source);
 
         let source = self
             .builder()
             .access(source).unwrap_or_else(|| panic!("borrowed_value_access requires planned storage access, expression: {expression:?}, access: {access:?}, source: {source:?}"));
 
         let Some(capability) = source.root().borrow_capability() else {
-            return Ok(access);
+            return access;
         };
 
         // The binding stores the converted borrow value independently of its initializer's representation.
@@ -55,7 +55,7 @@ where
         &mut self,
         expression: BoundExpressionId,
         storage: bray_bound_tree::StorageIdentityId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         let root = match self.builder().identity(storage) {
             Some(StorageIdentity::Error(_)) => StorageAccessRoot::Recovery(storage),
             Some(_) => StorageAccessRoot::Storage(storage),
@@ -67,11 +67,7 @@ where
         self.push_expression_access(expression, root, [], self.expression_type(expression))
     }
 
-    pub(super) fn copy_access(
-        &mut self,
-        expression: BoundExpressionId,
-        access: StorageAccessId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    pub(super) fn copy_access(&mut self, expression: BoundExpressionId, access: StorageAccessId) -> StorageAccessId {
         let access = self.builder().access(access).unwrap_or_else(|| {
             panic!("copy_access requires planned storage access, expression: {expression:?}, access: {access:?}")
         });
@@ -87,7 +83,7 @@ where
         expression: BoundExpressionId,
         access: StorageAccessId,
         reached_type: TypeId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         let access = self
             .builder()
             .access(access).unwrap_or_else(|| panic!("access_with_reached_type requires planned storage access, expression: {expression:?}, access: {access:?}, reached_type: {reached_type:?}"));
@@ -110,12 +106,12 @@ where
         access: StorageAccessId,
         kind: bray_symbols::BorrowKind,
         result: TypeId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         let occurrence = occurrence.into();
 
         let expression = occurrence.expression().expect("borrow creation has its source owner");
 
-        let capability = self.plan_borrow(occurrence, access, kind)?;
+        let capability = self.plan_borrow(occurrence, access, kind);
 
         self.push_expression_access(
             expression,
@@ -131,21 +127,21 @@ where
         &mut self,
         expression: BoundExpressionId,
         access: StorageAccessId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         // An access that goes on through the borrow reaches a place, which has storage already.
         let is_value = self.builder().access(access).is_some_and(|access| {
             matches!(access.root(), StorageAccessRoot::Borrow(_)) && access.projections().is_empty()
         });
 
         if !is_value || !self.has_fresh_borrow(expression, access) {
-            return Ok(access);
+            return access;
         }
 
-        self.plan_value_slot(expression, access, Some(StorageAccessPurpose::ValueTransfer))?;
+        self.plan_value_slot(expression, access, Some(StorageAccessPurpose::ValueTransfer));
 
         self.builder()
             .value_slot(expression)
-            .map_or(Ok(access), |slot| self.direct_access(expression, slot))
+            .map_or(access, |slot| self.direct_access(expression, slot))
     }
 
     pub(super) fn plan_borrow(
@@ -153,7 +149,7 @@ where
         occurrence: impl Into<bray_bound_tree::BoundExecutionSite>,
         access: StorageAccessId,
         kind: bray_symbols::BorrowKind,
-    ) -> Result<bray_bound_tree::BorrowCapabilityId, PlanError<C::UpstreamError>> {
+    ) -> bray_bound_tree::BorrowCapabilityId {
         let occurrence = occurrence.into();
 
         let expression = occurrence.expression().expect("borrow creation has its source owner");
@@ -179,18 +175,14 @@ where
             borrowed.is_recovered() || node.is_recovered(),
         );
 
-        let capability = self.builder_mut().push_borrow_capability(capability).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in borrow_access: {error:?}")
-        });
-
-        Ok(capability)
+        self.builder_mut().push_borrow_capability(capability)
     }
 
     pub(super) fn conservative_subject_access(
         &mut self,
         expression: BoundExpressionId,
         subject: StorageAccessId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         let subject = self
             .builder()
             .access(subject).unwrap_or_else(|| panic!("conservative_subject_access requires planned storage access, expression: {expression:?}, subject: {subject:?}"));
@@ -208,9 +200,7 @@ where
 
         let access = StorageAccess::new(root, projections, result.ty(), node.origin().source_anchor(), true);
 
-        Ok(self.builder_mut().push_access(access).unwrap_or_else(|error| {
-            panic!("conservative_subject_access must satisfy its checked construction contract: {error:?}")
-        }))
+        self.builder_mut().push_access(access)
     }
 
     /// Plan the produced value separately from a name or member's source access.
@@ -219,11 +209,11 @@ where
         expression: BoundExpressionId,
         source: StorageAccessId,
         purpose: Option<StorageAccessPurpose>,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
+    ) {
         if self.builder().value_slot(expression).is_some()
             || self.request.view().is_compile_time_qualifier(expression, Some(self.selections))
         {
-            return Ok(());
+            return;
         }
 
         let bound = self
@@ -240,7 +230,7 @@ where
             || crate::representation::type_representation(self.request, result.ty())
                 == Some(bray_compiler_known::RepresentationRole::Never)
         {
-            return Ok(());
+            return;
         }
 
         let access = self
@@ -268,27 +258,18 @@ where
                 purpose,
                 Some(StorageAccessPurpose::Copy | StorageAccessPurpose::Move | StorageAccessPurpose::ValueTransfer)
             ) {
-                return Ok(());
+                return;
             }
 
             let identity = self
                 .builder_mut()
-                .push_identity(StorageIdentity::Evaluated(expression))
-                .expect("materialized value identity belongs to its expression unit");
+                .push_identity(StorageIdentity::Evaluated(expression), Some(result.ty()));
 
-            self.builder_mut()
-                .set_identity_type(identity, result.ty())
-                .expect("materialized value retains its checked type");
-
-            self.direct_access(expression, identity)?;
+            self.direct_access(expression, identity);
 
             identity
         };
 
-        self.builder_mut()
-            .set_value_slot(expression, identity)
-            .expect("one checked expression has one materialized value slot");
-
-        Ok(())
+        self.builder_mut().set_value_slot(expression, identity);
     }
 }

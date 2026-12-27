@@ -42,13 +42,13 @@ where
                 self.builder().binding(StorageBindingTarget::Receiver(id))
             }
             BoundReferenceTarget::Surface(AnySymbolId::Static(_)) => {
-                return self.temporary_access(expression);
+                return Ok(self.temporary_access(expression));
             }
             BoundReferenceTarget::Surface(AnySymbolId::PredicateParameter(id)) => {
                 self.builder().binding(StorageBindingTarget::PredicateParameter(id))
             }
             BoundReferenceTarget::Surface(AnySymbolId::StructField(field)) => {
-                return self.receiver_field_access(expression, StorageProjection::ProductField(field));
+                return Ok(self.receiver_field_access(expression, StorageProjection::ProductField(field)));
             }
             BoundReferenceTarget::Surface(AnySymbolId::UnionPayloadField(field)) => {
                 let Some(field) = self.request.union_payload_field(field)? else {
@@ -57,19 +57,19 @@ where
                     );
                 };
 
-                return self.receiver_field_access(
+                return Ok(self.receiver_field_access(
                     expression,
                     StorageProjection::ActiveUnionPayloadField { variant: field.variant(), field: field.id() },
-                );
+                ));
             }
             BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_) | AnyLocalSymbolId::AnonymousCallable(_))
             | BoundReferenceTarget::Surface(_) => None,
         };
 
         match binding {
-            Some(StorageBinding::Identity(storage)) => self.direct_access(expression, storage),
-            Some(StorageBinding::Access(access)) => self.copy_access(expression, access),
-            None => self.temporary_access(expression),
+            Some(StorageBinding::Identity(storage)) => Ok(self.direct_access(expression, storage)),
+            Some(StorageBinding::Access(access)) => Ok(self.copy_access(expression, access)),
+            None => Ok(self.temporary_access(expression)),
         }
     }
 
@@ -77,17 +77,12 @@ where
         &mut self,
         expression: BoundExpressionId,
         selection: &bray_symbols::StaticReferenceSelection,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         let ty = self.expression_type(expression).ty();
 
         let identity = self
             .builder_mut()
-            .push_identity(StorageIdentity::Static(selection.clone().into()))
-            .expect("checked static selection belongs to this plan");
-
-        self.builder_mut()
-            .set_identity_type(identity, ty)
-            .expect("checked static selection retains its storage type");
+            .push_identity(StorageIdentity::Static(selection.clone().into()), Some(ty));
 
         self.direct_access(expression, identity)
     }
@@ -96,14 +91,14 @@ where
         &mut self,
         expression: BoundExpressionId,
         projection: StorageProjection,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
+    ) -> StorageAccessId {
         let Some(receiver) = self.receiver_parameter() else {
             return self.recovery_access(expression);
         };
 
         let receiver = match self.builder().binding(StorageBindingTarget::Receiver(receiver)) {
-            Some(StorageBinding::Identity(storage)) => self.direct_access(expression, storage)?,
-            Some(StorageBinding::Access(access)) => self.copy_access(expression, access)?,
+            Some(StorageBinding::Identity(storage)) => self.direct_access(expression, storage),
+            Some(StorageBinding::Access(access)) => self.copy_access(expression, access),
             None => return self.recovery_access(expression),
         };
 
@@ -256,12 +251,12 @@ where
                     .reached_type();
 
                 if !self.plan_owned_borrows(owner)? {
-                    return self.conservative_subject_access(expression, receiver);
+                    return Ok(self.conservative_subject_access(expression, receiver));
                 }
 
                 let reached = self.expression_type(expression);
 
-                self.project_access(expression, receiver, StorageProjection::OwnedTarget, reached)
+                Ok(self.project_access(expression, receiver, StorageProjection::OwnedTarget, reached))
             }
             MemberStorage::Projection(projection) => {
                 if projection == StorageProjection::AddressTarget {
@@ -270,11 +265,11 @@ where
 
                 let receiver = self.through_boxes(expression, receiver, None)?;
 
-                self.project_access(expression, receiver, projection, self.expression_type(expression))
+                Ok(self.project_access(expression, receiver, projection, self.expression_type(expression)))
             }
-            MemberStorage::BorrowTarget => self.borrow_target_access(expression, receiver),
-            MemberStorage::Value => self.temporary_access(expression),
-            MemberStorage::Recovered => self.conservative_subject_access(expression, receiver),
+            MemberStorage::BorrowTarget => Ok(self.borrow_target_access(expression, receiver)),
+            MemberStorage::Value => Ok(self.temporary_access(expression)),
+            MemberStorage::Recovered => Ok(self.conservative_subject_access(expression, receiver)),
         }
     }
 
@@ -308,21 +303,17 @@ where
             let target = *target;
 
             if !self.plan_owned_borrows(owner)? {
-                return self.conservative_subject_access(expression, access);
+                return Ok(self.conservative_subject_access(expression, access));
             }
 
             let reached = bray_bound_tree::ExpressionTypeResult::new(target, self.expression_type(expression).status());
 
-            access = self.project_access(expression, access, StorageProjection::OwnedTarget, reached)?;
+            access = self.project_access(expression, access, StorageProjection::OwnedTarget, reached);
         }
     }
 
-    fn borrow_target_access(
-        &mut self,
-        expression: BoundExpressionId,
-        borrow: StorageAccessId,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let borrow = self.borrowed_value_access(expression, borrow)?;
+    fn borrow_target_access(&mut self, expression: BoundExpressionId, borrow: StorageAccessId) -> StorageAccessId {
+        let borrow = self.borrowed_value_access(expression, borrow);
 
         let borrow = self.builder().access(borrow).unwrap_or_else(|| {
             panic!("a target selection requires planned storage access, expression: {expression:?}")
@@ -340,8 +331,8 @@ where
         base: StorageAccessId,
         projection: StorageProjection,
         reached_type: bray_bound_tree::ExpressionTypeResult,
-    ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let base = self.borrowed_value_access(expression, base)?;
+    ) -> StorageAccessId {
+        let base = self.borrowed_value_access(expression, base);
 
         let base = self.builder().access(base).unwrap_or_else(|| {
             panic!("project_access requires planned storage access, expression: {expression:?}, base: {base:?}")

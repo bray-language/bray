@@ -157,26 +157,14 @@ where
         let root = request.unit().root().into();
         let mut builder = StoragePlanBuilder::new(unit, request.unit().key().kind());
 
-        let result_storage = builder.push_identity(StorageIdentity::Result(root)).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in new: {error:?}")
-        });
-
         let result_type = expressions.types().callable_result_type().or_else(|| match request.root() {
             CheckerUnitRoot::Expression(expression) => expressions.types().expression(expression).map(|ty| ty.ty()),
             _ => None,
         });
 
-        if let Some(ty) = result_type {
-            builder
-                .set_identity_type(result_storage, ty)
-                .expect("checked result storage retains its declared type");
-        }
+        let result_storage = builder.push_identity(StorageIdentity::Result(root), result_type);
 
-        builder
-            .bind(StorageBindingTarget::Result, StorageBinding::Identity(result_storage))
-            .unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in new: {error:?}")
-            });
+        builder.bind(StorageBindingTarget::Result, StorageBinding::Identity(result_storage));
 
         Planner {
             request,
@@ -242,7 +230,7 @@ where
             CheckerUnitRoot::ExpressionSequence(block) => self.plan_block(block)?,
         }
 
-        self.install_recovered_local_storage()?;
+        self.install_recovered_local_storage();
 
         let Some(builder) = self.builder.take() else {
             panic!("Storage-planning inputs or constructed records violate the requested unit contract. in plan");
@@ -297,7 +285,7 @@ where
                         target,
                         StorageIdentity::AnonymousParameter(*parameter),
                         self.entry_storage(reference)?,
-                    )?;
+                    );
                 }
             }
             SemanticUnitContext::CallableBody(context)
@@ -327,7 +315,7 @@ where
                             StorageBindingTarget::Local(parameter),
                             StorageIdentity::ContractParameter(parameter),
                             self.entry_storage(reference)?,
-                        )?;
+                        );
                     }
                 } else {
                     self.install_declared_inputs(context.declaration().declaration())?;
@@ -347,23 +335,12 @@ where
         for result in results {
             let storage = self
                 .builder_mut()
-                .push_identity(StorageIdentity::PostconditionResult(result))
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "The storage-plan builder rejected one exact relationship. in install_entry_storage: {error:?}"
-                    )
-                });
+                .push_identity(StorageIdentity::PostconditionResult(result), None);
 
-            self.builder_mut()
-                .bind(
-                    StorageBindingTarget::PostconditionResult(result),
-                    StorageBinding::Identity(storage),
-                )
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "The storage-plan builder rejected one exact relationship. in install_entry_storage: {error:?}"
-                    )
-                });
+            self.builder_mut().bind(
+                StorageBindingTarget::PostconditionResult(result),
+                StorageBinding::Identity(storage),
+            );
         }
 
         Ok(())
@@ -396,7 +373,7 @@ where
 
                     let target = StorageBindingTarget::Parameter(parameter);
 
-                    self.bind_entry(target, StorageIdentity::Parameter(parameter), entry)?;
+                    self.bind_entry(target, StorageIdentity::Parameter(parameter), entry);
                 }
 
                 if let Some(receiver) = receiver {
@@ -428,7 +405,7 @@ where
                         StorageBindingTarget::Receiver(receiver),
                         StorageIdentity::Receiver(receiver),
                         entry,
-                    )?;
+                    );
                 }
 
                 return Ok(());
@@ -450,7 +427,7 @@ where
                         target,
                         StorageIdentity::PredicateParameter(parameter),
                         self.entry_storage(BoundReferenceTarget::Surface(parameter.into()))?,
-                    )?;
+                    );
                 }
 
                 return Ok(());
@@ -469,28 +446,16 @@ where
         target: StorageBindingTarget,
         identity: StorageIdentity,
         ty: Option<TypeId>,
-    ) -> Result<Option<bray_bound_tree::StorageIdentityId>, PlanError<C::UpstreamError>> {
+    ) -> Option<bray_bound_tree::StorageIdentityId> {
         if self.builder().binding(target).is_some() {
-            return Ok(None);
+            return None;
         }
 
-        let storage = self.builder_mut().push_identity(identity).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
-        });
+        let storage = self.builder_mut().push_identity(identity, ty);
 
-        if let Some(ty) = ty {
-            self.builder_mut().set_identity_type(storage, ty).unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
-            });
-        }
+        self.builder_mut().bind(target, StorageBinding::Identity(storage));
 
-        self.builder_mut()
-            .bind(target, StorageBinding::Identity(storage))
-            .unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
-            });
-
-        Ok(Some(storage))
+        Some(storage)
     }
 
     /// Whether this unit is a postcondition that names what an input held when the body started.
@@ -501,20 +466,15 @@ where
             })
     }
 
-    fn bind_entry(
-        &mut self,
-        target: StorageBindingTarget,
-        identity: StorageIdentity,
-        entry: Option<EntryStorage>,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
+    fn bind_entry(&mut self, target: StorageBindingTarget, identity: StorageIdentity, entry: Option<EntryStorage>) {
         if self.builder().binding(target).is_some() {
-            return Ok(());
+            return;
         }
 
         if let Some(input) = target.reference_target().and_then(EntryInput::try_new)
             && self.names_entry(input)
         {
-            self.bind_entry(StorageBindingTarget::Entry(input), StorageIdentity::Entry(input), entry)?;
+            self.bind_entry(StorageBindingTarget::Entry(input), StorageIdentity::Entry(input), entry);
         }
 
         // A function's parameter is a binding of its own, like a local, and a borrow is a value that it holds. So the
@@ -528,15 +488,7 @@ where
             _ => entry,
         };
 
-        let storage = self.builder_mut().push_identity(identity).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
-        });
-
-        if let Some(entry) = entry {
-            self.builder_mut().set_identity_type(storage, entry.ty).unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
-            });
-        }
+        let storage = self.builder_mut().push_identity(identity, entry.map(|entry| entry.ty));
 
         let source = self.request.unit().key().source();
 
@@ -545,21 +497,15 @@ where
 
             let access = StorageAccess::new(StorageAccessRoot::Storage(storage), [], reached_type, source, false);
 
-            Some(self.builder_mut().push_access(access).unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
-            }))
+            Some(self.builder_mut().push_access(access))
         } else {
             None
         };
 
         let Some((kind, reached_type)) = entry.and_then(|entry| entry.borrow) else {
-            self.builder_mut()
-                .bind(target, StorageBinding::Identity(storage))
-                .unwrap_or_else(|error| {
-                    panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
-                });
+            self.builder_mut().bind(target, StorageBinding::Identity(storage));
 
-            return Ok(());
+            return;
         };
 
         let borrowed = root_access.unwrap_or_else(|| {
@@ -569,21 +515,13 @@ where
         let capability =
             PlannedBorrowCapability::new(BorrowCapabilityOrigin::Entry(target), kind, borrowed, None, source, false);
 
-        let capability = self.builder_mut().push_borrow_capability(capability).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
-        });
+        let capability = self.builder_mut().push_borrow_capability(capability);
 
         let access = StorageAccess::new(StorageAccessRoot::Borrow(capability), [], reached_type, source, false);
 
-        let access = self.builder_mut().push_access(access).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
-        });
+        let access = self.builder_mut().push_access(access);
 
-        self.builder_mut()
-            .bind(target, StorageBinding::Access(access))
-            .unwrap_or_else(|error| panic!("bind_entry must satisfy its checked construction contract: {error:?}"));
-
-        Ok(())
+        self.builder_mut().bind(target, StorageBinding::Access(access));
     }
 
     fn entry_storage(&self, target: BoundReferenceTarget) -> Result<Option<EntryStorage>, PlanError<C::UpstreamError>> {
@@ -620,7 +558,7 @@ where
         Ok(Some(EntryStorage { ty, borrow }))
     }
 
-    fn install_recovered_local_storage(&mut self) -> Result<(), PlanError<C::UpstreamError>> {
+    fn install_recovered_local_storage(&mut self) {
         let root = self.request.unit().root().into();
 
         let bindings = self
@@ -634,11 +572,9 @@ where
             let target = StorageBindingTarget::Local(binding);
 
             if self.builder().binding(target).is_none() {
-                let _ = self.bind_identity(target, StorageIdentity::LocalOwned(root), None)?;
+                let _ = self.bind_identity(target, StorageIdentity::LocalOwned(root), None);
             }
         }
-
-        Ok(())
     }
 
     pub(super) fn plan_block(&mut self, id: BoundBlockId) -> Result<(), PlanError<C::UpstreamError>> {
@@ -657,7 +593,7 @@ where
                 BoundBlockItem::LocalBinding(binding) => {
                     let subject = self.plan_expression(binding.initializer(), None)?;
 
-                    self.record_purpose(binding.initializer(), Some(StorageAccessPurpose::Projection), subject)?;
+                    self.record_purpose(binding.initializer(), Some(StorageAccessPurpose::Projection), subject);
 
                     self.plan_pattern(binding.pattern(), binding.initializer(), subject)?;
                 }

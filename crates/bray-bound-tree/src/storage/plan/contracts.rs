@@ -1,6 +1,5 @@
 use crate::{
-    AnyBoundNodeId, BorrowCapabilityId, BoundExpressionId, BoundPatternId, BoundUnitId, StorageAccessId,
-    StorageIdentityId,
+    AnyBoundNodeId, BorrowCapabilityId, BoundExpressionId, BoundPatternId, StorageAccessId, StorageIdentityId,
 };
 use bray_declarations::SyntaxAnchor;
 use std::sync::Arc;
@@ -191,15 +190,6 @@ pub enum StorageBinding {
     Identity(StorageIdentityId),
     /// An evaluated access projected from existing storage.
     Access(StorageAccessId),
-}
-
-impl StorageBinding {
-    pub(in crate::storage) const fn unit(self) -> BoundUnitId {
-        match self {
-            Self::Identity(storage) => storage.unit(),
-            Self::Access(access) => access.unit(),
-        }
-    }
 }
 
 /// Exact source accesses represented by one branch-dependent logical binding.

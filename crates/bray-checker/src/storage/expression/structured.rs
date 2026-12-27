@@ -21,7 +21,7 @@ where
         match kind {
             BoundStructuredExpressionKind::TrustBoundary => {
                 let Some(operand) = operands.first().copied() else {
-                    return self.recovery_access(id);
+                    return Ok(self.recovery_access(id));
                 };
 
                 // Only a name has no use of its own. A name relies on no trust, so its boundary is an error already.
@@ -49,11 +49,11 @@ where
             }
             BoundStructuredExpressionKind::Borrow => {
                 let Some(operand) = operands.first().copied() else {
-                    return self.recovery_access(id);
+                    return Ok(self.recovery_access(id));
                 };
 
                 let operand_access = self.plan_expression(operand, None)?;
-                let operand_access = self.borrowable_access(operand, operand_access)?;
+                let operand_access = self.borrowable_access(operand, operand_access);
 
                 let borrow_kind = self
                     .request
@@ -65,9 +65,9 @@ where
                     })
                     .unwrap_or_else(|| panic!("plan_structured requires checked structured borrow kind, id: {id:?}"));
 
-                let access = self.borrow_access(id, operand_access, borrow_kind, self.expression_type(id).ty())?;
+                let access = self.borrow_access(id, operand_access, borrow_kind, self.expression_type(id).ty());
 
-                self.record_purpose(id, Some(StorageAccessPurpose::Borrow(borrow_kind)), access)?;
+                self.record_purpose(id, Some(StorageAccessPurpose::Borrow(borrow_kind)), access);
 
                 self.consume_expression_value(
                     id.into(),
@@ -100,21 +100,21 @@ where
                 if matches!(self.selections.expression(id), Some(SemanticSelection::Propagation(selection))
                     if selection.boundary() == Some(bray_bound_tree::SelectedPropagationBoundary::Callable))
                 {
-                    self.result_access(id, operands.first().copied())?;
+                    self.result_access(id, operands.first().copied());
                 }
 
                 // Propagation transfers the selected payload out of its container.
                 // Observers of the result must retain that new value, not the consumed input.
-                self.temporary_access(id)
+                Ok(self.temporary_access(id))
             }
             BoundStructuredExpressionKind::BooleanAllFold | BoundStructuredExpressionKind::BooleanAnyFold => {
                 let Some(source) = operands.first().copied() else {
-                    return self.recovery_access(id);
+                    return Ok(self.recovery_access(id));
                 };
 
                 self.plan_iteration_source(id, source, bray_bound_tree::IterationSourceMode::Move)?;
 
-                self.temporary_access(id)
+                Ok(self.temporary_access(id))
             }
             BoundStructuredExpressionKind::Tuple
             | BoundStructuredExpressionKind::Array
@@ -136,7 +136,7 @@ where
                     );
                 }
 
-                self.temporary_access(id)
+                Ok(self.temporary_access(id))
             }
             _ => {
                 let purpose = match kind {
@@ -176,7 +176,7 @@ where
                     self.plan_block(block)?;
                 }
 
-                self.temporary_access(id)
+                Ok(self.temporary_access(id))
             }
         }
     }
@@ -190,7 +190,7 @@ where
         let source_access = self.plan_expression(source, None)?;
 
         let Some(selection) = self.iterations.get(&expression) else {
-            self.record_purpose(source, Some(iteration_purpose(recovery_mode)), source_access)?;
+            self.record_purpose(source, Some(iteration_purpose(recovery_mode)), source_access);
 
             return Ok(source_access);
         };
@@ -203,7 +203,7 @@ where
 
         self.plan_invocation_input(iterate, source, iteration_purpose(mode))?;
 
-        let cursor = self.protocol_access(expression, StorageIdentity::InvocationResult(iterate), cursor_type)?;
+        let cursor = self.protocol_access(expression, StorageIdentity::InvocationResult(iterate), cursor_type);
 
         let next_type = self
             .request
@@ -211,28 +211,26 @@ where
             .intern_type(bray_symbols::TypeData::Nullable(element_type))
             .expect("selected iterator returns its nullable element type");
 
-        let step = self.protocol_access(expression, StorageIdentity::InvocationResult(next), next_type)?;
+        let step = self.protocol_access(expression, StorageIdentity::InvocationResult(next), next_type);
 
-        let receiver = self.borrow_access(next, cursor, BorrowKind::Mutable, cursor_type)?;
+        let receiver = self.borrow_access(next, cursor, BorrowKind::Mutable, cursor_type);
 
         for (site, purpose, access) in [
             (iterate, StorageAccessPurpose::Initialize, cursor),
             (next, StorageAccessPurpose::Borrow(BorrowKind::Mutable), receiver),
             (next, StorageAccessPurpose::Initialize, step),
         ] {
-            self.builder_mut()
-                .plan_occurrence_access(site, expression, purpose, access)
-                .expect("protocol operation retains its exact invocation");
+            self.builder_mut().plan_occurrence_access(site, expression, purpose, access);
         }
 
         let root = self.builder().access(step).expect("step result has its slot").root();
 
-        self.push_expression_access(
+        Ok(self.push_expression_access(
             expression,
             root,
             [StorageProjection::NullableValue],
             bray_bound_tree::ExpressionTypeResult::new(element_type, self.expression_type(expression).status()),
-        )
+        ))
     }
 
     fn plan_structured_projection(
@@ -242,12 +240,12 @@ where
         operands: &[BoundExpressionId],
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
         let Some(receiver) = operands.first().copied() else {
-            return self.recovery_access(id);
+            return Ok(self.recovery_access(id));
         };
 
         let target = match kind {
             BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => {
-                self.selected_index_target(id)?
+                self.selected_index_target(id)
             }
             _ => None,
         };
@@ -298,16 +296,16 @@ where
                         );
                     }
                     None => {
-                        let access = self.conservative_subject_access(id, receiver_access)?;
+                        let access = self.conservative_subject_access(id, receiver_access);
 
-                        self.record_purpose(id, Some(StorageAccessPurpose::Index), access)?;
+                        self.record_purpose(id, Some(StorageAccessPurpose::Index), access);
 
                         return Ok(access);
                     }
                 }
 
                 let Some(selector) = operands.get(1).copied() else {
-                    return self.recovery_access(id);
+                    return Ok(self.recovery_access(id));
                 };
 
                 (
@@ -338,9 +336,9 @@ where
                         );
                     }
                     None => {
-                        let access = self.conservative_subject_access(id, receiver_access)?;
+                        let access = self.conservative_subject_access(id, receiver_access);
 
-                        self.record_purpose(id, Some(StorageAccessPurpose::Slice), access)?;
+                        self.record_purpose(id, Some(StorageAccessPurpose::Slice), access);
 
                         return Ok(access);
                     }
@@ -373,25 +371,22 @@ where
         };
 
         let access = match custom_borrow_kind {
-            Some(kind) => self.custom_index_access(id, receiver_access, kind)?,
-            None => self.project_access(id, receiver_access, projection, self.expression_type(id))?,
+            Some(kind) => self.custom_index_access(id, receiver_access, kind),
+            None => self.project_access(id, receiver_access, projection, self.expression_type(id)),
         };
 
         if let Some(kind) = custom_borrow_kind {
-            self.record_purpose(id, Some(StorageAccessPurpose::Borrow(kind)), access)?;
+            self.record_purpose(id, Some(StorageAccessPurpose::Borrow(kind)), access);
         }
 
-        self.record_purpose(id, Some(purpose), access)?;
+        self.record_purpose(id, Some(purpose), access);
 
         Ok(access)
     }
 
-    fn selected_index_target(
-        &self,
-        expression: BoundExpressionId,
-    ) -> Result<Option<IndexTarget>, PlanError<C::UpstreamError>> {
+    fn selected_index_target(&self, expression: BoundExpressionId) -> Option<IndexTarget> {
         match self.selections.expression(expression) {
-            Some(SemanticSelection::Operation(SelectedOperation::Index { target, .. })) => Ok(Some(*target)),
+            Some(SemanticSelection::Operation(SelectedOperation::Index { target, .. })) => Some(*target),
             Some(_) => panic!(
                 "Storage-planning inputs or constructed records violate the requested unit contract. in selected_index_target"
             ),
@@ -409,24 +404,22 @@ where
                 };
 
                 if structured.is_recovered() {
-                    return Ok(None);
+                    return None;
                 }
 
-                let Some(receiver) = structured.operands().first().copied() else {
-                    return Ok(None);
-                };
+                let receiver = structured.operands().first().copied()?;
 
                 let receiver = self
                     .types
                     .expression(receiver).unwrap_or_else(|| panic!("selected_index_target requires checked expression type or node, expression: {expression:?}, receiver: {receiver:?}"));
 
                 if receiver.is_recovered() {
-                    return Ok(None);
+                    return None;
                 }
 
                 let data = self.request.semantic_values().type_data(receiver.ty());
 
-                Ok(match (structured.kind(), data) {
+                match (structured.kind(), data) {
                     (BoundStructuredExpressionKind::ElementIndex, bray_symbols::TypeData::Array { .. }) => {
                         Some(IndexTarget::ArrayElement)
                     }
@@ -440,7 +433,7 @@ where
                         Some(IndexTarget::Slice)
                     }
                     _ => None,
-                })
+                }
             }
         }
     }
