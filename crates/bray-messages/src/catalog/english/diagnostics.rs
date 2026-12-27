@@ -1842,9 +1842,8 @@ const CHECKING_IMPLEMENTATION_NOT_IMPORTED: &[MessageTemplatePart] = &[
 ];
 
 const CHECKING_FOREIGN_INHERENT_IMPLEMENTATION: &[MessageTemplatePart] = &[
-    MessageTemplatePart::Text("this package doesn't own the type "),
+    MessageTemplatePart::Text("this package can't add members to "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
-    MessageTemplatePart::Text(", so it can't add members to it"),
 ];
 
 const CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER: &[MessageTemplatePart] = &[
@@ -2535,7 +2534,7 @@ const NOTE_MEET_MEMBER_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplat
     "Use a type that matches the subject and the `with(...)` clause of the implementation that declares the member.",
 )];
 const NOTE_ADD_BEHAVIOR_OUTSIDE_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Write a function that takes the value, or declare a trait and implement it for this type.",
+    "A package can add members only to the structs and unions that it declares. Write a function that takes the value, or declare a trait and implement it for this type.",
 )];
 const NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Remove one of the two implementations, or make them apply to different types.",

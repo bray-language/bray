@@ -30,6 +30,14 @@ fn a_package_adds_members_only_to_its_own_types() {
             "Result<T, E>",
             &[(DiagnosticKind::CheckingForeignInherentImplementation, "Result<T, E>")],
         ),
+        (
+            "bytes<4>",
+            &[(DiagnosticKind::CheckingForeignInherentImplementation, "bytes<4>")],
+        ),
+        (
+            "Callback",
+            &[(DiagnosticKind::CheckingForeignInherentImplementation, "Callback")],
+        ),
     ] {
         assert_source_errors(
             &format!(

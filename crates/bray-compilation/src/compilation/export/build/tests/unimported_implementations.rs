@@ -232,8 +232,5 @@ fn a_package_adds_no_members_to_a_type_of_another_package() {
         .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic).message().to_owned())
         .collect::<Vec<_>>();
 
-    assert_eq!(
-        errors,
-        ["this package doesn't own the type 'example.package.api.Widget', so it can't add members to it"]
-    );
+    assert_eq!(errors, ["this package can't add members to 'example.package.api.Widget'"]);
 }
