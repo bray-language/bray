@@ -31,8 +31,17 @@ func record_cleanup()
 
 struct Failure
 {
+    first: i64;
+    second: i64;
+    third: i64;
+
     finalize()
     {
+        if self.first != 1 || self.second != 2 || self.third != 3
+        {
+            panic("entry error finalizer got wrong contents");
+        }
+
         record_cleanup();
         panic("entry error finalizer");
     }
@@ -46,5 +55,12 @@ struct Failure
 
 func main() -> Result<unit, Failure>
 {
-    return Error(Failure {});
+    return Error(
+        Failure
+        {
+            first = 1,
+            second = 2,
+            third = 3
+        }
+    );
 }

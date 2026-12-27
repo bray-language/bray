@@ -99,10 +99,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     panic!("checked MIR effect translation violated an established compiler contract");
                 };
 
-                let ty = self.types.map(ty)?;
-                let storage = self.allocate_temporary(ty, "entry.result")?;
+                let mapped = self.types.map(ty)?;
+                let storage = self.allocate_temporary(mapped, "entry.result")?;
 
-                llvm(self.builder.build_store(storage, result))?;
+                self.store_value(storage, result, ty)?;
 
                 let error = self.union_field_pointer(storage, mapping.kind(), error_variant.variant(), error_field)?;
 
