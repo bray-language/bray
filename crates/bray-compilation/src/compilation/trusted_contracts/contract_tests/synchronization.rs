@@ -109,16 +109,9 @@ fn barrier_preserves_its_nested_mutex_authority() {
         using std.sync;
         func caller()
         {
-            match consume std.sync.Barrier(participants = 1)
-            {
-                case Ok(barrier)
-                {
-                    _ = barrier.wait();
-                }
-                case Error(_)
-                {
-                }
-            }
+            let barrier = std.sync.Barrier(participants = 1);
+
+            _ = barrier.wait();
         }
     "#,
     );
