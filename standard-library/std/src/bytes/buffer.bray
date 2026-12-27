@@ -250,8 +250,9 @@ internal func short_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     // These parts overlap when there are fewer bytes than they can hold. Both then have the same bits in that place.
     if count < 4
     {
-        return bytes[index] as u64 | bytes[index + (count >> 1)] as u64 << 8 * (count >> 1) as u64 | bytes[last] as u64
-            << 8 * (count - 1) as u64;
+        return bytes[index] as u64 | bytes[index + (count >> 1)] as u64 << 8 * (count >> 1) as u64 | bytes[
+            last
+        ] as u64 << 8 * (count - 1) as u64;
     }
 
     return internal u32_from_little_endian(bytes, index = index) | internal u32_from_little_endian(

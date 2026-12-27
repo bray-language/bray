@@ -160,6 +160,7 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
 
     for (source, kind) in [(buffer, "buffer"), (collection, "collection")] {
         let source = format!("trusted module std.fixture;\n\nusing std.memory;\n{source}");
+
         let (backend, compilation) = codegen_compilation(memory_library_request(&source));
 
         let plan = compilation

@@ -355,10 +355,7 @@ func number(pos reader: &Reader) -> i64
     // The literal has the type of the field and not the type that the conversion results in.
     assert_eq!(
         source_errors(&source("reader.value - 300")),
-        [(
-            DiagnosticKind::CheckingConstantLiteralNotRepresentable,
-            "300".to_owned()
-        )]
+        [(DiagnosticKind::CheckingConstantLiteralNotRepresentable, "300".to_owned())]
     );
 }
 

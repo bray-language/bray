@@ -1,7 +1,8 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, BoundUnitView,
-    CheckedExpressionTypes, CheckedSemanticSelections, IndexTarget, SelectedOperation, SelectedReceiver, SemanticSelection,
+    CheckedExpressionTypes, CheckedSemanticSelections, IndexTarget, SelectedOperation, SelectedReceiver,
+    SemanticSelection,
 };
 use bray_checker::{CheckerRequestContext, CheckerUnitView, numeric_literal_types, semantic_unit_context};
 use bray_compiler_known::CompilerKnownOperationRole;

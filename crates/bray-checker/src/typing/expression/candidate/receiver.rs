@@ -4,8 +4,8 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_symbols::{
-    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest,
-    TypeData, TypeExpressionTemplate,
+    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate,
 };
 
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};

@@ -157,21 +157,25 @@ func invalid_encodings_are_rejected_at_every_position()
 {
     // Bytes that begin no character.
     assert_rejected(&b"\x80"[..]);
+
     assert_rejected(&b"\xF5\x80\x80\x80"[..]);
     assert_rejected(&b"\xFF"[..]);
 
     // Characters that end too early.
     assert_rejected(&b"\xC3"[..]);
+
     assert_rejected(&b"\xE6\x97"[..]);
     assert_rejected(&b"\xF0\x9F\x98"[..]);
 
     // Values that need fewer bytes.
     assert_rejected(&b"\xC1\xBF"[..]);
+
     assert_rejected(&b"\xE0\x9F\xBF"[..]);
     assert_rejected(&b"\xF0\x8F\xBF\xBF"[..]);
 
     // The first surrogate, the last surrogate and the first value above the last character.
     assert_rejected(&b"\xED\xA0\x80"[..]);
+
     assert_rejected(&b"\xED\xBF\xBF"[..]);
     assert_rejected(&b"\xF4\x90\x80\x80"[..]);
 }

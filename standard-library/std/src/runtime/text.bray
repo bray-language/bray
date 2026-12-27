@@ -218,7 +218,14 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
         offset += 1;
     }
 
-    return if remaining == 0 { yield length; } else { yield none; };
+    return if remaining == 0
+    {
+        yield length;
+    }
+    else
+    {
+        yield none;
+    };
 }
 
 trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> ValidatedText

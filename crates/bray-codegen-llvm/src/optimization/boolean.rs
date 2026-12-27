@@ -34,10 +34,7 @@ pub(super) fn access_whole_bytes(module: &Module<'_>) -> Result<(), CodegenFailu
     Ok(())
 }
 
-fn store_byte<'context>(
-    builder: &Builder<'context>,
-    store: InstructionValue<'context>,
-) -> Result<(), CodegenFailure> {
+fn store_byte<'context>(builder: &Builder<'context>, store: InstructionValue<'context>) -> Result<(), CodegenFailure> {
     let Some(value) = int_operand(store, 0).filter(|value| is_boolean(*value)) else {
         return Ok(());
     };
