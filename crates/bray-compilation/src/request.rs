@@ -25,6 +25,7 @@ pub struct CompilationOptions {
     product_kind: ProductKind,
     selected_target: SelectedTarget,
     native_link_inputs: Arc<[NativeLinkRequirement]>,
+    is_single_use: bool,
 }
 
 impl CompilationOptions {
@@ -35,7 +36,18 @@ impl CompilationOptions {
             product_kind,
             selected_target,
             native_link_inputs: Arc::from([]),
+            is_single_use: false,
         }
+    }
+
+    /// Returns these options for a compilation that nobody updates.
+    ///
+    /// Such a compilation needs less time and memory. It can still be updated, but the new snapshot then reuses none of
+    /// its results.
+    pub fn for_single_use(mut self) -> Self {
+        self.is_single_use = true;
+
+        self
     }
 
     /// Returns these options with the native link inputs supplied by the host.
@@ -63,6 +75,10 @@ impl CompilationOptions {
     /// Returns native link inputs available to the selected package and target.
     pub fn native_link_inputs(&self) -> &[NativeLinkRequirement] {
         &self.native_link_inputs
+    }
+
+    pub(crate) const fn is_single_use(&self) -> bool {
+        self.is_single_use
     }
 }
 

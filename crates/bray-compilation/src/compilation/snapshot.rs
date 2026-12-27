@@ -20,7 +20,9 @@ impl Compilation {
     pub fn updated(&self, request: CompilationRequest) -> Self {
         let mut updated = Self::load_inner(request, self.state.codegen.clone(), Some(&self.state.sources));
 
-        if self.state.package_identity != updated.state.package_identity || self.state.fact_runtime.is_worn_out() {
+        if self.state.package_identity != updated.state.package_identity
+            || !self.state.fact_runtime.has_reusable_results()
+        {
             return updated;
         }
 
@@ -696,6 +698,27 @@ func after(pos value: i32) -> i32
             previous.state.symbol_graph.shares_storage_with(&updated.state.symbol_graph),
             expected
         );
+    }
+
+    #[test]
+    fn a_single_use_compilation_can_be_updated_but_lends_no_results() {
+        let sources = || {
+            [
+                source(10, 0, CHANGED_CONSTANT),
+                source(11, 0, STABLE_FUNCTION),
+            ]
+        };
+
+        let options = options(ProductKind::Library, SelectedTarget::baseline());
+
+        let previous = Compilation::load(request(sources(), options.clone().for_single_use()));
+
+        assert!(previous.check_diagnostics().is_empty());
+
+        let updated = previous.updated(request(sources(), options));
+
+        assert!(updated.state.symbol_graph.get().is_none());
+        assert!(updated.check_diagnostics().is_empty());
     }
 
     #[test]

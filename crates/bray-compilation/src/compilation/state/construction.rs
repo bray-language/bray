@@ -96,6 +96,11 @@ impl Compilation {
         });
 
         let mut fact_runtime = FactRuntime::with_profile(worker_budget, profile);
+
+        if options.is_single_use() {
+            fact_runtime.stop_recording();
+        }
+
         let profile_session = fact_runtime.profile_session();
 
         let load_span = profile_session

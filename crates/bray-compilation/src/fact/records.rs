@@ -1,5 +1,6 @@
 use hashbrown::HashMap;
 use std::collections::BTreeSet;
+use std::num::NonZeroU32;
 use std::sync::Arc;
 
 use bray_base::ContentHashBuilder;
@@ -17,7 +18,19 @@ const DROPPED_PER_FACT: usize = 16;
 ///
 /// A snapshot that is made from another one keeps the numbers of the facts that it reuses, so a shared cell stays valid.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct FactNumber(usize);
+pub(crate) struct FactNumber(NonZeroU32);
+
+impl FactNumber {
+    fn at(index: usize) -> Self {
+        let number = u32::try_from(index + 1).ok().and_then(NonZeroU32::new);
+
+        Self(number.unwrap_or_else(|| panic!("the records of a snapshot have no number for fact {index}")))
+    }
+
+    fn index(self) -> usize {
+        self.0.get() as usize - 1
+    }
+}
 
 /// Everything that the published value of a fact depends on.
 #[derive(Debug)]
@@ -67,7 +80,7 @@ impl FactRecords {
     pub(super) fn insert(&mut self, record: Arc<FactRecord>) -> FactNumber {
         let number = self.number_or_new(&record.key);
 
-        self.records[number.0] = Some(record);
+        self.records[number.index()] = Some(record);
 
         number
     }
@@ -76,7 +89,7 @@ impl FactRecords {
     pub(super) fn reserve(&mut self, key: &Arc<CompilationFactKey>) -> FactNumber {
         let number = self.number_or_new(key);
 
-        self.records[number.0].get_or_insert_with(|| {
+        self.records[number.index()].get_or_insert_with(|| {
             Arc::new(FactRecord {
                 key: Arc::clone(key),
                 dependencies: RecordedDependencies::default(),
@@ -93,7 +106,7 @@ impl FactRecords {
             self.unused.pop().unwrap_or_else(|| {
                 self.records.push(None);
 
-                FactNumber(self.records.len() - 1)
+                FactNumber::at(self.records.len() - 1)
             })
         })
     }
@@ -160,8 +173,8 @@ impl FactRecords {
             .collect::<Vec<_>>();
 
         while let Some(number) = pending.pop() {
-            if !kept.contains(&number) && !std::mem::replace(&mut is_invalid[number.0], true) {
-                pending.extend_from_slice(&dependents[number.0]);
+            if !kept.contains(&number) && !std::mem::replace(&mut is_invalid[number.index()], true) {
+                pending.extend_from_slice(&dependents[number.index()]);
             }
         }
 
@@ -172,7 +185,7 @@ impl FactRecords {
             // No retained fact depends on an invalidated one and no reused cell names it, so its number is free again.
             if let Some(record) = retained.records[index].take() {
                 retained.numbers.remove(&record.key);
-                retained.unused.push(FactNumber(index));
+                retained.unused.push(FactNumber::at(index));
 
                 // The snapshot before still has the record.
                 invalidated.insert(record.key().clone());
@@ -236,14 +249,14 @@ impl FactRecords {
 
     #[cfg(test)]
     fn record(&self, number: FactNumber) -> Option<&FactRecord> {
-        self.records.get(number.0)?.as_deref()
+        self.records.get(number.index())?.as_deref()
     }
 
     fn records(&self) -> impl Iterator<Item = (FactNumber, &FactRecord)> {
         self.records
             .iter()
             .enumerate()
-            .filter_map(|(index, record)| record.as_deref().map(|record| (FactNumber(index), record)))
+            .filter_map(|(index, record)| record.as_deref().map(|record| (FactNumber::at(index), record)))
     }
 
     fn dependents(&self) -> Vec<Vec<FactNumber>> {
@@ -256,7 +269,7 @@ impl FactRecords {
             });
 
             for fact in record.dependencies.facts.iter().copied().chain(frozen) {
-                dependents[fact.0].push(number);
+                dependents[fact.index()].push(number);
             }
         }
 

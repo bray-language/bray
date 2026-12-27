@@ -96,7 +96,7 @@ does not become observable compiler state.
 
 An immutable compilation snapshot identifies the project graph, source inputs, selected product and target, compiler
 semantics, and toolchain. Results record their exact dependencies so replacing an input invalidates its transitive
-consumers.
+consumers. A compilation that is made for a single use, such as one from the command line, keeps no such records.
 
 Reuse requires matching structural identity and unchanged inputs, including the inputs of every result that the reused
 one depends on. Reused values are remapped into snapshot-local identities. Cache eviction and retention are performance
