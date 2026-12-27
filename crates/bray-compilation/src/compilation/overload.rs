@@ -995,6 +995,94 @@ func select(pos flag: bool)
         assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
     }
 
+    #[test]
+    fn lambdas_in_tuples_select_arms_whose_generic_arguments_they_decide() {
+        let compilation = compilation(
+            r#"module app;
+
+union Attempt<T, E>
+{
+    Done(pos value: T);
+    Failed(pos error: E);
+}
+
+overload run =
+{
+    run_value,
+    run_attempt,
+}
+
+func run_value(pos job: (func() -> i32, bool)) -> bool
+{
+    _ = job;
+
+    return true;
+}
+
+func run_attempt<E>(pos job: (func() -> Attempt<i32, E>, bool)) -> E?
+{
+    _ = job;
+
+    return none;
+}
+
+func select()
+{
+    let from_plain: bool = run((lambda() -> i32 { return 1; }, true));
+    let from_failing: u8? = run((lambda() -> Attempt<i32, u8> { return Attempt.Done(1); }, true));
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
+    #[test]
+    fn a_wrong_function_is_the_only_error_of_an_overloaded_call() {
+        let compilation = compilation(
+            r#"module app;
+
+overload run =
+{
+    repeat,
+    visit,
+}
+
+func repeat(pos count: i64, pos action: func() -> i32)
+{
+    _ = count;
+    _ = action;
+}
+
+func visit<T>(pos items: &[T], pos action: func() -> i32)
+{
+    _ = items;
+    _ = action;
+}
+
+func wrong() -> bool
+{
+    return true;
+}
+
+func select()
+{
+    run(3, wrong);
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_eq!(
+            diagnostic_kinds(&diagnostics),
+            [DiagnosticKind::CheckingIncompatibleCandidate],
+            "{diagnostics:#?}"
+        );
+    }
+
     const fn is_callable_overload_diagnostic(kind: DiagnosticKind) -> bool {
         matches!(
             kind,
