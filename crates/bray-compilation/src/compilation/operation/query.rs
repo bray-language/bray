@@ -118,7 +118,7 @@ impl Compilation {
                         key,
                         binding_context,
                         unit,
-                        types,
+                        semantics,
                         cancellation,
                         diagnostics,
                     )?,

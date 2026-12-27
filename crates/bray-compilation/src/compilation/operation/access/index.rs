@@ -1,14 +1,14 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind,
-    CheckedExpressionTypes, IndexTarget, SelectedOperation, SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, BoundUnitView,
+    CheckedExpressionTypes, CheckedSemanticSelections, IndexTarget, SelectedOperation, SelectedReceiver, SemanticSelection,
 };
 use bray_checker::{CheckerRequestContext, CheckerUnitView, numeric_literal_types, semantic_unit_context};
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_symbols::{BorrowKind, NamedTypeSymbolId, TypeData, TypeId};
+use bray_symbols::{BorrowKind, NamedTypeSymbolId, ReceiverMode, TypeData, TypeId};
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
@@ -151,10 +151,12 @@ impl Compilation {
         key: &OperationSubject,
         binding_context: &CompilationBindingContext<'_>,
         unit: &bray_bound_tree::BoundUnit,
-        types: &bray_bound_tree::CheckedExpressionTypes,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let types = semantics.types();
+
         let Some(BoundExpression::Structured(index)) = unit.view().expression(key.expression()) else {
             return Err(operation_contract_failure(
                 key,
@@ -180,7 +182,7 @@ impl Compilation {
         let source_subject = expression_type(types, *subject)?;
         let subject = self.resolve_access_subject_type(binding_context, source_subject, diagnostics)?;
         let selector_types = selector_types(request, types, selectors)?;
-        let borrow_kind = custom_index_borrow_kind(unit, key.expression())?;
+        let borrow_kind = custom_index_borrow_kind(unit, semantics.selections(), key.expression())?;
 
         let mut candidates = self.index_candidates(
             key,
@@ -362,8 +364,13 @@ where
     Ok(choice.unwrap_or_default())
 }
 
+/// Returns the access that the program needs to what an index reaches.
+///
+/// The type of the reached value decides which methods it has. So an index before a method call shares the value until
+/// the call has a method, and the next round of the selection borrows it as that method declares.
 fn custom_index_borrow_kind(
     unit: &bray_bound_tree::BoundUnit,
+    selections: &CheckedSemanticSelections,
     expression: BoundExpressionId,
 ) -> Result<BorrowKind, FactQueryError> {
     let view = unit.view();
@@ -405,7 +412,18 @@ fn custom_index_borrow_kind(
             {
                 child = parent;
             }
-            BoundExpression::MemberAccess(_) if parent_expression.child_expressions().next() == Some(child) => {
+            BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_)
+                if parent_expression.child_expressions().next() == Some(child) =>
+            {
+                if let Some(mode) = called_receiver_mode(view, selections, parent) {
+                    return Ok(match mode {
+                        ReceiverMode::Mutable => BorrowKind::Mutable,
+                        ReceiverMode::Shared | ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
+                            BorrowKind::Shared
+                        }
+                    });
+                }
+
                 child = parent;
             }
             _ => return Ok(BorrowKind::Shared),
@@ -413,4 +431,19 @@ fn custom_index_borrow_kind(
     }
 
     Ok(BorrowKind::Shared)
+}
+
+/// Returns how the method that a member names takes its receiver, once a call of the member has selected it.
+fn called_receiver_mode(
+    view: BoundUnitView<'_>,
+    selections: &CheckedSemanticSelections,
+    member: BoundExpressionId,
+) -> Option<ReceiverMode> {
+    let call = view.expression_parent(member).filter(|_| view.is_callee(member))?;
+
+    let Some(SemanticSelection::Call(call)) = selections.expression(call) else {
+        return None;
+    };
+
+    call.receiver().map(SelectedReceiver::mode)
 }
