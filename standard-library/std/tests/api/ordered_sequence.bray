@@ -13,6 +13,7 @@ using std.numeric;
 using std.order;
 using internal std.order;
 using std.order.ArrayOrderedSequence;
+using internal std.order.InsertionShortPartSort;
 using std.order.SliceOrderedSequence;
 using std.testing;
 
@@ -318,7 +319,7 @@ trusted func a_part_without_steps_left_is_sorted_as_a_heap() -> Result<unit, std
     let mut values: std.collection.List<u32> = try scrambled_list();
     let mut expected: std.collection.List<u32> = try scrambled_list();
 
-    internal std.order.sort_part<std.collection.List<u32>>(
+    internal std.order.sort_part<std.collection.List<u32>, std.order.InsertionSort<std.collection.List<u32>>>(
         &mut values,
         start = 100,
         end = 900,
@@ -773,16 +774,22 @@ trusted func contradicting_comparisons_keep_every_value() -> Result<unit, std.me
     return Ok(unit);
 }
 
-/// A value whose comparisons panic once a number of them is used up.
+/// Counts what happens to all values of a sort.
+struct FallibleSort
+{
+    dropped: core.atomic.Atomic<usize>;
+    comparisons: core.atomic.Atomic<usize>;
+}
+
+/// A value whose comparisons panic once a number of them is used up. It is small enough to sort without jumps.
 struct FallibleValue
 {
-    dropped: &core.atomic.Atomic<usize>;
-    comparisons: &core.atomic.Atomic<usize>;
+    sort: &FallibleSort;
     key: u32;
 
     destruct()
     {
-        _ = core.atomic.fetch_add<usize, 0>(self.dropped, 1);
+        _ = core.atomic.fetch_add<usize, 0>(&self.sort.dropped, 1);
     }
 }
 
@@ -790,12 +797,12 @@ impl FallibleValueComparable = FallibleValue(Comparable<FallibleValue>)
 {
     func compare(pos rhs: &FallibleValue) -> Ordering
     {
-        if core.atomic.load<usize, 0>(self.comparisons) == 0
+        if core.atomic.load<usize, 0>(&self.sort.comparisons) == 0
         {
             panic("this value cannot be compared");
         }
 
-        _ = core.atomic.fetch_sub<usize, 0>(self.comparisons, 1);
+        _ = core.atomic.fetch_sub<usize, 0>(&self.sort.comparisons, 1);
 
         return self.key.compare(&rhs.key);
     }
@@ -823,17 +830,15 @@ func fail_each_comparison(ascending: u32, stable: bool) -> Result<unit, std.memo
 
     loop
     {
-        let dropped = core.atomic.initialize<usize>(0);
-        let comparisons = core.atomic.initialize<usize>(count);
+        let sort: FallibleSort =
+        {
+            dropped = core.atomic.initialize<usize>(0),
+            comparisons = core.atomic.initialize<usize>(count),
+        };
 
-        let failed: bool = try sorting_fails(
-            ascending = ascending,
-            stable = stable,
-            dropped = &dropped,
-            comparisons = &comparisons
-        );
+        let failed: bool = try sorting_fails(ascending = ascending, stable = stable, sort = &sort);
 
-        assert(core.atomic.load<usize, 0>(&dropped) == 40);
+        assert(core.atomic.load<usize, 0>(&sort.dropped) == 40);
 
         if !failed
         {
@@ -849,12 +854,7 @@ func fail_each_comparison(ascending: u32, stable: bool) -> Result<unit, std.memo
 }
 
 /// Sorts a list of values and checks that every value stays in it.
-func sorting_fails(
-    ascending: u32,
-    stable: bool,
-    dropped: &core.atomic.Atomic<usize>,
-    comparisons: &core.atomic.Atomic<usize>
-) -> Result<bool, std.memory.MemoryLayoutError>
+func sorting_fails(ascending: u32, stable: bool, sort: &FallibleSort) -> Result<bool, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.List<FallibleValue> = std.collection.List<FallibleValue>();
 
@@ -871,8 +871,7 @@ func sorting_fails(
 
         try values.push(
             {
-                dropped = dropped,
-                comparisons = comparisons,
+                sort = sort,
                 key = key
             }
         );
@@ -896,7 +895,7 @@ func sorting_fails(
 
     assert(values.length() == 40);
     assert(key_sum(values.as_slice()) == expected);
-    assert(core.atomic.load<usize, 0>(dropped) == 0);
+    assert(core.atomic.load<usize, 0>(&sort.dropped) == 0);
 
     return Ok(sorted matches Error(_));
 }
@@ -911,4 +910,105 @@ func key_sum(pos values: &[FallibleValue]) -> u32
     }
 
     return sum;
+}
+
+const SHORT_COUNT: usize = 16;
+
+@test
+trusted func fixed_steps_sort_every_order_of_two_values()
+{
+    // A fixed sequence of comparisons that sorts every order of two different values sorts every order of all values.
+    let mut count: usize = 2;
+
+    while count <= SHORT_COUNT
+    {
+        for ones in 0..(1 << count)
+        {
+            assert_steps_sort(count = count, ones = ones);
+        }
+
+        count += 1;
+    }
+}
+
+/// Checks the steps for `count` elements, of which those with a bit in `ones` are 1 and the others 0.
+trusted func assert_steps_sort(count: usize, ones: usize)
+{
+    let mut values: [u8; SHORT_COUNT] = [0; SHORT_COUNT];
+    let mut zeros: usize = 0;
+
+    for index in 0..count
+    {
+        if (ones >> index) & 1 == 1
+        {
+            values[index] = 1;
+        }
+        else
+        {
+            zeros += 1;
+        }
+    }
+
+    let mut places: std.order.places.Places<u8> =
+    {
+        first = std.memory.address_of_mut<u8>(&mut values[0]),
+        count = count,
+    };
+
+    internal std.order.places.sort_by_steps<u8>(&mut places, start = 0, end = count);
+
+    for index in 0..count
+    {
+        assert((values[index] == 1) == (index >= zeros));
+    }
+}
+
+const SMALL_COUNT: u32 = 500;
+
+/// Orders by the key only and is small enough to sort without jumps.
+struct SmallKeyedValue
+{
+    key: u32;
+    position: u32;
+}
+
+impl SmallKeyedValueComparable = SmallKeyedValue(Comparable<SmallKeyedValue>)
+{
+    func compare(pos rhs: &SmallKeyedValue) -> Ordering
+    {
+        return self.key.compare(&rhs.key);
+    }
+}
+
+@test
+func sort_stable_keeps_small_equal_elements_in_order() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<SmallKeyedValue> = std.collection.List<SmallKeyedValue>();
+    let mut state: u32 = 1;
+
+    for position in 0..SMALL_COUNT
+    {
+        state = scrambled(state);
+
+        try values.push(
+            {
+                key = state % 5,
+                position = position
+            }
+        );
+    }
+
+    values.sort_stable();
+
+    assert(values.length() == 500);
+
+    for index in 1..values.length()
+    {
+        let earlier: &SmallKeyedValue = &values[index - 1];
+        let later: &SmallKeyedValue = &values[index];
+
+        assert(earlier.key < later.key || earlier.key == later.key && earlier.position < later.position);
+    }
+
+    return Ok(unit);
 }

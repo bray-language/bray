@@ -99,7 +99,7 @@ trait OrderedSequence
     /// sorted takes `O(n)` comparisons, and one with `k` distinct elements takes `O(n log k)`.
     mut func sort_unstable() -> unit
     {
-        internal sort_by_splitting<Self>(&mut self, swaps_cost_more = false);
+        internal sort_by_splitting<Self, InsertionSort<Self>>(&mut self, swaps_cost_more = false);
     }
 }
 
@@ -115,6 +115,24 @@ internal func run_end(start: usize, width: usize, count: usize) -> usize
     }
 
     return start + width;
+}
+
+/// Sorts the short parts that splitting leaves, without preserving the relative order of equal elements.
+internal trait ShortPartSort<S>
+{
+    /// Sorts `start..end`, which holds at most `SORTED_RUN_LENGTH` elements.
+    static func sort_short(pos sequence: &mut S, start: usize, end: usize) -> unit;
+}
+
+internal struct InsertionSort<S> {}
+
+impl InsertionShortPartSort = InsertionSort<S>(ShortPartSort<S>)
+    with(S: OrderedSequence)
+{
+    static func sort_short(pos sequence: &mut S, start: usize, end: usize)
+    {
+        sort_run<S>(&mut sequence.*, start = start, end = end);
+    }
 }
 
 /// Sorts a short run by insertion.
@@ -296,8 +314,9 @@ internal func ascending_start<S>(pos sequence: &mut S, count: usize) -> usize
 /// Sorts a sequence without preserving the relative order of equal elements.
 ///
 /// Set `swaps_cost_more` if a swap costs more than the processor loses when it guesses a comparison wrong.
-internal func sort_by_splitting<S>(pos sequence: &mut S, swaps_cost_more: bool)
+internal func sort_by_splitting<S, Short>(pos sequence: &mut S, swaps_cost_more: bool)
     with(S: OrderedSequence)
+    with(Short: ShortPartSort<S>)
 {
     let count: usize = sequence(OrderedSequence).order_length();
 
@@ -308,7 +327,7 @@ internal func sort_by_splitting<S>(pos sequence: &mut S, swaps_cost_more: bool)
 
     let steps: usize = split_limit(count = count);
 
-    sort_part<S>(&mut sequence.*, start = 0, end = count, steps = steps, swaps_cost_more = swaps_cost_more);
+    sort_part<S, Short>(&mut sequence.*, start = 0, end = count, steps = steps, swaps_cost_more = swaps_cost_more);
 }
 
 /// Returns how often splitting may divide a part of a sequence before the choices of pivots count as bad.
@@ -331,8 +350,9 @@ internal func split_limit(count: usize) -> usize
 /// Sorts `start..end` by splitting it at a pivot, and by building a heap after `steps` splits.
 ///
 /// No element of the part is less than the element in front of it.
-internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps: usize, swaps_cost_more: bool)
+internal func sort_part<S, Short>(pos sequence: &mut S, start: usize, end: usize, steps: usize, swaps_cost_more: bool)
     with(S: OrderedSequence)
+    with(Short: ShortPartSort<S>)
 {
     let mut first: usize = start;
     let mut last: usize = end;
@@ -375,7 +395,7 @@ internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps
         // The call sorts the smaller part, so the calls nest at most logarithmically deep.
         if pivot - first < last - pivot
         {
-            sort_part<S>(
+            sort_part<S, Short>(
                 &mut sequence.*,
                 start = first,
                 end = pivot,
@@ -387,7 +407,7 @@ internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps
         }
         else
         {
-            sort_part<S>(
+            sort_part<S, Short>(
                 &mut sequence.*,
                 start = pivot + 1,
                 end = last,
@@ -399,7 +419,7 @@ internal func sort_part<S>(pos sequence: &mut S, start: usize, end: usize, steps
         }
     }
 
-    sort_run<S>(&mut sequence.*, start = first, end = last);
+    Short(ShortPartSort<S>).sort_short(&mut sequence.*, start = first, end = last);
 }
 
 /// Returns the index of an element that likely belongs near the middle of `count` elements.

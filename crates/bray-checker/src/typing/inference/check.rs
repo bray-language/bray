@@ -247,7 +247,7 @@ mod tests {
         let result = completed_check(&unit, &input);
 
         assert!(result.diagnostics().is_empty());
-        assert_eq!(result.value().entries().len(), 3);
+        assert_eq!(result.value().entries().count(), 3);
 
         let Some(tuple) = result.value().expression(expressions[2]) else {
             panic!("tuple expression must have a result");

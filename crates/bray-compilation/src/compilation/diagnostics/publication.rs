@@ -184,22 +184,26 @@ impl Compilation {
             .expect("the first item must check the declarations");
 
         let coherence = self.implementation_coherence_diagnostics(cancellation)?;
-        let execution_guarantees = self.execution_guarantee_diagnostics()?;
-        let callable_overloads = self.callable_overload_diagnostics(cancellation)?;
-        let foreign_callables = self.foreign_callable_diagnostics(cancellation)?;
-        let product = self.product_semantics_with_cancellation(cancellation)?;
+
+        // None of these needs the result of another, and each does a part of its work on one thread.
+        let package = self.state.fact_runtime.map_indexed(4, |index| match index {
+            0 => self.execution_guarantee_diagnostics(),
+            1 => self.callable_overload_diagnostics(cancellation),
+            2 => self.foreign_callable_diagnostics(cancellation),
+            3 => self
+                .product_semantics_with_cancellation(cancellation)
+                .map(DiagnosticResult::diagnostics),
+            _ => unreachable!("scheduled diagnostic index must be in range"),
+        })?;
+
+        let package = package.into_iter().collect::<Result<Vec<_>, _>>()?;
         let trusted_modules = self.trusted_module_diagnostics()?;
 
         let mut bags = [source_graph.diagnostics(), &trusted_modules]
             .into_iter()
             .chain(sources.iter())
-            .chain([
-                coherence,
-                execution_guarantees,
-                callable_overloads,
-                foreign_callables,
-                product.diagnostics(),
-            ])
+            .chain([coherence])
+            .chain(package)
             .collect::<Vec<_>>();
 
         // Incomplete binding must not turn absent reference data into warnings about unused imports and variables.
