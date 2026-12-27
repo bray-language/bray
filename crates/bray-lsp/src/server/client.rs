@@ -21,6 +21,8 @@ pub(super) struct ClientConfiguration {
     /// Renders the diagnostics of queries. Messages of the server itself are always English.
     pub(super) renderer: DiagnosticRenderer,
     pub(super) multiline_semantic_tokens: bool,
+    /// Whether the client accepts edits that name the version of their document.
+    pub(super) versioned_edits: bool,
     /// Whether the client lets the server register the project files it watches.
     pub(super) registers_watched_files: bool,
 }
@@ -34,6 +36,7 @@ impl ClientConfiguration {
             messages,
             renderer: DiagnosticRenderer::english(),
             multiline_semantic_tokens: false,
+            versioned_edits: false,
             registers_watched_files: false,
         }
     }
@@ -59,6 +62,12 @@ impl ClientConfiguration {
             .workspace
             .and_then(|capabilities| capabilities.did_change_watched_files)
             .is_some_and(|capabilities| capabilities.dynamic_registration);
+
+        self.versioned_edits = params
+            .capabilities
+            .workspace
+            .and_then(|capabilities| capabilities.workspace_edit)
+            .is_some_and(|capabilities| capabilities.document_changes);
 
         // The clone keeps the locales that the server was started with apart from this client's locale.
         let messages = self.messages.clone();
@@ -221,9 +230,32 @@ pub(super) fn initialize_result() -> Value {
 mod tests {
     use serde_json::json;
 
-    use super::publish_workspace_error;
+    use bray_tooling::MessageCatalogSelection;
+
+    use super::{ClientConfiguration, publish_workspace_error};
     use crate::protocol::read_message;
     use crate::workspace::WorkspaceError;
+
+    #[test]
+    fn edits_name_versions_only_for_a_client_that_supports_them() {
+        let versioned_edits = |capabilities| {
+            let params =
+                serde_json::from_value(json!({ "capabilities": capabilities })).expect("the capabilities should parse");
+
+            let mut client = ClientConfiguration::new(MessageCatalogSelection::default());
+
+            client.initialize(&params).expect("the English messages should load");
+
+            client.versioned_edits
+        };
+
+        assert!(versioned_edits(
+            json!({ "workspace": { "workspaceEdit": { "documentChanges": true } } })
+        ));
+
+        assert!(!versioned_edits(json!({ "workspace": { "workspaceEdit": {} } })));
+        assert!(!versioned_edits(json!({})));
+    }
 
     #[test]
     fn workspace_errors_are_shown_and_logged_with_their_cause() {

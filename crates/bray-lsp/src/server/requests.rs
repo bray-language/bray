@@ -8,6 +8,8 @@ use crate::model::{
 use crate::query::Query;
 use crate::workspace::DocumentSnapshot;
 
+use super::client::ClientConfiguration;
+
 /// A query for a worker.
 pub(super) struct PendingTask {
     /// Distinguishes the task from every other one.
@@ -31,11 +33,11 @@ impl PendingTask {
     }
 }
 
-/// Reads a request for a document. Returns the document's URI and the query that answers the request.
+/// Reads a request of `client` for a document. Returns the document's URI and the query that answers the request.
 pub(super) fn parse_request(
     method: &str,
     params: Value,
-    multiline_semantic_tokens: bool,
+    client: &ClientConfiguration,
 ) -> Result<(String, Query), RequestError> {
     let request = match method {
         "textDocument/hover" => {
@@ -74,7 +76,11 @@ pub(super) fn parse_request(
 
             (
                 params.text_document.uri,
-                Query::CodeActions { range: params.range, context: params.context },
+                Query::CodeActions {
+                    range: params.range,
+                    context: params.context,
+                    versioned_edits: client.versioned_edits,
+                },
             )
         }
         "textDocument/signatureHelp" => {
@@ -92,7 +98,9 @@ pub(super) fn parse_request(
 
             (
                 params.text_document.uri,
-                Query::SemanticTokens { multiline_support: multiline_semantic_tokens },
+                Query::SemanticTokens {
+                    multiline_support: client.multiline_semantic_tokens,
+                },
             )
         }
         "textDocument/semanticTokens/full/delta" => {
@@ -102,7 +110,7 @@ pub(super) fn parse_request(
                 params.text_document.uri,
                 Query::SemanticTokenChanges {
                     previous: params.previous_result_id,
-                    multiline_support: multiline_semantic_tokens,
+                    multiline_support: client.multiline_semantic_tokens,
                 },
             )
         }
@@ -113,7 +121,7 @@ pub(super) fn parse_request(
                 params.text_document.uri,
                 Query::SemanticTokensInRange {
                     range: params.range,
-                    multiline_support: multiline_semantic_tokens,
+                    multiline_support: client.multiline_semantic_tokens,
                 },
             )
         }

@@ -130,7 +130,7 @@ impl<'output> Session<'output> {
                 Err(cause) => self.reject_params(id, &cause),
             },
             "shutdown" => write_result(self.output, id, Value::Null),
-            _ => match parse_request(method, params, self.client.multiline_semantic_tokens) {
+            _ => match parse_request(method, params, &self.client) {
                 Ok((uri, query)) => {
                     let cursor = match (&query, self.documents.get(&uri)) {
                         (Query::Completion(position), Some(document)) => Some(document.cursor(*position)),

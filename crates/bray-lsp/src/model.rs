@@ -18,6 +18,14 @@ pub(crate) struct ClientCapabilities {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkspaceClientCapabilities {
     pub(crate) did_change_watched_files: Option<DynamicRegistrationCapabilities>,
+    pub(crate) workspace_edit: Option<WorkspaceEditClientCapabilities>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceEditClientCapabilities {
+    #[serde(default)]
+    pub(crate) document_changes: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
@@ -345,9 +353,29 @@ pub(crate) struct CodeAction {
     pub(crate) edit: WorkspaceEdit,
 }
 
+/// The edits of a code action, in the one of two forms that the client supports.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-pub(crate) struct WorkspaceEdit {
-    pub(crate) changes: std::collections::BTreeMap<String, Vec<TextEdit>>,
+#[serde(rename_all = "camelCase")]
+pub(crate) enum WorkspaceEdit {
+    /// Edits for documents whose version the client compares before it applies them.
+    DocumentChanges(Vec<TextDocumentEdit>),
+    /// Edits by document URI, for a client that does not support versions.
+    Changes(std::collections::BTreeMap<String, Vec<TextEdit>>),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TextDocumentEdit {
+    pub(crate) text_document: EditedTextDocument,
+    pub(crate) edits: Vec<TextEdit>,
+}
+
+/// The document that edits were made for.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+pub(crate) struct EditedTextDocument {
+    pub(crate) uri: String,
+    /// Absent for a document that is not open. The protocol requires the field even then.
+    pub(crate) version: Option<u64>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]

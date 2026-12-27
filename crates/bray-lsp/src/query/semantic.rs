@@ -1,11 +1,13 @@
+use std::collections::BTreeMap;
+
 use bray_compilation::{CancellationToken, QueryPriority};
 use bray_diagnostics::{DiagnosticBag, DiagnosticLabelStyle, DiagnosticSuggestionApplicability, SeverityKind};
 use bray_messages::DiagnosticRenderer;
-use bray_source::{SourceSnapshot, SourceSpan, SourceStore};
+use bray_source::{SourceId, SourceSnapshot, SourceSpan, SourceStore};
 
 use crate::model::{
     CodeAction, CodeActionContext, Diagnostic, DiagnosticData, DiagnosticRelatedInformation, DocumentDiagnosticReport,
-    Location, Range, TextEdit, WorkspaceEdit,
+    EditedTextDocument, Location, Range, TextDocumentEdit, TextEdit, WorkspaceEdit,
 };
 use crate::workspace::DocumentSnapshot;
 
@@ -29,6 +31,7 @@ pub(super) fn code_actions(
     document: &DocumentSnapshot,
     requested_range: Range,
     context: &CodeActionContext,
+    versioned_edits: bool,
     renderer: DiagnosticRenderer,
     cancellation: &CancellationToken,
 ) -> Result<Vec<CodeAction>, QueryError> {
@@ -42,6 +45,7 @@ pub(super) fn code_actions(
         &diagnostics,
         requested_range,
         context,
+        versioned_edits,
         renderer,
     ))
 }
@@ -52,6 +56,7 @@ fn suggestion_actions(
     diagnostics: &DiagnosticBag,
     requested_range: Range,
     context: &CodeActionContext,
+    versioned_edits: bool,
     renderer: DiagnosticRenderer,
 ) -> Vec<CodeAction> {
     if context
@@ -99,7 +104,7 @@ fn suggestion_actions(
         let rendered = renderer.render(diagnostic);
 
         for suggestion in rendered.suggestions() {
-            let Some(edit) = workspace_edit(sources, suggestion.edits()) else {
+            let Some(edit) = workspace_edit(sources, suggestion.edits(), versioned_edits) else {
                 continue;
             };
 
@@ -240,14 +245,20 @@ fn lsp_location(sources: &SourceStore, span: SourceSpan) -> Option<Location> {
     Some(Location { uri, range })
 }
 
-fn workspace_edit(sources: &SourceStore, edits: &[bray_diagnostics::DiagnosticSourceEdit]) -> Option<WorkspaceEdit> {
-    let mut changes = std::collections::BTreeMap::<String, Vec<TextEdit>>::new();
+/// Returns the edits of one suggestion, or nothing when it has none or a location has no place in an editor.
+fn workspace_edit(
+    sources: &SourceStore,
+    edits: &[bray_diagnostics::DiagnosticSourceEdit],
+    versioned: bool,
+) -> Option<WorkspaceEdit> {
+    let mut changes = BTreeMap::<SourceId, Vec<TextEdit>>::new();
 
     for edit in edits {
-        let location = lsp_location(sources, edit.span())?;
+        let span = edit.span();
+        let source = sources.get(span.source_id())?;
 
-        changes.entry(location.uri).or_default().push(TextEdit {
-            range: location.range,
+        changes.entry(span.source_id()).or_default().push(TextEdit {
+            range: editor_range(source, span.resolve(source).range())?,
             new_text: edit.replacement().to_owned(),
         });
     }
@@ -256,7 +267,27 @@ fn workspace_edit(sources: &SourceStore, edits: &[bray_diagnostics::DiagnosticSo
         return None;
     }
 
-    Some(WorkspaceEdit { changes })
+    let changes = changes.into_iter().map(|(source, edits)| {
+        let source = sources.get(source)?;
+        let uri = source.origin().document_uri().ok()??;
+
+        // Only the editor numbers the versions of a document, and it does so while the document is open.
+        let version = source.origin().lsp_uri().map(|_| source.version().raw());
+
+        Some((EditedTextDocument { uri, version }, edits))
+    });
+
+    if versioned {
+        changes
+            .map(|change| change.map(|(text_document, edits)| TextDocumentEdit { text_document, edits }))
+            .collect::<Option<_>>()
+            .map(WorkspaceEdit::DocumentChanges)
+    } else {
+        changes
+            .map(|change| change.map(|(document, edits)| (document.uri, edits)))
+            .collect::<Option<_>>()
+            .map(WorkspaceEdit::Changes)
+    }
 }
 
 fn ranges_overlap(left: Range, right: Range) -> bool {
@@ -279,11 +310,15 @@ const fn diagnostic_severity(severity: SeverityKind) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use bray_diagnostics::DiagnosticKind;
-    use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceStore, SourceVersion};
+    use bray_diagnostics::{DiagnosticKind, DiagnosticSourceEdit};
+    use bray_source::{
+        SourceId, SourceIdentity, SourceOrigin, SourceSpan, SourceStore, SourceVersion, TextRange, TextSize,
+    };
+    use serde_json::json;
 
-    use super::{lsp_diagnostics, ranges_overlap, suggestion_actions};
+    use super::{lsp_diagnostics, ranges_overlap, suggestion_actions, workspace_edit};
     use crate::model::{CodeActionContext, CodeActionContextDiagnostic, Position, Range};
+    use crate::test_support::new_texts;
 
     #[test]
     fn parser_diagnostic_publishes_labels_and_safe_code_actions() {
@@ -350,6 +385,7 @@ mod tests {
             parsed.diagnostics(),
             diagnostic.range,
             &context,
+            true,
             bray_messages::DiagnosticRenderer::english(),
         );
 
@@ -358,7 +394,7 @@ mod tests {
         assert_eq!(actions[0].kind, "quickfix");
         assert_eq!(actions[0].diagnostics, std::slice::from_ref(diagnostic));
 
-        assert_eq!(actions[0].edit.changes["file:///main.bray"][0].new_text, ";");
+        assert_eq!(new_texts(&actions[0].edit), [";"]);
 
         let excluded = suggestion_actions(
             source,
@@ -369,6 +405,7 @@ mod tests {
                 diagnostics: context.diagnostics,
                 only: Some(vec!["source.organizeImports".to_owned()]),
             },
+            true,
             bray_messages::DiagnosticRenderer::english(),
         );
 
@@ -489,9 +526,59 @@ mod tests {
                 parsed.diagnostics(),
                 diagnostic.range,
                 &stale,
+                true,
                 bray_messages::DiagnosticRenderer::english()
             )
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn edits_name_the_version_of_open_documents_when_the_client_supports_it() {
+        let mut sources = SourceStore::new();
+
+        let path = std::path::absolute("closed.bray").expect("the working directory should be known");
+        let closed_uri = SourceOrigin::file_uri_from_path(&path).expect("an absolute path should have a URI");
+
+        let origins = [
+            SourceOrigin::lsp_document("file:///open.bray"),
+            SourceOrigin::file(path),
+        ];
+
+        for (origin, identity) in origins.into_iter().zip(0..) {
+            sources
+                .insert(SourceIdentity::new(identity), origin, SourceVersion::new(7), "main")
+                .expect("a short source should load");
+        }
+
+        let edits = [0, 1].map(|source| {
+            let start = TextRange::new(TextSize::ZERO, TextSize::ZERO);
+
+            DiagnosticSourceEdit::new(SourceSpan::from_text(SourceId::new(source), start), "_ = ")
+        });
+
+        let json = |versioned| {
+            let edit = workspace_edit(&sources, &edits, versioned).expect("both documents have a URI");
+
+            serde_json::to_value(edit).expect("an edit should serialize")
+        };
+
+        let inserted = json!([{
+            "range": { "start": { "line": 0, "character": 0 }, "end": { "line": 0, "character": 0 } },
+            "newText": "_ = ",
+        }]);
+
+        assert_eq!(
+            json(true),
+            json!({ "documentChanges": [
+                { "textDocument": { "uri": "file:///open.bray", "version": 7 }, "edits": inserted },
+                { "textDocument": { "uri": closed_uri, "version": null }, "edits": inserted },
+            ] })
+        );
+
+        assert_eq!(
+            json(false),
+            json!({ "changes": { "file:///open.bray": inserted, closed_uri: inserted } })
         );
     }
 
