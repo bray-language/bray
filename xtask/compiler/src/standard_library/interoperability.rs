@@ -166,7 +166,12 @@ fn build_native_fixture(root: &Path, output: &Path, target: NativeTarget) -> Res
 
     let mut shared_command = Command::new(&clang);
 
-    shared_command.arg("-shared").arg(&shared_object).arg("-o").arg(&shared);
+    shared_command
+        .arg(format!("--target={}", target.as_str()))
+        .arg("-shared")
+        .arg(&shared_object)
+        .arg("-o")
+        .arg(&shared);
 
     if !cfg!(windows) {
         shared_command.arg("-pthread");

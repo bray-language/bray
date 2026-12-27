@@ -625,10 +625,7 @@ mod tests {
     use std::sync::Arc;
 
     use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-    use bray_bound_tree::{
-        AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
-        BoundWalkOutcome, IterationSourceMode, SemanticSelection, walk_bound_unit_view,
-    };
+    use bray_bound_tree::{BoundExpression, BoundStructuredExpressionKind, IterationSourceMode, SemanticSelection};
     use bray_compiler_known::RepresentationRole;
     use bray_diagnostics::{DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticSelectionKind};
     use bray_symbols::{
@@ -1303,44 +1300,22 @@ mod tests {
     }
 
     fn iteration_binding_reference_expression(unit: &bray_bound_tree::BoundUnit) -> bray_bound_tree::BoundExpressionId {
-        let mut reference = None;
-
-        let outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
-            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-                return BoundWalkControl::Continue;
-            };
-
-            let is_binding_reference = match unit.view().expression(expression) {
-                Some(BoundExpression::PatternReference(reference)) => reference.name().as_str() == "item",
-                Some(BoundExpression::Name(name)) => {
-                    let bray_bound_tree::BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) =
-                        name.target()
-                    else {
-                        return BoundWalkControl::Continue;
-                    };
-
-                    unit.local_symbols()
-                        .binding(binding)
-                        .is_some_and(|binding| binding.name().as_str() == "item")
-                }
+        let is_binding_reference = |expression: &BoundExpression| match expression {
+            BoundExpression::PatternReference(reference) => reference.name().as_str() == "item",
+            BoundExpression::Name(name) => match name.target() {
+                bray_bound_tree::BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) => unit
+                    .local_symbols()
+                    .binding(binding)
+                    .is_some_and(|binding| binding.name().as_str() == "item"),
                 _ => false,
-            };
+            },
+            _ => false,
+        };
 
-            if is_binding_reference {
-                reference = Some(expression);
-
-                return BoundWalkControl::Stop;
-            }
-
-            BoundWalkControl::Continue
-        });
-
-        assert_eq!(outcome, BoundWalkOutcome::Stopped);
-
-        match reference {
-            Some(reference) => reference,
-            None => panic!("test source must bind one iteration pattern reference"),
-        }
+        unit.view()
+            .expressions_in(unit.root())
+            .find_map(|(id, expression)| is_binding_reference(expression).then_some(id))
+            .expect("test source must bind one iteration pattern reference")
     }
 
     fn named_type(

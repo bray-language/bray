@@ -445,8 +445,7 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
 
     let bound = compilation.bound_unit(key).expect("fixture callable must bind successfully");
 
-    let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value())
-        .expect("fixture `bray_bound_tree::StorageScopeOwners::collect` call must succeed");
+    let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value());
 
     let mut iteration_bodies = 0;
 

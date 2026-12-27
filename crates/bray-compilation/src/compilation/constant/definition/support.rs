@@ -1,7 +1,7 @@
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitRoot,
-    BoundWalkControl, BoundWalkEvent, CheckedSemanticSelections, CheckedTemplateOperation,
-    DeclaredValueTypeConstraintKind, DeclaredValueTypeTerm, SelectedOperation, SemanticSelection, walk_bound_unit_view,
+    CheckedSemanticSelections, CheckedTemplateOperation, DeclaredValueTypeConstraintKind, DeclaredValueTypeTerm,
+    SelectedOperation, SemanticSelection,
 };
 use bray_checker::resolve_type_expression_template;
 use bray_symbols::{
@@ -84,17 +84,8 @@ pub(in crate::compilation) fn collect_constant_references_from<R>(
     ) -> Result<Option<R>, FactQueryError>,
 ) -> Result<Vec<(BoundExpressionId, R)>, FactQueryError> {
     let mut references = Vec::new();
-    let mut failure = None;
 
-    let outcome = walk_bound_unit_view(bound.view(), root, |event| {
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-            return BoundWalkControl::Continue;
-        };
-
-        let Some(bound_expression) = bound.view().expression(expression) else {
-            return BoundWalkControl::Continue;
-        };
-
+    for (expression, bound_expression) in bound.view().expressions_in(root) {
         let target = match bound_expression {
             BoundExpression::Name(name) => match name.target().declared() {
                 BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_)) => Some(name.target().declared()),
@@ -121,7 +112,7 @@ pub(in crate::compilation) fn collect_constant_references_from<R>(
         };
 
         let Some(target) = target else {
-            return BoundWalkControl::Continue;
+            continue;
         };
 
         let instance = match selections.expression(expression) {
@@ -129,28 +120,7 @@ pub(in crate::compilation) fn collect_constant_references_from<R>(
             _ => None,
         };
 
-        match resolve(expression, target, instance) {
-            Ok(resolution) => references.extend(resolution.map(|resolution| (expression, resolution))),
-            Err(error) => {
-                failure = Some(error);
-
-                return BoundWalkControl::Stop;
-            }
-        }
-
-        BoundWalkControl::Continue
-    });
-
-    if let Some(error) = failure {
-        return Err(error);
-    }
-
-    if !matches!(outcome, bray_bound_tree::BoundWalkOutcome::Completed) {
-        return Err(SemanticQueryFailure::contract(
-            SemanticQueryContext::Unit(bound.key().clone()),
-            SemanticQueryViolation::UnexpectedWalkOutcome(outcome),
-        )
-        .into());
+        references.extend(resolve(expression, target, instance)?.map(|resolution| (expression, resolution)));
     }
 
     Ok(references)

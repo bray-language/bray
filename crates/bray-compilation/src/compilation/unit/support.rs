@@ -4,9 +4,8 @@ use bray_binder::{
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundUnit, BoundUnitKey, BoundUnitKind, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns, DeclaredValueTypeTemplates, StoragePlan,
-    walk_bound_unit_view,
+    BoundUnit, BoundUnitKey, BoundUnitKind, CheckedExpressionSemantics, CheckedExpressionTypes, CheckedPatterns,
+    DeclaredValueTypeTemplates, StoragePlan,
 };
 use bray_checker::{
     DefaultPatternChecker, DefaultStoragePlanner, PatternCheckInput, PatternChecker, SemanticUnitContext,
@@ -68,59 +67,26 @@ pub(in crate::compilation) fn expression_candidates_in_syntax(
 
     let mut candidates = Vec::new();
     let mut diagnostics = DiagnosticBag::new();
-    let mut failure = None;
 
-    let outcome = walk_bound_unit_view(bound.view(), bound.root(), |event| {
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-            return BoundWalkControl::Continue;
-        };
-
-        match bray_binder::bind_expression_candidates_with_syntax(
+    for (expression, _) in bound.view().expressions_in(bound.root()) {
+        let (candidate, candidate_diagnostics) = bray_binder::bind_expression_candidates_with_syntax(
             binding_context,
             bound,
             expression,
             &type_scope,
             syntax,
-        ) {
-            Ok(result) => {
-                let (candidate, candidate_diagnostics) = result.into_parts();
+        )
+        .map_err(binding_query_error)?
+        .into_parts();
 
-                if !matches!(candidate, ExpressionCandidateSet::NotApplicable(_)) {
-                    candidates.push(candidate);
-                }
-
-                diagnostics.add_range(candidate_diagnostics);
-            }
-            Err(error) => {
-                failure = Some(error);
-
-                return BoundWalkControl::Stop;
-            }
+        if !matches!(candidate, ExpressionCandidateSet::NotApplicable(_)) {
+            candidates.push(candidate);
         }
 
-        BoundWalkControl::Continue
-    });
-
-    if let Some(error) = failure {
-        return Err(binding_query_error(error));
-    }
-
-    if outcome != BoundWalkOutcome::Completed {
-        return Err(unit_walk_failure(bound.key(), outcome));
+        diagnostics.add_range(candidate_diagnostics);
     }
 
     Ok(DiagnosticResult::new(candidates, diagnostics))
-}
-
-pub(super) fn unit_walk_failure(key: &BoundUnitKey, outcome: BoundWalkOutcome) -> FactQueryError {
-    let violation = match outcome {
-        BoundWalkOutcome::MissingNode(node) => crate::compilation::SemanticQueryViolation::MissingBoundNode(node),
-        BoundWalkOutcome::Stopped | BoundWalkOutcome::Completed => {
-            crate::compilation::SemanticQueryViolation::UnexpectedWalkOutcome(outcome)
-        }
-    };
-
-    unit_contract_failure(key, violation)
 }
 
 pub(super) fn unit_contract_failure(

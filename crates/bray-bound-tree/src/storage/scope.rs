@@ -4,8 +4,7 @@ use bray_symbols::SymbolKind;
 
 use crate::{
     AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundPatternId, BoundUnit, BoundUnitView,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, StorageIdentity, StorageIdentityId, StoragePlan,
-    walk_bound_unit_view,
+    BoundWalkEvent, StorageIdentity, StorageIdentityId, StoragePlan,
 };
 
 /// The owner of storage whose cleanup runs at one checked boundary.
@@ -65,19 +64,6 @@ impl From<StorageScope> for AnyBoundNodeId {
     fn from(scope: StorageScope) -> Self {
         scope.node()
     }
-}
-
-/// A malformed lexical storage-scope map.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-pub enum StorageScopeBuildError {
-    /// Bound traversal ended with a mismatched scope stack.
-    UnbalancedScopes {
-        open_scope: Option<StorageScope>,
-    },
-    /// A referenced pattern is absent from the bound unit.
-    MissingPattern {
-        pattern: BoundPatternId,
-    },
 }
 
 /// Returns whether the selected exit determines its with expression's normal typed result.
@@ -184,7 +170,7 @@ pub struct StorageScopeOwners {
 
 impl StorageScopeOwners {
     /// Derives lexical storage owners from the unit's bound-tree structure.
-    pub fn collect(unit: &BoundUnit) -> Result<Self, StorageScopeBuildError> {
+    pub fn collect(unit: &BoundUnit) -> Self {
         let mut nodes = BTreeMap::new();
 
         let mut root = match unit.root() {
@@ -194,7 +180,7 @@ impl StorageScopeOwners {
 
         let mut scopes = Vec::from_iter(root);
 
-        let outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
+        for event in unit.view().walk(unit.root()) {
             match event {
                 BoundWalkEvent::Enter(AnyBoundNodeId::Block(block)) => {
                     root.get_or_insert(StorageScope::Block(block));
@@ -206,45 +192,17 @@ impl StorageScopeOwners {
                         nodes.insert(node, scope);
                     }
 
-                    if let AnyBoundNodeId::Expression(id) = node
-                        && let Some(scope) = unit
-                            .tree()
-                            .expression(id)
-                            .and_then(|expression| StorageScope::for_iteration(id, expression))
-                    {
-                        scopes.push(scope);
+                    scopes.extend(iteration_scope(unit, node));
+                }
+                BoundWalkEvent::Exit(AnyBoundNodeId::Block(_)) => {
+                    scopes.pop();
+                }
+                BoundWalkEvent::Exit(node) => {
+                    if iteration_scope(unit, node).is_some() {
+                        scopes.pop();
                     }
                 }
-                BoundWalkEvent::Exit(AnyBoundNodeId::Block(block)) => {
-                    if scopes.pop() != Some(StorageScope::Block(block)) {
-                        return BoundWalkControl::Stop;
-                    }
-                }
-                BoundWalkEvent::Exit(AnyBoundNodeId::Expression(id)) => {
-                    if let Some(scope) = unit
-                        .tree()
-                        .expression(id)
-                        .and_then(|expression| StorageScope::for_iteration(id, expression))
-                        && scopes.pop() != Some(scope)
-                    {
-                        return BoundWalkControl::Stop;
-                    }
-                }
-                BoundWalkEvent::Exit(_) => {}
             }
-
-            BoundWalkControl::Continue
-        });
-
-        if let Some(scope @ StorageScope::Unit(_)) = root
-            && outcome == BoundWalkOutcome::Completed
-            && scopes == [scope]
-        {
-            scopes.clear();
-        }
-
-        if outcome != BoundWalkOutcome::Completed || !scopes.is_empty() {
-            return Err(StorageScopeBuildError::UnbalancedScopes { open_scope: scopes.last().copied() });
         }
 
         let mut invocation_owners = BTreeMap::new();
@@ -258,18 +216,18 @@ impl StorageScopeOwners {
             match expression {
                 BoundExpression::Match(expression) => {
                     for arm in expression.arms() {
-                        assign_pattern_scope(unit.view(), arm.pattern(), arm.body(), &mut nodes)?;
+                        assign_pattern_scope(unit.view(), arm.pattern(), arm.body(), &mut nodes);
                     }
                 }
                 BoundExpression::For(expression) => {
                     invocation_owners.insert(crate::BoundExecutionSite::Next(id), expression.body().into());
 
-                    assign_pattern_scope(unit.view(), expression.pattern(), expression.body(), &mut nodes)?;
+                    assign_pattern_scope(unit.view(), expression.pattern(), expression.body(), &mut nodes);
                 }
                 BoundExpression::Generator(expression) => {
                     invocation_owners.insert(crate::BoundExecutionSite::Next(id), expression.body().into());
 
-                    assign_pattern_scope(unit.view(), expression.pattern(), expression.body(), &mut nodes)?;
+                    assign_pattern_scope(unit.view(), expression.pattern(), expression.body(), &mut nodes);
                 }
                 BoundExpression::Structured(expression) => {
                     if expression.kind() == crate::BoundStructuredExpressionKind::With {
@@ -280,7 +238,7 @@ impl StorageScopeOwners {
                         invocation_owners.insert(crate::BoundExecutionSite::ScopedEnter(id), (*scope).into());
 
                         for pattern in expression.patterns() {
-                            assign_pattern_scope(unit.view(), *pattern, *scope, &mut nodes)?;
+                            assign_pattern_scope(unit.view(), *pattern, *scope, &mut nodes);
                         }
                     }
 
@@ -296,7 +254,7 @@ impl StorageScopeOwners {
                     if expression.kind() == crate::BoundStructuredExpressionKind::Condition
                         && let ([condition], [scope]) = (expression.operands(), expression.blocks())
                     {
-                        assign_condition_bindings(unit.view(), *condition, *scope, &mut nodes)?;
+                        assign_condition_bindings(unit.view(), *condition, *scope, &mut nodes);
                     }
                 }
                 BoundExpression::Block(_)
@@ -324,12 +282,12 @@ impl StorageScopeOwners {
             }
         }
 
-        Ok(Self {
+        Self {
             nodes,
             invocation_owners,
             root,
             unit: unit.key().kind(),
-        })
+        }
     }
 
     /// Returns the lexical owner for one storage identity.
@@ -390,7 +348,7 @@ fn assign_condition_bindings(
     condition: BoundExpressionId,
     scope: BoundBlockId,
     nodes: &mut BTreeMap<AnyBoundNodeId, StorageScope>,
-) -> Result<(), StorageScopeBuildError> {
+) {
     let mut pending = vec![condition];
 
     while let Some(condition) = pending.pop() {
@@ -402,14 +360,12 @@ fn assign_condition_bindings(
                 if binding.kind() == crate::BoundStructuredExpressionKind::PatternBinding =>
             {
                 for pattern in binding.patterns() {
-                    assign_pattern_scope(view, *pattern, scope, nodes)?;
+                    assign_pattern_scope(view, *pattern, scope, nodes);
                 }
             }
             _ => {}
         }
     }
-
-    Ok(())
 }
 
 fn assign_pattern_scope(
@@ -417,17 +373,15 @@ fn assign_pattern_scope(
     pattern: BoundPatternId,
     scope: BoundBlockId,
     nodes: &mut BTreeMap<AnyBoundNodeId, StorageScope>,
-) -> Result<(), StorageScopeBuildError> {
-    let mut pending = vec![pattern];
+) {
+    nodes.extend(view.nodes(pattern).map(|node| (node, scope.into())));
+}
 
-    while let Some(pattern) = pending.pop() {
-        let pattern_node = view
-            .pattern(pattern)
-            .ok_or(StorageScopeBuildError::MissingPattern { pattern })?;
+/// Returns the scope that an iteration opens for its own values.
+fn iteration_scope(unit: &BoundUnit, node: AnyBoundNodeId) -> Option<StorageScope> {
+    let AnyBoundNodeId::Expression(id) = node else {
+        return None;
+    };
 
-        nodes.insert(pattern.into(), scope.into());
-        pending.extend(pattern_node.children().iter().copied());
-    }
-
-    Ok(())
+    StorageScope::for_iteration(id, unit.tree().expression(id)?)
 }

@@ -305,27 +305,19 @@ fn invalid_expression_diagnostic(
 
 /// Reports a checked initializer's eligibility failure at its most specific source expression.
 pub fn constant_eligibility_diagnostic(unit: &bray_bound_tree::BoundUnit, cause: SourceSpan) -> Diagnostic {
-    use bray_bound_tree::{AnyBoundNodeId, BoundWalkControl, BoundWalkEvent};
-
     let mut expression = None;
 
-    let _outcome = bray_bound_tree::walk_bound_unit_view(unit.view(), unit.root(), |event| {
-        if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event {
-            let value = unit.view().expression(id).expect("walked constant expression exists");
+    for (_, value) in unit.view().expressions_in(unit.root()) {
+        let anchor = value.origin().source_anchor();
 
-            let anchor = value.origin().source_anchor();
-
-            if anchor.span().contains(cause)
-                && expression
-                    .as_ref()
-                    .is_none_or(|(span, _): &(SourceSpan, _)| anchor.span() != *span && span.contains(anchor.span()))
-            {
-                expression = Some((anchor.span(), crate::diagnostic::expression_category(value)));
-            }
+        if anchor.span().contains(cause)
+            && expression
+                .as_ref()
+                .is_none_or(|(span, _): &(SourceSpan, _)| anchor.span() != *span && span.contains(anchor.span()))
+        {
+            expression = Some((anchor.span(), crate::diagnostic::expression_category(value)));
         }
-
-        BoundWalkControl::Continue
-    });
+    }
 
     let root = unit.key().source();
 

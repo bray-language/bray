@@ -187,10 +187,7 @@ fn unmarked_trusted_predicates(
     predicates: &std::collections::BTreeMap<bray_symbols::PredicateInstanceData, bray_checker::PredicateConditionInput>,
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<()> {
-    use bray_bound_tree::{
-        AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
-        SemanticSelection,
-    };
+    use bray_bound_tree::{AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, SemanticSelection};
 
     use bray_diagnostics::{
         Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
@@ -213,15 +210,19 @@ fn unmarked_trusted_predicates(
     let mut unmarked = Vec::new();
 
     for expression in roots {
-        bray_bound_tree::walk_bound_unit_view(unit.view(), expression, |event| {
-            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-                return BoundWalkControl::Continue;
+        let mut nodes = unit.view().nodes(expression);
+
+        while let Some(node) = nodes.next() {
+            let AnyBoundNodeId::Expression(expression) = node else {
+                continue;
             };
 
             if matches!(unit.view().expression(expression), Some(BoundExpression::Structured(operation))
                 if operation.kind() == BoundStructuredExpressionKind::TrustBoundary)
             {
-                return BoundWalkControl::SkipChildren;
+                nodes.skip_children();
+
+                continue;
             }
 
             let predicate = semantics
@@ -236,9 +237,7 @@ fn unmarked_trusted_predicates(
             {
                 unmarked.push((expression, predicate));
             }
-
-            BoundWalkControl::Continue
-        });
+        }
     }
 
     let node = |expression| {

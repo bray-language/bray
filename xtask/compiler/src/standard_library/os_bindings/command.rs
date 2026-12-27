@@ -67,10 +67,7 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
         NativeTarget::current().ok_or_else(|| "the current host has no supported native target profile".to_owned())?;
 
     let requested = match requested {
-        Some(name) => NativeTarget::ALL
-            .into_iter()
-            .find(|target| target.as_str() == name)
-            .ok_or_else(|| format!("unsupported native target {name}"))?,
+        Some(name) => crate::bundle::parse_target(name).map_err(|error| error.to_string())?,
         None => host,
     };
 

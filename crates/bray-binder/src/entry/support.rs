@@ -352,7 +352,6 @@ pub(super) fn map_binding_error<Upstream>(error: BindingError<Upstream>) -> Boun
         | BindingError::CompilerKnownHeapStoragePolicyUnavailable
         | BindingError::ImportedPackageUnavailable(_)
         | BindingError::ImportedPathUnavailable { .. }
-        | BindingError::BoundWalkStopped(_)
         | BindingError::CallableSignature(_)
         | BindingError::GenericSubstitution(_)) => BoundUnitBindingError::Binding(error),
     }

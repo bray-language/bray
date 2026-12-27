@@ -47,10 +47,7 @@ impl NativeBuildOptionsBuilder {
             "--target" if self.target.is_none() => {
                 let value = required_value(arguments, "--target")?;
 
-                self.target = TargetIdentity::try_new(value.as_str())
-                    .and_then(|identity| NativeTarget::for_identity(&identity))
-                    .map(Some)
-                    .ok_or(NativeBuildOptionsError::InvalidTarget(value))?;
+                self.target = Some(parse_target(value)?);
 
                 Ok(true)
             }
@@ -68,6 +65,12 @@ impl NativeBuildOptionsBuilder {
 
         Ok(NativeBuildOptions { output, target: self.target })
     }
+}
+
+pub(crate) fn parse_target(value: String) -> Result<NativeTarget, NativeBuildOptionsError> {
+    TargetIdentity::try_new(value.as_str())
+        .and_then(|identity| NativeTarget::for_identity(&identity))
+        .ok_or(NativeBuildOptionsError::InvalidTarget(value))
 }
 
 #[derive(Debug)]
