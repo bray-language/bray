@@ -5,9 +5,7 @@ use std::rc::Rc;
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 use bray_symbols::TypeId;
 
-use super::model::{
-    AssumptionId, Assumptions, Carrier, Claim, Evidence, EvidenceId, HeldValue, Standing, TrustedConditions,
-};
+use super::model::{AssumptionId, Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::execution_guarantees::Dependence;
 use crate::execution_guarantees::parts::{follow, overlay};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis};
@@ -44,20 +42,31 @@ impl EvidenceFlow<'_, '_> {
         let held = self.conditions.held.after.get(&operation).map_or(&[][..], |held| &**held);
 
         for (id, names) in &mut standing.evidence {
-            let evidence = &self.conditions.evidence[id.index()];
-
             *names = names.as_ref().and_then(|names| {
-                evidence
-                    .carriers
+                names
                     .iter()
-                    .zip(&**names)
-                    .map(|(carrier, name)| self.current_name(held, evidence, carrier, name))
+                    .enumerate()
+                    .map(|(position, name)| self.current_name(held, *id, position, name))
                     .collect()
             });
         }
     }
 
-    /// Returns what a carrier is called among the values that the body has. `None` when the body doesn't have it.
+    /// Whether one of the values that the body has at a point is or contains the carrier of evidence at a position, which
+    /// has this name there.
+    fn holds(&self, held: &[HeldValue], id: EvidenceId, position: usize, name: &ExecutionCondition) -> bool {
+        // Terms share their parts.
+        let key = (std::ptr::from_ref(held), (id, position, name.clone()));
+
+        *self.conditions.held.carriers.borrow_mut().entry(key).or_insert_with(|| {
+            let carrier = &self.conditions.evidence[id.index()].carriers[position];
+
+            self.conditions.holds(held, &carrier.named(name))
+        })
+    }
+
+    /// Returns what the carrier of evidence at a position is called among the values that the body has. `None` when the
+    /// body doesn't have it.
     ///
     /// A write that the check doesn't follow, or a merge of paths after one, gives a value or a value that holds it a new
     /// name, but the body still has the value. Evidence that speaks only of raw memory follows it to that name where the
@@ -65,15 +74,16 @@ impl EvidenceFlow<'_, '_> {
     fn current_name(
         &self,
         held: &[HeldValue],
-        evidence: &Evidence,
-        carrier: &Carrier,
+        id: EvidenceId,
+        position: usize,
         name: &ExecutionCondition,
     ) -> Option<ExecutionCondition> {
-        if self.conditions.holds(held, &carrier.named(name)) {
+        if self.holds(held, id, position, name) {
             return Some(name.clone());
         }
 
-        let renamed = renamed(held, carrier, name)?;
+        let evidence = &self.conditions.evidence[id.index()];
+        let renamed = renamed(held, &evidence.carriers[position], name)?;
 
         self.conditions.speaks_of_memory(&evidence.condition).then_some(renamed)
     }
@@ -258,17 +268,16 @@ impl EvidenceFlow<'_, '_> {
                     .carriers
                     .iter()
                     .zip(&**names)
-                    .map(|(carrier, name)| {
+                    .enumerate()
+                    .map(|(position, (carrier, name))| {
                         // A name that the second block gives belongs to a value from before the edge.
-                        if !self.conditions.is_named_at_start(name, to)
-                            && self.conditions.holds(held, &carrier.named(name))
-                        {
+                        if !self.conditions.is_named_at_start(name, to) && self.holds(held, *id, position, name) {
                             return Some(name.clone());
                         }
 
                         let met = self.conditions.met_name(&carrier.named(name), from, to)?;
 
-                        self.current_name(held, evidence, carrier, &met)
+                        self.current_name(held, *id, position, &met)
                     })
                     .collect()
             });
