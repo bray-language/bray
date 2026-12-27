@@ -133,6 +133,10 @@ const DUPLICATE_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Tex
 
 const INVALID_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid declaration form")];
 
+const INVALID_CONSTRUCTOR_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this constructor returns another type",
+)];
+
 const INVALID_PRODUCT_ENTRY: &[MessageTemplatePart] = &[MessageTemplatePart::Text("remove or change this")];
 
 const MISSING_ENTRYPOINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -493,6 +497,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::RefinementSelfConstraint => MessageTemplate::new(REFINEMENT_SELF_CONSTRAINT),
         DiagnosticLabelKind::UnsatisfiedTraitConstraint => MessageTemplate::new(UNSATISFIED_TRAIT_CONSTRAINT),
         DiagnosticLabelKind::UnsatisfiedTypeConstraint => MessageTemplate::new(UNSATISFIED_TYPE_CONSTRAINT),
+        DiagnosticLabelKind::InvalidConstructorResult => MessageTemplate::new(INVALID_CONSTRUCTOR_RESULT),
         DiagnosticLabelKind::InvalidProductEntry => MessageTemplate::new(INVALID_PRODUCT_ENTRY),
         DiagnosticLabelKind::MissingEntrypoint => MessageTemplate::new(MISSING_ENTRYPOINT),
         DiagnosticLabelKind::DuplicateEntrypoint => MessageTemplate::new(DUPLICATE_ENTRYPOINT),

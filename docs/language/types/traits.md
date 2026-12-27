@@ -517,7 +517,7 @@ The lifecycle requirements allowed in traits are:
 - `enter`,
 - `exit`.
 
-Constructor requirements are expressed as static callable members that return `Self` or `Result<Self, E>`.
+Constructor requirements are expressed as static callable members that return `Self`, `Self?` or `Result<Self, E>`.
 
 ```bray
 trait Openable
