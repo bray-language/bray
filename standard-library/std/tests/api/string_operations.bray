@@ -119,3 +119,76 @@ func a_character_cursor_returns_every_character_once()
 
     std.testing.assert_absent<char>(nothing(Iterator).next());
 }
+
+@test
+func strings_compare_by_their_first_different_character() -> Result<unit, std.string.Utf8Error>
+{
+    let first: [u8; 25] = [98; 25];
+    let mut second: [u8; 25] = [98; 25];
+
+    for count in 1..26 as usize
+    {
+        let text: string = try string.from_utf8(&first[..count]);
+
+        for index in 0..count
+        {
+            // Everything behind the first difference has the opposite order.
+            for later in index + 1..count
+            {
+                second[later] = 97;
+            }
+
+            second[index] = 99;
+
+            let greater: string = try string.from_utf8(&second[..count]);
+
+            assert(text.compare(&greater) == Ordering.Less);
+            assert(greater.compare(&text) == Ordering.Greater);
+
+            for changed in index..count
+            {
+                second[changed] = 98;
+            }
+        }
+    }
+
+    return Ok(unit);
+}
+
+@test
+func a_string_is_greater_than_its_start() -> Result<unit, std.string.Utf8Error>
+{
+    let letters: [u8; 25] = [98; 25];
+
+    for count in 0..26 as usize
+    {
+        let text: string = try string.from_utf8(&letters[..count]);
+
+        assert(text.compare(&text) == Ordering.Equal);
+
+        for shorter in 0..count
+        {
+            let start: string = try string.from_utf8(&letters[..shorter]);
+
+            assert(start.compare(&text) == Ordering.Less);
+            assert(text.compare(&start) == Ordering.Greater);
+        }
+    }
+
+    return Ok(unit);
+}
+
+@test
+func strings_compare_like_their_code_points()
+{
+    let texts: [string; 6] = ["", "z", "zz", "é", "€", "😀"];
+
+    for left in 0..6 as usize
+    {
+        for right in left + 1..6
+        {
+            assert(texts[left].compare(&texts[right]) == Ordering.Less);
+            assert(texts[right].compare(&texts[left]) == Ordering.Greater);
+        }
+    }
+}

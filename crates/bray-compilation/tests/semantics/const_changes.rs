@@ -328,6 +328,16 @@ fn a_constant_loop_keeps_the_changes_of_the_exit_that_it_takes() {
 }
 
 #[test]
+fn a_constant_loop_keeps_the_variables_that_only_a_nested_loop_reads() {
+    for body in [
+        "let limit: usize = 2; for row in 0..3 { let mut left: usize = 0; while left < limit { left += 1; } counter.value += left; } return counter.value - 1;",
+        "let limit: usize = 2; let mut total: usize = 0; for row in 0..3 { for column in 0..2 { let mut left: usize = 0; while left < limit { left += 1; } total += left; } } return total / 2;",
+    ] {
+        assert_returns_six(body);
+    }
+}
+
+#[test]
 fn a_constant_array_generator_fills_an_array() {
     for body in [
         "let filled: [usize; 3] = [each index in 0..3 { counter.value += 1; yield counter.value; }]; return filled[0] + counter.value;",
