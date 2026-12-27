@@ -1,4 +1,7 @@
+use std::cell::RefCell;
 use std::num::NonZeroU32;
+use std::rc::Rc;
+use std::sync::Arc;
 
 use bray_codegen::{
     CodegenFailure, CodegenTarget, OptimizationLevel as BrayOptimizationLevel, TargetScalarKind, TargetScalarLayout,
@@ -16,6 +19,11 @@ use target_lexicon::{Architecture, BinaryFormat, Endianness, Triple};
 use crate::initialization;
 use crate::session::LlvmBackendSession;
 
+// rust-style: allow(global-mutable-state, reason = "LLVM's target machine can't move to another thread, and the units of a build that one thread generates share it")
+thread_local! {
+    static CURRENT_MACHINE: RefCell<Option<(Arc<LlvmBackendSession>, Rc<LlvmTargetMachine>)>> = const { RefCell::new(None) };
+}
+
 pub(crate) struct LlvmTargetMachine {
     machine: TargetMachine,
     triple: TargetTriple,
@@ -28,6 +36,23 @@ impl LlvmTargetMachine {
         let session = LlvmBackendSession::try_new(target, BrayOptimizationLevel::None)?;
 
         Self::create_for_session(&session)
+    }
+
+    /// Returns the machine of the current thread for a session.
+    ///
+    /// A machine keeps LLVM's description of the processor, which takes longer to create than a small unit to generate.
+    pub(crate) fn for_session(session: &Arc<LlvmBackendSession>) -> Result<Rc<Self>, CodegenFailure> {
+        CURRENT_MACHINE.with_borrow_mut(|current| {
+            if let Some((_, machine)) = current.as_ref().filter(|(known, _)| Arc::ptr_eq(known, session)) {
+                return Ok(Rc::clone(machine));
+            }
+
+            let machine = Rc::new(Self::create_for_session(session)?);
+
+            *current = Some((Arc::clone(session), Rc::clone(&machine)));
+
+            Ok(machine)
+        })
     }
 
     pub(crate) fn create_for_session(session: &LlvmBackendSession) -> Result<Self, CodegenFailure> {
@@ -54,18 +79,23 @@ impl LlvmTargetMachine {
             return Err(CodegenFailure::TargetMachineUnavailable);
         };
 
-        Ok(Self {
+        let machine = Self {
             machine,
             triple,
             object_format: target.machine().object_format(),
-        })
+        };
+
+        machine.validate_contract(target);
+
+        Ok(machine)
     }
 
     pub(crate) const fn object_format(&self) -> ObjectFormat {
         self.object_format
     }
 
-    pub(crate) fn validate_contract(&self, target: &CodegenTarget, context: &Context) {
+    fn validate_contract(&self, target: &CodegenTarget) {
+        let context = Context::create();
         let data = self.machine.get_target_data();
         let machine = target.machine();
 
@@ -87,7 +117,7 @@ impl LlvmTargetMachine {
             .data_layout()
             .scalars()
             .iter()
-            .find(|layout| !scalar_layout_matches(&data, context, **layout))
+            .find(|layout| !scalar_layout_matches(&data, &context, **layout))
         {
             panic!(
                 "LLVM data layout must match native scalar layout {layout:?} of target {:?}",
