@@ -1,5 +1,5 @@
-use bray_base::shared_slice;
 use crate::{StorageAccessId, StorageIdentityId, StoragePlan, StorageProjection, StorageRelationship};
+use bray_base::shared_slice;
 use std::sync::Arc;
 
 /// A storage slot, distinct from the target of a reference held in that slot.
