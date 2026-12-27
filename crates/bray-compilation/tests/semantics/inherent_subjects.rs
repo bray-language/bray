@@ -1,8 +1,9 @@
 //! The types that an implementation without a trait can add members to.
 
 use bray_diagnostics::DiagnosticKind;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
-use crate::support::fixtures::assert_source_errors;
+use crate::support::fixtures::{assert_source_errors, compilation};
 
 #[test]
 fn an_unknown_name_is_no_subject_without_a_trait() {
@@ -47,4 +48,11 @@ fn a_package_adds_members_only_to_its_own_types() {
             subject,
         );
     }
+
+    let foreign = compilation("module app; impl string { static func one() -> u32 { return 1; } }");
+
+    assert_goal_state_diagnostic_kind(
+        foreign.check_diagnostics(),
+        DiagnosticKind::CheckingForeignInherentImplementation,
+    );
 }
