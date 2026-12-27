@@ -206,10 +206,7 @@ impl StringHashable = string(Hashable<Sink>)
         }
         else
         {
-            for offset in 0..rest
-            {
-                low |= bytes[index + offset] as u64 << 8 * offset as u64;
-            }
+            low = internal std.bytes.short_from_little_endian(bytes, index = index);
         }
 
         write_string_block<Sink>(&mut sink.*, count = rest, low = low, high = high);
