@@ -20,9 +20,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     panic!("checked MIR memory translation violated an established compiler contract");
                 };
 
+                let result = operation.result_type().expect("an initialized atomic value has its type");
                 let value = self.operand(value_operand)?;
+                let value = self.atomic_encode_value(value, value_type)?;
 
-                self.atomic_encode_value(value, value_type).map(Some)
+                self.initialize_value(value, result, "atomic.initialized").map(Some)
             }
             CheckedMemoryOperationKind::AtomicLoad { value, order } => {
                 self.atomic_load(operation, value, order).map(Some)
@@ -285,8 +287,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let storage_type = self.atomic_storage_type(value_type)?;
 
-        if value.get_type() == storage_type {
-            return Ok(value);
+        if self.types.is_address_value(value_type)? {
+            let storage = pointer_value(value).expect("an aggregate value is the address of its storage");
+            let bits = llvm(self.builder.build_load(storage_type, storage, "atomic.value.bits"))?;
+
+            bits.as_instruction_value()
+                .expect("a load is an instruction")
+                .set_alignment(1)
+                .unwrap_or_else(|report| panic!("a load accepts byte alignment: {report}"));
+
+            return Ok(bits);
         }
 
         if self.atomic_value_is_boolean(value_type) {
@@ -301,14 +311,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(BasicValueEnum::from);
         }
 
-        crate::translation::reinterpret_value(
-            self.types.context(),
-            &self.builder,
-            value,
-            storage_type,
-            storage_type,
-            "atomic.value.bits",
-        )
+        Ok(value)
     }
 
     fn atomic_decode_value(
@@ -316,12 +319,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         value: BasicValueEnum<'context>,
         value_type: bray_symbols::TypeId,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let semantic_type = self.types.map(value_type)?;
-
-        if value.get_type() == semantic_type {
-            return Ok(value);
-        }
-
         if self.atomic_value_is_boolean(value_type) {
             let value =
                 int_value(value).expect("checked MIR memory translation requires an established mapping or value");
@@ -334,16 +331,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(BasicValueEnum::from);
         }
 
-        let storage_type = self.atomic_storage_type(value_type)?;
+        if !self.types.is_address_value(value_type)? {
+            return Ok(value);
+        }
 
-        crate::translation::reinterpret_value(
-            self.types.context(),
-            &self.builder,
-            value,
-            semantic_type,
-            storage_type,
-            "atomic.bits.value",
-        )
+        let semantic_type = self.types.map(value_type)?;
+        let storage = self.allocate_temporary(semantic_type, "atomic.bits.value")?;
+
+        llvm(self.builder.build_store(storage, value))?
+            .set_alignment(1)
+            .unwrap_or_else(|report| panic!("a store accepts byte alignment: {report}"));
+
+        Ok(storage.into())
     }
 
     fn atomic_decode_compare_exchange(

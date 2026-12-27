@@ -68,11 +68,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     source.kind(),
                     CodegenTypeKind::UnsizedSlice { .. } | CodegenTypeKind::UnsizedTraitView
                 ) {
-                    Some(llvm(self.builder.build_load(
-                        self.types.map(result)?,
-                        pointer,
-                        "borrow.metadata",
-                    ))?)
+                    Some(self.load_value(pointer, result, "borrow.metadata")?)
                 } else {
                     Some(pointer.into())
                 }
@@ -234,6 +230,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         if let Some(id) = operation.result() {
             let value = result.expect("checked MIR effect translation requires an established mapping or value");
+
+            let ty = self.unit.value(id).expect("an operation result has its type").ty();
+
+            assert!(
+                value.is_pointer_value() || !self.types.is_address_value(ty)?,
+                "a value of {ty:?} is the address of its storage: {:?}",
+                operation.kind()
+            );
 
             self.values.insert(id, value);
         } else if result.is_some() {

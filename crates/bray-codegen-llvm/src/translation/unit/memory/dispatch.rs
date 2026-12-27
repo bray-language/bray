@@ -718,12 +718,7 @@ mod tests {
 
         let ir = module.print_to_string().to_string();
 
-        for spelling in [
-            "atomic.value.bits.storage",
-            "atomic.value.bits",
-            "atomic.bits.value.storage",
-            "atomic.bits.value",
-        ] {
+        for spelling in ["atomic.value.bits", "atomic.bits.value"] {
             assert!(ir.contains(spelling), "missing aggregate atomic LLVM for {spelling}");
         }
     }

@@ -1,12 +1,11 @@
 use bray_codegen::CodegenFailure;
 use bray_ir::{MirMemoryOperation, MirOperation, MirOperationId};
 use inkwell::IntPredicate;
-use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, llvm};
-use super::support::LoadedMemoryAggregate;
+use super::super::support::llvm;
+use super::support::OwnedMemory;
 use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -19,10 +18,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked raw buffer append retains its owner and value");
         };
 
-        let (buffer, llvm_type, owner, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, memory.operand_types()[0])?;
 
-        let pointer = self.memory_owner_address(owner, &fields)?;
-        let initialized = self.memory_aggregate_integer(owner, &fields, 2)?;
+        let pointer = self.memory_owner_address(buffer.into(), &fields)?;
+        let initialized = self.memory_aggregate_integer(buffer.into(), &fields, 2)?;
 
         let pointer = self.dynamic_offset_pointer(pointer, initialized, self.memory_layout(element).size())?;
 
@@ -36,7 +35,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "memory.buffer.appended",
         ))?;
 
-        self.store_raw_buffer_field(buffer, llvm_type, &fields, 2, initialized.into(), "memory.buffer.initialized")
+        self.store_aggregate_field(buffer, &fields, 2, initialized.into())
     }
 
     pub(super) fn translate_raw_buffer_pop(
@@ -48,10 +47,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked raw buffer removal retains its owner");
         };
 
-        let (buffer, llvm_type, owner, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, memory.operand_types()[0])?;
 
-        let pointer = self.memory_owner_address(owner, &fields)?;
-        let initialized = self.memory_aggregate_integer(owner, &fields, 2)?;
+        let pointer = self.memory_owner_address(buffer.into(), &fields)?;
+        let initialized = self.memory_aggregate_integer(buffer.into(), &fields, 2)?;
 
         let initialized = llvm(self.builder.build_int_sub(
             initialized,
@@ -63,7 +62,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let value = self.load_value(pointer, element, "memory.buffer.value")?;
 
-        self.store_raw_buffer_field(buffer, llvm_type, &fields, 2, initialized.into(), "memory.buffer.initialized")?;
+        self.store_aggregate_field(buffer, &fields, 2, initialized.into())?;
 
         Ok(value)
     }
@@ -80,9 +79,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let (_, _, value, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, *buffer_type)?;
 
-        self.memory_owner_address(value, &fields).map(Into::into)
+        self.memory_owner_address(buffer.into(), &fields).map(Into::into)
     }
 
     pub(super) fn translate_raw_buffer_field(
@@ -98,11 +97,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let (_, _, value, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, *buffer_type)?;
 
-        let element = self.aggregate_element(&fields, field)?;
-
-        extract_value(&self.builder, value, element)
+        self.layout_field_value(buffer.into(), &fields, field)
     }
 
     pub(super) fn translate_raw_buffer_slice(
@@ -118,10 +115,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let (_, _, value, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, *buffer_type)?;
 
-        let pointer = self.memory_owner_address(value, &fields)?;
-        let initialized = self.memory_aggregate_integer(value, &fields, 2)?;
+        let pointer = self.memory_owner_address(buffer.into(), &fields)?;
+        let initialized = self.memory_aggregate_integer(buffer.into(), &fields, 2)?;
         let result = self.operation_result_type(operation);
 
         self.construct_positional_product(result, &[pointer.into(), initialized.into()])
@@ -140,10 +137,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let (_, _, value, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, *buffer_type)?;
 
-        let pointer = self.memory_owner_address(value, &fields)?;
-        let initialized = self.memory_aggregate_integer(value, &fields, 2)?;
+        let pointer = self.memory_owner_address(buffer.into(), &fields)?;
+        let initialized = self.memory_aggregate_integer(buffer.into(), &fields, 2)?;
         let stride = self.memory_layout(element).size();
 
         self.dynamic_offset_pointer(pointer, initialized, stride)
@@ -161,11 +158,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let (buffer, llvm_type, _, fields) = self.load_raw_buffer(buffer, *buffer_type)?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, *buffer_type)?;
 
         let count = self.operand(count)?;
 
-        self.store_raw_buffer_field(buffer, llvm_type, &fields, 2, count, "memory.buffer.initialized")
+        self.store_aggregate_field(buffer, &fields, 2, count)
     }
 
     pub(super) fn translate_raw_buffer_release(
@@ -178,10 +175,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked raw buffer release retains its owner");
         };
 
-        let (buffer, llvm_type, value, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
+        let (buffer, ty, fields) = self.raw_buffer(buffer, memory.operand_types()[0])?;
 
-        let pointer = self.memory_owner_address(value, &fields)?;
-        let capacity = self.memory_aggregate_integer(value, &fields, 1)?;
+        let pointer = self.memory_owner_address(buffer.into(), &fields)?;
+        let capacity = self.memory_aggregate_integer(buffer.into(), &fields, 1)?;
         let stride = self.memory_layout(element).size();
 
         let alignment = self
@@ -213,7 +210,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);
-        clear_storage(&self.builder, self.types, buffer, llvm_type)?;
+
+        let mapped = self.types.map(ty)?;
+
+        clear_storage(&self.builder, self.types, buffer, mapped)?;
 
         Ok(())
     }
@@ -247,15 +247,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let (source, source_llvm_type, source_value, source_fields) = self.load_raw_buffer(source, *source_type)?;
+        let (source, _, source_fields) = self.raw_buffer(source, *source_type)?;
 
-        let (destination, destination_llvm_type, destination_value, destination_fields) =
-            self.load_raw_buffer(destination, *destination_type)?;
+        let (destination, _, destination_fields) = self.raw_buffer(destination, *destination_type)?;
 
-        let source_pointer = self.memory_owner_address(source_value, &source_fields)?;
-        let initialized = self.memory_aggregate_integer(source_value, &source_fields, 2)?;
+        let source_pointer = self.memory_owner_address(source.into(), &source_fields)?;
+        let initialized = self.memory_aggregate_integer(source.into(), &source_fields, 2)?;
 
-        let destination_pointer = self.memory_owner_address(destination_value, &destination_fields)?;
+        let destination_pointer = self.memory_owner_address(destination.into(), &destination_fields)?;
 
         let layout = self.memory_layout(element);
 
@@ -277,23 +276,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.observe_memory_copy(bytes)?;
 
-        self.store_raw_buffer_field(
-            destination,
-            destination_llvm_type,
-            &destination_fields,
-            2,
-            initialized.into(),
-            "memory.buffer.relocate.destination",
-        )?;
+        self.store_aggregate_field(destination, &destination_fields, 2, initialized.into())?;
 
-        self.store_raw_buffer_field(
-            source,
-            source_llvm_type,
-            &source_fields,
-            2,
-            self.pointer_integer_type().const_zero().into(),
-            "memory.buffer.relocate.source",
-        )
+        self.store_aggregate_field(source, &source_fields, 2, self.pointer_integer_type().const_zero().into())
     }
 
     /// Gives a buffer memory for more elements. Without that memory the buffer stays as it is and the result is false.
@@ -307,11 +292,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked raw buffer growth retains its owner and capacity");
         };
 
-        let (buffer, llvm_type, value, fields) = self.load_raw_buffer(buffer, memory.operand_types()[0])?;
+        let (buffer, _, fields) = self.raw_buffer(buffer, memory.operand_types()[0])?;
 
         let capacity = self.pointer_sized_memory_operand(capacity)?;
-        let previous = self.memory_owner_address(value, &fields)?;
-        let initialized = self.memory_aggregate_integer(value, &fields, 2)?;
+        let previous = self.memory_owner_address(buffer.into(), &fields)?;
+        let initialized = self.memory_aggregate_integer(buffer.into(), &fields, 2)?;
 
         let layout = self.memory_layout(element);
         let stride = self.pointer_integer_type().const_int(layout.size(), false);
@@ -340,8 +325,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let owner = self.construct_positional_product(fields[0].ty(), &[pointer.into()])?;
 
-        self.store_raw_buffer_field(buffer, llvm_type, &fields, 0, owner, "memory.buffer.grow.pointer")?;
-        self.store_raw_buffer_field(buffer, llvm_type, &fields, 1, capacity.into(), "memory.buffer.grow.capacity")?;
+        self.store_aggregate_field(buffer, &fields, 0, owner)?;
+        self.store_aggregate_field(buffer, &fields, 1, capacity.into())?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);
@@ -349,36 +334,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(grown.into())
     }
 
-    pub(super) fn store_raw_buffer_field(
-        &self,
-        buffer: PointerValue<'context>,
-        llvm_type: BasicTypeEnum<'context>,
-        fields: &[bray_codegen::CodegenFieldLayout],
-        index: usize,
-        value: BasicValueEnum<'context>,
-        name: &str,
-    ) -> Result<(), CodegenFailure> {
-        let BasicTypeEnum::StructType(llvm_type) = llvm_type else {
-            panic!("checked MIR memory translation violated an established compiler contract");
-        };
-
-        let field = self.aggregate_element(fields, index)?;
-        let pointer = llvm(self.builder.build_struct_gep(llvm_type, buffer, field, name))?;
-
-        llvm(self.builder.build_store(pointer, value))?;
-
-        Ok(())
-    }
-
-    pub(super) fn load_raw_buffer(
+    pub(super) fn raw_buffer(
         &mut self,
         buffer: &bray_ir::MirOperand,
         buffer_type: bray_symbols::TypeId,
-    ) -> Result<LoadedMemoryAggregate<'context>, CodegenFailure> {
-        let loaded = self.load_owned_memory(buffer, buffer_type, "memory.buffer")?;
+    ) -> Result<OwnedMemory<'context>, CodegenFailure> {
+        let owned = self.owned_memory(buffer, buffer_type)?;
 
-        assert_eq!(loaded.3.len(), 3, "a buffer has a pointer, a capacity and a number of elements");
+        assert_eq!(owned.2.len(), 3, "a buffer has a pointer, a capacity and a number of elements");
 
-        Ok(loaded)
+        Ok(owned)
     }
 }

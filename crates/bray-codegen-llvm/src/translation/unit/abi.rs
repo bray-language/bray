@@ -49,12 +49,39 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         coercion: &CodegenAggregateCoercion,
         pieces: &[BasicValueEnum<'context>],
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        let mapped = self.types.map(ty)?;
+        let storage = self.allocate_temporary(mapped, "abi.value")?;
+
+        self.store_abi_pieces(storage, ty, coercion, pieces)?;
+
+        self.place_value(storage, ty, "abi.semantic.value")
+    }
+
+    /// Stores a value that arrives in registers.
+    pub(super) fn store_abi_pieces(
+        &mut self,
+        destination: PointerValue<'context>,
+        ty: TypeId,
+        coercion: &CodegenAggregateCoercion,
+        pieces: &[BasicValueEnum<'context>],
+    ) -> Result<(), CodegenFailure> {
         assert_eq!(coercion.pieces().len(), pieces.len(), "ABI register pieces match their mapping");
 
         let mapped = self.types.map(ty)?;
-        let storage = self.allocate_abi_storage(mapped, coercion)?;
+        let target = self.types.target_data();
+        let size = target.get_store_size(&mapped);
+        let written = pieces.iter().map(|piece| target.get_store_size(&piece.get_type())).sum::<u64>();
 
-        clear_storage(&self.builder, self.types, storage, mapped)?;
+        // Only the first bytes of a register that is larger than the value belong to it.
+        let storage = if written > size {
+            self.allocate_abi_storage(mapped, coercion)?
+        } else {
+            destination
+        };
+
+        if written < size {
+            clear_storage(&self.builder, self.types, storage, mapped)?;
+        }
 
         for (piece, value) in coercion.pieces().iter().zip(pieces) {
             let pointer = self.representation_offset_pointer(storage, piece.offset_bytes)?;
@@ -64,7 +91,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .unwrap_or_else(|report| panic!("an ABI piece store accepts byte alignment: {report}"));
         }
 
-        self.place_value(storage, ty, "abi.semantic.value")
+        if storage != destination {
+            let value = self.place_value(storage, ty, "abi.register.part")?;
+
+            self.store_value(destination, value, ty)?;
+        }
+
+        Ok(())
     }
 
     /// Allocates storage for a value that also holds its register pieces, because a register can be larger than the value.

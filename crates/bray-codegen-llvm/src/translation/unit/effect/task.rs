@@ -358,21 +358,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             })
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let frame = extract_value(
-            &self.builder,
-            future,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 0)?,
-                bray_diagnostics::DiagnosticCodegenResource::FrameContextFieldIndex,
-            )?,
-        )?;
+        let frame = self.layout_field_value(future, &fields, 0)?;
 
         Ok(frame.into_pointer_value())
     }
 
     /// Lets the owner of a new future take the `T` out of the `T?` that its frame completes with.
-    fn take_present_completion(&mut self, future: BasicValueEnum<'context>) -> Result<(), CodegenFailure> {
-        let frame = extract_value(&self.builder, future, 0)?.into_pointer_value();
+    fn take_present_completion(
+        &mut self,
+        future: BasicValueEnum<'context>,
+        ty: bray_symbols::TypeId,
+    ) -> Result<(), CodegenFailure> {
+        let frame = self.aggregate_field_value(future, ty, 0)?.into_pointer_value();
         let context = self.types.context();
 
         let flag =
@@ -391,7 +388,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let future = self.translate_call(operation_id, call)?;
 
         if call.takes_present_completion() {
-            self.take_present_completion(future.expect("a call of an async function returns its future"))?;
+            let ty = self.operation_result_type(self.unit.operation(operation_id).expect("a call is an operation"));
+
+            self.take_present_completion(future.expect("a call of an async function returns its future"), ty)?;
         }
 
         Ok(future)

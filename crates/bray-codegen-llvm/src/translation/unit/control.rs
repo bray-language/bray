@@ -444,7 +444,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             match mapping.kind() {
                 CodegenTypeKind::Union { .. } => {
-                    let storage = self.value_storage(subject, subject_type)?;
+                    let storage = pointer_value(subject).expect("a union value is the address of its storage");
 
                     return self.stored_union_tag(storage, subject_type);
                 }

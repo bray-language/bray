@@ -8,6 +8,8 @@ use bray_base::shared_slice;
 pub enum CodegenAbiScalar {
     /// Integer bits, including a partial register at the end of an aggregate.
     Integer(NonZeroU16),
+    /// One address.
+    Pointer,
     /// One single-precision value.
     Float32,
     /// One double-precision value.
