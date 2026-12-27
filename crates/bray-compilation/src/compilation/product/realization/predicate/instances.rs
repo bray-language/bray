@@ -7,7 +7,7 @@ use crate::fact::{CancellationToken, FactQueryError};
 use bray_base::StableDigestHasher;
 use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenTarget};
 use bray_ir::{MirPredicateReference, MirUnit, MirUnitId, MirUnitKey};
-use bray_symbols::{BorrowKind, CallableAbi, CallableExecution, PredicateDefinitionSymbolId, TypeData};
+use bray_symbols::{CallableAbi, CallableExecution, PredicateDefinitionSymbolId};
 use std::hash::{Hash, Hasher};
 
 impl Compilation {
@@ -231,22 +231,13 @@ impl Compilation {
         reference: &MirPredicateReference,
         cancellation: &CancellationToken,
     ) -> Result<CodegenCallableSignature, CodegenPreparationError> {
-        let types = self
+        let parameters = self
             .predicate_input_types(reference, cancellation)?
             .into_iter()
-            .map(|ty| self.concrete_codegen_type(ty, instance.substitution(), Some(instance), cancellation))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let values = self.semantic_value_store()?;
-
-        let parameters = types
-            .into_iter()
             .map(|ty| {
-                let borrowed = values
-                    .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })
-                    .map_err(FactQueryError::SemanticValueStore)?;
+                let ty = self.concrete_codegen_type(ty, instance.substitution(), Some(instance), cancellation)?;
 
-                Ok(CodegenParameterMapping::direct(borrowed, None, []))
+                Ok(CodegenParameterMapping::direct(ty, None, []))
             })
             .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
 

@@ -6,11 +6,13 @@ use bray_target::NativeTarget;
 use super::model::{SdkRevision, TargetDescription};
 use xtask::command::require_success;
 
-/// The headers and libraries that a probe uses. A probe that is only compiled accepts other revisions than the pinned
-/// ones, because the declarations that it checks are the same in all of them.
+/// The headers and libraries that a probe uses.
 pub(super) struct SdkSelection<'a> {
     pub(super) root: &'a Path,
     pub(super) compiler_root: Option<&'a Path>,
+    /// Accepts other revisions than the pinned ones.
+    pub(super) any_revision: bool,
+    /// Needs no libraries, because the probe isn't linked.
     pub(super) compile_only: bool,
 }
 
@@ -28,14 +30,14 @@ pub(super) fn configure(
 
     match &description.sdk.revision {
         SdkRevision::Linux { distribution, release, .. } => {
-            if !sdk.compile_only {
+            if !sdk.any_revision {
                 verify_linux_release(&root, distribution, release)?;
             }
 
             configure_linux(command, compiler, target, &root)
         }
         SdkRevision::MacOs { version } => {
-            if !sdk.compile_only {
+            if !sdk.any_revision {
                 verify_macos_version(&root, version)?;
             }
 
@@ -129,11 +131,17 @@ fn configure_windows(
         _ => return Err(format!("{} is not a Windows SDK target", target.as_str())),
     };
 
-    let include = if sdk.compile_only {
-        newest_windows_include(root)?
+    let newest;
+
+    let version = if sdk.any_revision {
+        newest = newest_windows_version(root)?;
+
+        newest.as_str()
     } else {
-        root.join("Include").join(version)
+        version
     };
+
+    let include = root.join("Include").join(version);
 
     // Model validation requires one compiler runtime for every Windows SDK.
     let runtime = description
@@ -148,7 +156,7 @@ fn configure_windows(
         .canonicalize()
         .map_err(|error| format!("could not resolve compiler root: {error}"))?;
 
-    if !sdk.compile_only && compiler_root.file_name().and_then(|name| name.to_str()) != Some(&runtime.revision) {
+    if !sdk.any_revision && compiler_root.file_name().and_then(|name| name.to_str()) != Some(&runtime.revision) {
         return Err(format!(
             "{} is not compiler runtime revision {}",
             compiler_root.display(),
@@ -201,7 +209,7 @@ fn configure_windows(
     Ok(())
 }
 
-fn newest_windows_include(root: &Path) -> Result<PathBuf, String> {
+fn newest_windows_version(root: &Path) -> Result<String, String> {
     let include = root.join("Include");
 
     let entries =
@@ -209,8 +217,9 @@ fn newest_windows_include(root: &Path) -> Result<PathBuf, String> {
 
     // Every Windows SDK version has the same number of digits, so the text order is the version order.
     entries
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.join("um").is_dir())
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().join("um").is_dir())
+        .filter_map(|entry| entry.file_name().into_string().ok())
         .max()
         .ok_or_else(|| format!("{} contains no Windows SDK", include.display()))
 }

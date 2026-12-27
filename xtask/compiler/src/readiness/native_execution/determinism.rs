@@ -3,16 +3,18 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use bray_target::NativeTarget;
+use bray_target::{NativeTarget, TargetOutputKind, TargetOutputName};
 
 use super::core::{NativeAuditTarget, native_output};
 
 /// Compiler worker budgets and test runner jobs, each built twice from a clean output directory.
 const WORKER_COUNTS: [&str; 3] = ["1", "2", "4"];
 const REPEATS: usize = 2;
+/// Names the shared library product and the stem of its file.
+const SHARED_LIBRARY: &str = "shared";
 const STORAGE_INDEX: &str = ".bray/storage-index.json";
 
-/// Observable results of one clean build and run of the determinism test product.
+/// Observable results of one clean build and run of the determinism test product, and one build of the shared library.
 #[derive(Debug)]
 struct ProductRun {
     /// The JSON test report with its build diagnostics, without measured durations.
@@ -21,8 +23,8 @@ struct ProductRun {
     artifacts: BTreeMap<String, Vec<u8>>,
 }
 
-/// Builds a multi-unit test product with warnings at several worker counts and repeatedly, and requires that its
-/// diagnostics, emitted artifacts, and test output stay byte-identical.
+/// Builds a multi-unit test product with warnings and a shared library at several worker counts and repeatedly, and
+/// requires that the diagnostics, emitted artifacts, and test output stay byte-identical.
 pub(super) fn audit_deterministic_test_product(native: NativeAuditTarget<'_>) -> Result<(), String> {
     let directory = native_output("bray-native-determinism-")?;
     let toolchain = directory.path().join("toolchain");
@@ -56,7 +58,7 @@ pub(super) fn audit_deterministic_test_product(native: NativeAuditTarget<'_>) ->
 
     let (baseline_workers, baseline) = &runs[0];
 
-    require_complete_baseline(baseline)?;
+    require_complete_baseline(baseline, native.target)?;
 
     for (workers, run) in &runs[1..] {
         require_same_run(baseline, run).map_err(|difference| {
@@ -71,23 +73,16 @@ pub(super) fn audit_deterministic_test_product(native: NativeAuditTarget<'_>) ->
 
 fn run_product(workspace: &Path, toolchain: &Path, target: NativeTarget, workers: &str) -> Result<ProductRun, String> {
     let operation = "running the determinism test product";
-    let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
+    let mut command = tack(workspace, toolchain, workers);
 
-    command
-        .current_dir(workspace)
-        .arg("--workspace")
-        .arg(workspace)
-        .arg("--toolchain-root")
-        .arg(toolchain)
-        .args(["--cpu-count", workers, "--format", "json", "test"])
-        .args([
-            "--target",
-            target.as_str(),
-            "--product",
-            "tests",
-            "--jobs",
-            workers,
-        ]);
+    command.args(["--format", "json", "test"]).args([
+        "--target",
+        target.as_str(),
+        "--product",
+        "tests",
+        "--jobs",
+        workers,
+    ]);
 
     let output = command
         .output()
@@ -102,6 +97,18 @@ fn run_product(workspace: &Path, toolchain: &Path, target: NativeTarget, workers
 
     remove_durations(&mut report);
 
+    let mut library = tack(workspace, toolchain, workers);
+
+    library.args([
+        "build",
+        "--target",
+        target.as_str(),
+        "--product",
+        SHARED_LIBRARY,
+    ]);
+
+    xtask::command::require_success(library, "building the determinism shared library")?;
+
     let mut artifacts = BTreeMap::new();
 
     collect_files(&workspace.join("build"), "", &mut artifacts)?;
@@ -110,6 +117,20 @@ fn run_product(workspace: &Path, toolchain: &Path, target: NativeTarget, workers
     artifacts.remove(STORAGE_INDEX);
 
     Ok(ProductRun { report, artifacts })
+}
+
+fn tack(workspace: &Path, toolchain: &Path, workers: &str) -> Command {
+    let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
+
+    command
+        .current_dir(workspace)
+        .arg("--workspace")
+        .arg(workspace)
+        .arg("--toolchain-root")
+        .arg(toolchain)
+        .args(["--cpu-count", workers]);
+
+    command
 }
 
 // Durations are measurements of the run rather than output of the tested program.
@@ -145,7 +166,7 @@ fn collect_files(directory: &Path, prefix: &str, files: &mut BTreeMap<String, Ve
 }
 
 // Guards against a fixture that stops exercising diagnostics, artifacts, or several tests.
-fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
+fn require_complete_baseline(run: &ProductRun, target: NativeTarget) -> Result<(), String> {
     let passed = run.report["summary"]["passed"].as_u64();
 
     if passed != Some(8) || run.report["summary"]["failed"].as_u64() != Some(0) {
@@ -169,8 +190,16 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
         ));
     }
 
-    if run.artifacts.is_empty() {
-        return Err("determinism test product must emit artifacts".to_owned());
+    let library = TargetOutputName::for_native(target.object_format(), TargetOutputKind::SharedLibrary)
+        .file_name(SHARED_LIBRARY)
+        .expect("the product name is a valid output stem");
+
+    if !run
+        .artifacts
+        .keys()
+        .any(|path| Path::new(path).file_name().is_some_and(|name| name == library.as_str()))
+    {
+        return Err(format!("the determinism build must emit {library}: {:?}", run.artifacts.keys()));
     }
 
     Ok(())

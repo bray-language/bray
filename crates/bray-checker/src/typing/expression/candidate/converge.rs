@@ -39,11 +39,12 @@ where
         + ?Sized,
 {
     loop {
-        let revision = session.revision();
-
         if session.propagate().is_cancelled() {
             return Ok(SessionProgress::Cancelled);
         }
+
+        // Propagation ends when it changes nothing more, so only a later step makes another round necessary.
+        let revision = session.revision();
 
         built_in_operator::apply_evidence(request, prepared.built_in_operators(), session);
 

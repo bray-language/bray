@@ -67,23 +67,14 @@ pub(super) fn export_callable_semantics(
         return Err(incomplete(symbol));
     }
 
-    let output = compilation
-        .published_body_output(symbol)
-        .map_err(super::super::fact_query_export_error)?;
-
     semantics.signatures.push(InterfaceCallableSignature::new(
         export.symbol_reference(symbol)?,
         export.value(signature.value())?,
     ));
 
-    let completed_contract = output
-        .as_ref()
-        .and_then(|output| output.callable_contract.as_ref())
-        .map(Arc::clone);
-
-    let contracts = match completed_contract.or(compilation
+    let contracts = match compilation
         .published_callable_contract(callable, &compilation.state.cancellation)
-        .map_err(super::super::fact_query_export_error)?)
+        .map_err(super::super::fact_query_export_error)?
     {
         Some(contracts) => contracts,
         None => binder

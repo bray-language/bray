@@ -24,7 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef BRAY_PROBE_COMPILE_ONLY
+#ifndef BRAY_PROBE_ANY_REVISION
 _Static_assert(__MAC_OS_X_VERSION_MAX_ALLOWED == 150500, "macOS SDK revision");
 #endif
 
@@ -502,173 +502,175 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&write), bray_probe_write
 extern char ** environ;
 _Static_assert(__builtin_types_compatible_p(__typeof__(environ), char **), "environ storage type");
 
+const volatile void *volatile bray_probe_address;
+
 int main(void)
 {
-    (void)&arc4random_buf;
+    bray_probe_address = (const volatile void *)&arc4random_buf;
     if (dlsym(RTLD_DEFAULT, "arc4random_buf") != (void *)&arc4random_buf)
         return 1;
-    (void)&clock_gettime;
+    bray_probe_address = (const volatile void *)&clock_gettime;
     if (dlsym(RTLD_DEFAULT, "clock_gettime") != (void *)&clock_gettime)
         return 2;
-    (void)&close;
+    bray_probe_address = (const volatile void *)&close;
     if (dlsym(RTLD_DEFAULT, "close") != (void *)&close)
         return 3;
-    (void)&closedir;
+    bray_probe_address = (const volatile void *)&closedir;
     if (dlsym(RTLD_DEFAULT, "closedir") != (void *)&closedir)
         return 4;
-    (void)&mkdirat;
+    bray_probe_address = (const volatile void *)&mkdirat;
     if (dlsym(RTLD_DEFAULT, "mkdirat") != (void *)&mkdirat)
         return 5;
-    (void)&dirfd;
+    bray_probe_address = (const volatile void *)&dirfd;
     if (dlsym(RTLD_DEFAULT, "dirfd") != (void *)&dirfd)
         return 6;
-    (void)&fdopendir;
+    bray_probe_address = (const volatile void *)&fdopendir;
     if (dlsym(RTLD_DEFAULT, "fdopendir$INODE64") != (void *)&fdopendir)
         return 7;
-    (void)&dlclose;
+    bray_probe_address = (const volatile void *)&dlclose;
     if (dlsym(RTLD_DEFAULT, "dlclose") != (void *)&dlclose)
         return 8;
-    (void)&dlerror;
+    bray_probe_address = (const volatile void *)&dlerror;
     if (dlsym(RTLD_DEFAULT, "dlerror") != (void *)&dlerror)
         return 9;
-    (void)&dlopen;
+    bray_probe_address = (const volatile void *)&dlopen;
     if (dlsym(RTLD_DEFAULT, "dlopen") != (void *)&dlopen)
         return 10;
-    (void)&dlsym;
+    bray_probe_address = (const volatile void *)&dlsym;
     if (dlsym(RTLD_DEFAULT, "dlsym") != (void *)&dlsym)
         return 11;
-    (void)&__error;
+    bray_probe_address = (const volatile void *)&__error;
     if (dlsym(RTLD_DEFAULT, "__error") != (void *)&__error)
         return 12;
-    (void)&_exit;
+    bray_probe_address = (const volatile void *)&_exit;
     if (dlsym(RTLD_DEFAULT, "_exit") != (void *)&_exit)
         return 13;
-    (void)&fcntl;
+    bray_probe_address = (const volatile void *)&fcntl;
     if (dlsym(RTLD_DEFAULT, "fcntl") != (void *)&fcntl)
         return 14;
-    (void)&fstat;
+    bray_probe_address = (const volatile void *)&fstat;
     if (dlsym(RTLD_DEFAULT, "fstat$INODE64") != (void *)&fstat)
         return 15;
-    (void)&fstatat;
+    bray_probe_address = (const volatile void *)&fstatat;
     if (dlsym(RTLD_DEFAULT, "fstatat$INODE64") != (void *)&fstatat)
         return 16;
-    (void)&fsync;
+    bray_probe_address = (const volatile void *)&fsync;
     if (dlsym(RTLD_DEFAULT, "fsync") != (void *)&fsync)
         return 17;
-    (void)&getcwd;
+    bray_probe_address = (const volatile void *)&getcwd;
     if (dlsym(RTLD_DEFAULT, "getcwd") != (void *)&getcwd)
         return 18;
-    (void)&getpid;
+    bray_probe_address = (const volatile void *)&getpid;
     if (dlsym(RTLD_DEFAULT, "getpid") != (void *)&getpid)
         return 19;
-    (void)&kill;
+    bray_probe_address = (const volatile void *)&kill;
     if (dlsym(RTLD_DEFAULT, "kill") != (void *)&kill)
         return 20;
-    (void)&lseek;
+    bray_probe_address = (const volatile void *)&lseek;
     if (dlsym(RTLD_DEFAULT, "lseek") != (void *)&lseek)
         return 21;
-    (void)&nanosleep;
+    bray_probe_address = (const volatile void *)&nanosleep;
     if (dlsym(RTLD_DEFAULT, "nanosleep") != (void *)&nanosleep)
         return 22;
-    (void)&strnlen;
+    bray_probe_address = (const volatile void *)&strnlen;
     if (dlsym(RTLD_DEFAULT, "strnlen") != (void *)&strnlen)
         return 23;
-    (void)&_NSGetArgc;
+    bray_probe_address = (const volatile void *)&_NSGetArgc;
     if (dlsym(RTLD_DEFAULT, "_NSGetArgc") != (void *)&_NSGetArgc)
         return 24;
-    (void)&_NSGetArgv;
+    bray_probe_address = (const volatile void *)&_NSGetArgv;
     if (dlsym(RTLD_DEFAULT, "_NSGetArgv") != (void *)&_NSGetArgv)
         return 25;
-    (void)&open;
+    bray_probe_address = (const volatile void *)&open;
     if (dlsym(RTLD_DEFAULT, "open") != (void *)&open)
         return 26;
-    (void)&openat;
+    bray_probe_address = (const volatile void *)&openat;
     if (dlsym(RTLD_DEFAULT, "openat") != (void *)&openat)
         return 27;
-    (void)&os_sync_wait_on_address;
+    bray_probe_address = (const volatile void *)&os_sync_wait_on_address;
     if (dlsym(RTLD_DEFAULT, "os_sync_wait_on_address") != (void *)&os_sync_wait_on_address)
         return 28;
-    (void)&os_sync_wait_on_address_with_timeout;
+    bray_probe_address = (const volatile void *)&os_sync_wait_on_address_with_timeout;
     if (dlsym(RTLD_DEFAULT, "os_sync_wait_on_address_with_timeout") != (void *)&os_sync_wait_on_address_with_timeout)
         return 29;
-    (void)&os_sync_wake_by_address_all;
+    bray_probe_address = (const volatile void *)&os_sync_wake_by_address_all;
     if (dlsym(RTLD_DEFAULT, "os_sync_wake_by_address_all") != (void *)&os_sync_wake_by_address_all)
         return 30;
-    (void)&os_sync_wake_by_address_any;
+    bray_probe_address = (const volatile void *)&os_sync_wake_by_address_any;
     if (dlsym(RTLD_DEFAULT, "os_sync_wake_by_address_any") != (void *)&os_sync_wake_by_address_any)
         return 31;
-    (void)&posix_spawn;
+    bray_probe_address = (const volatile void *)&posix_spawn;
     if (dlsym(RTLD_DEFAULT, "posix_spawn") != (void *)&posix_spawn)
         return 32;
-    (void)&pthread_create;
+    bray_probe_address = (const volatile void *)&pthread_create;
     if (dlsym(RTLD_DEFAULT, "pthread_create") != (void *)&pthread_create)
         return 33;
-    (void)&pthread_detach;
+    bray_probe_address = (const volatile void *)&pthread_detach;
     if (dlsym(RTLD_DEFAULT, "pthread_detach") != (void *)&pthread_detach)
         return 34;
-    (void)&pthread_getspecific;
+    bray_probe_address = (const volatile void *)&pthread_getspecific;
     if (dlsym(RTLD_DEFAULT, "pthread_getspecific") != (void *)&pthread_getspecific)
         return 35;
-    (void)&pthread_join;
+    bray_probe_address = (const volatile void *)&pthread_join;
     if (dlsym(RTLD_DEFAULT, "pthread_join") != (void *)&pthread_join)
         return 36;
-    (void)&pthread_key_create;
+    bray_probe_address = (const volatile void *)&pthread_key_create;
     if (dlsym(RTLD_DEFAULT, "pthread_key_create") != (void *)&pthread_key_create)
         return 37;
-    (void)&pthread_key_delete;
+    bray_probe_address = (const volatile void *)&pthread_key_delete;
     if (dlsym(RTLD_DEFAULT, "pthread_key_delete") != (void *)&pthread_key_delete)
         return 38;
-    (void)&pthread_self;
+    bray_probe_address = (const volatile void *)&pthread_self;
     if (dlsym(RTLD_DEFAULT, "pthread_self") != (void *)&pthread_self)
         return 39;
-    (void)&pthread_setname_np;
+    bray_probe_address = (const volatile void *)&pthread_setname_np;
     if (dlsym(RTLD_DEFAULT, "pthread_setname_np") != (void *)&pthread_setname_np)
         return 40;
-    (void)&pthread_setspecific;
+    bray_probe_address = (const volatile void *)&pthread_setspecific;
     if (dlsym(RTLD_DEFAULT, "pthread_setspecific") != (void *)&pthread_setspecific)
         return 41;
-    (void)&read;
+    bray_probe_address = (const volatile void *)&read;
     if (dlsym(RTLD_DEFAULT, "read") != (void *)&read)
         return 42;
-    (void)&readdir;
+    bray_probe_address = (const volatile void *)&readdir;
     if (dlsym(RTLD_DEFAULT, "readdir$INODE64") != (void *)&readdir)
         return 43;
-    (void)&unlinkat;
+    bray_probe_address = (const volatile void *)&unlinkat;
     if (dlsym(RTLD_DEFAULT, "unlinkat") != (void *)&unlinkat)
         return 44;
-    (void)&renameat;
+    bray_probe_address = (const volatile void *)&renameat;
     if (dlsym(RTLD_DEFAULT, "renameat") != (void *)&renameat)
         return 45;
-    (void)&socketpair;
+    bray_probe_address = (const volatile void *)&socketpair;
     if (dlsym(RTLD_DEFAULT, "socketpair") != (void *)&socketpair)
         return 46;
-    (void)&posix_spawn_file_actions_addchdir_np;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_addchdir_np;
     if (dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir_np") != (void *)&posix_spawn_file_actions_addchdir_np)
         return 47;
-    (void)&posix_spawn_file_actions_addclose;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_addclose;
     if (dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addclose") != (void *)&posix_spawn_file_actions_addclose)
         return 48;
-    (void)&posix_spawn_file_actions_adddup2;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_adddup2;
     if (dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_adddup2") != (void *)&posix_spawn_file_actions_adddup2)
         return 49;
-    (void)&posix_spawn_file_actions_addfchdir_np;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_addfchdir_np;
     if (dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addfchdir_np") != (void *)&posix_spawn_file_actions_addfchdir_np)
         return 50;
-    (void)&posix_spawn_file_actions_destroy;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_destroy;
     if (dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_destroy") != (void *)&posix_spawn_file_actions_destroy)
         return 51;
-    (void)&posix_spawn_file_actions_init;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_init;
     if (dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_init") != (void *)&posix_spawn_file_actions_init)
         return 52;
-    (void)&sysctl;
+    bray_probe_address = (const volatile void *)&sysctl;
     if (dlsym(RTLD_DEFAULT, "sysctl") != (void *)&sysctl)
         return 53;
-    (void)&waitpid;
+    bray_probe_address = (const volatile void *)&waitpid;
     if (dlsym(RTLD_DEFAULT, "waitpid") != (void *)&waitpid)
         return 54;
-    (void)&write;
+    bray_probe_address = (const volatile void *)&write;
     if (dlsym(RTLD_DEFAULT, "write") != (void *)&write)
         return 55;
-    (void)&environ;
+    bray_probe_address = (const volatile void *)&environ;
     return 0;
 }

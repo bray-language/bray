@@ -2,7 +2,14 @@ use std::sync::Arc;
 
 /// Creates an immutable shared slice from an ordered item sequence.
 pub fn shared_slice<T>(items: impl IntoIterator<Item = T>) -> Arc<[T]> {
-    Arc::<[T]>::from(items.into_iter().collect::<Vec<_>>())
+    let items = items.into_iter().collect::<Vec<_>>();
+
+    // Many of the slices are empty, and the default needs no memory of its own.
+    if items.is_empty() {
+        return Arc::default();
+    }
+
+    Arc::from(items)
 }
 
 /// Creates a deterministically sorted, duplicate-free immutable shared slice.

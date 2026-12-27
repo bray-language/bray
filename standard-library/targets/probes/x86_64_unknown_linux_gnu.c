@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef BRAY_PROBE_COMPILE_ONLY
+#ifndef BRAY_PROBE_ANY_REVISION
 _Static_assert(LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 13, 0), "Linux SDK revision");
 _Static_assert(__GLIBC__ == 2 && __GLIBC_MINOR__ == 41, "glibc SDK revision");
 #endif
@@ -453,57 +453,59 @@ _Static_assert(__builtin_types_compatible_p(__typeof__(&write), bray_probe_write
 extern char ** environ;
 _Static_assert(__builtin_types_compatible_p(__typeof__(environ), char **), "environ storage type");
 
+const volatile void *volatile bray_probe_address;
+
 int main(void)
 {
-    (void)&clock_gettime;
-    (void)&close;
-    (void)&closedir;
-    (void)&mkdirat;
-    (void)&dirfd;
-    (void)&fdopendir;
-    (void)&dlclose;
-    (void)&dlerror;
-    (void)&dlopen;
-    (void)&dlsym;
-    (void)&bray_probe_errno_location_symbol;
-    (void)&_exit;
-    (void)&fcntl;
-    (void)&fstat;
-    (void)&fstatat;
-    (void)&fsync;
-    (void)&getcwd;
-    (void)&getpid;
-    (void)&getrandom;
-    (void)&kill;
-    (void)&lseek;
-    (void)&nanosleep;
-    (void)&strnlen;
-    (void)&open;
-    (void)&openat;
-    (void)&posix_spawn;
-    (void)&pthread_create;
-    (void)&pthread_detach;
-    (void)&pthread_getspecific;
-    (void)&pthread_join;
-    (void)&pthread_key_create;
-    (void)&pthread_key_delete;
-    (void)&pthread_self;
-    (void)&pthread_setname_np;
-    (void)&pthread_setspecific;
-    (void)&read;
-    (void)&readdir;
-    (void)&unlinkat;
-    (void)&renameat;
-    (void)&socketpair;
-    (void)&posix_spawn_file_actions_addchdir_np;
-    (void)&posix_spawn_file_actions_addclose;
-    (void)&posix_spawn_file_actions_adddup2;
-    (void)&posix_spawn_file_actions_addfchdir_np;
-    (void)&posix_spawn_file_actions_destroy;
-    (void)&posix_spawn_file_actions_init;
-    (void)&syscall;
-    (void)&waitpid;
-    (void)&write;
-    (void)&environ;
+    bray_probe_address = (const volatile void *)&clock_gettime;
+    bray_probe_address = (const volatile void *)&close;
+    bray_probe_address = (const volatile void *)&closedir;
+    bray_probe_address = (const volatile void *)&mkdirat;
+    bray_probe_address = (const volatile void *)&dirfd;
+    bray_probe_address = (const volatile void *)&fdopendir;
+    bray_probe_address = (const volatile void *)&dlclose;
+    bray_probe_address = (const volatile void *)&dlerror;
+    bray_probe_address = (const volatile void *)&dlopen;
+    bray_probe_address = (const volatile void *)&dlsym;
+    bray_probe_address = (const volatile void *)&bray_probe_errno_location_symbol;
+    bray_probe_address = (const volatile void *)&_exit;
+    bray_probe_address = (const volatile void *)&fcntl;
+    bray_probe_address = (const volatile void *)&fstat;
+    bray_probe_address = (const volatile void *)&fstatat;
+    bray_probe_address = (const volatile void *)&fsync;
+    bray_probe_address = (const volatile void *)&getcwd;
+    bray_probe_address = (const volatile void *)&getpid;
+    bray_probe_address = (const volatile void *)&getrandom;
+    bray_probe_address = (const volatile void *)&kill;
+    bray_probe_address = (const volatile void *)&lseek;
+    bray_probe_address = (const volatile void *)&nanosleep;
+    bray_probe_address = (const volatile void *)&strnlen;
+    bray_probe_address = (const volatile void *)&open;
+    bray_probe_address = (const volatile void *)&openat;
+    bray_probe_address = (const volatile void *)&posix_spawn;
+    bray_probe_address = (const volatile void *)&pthread_create;
+    bray_probe_address = (const volatile void *)&pthread_detach;
+    bray_probe_address = (const volatile void *)&pthread_getspecific;
+    bray_probe_address = (const volatile void *)&pthread_join;
+    bray_probe_address = (const volatile void *)&pthread_key_create;
+    bray_probe_address = (const volatile void *)&pthread_key_delete;
+    bray_probe_address = (const volatile void *)&pthread_self;
+    bray_probe_address = (const volatile void *)&pthread_setname_np;
+    bray_probe_address = (const volatile void *)&pthread_setspecific;
+    bray_probe_address = (const volatile void *)&read;
+    bray_probe_address = (const volatile void *)&readdir;
+    bray_probe_address = (const volatile void *)&unlinkat;
+    bray_probe_address = (const volatile void *)&renameat;
+    bray_probe_address = (const volatile void *)&socketpair;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_addchdir_np;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_addclose;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_adddup2;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_addfchdir_np;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_destroy;
+    bray_probe_address = (const volatile void *)&posix_spawn_file_actions_init;
+    bray_probe_address = (const volatile void *)&syscall;
+    bray_probe_address = (const volatile void *)&waitpid;
+    bray_probe_address = (const volatile void *)&write;
+    bray_probe_address = (const volatile void *)&environ;
     return 0;
 }

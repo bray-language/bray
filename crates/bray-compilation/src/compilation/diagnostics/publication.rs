@@ -365,14 +365,9 @@ impl Compilation {
                         .and_then(CallableSymbolId::try_from_any)
                         .expect("declared callable body must have a callable owner");
 
-                    let output = self.published_source_output(key, cancellation)?;
-
-                    let contracts = match output.and_then(|output| output.callable_contract.as_ref().map(Arc::clone)) {
-                        Some(contracts) => contracts,
-                        None => binder
-                            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
-                            .map_err(crate::compilation::binder::binding_query_error)?,
-                    };
+                    let contracts = binder
+                        .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
+                        .map_err(crate::compilation::binder::binding_query_error)?;
 
                     let ordinal = *callable_order
                         .get(&callable)
@@ -384,6 +379,11 @@ impl Compilation {
                 };
 
                 let (sources, nested) = self.semantic_unit_diagnostic_work(key, cancellation)?;
+
+                // The export of an interface reads them once more.
+                if self.state.package_interface_export.is_none() {
+                    self.release_storage_results(key);
+                }
 
                 Ok::<_, FactQueryError>(BatchWork::new((contracts, sources), nested))
             })

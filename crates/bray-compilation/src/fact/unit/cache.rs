@@ -87,6 +87,11 @@ where
         Ok(Arc::clone(published))
     }
 
+    /// Lets go of the result for a key. A later request computes the same result again.
+    pub(crate) fn release(&self, key: &BoundUnitKey) {
+        self.cells.release(key);
+    }
+
     /// Returns whether the result for a key is available without computing it. It can become available at any time, so
     /// no result may depend on the answer.
     pub(crate) fn is_published(&self, key: &BoundUnitKey) -> Result<bool, FactQueryError> {

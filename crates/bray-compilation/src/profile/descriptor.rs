@@ -23,7 +23,6 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::CheckedBodyBehavior(_) => ProfileQueryKind::CheckedBodyBehavior,
         CompilationFactKey::UnitCheck(_) => ProfileQueryKind::UnitCheck,
         CompilationFactKey::LoweredUnit(_) => ProfileQueryKind::LoweredUnit,
-        CompilationFactKey::SourceOutputUnit(_) => ProfileQueryKind::SourceOutputUnit,
         CompilationFactKey::CodegenArtifact(_) => ProfileQueryKind::CodegenArtifact,
         CompilationFactKey::OptimizedMir(_) => ProfileQueryKind::OptimizedMir,
         CompilationFactKey::GeneratedLifecycle(..) => ProfileQueryKind::GeneratedLifecycle,

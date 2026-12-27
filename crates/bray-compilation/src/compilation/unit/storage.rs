@@ -90,6 +90,15 @@ impl Compilation {
         )
     }
 
+    /// Lets go of what only the check of a unit needs, once it is done. A build lowers the unit as part of its check.
+    ///
+    /// These results take about a quarter of the memory of a check.
+    pub(in crate::compilation) fn release_storage_results(&self, key: &BoundUnitKey) {
+        self.state.storage_plans.release(key);
+        self.state.storage_cleanup.release(key);
+        self.state.memory_operations.release(key);
+    }
+
     /// Returns the boolean generators that a body only observes.
     pub(in crate::compilation) fn generator_observations(
         &self,

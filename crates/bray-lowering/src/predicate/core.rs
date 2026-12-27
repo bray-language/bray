@@ -114,8 +114,22 @@ pub(super) struct PredicateLowerer<'context, C: PredicateLoweringContext + ?Size
     pub(super) positions: BTreeMap<SymbolOrdinal, MirValueId>,
 }
 
+/// Returns the place of an input that a call copies into a predicate.
+fn copied_input_place<C: PredicateLoweringContext + ?Sized>(
+    builder: &mut MirUnitBuilder,
+    source: &MirSourceAnchor,
+    ordinal: u32,
+    ty: TypeId,
+) -> Result<MirPlace, C::Error> {
+    let storage = builder
+        .push_storage(source.clone(), MirStorageKind::Parameter(ordinal), ty)
+        .map_err(capacity)?;
+
+    Ok(MirPlace::new(storage, [], ty))
+}
+
 /// Returns the place of an input that a predicate reads through its borrow.
-fn input_place<C: PredicateLoweringContext + ?Sized>(
+fn borrowed_input_place<C: PredicateLoweringContext + ?Sized>(
     context: &C,
     builder: &mut MirUnitBuilder,
     source: &MirSourceAnchor,
@@ -153,11 +167,12 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
 ) -> Result<MirUnit, C::Error> {
     let reference = key.reference();
 
-    let template = match reference {
-        MirPredicateReference::Condition { condition, input_types } => {
-            Arc::new(super::terms::condition_template(context, *condition, input_types)?)
-        }
-        _ => context.predicate_template(reference)?,
+    let (template, passed) = match reference {
+        MirPredicateReference::Condition { condition, input_types } => (
+            Arc::new(super::terms::condition_template(context, *condition, input_types)?),
+            &input_types[..],
+        ),
+        _ => (context.predicate_template(reference)?, &[][..]),
     };
 
     // The generated body and each source anchor retain the same shared semantic identity.
@@ -211,7 +226,16 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
 
                 ordinal += 1;
 
-                Some(MirOperand::Copy(input_place(context, &mut builder, &source, position, ty)?))
+                // Only a condition states how a call passes its inputs. Any other helper borrows them.
+                let copied = passed.get(position as usize).is_some_and(|passed| {
+                    !matches!(context.semantic_values().type_data(*passed), TypeData::Borrow { .. })
+                });
+
+                Some(MirOperand::Copy(if copied {
+                    copied_input_place::<C>(&mut builder, &source, position, ty)?
+                } else {
+                    borrowed_input_place(context, &mut builder, &source, position, ty)?
+                }))
             }
             CheckedTemplateInputKind::GenericConstant(symbol) => {
                 Some(context.predicate_declaration(*symbol, None, ty)?)

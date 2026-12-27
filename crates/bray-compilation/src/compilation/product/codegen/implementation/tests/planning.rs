@@ -674,6 +674,30 @@ fn native_profile(compilation: &crate::Compilation) -> bray_profile::Compilation
 
 #[test]
 #[ignore = "tier:native"]
+fn a_plan_uses_the_bodies_that_the_check_lowered() {
+    let compilation = profiled_product(
+        "module app; func double(pos value: i32) -> i32 { return value * 2; } func main() -> i32 { return double(2); }",
+        ProductKind::Executable,
+        WorkerBudget::serial(),
+        [],
+    );
+
+    let report = compilation.profile_report().expect("the compilation must have a profile");
+
+    let evaluations = |kind: bray_profile::ProfileQueryKind| {
+        report
+            .queries
+            .iter()
+            .find(|query| query.id == kind.id())
+            .map(|query| query.evaluations)
+    };
+
+    assert_eq!(evaluations(bray_profile::ProfileQueryKind::LoweredUnit), Some(2));
+    assert_eq!(evaluations(bray_profile::ProfileQueryKind::StoragePlan), Some(2));
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn an_executable_without_an_entry_is_an_error_instead_of_a_plan() {
     let (_, codegen) = codegen_configuration();
 

@@ -1,0 +1,11 @@
+module parities;
+
+using numbers;
+using parity;
+
+@symbol(name = "bray_determinism_classify")
+@abi(c)
+func exported_class(pos value: i32) -> i32
+{
+    return parity.classify(numbers.square(value));
+}

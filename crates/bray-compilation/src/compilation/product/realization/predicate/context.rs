@@ -205,13 +205,7 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             .compilation
             .predicate_input_types(&reference, self.cancellation)?
             .into_iter()
-            .map(|ty| {
-                let ty = self.predicate_type(self.compilation.predicate_type(ty, predicate)?)?;
-
-                self.values
-                    .intern_type(bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Shared, target: ty })
-                    .map_err(|cause| CodegenPreparationError::from(FactQueryError::SemanticValueStore(cause)))
-            })
+            .map(|ty| self.predicate_type(self.compilation.predicate_type(ty, predicate)?))
             .collect::<Result<Vec<_>, _>>()?;
 
         Ok((

@@ -12,7 +12,8 @@ use super::templates::ExecutableTemplateExporter;
 use crate::compilation::Compilation;
 use crate::fact::BatchWork;
 
-pub(super) fn prepare_executable_outputs(
+/// Lowers the bodies of the selected declarations on all threads.
+pub(super) fn prepare_executable_bodies(
     compilation: &Compilation,
     graph: &SymbolGraph,
     selected: &BTreeSet<AnySymbolId>,
@@ -32,19 +33,15 @@ pub(super) fn prepare_executable_outputs(
         .state
         .fact_runtime
         .complete_batch(roots.into_iter().flatten(), &compilation.state.cancellation, |key| {
-            let output = compilation
-                .source_output_unit(key.clone(), &compilation.state.cancellation)
+            compilation
+                .lowered_unit(key.clone())
                 .map_err(super::super::fact_query_export_error)?;
 
-            if output.has_errors() {
-                return Err(super::super::error::source_diagnostic_export_error(&output.diagnostic_bag())
-                    .expect("source output with errors retains an error diagnostic"));
-            }
+            let unit = compilation
+                .bound_unit(key.clone())
+                .map_err(super::super::fact_query_export_error)?;
 
-            // The worklist owns only shared unit keys after each source projection completes.
-            let nested: Vec<_> = output.nested.iter().map(|(_, _, _, key)| key.clone()).collect();
-
-            Ok::<_, PackageInterfaceExportError>(BatchWork::new((), nested))
+            Ok::<_, PackageInterfaceExportError>(BatchWork::new((), unit.value().nested_units().to_vec()))
         })
         .map_err(semantic_batch_error)?;
 
@@ -170,10 +167,6 @@ fn export_executable_template_family(
             .lowered_unit(key)
             .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
 
-        if let Some(error) = super::super::error::source_diagnostic_export_error(lowered.diagnostics()) {
-            return Err(error);
-        }
-
         let mir = lowered
             .value()
             .as_ref()
@@ -241,17 +234,11 @@ pub(super) fn executable_template_family(
     let mut pending = vec![root.clone()];
 
     while let Some(key) = pending.pop() {
-        let output = compilation
-            .source_output_unit(key.clone(), &compilation.state.cancellation)
+        let unit = compilation
+            .bound_unit(key.clone())
             .map_err(|cause| super::super::executable_template_evaluation_export_error(declaration.clone(), cause))?;
 
-        if output.has_errors() {
-            return Err(super::super::error::source_diagnostic_export_error(&output.diagnostic_bag())
-                .expect("source output with errors retains an error diagnostic"));
-        }
-
-        // Preserve the bound family's deterministic preorder without rebinding released units.
-        pending.extend(output.nested.iter().rev().map(|(_, _, _, key)| key.clone()));
+        pending.extend(unit.value().nested_units().iter().rev().cloned());
 
         // The value of a constant is already part of the code that uses it.
         if !key.computes_constant() {

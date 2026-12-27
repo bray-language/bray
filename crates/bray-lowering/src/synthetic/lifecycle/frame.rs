@@ -58,7 +58,7 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .push_block(source.clone(), MirBlockKind::CleanupBroadcast)
             .map_err(|cause| self.capacity_error(cause))?;
 
-        let pointer = builder.storage_type(owner);
+        let pointer = builder.storage(owner).ty();
 
         let TypeData::Borrow { target, .. } = *self.context.semantic_values().type_data(pointer) else {
             panic!("cleanup frame retains a mutable owner borrow");

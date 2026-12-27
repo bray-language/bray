@@ -175,13 +175,9 @@ impl Compilation {
         while let Some(key) = pending.pop() {
             cancellation.check()?;
 
-            if let Some(output) = self.published_source_output(&key, cancellation)? {
-                pending.extend(output.nested.iter().rev().map(|(_, _, _, key)| key.clone()));
-            } else {
-                let unit = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
+            let unit = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                pending.extend(unit.value().nested_units().iter().rev().cloned());
-            }
+            pending.extend(unit.value().nested_units().iter().rev().cloned());
 
             if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
                 continue;

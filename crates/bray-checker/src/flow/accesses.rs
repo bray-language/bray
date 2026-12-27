@@ -11,13 +11,17 @@ use bray_symbols::SemanticValueStoreError;
 
 use super::apart::{Overlap, conflict_overlap, overlap_by_shape, stores_beside_borrowed_element};
 use super::conflicts::{LoanConflicts, loan_conflicts};
-use super::dataflow::BodyLocation;
+use super::dataflow::{BodyLocation, solve_backward};
 use super::facts::BodyFacts;
+use super::liveness::LivenessAnalysis;
 use super::loans::{BodyLoans, LoanId, LoanOrigin};
 use super::moves::{Move, missing_values};
 use super::obligations::Obligations;
 use super::paths::MovePaths;
 use super::reached::replaced_owners;
+
+/// A cleanup of what its owner holds may read every borrow in it.
+const END_READS: &dyn Fn(MirStorageId) -> bool = &|_| true;
 
 /// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body, and where the
 /// body uses a place against a borrow of it.
@@ -35,8 +39,7 @@ impl<'body> BodyOwnership<'body> {
             unit,
             facts,
             loans,
-            // A cleanup of what its owner holds may read every borrow in it.
-            conflicts: loan_conflicts(unit, facts, &loans.loans, &loans.held, &|_| true),
+            conflicts: loan_conflicts(unit, facts, &loans.loans, &loans.held, END_READS),
         }
     }
 
@@ -59,8 +62,15 @@ impl<'body> BodyOwnership<'body> {
 
     /// Returns whether something that may hold a loan can still be used after a block starts.
     pub(super) fn is_in_use_at_start(&self, loan: LoanId, block: MirBlockId) -> bool {
-        self.conflicts
-            .is_in_use_at_start(&self.loans.loans, &self.loans.held, loan, block)
+        let BodyLoans { loans, held, .. } = self.loans;
+
+        let live = self
+            .conflicts
+            .live
+            .get_or_init(|| solve_backward(self.unit, self.facts, &LivenessAnalysis::new(self.unit, loans, END_READS)))
+            .entry(block);
+
+        held.entry(block).holders(loans, loan).iter().any(|holder| live.is_live(holder))
     }
 }
 

@@ -135,11 +135,11 @@ impl MirUnitBuilder {
         self.values.len()
     }
 
-    /// Returns the established type of storage in this builder.
-    pub fn storage_type(&self, storage: MirStorageId) -> TypeId {
+    /// Returns a storage that this builder already allocated.
+    pub fn storage(&self, storage: MirStorageId) -> &MirStorage {
         assert_eq!(storage.unit(), self.unit, "storage belongs to this MIR builder");
 
-        self.storages[storage.to_index().expect("allocated storage has a local slot")].ty()
+        &self.storages[storage.to_index().expect("allocated storage has a local slot")]
     }
 
     /// Returns the last operation of a block, when present.

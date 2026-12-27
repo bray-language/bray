@@ -36,10 +36,6 @@ impl Compilation {
         cancellation: &CancellationToken,
         priority: QueryPriority,
     ) -> Result<Arc<DiagnosticResult<Option<LoweredUnit>>>, FactQueryError> {
-        if let Some(result) = self.published_output_lowering(&key, cancellation)? {
-            return Ok(result);
-        }
-
         self.unit_query_with_priority(
             &self.state.lowered_units,
             CompilationFactKey::LoweredUnit(key.clone()),
@@ -48,30 +44,6 @@ impl Compilation {
             priority,
             |cancellation| self.compute_lowered_unit(&key, cancellation),
         )
-    }
-
-    fn published_output_lowering(
-        &self,
-        key: &BoundUnitKey,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<Arc<DiagnosticResult<Option<LoweredUnit>>>>, FactQueryError> {
-        let output = CompilationFactKey::SourceOutputUnit(key.clone());
-
-        let Some(output) = self.state.source_outputs.published(key, &output) else {
-            return Ok(None);
-        };
-
-        let Some(lowered) = &output.lowered else {
-            return Ok(None);
-        };
-
-        let fact = CompilationFactKey::LoweredUnit(key.clone());
-
-        self.state.fact_runtime.check_request_cycle(&fact)?;
-        cancellation.check()?;
-        self.state.fact_runtime.record_answered_request(&fact)?;
-
-        Ok(Some(Arc::clone(lowered)))
     }
 
     pub(in crate::compilation) fn lowered_unit_with_cancellation(

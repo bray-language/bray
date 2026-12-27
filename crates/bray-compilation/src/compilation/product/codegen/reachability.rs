@@ -527,7 +527,7 @@ impl Compilation {
     ) -> Result<bray_codegen::CodegenReachability, NativeProductPlanningError> {
         let target = self.selected_target().codegen_target().map_err(FactQueryError::from)?;
 
-        let semantic = self.product_semantics()?;
+        let semantic = self.checked_product_semantics(&self.state.cancellation)?;
 
         let roots = self.product_root_instances(semantic.value(), None, &target, &self.state.cancellation)?;
 

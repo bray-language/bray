@@ -13,7 +13,7 @@ pub(in crate::standard_library) fn run(mut arguments: impl Iterator<Item = Strin
     match arguments.next().as_deref() {
         Some("generate") => generate(arguments),
         Some("probe") => probe(arguments),
-        _ => Err("expected `os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] [--compile-only]>`".to_owned()),
+        _ => Err("expected `os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] [--any-revision] [--compile-only]>`".to_owned()),
     }
 }
 
@@ -37,6 +37,7 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     let mut requested = None;
     let mut sdk_root = None;
     let mut compiler_root = None;
+    let mut any_revision = false;
     let mut compile_only = false;
 
     while let Some(argument) = arguments.next() {
@@ -56,6 +57,7 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
 
                 set_once(&mut compiler_root, PathBuf::from(value), "--compiler-root")?;
             }
+            "--any-revision" => any_revision = true,
             "--compile-only" => compile_only = true,
             _ => return Err(format!("unexpected argument: {argument}")),
         }
@@ -90,13 +92,18 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
     let sdk = SdkSelection {
         root: &sdk_root,
         compiler_root: compiler_root.as_deref(),
+        any_revision,
         compile_only,
     };
 
     let mut command = compiler_command(&probe.source, requested, probe.target, &sdk)?;
 
+    if any_revision {
+        command.arg("-DBRAY_PROBE_ANY_REVISION");
+    }
+
     if compile_only {
-        command.args(["-fsyntax-only", "-DBRAY_PROBE_COMPILE_ONLY"]);
+        command.arg("-fsyntax-only");
 
         return require_success(command, "compiling the native OS binding probe").map(|_| ());
     }
