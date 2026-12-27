@@ -5,9 +5,7 @@ use std::rc::Rc;
 use bray_ir::{MirBlockId, MirOperation, MirOperationId, MirOperationKind, MirSuccessor, MirTerminatorKind};
 use bray_symbols::TypeId;
 
-use super::model::{
-    AssumptionId, Assumptions, Carrier, Claim, Evidence, EvidenceId, HeldValue, Standing, TrustedConditions,
-};
+use super::model::{AssumptionId, Assumptions, Carrier, Claim, EvidenceId, HeldValue, Standing, TrustedConditions};
 use crate::execution_guarantees::Dependence;
 use crate::execution_guarantees::parts::{follow, overlay};
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis};
@@ -44,21 +42,11 @@ impl EvidenceFlow<'_, '_> {
         let held = self.conditions.held.after.get(&operation).map_or(&[][..], |held| &**held);
 
         for (id, names) in &mut standing.evidence {
-            let evidence = &self.conditions.evidence[id.index()];
-
             *names = names.as_ref().and_then(|names| {
-                evidence
-                    .carriers
+                names
                     .iter()
-                    .zip(&**names)
                     .enumerate()
-                    .map(|(position, (carrier, name))| {
-                        if self.holds(held, *id, position, name) {
-                            return Some(name.clone());
-                        }
-
-                        self.renamed(held, evidence, carrier, name)
-                    })
+                    .map(|(position, name)| self.current_name(held, *id, position, name))
                     .collect()
             });
         }
@@ -77,20 +65,25 @@ impl EvidenceFlow<'_, '_> {
         })
     }
 
-    /// Returns the new name of a carrier that the values which the body has don't show by its name. `None` when the body
-    /// doesn't have it.
+    /// Returns what the carrier of evidence at a position is called among the values that the body has. `None` when the
+    /// body doesn't have it.
     ///
     /// A write that the check doesn't follow, or a merge of paths after one, gives a value or a value that holds it a new
     /// name, but the body still has the value. Evidence that speaks only of raw memory follows it to that name where the
     /// parts that it speaks of stay the same, because a change of the memory ends such evidence on its own.
-    fn renamed(
+    fn current_name(
         &self,
         held: &[HeldValue],
-        evidence: &Evidence,
-        carrier: &Carrier,
+        id: EvidenceId,
+        position: usize,
         name: &ExecutionCondition,
     ) -> Option<ExecutionCondition> {
-        let renamed = renamed(held, carrier, name)?;
+        if self.holds(held, id, position, name) {
+            return Some(name.clone());
+        }
+
+        let evidence = &self.conditions.evidence[id.index()];
+        let renamed = renamed(held, &evidence.carriers[position], name)?;
 
         self.conditions.speaks_of_memory(&evidence.condition).then_some(renamed)
     }
@@ -284,11 +277,7 @@ impl EvidenceFlow<'_, '_> {
 
                         let met = self.conditions.met_name(&carrier.named(name), from, to)?;
 
-                        if self.holds(held, *id, position, &met) {
-                            return Some(met);
-                        }
-
-                        self.renamed(held, evidence, carrier, &met)
+                        self.current_name(held, *id, position, &met)
                     })
                     .collect()
             });
