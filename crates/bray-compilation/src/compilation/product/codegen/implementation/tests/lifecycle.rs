@@ -1,7 +1,9 @@
 use super::support::artifacts::{
     assert_source_emits_valid_native_units, generated_artifacts, generated_artifacts_of_kind_with_options,
 };
-use super::support::compilation::{codegen_compilation, source_request_with_runtime};
+use super::support::compilation::{
+    codegen_compilation, memory_library_identity, memory_library_request, source_request_with_runtime,
+};
 use super::support::runtime::{
     runtime_native_plan, runtime_native_plan_for_product,
     runtime_native_plan_for_sources_target_with_platform_overrides,
@@ -155,75 +157,19 @@ fn buffer_destruction_emits_element_paths() {
         }
     "#;
 
-    let (backend, codegen) = super::support::compilation::codegen_configuration();
-
-    let package = bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid");
-
-    let request = crate::CompilationRequest::with_options(
-        package.clone(),
-        [
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/std.bray")),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/pointer.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/storage.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/allocation.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/numeric/policy.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/numeric/limits.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/buffer.bray"
-            )),
-            include_str!(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../standard-library/std/src/memory/function.bray"
-            )),
-            crate::test_support::RUNTIME_MEMORY_SOURCE,
-            crate::test_support::RUNTIME_TEXT_SOURCE,
-            source,
-        ]
-        .iter()
-        .enumerate()
-        .map(|(index, source)| {
-            crate::test_support::source_input(
-                source,
-                u32::try_from(index).expect("fixture value must fit the requested representation"),
-            )
-        })
-        .collect(),
-        crate::CompilationOptions::new(crate::WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
-    )
-    .with_standard_library_source_authority();
-
-    let compilation = crate::Compilation::load_with_codegen(request, codegen);
-
-    assert!(
-        !compilation.check_diagnostics().has_errors(),
-        "{:?}",
-        compilation.check_diagnostics()
-    );
+    let (backend, compilation) = codegen_compilation(memory_library_request(source));
 
     let archive = bray_testing::TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
     let runtime = super::support::runtime::runtime_artifact(&compilation, archive.path());
 
-    let product =
-        bray_symbols::ProductIdentity::try_new(package, "buffer").expect("fixture product identity must be valid");
-
     let plan = compilation
-        .native_product_plan(product, crate::BuildConfiguration::Development, Some(runtime), [], None)
+        .native_product_plan(
+            memory_library_identity(),
+            crate::BuildConfiguration::Development,
+            Some(runtime),
+            [],
+            None,
+        )
         .expect("fixture product must reach native planning");
 
     let mut observed = std::collections::BTreeSet::new();

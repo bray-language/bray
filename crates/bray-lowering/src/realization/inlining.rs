@@ -370,7 +370,9 @@ impl<C: InliningContext> Inliner<'_, C> {
             MirOperationKind::Memory(memory) => {
                 matches!(
                     memory.kind(),
+                    // The growth of a buffer is rare, so it stays out of the function that checks whether it is due.
                     bray_bound_tree::CheckedMemoryOperationKind::InlineAssembly { .. }
+                        | bray_bound_tree::CheckedMemoryOperationKind::RawBufferGrow { .. }
                 )
             }
             MirOperationKind::Async(_)

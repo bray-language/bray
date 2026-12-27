@@ -159,7 +159,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         // Preserve large aggregate values as storage instead of byte-array SSA values.
         // Protected descriptors keep their established value protocols.
         let ordinary = match mapping.behavior() {
-            None => true,
+            None | Some(CodegenTypeBehavior::HeapStorage | CodegenTypeBehavior::Result { .. }) => true,
             Some(
                 CodegenTypeBehavior::PanicReport
                 | CodegenTypeBehavior::String

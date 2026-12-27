@@ -8,6 +8,7 @@ use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
 
 use super::choice::add_without_jumps;
 use super::elements::remove_statements;
+use super::product::multiply_once;
 use super::sum::add_in_groups;
 use crate::machine::LlvmTargetMachine;
 
@@ -38,7 +39,7 @@ pub(crate) fn optimizes_for_speed(options: CodegenOptions) -> bool {
 /// fastest with a limit between 35 and 50.
 const SHORT_FUNCTION: usize = 40;
 
-/// Runs a pipeline so that a rare large part, such as the growth of a buffer, does not make a short function large.
+/// Runs a pipeline so that a rare large part, such as the growth of a hash table, does not make a short function large.
 ///
 /// LLVM gives the call of a local function with one caller a bonus that lets it inline a function of almost any size.
 /// The caller can then become too large for its own callers. So the first round inlines without the bonus. The pipeline
@@ -61,6 +62,7 @@ fn optimize_for_speed(module: &Module<'_>, machine: &LlvmTargetMachine, pipeline
     machine.run_passes(module, INLINING)?;
     add_without_jumps(module)?;
     add_in_groups(module)?;
+    multiply_once(module)?;
     remove_statements(module);
 
     // LLVM removes the copy of another unit's function when it has inlined all calls of it.

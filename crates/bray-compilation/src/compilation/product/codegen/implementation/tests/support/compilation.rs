@@ -1,8 +1,11 @@
 use crate::compilation::product::codegen::ConcreteCodegenRoot;
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
-use crate::{CancellationToken, CompilationOptions, CompilationRequest, NativeProductPlan, NativeProductPlanningError};
+use crate::{
+    CancellationToken, CompilationOptions, CompilationRequest, NativeProductPlan, NativeProductPlanningError,
+    SelectedTarget, WorkerBudget,
+};
 use bray_codegen::{CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOptions, CodegenTarget};
-use bray_symbols::ProductIdentity;
+use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use std::sync::Arc;
 
 pub(in super::super) fn codegen_compilation(
@@ -43,6 +46,45 @@ pub(in super::super) fn source_request_with_runtime(
         options,
     )
     .with_dependency_interfaces([runtime_dependency])
+}
+
+/// Compiles `source` as a part of the standard library, together with the sources of its raw buffers.
+pub(in super::super) fn memory_library_request(source: &str) -> CompilationRequest {
+    macro_rules! standard_library_source {
+        ($path:literal) => {
+            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/", $path))
+        };
+    }
+
+    let sources = [
+        standard_library_source!("std.bray"),
+        standard_library_source!("memory/pointer.bray"),
+        standard_library_source!("memory/storage.bray"),
+        standard_library_source!("memory/allocation.bray"),
+        standard_library_source!("numeric/policy.bray"),
+        standard_library_source!("numeric/limits.bray"),
+        standard_library_source!("memory/buffer.bray"),
+        standard_library_source!("memory/function.bray"),
+        crate::test_support::RUNTIME_MEMORY_SOURCE,
+        crate::test_support::RUNTIME_TEXT_SOURCE,
+        source,
+    ];
+
+    CompilationRequest::with_options(
+        memory_library_identity().package().clone(),
+        (0_u32..)
+            .zip(sources)
+            .map(|(identity, source)| crate::test_support::source_input(source, identity))
+            .collect(),
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
+    )
+    .with_standard_library_source_authority()
+}
+
+pub(in super::super) fn memory_library_identity() -> ProductIdentity {
+    let package = PackageIdentity::try_new("std").expect("fixture package identity must be valid");
+
+    ProductIdentity::try_new(package, "buffer").expect("fixture product identity must be valid")
 }
 
 pub(in super::super) fn test_product_identity() -> ProductIdentity {

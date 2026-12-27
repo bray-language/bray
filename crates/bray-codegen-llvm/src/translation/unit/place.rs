@@ -476,17 +476,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let index = llvm(self.builder.build_int_cast(index, integer_type, "index.pointer_size"))?;
 
-        let offset = llvm(self.builder.build_int_mul(
-            index,
-            integer_type.const_int(stride, false),
-            "index.byte_offset",
-        ))?;
-
-        llvm(crate::pointer::build_offset_pointer(
+        llvm(crate::pointer::build_element_pointer(
             self.types.context(),
             &self.builder,
             pointer,
-            offset,
+            index,
+            stride,
             "index.pointer",
         ))
     }

@@ -355,7 +355,7 @@ pub(super) fn branch(block: BasicBlock<'_>) -> Option<Branch<'_>> {
     }
 }
 
-fn called_function(instruction: InstructionValue<'_>) -> Option<FunctionValue<'_>> {
+pub(super) fn called_function(instruction: InstructionValue<'_>) -> Option<FunctionValue<'_>> {
     if instruction.get_opcode() != InstructionOpcode::Call {
         return None;
     }

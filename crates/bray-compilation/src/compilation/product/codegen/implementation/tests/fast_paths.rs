@@ -1,0 +1,159 @@
+//! Checks that the backend sees which work of a program is rare, and that it does common work only once.
+
+use super::support::artifacts::{library_ir, plan_ir};
+use super::support::compilation::{codegen_compilation, memory_library_identity, memory_library_request};
+use bray_codegen::OptimizationLevel;
+
+/// Returns the instructions of each function in backend IR.
+fn functions(ir: &str) -> Vec<&str> {
+    ir.split("\ndefine ")
+        .skip(1)
+        .map(|function| function.split_once("\n}").expect("a function definition ends").0)
+        .collect()
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn only_the_error_of_a_result_is_a_rare_variant() {
+    for (ty, variants, is_rare) in [
+        ("Result<u64, u64>", ["Ok", "Error"], true),
+        ("Side", ["Left", "Right"], false),
+    ] {
+        let [first, second] = variants;
+
+        let ir = library_ir(
+            &format!(
+                "
+                module app;
+
+                public union Side
+                {{
+                    Left(pos value: u64);
+                    Right(pos value: u64);
+                }}
+
+                public func select(pos given: {ty}) -> u64
+                {{
+                    return match given
+                    {{
+                        case {first}(selected) {{ yield selected; }}
+                        case {second}(_) {{ yield 0; }}
+                    }};
+                }}
+                "
+            ),
+            OptimizationLevel::None,
+        );
+
+        let decisions = ir.lines().filter(|line| line.contains("br i1 ")).collect::<Vec<_>>();
+
+        assert!(!decisions.is_empty(), "{ty}: {ir}");
+        assert_eq!(decisions.iter().any(|line| line.contains("!prof")), is_rare, "{ty}: {ir}");
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn only_a_box_with_another_storage_policy_lends_its_value_with_a_call() {
+    for (policy, calls) in [("Heap", false), ("Inline", true)] {
+        let ir = library_ir(
+            &format!(
+                "
+                trusted module app;
+
+                public trait Counter
+                {{
+                    func total() -> u32;
+                }}
+
+                public struct Single
+                {{
+                    value: u32;
+                }}
+
+                impl SingleCounter = Single(Counter)
+                {{
+                    func total() -> u32 {{ return self.value; }}
+                }}
+
+                public struct Inline
+                {{
+                    mut value: Single;
+                }}
+
+                impl Inline(Storage<Single>)
+                {{
+                    trusted static func create(pos value: Single) -> Self {{ return {{ value = value }}; }}
+
+                    static func borrow(pos storage: &Self) -> &Single executes(pure, total)
+                    {{
+                        return &storage.value;
+                    }}
+
+                    static func borrow_mut(pos storage: &mut Self) -> &mut Single executes(pure, total)
+                    {{
+                        return &mut storage.value;
+                    }}
+
+                    trusted static func release(pos storage: Self) {{}}
+                }}
+
+                public func count(pos counter: &(box[{policy}] view Counter)) -> u32
+                {{
+                    return counter.total();
+                }}
+                "
+            ),
+            OptimizationLevel::None,
+        );
+
+        assert!(ir.contains("%view.witnesses"), "{policy}: {ir}");
+        assert_eq!(ir.contains("%view.hidden"), calls, "{policy}: {ir}");
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_buffer() {
+    let (backend, compilation) = codegen_compilation(memory_library_request(
+        "
+        trusted module std.fixture;
+
+        using std.memory;
+
+        trusted func append(
+            pos values: &mut std.memory.RawBuffer<u64>,
+        ) -> Result<unit, std.memory.MemoryLayoutError>
+        {
+            return internal std.memory.reserve_raw_buffer<u64>(
+                &mut values.*,
+                additional = 1,
+                growth = Amortized,
+            );
+        }
+        ",
+    ));
+
+    let plan = compilation
+        .native_product_plan(
+            memory_library_identity(),
+            crate::BuildConfiguration::Development,
+            None,
+            [],
+            None,
+        )
+        .expect("fixture product must reach native planning");
+
+    let ir = plan_ir(&backend, &plan, OptimizationLevel::Full);
+
+    let appends = functions(&ir)
+        .into_iter()
+        .filter(|function| function.contains("%memory.buffer.lent = alloca"))
+        .collect::<Vec<_>>();
+
+    assert!(!appends.is_empty(), "{ir}");
+
+    for append in appends {
+        assert!(!append.contains("%memory.buffer.grown"), "{append}");
+    }
+}

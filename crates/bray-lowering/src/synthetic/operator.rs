@@ -195,6 +195,7 @@ pub(super) fn lower(
                 source,
                 block,
                 [value(left), value(right)],
+                role,
                 boolean,
                 result,
             );
@@ -209,8 +210,10 @@ pub(super) fn lower(
     Ok(())
 }
 
-/// Ends `block` by returning the `Ordering?` of two scalars: `Less`, `Greater` or `Equal` from the first operator that
-/// holds, and no value when none does, which happens only when a real operand is NaN.
+/// Ends `block` by returning the `Ordering?` of two scalars: `Less` or `Greater` when that operator holds, and `Equal`
+/// otherwise. Reals also check that they are equal and return no value when they are not, because a NaN has no order.
+///
+/// The backend turns two comparisons into code without jumps, but not three. A sort can rarely predict such a jump.
 #[expect(
     clippy::too_many_arguments,
     reason = "the comparison joins the semantic stores, its unit builder, its operands and their result types"
@@ -222,6 +225,7 @@ fn compare(
     source: &MirSourceAnchor,
     mut block: MirBlockId,
     [left, right]: [MirOperand; 2],
+    role: RepresentationRole,
     boolean: TypeId,
     result: TypeId,
 ) -> Result<(), SyntheticLoweringError> {
@@ -245,11 +249,36 @@ fn compare(
         ))
     };
 
-    for (operator, variant) in [
+    let answer = |builder: &mut MirUnitBuilder, block, variant| {
+        let variant = push(
+            builder,
+            block,
+            MirOperationKind::Construct(MirConstruction::new(ConstructionTarget::UnionVariant(variant), [])),
+            ordering_type,
+        )?;
+
+        let present = push(
+            builder,
+            block,
+            MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::NullablePresent, [variant])),
+            result,
+        )?;
+
+        builder.set_terminator(block, source.clone(), MirTerminatorKind::Return { value: Some(present) });
+
+        Ok::<_, SyntheticLoweringError>(())
+    };
+
+    let has_unordered_values = role.real_format().is_some();
+
+    let decisions = [
         (MirBinaryOperator::LessThan, ordering.less_variant()),
         (MirBinaryOperator::GreaterThan, ordering.greater_variant()),
-        (MirBinaryOperator::Equal, ordering.equal_variant()),
-    ] {
+    ]
+    .into_iter()
+    .chain(has_unordered_values.then_some((MirBinaryOperator::Equal, ordering.equal_variant())));
+
+    for (operator, variant) in decisions {
         let holds = push(
             builder,
             block,
@@ -275,23 +304,13 @@ fn compare(
             },
         );
 
-        let variant = push(
-            builder,
-            decided,
-            MirOperationKind::Construct(MirConstruction::new(ConstructionTarget::UnionVariant(variant), [])),
-            ordering_type,
-        )?;
-
-        let present = push(
-            builder,
-            decided,
-            MirOperationKind::Aggregate(MirAggregate::new(MirAggregateKind::NullablePresent, [variant])),
-            result,
-        )?;
-
-        builder.set_terminator(decided, source.clone(), MirTerminatorKind::Return { value: Some(present) });
+        answer(builder, decided, variant)?;
 
         block = next;
+    }
+
+    if !has_unordered_values {
+        return answer(builder, block, ordering.equal_variant());
     }
 
     let absent = MirOperand::Immediate {
