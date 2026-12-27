@@ -90,18 +90,18 @@ trusted internal func allocation_failure(pos consumer: usize) -> ReportOutcome
 @abi(c)
 trusted internal func panic_report_construction(
     pos cause: u32,
-    pos source_present: u32,
-    pos source_identity: u32,
-    pos source_start: u32,
-    pos source_end: u32,
-    pos source_version: u64,
-    pos source_namespace_word_0: u64,
-    pos source_namespace_word_1: u64,
-    pos source_namespace_word_2: u64,
-    pos source_namespace_word_3: u64,
-    pos message: DataPointer<u8>,
-    pos message_length: usize,
-    pos provider_key: usize,
+    source_present: u32,
+    source_identity: u32,
+    source_start: u32,
+    source_end: u32,
+    source_version: u64,
+    source_namespace_word_0: u64,
+    source_namespace_word_1: u64,
+    source_namespace_word_2: u64,
+    source_namespace_word_3: u64,
+    message: DataPointer<u8>,
+    message_length: usize,
+    provider_key: usize,
 ) -> PanicReportData
     ensures(trusted native_report_callbacks(report = &result))
     requires(
@@ -112,7 +112,7 @@ trusted internal func panic_report_construction(
     )
     uses(intrinsic, layout_reinterpret)
 {
-    let handle: usize = trusted retain_panic_message(message, message_length);
+    let handle: usize = trusted retain_panic_message(message, count = message_length);
 
     if cause > 2 || source_present > 1 || source_start > source_end || message_length != 0 && core.memory.is_null<u8>(
         message
@@ -171,7 +171,7 @@ trusted internal func panic_report_construction(
 
     if trusted bray.runtime.bootstrap.provider.acquire(
         provider_key,
-        std.memory.address_of_mut<bray.runtime.bootstrap.provider.Reference>(&mut provider)
+        output = std.memory.address_of_mut<bray.runtime.bootstrap.provider.Reference>(&mut provider)
     ) != 0
     {
         trusted core.target.abort();
@@ -186,7 +186,7 @@ trusted internal func panic_report_construction(
     return report;
 }
 
-trusted internal func retain_panic_message(pos source: DataPointer<u8>, pos count: usize) -> usize
+trusted internal func retain_panic_message(pos source: DataPointer<u8>, count: usize) -> usize
     uses(unchecked_init)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -199,7 +199,7 @@ trusted internal func retain_panic_message(pos source: DataPointer<u8>, pos coun
         return 0;
     }
 
-    let allocation: std.memory.RawBuffer<u8>? = trusted allocate_message_storage(source, count);
+    let allocation: std.memory.RawBuffer<u8>? = trusted allocate_message_storage(source, count = count);
 
     return match consume allocation
     {
@@ -222,10 +222,7 @@ trusted internal func retain_panic_message(pos source: DataPointer<u8>, pos coun
 }
 
 // Fresh allocation does not access the native caller's immutable message range.
-trusted internal func allocate_message_storage(
-    pos source: DataPointer<u8>,
-    pos count: usize
-) -> std.memory.RawBuffer<u8>?
+trusted internal func allocate_message_storage(pos source: DataPointer<u8>, count: usize) -> std.memory.RawBuffer<u8>?
     requires(
         trusted core.memory.valid_read<u8>(pointer = source, count = count),
         trusted core.memory.initialized_range_as<u8>(pointer = source, count = count),
@@ -260,7 +257,7 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
 
             let requested = pool.credits + 1;
 
-            yield match consume reserve_records(pool, requested, &mut prepared)
+            yield match consume reserve_records(pool, count = requested, prepared = &mut prepared)
             {
                 case Error(request) { yield request; }
                 case Ok(ready)
@@ -270,8 +267,8 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
                         return 0;
                     }
 
-                    let handle = activate_records(pool, 1).head;
-                    let entry = record(pool, handle);
+                    let handle = activate_records(pool, count = 1).head;
+                    let entry = record(pool, handle = handle);
 
                     entry.message = storage;
 
@@ -289,7 +286,7 @@ trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u
 
 trusted internal func message_copy_lock(
     pos destination: DataPointer<u8>,
-    pos count: usize
+    count: usize
 ) -> std.sync.SpinLockGuard<ReportPool>
     borrows(&bray.runtime.bootstrap.domain.BINDING, &bray.runtime.bootstrap.pool.STORAGE)
     requires(
@@ -306,15 +303,15 @@ trusted internal func message_copy_lock(
 
 trusted internal func message_storage(
     pos pool: &mut ReportPool,
-    pos handle: usize,
-    pos destination: DataPointer<u8>,
-    pos count: usize,
+    handle: usize,
+    destination: DataPointer<u8>,
+    count: usize,
 ) -> &std.memory.RawBuffer<u8>
     requires(trusted core.memory.valid_write<u8>(pointer = destination, count = count))
     ensures(trusted core.memory.valid_write<u8>(pointer = destination, count = count))
     uses(intrinsic)
 {
-    let entry: &mut ReportRecord = record(pool, handle);
+    let entry: &mut ReportRecord = record(pool, handle = handle);
 
     if let ?storage = entry.message
     {
@@ -340,8 +337,15 @@ trusted internal func panic_message_copy(
     )
     uses(raw_memory, unchecked_init)
 {
-    let mut guard = trusted message_copy_lock(destination, length);
-    let storage: &std.memory.RawBuffer<u8> = trusted message_storage(guard.get(), address, destination, length);
+    let mut guard = trusted message_copy_lock(destination, count = length);
+
+    let storage: &std.memory.RawBuffer<u8> = trusted message_storage(
+        guard.get(),
+        handle = address,
+        destination = destination,
+        count = length
+    );
+
     let bytes: &[u8] = trusted std.memory.initialized_slice<u8>(storage);
 
     if offset > bytes.length() || length > bytes.length() - offset
@@ -374,7 +378,7 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
 
     let storage: std.memory.RawBuffer<u8>? =
     {
-        let entry: &mut ReportRecord = record(pool, handle);
+        let entry: &mut ReportRecord = record(pool, handle = handle);
 
         let previous: std.memory.RawBuffer<u8>? = std.memory.replace<(std.memory.RawBuffer<u8>?)>(
             &mut entry.message,

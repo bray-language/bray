@@ -32,7 +32,11 @@ trusted internal func enter_frame(
 
     let producer: usize = if task matches ?_
     {
-        yield trusted bray.runtime.bootstrap.task.enter_callback(trusted take_task_view(&task), execution, resumable);
+        yield trusted bray.runtime.bootstrap.task.enter_callback(
+            trusted take_task_view(&task),
+            execution,
+            resumable = resumable
+        );
     }
     else
     {
@@ -42,7 +46,7 @@ trusted internal func enter_frame(
     return (previous, producer);
 }
 
-trusted internal func leave_frame(pos selected: &Current, pos previous: (usize, usize))
+trusted internal func leave_frame(pos selected: &Current, previous: (usize, usize))
     requires(trusted view_owned(owner = &selected.acquisition))
     ensures(trusted view_owned(owner = &selected.acquisition))
 {
@@ -55,7 +59,7 @@ trusted internal func leave_frame(pos selected: &Current, pos previous: (usize, 
 
     if task matches ?_
     {
-        trusted bray.runtime.bootstrap.task.leave_callback(trusted take_task_view(&task), previous.1);
+        trusted bray.runtime.bootstrap.task.leave_callback(trusted take_task_view(&task), previous = previous.1);
     }
 
     core.atomic.store<usize, 0>(&(trusted context(selected)).frame, previous.0);
@@ -105,5 +109,5 @@ trusted internal func can_run(
         };
     };
 
-    return bray.runtime.bootstrap.scheduler.compatible(lane, required, thread);
+    return bray.runtime.bootstrap.scheduler.compatible(lane, required, thread = thread);
 }

@@ -86,7 +86,7 @@ internal func utf16_units(pos scalar: u32) -> (u16, u16?)
     return (first, second);
 }
 
-internal func utf16_scalar(pos first: u16, second: u16?) -> (u32, bool)?
+internal func utf16_scalar(pos first: u16, pos second: u16?) -> (u32, bool)?
 {
     let first_value: u32 = first as u32;
 

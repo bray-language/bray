@@ -41,7 +41,7 @@ trusted internal func provider_observation(pos key: usize, pos observation: Obse
 
         if let ?mut products = host.products
         {
-            if let ?product = find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key = key)
             {
                 if let ?provider = product.provider
                 {
@@ -75,8 +75,8 @@ trusted internal func provider_observation(pos key: usize, pos observation: Obse
 @abi(c)
 trusted internal func form_provider(
     pos key: usize,
-    pos input: DataPointer<ProviderBinding>,
-    pos output: DataPointer<ProviderObservation>
+    input: DataPointer<ProviderBinding>,
+    output: DataPointer<ProviderObservation>
 ) -> u32
     requires(trusted native_host())
 {
@@ -123,7 +123,7 @@ trusted internal func form_provider(
 
 // Resolve an external epoch under the resident lock before touching any image
 // metadata. The returned callback capability prevents retirement through return.
-trusted internal func pin_handle(pos key: usize, pos epoch: u64) -> RootCallback?
+trusted internal func pin_handle(pos key: usize, epoch: u64) -> RootCallback?
     requires(trusted native_host())
 {
     let lease = bray.runtime.bootstrap.host.host_access();
@@ -138,7 +138,7 @@ trusted internal func pin_handle(pos key: usize, pos epoch: u64) -> RootCallback
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
             if let ?provider = product.provider
             {
@@ -165,11 +165,11 @@ trusted internal func control_provider(
     trusted provider_entry();
 
     let mut result = invalid_provider(3);
-    let callback = trusted pin_handle(key, epoch);
+    let callback = trusted pin_handle(key, epoch = epoch);
 
     if callback matches ?_ && operation <= 11
     {
-        let observation = trusted operate_formed(key, operation);
+        let observation = trusted operate_formed(key, operation = operation);
 
         result =
         {
@@ -190,7 +190,7 @@ trusted internal func control_provider(
 @abi(c)
 trusted internal func acquire_provider_root(
     pos key: usize,
-    pos output: DataPointer<bray.runtime.bootstrap.provider.Reference>
+    output: DataPointer<bray.runtime.bootstrap.provider.Reference>
 ) -> u32
     requires(trusted native_host())
 {
@@ -205,7 +205,7 @@ trusted internal func acquire_provider_root(
 
         if let ?mut products = host.products
         {
-            if let ?product = find_product(&mut products, key)
+            if let ?product = find_product(&mut products, key = key)
             {
                 if let ?provider = product.provider
                 {
@@ -263,7 +263,7 @@ trusted internal func notify_provider(
 
             if let ?mut products = host.products
             {
-                if let ?product = find_product(&mut products, key)
+                if let ?product = find_product(&mut products, key = key)
                 {
                     if let ?provider = product.provider
                     {
@@ -284,13 +284,13 @@ trusted internal func notify_provider(
 
         if pinned matches ?_
         {
-            _ = trusted progress(key, trusted transition(key, 6));
+            _ = trusted progress(key, trusted transition(key, operation = 6));
         }
     }
 
     if epoch != 0
     {
-        trusted retire_resident(key, epoch);
+        trusted retire_resident(key, epoch = epoch);
     }
 
     return 0;

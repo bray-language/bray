@@ -213,7 +213,7 @@ trusted internal func suspend_binding(pos pointer: DataPointer<Context>) -> u32
 
     return trusted bray.runtime.bootstrap.scheduler.release_slot(
         trusted scheduler_reference(bound_execution(&selected)),
-        registration
+        registration = registration
     );
 }
 
@@ -253,7 +253,10 @@ trusted internal func resume_binding(pos pointer: DataPointer<Context>)
     {
         let seen = trusted waiter_changes(&selected, owner);
 
-        match trusted bray.runtime.bootstrap.scheduler.acquire_slot(trusted scheduler_reference(owner), registration)
+        match trusted bray.runtime.bootstrap.scheduler.acquire_slot(
+            trusted scheduler_reference(owner),
+            registration = registration
+        )
         {
             case 1 { return; }
             case 0
@@ -261,7 +264,7 @@ trusted internal func resume_binding(pos pointer: DataPointer<Context>)
                 // Another thread returns the slot. A task that ran here could wait for this continuation.
                 trusted poll_deadlines(owner);
 
-                trusted park_waiter(&selected, owner, seen);
+                trusted park_waiter(&selected, owner, seen = seen);
             }
             case _ { trusted core.target.abort(); }
         }

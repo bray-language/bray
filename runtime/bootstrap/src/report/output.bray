@@ -134,11 +134,11 @@ trusted internal func write(pos bytes: &[u8]) -> u32
     let length = bytes.length();
     let source = internal std.memory.slice_pointer<u8>(bytes, count = length);
 
-    return trusted write_from(part(source, 0, length as u64), length as u64);
+    return trusted write_from(part(source, offset = 0, length = length as u64), length = length as u64);
 }
 
 // Writes the bytes that start at `source` while the caller holds the lock.
-trusted internal func write_from(pos source: DataPointer<u8>, pos length: u64) -> u32
+trusted internal func write_from(pos source: DataPointer<u8>, length: u64) -> u32
     requires(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length as usize),
         length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length as usize)
@@ -152,7 +152,7 @@ trusted internal func write_from(pos source: DataPointer<u8>, pos length: u64) -
         let mut transferred: u64 = 0;
 
         let status = trusted internal std.io.platform_standard_error_write(
-            source = part(source, offset as usize, remaining),
+            source = part(source, offset = offset as usize, length = remaining),
             length = remaining,
             transferred = std.memory.address_of_mut<u64>(&mut transferred)
         );
@@ -169,7 +169,7 @@ trusted internal func write_from(pos source: DataPointer<u8>, pos length: u64) -
 }
 
 // The part of a readable range that starts at `offset`. The caller vouches that the part lies in the range.
-trusted internal func part(pos source: DataPointer<u8>, pos offset: usize, pos length: u64) -> DataPointer<u8>
+trusted internal func part(pos source: DataPointer<u8>, offset: usize, length: u64) -> DataPointer<u8>
     ensures(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = result, count = length as usize),
         length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = result, count = length as usize)

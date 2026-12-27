@@ -8,9 +8,9 @@ using internal bray.runtime.bootstrap.scheduler;
 
 trusted internal func select_lane(
     pos owner: &bray.runtime.bootstrap.execution.Reference,
-    pos registration: u64,
-    pos execution: &bray.runtime.bootstrap.activation.requirements.Execution,
-    pos driver: bray.runtime.bootstrap.scheduler.Lane?
+    registration: u64,
+    execution: &bray.runtime.bootstrap.activation.requirements.Execution,
+    driver: bray.runtime.bootstrap.scheduler.Lane?
 ) -> (bray.runtime.bootstrap.scheduler.Lane, u32)
     requires(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
     ensures(trusted bray.runtime.bootstrap.execution.retained(owner = owner))
@@ -24,8 +24,8 @@ trusted internal func select_lane(
 
     let (mut lane, status) = trusted bray.runtime.bootstrap.scheduler.select(
         trusted scheduler_reference(owner),
-        registration,
-        requirements
+        registration = registration,
+        requirements = requirements
     );
 
     // Only the main thread's own wait drives the main lane of a shared execution.
@@ -66,8 +66,8 @@ trusted internal func wake_reference(pos reference: &bray.runtime.bootstrap.task
 
     return trusted bray.runtime.bootstrap.scheduler.wake_registration(
         trusted scheduler_reference(execution),
-        trusted bray.runtime.bootstrap.task.registration_of(reference),
-        trusted current_follower(execution)
+        registration = trusted bray.runtime.bootstrap.task.registration_of(reference),
+        follower = trusted current_follower(execution)
     );
 }
 
@@ -145,7 +145,7 @@ trusted internal func takes_movable(pos selected: &Current) -> bool
 // Makes sure that a thread takes movable tasks. The operation is `DEMAND` or `REPLACE`.
 trusted internal func demand_worker(
     pos owner: &bray.runtime.bootstrap.execution.Reference,
-    pos operation: u32
+    operation: u32
 ) -> bray.runtime.bootstrap.worker.Failure
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = owner),
@@ -158,7 +158,7 @@ trusted internal func demand_worker(
 {
     if let ?service = trusted workers(owner)
     {
-        return trusted bray.runtime.bootstrap.worker.request(service, operation);
+        return trusted bray.runtime.bootstrap.worker.request(service, operation = operation);
     }
 
     // Host startup forms the selected worker service before task start can

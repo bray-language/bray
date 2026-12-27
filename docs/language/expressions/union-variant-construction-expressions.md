@@ -30,6 +30,13 @@ A full no-payload variant construction expression names the union type and varia
 let result = ParseResult<i32>.EndOfInput;
 ```
 
+The full form of a generic union states its generic arguments. They can be omitted together when the expected type is
+that union, or a nullable type that contains it. The expected type then provides them.
+
+```bray
+let result: ParseResult<i32> = ParseResult.EndOfInput;
+```
+
 An expected-type no-payload variant construction expression uses leading-dot shorthand when the expected union type is
 known.
 

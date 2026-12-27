@@ -11,14 +11,14 @@ trusted internal func shift_in_place(pos value: &mut Natural, pos count: u128)
     {
         let combined: u128 = (word(&value.*, index) as u128) << count | carry;
 
-        put(value, index, std.numeric.truncate_to<u64>(combined));
+        put(value, index, replacement = std.numeric.truncate_to<u64>(combined));
         carry = combined >> 64;
     }
 
     assert(carry == 0);
 }
 
-trusted internal func shifted_word(pos value: &Natural, pos index: usize, pos shift: usize, pos low_one: bool) -> u64
+trusted internal func shifted_word(pos value: &Natural, pos index: usize, shift: usize, low_one: bool) -> u64
 {
     let whole: usize = shift / 64;
     let remainder: u128 = std.numeric.truncate_to<u128>(shift % 64);
@@ -42,12 +42,7 @@ trusted internal func shifted_word(pos value: &Natural, pos index: usize, pos sh
     return std.numeric.truncate_to<u64>(combined);
 }
 
-trusted internal func compare_shifted(
-    pos left: &Natural,
-    pos right: &Natural,
-    pos shift: usize,
-    pos low_one: bool,
-) -> i64
+trusted internal func compare_shifted(pos left: &Natural, pos right: &Natural, shift: usize, low_one: bool) -> i64
 {
     let left_bits: usize = bit_length(left);
     let right_bits: usize = bit_length(right);
@@ -82,7 +77,7 @@ trusted internal func compare_shifted(
         index -= 1;
 
         let a: u64 = word(left, index);
-        let b: u64 = shifted_word(right, index, shift, low_one);
+        let b: u64 = shifted_word(right, index, shift = shift, low_one = low_one);
 
         if a < b
         {
@@ -98,7 +93,7 @@ trusted internal func compare_shifted(
     return 0;
 }
 
-trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural, pos shift: usize, pos low_one: bool)
+trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural, shift: usize, low_one: bool)
 {
     let base: u128 = 18446744073709551616;
     let mut borrow: u128 = 0;
@@ -106,7 +101,7 @@ trusted internal func subtract_shifted(pos left: &mut [u64], pos right: &Natural
     for index in 0..left.length()
     {
         let a: u128 = left[index] as u128;
-        let b: u128 = (shifted_word(right, index, shift, low_one) as u128) + borrow;
+        let b: u128 = (shifted_word(right, index, shift = shift, low_one = low_one) as u128) + borrow;
 
         let difference: u128 = if a >= b
         {

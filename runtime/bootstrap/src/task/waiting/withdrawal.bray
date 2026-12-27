@@ -21,7 +21,7 @@ trusted internal func take_registration(pos slot: &mut Slot) -> WaitRegistration
 
 // Ends the wait of a task, whose dispatch calls this. False means that the task has to wait on.
 // `preserve_unready` keeps a wait whose event or outcome isn't there.
-trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready: bool) -> bool
+trusted internal func withdraw_wait(pos parent: &Reference, preserve_unready: bool) -> bool
     requires(trusted retained(owner = parent), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted retained(owner = parent))
 {
@@ -29,13 +29,13 @@ trusted internal func withdraw_wait(pos parent: &Reference, pos preserve_unready
 
     if awaited > WAITS_FOR_EVENT
     {
-        return trusted withdraw_task_wait(parent, awaited, preserve_unready);
+        return trusted withdraw_task_wait(parent, awaited = awaited, preserve_unready = preserve_unready);
     }
 
-    return trusted withdraw_event_wait(parent, preserve_unready);
+    return trusted withdraw_event_wait(parent, preserve_unready = preserve_unready);
 }
 
-trusted internal func withdraw_task_wait(pos parent: &Reference, pos awaited: usize, pos preserve_unready: bool) -> bool
+trusted internal func withdraw_task_wait(pos parent: &Reference, awaited: usize, preserve_unready: bool) -> bool
     requires(awaited > WAITS_FOR_EVENT, trusted retained(owner = parent))
     ensures(trusted retained(owner = parent))
 {
@@ -65,7 +65,7 @@ trusted internal func withdraw_task_wait(pos parent: &Reference, pos awaited: us
 // Withdrawal uses the admitted previous/next links and never scans waiters.
 // Closing the event commits the still-linked owner to delivery. Resumption
 // waits for its pop, which releases the link before waking the continuation.
-trusted internal func withdraw_event_wait(pos parent: &Reference, pos preserve_unready: bool) -> bool
+trusted internal func withdraw_event_wait(pos parent: &Reference, preserve_unready: bool) -> bool
     requires(trusted retained(owner = parent), trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted retained(owner = parent))
     uses(intrinsic)

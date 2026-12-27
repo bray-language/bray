@@ -86,7 +86,7 @@ trusted internal func recycle(pos reference: Reference, pos record: bray.runtime
             trusted core.target.abort();
         }
 
-        yield trusted take_released(&lease, reference, record);
+        yield trusted take_released(&lease, reference, record = record);
     };
 
     trusted dispose_retired_cell(retired);
@@ -154,7 +154,7 @@ trusted internal func dispose_optional_retired_cell(pos owner: RetiredCell?)
 trusted internal func take_retired_cell(
     pos reference: Reference,
     pos lease: &bray.runtime.bootstrap.host.HostLease,
-    pos record: bray.runtime.bootstrap.ReportRecords
+    record: bray.runtime.bootstrap.ReportRecords
 ) -> (usize, RetiredCell)
     requires(
         trusted released(owner = &reference),
@@ -222,7 +222,7 @@ trusted internal func take_retired_cell(
         case none { yield trusted core.target.abort(); }
     };
 
-    slot.* = empty_slot(std.numeric.wrapping_add<u64>(identity, 1 << 32), 0, record = record);
+    slot.* = empty_slot(std.numeric.wrapping_add<u64>(identity, 1 << 32), next = 0, record = record);
 
     return (std.numeric.truncate_to<usize, u64>(identity & 0xffffffff), retired);
 }
@@ -250,7 +250,7 @@ trusted internal func released_slot_access(
 trusted internal func take_released(
     pos lease: &bray.runtime.bootstrap.host.HostLease,
     pos reference: Reference,
-    pos record: bray.runtime.bootstrap.ReportRecords
+    record: bray.runtime.bootstrap.ReportRecords
 ) -> RetiredCell
     requires(
         lease.active,
@@ -264,7 +264,7 @@ trusted internal func take_released(
     borrows(reference.pointer.address.*)
     uses(intrinsic)
 {
-    let (index, retired) = trusted take_retired_cell(reference, lease, record);
+    let (index, retired) = trusted take_retired_cell(reference, lease, record = record);
 
     {
         // The retired cell still holds the execution, which owns the arena.

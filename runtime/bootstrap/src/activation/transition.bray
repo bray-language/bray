@@ -9,7 +9,7 @@ using core.memory;
 // transition. It is not supplied by the descriptor, a copied token or a phase flag.
 trusted internal predicate entry_authorized(owner: &ProducerAcquisition, origin: u64);
 
-trusted internal func begin(pos token: Producer, pos origin: u64) -> usize
+trusted internal func begin(pos token: Producer, origin: u64) -> usize
     requires(
         trusted producer_owned(owner = &token.acquisition),
         trusted entry_authorized(owner = &token.acquisition, origin = origin)
@@ -37,11 +37,11 @@ trusted internal func begin(pos token: Producer, pos origin: u64) -> usize
 trusted internal func attach(
     pos parent: &mut Header,
     pos child: &mut Header,
-    pos parent_address: usize,
-    pos child_address: usize,
-    pos affinity: u32,
-    pos lanes: u32,
-    pos origin: u64,
+    parent_address: usize,
+    child_address: usize,
+    affinity: u32,
+    lanes: u32,
+    origin: u64,
 )
     uses(intrinsic)
 {

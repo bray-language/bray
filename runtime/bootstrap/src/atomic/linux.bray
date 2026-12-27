@@ -6,7 +6,7 @@ using std.numeric;
 using std.os.linux;
 
 @abi(c)
-trusted internal func wait(pos address: DataPointer<u32>, pos expected: u32)
+trusted internal func wait(pos address: DataPointer<u32>, expected: u32)
     requires(
         trusted core.memory.valid_read<u32>(pointer = address, count = 1),
         trusted core.memory.aligned_for<u32>(pointer = address),

@@ -31,10 +31,10 @@ trusted internal predicate completion_destination(
 // to.
 trusted internal func invoke_retaining(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos driver: usize,
-    pos operation: u32,
-    pos argument: usize,
-    pos outcome: &mut bray.runtime.bootstrap.activation.Progress,
+    driver: usize,
+    operation: u32,
+    argument: usize,
+    outcome: &mut bray.runtime.bootstrap.activation.Progress,
 ) -> u32
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
@@ -69,9 +69,9 @@ trusted internal func invoke_retaining(
 
     let execution = trusted bray.runtime.bootstrap.activation.requirements.required(
         cursor,
-        header.state,
-        operation,
-        argument
+        state = header.state,
+        operation = operation,
+        argument = argument
     );
 
     if !trusted bray.runtime.bootstrap.execution.can_run(&selected, &execution, thread = thread)
@@ -91,7 +91,7 @@ trusted internal func invoke_retaining(
     let previous = trusted bray.runtime.bootstrap.execution.enter_frame(
         &selected,
         &execution,
-        resumable = bray.runtime.bootstrap.activation.callback.resumable(operation, argument)
+        resumable = bray.runtime.bootstrap.activation.callback.resumable(operation, argument = argument)
     );
 
     // Nothing borrows the header during the call, because the callback can change it. The frame and the code of its
@@ -125,12 +125,18 @@ trusted internal func invoke_retaining(
 
         permit(descriptor);
 
-        trusted bray.runtime.bootstrap.activation.callback.call(descriptor, frame, operation, argument, outcome);
+        trusted bray.runtime.bootstrap.activation.callback.call(
+            descriptor,
+            frame = frame,
+            operation = operation,
+            argument = argument,
+            output = outcome
+        );
     };
 
     trusted run(&cursor.*, &selected, descriptor, execution.address, operation, argument, outcome);
 
-    trusted bray.runtime.bootstrap.execution.leave_frame(&selected, previous);
+    trusted bray.runtime.bootstrap.execution.leave_frame(&selected, previous = previous);
 
     return bray.runtime.bootstrap.STATUS_SUCCESS;
 }
@@ -163,7 +169,7 @@ trusted internal func destroy(
     trusted bray.runtime.bootstrap.storage.release_block(
         pool,
         &layout,
-        trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer)
+        block = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer)
     );
 
     return bray.runtime.bootstrap.recycle_unused(pool, records);

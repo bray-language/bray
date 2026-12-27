@@ -8,7 +8,7 @@ using internal bray.runtime.bootstrap.pool;
 // Admits or cleans the statics of a program that forms no host. Its only thread
 // enters the product once, so the descriptor alone says what cleanup is due.
 @abi(c)
-trusted internal func unattached_statics(pos key: usize, pos close: u32) -> u32
+trusted internal func unattached_statics(pos key: usize, close: u32) -> u32
     requires(trusted native_host())
 {
     let permit = trusted lambda()
@@ -25,7 +25,7 @@ trusted internal func unattached_statics(pos key: usize, pos close: u32) -> u32
         return trusted admit_unattached(&selected);
     }
 
-    return if (trusted clean_unattached(&selected, selected.static_count)) == 0
+    return if (trusted clean_unattached(&selected, count = selected.static_count)) == 0
     {
         yield 0;
     }
@@ -48,10 +48,10 @@ trusted internal func admit_unattached(pos selected: &Descriptor) -> u32
     {
         let entry = trusted selected.static_entry(ordinal);
 
-        if !(trusted reserve_static_cleanup(entry.finalizer.admission, 1))
+        if !(trusted reserve_static_cleanup(entry.finalizer.admission, reporting = 1))
         {
             // The program doesn't start, so the number of failures doesn't matter.
-            _ = trusted clean_unattached(selected, ordinal);
+            _ = trusted clean_unattached(selected, count = ordinal);
 
             return 7;
         }
@@ -62,7 +62,7 @@ trusted internal func admit_unattached(pos selected: &Descriptor) -> u32
 
 // Cleans the first statics of the descriptor and returns how many cleanup steps failed. No value holds
 // an admitted static here, because such a value would need memory for its own reports.
-trusted internal func clean_unattached(pos selected: &Descriptor, pos count: usize) -> usize
+trusted internal func clean_unattached(pos selected: &Descriptor, count: usize) -> usize
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call)
 {
@@ -74,7 +74,12 @@ trusted internal func clean_unattached(pos selected: &Descriptor, pos count: usi
 
         incidents = add_count(
             incidents,
-            trusted run_static_cleanup(entry.prepare, entry.finalizer.run, entry.destroy, entry.detach)
+            additional = trusted run_static_cleanup(
+                entry.prepare,
+                entry.finalizer.run,
+                destroy = entry.destroy,
+                detach = entry.detach
+            )
         );
     }
 

@@ -25,16 +25,16 @@ internal func complex_record(pos bits: [u128; 2]) -> ComplexBits
 @abi(c)
 trusted internal func real_power(
     pos width: u32,
-    pos left: DataPointer<RealBits>,
-    pos right: DataPointer<RealBits>,
-    pos output: DataPointer<RealBits>
+    left: DataPointer<RealBits>,
+    right: DataPointer<RealBits>,
+    output: DataPointer<RealBits>
 )
     requires(trusted native_entry())
 {
     let a = trusted read_real(left);
     let b = trusted read_real(right);
     let format = bray.runtime.bootstrap.numeric.format.format(width);
-    let result = bray.runtime.bootstrap.numeric.power.real_power(&format, real_bits(a), real_bits(b));
+    let result = bray.runtime.bootstrap.numeric.power.real_power(&format, real_bits(a), exponent = real_bits(b));
 
     trusted write_real(output, real_record(result));
 }
@@ -42,9 +42,9 @@ trusted internal func real_power(
 @abi(c)
 trusted internal func complex_multiply(
     pos width: u32,
-    pos left: DataPointer<ComplexBits>,
-    pos right: DataPointer<ComplexBits>,
-    pos output: DataPointer<ComplexBits>
+    left: DataPointer<ComplexBits>,
+    right: DataPointer<ComplexBits>,
+    output: DataPointer<ComplexBits>
 )
     requires(trusted native_entry())
 {
@@ -59,9 +59,9 @@ trusted internal func complex_multiply(
 @abi(c)
 trusted internal func complex_divide(
     pos width: u32,
-    pos left: DataPointer<ComplexBits>,
-    pos right: DataPointer<ComplexBits>,
-    pos output: DataPointer<ComplexBits>
+    left: DataPointer<ComplexBits>,
+    right: DataPointer<ComplexBits>,
+    output: DataPointer<ComplexBits>
 )
     requires(trusted native_entry())
 {
@@ -76,16 +76,21 @@ trusted internal func complex_divide(
 @abi(c)
 trusted internal func complex_power(
     pos width: u32,
-    pos left: DataPointer<ComplexBits>,
-    pos right: DataPointer<ComplexBits>,
-    pos output: DataPointer<ComplexBits>
+    left: DataPointer<ComplexBits>,
+    right: DataPointer<ComplexBits>,
+    output: DataPointer<ComplexBits>
 )
     requires(trusted native_entry())
 {
     let a = trusted read_complex(left);
     let b = trusted read_complex(right);
     let format = bray.runtime.bootstrap.numeric.format.format(width);
-    let result = bray.runtime.bootstrap.numeric.power.complex_power(&format, complex_bits(a), complex_bits(b));
+
+    let result = bray.runtime.bootstrap.numeric.power.complex_power(
+        &format,
+        complex_bits(a),
+        exponent = complex_bits(b)
+    );
 
     trusted write_complex(output, complex_record(result));
 }

@@ -12,11 +12,11 @@ trusted internal func activation() -> usize
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    return bray.runtime.bootstrap.activate_records(guard.get(), 1).head;
+    return bray.runtime.bootstrap.activate_records(guard.get(), count = 1).head;
 }
 
 @abi(c)
-trusted internal func retirement(pos handle: usize, pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+trusted internal func retirement(pos handle: usize, outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
@@ -25,14 +25,14 @@ trusted internal func retirement(pos handle: usize, pos outcome: DataPointer<bra
         trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
     )
 {
-    trusted bray.runtime.bootstrap.recycle_reservation(trusted keep_reservation(handle, outcome));
+    trusted bray.runtime.bootstrap.recycle_reservation(trusted keep_reservation(handle, outcome = outcome));
 }
 
 // Takes the storage and the record that a frame secured before.
 @abi(c)
 trusted internal func frame_claim(
     pos descriptor: DataPointer<bray.runtime.bootstrap.storage.Descriptor>,
-    pos destination: DataPointer<bray.runtime.bootstrap.storage.Claim>
+    destination: DataPointer<bray.runtime.bootstrap.storage.Claim>
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
@@ -62,14 +62,14 @@ trusted internal func take_claim(
     return
     {
         address = bray.runtime.bootstrap.storage.take_block(pool, descriptor),
-        record = bray.runtime.bootstrap.activate_records(pool, 1).head
+        record = bray.runtime.bootstrap.activate_records(pool, count = 1).head
     };
 }
 
 // A panic report keeps the reserved record. Returns the reservation that no report keeps, or zero.
 trusted internal func keep_reservation(
     pos handle: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> usize
     requires(
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),

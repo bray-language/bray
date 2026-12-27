@@ -41,7 +41,7 @@ trusted internal func take_worker_task(
 
     trusted poll_deadlines(owner);
 
-    return trusted acquire_ready(&selected, owner, (trusted context(&selected)).lanes, none);
+    return trusted acquire_ready(&selected, owner, lanes = (trusted context(&selected)).lanes, within = none);
 }
 
 // Runs a turn. With `takes`, returns the task that the worker took to run next. Expired deadlines still make their
@@ -61,7 +61,7 @@ trusted internal func run_worker_task(
 {
     let selected = trusted worker_current(scope);
     let owner = trusted worker_execution(scope);
-    let next = trusted dispatch_ready(&selected, owner, ready, takes = takes);
+    let next = trusted dispatch_ready(&selected, owner, ready = ready, takes = takes);
 
     if next matches ?_
     {
@@ -88,7 +88,7 @@ trusted internal func worker_wait(pos scope: &bray.runtime.bootstrap.worker.Scop
     )
     ensures(trusted bray.runtime.bootstrap.worker.scope_live(owner = &scope.marker))
 {
-    return trusted deadline_wait(trusted worker_execution(scope), 1000);
+    return trusted deadline_wait(trusted worker_execution(scope), maximum = 1000);
 }
 
 trusted internal func leave_worker(pos scope: &bray.runtime.bootstrap.worker.Scope)

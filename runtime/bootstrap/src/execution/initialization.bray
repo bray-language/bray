@@ -110,7 +110,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
         yield 0;
     };
 
-    let formed = trusted form_domain(configuration, main, shared = false);
+    let formed = trusted form_domain(configuration, main = main, shared = false);
 
     if formed matches none
     {
@@ -131,7 +131,7 @@ trusted internal func create_execution(pos selected: &Current, pos configuration
     return 0;
 }
 
-trusted internal func form_domain(pos configuration: Configuration, pos main: u64, shared: bool) -> Owner?
+trusted internal func form_domain(pos configuration: Configuration, main: u64, shared: bool) -> Owner?
     requires(
         trusted native_configuration(owner = &configuration),
         trusted bray.runtime.bootstrap.host.product.native_host()
@@ -142,8 +142,8 @@ trusted internal func form_domain(pos configuration: Configuration, pos main: u6
 
     let scheduler = match consume trusted bray.runtime.bootstrap.scheduler.create(
         configuration.capabilities,
-        main,
-        configuration.tasks
+        main = main,
+        limit = configuration.tasks
     )
     {
         case ?value { yield value; }
@@ -171,7 +171,14 @@ trusted internal func form_domain(pos configuration: Configuration, pos main: u6
         return none;
     }
 
-    return trusted initialize_domain(memory, scheduler, arena, configuration, services, shared = shared);
+    return trusted initialize_domain(
+        memory,
+        scheduler,
+        arena = arena,
+        configuration = configuration,
+        services = services,
+        shared = shared
+    );
 }
 
 trusted internal func take_owner(pos owner: Owner?) -> Owner

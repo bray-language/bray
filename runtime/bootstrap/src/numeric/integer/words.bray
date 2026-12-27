@@ -33,7 +33,7 @@ internal func words_bits(pos words: &[u64]) -> usize
     return 0;
 }
 
-internal func words_below(pos words: &[u64], pos bits: usize) -> bool
+internal func words_below(pos words: &[u64], bits: usize) -> bool
 {
     let whole: usize = bits / 64;
     let mut index: usize = 0;
@@ -54,7 +54,7 @@ internal func words_below(pos words: &[u64], pos bits: usize) -> bool
     return remainder != 0 && slice_word(words, whole) & (one << remainder) - 1 != 0;
 }
 
-internal func shifted_slice_word(pos words: &[u64], pos index: usize, pos shift: i64) -> u64
+internal func shifted_slice_word(pos words: &[u64], pos index: usize, shift: i64) -> u64
 {
     if shift >= 0
     {
@@ -94,10 +94,10 @@ internal func shifted_slice_word(pos words: &[u64], pos index: usize, pos shift:
 // includes a carry word; absent source words are zero.
 internal func combine_words(
     pos left: &[u64],
-    pos left_negative: bool,
-    pos right: &[u64],
-    pos right_negative: bool,
-    pos destination: &mut [u64],
+    left_negative: bool,
+    right: &[u64],
+    right_negative: bool,
+    destination: &mut [u64],
 ) -> bool
 {
     let mut comparison: i32 = 0;

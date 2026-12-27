@@ -9,7 +9,7 @@ using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.heap;
 
-trusted internal func install_previous(pos owner: &Current, pos previous: bray.runtime.bootstrap.host.ExecutionOwner?)
+trusted internal func install_previous(pos owner: &Current, previous: bray.runtime.bootstrap.host.ExecutionOwner?)
     requires(
         trusted view_owned(owner = &owner.acquisition),
         owner.status == 0,
@@ -94,7 +94,7 @@ trusted internal func publish_driver(
         return (published, previous);
     }
 
-    trusted install_previous(&selected, previous);
+    trusted install_previous(&selected, previous = previous);
 
     match consume bray.runtime.bootstrap.host.execution_context(resource)
     {
@@ -130,7 +130,7 @@ trusted internal func commit_driver(
 
     if unpublished matches ?_
     {
-        _ = trusted bray.runtime.bootstrap.host.retire_execution(unpublished, 0);
+        _ = trusted bray.runtime.bootstrap.host.retire_execution(unpublished, identity = 0);
     }
 
     return status;

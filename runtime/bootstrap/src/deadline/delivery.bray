@@ -6,13 +6,13 @@ using internal bray.runtime.bootstrap.event;
 using internal bray.runtime.bootstrap.host.product;
 
 // Signals the event of every deadline that has passed. No lock is held during a signal.
-trusted internal func dispatch(pos owner: &Reference, pos now: u64)
+trusted internal func dispatch(pos owner: &Reference, now: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
     while true
     {
-        match trusted take_expired(owner, now)
+        match trusted take_expired(owner, now = now)
         {
             case none { return; }
             case ?entry
@@ -30,7 +30,7 @@ trusted internal func dispatch(pos owner: &Reference, pos now: u64)
     }
 }
 
-trusted internal func take_expired(pos owner: &Reference, pos now: u64) -> Entry?
+trusted internal func take_expired(pos owner: &Reference, now: u64) -> Entry?
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(raw_memory)
@@ -51,7 +51,7 @@ trusted internal func take_expired(pos owner: &Reference, pos now: u64) -> Entry
 }
 
 // Returns false when the deadline has passed or was withdrawn before.
-trusted internal func withdraw(pos owner: &Reference, pos identity: u64) -> bool
+trusted internal func withdraw(pos owner: &Reference, identity: u64) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -59,7 +59,7 @@ trusted internal func withdraw(pos owner: &Reference, pos identity: u64) -> bool
         let value = trusted domain(owner);
         let mut guard = trusted lock(value);
         let current = trusted state(value, &mut guard);
-        let found = trusted find(&current.*, identity);
+        let found = trusted find(&current.*, identity = identity);
 
         if found == count(&current.*)
         {
@@ -75,7 +75,7 @@ trusted internal func withdraw(pos owner: &Reference, pos identity: u64) -> bool
 }
 
 // Returns the position of the entry, or the number of entries without one.
-trusted internal func find(pos owner: &State, pos identity: u64) -> usize
+trusted internal func find(pos owner: &State, identity: u64) -> usize
     requires(trusted heap_owned(owner = owner))
     ensures(trusted heap_owned(owner = owner))
     executes(pure)

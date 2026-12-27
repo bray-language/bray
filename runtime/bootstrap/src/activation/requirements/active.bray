@@ -19,15 +19,15 @@ internal struct Execution
 // What the selected frame needs for an action that it can always run.
 trusted internal func required(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos state: u32,
-    pos operation: u32,
-    pos argument: usize
+    state: u32,
+    operation: u32,
+    argument: usize
 ) -> Execution
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     uses(intrinsic)
 {
-    return match consume trusted active(cursor, state, operation, argument)
+    return match consume trusted active(cursor, state = state, operation = operation, argument = argument)
     {
         case ?execution { yield execution; }
         case none { yield trusted core.target.abort(); }
@@ -36,9 +36,9 @@ trusted internal func required(
 
 trusted internal func active(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
-    pos state: u32,
-    pos operation: u32,
-    pos argument: usize
+    state: u32,
+    operation: u32,
+    argument: usize
 ) -> Execution?
     requires(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
     ensures(trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*))
@@ -55,7 +55,14 @@ trusted internal func active(
     }
 
     let address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer);
-    let own = query(descriptor.state.address, address, state, operation, argument);
+
+    let own = query(
+        descriptor.state.address,
+        context = address,
+        state = state,
+        operation = operation,
+        argument = argument
+    );
 
     let parent: State =
     {
@@ -63,7 +70,12 @@ trusted internal func active(
         lanes = header.retained_lanes
     };
 
-    let requirements = match consume combine(own, header.origin, parent, header.retained_origin)
+    let requirements = match consume combine(
+        own,
+        origin = header.origin,
+        retained = parent,
+        retained_origin = header.retained_origin
+    )
     {
         case ?requirements { yield requirements; }
         case none { return none; }
