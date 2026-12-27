@@ -44,7 +44,10 @@ internal func require_layout<T>(count: usize)
     {
         case Ok(_) {}
         case Error(MemoryLayoutError.SizeOverflow) { panic("no allocation can hold this many elements"); }
-        case Error(_) { panic("the target can't allocate memory with this alignment"); }
+        case Error(MemoryLayoutError.UnsupportedAlignment)
+        {
+            panic("the target can't allocate memory with this alignment");
+        }
     }
 }
 
