@@ -112,9 +112,8 @@ async func timed_wait() -> Result<unit, std.time.ClockError>
 trusted async func main()
     uses(foreign_call)
 {
-    let held = hold(trusted held_records() as usize);
-
-    assert(held matches Ok(_), "the values were not held");
+    let count = trusted held_records() as usize;
+    let held = hold(count);
 
     let first = open();
     let started = child(3).start();
@@ -132,6 +131,7 @@ trusted async func main()
 
     assert(value == 3, "the child lost its value");
     assert(attempts != 0, "the probe saw no allocation");
+    assert(held.length() == count, "the values were not held");
 
     let second = open();
 }

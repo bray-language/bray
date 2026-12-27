@@ -3140,7 +3140,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             using std.format.U32Format;
             using std.io;
             using std.io.WriterFormattingSink;
-            using std.memory;
 
             struct RecordingWriter
             {
