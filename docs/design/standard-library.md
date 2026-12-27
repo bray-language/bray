@@ -10,6 +10,9 @@ APIs begin with caller intent. Primary constructors express ordinary constructio
 policy. `from_*` names a source representation or ownership-changing conversion. `parse` means interpreting and
 validating text.
 
+One pattern for names, results and failures applies to every module, so a user learns it once. [Design an API for the
+standard library](../contributing/standard-library-api.md) describes it for contributors.
+
 Overloads group the same operation when explicit argument arity or types select an arm. Receiver-capability variants,
 synchronous and asynchronous operations, and distinct policies retain separate names. Ownership context and expected
 result type do not choose an overload for the caller.

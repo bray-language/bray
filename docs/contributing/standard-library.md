@@ -7,6 +7,8 @@ The standard library includes target-specific OS bindings for calling operating-
 declarations or SDK baselines, follow [OS binding generation and verification](os-bindings.md) to regenerate the Bray
 declarations and check them against the pinned SDK.
 
+Public declarations follow [the API design of the standard library](standard-library-api.md).
+
 ## Build a bundle
 
 Build the standard-library bundle from the checked-in `standard-library/` workspace:
