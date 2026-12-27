@@ -7,7 +7,7 @@ use crate::value::{
 };
 use crate::{
     GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap,
-    ImplementationRequirementKey, SelfTypeContext, SemanticSymbol, SemanticValue, StaticReferenceId,
+    ImplementationRequirementKey, SelfTypeContext, SemanticReference, SemanticSymbol, SemanticValue, StaticReferenceId,
     StaticReferenceSelection, SymbolIds,
 };
 
@@ -84,6 +84,11 @@ impl<'a> SubstitutionMap<'a> {
         }
     }
 
+    /// Whether the substitution leaves everything in a value as it is.
+    fn keeps(&self, reference: SemanticReference) -> bool {
+        matches!(self.substitution, Substitution::Generic(_)) && !self.store.is_generic(reference)
+    }
+
     /// Returns what replaces a whole type, without its parts.
     fn whole_type(&self, data: &TypeData) -> Result<Option<TypeId>, SemanticValueStoreError> {
         if let TypeData::TypeParameter(parameter) = data
@@ -149,7 +154,9 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
     type Error = SemanticValueStoreError;
 
     fn ty(&mut self, id: &TypeId) -> Result<TypeId, Self::Error> {
-        if matches!(self.substitution, Substitution::CallableArgument { .. }) {
+        if matches!(self.substitution, Substitution::CallableArgument { .. })
+            || self.keeps(SemanticReference::Type(*id))
+        {
             return Ok(*id);
         }
 
@@ -185,6 +192,10 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
     }
 
     fn constant_value(&mut self, id: &ConstantValueId) -> Result<ConstantValueId, Self::Error> {
+        if self.keeps(SemanticReference::ConstantValue(*id)) {
+            return Ok(*id);
+        }
+
         if let Some(value) = self.constant_values.get(id) {
             return Ok(*value);
         }
@@ -204,6 +215,10 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
     }
 
     fn constant_term(&mut self, id: &ConstantTermId) -> Result<ConstantTermId, Self::Error> {
+        if self.keeps(SemanticReference::ConstantTerm(*id)) {
+            return Ok(*id);
+        }
+
         if let Some(replacement) = self.substitution.constant_replacement(*id) {
             return Ok(replacement);
         }
@@ -232,6 +247,10 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
     }
 
     fn substitution(&mut self, id: &GenericSubstitutionId) -> Result<GenericSubstitutionId, Self::Error> {
+        if self.keeps(SemanticReference::Substitution(*id)) {
+            return Ok(*id);
+        }
+
         let data = self.store.generic_substitution_data(*id);
         let mut nested = data.map_ids(self)?;
 

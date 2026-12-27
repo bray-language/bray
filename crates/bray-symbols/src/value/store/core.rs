@@ -15,6 +15,7 @@ use super::{
         ImplementationInstanceId, IntegerConstant, SemanticValueStoreCreateError, SemanticValueStoreError,
         SemanticValueStoreId, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
     },
+    contents::ContentsOf,
     table::SemanticTables,
 };
 
@@ -182,7 +183,7 @@ impl SemanticValueStore {
             return Ok(contained);
         }
 
-        self.tables.types.intern(self.id, data)
+        self.tables.types.intern(self.id, data, |data| self.contents().ty(data))
     }
 
     /// Interns the open semantic argument represented by one generic parameter.
@@ -210,7 +211,9 @@ impl SemanticValueStore {
         #[cfg(test)]
         validate_constant_value_data(&self.tables, self.id, &data);
 
-        self.tables.constant_values.intern(self.id, data)
+        self.tables
+            .constant_values
+            .intern(self.id, data, |data| self.contents().constant_value(data))
     }
 
     /// Interns the recovery constant value for one semantic type.
@@ -242,7 +245,9 @@ impl SemanticValueStore {
         #[cfg(test)]
         validate_constant_term_data(&self.tables, self.id, &data);
 
-        self.tables.constant_terms.intern(self.id, data)
+        self.tables
+            .constant_terms
+            .intern(self.id, data, |data| self.contents().constant_term(data))
     }
 
     /// Returns immutable data for a constant term issued by this store.
@@ -254,7 +259,7 @@ impl SemanticValueStore {
     ///
     /// Closed terms may still require checked evaluation and can fail during that evaluation.
     pub fn constant_term_is_closed(&self, id: ConstantTermId) -> bool {
-        super::concrete::constant_term_is_closed(&self.tables, self.id, id)
+        self.tables.constant_terms.contents(self.id, id).is_closed()
     }
 
     /// Returns the integer represented by a checked constant term when it is already known.
@@ -302,7 +307,9 @@ impl SemanticValueStore {
         &self,
         selection: crate::StaticReferenceSelection,
     ) -> Result<crate::StaticReferenceId, SemanticValueStoreError> {
-        self.tables.statics.intern(self.id, selection)
+        self.tables
+            .statics
+            .intern(self.id, selection, |selection| self.contents().static_reference(selection))
     }
 
     /// Returns the selected static reference issued by this store.
@@ -347,7 +354,9 @@ impl SemanticValueStore {
         #[cfg(test)]
         validate_value(&self.tables, self.id, &data);
 
-        self.tables.substitutions.intern(self.id, data)
+        self.tables
+            .substitutions
+            .intern(self.id, data, |data| self.contents().substitution(data))
     }
 
     /// Returns immutable data for a generic substitution issued by this store.
@@ -368,12 +377,27 @@ impl SemanticValueStore {
 
     /// Returns whether all arguments are closed values without unresolved generic types.
     pub fn substitution_is_concrete(&self, id: GenericSubstitutionId) -> bool {
-        super::concrete::substitution_is_concrete(&self.tables, self.id, id)
+        self.tables.substitutions.contents(self.id, id).is_concrete()
     }
 
     /// Returns whether a type contains no unresolved generic types or associated projections.
     pub fn type_is_concrete(&self, ty: TypeId) -> bool {
-        super::concrete::type_is_concrete(&self.tables, self.id, ty)
+        self.tables.types.contents(self.id, ty).is_concrete()
+    }
+
+    /// Returns whether normalization leaves a type as it is where no types are equal to each other. Such a type has no
+    /// `Self`, no type member and no constant.
+    pub fn type_is_normal(&self, ty: TypeId) -> bool {
+        self.tables.types.contents(self.id, ty).is_normal()
+    }
+
+    /// Returns whether a generic substitution can change a value.
+    pub(in crate::value) fn is_generic(&self, reference: SemanticReference) -> bool {
+        self.contents().reference(reference).is_generic()
+    }
+
+    const fn contents(&self) -> ContentsOf<'_> {
+        ContentsOf { tables: &self.tables, store: self.id }
     }
 
     /// Interns one canonical trait application.
@@ -384,7 +408,9 @@ impl SemanticValueStore {
         #[cfg(test)]
         validate_application(&self.tables, self.id, data.definition().into(), data.substitution());
 
-        self.tables.trait_applications.intern(self.id, data)
+        self.tables
+            .trait_applications
+            .intern(self.id, data, |data| self.contents().references(data))
     }
 
     /// Returns immutable data for a trait application issued by this store.
@@ -400,7 +426,9 @@ impl SemanticValueStore {
         #[cfg(test)]
         validate_application(&self.tables, self.id, data.definition().symbol(), data.substitution());
 
-        self.tables.callable_instances.intern(self.id, data)
+        self.tables
+            .callable_instances
+            .intern(self.id, data, |data| self.contents().references(data))
     }
 
     /// Returns immutable data for a callable instance issued by this store.
@@ -416,7 +444,9 @@ impl SemanticValueStore {
         #[cfg(test)]
         validate_application(&self.tables, self.id, data.definition().into_any(), data.substitution());
 
-        self.tables.implementation_instances.intern(self.id, data)
+        self.tables
+            .implementation_instances
+            .intern(self.id, data, |data| self.contents().references(data))
     }
 
     /// Returns immutable data for an implementation instance issued by this store.
