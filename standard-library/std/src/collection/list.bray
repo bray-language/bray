@@ -3,6 +3,7 @@ trusted module std.collection;
 using std.memory;
 using std.order;
 
+/// A sequence that keeps its elements next to each other in memory and grows at the end.
 struct List<T>
 {
     internal mut storage: std.memory.RawBuffer<T>;
@@ -29,6 +30,47 @@ struct List<T>
         return list;
     }
 
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = List<T>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    internal static func from_copies<Values>(pos values: Values) -> Self
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = List<T>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    /// Creates a list from all elements that a loop over the argument gives. Borrowed elements are copied.
+    overload from =
+    {
+        from_values,
+        from_copies,
+    }
+
+    /// Views the elements as a slice.
     trusted const func as_slice() -> &[T]
         ensures(result.length() == self.length())
         uses(raw_memory)
@@ -36,6 +78,7 @@ struct List<T>
         return trusted std.memory.initialized_slice<T>(&self.storage);
     }
 
+    /// Views the elements as a slice that can change them.
     trusted mut func as_slice_mut() -> &mut [T]
         ensures(result.length() == self.length(), self.length() == old.self.length())
         uses(raw_memory)
@@ -82,7 +125,86 @@ struct List<T>
         );
     }
 
-    /// Appends an element.
+    /// Reduces the capacity to the number of elements.
+    trusted mut func shrink_to_fit()
+    {
+        internal std.memory.shrink_raw_buffer<T>(&mut self.storage);
+    }
+
+    internal func get_element(pos index: usize) -> (&T)?
+    {
+        if index >= self.length()
+        {
+            return none;
+        }
+
+        return &self.as_slice()[index];
+    }
+
+    internal func get_element_or(pos index: usize, default: &T) -> &T
+    {
+        return match self.get_element(index)
+        {
+            case ?value { yield value; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the element at `index`. When no element has that index, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_element,
+        get_element_or,
+    }
+
+    /// Returns the element at `index` for a change, or `none` when no element has that index.
+    mut func get_mut(pos index: usize) -> (&mut T)?
+    {
+        if index >= self.length()
+        {
+            return none;
+        }
+
+        return &mut self.as_slice_mut()[index];
+    }
+
+    /// Returns the first element, or `none` for an empty list.
+    func first() -> (&T)?
+    {
+        return self.get(0);
+    }
+
+    /// Returns the last element, or `none` for an empty list.
+    func last() -> (&T)?
+    {
+        if self.is_empty()
+        {
+            return none;
+        }
+
+        return self.get(self.length() - 1);
+    }
+
+    /// Returns the first element for a change, or `none` for an empty list.
+    mut func first_mut() -> (&mut T)?
+    {
+        return self.get_mut(0);
+    }
+
+    /// Returns the last element for a change, or `none` for an empty list.
+    mut func last_mut() -> (&mut T)?
+    {
+        if self.is_empty()
+        {
+            return none;
+        }
+
+        let last: usize = self.length() - 1;
+
+        return self.get_mut(last);
+    }
+
+    /// Adds an element at the end.
     trusted mut func push(pos value: T)
     {
         internal std.memory.reserve_raw_buffer<T>(
@@ -92,6 +214,52 @@ struct List<T>
         );
 
         internal std.memory.initialize_spare<T>(&mut self.storage, value);
+    }
+
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?value = cursor.next()
+        {
+            self.push(value);
+        }
+    }
+
+    internal mut func append_copies<Values>(pos values: Values)
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?value = cursor.next()
+        {
+            self.push(value.*);
+        }
+    }
+
+    /// Adds all elements that a loop over the argument gives. Borrowed elements are copied.
+    overload append =
+    {
+        append_values,
+        append_copies,
     }
 
     /// Removes and returns the last element, or returns `none` for an empty list.
@@ -112,43 +280,49 @@ struct List<T>
         return value;
     }
 
-    /// Inserts an element before the element at `index`.
+    /// Inserts `value` before the element at `index`, or at the end when `index` is the length.
     ///
-    /// Returns `false` and drops the value without changing the list when `index` is larger than the length.
-    trusted mut func insert(pos value: T, index: usize) -> bool
-        with(disposable<T>())
+    /// Panics when `index` is larger than the length.
+    trusted mut func insert(pos index: usize, pos value: T)
     {
-        let current_length: usize = self.storage.initialized;
+        let previous_length: usize = self.length();
 
-        if index > current_length
-        {
-            return false;
-        }
+        assert(index <= previous_length);
 
-        self.reserve(additional = 1);
+        self.push(value);
 
-        internal std.memory.initialize_spare<T>(&mut self.storage, value);
-
-        internal std.memory.relocate_slot<T>(&mut self.storage, from = current_length, to = index);
-
-        return true;
+        internal std.memory.relocate_slot<T>(&mut self.storage, from = previous_length, to = index);
     }
 
-    /// Removes and returns the element at `index` and keeps the order of the others.
+    /// Stores `value` at `index` and returns the element that was there.
     ///
-    /// Returns `none` when no element has that index.
-    trusted mut func remove(index: usize) -> T?
+    /// Panics when no element has that index.
+    mut func replace(pos index: usize, pos value: T) -> T
     {
-        let current_length: usize = self.storage.initialized;
+        return std.memory.replace<T>(&mut self.as_slice_mut()[index], value);
+    }
 
-        if index >= current_length
-        {
-            return none;
-        }
+    /// Removes the element at `index` and keeps the order of the others.
+    ///
+    /// Panics when no element has that index.
+    mut func remove(pos index: usize)
+        with(disposable<T>())
+    {
+        _ = self.take(index);
+    }
 
-        internal std.memory.relocate_slot<T>(&mut self.storage, from = index, to = current_length - 1);
+    /// Removes the element at `index`, keeps the order of the others and returns the element.
+    ///
+    /// Panics when no element has that index.
+    trusted mut func take(pos index: usize) -> T
+    {
+        assert(index < self.length());
 
-        return self.pop();
+        let last: usize = self.length() - 1;
+
+        internal std.memory.relocate_slot<T>(&mut self.storage, from = index, to = last);
+
+        return take_last<T>(&mut self);
     }
 
     /// Drops elements from the end until at most `new_length` are left.

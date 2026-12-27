@@ -2,13 +2,12 @@
 
 use bray_codegen::CodegenFailure;
 use inkwell::builder::Builder;
-use inkwell::intrinsics::Intrinsic;
 use inkwell::module::Module;
 use inkwell::values::{
     AnyValue, BasicValueEnum, CallSiteValue, InstructionOpcode, InstructionValue, IntValue, OperandBundle, PointerValue,
 };
 
-use crate::translation::llvm;
+use crate::translation::assume;
 
 /// What LLVM calls the statement that memory exists.
 const TAG: &str = "dereferenceable";
@@ -25,11 +24,6 @@ pub(crate) struct Elements<'context> {
 impl<'context> Elements<'context> {
     /// States that the elements exist where the builder stands.
     pub(crate) fn state(self, module: &Module<'context>, builder: &Builder<'context>) -> Result<(), CodegenFailure> {
-        let assume = Intrinsic::find("llvm.assume")
-            .expect("LLVM supplies assume")
-            .get_declaration(module, &[])
-            .expect("assume is not overloaded");
-
         let holds = module.get_context().bool_type().const_all_ones();
 
         let bundle = OperandBundle::create(
@@ -40,9 +34,7 @@ impl<'context> Elements<'context> {
             ],
         );
 
-        llvm(builder.build_direct_call_with_operand_bundles(assume, &[holds.into()], &[bundle], ""))?;
-
-        Ok(())
+        assume(module, builder, holds, &[bundle])
     }
 
     /// Returns the elements that an instruction states.

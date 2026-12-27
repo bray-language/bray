@@ -267,10 +267,7 @@ trusted internal func remove_environment_entry(
 {
     match environment_entry_index(&values.*, key)
     {
-        case ?index
-        {
-            _ = values.remove(index = index);
-        }
+        case ?index { values.remove(index); }
         case none {}
     }
 }

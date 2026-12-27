@@ -48,15 +48,26 @@ nothing. `pop` returns `none` for an empty buffer. Mutation and reallocation req
 a live view that overlaps the buffer storage cannot be used as its append source under
 [borrow rules](ownership-and-borrowing/borrow-rules.md).
 
-`std.collection.List<T>` preserves sequence order. Insertion accepts positions through the current length and returns
-`false` without mutation for larger indexes. Removal and pop return `none` when no element exists. Truncation destroys
-removed elements from the end. Shared, mutable, and consuming iteration respectively yield shared borrows, mutable
-borrows, and owned values in order. A consuming cursor resolves elements it has not yielded before releasing ownership.
+Every collection is created with `from` and extended with `append`. Both take each value that a `for` loop can go
+through and whose cursor implements [`FiniteIterator`](types/implementations.md#finite-iteration). They keep the values
+that the source gives, and copy the elements of a source that gives borrows. When the cursor knows how many elements are
+left, a collection with a capacity first reserves room for all of them.
 
-`Deque<T>` uses logical positions and preserves sequence order across storage wrapping. Front and back observations
-return `none` when empty. Indexed access is constant time, and traversal is linear. `Stack<T>` exposes last-in-first-out
-operations and `Queue<T>` exposes first-in-first-out operations. A queue yields its values from front to back, and a
-stack from top to bottom. Construction creates an empty adapter, while `from_deque` explicitly adopts existing storage.
+`std.collection.List<T>` and `Deque<T>` keep the order of their elements. `first`, `last` and `get` borrow an element
+and return `none` when it doesn't exist. `get` takes a `default` that it returns instead of `none`. `first_mut`,
+`last_mut` and `get_mut` borrow an element for changes. `push` and `pop` work at the end, `push_first` and `pop_first` at
+the start of a deque. A `pop` of an empty collection returns `none`.
+
+The `insert`, `replace`, `remove` and `take` of a list and the `replace` of a deque take an index and panic when it is out
+of range. `insert` accepts each index up to the length. `replace` and `take` return the element that was there before.
+Truncation drops the removed elements from the last to the first. Shared, mutable and consuming iteration give borrows,
+mutable borrows and owned values in order. A consuming cursor drops the elements that it hasn't given before it releases
+the storage.
+
+A `Deque<T>` keeps its order when the elements wrap around the end of its storage. Access by index takes constant time.
+`Stack<T>` wraps a list and gives the value that was added last. `Queue<T>` wraps a deque and gives the value that was
+added first. Both are iterated in the order in which `pop` and `pop_first` return their values. `into_list` and
+`into_deque` return the wrapped collection.
 
 When a sequence collection ends or is cleared, it ends its remaining elements from the last one to the first one. A
 stack ends them from top to bottom.
@@ -73,14 +84,22 @@ finiteness. The basic iterator contract alone does not promise random access, re
 
 ## Maps and sets
 
+`get` and `get_mut` borrow the value of a key and return `none` when the key doesn't exist. `get` takes a `default` that
+it returns instead of `none`. `get_or_insert` stores a value for a missing key and borrows the value of the key for
+changes. `insert` and `remove` return nothing. `replace` and `take` do the same and return the value that was stored
+before, or `none`. The `take_entry` of a map also returns the key. `replace` keeps the key that a map already holds.
+
+A map is iterated as tuples of a key and its value, both borrowed. Mutable iteration borrows only the values for
+changes. `from` and `append` accept the same tuples, and the last value of a repeated key stays.
+
 Hash collections require equal keys to produce the same hash under the selected hashing policy. Hash collisions do not
 establish equality. These collections provide expected constant-time lookup under healthy load.
 Borrowed lookup does not allocate or copy the queried value. Stored keys cannot be mutated through collection access.
-Mutable map iteration permits value mutation while keeping keys shared. Hash iteration order is unspecified.
+Hash iteration order is unspecified.
 
 Ordered collections require a consistent, transitive total key ordering. They iterate in ascending order unless reverse
 traversal is explicit. Range bounds distinguish inclusion and exclusion. Lookup, insertion, and removal are logarithmic,
-including for already sorted input. Removal transfers owned values where the operation's result provides them.
+including for already sorted input.
 
 ## Hashing and ordering
 

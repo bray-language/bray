@@ -86,11 +86,7 @@ struct OwnedWideString
 
         let mut storage: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(count + 1);
 
-        for code_unit in units.*
-        {
-            storage.push(code_unit.*);
-        }
-
+        storage.append(units);
         storage.push(wide_char_exact(0));
 
         return Ok(

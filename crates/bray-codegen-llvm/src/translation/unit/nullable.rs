@@ -4,9 +4,11 @@ use inkwell::IntPredicate;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, IntValue};
 
+use crate::optimization::optimizes_for_speed;
+
 use super::core::UnitTranslator;
 use super::packed::PlacePointer;
-use super::support::{int_value, llvm, nonzero_integer};
+use super::support::{assume, int_value, llvm, nonzero_integer};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     /// Returns whether a nullable value is present.
@@ -116,6 +118,24 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
     }
 
+    /// Tells the optimization that the pointer of a present value isn't null.
+    ///
+    /// LLVM doesn't know this about a borrow that comes from memory. It would keep the check for `none` in each round of a
+    /// loop that calls `next` on a cursor over borrowed elements.
+    fn state_present(&mut self, value: BasicValueEnum<'context>, ty: TypeId) -> Result<(), CodegenFailure> {
+        let BasicValueEnum::PointerValue(pointer) = value else {
+            return Ok(());
+        };
+
+        if self.types.is_address_value(ty)? || !optimizes_for_speed(*self.request.options()) {
+            return Ok(());
+        }
+
+        let present = llvm(self.builder.build_is_not_null(pointer, "nullable.present"))?;
+
+        assume(self.module, &self.builder, present, &[])
+    }
+
     pub(super) fn construct_nullable_present(
         &mut self,
         ty: TypeId,
@@ -123,7 +143,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         if let CodegenTypeKind::Nullable { element, .. } = *self.nullable_kind(ty) {
             if self.types.is_address_value(ty)? || self.types.map(element)? == self.types.map(ty)? {
-                return self.snapshot_value(child, ty, "nullable.value");
+                let value = self.snapshot_value(child, ty, "nullable.value")?;
+
+                self.state_present(value, ty)?;
+
+                return Ok(value);
             }
 
             let storage = self.value_storage(child, element)?;

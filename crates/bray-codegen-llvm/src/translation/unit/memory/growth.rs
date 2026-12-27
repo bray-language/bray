@@ -75,8 +75,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         call: &MirCall,
         arguments: &mut [BasicValueEnum<'context>],
     ) -> Result<LentStorage<'context>, CodegenFailure> {
-        let Some(MirCallArgument::Explicit { ordinal: 0, value: storage, .. }) = call.arguments().first() else {
-            panic!("a growth gets what it grows first: {call:?}");
+        let storage = match call.arguments().first() {
+            Some(MirCallArgument::Receiver { value, .. } | MirCallArgument::Explicit { ordinal: 0, value, .. }) => {
+                value
+            }
+            _ => panic!("a growth gets what it grows first: {call:?}"),
         };
 
         let (original, ty, fields) = self.owned_memory(storage, self.operand_type(storage))?;

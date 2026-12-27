@@ -112,19 +112,16 @@ trusted func list_operations()
     values.push(10);
     values.push(30);
 
-    let inserted: bool = values.insert(20, index = 1);
+    values.insert(1, 20);
+
     let items: &[i32] = values.as_slice();
 
-    assert(inserted);
     assert(values.length() == 3);
     assert(items[0] == 10);
     assert(items[1] == 20);
     assert(items[2] == 30);
 
-    let removed: i32? = values.remove(index = 1);
-    let removed_value: i32 = std.testing.assert_present<i32>(removed);
-
-    assert(removed_value == 20);
+    assert(values.take(1) == 20);
     assert(values.length() == 2);
 
     let final: i32? = values.pop();
@@ -602,9 +599,9 @@ trusted func an_array_is_filled_from_a_deque()
 {
     let mut values: std.collection.Deque<i32> = std.collection.Deque<i32>();
 
-    values.push_back(1);
-    values.push_back(2);
-    values.push_back(3);
+    values.push(1);
+    values.push(2);
+    values.push(3);
 
     assert(values.length() == 3);
 
@@ -647,14 +644,7 @@ trusted func list_mutation_edges()
 
     assert(values.is_empty());
 
-    let inserted: bool = values.insert(1, index = 1);
-
-    assert(!inserted);
-
-    values.push(1);
-    values.push(2);
-    values.push(3);
-
+    values.append([1, 2, 3]);
     values.reverse();
 
     {
@@ -676,10 +666,6 @@ trusted func list_mutation_edges()
     values.clear();
 
     assert(values.is_empty());
-
-    let missing: i32? = values.remove(index = 0);
-
-    std.testing.assert_absent<i32>(missing);
 }
 
 @test
@@ -787,9 +773,7 @@ trusted func list_owned_values_survive_growth_and_removal()
     assert(stored[1].bytes.as_slice()[0] == 22);
     assert(stored[2].bytes.as_slice()[0] == 33);
 
-    let removed: OwnedValue? = values.remove(index = 1);
-
-    let value: OwnedValue = std.testing.assert_present<OwnedValue>(removed);
+    let value: OwnedValue = values.take(1);
 
     assert(value.bytes.as_slice()[0] == 22);
     assert(values.length() == 2);
@@ -820,20 +804,20 @@ trusted func deque_wraparound_growth_and_end_access()
 {
     let mut values: std.collection.Deque<i32> = std.collection.Deque<i32>.with_capacity(4);
 
-    values.push_back(1);
-    values.push_back(2);
-    values.push_back(3);
-    values.push_back(4);
+    values.push(1);
+    values.push(2);
+    values.push(3);
+    values.push(4);
 
-    let first: i32 = std.testing.assert_present<i32>(values.pop_front());
-    let second: i32 = std.testing.assert_present<i32>(values.pop_front());
+    let first: i32 = std.testing.assert_present<i32>(values.pop_first());
+    let second: i32 = std.testing.assert_present<i32>(values.pop_first());
 
     assert(first == 1);
     assert(second == 2);
 
-    values.push_back(5);
-    values.push_back(6);
-    values.push_front(0);
+    values.push(5);
+    values.push(6);
+    values.push_first(0);
 
     let first_index: usize = 0;
     let second_index: usize = 1;
@@ -852,16 +836,16 @@ trusted func deque_wraparound_growth_and_end_access()
         assert(values[fifth_index] == 6);
     }
 
-    let mutable_front: &mut i32 = std.testing.assert_present(values.front_mut());
+    let mutable_front: &mut i32 = std.testing.assert_present(values.first_mut());
 
     mutable_front.* = 10;
 
-    let mutable_back: &mut i32 = std.testing.assert_present(values.back_mut());
+    let mutable_back: &mut i32 = std.testing.assert_present(values.last_mut());
 
     mutable_back.* = 60;
 
-    let observed_front: &i32 = std.testing.assert_present(values.front());
-    let observed_back: &i32 = std.testing.assert_present(values.back());
+    let observed_front: &i32 = std.testing.assert_present(values.first());
+    let observed_back: &i32 = std.testing.assert_present(values.last());
 
     assert(observed_front == 10);
     assert(observed_back == 60);
@@ -885,16 +869,16 @@ trusted func deque_iteration_preserves_wrapped_logical_order()
 {
     let mut values: std.collection.Deque<i32> = std.collection.Deque<i32>.with_capacity(4);
 
-    values.push_back(1);
-    values.push_back(2);
-    values.push_back(3);
-    values.push_back(4);
+    values.push(1);
+    values.push(2);
+    values.push(3);
+    values.push(4);
 
-    _ = values.pop_front();
-    _ = values.pop_front();
+    _ = values.pop_first();
+    _ = values.pop_first();
 
-    values.push_back(5);
-    values.push_back(6);
+    values.push(5);
+    values.push(6);
 
     {
         let source: &std.collection.Deque<i32> = &values;
@@ -961,40 +945,40 @@ trusted func deque_owned_zero_sized_and_overflow_edges()
 
     assert(exact.capacity() == 0);
 
-    std.testing.assert_absent(exact.front());
-    std.testing.assert_absent(exact.back());
-    std.testing.assert_absent<i32>(exact.pop_front());
-    std.testing.assert_absent<i32>(exact.pop_back());
+    std.testing.assert_absent(exact.first());
+    std.testing.assert_absent(exact.last());
+    std.testing.assert_absent<i32>(exact.pop_first());
+    std.testing.assert_absent<i32>(exact.pop());
 
     let first_bytes: bytes<1> = [31];
     let second_bytes: bytes<1> = [47];
     let mut owned: std.collection.Deque<OwnedValue> = std.collection.Deque<OwnedValue>.with_capacity(1);
 
-    owned.push_front(
+    owned.push_first(
         {
             bytes = std.bytes.Buffer.from_slice(&first_bytes[..]),
         }
     );
 
-    owned.push_back(
+    owned.push(
         {
             bytes = std.bytes.Buffer.from_slice(&second_bytes[..]),
         }
     );
 
-    let first: OwnedValue = std.testing.assert_present<OwnedValue>(owned.pop_front());
-    let second: OwnedValue = std.testing.assert_present<OwnedValue>(owned.pop_back());
+    let first: OwnedValue = std.testing.assert_present<OwnedValue>(owned.pop_first());
+    let second: OwnedValue = std.testing.assert_present<OwnedValue>(owned.pop());
 
     assert(first.bytes.as_slice()[0] == 31);
     assert(second.bytes.as_slice()[0] == 47);
 
     let mut empty: std.collection.Deque<unit> = std.collection.Deque<unit>();
 
-    empty.push_front(unit);
-    empty.push_back(unit);
-    empty.push_front(unit);
-    empty.push_back(unit);
-    empty.push_front(unit);
+    empty.push_first(unit);
+    empty.push(unit);
+    empty.push_first(unit);
+    empty.push(unit);
+    empty.push_first(unit);
 
     assert(empty.length() == 5);
     assert(empty.capacity() == 8);
@@ -1028,7 +1012,7 @@ func the_first_growth_of_short_elements_fills_the_smallest_block()
     pairs.push(1);
     words.push(1);
     buffer.push(1);
-    queue.push_back(1);
+    queue.push(1);
 
     assert(bytes.capacity() == 16);
     assert(pairs.capacity() == 8);
@@ -1038,7 +1022,7 @@ func the_first_growth_of_short_elements_fills_the_smallest_block()
 }
 
 @test
-trusted func stack_and_queue_are_explicit_deque_adapters()
+trusted func stacks_and_queues_return_values_in_their_order()
 {
     let empty_stack: std.collection.Stack<i32> = std.collection.Stack<i32>();
     let mut stack: std.collection.Stack<i32> = std.collection.Stack<i32>.with_capacity(4);
@@ -1049,11 +1033,11 @@ trusted func stack_and_queue_are_explicit_deque_adapters()
     stack.push(1);
     stack.push(2);
 
-    let mutable_top: &mut i32 = std.testing.assert_present(stack.peek_mut());
+    let mutable_top: &mut i32 = std.testing.assert_present(stack.last_mut());
 
     mutable_top.* = 20;
 
-    let observed_top: &i32 = std.testing.assert_present(stack.peek());
+    let observed_top: &i32 = std.testing.assert_present(stack.last());
 
     assert(observed_top == 20);
 
@@ -1061,39 +1045,37 @@ trusted func stack_and_queue_are_explicit_deque_adapters()
 
     assert(popped_top == 20);
 
-    let storage: std.collection.Deque<i32> = stack.into_deque();
-    let mut queue: std.collection.Queue<i32> = std.collection.Queue<i32>.from_deque(storage);
+    let mut queue: std.collection.Queue<i32> = std.collection.Queue<i32>.from(stack.into_list());
 
-    queue.enqueue(3);
-    queue.enqueue(4);
+    queue.push(3);
+    queue.push(4);
 
-    let first: i32 = std.testing.assert_present<i32>(queue.dequeue());
+    let first: i32 = std.testing.assert_present<i32>(queue.pop_first());
 
     assert(first == 1);
 
-    let observed_front: &i32 = std.testing.assert_present(queue.peek());
+    let observed_front: &i32 = std.testing.assert_present(queue.first());
 
     assert(observed_front == 3);
 
-    let mutable_front: &mut i32 = std.testing.assert_present(queue.peek_mut());
+    let mutable_front: &mut i32 = std.testing.assert_present(queue.first_mut());
 
     mutable_front.* = 30;
 
-    let remaining: std.collection.Deque<i32> = queue.into_deque();
-    let mut cleared: std.collection.Queue<i32> = std.collection.Queue<i32>.from_deque(remaining);
+    let mut cleared: std.collection.Queue<i32> = std.collection.Queue<i32>.from(queue.into_deque());
     let reserved: std.collection.Queue<i32> = std.collection.Queue<i32>.with_capacity(2);
 
     assert(cleared.length() == 2);
 
-    let rewrapped_front: &i32 = std.testing.assert_present(cleared.peek());
+    let rewrapped_front: &i32 = std.testing.assert_present(cleared.first());
 
     assert(rewrapped_front == 30);
 
-    let dequeued_front: i32 = std.testing.assert_present<i32>(cleared.dequeue());
+    let dequeued_front: i32 = std.testing.assert_present<i32>(cleared.pop_first());
 
     assert(dequeued_front == 30);
 
-    let remaining_front: &i32 = std.testing.assert_present(cleared.peek());
+    let remaining_front: &i32 = std.testing.assert_present(cleared.first());
 
     assert(remaining_front == 4);
 
@@ -1102,7 +1084,7 @@ trusted func stack_and_queue_are_explicit_deque_adapters()
     assert(cleared.is_empty());
     assert(reserved.capacity() == 2);
 
-    std.testing.assert_absent<i32>(cleared.dequeue());
+    std.testing.assert_absent<i32>(cleared.pop_first());
 }
 
 @test
@@ -1114,7 +1096,7 @@ trusted func hash_map_supports_growth_replacement_and_removal()
 
     for key in 0..key_count
     {
-        let replaced: u64? = map.insert(key, key * 10);
+        let replaced: u64? = map.replace(key, key * 10);
 
         std.testing.assert_absent<u64>(replaced);
     }
@@ -1126,16 +1108,16 @@ trusted func hash_map_supports_growth_replacement_and_removal()
 
     assert(observed == 420);
 
-    let replaced: u64 = std.testing.assert_present(map.insert(42, 421));
+    let replaced: u64 = std.testing.assert_present(map.replace(42, 421));
 
     assert(replaced == 420);
     assert(map.length() == 128);
 
-    let removed: (u64, u64) = std.testing.assert_present(map.remove_entry(&42));
+    let removed: (u64, u64) = std.testing.assert_present(map.take_entry(&42));
 
     assert(removed.0 == 42);
     assert(removed.1 == 421);
-    assert(!map.contains_key(&42));
+    assert(!map.contains(&42));
 }
 
 @test
@@ -1154,7 +1136,7 @@ trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path
 
         let value: OwnedHashValue = owned_hash_value(identity + 100, 2);
 
-        let replaced: OwnedHashValue? = map.insert(key, value);
+        let replaced: OwnedHashValue? = map.replace(key, value);
 
         std.testing.assert_absent<OwnedHashValue>(replaced);
     }
@@ -1162,12 +1144,12 @@ trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path
     let replacement_key: OwnedHashValue = owned_hash_value(7, 207);
     let replacement_value: OwnedHashValue = owned_hash_value(107, 208);
 
-    let replaced: OwnedHashValue = std.testing.assert_present(map.insert(replacement_key, replacement_value));
+    let replaced: OwnedHashValue = std.testing.assert_present(map.replace(replacement_key, replacement_value));
 
     assert(replaced.bytes.as_slice()[0] == 2);
 
     let lookup: OwnedHashValue = owned_hash_value(7, 0);
-    let removed: (OwnedHashValue, OwnedHashValue) = std.testing.assert_present(map.remove_entry(&lookup));
+    let removed: (OwnedHashValue, OwnedHashValue) = std.testing.assert_present(map.take_entry(&lookup));
 
     assert(removed.0.bytes.as_slice()[0] == 1);
     assert(removed.1.bytes.as_slice()[0] == 208);
@@ -1190,7 +1172,7 @@ trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path
 
             let value: OwnedHashValue = owned_hash_value(identity + 10, 2);
 
-            _ = partially_consumed.insert(key, value);
+            partially_consumed.insert(key, value);
         }
 
         let mut cursor: std.collection.HashMapMoveCursor<OwnedHashValue, OwnedHashValue> = partially_consumed(
@@ -1205,26 +1187,19 @@ trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path
 }
 
 @test
-trusted func hash_map_supports_entry_insertion_and_mutation()
+trusted func a_missing_value_is_stored_before_its_first_change()
 {
     let mut map: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
 
-    _ = map.insert(1, 10);
-    _ = map.insert(2, 20);
+    map.insert(1, 10);
+    map.insert(2, 20);
 
-    {
-        let mut entry: std.collection.Entry<u64, u64> = map.entry(3);
-        let inserted: &mut u64 = entry.or_insert(30);
+    map.get_or_insert(3, 30).* += 1;
+    map.get_or_insert(2, 0).* += 1;
 
-        inserted.* += 1;
-    }
-
-    {
-        let mut entry: std.collection.Entry<u64, u64> = map.entry(3);
-        let existing: &mut u64 = entry.or_insert(0);
-
-        assert(existing == 31);
-    }
+    assert(map.get(&3, default = &0) == 31);
+    assert(map.get(&2, default = &0) == 21);
+    assert(map.length() == 3);
 }
 
 @test
@@ -1232,19 +1207,16 @@ trusted func hash_map_produces_mutable_iteration_entries()
 {
     let mut map: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
 
-    _ = map.insert(1, 10);
-    _ = map.insert(2, 20);
+    map.insert(1, 10);
+    map.insert(2, 20);
 
     {
         let source: &mut std.collection.HashMap<u64, u64> = &mut map;
         let mut cursor: std.collection.HashMapWriteCursor<u64, u64> = source(Iterable).iterate();
-        let item: std.collection.HashMapReferenceMut<u64, u64>? = cursor.next();
-        let mut entry: std.collection.HashMapReferenceMut<u64, u64> = std.testing.assert_present(item);
+        let (key, value) = std.testing.assert_present(cursor.next());
 
-        assert(entry.key == 1 || entry.key == 2);
-        assert(entry.value == 10 || entry.value == 20);
-
-        let value: &mut u64 = entry.value;
+        assert(key == 1 || key == 2);
+        assert(value == 10 || value == 20);
 
         value.* += 1;
     }
@@ -1264,7 +1236,7 @@ trusted func hash_map_supports_shared_and_consuming_iteration()
 
     for inserted in 0..entry_count
     {
-        _ = map.insert(inserted, inserted * 10);
+        map.insert(inserted, inserted * 10);
     }
 
     let mut visited: usize = 0;
@@ -1278,19 +1250,19 @@ trusted func hash_map_supports_shared_and_consuming_iteration()
         {
             match cursor.next()
             {
-                case ?entry
+                case ?(key, value)
                 {
                     // An unexpected key fails here instead of making the search below run away.
-                    assert(entry.key < 128);
+                    assert(key < 128);
 
                     let mut candidate: u64 = 0;
 
-                    while entry.key != candidate
+                    while key != candidate
                     {
                         candidate += 1;
                     }
 
-                    assert(entry.value == candidate * 10);
+                    assert(value == candidate * 10);
                     assert(!seen[candidate as usize]);
 
                     seen[candidate as usize] = true;
@@ -1336,7 +1308,7 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters()
 
     for value in 0..key_count
     {
-        _ = map.insert(
+        map.insert(
             {
                 value = value,
             },
@@ -1353,7 +1325,7 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters()
 
         if value % 3 == 0
         {
-            let removed: u64 = std.testing.assert_present(map.remove(&key));
+            let removed: u64 = std.testing.assert_present(map.take(&key));
 
             assert(removed == value);
         }
@@ -1368,7 +1340,7 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters()
 
         if value % 3 == 0
         {
-            assert(!map.contains_key(&key));
+            assert(!map.contains(&key));
         }
         else
         {
@@ -1380,7 +1352,7 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters()
 
     for value in key_count..128
     {
-        _ = map.insert(
+        map.insert(
             {
                 value = value,
             },
@@ -1400,12 +1372,10 @@ trusted func hash_set_uses_value_storage_for_replace_take_and_iteration()
 
     for value in 0..value_count
     {
-        assert(
-            set.insert(
-                {
-                    value = value,
-                }
-            )
+        set.insert(
+            {
+                value = value,
+            }
         );
     }
 
@@ -1494,7 +1464,7 @@ trusted func hash_set_preserves_owned_values_across_every_teardown_path()
     {
         let value: OwnedHashValue = owned_hash_value(identity, 1);
 
-        assert(set.insert(value));
+        assert(set.replace(value) matches none);
     }
 
     let replacement: OwnedHashValue = owned_hash_value(7, 207);
@@ -1522,7 +1492,7 @@ trusted func hash_set_preserves_owned_values_across_every_teardown_path()
         {
             let value: OwnedHashValue = owned_hash_value(identity, 1);
 
-            assert(partially_consumed.insert(value));
+            assert(partially_consumed.replace(value) matches none);
         }
 
         let mut cursor: std.collection.HashSetMoveCursor<OwnedHashValue> = partially_consumed(Iterable).iterate();
@@ -1544,14 +1514,14 @@ trusted func folds_end_over_moved_collections()
 
     let mut queued: std.collection.Deque<bool> = std.collection.Deque<bool>.with_capacity(2);
 
-    queued.push_back(true);
-    queued.push_back(false);
+    queued.push(true);
+    queued.push(false);
 
     assert(!all(queued));
 
     let mut seen: std.collection.HashSet<bool> = std.collection.HashSet<bool>();
 
-    assert(seen.insert(true));
+    assert(seen.replace(true) matches none);
     assert(all(seen));
 }
 
@@ -1590,7 +1560,9 @@ func folds_over_a_generator_run_every_iteration()
 trusted func hash_collections_that_no_allocation_can_hold_panic()
 {
     let mut zero_sized_values: std.collection.HashMap<u64, unit> = std.collection.HashMap<u64, unit>();
-    _ = zero_sized_values.insert(1, unit);
+
+    zero_sized_values.insert(1, unit);
+
     _ = std.testing.assert_present(zero_sized_values.get(&1));
 
     _ = std.testing.assert_error<std.collection.HashMap<u64, u64>, PanicReport>(

@@ -80,7 +80,7 @@ func main(pos stopped: Result<unit, i32>) -> Result<unit, i32>
         let bytes: [u8; 1] = [7];
         let mut values: std.collection.Deque<Probe> = std.collection.Deque<Probe>();
 
-        values.push_back(
+        values.push(
             {
                 bytes = std.bytes.Buffer.from_slice(&bytes[..]),
             }

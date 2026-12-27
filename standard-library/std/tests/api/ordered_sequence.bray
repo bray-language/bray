@@ -405,7 +405,7 @@ trusted func wrapped_deque(count: u32) -> std.collection.Deque<KeyedValue>
 
     for _ in 0..count / 2
     {
-        values.push_back(keyed_value(key = 0, position = 0));
+        values.push(keyed_value(key = 0, position = 0));
     }
 
     let mut state: u32 = 1;
@@ -416,13 +416,13 @@ trusted func wrapped_deque(count: u32) -> std.collection.Deque<KeyedValue>
         {
             for _ in 0..count / 2
             {
-                _ = values.pop_front();
+                _ = values.pop_first();
             }
         }
 
         state = scrambled(state);
 
-        values.push_back(keyed_value(key = state % 11, position = position));
+        values.push(keyed_value(key = state % 11, position = position));
     }
 
     assert(values.length() == count as usize);
@@ -469,7 +469,7 @@ trusted func sort_stable_orders_a_wrapped_deque_with_room_left()
 
     for _ in 0..10
     {
-        _ = values.pop_front();
+        _ = values.pop_first();
     }
 
     values.sort_stable();
@@ -492,15 +492,15 @@ trusted func deque_search_uses_logical_positions()
 {
     let mut values: std.collection.Deque<i32> = std.collection.Deque<i32>.with_capacity(3);
 
-    values.push_back(0);
-    values.push_back(0);
-    values.push_back(1);
+    values.push(0);
+    values.push(0);
+    values.push(1);
 
-    _ = values.pop_front();
-    _ = values.pop_front();
+    _ = values.pop_first();
+    _ = values.pop_first();
 
-    values.push_back(5);
-    values.push_back(9);
+    values.push(5);
+    values.push(9);
 
     assert(values.capacity() == 3);
     assert(values.find(&5) matches ?1);

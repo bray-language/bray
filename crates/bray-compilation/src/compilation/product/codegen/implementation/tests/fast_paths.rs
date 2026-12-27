@@ -133,24 +133,24 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
         {
             mut slots: std.memory.RawBuffer<T>;
             mut count: usize = 0;
+
+            trusted mut func move_values()
+                uses(manual_alloc)
+            {
+                let larger: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(self.count * 2 + 4);
+
+                trusted internal std.memory.raw_buffer_replace<T>(destination = &mut self.slots, source = larger);
+            }
         }
 
         trusted func append(pos ring: &mut Ring<u64>)
         {
             if ring.count == ring.slots.capacity
             {
-                move_values<u64>(&mut ring.*);
+                ring.move_values();
             }
 
             ring.count += 1;
-        }
-
-        trusted func move_values<T>(pos ring: &mut Ring<T>)
-            uses(manual_alloc)
-        {
-            let larger: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(ring.count * 2 + 4);
-
-            trusted internal std.memory.raw_buffer_replace<T>(destination = &mut ring.slots, source = larger);
         }
     ";
 
@@ -224,4 +224,32 @@ fn a_short_loop_whose_body_ends_in_several_places_has_no_rounds() {
 
     // Each round reads its own element.
     assert!(ir.matches("= load i64, ptr %").count() >= 4, "{ir}");
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn a_loop_over_borrowed_elements_does_not_check_them_for_null() {
+    let ir = library_ir(
+        "
+        module app;
+
+        public func combined(pos numbers: &(&[u64]), pos counts: func(pos number: u64) -> bool) -> u64
+        {
+            let mut cursor = numbers.*.iterate();
+            let mut combination: u64 = 0;
+
+            while let ?number = cursor.next()
+            {
+                if counts(number.*) { combination = combination ^ number.*; }
+            }
+
+            return combination;
+        }
+        ",
+        OptimizationLevel::Full,
+    );
+
+    // A null element would mean that the cursor is exhausted, but its position already tells that.
+    assert!(ir.contains("xor i64"), "{ir}");
+    assert!(!ir.contains("ptr null") && !ir.contains(", null"), "{ir}");
 }

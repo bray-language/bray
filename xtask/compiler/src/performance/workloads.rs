@@ -41,7 +41,7 @@ func main()
 
     while value < 64
     {
-        values.push_back(value);
+        values.push(value);
         value += 1;
     }
 
@@ -49,7 +49,7 @@ func main()
 
     while removed < 32
     {
-        match values.pop_front()
+        match values.pop_first()
         {
             case ?current { assert(current == removed); }
             case none { panic("deque front must exist"); }
@@ -60,7 +60,7 @@ func main()
 
     while value < 96
     {
-        values.push_back(value);
+        values.push(value);
         value += 1;
     }
 
@@ -70,40 +70,40 @@ func main()
     {
         if round % 2 == 0
         {
-            let current: u64 = match values.pop_front()
+            let current: u64 = match values.pop_first()
             {
                 case ?item { yield item; }
                 case none { panic("deque front must exist"); }
             };
 
-            values.push_back(current);
+            values.push(current);
         }
         else
         {
-            let current: u64 = match values.pop_back()
+            let current: u64 = match values.pop()
             {
                 case ?item { yield item; }
                 case none { panic("deque back must exist"); }
             };
 
-            values.push_front(current);
+            values.push_first(current);
         }
 
         round += 1;
     }
 
-    values.push_back(96);
+    values.push(96);
 
     assert(values.length() == 65);
     assert(values.capacity() == 128);
 
-    match values.front()
+    match values.first()
     {
         case ?current { assert(current == 32); }
         case none { panic("deque front must exist"); }
     }
 
-    match values.back()
+    match values.last()
     {
         case ?current { assert(current == 96); }
         case none { panic("deque back must exist"); }
@@ -143,7 +143,7 @@ func main()
     while key < 4096
     {
         let value: u64 = key;
-        _ = map.insert(key, value);
+        map.insert(key, value);
 
         key += 1;
     }
@@ -154,7 +154,7 @@ func main()
     {
         let lookup: u64 = key;
 
-        assert(map.contains_key(&lookup));
+        assert(map.contains(&lookup));
 
         key += 1;
     }
@@ -219,7 +219,7 @@ func main()
 
     while value < 48
     {
-        _ = map.insert(
+        map.insert(
             {
                 value = value,
             },
@@ -238,7 +238,7 @@ func main()
             value = (lookup % 48) as u64,
         };
 
-        assert(map.contains_key(&subject));
+        assert(map.contains(&subject));
 
         lookup += 1;
     }
@@ -277,7 +277,7 @@ func main()
 
     while value < 4096
     {
-        _ = map.insert(value, value);
+        map.insert(value, value);
         value += 1;
     }
 
@@ -287,7 +287,7 @@ func main()
     {
         value -= 1;
 
-        _ = set.insert(value);
+        set.insert(value);
     }
 
     value = 0;
@@ -297,7 +297,7 @@ func main()
         {
             let lookup: u64 = value;
 
-            assert(map.contains_key(&lookup));
+            assert(map.contains(&lookup));
             assert(set.contains(&lookup));
         }
 
