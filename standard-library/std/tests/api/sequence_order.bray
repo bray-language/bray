@@ -42,9 +42,9 @@ func three_in_deque(pos written: &core.atomic.Atomic<u64>) -> std.collection.Deq
 {
     let mut deque: std.collection.Deque<Digit> = std.collection.Deque<Digit>.with_capacity(4);
 
-    deque.push_back(digit(written, 2));
-    deque.push_back(digit(written, 3));
-    deque.push_front(digit(written, 1));
+    deque.push(digit(written, 2));
+    deque.push(digit(written, 3));
+    deque.push_first(digit(written, 1));
 
     return deque;
 }
@@ -120,11 +120,11 @@ func a_queue_ends_its_elements_from_the_last_to_the_first()
     let ended = core.atomic.initialize<u64>(0);
 
     {
-        _ = std.collection.Queue<Digit>.from_deque(three_in_deque(&ended));
+        _ = std.collection.Queue<Digit>.from(three_in_deque(&ended));
     }
 
     let cleared = core.atomic.initialize<u64>(0);
-    let mut values = std.collection.Queue<Digit>.from_deque(three_in_deque(&cleared));
+    let mut values = std.collection.Queue<Digit>.from(three_in_deque(&cleared));
 
     values.clear();
 

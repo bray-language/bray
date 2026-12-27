@@ -18,7 +18,7 @@ impl MapItemKey = MapItem<Key, Value>(KeyedItem<Key>)
     }
 }
 
-/// An owning hash map with expected constant-time lookup under healthy load.
+/// Values that are found by a key in constant expected time.
 struct HashMap<Key, Value>
 {
     internal mut table: HashTable<MapItem<Key, Value>>;
@@ -41,6 +41,55 @@ struct HashMap<Key, Value>
         {
             table = table,
         };
+    }
+
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: Equatable<Key>,
+            disposable<Key>(),
+            disposable<Value>(),
+            Values: Iterable,
+            Values(Iterable).Element == (Key, Value),
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = HashMap<Key, Value>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    internal static func from_copies<Values>(pos values: Values) -> Self
+        with(
+            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: Equatable<Key>,
+            disposable<Key>(),
+            disposable<Value>(),
+            Key: Copyable,
+            Value: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == (&Key, &Value),
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = HashMap<Key, Value>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    /// Creates a map from all entries that a loop over the argument gives. Borrowed entries are copied.
+    overload from =
+    {
+        from_values,
+        from_copies,
     }
 
     /// Returns the number of entries in the map.
@@ -67,8 +116,13 @@ struct HashMap<Key, Value>
         hash_table_reserve<MapItem<Key, Value>>(&mut self.table, additional = additional);
     }
 
-    /// Borrows the value associated with `key` without allocating or copying the key.
-    func get(pos key: &Key) -> (&Value)?
+    /// Reduces the capacity to what the entries need.
+    trusted mut func shrink_to_fit()
+    {
+        hash_table_shrink<MapItem<Key, Value>>(&mut self.table);
+    }
+
+    internal func get_stored(pos key: &Key) -> (&Value)?
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
@@ -85,7 +139,24 @@ struct HashMap<Key, Value>
         return value;
     }
 
-    /// Mutably borrows the value associated with `key` without allocating or copying the key.
+    internal func get_stored_or(pos key: &Key, default: &Value) -> &Value
+        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+    {
+        return match self.get_stored(key)
+        {
+            case ?stored { yield stored; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the value of `key`. When the map has no such key, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_stored,
+        get_stored_or,
+    }
+
+    /// Returns the value of `key` for a change, or `none` when the map has no such key.
     mut func get_mut(pos key: &Key) -> (&mut Value)?
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
@@ -107,8 +178,8 @@ struct HashMap<Key, Value>
         return value;
     }
 
-    /// Reports whether `key` belongs to the map.
-    func contains_key(pos key: &Key) -> bool
+    /// Reports whether the map has `key`.
+    func contains(pos key: &Key) -> bool
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
@@ -116,8 +187,96 @@ struct HashMap<Key, Value>
         return hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash).occupied;
     }
 
-    /// Inserts an entry and returns the replaced value when the key was already present.
-    trusted mut func insert(pos key: Key, pos value: Value) -> Value?
+    /// Returns the value of `key` for a change, after storing `value` when the map has no such key.
+    trusted mut func get_or_insert(pos key: Key, pos value: Value) -> &mut Value
+        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
+    {
+        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
+        let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, &key, hash = hash);
+        let mut index: usize = slot.index;
+
+        if !slot.occupied
+        {
+            index = hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
+
+            let item: MapItem<Key, Value> =
+            {
+                key = key,
+                value = value,
+            };
+
+            hash_table_insert_at<MapItem<Key, Value>>(&mut self.table, item, hash = hash, index = index);
+        }
+
+        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(&mut self.table, index = index);
+
+        return &mut item.value;
+    }
+
+    /// Stores `value` for `key`, in place of the value that the key had before.
+    mut func insert(pos key: Key, pos value: Value)
+        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
+    {
+        _ = self.replace(key, value);
+    }
+
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: Equatable<Key>,
+            disposable<Key>(),
+            disposable<Value>(),
+            Values: Iterable,
+            Values(Iterable).Element == (Key, Value),
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?(key, value) = cursor.next()
+        {
+            self.insert(key, value);
+        }
+    }
+
+    internal mut func append_copies<Values>(pos values: Values)
+        with(
+            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: Equatable<Key>,
+            disposable<Key>(),
+            disposable<Value>(),
+            Key: Copyable,
+            Value: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == (&Key, &Value),
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?(key, value) = cursor.next()
+        {
+            self.insert(key.*, value.*);
+        }
+    }
+
+    /// Adds all entries that a loop over the argument gives. Borrowed entries are copied.
+    overload append =
+    {
+        append_values,
+        append_copies,
+    }
+
+    /// Stores `value` for `key` and returns the value that the key had before, or `none` when it had none.
+    trusted mut func replace(pos key: Key, pos value: Value) -> Value?
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
@@ -149,19 +308,24 @@ struct HashMap<Key, Value>
         return none;
     }
 
-    /// Removes `key` and returns its value when present.
-    trusted mut func remove(pos key: &Key) -> Value?
+    /// Removes `key` and its value. A key that the map doesn't have changes nothing.
+    mut func remove(pos key: &Key)
+        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
+    {
+        _ = self.take_entry(key);
+    }
+
+    /// Removes `key` and returns its value, or `none` when the map has no such key.
+    mut func take(pos key: &Key) -> Value?
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
-        let entry: (Key, Value) = self.remove_entry(key)?;
-
-        let (_, value) = entry;
+        let (_, value) = self.take_entry(key)?;
 
         return value;
     }
 
-    /// Removes `key` and returns its owned key and value when present.
-    trusted mut func remove_entry(pos key: &Key) -> (Key, Value)?
+    /// Removes `key` and returns it with its value, or `none` when the map has no such key.
+    trusted mut func take_entry(pos key: &Key) -> (Key, Value)?
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
@@ -177,199 +341,12 @@ struct HashMap<Key, Value>
         return (item.key, item.value);
     }
 
-    /// Returns occupied or vacant access to `key`, reserving only for a vacant entry.
-    trusted mut func entry(pos key: Key) -> Entry<Key, Value>
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
-    {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
-
-        let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, &key, hash = hash);
-
-        if slot.occupied
-        {
-            return occupied_map_entry<Key, Value>(&mut self, index = slot.index);
-        }
-
-        let index: usize = hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
-
-        return vacant_map_entry<Key, Value>(&mut self, key, hash = hash, index = index);
-    }
-
     /// Removes all entries while retaining the allocation.
     trusted mut func clear()
         with(disposable<Key>(), disposable<Value>())
     {
         hash_table_clear<MapItem<Key, Value>>(&mut self.table);
     }
-}
-
-internal func occupied_map_entry<Key, Value>(pos map: &mut HashMap<Key, Value>, index: usize) -> Entry<Key, Value>
-{
-    return Entry.Occupied(
-        {
-            map = map,
-            index = index,
-        }
-    );
-}
-
-internal func vacant_map_entry<Key, Value>(
-    pos map: &mut HashMap<Key, Value>,
-    pos key: Key,
-    hash: usize,
-    index: usize
-) -> Entry<Key, Value>
-{
-    return Entry.Vacant(
-        {
-            map = map,
-            pending_key = key,
-            hash = hash,
-            index = index,
-        }
-    );
-}
-
-/// An occupied hash-map entry.
-struct OccupiedEntry<Key, Value>
-{
-    internal mut map: &mut HashMap<Key, Value>;
-    internal index: usize;
-
-    /// Borrows the entry key.
-    func key() -> &Key
-    {
-        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = self.index);
-
-        return &item.key;
-    }
-
-    /// Borrows the entry value.
-    func get() -> &Value
-    {
-        let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = self.index);
-
-        return &item.value;
-    }
-
-    /// Mutably borrows the entry value.
-    mut func get_mut() -> &mut Value
-    {
-        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
-            &mut self.map.table,
-            index = self.index,
-        );
-
-        return &mut item.value;
-    }
-
-    /// Consumes the entry handle and returns its mutable value borrow.
-    consume func into_mut() -> &mut Value
-    {
-        let map: &mut HashMap<Key, Value> = self.map;
-
-        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
-            &mut map.table,
-            index = self.index,
-        );
-
-        return &mut item.value;
-    }
-
-    /// Replaces and returns the entry value.
-    trusted mut func insert(pos value: Value) -> Value
-    {
-        let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
-            &mut self.map.table,
-            index = self.index,
-        );
-
-        return std.memory.replace<Value>(&mut item.value, value);
-    }
-
-    /// Removes and returns the owned entry.
-    trusted consume func remove() -> (Key, Value)
-    {
-        let map: &mut HashMap<Key, Value> = self.map;
-
-        let item: MapItem<Key, Value> = hash_table_remove_at<MapItem<Key, Value>>(&mut map.table, index = self.index);
-
-        return (item.key, item.value);
-    }
-}
-
-/// A vacant hash-map entry whose insertion capacity is already reserved.
-struct VacantEntry<Key, Value>
-{
-    internal mut map: &mut HashMap<Key, Value>;
-    internal pending_key: Key;
-    internal hash: usize;
-    internal index: usize;
-
-    /// Borrows the key that would be inserted.
-    func key() -> &Key
-    {
-        return &self.pending_key;
-    }
-
-    /// Inserts the value and returns a mutable borrow of it.
-    trusted consume func insert(pos value: Value) -> &mut Value
-    {
-        let map: &mut HashMap<Key, Value> = self.map;
-
-        let item: MapItem<Key, Value> =
-        {
-            key = self.pending_key,
-            value = value,
-        };
-
-        hash_table_insert_at<MapItem<Key, Value>>(&mut map.table, item, hash = self.hash, index = self.index);
-
-        let inserted: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
-            &mut map.table,
-            index = self.index,
-        );
-
-        return &mut inserted.value;
-    }
-}
-
-/// Occupied or vacant access to one hash-map key.
-union Entry<Key, Value>
-{
-    Occupied(pos entry: OccupiedEntry<Key, Value>);
-    Vacant(pos entry: VacantEntry<Key, Value>);
-}
-
-impl Entry<Key, Value>
-{
-    /// Returns the occupied value or inserts `default` into a vacant entry.
-    trusted consume func or_insert(pos default: Value) -> &mut Value
-        with(disposable<Value>())
-    {
-        match consume self
-        {
-            case Entry.Occupied(entry) { return entry.into_mut(); }
-            case Entry.Vacant(entry) { return entry.insert(default); }
-        }
-    }
-
-    /// Returns the occupied value or inserts a lazily produced default into a vacant entry.
-    trusted consume func or_insert_with(pos default: func() -> Value) -> &mut Value
-    {
-        match consume self
-        {
-            case Entry.Occupied(entry) { return entry.into_mut(); }
-            case Entry.Vacant(entry) { return entry.insert(default()); }
-        }
-    }
-}
-
-/// A shared hash-map entry produced during iteration.
-struct HashMapReference<Key, Value>
-{
-    key: &Key;
-    value: &Value;
 }
 
 /// A cursor over shared hash-map entries in unspecified order.
@@ -382,9 +359,9 @@ struct HashMapReadCursor<Key, Value>
 
 impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
 {
-    type Element = HashMapReference<Key, Value>;
+    type Element = (&Key, &Value);
 
-    mut func next() -> HashMapReference<Key, Value>?
+    mut func next() -> (&Key, &Value)?
         borrows(self)
     {
         if self.left == 0
@@ -400,13 +377,7 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
 
         let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = index);
 
-        let reference: HashMapReference<Key, Value> =
-        {
-            key = &item.key,
-            value = &item.value,
-        };
-
-        return reference;
+        return (&item.key, &item.value);
     }
 }
 
@@ -414,7 +385,7 @@ impl HashMapReadCursorFinite = HashMapReadCursor<Key, Value>(FiniteIterator) {}
 
 impl HashMapReadIterable = &HashMap<Key, Value>(Iterable)
 {
-    type Element = HashMapReference<Key, Value>;
+    type Element = (&Key, &Value);
     type Cursor = HashMapReadCursor<Key, Value>;
 
     consume func iterate() -> HashMapReadCursor<Key, Value>
@@ -429,13 +400,6 @@ impl HashMapReadIterable = &HashMap<Key, Value>(Iterable)
     }
 }
 
-/// A mutable hash-map entry produced during iteration. Keys remain shared so their hashes cannot be invalidated.
-struct HashMapReferenceMut<Key, Value>
-{
-    key: &Key;
-    mut value: &mut Value;
-}
-
 /// A cursor over mutable hash-map values in unspecified order.
 struct HashMapWriteCursor<Key, Value>
 {
@@ -446,9 +410,9 @@ struct HashMapWriteCursor<Key, Value>
 
 impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
 {
-    type Element = HashMapReferenceMut<Key, Value>;
+    type Element = (&Key, &mut Value);
 
-    mut func next() -> HashMapReferenceMut<Key, Value>?
+    mut func next() -> (&Key, &mut Value)?
     {
         if self.left == 0
         {
@@ -466,13 +430,7 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
             index = index,
         );
 
-        let reference: HashMapReferenceMut<Key, Value> =
-        {
-            key = &item.key,
-            value = &mut item.value,
-        };
-
-        return reference;
+        return (&item.key, &mut item.value);
     }
 }
 
@@ -480,7 +438,7 @@ impl HashMapWriteCursorFinite = HashMapWriteCursor<Key, Value>(FiniteIterator) {
 
 impl HashMapWriteIterable = &mut HashMap<Key, Value>(Iterable)
 {
-    type Element = HashMapReferenceMut<Key, Value>;
+    type Element = (&Key, &mut Value);
     type Cursor = HashMapWriteCursor<Key, Value>;
 
     consume func iterate() -> HashMapWriteCursor<Key, Value>

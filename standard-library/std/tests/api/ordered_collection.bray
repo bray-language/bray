@@ -61,21 +61,21 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
     {
         key -= 1;
 
-        let replaced: u64? = map.insert(key, key * 10);
+        let replaced: u64? = map.replace(key, key * 10);
 
         std.testing.assert_absent(replaced);
     }
 
     assert(map.length() == 64);
     assert(map.capacity() >= 64);
-    assert(map.contains_key(&31));
-    assert(!map.contains_key(&64));
+    assert(map.contains(&31));
+    assert(!map.contains(&64));
 
     let initial: &u64 = std.testing.assert_present(map.get(&31));
 
     assert(initial == 310);
 
-    let replaced: u64? = map.insert(31, 999);
+    let replaced: u64? = map.replace(31, 999);
 
     assert(std.testing.assert_present(replaced) == 310);
 
@@ -89,15 +89,15 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         value.* = 310;
     }
 
-    let first: std.collection.OrderedMapReference<u64, u64> = std.testing.assert_present(map.first());
-    let last: std.collection.OrderedMapReference<u64, u64> = std.testing.assert_present(map.last());
-    let lower: std.collection.OrderedMapReference<u64, u64> = std.testing.assert_present(map.lower_bound(&20));
-    let upper: std.collection.OrderedMapReference<u64, u64> = std.testing.assert_present(map.upper_bound(&20));
+    let (first, _) = std.testing.assert_present(map.first());
+    let (last, _) = std.testing.assert_present(map.last());
+    let (lower, _) = std.testing.assert_present(map.lower_bound(&20));
+    let (upper, _) = std.testing.assert_present(map.upper_bound(&20));
 
-    assert(first.key == 0);
-    assert(last.key == 63);
-    assert(lower.key == 20);
-    assert(upper.key == 21);
+    assert(first == 0);
+    assert(last == 63);
+    assert(lower == 20);
+    assert(upper == 21);
 
     {
         let source: &std.collection.OrderedMap<u64, u64> = &map;
@@ -107,10 +107,10 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
 
         for expected in 0..entry_count
         {
-            let entry: std.collection.OrderedMapReference<u64, u64> = std.testing.assert_present(cursor.next());
+            let (visited, stored) = std.testing.assert_present(cursor.next());
 
-            assert(entry.key == expected);
-            assert(entry.value == expected * 10);
+            assert(visited == expected);
+            assert(stored == expected * 10);
         }
 
         std.testing.assert_absent(cursor.next());
@@ -125,45 +125,32 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
 
         for expected in lower_key..upper_key
         {
-            let entry: std.collection.OrderedMapReference<u64, u64> = std.testing.assert_present(cursor.next());
+            let (visited, _) = std.testing.assert_present(cursor.next());
 
-            assert(entry.key == expected);
+            assert(visited == expected);
         }
 
         std.testing.assert_absent(cursor.next());
     }
 
+    for (_, value) in mut map
     {
-        let source: &mut std.collection.OrderedMap<u64, u64> = &mut map;
-        let mut cursor: std.collection.OrderedMapWriteCursor<u64, u64> = source(Iterable).iterate();
-
-        while true
-        {
-            let entry: std.collection.OrderedMapReferenceMut<u64, u64> = match cursor.next()
-            {
-                case ?entry { yield entry; }
-                case none { break; }
-            };
-
-            let value: &mut u64 = entry.value;
-
-            value.* += 1;
-        }
+        value.* += 1;
     }
 
     let incremented: &u64 = std.testing.assert_present(map.get(&20));
 
     assert(incremented == 201);
 
-    let removed: (u64, u64) = std.testing.assert_present(map.remove_entry(&31));
+    let removed: (u64, u64) = std.testing.assert_present(map.take_entry(&31));
 
     assert(removed.0 == 31);
     assert(removed.1 == 311);
 
-    assert(std.testing.assert_present(map.remove(&0)) == 1);
-    assert(std.testing.assert_present(map.remove(&63)) == 631);
+    assert(std.testing.assert_present(map.take(&0)) == 1);
+    assert(std.testing.assert_present(map.take(&63)) == 631);
 
-    std.testing.assert_absent(map.remove(&100));
+    std.testing.assert_absent(map.take(&100));
 }
 
 @test
@@ -175,8 +162,8 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
 
     for value in 0..member_count
     {
-        assert(set.insert(value));
-        assert(!set.insert(value));
+        assert(set.replace(value) matches none);
+        assert(set.replace(value) matches ?_);
     }
 
     assert(set.length() == 96);
@@ -226,10 +213,10 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
         std.testing.assert_absent(cursor.next());
     }
 
-    assert(set.remove(&0));
-    assert(set.remove(&47));
-    assert(set.remove(&95));
-    assert(!set.remove(&100));
+    assert(set.take(&0) matches ?_);
+    assert(set.take(&47) matches ?_);
+    assert(set.take(&95) matches ?_);
+    assert(set.take(&100) matches none);
 
     assert(std.testing.assert_present(set.take(&48)) == 48);
 }
@@ -248,7 +235,7 @@ trusted func assert_even_range(
 
     for value in 0..member_count
     {
-        _ = set.insert(value * 2);
+        set.insert(value * 2);
     }
 
     let mut cursor: std.collection.OrderedSetRangeCursor<u64> = set.range(start, end);
@@ -307,7 +294,7 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates()
 
     for value in 0..value_count
     {
-        _ = ascending.insert(value, value);
+        ascending.insert(value, value);
     }
 
     let mut remaining: u64 = value_count;
@@ -316,7 +303,7 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates()
     {
         remaining -= 1;
 
-        _ = descending.insert(remaining);
+        descending.insert(remaining);
     }
 
     for lookup in 0..value_count
@@ -328,8 +315,8 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates()
 
         if lookup % 2 == 0
         {
-            assert(std.testing.assert_present(ascending.remove(&lookup)) == lookup);
-            assert(descending.remove(&lookup));
+            assert(std.testing.assert_present(ascending.take(&lookup)) == lookup);
+            assert(descending.take(&lookup) matches ?_);
         }
     }
 
@@ -340,7 +327,7 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates()
     {
         let retained: bool = value % 2 == 1;
 
-        assert(ascending.contains_key(&value) == retained);
+        assert(ascending.contains(&value) == retained);
         assert(descending.contains(&value) == retained);
     }
 }
@@ -358,7 +345,7 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
 
     for identity in 0..value_count
     {
-        let replaced: OwnedOrderedValue? = map.insert(
+        let replaced: OwnedOrderedValue? = map.replace(
             owned_ordered_value(identity, 1),
             owned_ordered_value(identity + 100, 2),
         );
@@ -366,13 +353,13 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
         std.testing.assert_absent(replaced);
     }
 
-    let replaced: OwnedOrderedValue? = map.insert(owned_ordered_value(20, 1), owned_ordered_value(500, 2));
+    let replaced: OwnedOrderedValue? = map.replace(owned_ordered_value(20, 1), owned_ordered_value(500, 2));
 
     assert(std.testing.assert_present<OwnedOrderedValue>(replaced).identity == 120);
 
     let removed_key: OwnedOrderedValue = owned_ordered_value(10, 1);
 
-    let removed: (OwnedOrderedValue, OwnedOrderedValue) = std.testing.assert_present(map.remove_entry(&removed_key));
+    let removed: (OwnedOrderedValue, OwnedOrderedValue) = std.testing.assert_present(map.take_entry(&removed_key));
 
     assert(removed.0.identity == 10);
     assert(removed.1.identity == 110);
@@ -389,7 +376,7 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
 
         for identity in 0..partial_count
         {
-            _ = partially_consumed.insert(owned_ordered_value(identity, 1), owned_ordered_value(identity + 100, 2));
+            partially_consumed.insert(owned_ordered_value(identity, 1), owned_ordered_value(identity + 100, 2));
         }
 
         let mut cursor: std.collection.OrderedMapMoveCursor<OwnedOrderedValue, OwnedOrderedValue> = partially_consumed(
@@ -407,7 +394,7 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
 
     for identity in 0..value_count
     {
-        assert(set.insert(owned_ordered_value(identity, 1)));
+        assert(set.replace(owned_ordered_value(identity, 1)) matches none);
     }
 
     let replaced_value: OwnedOrderedValue? = set.replace(owned_ordered_value(20, 2));
