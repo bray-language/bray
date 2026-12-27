@@ -7,7 +7,7 @@ use bray_ir::{
     MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate,
     MirSourceAnchor, MirTerminatorKind,
 };
-use bray_symbols::{TypeData, TypeId};
+use bray_symbols::{TypeData, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -62,7 +62,9 @@ impl Lowerer<'_> {
 
         let (boundary, result_type) = match self.selected_propagation(id) {
             SelectedPropagation::Nullable { boundary, result_type } => (*boundary, *result_type),
-            SelectedPropagation::Result { .. } | SelectedPropagation::CurrentRun { .. } => {
+            SelectedPropagation::Result { .. }
+            | SelectedPropagation::Infallible { .. }
+            | SelectedPropagation::CurrentRun { .. } => {
                 panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
             }
         };
@@ -146,6 +148,9 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         let (boundary, result_type, error_conversion) = match self.selected_propagation(id) {
+            &SelectedPropagation::Infallible { success } => {
+                return self.lower_infallible_propagation(id, expression, operand_id, operand_type, success, current);
+            }
             SelectedPropagation::Result { boundary, result_type, error_conversion, .. } => {
                 // MIR owns the selected conversion independently of the checked selection table.
                 (*boundary, *result_type, error_conversion.clone())
@@ -182,6 +187,46 @@ impl Lowerer<'_> {
         self.finish_propagation(id, error, &source, target, propagated)?;
 
         Ok(LoweredExpression::continuing(success, Some(value), source))
+    }
+
+    fn lower_infallible_propagation(
+        &mut self,
+        id: BoundExpressionId,
+        expression: &BoundStructuredExpression,
+        operand_id: BoundExpressionId,
+        operand_type: TypeId,
+        (variant, field): (UnionVariantSymbolId, UnionPayloadFieldSymbolId),
+        current: MirBlockId,
+    ) -> Result<LoweredExpression, LoweringError> {
+        let [value_type, _] = self.named_type_arguments(operand_type)[..] else {
+            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
+        };
+
+        let operand = self.lower_expression(operand_id, current)?;
+
+        let Some(current) = operand.block else {
+            return Ok(operand);
+        };
+
+        let Some(operand) = operand.value else {
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = operand_id
+            );
+        };
+
+        let source = self.source(expression.origin());
+
+        let value = self.project_pattern_value(
+            id,
+            current,
+            &source,
+            operand,
+            PatternProjection::ActiveUnionPayloadField { variant, field },
+            value_type,
+        )?;
+
+        Ok(LoweredExpression::continuing(current, Some(value), source))
     }
 
     pub(in crate::lowering) fn branch_result_value(

@@ -431,7 +431,9 @@ fn selection_matches_expression(
                     SelectedPropagation::Nullable { .. },
                     BoundStructuredExpressionKind::NullablePropagation
                 ) | (
-                    SelectedPropagation::Result { .. } | SelectedPropagation::CurrentRun { .. },
+                    SelectedPropagation::Result { .. }
+                    | SelectedPropagation::Infallible { .. }
+                    | SelectedPropagation::CurrentRun { .. },
                     BoundStructuredExpressionKind::ResultPropagation
                 )
             )

@@ -35,6 +35,11 @@ pub enum SelectedPropagation {
         /// The success variant and its retained payload.
         success: (UnionVariantSymbolId, UnionPayloadFieldSymbolId),
     },
+    /// Take the value of a `Result` whose error type is `never`. It has no error to propagate.
+    Infallible {
+        /// The success variant and its retained payload.
+        success: (UnionVariantSymbolId, UnionPayloadFieldSymbolId),
+    },
     /// Forward `RunResult` panic or cancellation within the current run.
     CurrentRun {
         /// The completed variant and its retained payload.
@@ -51,7 +56,9 @@ impl SelectedPropagation {
     pub const fn success(&self) -> Option<(UnionVariantSymbolId, UnionPayloadFieldSymbolId)> {
         match self {
             Self::Nullable { .. } => None,
-            Self::Result { success, .. } | Self::CurrentRun { success, .. } => Some(*success),
+            Self::Result { success, .. } | Self::Infallible { success } | Self::CurrentRun { success, .. } => {
+                Some(*success)
+            },
         }
     }
 
@@ -67,7 +74,7 @@ impl SelectedPropagation {
     pub const fn boundary(&self) -> Option<SelectedPropagationBoundary> {
         match self {
             Self::Nullable { boundary, .. } | Self::Result { boundary, .. } => Some(*boundary),
-            Self::CurrentRun { .. } => None,
+            Self::Infallible { .. } | Self::CurrentRun { .. } => None,
         }
     }
 
@@ -75,7 +82,7 @@ impl SelectedPropagation {
     pub const fn result_type(&self) -> Option<TypeId> {
         match self {
             Self::Nullable { result_type, .. } | Self::Result { result_type, .. } => Some(*result_type),
-            Self::CurrentRun { .. } => None,
+            Self::Infallible { .. } | Self::CurrentRun { .. } => None,
         }
     }
 
@@ -83,7 +90,7 @@ impl SelectedPropagation {
     pub const fn error_conversion(&self) -> Option<&SelectedConversion> {
         match self {
             Self::Result { error_conversion, .. } => Some(error_conversion),
-            Self::Nullable { .. } | Self::CurrentRun { .. } => None,
+            Self::Nullable { .. } | Self::Infallible { .. } | Self::CurrentRun { .. } => None,
         }
     }
 }

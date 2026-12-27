@@ -253,6 +253,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     CheckedTemplateOperation::Project { subject, member: success.1.into() },
                 )
             }
+            bray_bound_tree::SelectedPropagation::Infallible { success } => {
+                return Ok(CheckedTemplateOperation::Project { subject, member: success.1.into() });
+            }
             bray_bound_tree::SelectedPropagation::CurrentRun { .. } => {
                 panic!("run propagation is excluded from constant templates")
             }
