@@ -444,7 +444,7 @@ mod tests {
                 if let (Some(actual), Some(expected)) = (actual, role.native_signature()) {
                     let indirect = super::runtime_indirect_result_type(&context, &target, role).is_some();
 
-                    // Aggregate inputs, including the configuration record, pass indirectly.
+                    // An aggregate input passes indirectly.
                     assert_eq!(
                         usize::try_from(actual.count_param_types()).expect("parameter count fits"),
                         expected.parameters().len() + usize::from(indirect),

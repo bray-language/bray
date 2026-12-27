@@ -122,8 +122,8 @@ survive generic publication and are instantiated at use sites without adding pub
 
 Native-thread and typed-process helpers own their lifecycle and operational failure boundaries. A typed process protocol
 uses explicit codecs and authenticated product identity, with transport separate from standard streams. Payload commit
-follows reaping and fallible protocol validation. Library budgets control algorithm hierarchies independently of product
-capacity, and scoped algorithms retain ownership until every child resolves.
+follows reaping and fallible protocol validation. Library budgets control algorithm hierarchies, and scoped algorithms
+retain ownership until every child resolves.
 
 ## Inspection
 

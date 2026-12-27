@@ -55,11 +55,11 @@ A conforming runtime must preserve:
 - execution requirements and the handover of tasks from a blocked thread,
 - structured root shutdown.
 
-Native thread creation, child process creation and signalling, typed process-protocol transport, process reaping, and
-hard product resource limits are ordinary standard-library or product services rather than additional built-in runtime
-operations. When an async operation integrates an external completion source with task suspension, it must preserve
-cancellation, ownership, and visibility semantics without blocking a thread that runs tasks. Ordinary parallel budgets
-remain standard-library permit hierarchies and do not grant product-host capacity authority.
+Native thread creation, child process creation and signalling, typed process-protocol transport, and process reaping are
+ordinary standard-library or product services rather than additional built-in runtime operations. When an async
+operation integrates an external completion source with task suspension, it must preserve cancellation, ownership, and
+visibility semantics without blocking a thread that runs tasks. Ordinary parallel budgets remain standard-library permit
+hierarchies.
 
 The report handler is a product-host service and does not require an async scheduler. Synchronous products provide it
 too, even without an interactive debugger or a logging service. A product policy can additionally terminate after a
