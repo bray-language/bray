@@ -279,6 +279,11 @@ where
         self.inference.revision()
     }
 
+    /// Whether an expression is a function or a lambda, which has a type of its own unless its place expects another one.
+    pub(crate) fn has_own_type(&self, expression: BoundExpressionId) -> bool {
+        self.inference.own_type(expression).is_some()
+    }
+
     /// Whether an expression that has no type by now never gets one.
     pub(crate) const fn is_final(&self) -> bool {
         self.inference.is_final()

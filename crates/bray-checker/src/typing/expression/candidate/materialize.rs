@@ -4,7 +4,7 @@ use bray_bound_tree::{BoundCallableTarget, BoundExpression, BoundExpressionId, B
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
-use super::super::generic_inference::infer_call_generic_arguments;
+use super::super::generic_inference::{InferenceFailure, infer_call_generic_arguments};
 use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_candidate_arguments};
 use crate::typing::inference::SessionProgress;
 use crate::{
@@ -23,6 +23,8 @@ pub(super) struct MaterializedCallCandidates<'prepared> {
     /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
     /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
     pub(super) rejection_hint: Option<super::constraints::CandidateRejection>,
+    /// Whether a candidate is left out because an argument that decides its generic arguments has no type yet.
+    pub(super) is_incomplete: bool,
 }
 
 impl<'prepared> MaterializedCallCandidates<'prepared> {
@@ -39,7 +41,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
             || Some(crate::diagnostic::expression_span(request, expression)),
         );
 
-        Self { candidates, diagnostics, rejection_hint }
+        Self { candidates, diagnostics, rejection_hint, is_incomplete: false }
     }
 }
 
@@ -115,6 +117,7 @@ where
     };
 
     let mut diagnostics = DiagnosticBag::new();
+    let mut is_incomplete = false;
 
     let templates = if from_member {
         &member_templates
@@ -149,6 +152,8 @@ where
             match infer_call_generic_arguments(request, prepared.expression, open, parameters, types, is_final) {
                 Ok(inferred) => inferred,
                 Err(failure) => {
+                    is_incomplete |= !is_final && matches!(failure, InferenceFailure::UntypedArgument);
+
                     if is_only_candidate {
                         rejection_hint = Some(super::constraints::CandidateRejection::GenericArguments(failure));
                     }
@@ -167,13 +172,17 @@ where
     }
 
     if prepared.values.is_empty() || from_member {
-        return Ok(Some(MaterializedCallCandidates::new(
+        let mut materialized = MaterializedCallCandidates::new(
             request,
             prepared.expression,
             Cow::Owned(CallableSelectionRequest::canonical_candidates(candidates)),
             diagnostics,
             rejection_hint,
-        )));
+        );
+
+        materialized.is_incomplete = is_incomplete;
+
+        return Ok(Some(materialized));
     }
 
     let Some(callee_type) = types.expression(call.callee()) else {

@@ -821,6 +821,72 @@ overload choose =
         assert!(!diagnostics.contains(&DiagnosticKind::CheckingConflictingCallableOverloadSignature));
     }
 
+    #[test]
+    fn functions_and_lambdas_select_arms_whose_generic_arguments_they_decide() {
+        let compilation = compilation(
+            r#"module app;
+
+struct Failure {}
+
+union Attempt<T, E>
+{
+    Done(pos value: T);
+    Failed(pos error: E);
+}
+
+struct Cell<T>
+{
+    overload fill =
+    {
+        fill_value,
+        fill_attempt,
+    }
+
+    func fill_value(pos make: func() -> T) -> bool
+    {
+        _ = make;
+
+        return true;
+    }
+
+    func fill_attempt<E>(pos make: func() -> Attempt<T, E>) -> E?
+    {
+        _ = make;
+
+        return none;
+    }
+}
+
+func plain() -> i32
+{
+    return 1;
+}
+
+func failing() -> Attempt<i32, Failure>
+{
+    return Attempt.Done(1);
+}
+
+func select(pos cell: &Cell<i32>)
+{
+    let from_function: bool = cell.fill(plain);
+    let from_failing_function: Failure? = cell.fill(failing);
+    let from_lambda: bool = cell.fill(lambda() -> i32 { return 1; });
+    let from_failing_lambda: Failure? = cell.fill(lambda() -> Attempt<i32, Failure> { return Attempt.Done(1); });
+}
+
+func select_whole(pos cell: &Cell<Attempt<i32, Failure>>)
+{
+    let from_function: bool = cell.fill(failing);
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
     const fn is_callable_overload_diagnostic(kind: DiagnosticKind) -> bool {
         matches!(
             kind,

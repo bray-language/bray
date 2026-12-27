@@ -159,6 +159,17 @@ where
             );
         };
 
+        // The own type of a function name or a lambda can still select a candidate that is left out until then, so the
+        // other candidates don't decide yet what the arguments become.
+        if materialized.is_incomplete
+            && call
+                .arguments()
+                .iter()
+                .any(|argument| session.has_own_type(argument.expression()))
+        {
+            continue;
+        }
+
         let available = candidates.iter().collect::<Vec<_>>();
 
         for (ordinal, argument) in call.arguments().iter().enumerate() {
