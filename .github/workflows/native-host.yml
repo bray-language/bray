@@ -168,8 +168,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler runtime-artifact smoke-test
 
-  # Builds the standard library, its tests, the runtime and the smoke programs for Intel Macs, and runs the programs with
-  # Rosetta.
+  # Builds the standard library, its tests, the runtime, the smoke programs and the native execution fixtures for Intel
+  # Macs, and runs the programs with Rosetta.
   # LLVM publishes no toolchain for Intel Macs, so nothing can be built on one.
   intel-mac-programs:
     if: ${{ startsWith(inputs.os, 'macos-') }}

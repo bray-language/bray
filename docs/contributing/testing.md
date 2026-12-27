@@ -362,8 +362,8 @@ cargo xtask readiness native-execution
 The default readiness command excludes native execution. Pass `parser`, `semantic`, `diagnostics`, `dependencies`,
 `lowering`, `memory`, `codegen`, `emission`, `linker`, or `target-parity` to run one structural audit. The command parses
 the Rust workspace once and shares that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures
-twice, inspect their native objects, and execute the linked products. It accepts `--target` for a target whose programs
-the host runs. That is the host itself, and an ARM Mac with Rosetta for Intel Macs. Ordinary Rust test runs do not run these
+twice, inspect their native objects, and execute the linked products. Its default target is
+the host. An ARM Mac with Rosetta also accepts `--target x86_64-apple-darwin`. Ordinary Rust test runs do not run these
 comparatively expensive repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and
 Windows for every pull request that changes code or the grammar.
 
