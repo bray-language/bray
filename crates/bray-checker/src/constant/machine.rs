@@ -198,6 +198,10 @@ pub(super) fn normalize_integer(
         return value;
     };
 
+    if fits_integer_representation(&value, representation, || target_width) {
+        return ConstantValueKind::Integer(value);
+    }
+
     let width = width(representation, target_width);
     let modulus = BigInt::from(1_u8) << usize::from(width);
     let mut reduced = to_big_integer(&value) % &modulus;

@@ -419,6 +419,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "type_fields"
         }
+        Fact::ContractEntryTemplate(callable, _) => {
+            push_symbol(fields, "symbol_kind", "callable", callable.symbol());
+
+            "contract_entry_template"
+        }
         Fact::DeclaredTypeRequirements(declaration) => {
             push_symbol(fields, "symbol_kind", "declaration", *declaration);
 

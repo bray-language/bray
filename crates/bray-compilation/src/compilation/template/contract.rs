@@ -24,7 +24,7 @@ use crate::compilation::{
     constant::imported_code,
     implementation::FulfilledMember,
 };
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// One asserted `ensures` entry of a source callable.
 pub(in crate::compilation) struct AssertedPostconditionEntry {
@@ -151,6 +151,26 @@ impl Compilation {
         callable: CallableDefinitionId,
         ordinal: SymbolOrdinal,
         cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Option<Arc<CheckedTemplate>>>, FactQueryError> {
+        let cell = self.state.contract_entry_templates.cell((callable, ordinal));
+
+        cell.get_or_compute(
+            &self.state.fact_runtime,
+            CompilationFactKey::ContractEntryTemplate(callable, ordinal),
+            cancellation,
+            || {
+                self.compute_declared_predicate_template(callable, ordinal, cancellation)
+                    .map(shared_template)
+            },
+        )
+        .cloned()
+    }
+
+    fn compute_declared_predicate_template(
+        &self,
+        callable: CallableDefinitionId,
+        ordinal: SymbolOrdinal,
+        cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
         let binding = self.binding_context(cancellation)?;
         let owner = callable.symbol();
@@ -248,7 +268,7 @@ impl Compilation {
         target: &ConstantCallTarget,
         index: usize,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<CheckedTemplate>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<Arc<CheckedTemplate>>>, FactQueryError> {
         let binding = self.binding_context(cancellation)?;
 
         match target {
@@ -282,7 +302,7 @@ impl Compilation {
 
                     let address = imported_code(&binding, lambda, code)?;
 
-                    return Ok(self.imported_constant_code(address, cancellation)?.0);
+                    return Ok(shared_template(self.imported_constant_code(address, cancellation)?.0));
                 };
 
                 let syntax = self.execution_declaration_node(owner.source())?;
@@ -290,6 +310,7 @@ impl Compilation {
                 let (clause, expression) = crate::compilation::binder::callable_requirement_source(syntax, index);
 
                 self.anonymous_clause_template(owner, clause, expression, cancellation)
+                    .map(shared_template)
             }
             ConstantCallTarget::Default(_, _) | ConstantCallTarget::Predicate(_) => {
                 panic!("declaration expressions have no independent caller requirements")
@@ -351,6 +372,12 @@ impl Compilation {
 
         Ok(template_result(&built))
     }
+}
+
+fn shared_template(
+    template: DiagnosticResult<Option<CheckedTemplate>>,
+) -> DiagnosticResult<Option<Arc<CheckedTemplate>>> {
+    template.map(|template| template.map(Arc::new))
 }
 
 /// Returns the condition that a failed check of the contract entry `predicate` names. Only an
@@ -479,4 +506,50 @@ fn fulfilled_template(
         template.behavior().clone(),
     )
     .with_memory(template.memory()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use bray_symbols::{CallableDefinitionId, SymbolOrdinal};
+
+    use crate::fact::CancellationToken;
+    use crate::test_support::{compilation, symbol_graph};
+
+    #[test]
+    fn calls_of_a_constant_function_share_the_template_of_its_requirement() {
+        let compilation = compilation(
+            "module app;
+            const func step(pos value: i32) -> i32 requires(value < 4) { return value + 1; }
+            const TOTAL: i32 = step(step(1));",
+        );
+
+        assert!(compilation.semantic_diagnostics().is_empty());
+
+        let symbols = symbol_graph(&compilation);
+
+        let step = symbols
+            .functions()
+            .iter()
+            .find(|function| {
+                symbols
+                    .member_name(function.id().into())
+                    .is_some_and(|name| name.as_str() == "step")
+            })
+            .expect("the module declares the function");
+
+        let step = CallableDefinitionId::try_new(step.id().into()).expect("a function is a callable definition");
+
+        let template = || {
+            compilation
+                .declared_predicate_template(step, SymbolOrdinal::new(0), &CancellationToken::new())
+                .expect("the requirement has a template")
+                .into_parts()
+                .0
+                .expect("a valid requirement has a template")
+        };
+
+        assert!(Arc::ptr_eq(&template(), &template()));
+    }
 }
