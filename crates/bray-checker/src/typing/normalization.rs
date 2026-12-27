@@ -106,6 +106,10 @@ where
 
     /// Resolves type members and closed extents in an already substituted type.
     pub fn normalize_type(&mut self, ty: TypeId) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
+        if self.is_normal(ty) {
+            return Ok(ty);
+        }
+
         if let Some(normalized) = self.normalized.get(&ty).copied() {
             return Ok(normalized);
         }
@@ -118,7 +122,7 @@ where
         let mut pending = vec![(ty, false)];
 
         while let Some((current, ready)) = pending.pop() {
-            if self.normalized.contains_key(&current) {
+            if self.is_normal(current) || self.normalized.contains_key(&current) {
                 continue;
             }
 
@@ -181,6 +185,11 @@ where
             .normalized
             .get(&ty)
             .expect("type normalization finishes its requested root"))
+    }
+
+    /// Whether a type stays as it is, so that its parts need no look.
+    fn is_normal(&self, ty: TypeId) -> bool {
+        self.equalities.is_empty() && self.request.semantic_values().type_is_normal(ty)
     }
 
     fn append_type_arguments(&self, substitution: GenericSubstitutionId, pending: &mut Vec<(TypeId, bool)>) {

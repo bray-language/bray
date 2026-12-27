@@ -6,6 +6,7 @@ use super::super::{
     SemanticValueStoreError, SemanticValueStoreId, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
     id::{InternedValueId, SemanticValueId},
 };
+use super::contents::Contents;
 
 /// The first segment's slot count. Each later segment doubles it.
 const FIRST_SEGMENT: usize = 64;
@@ -17,6 +18,7 @@ const SEGMENTS: usize = 27;
 struct Entry<T> {
     store: SemanticValueStoreId,
     value: Arc<T>,
+    contents: Contents,
 }
 
 /// Interned values by slot.
@@ -96,6 +98,7 @@ where
                 Entry {
                     store: entry.store,
                     value: Arc::clone(&entry.value),
+                    contents: entry.contents,
                 },
             );
         }
@@ -107,7 +110,13 @@ where
         }
     }
 
-    pub(super) fn intern(&self, store: SemanticValueStoreId, data: T) -> Result<I, SemanticValueStoreError> {
+    /// Returns the identity of a value, and finds what a new value contains.
+    pub(super) fn intern(
+        &self,
+        store: SemanticValueStoreId,
+        data: T,
+        contents: impl FnOnce(&T) -> Contents,
+    ) -> Result<I, SemanticValueStoreError> {
         let digest = SemanticValueId::digest(&data);
 
         // Most requests intern an existing value, which needs only shared access.
@@ -115,6 +124,7 @@ where
             return Ok(I::from_value_id(id));
         }
 
+        let contents = contents(&data);
         let mut index = self.index.write().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         if let Some(id) = self.find(&index, digest, &data) {
@@ -130,21 +140,29 @@ where
         let id = SemanticValueId::new(digest, store, slot);
 
         // The value is in place before its ID can be found or returned.
-        self.values.set(slot, Entry { store, value: Arc::new(data) });
+        self.values.set(slot, Entry { store, value: Arc::new(data), contents });
         index.ids.insert_unique(digest, id, |id| id.content_digest());
 
         Ok(I::from_value_id(id))
     }
 
     pub(super) fn get(&self, store: SemanticValueStoreId, id: I) -> &T {
-        self.shared(store, id)
+        &self.entry(store, id).value
     }
 
     pub(super) fn shared(&self, store: SemanticValueStoreId, id: I) -> &Arc<T> {
+        &self.entry(store, id).value
+    }
+
+    pub(super) fn contents(&self, store: SemanticValueStoreId, id: I) -> Contents {
+        self.entry(store, id).contents
+    }
+
+    fn entry(&self, store: SemanticValueStoreId, id: I) -> &Entry<T> {
         let id = id.value_id();
 
         match self.values.get(id.slot()) {
-            Some(entry) if entry.store == id.store() => &entry.value,
+            Some(entry) if entry.store == id.store() => entry,
             _ => panic!("semantic {:?} ID {id:?} is absent from store {store:?}", I::KIND),
         }
     }
