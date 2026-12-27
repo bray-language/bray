@@ -429,3 +429,35 @@ fn a_struct_pattern_on_another_type_still_binds_its_names() {
         );
     }
 }
+
+#[test]
+fn a_borrowed_subject_supplies_its_bare_variants() {
+    for subject in ["Choice", "&Choice", "&mut Choice"] {
+        let compilation = compilation(&format!(
+            r#"module app;
+
+union Choice {{ Empty; Full(pos value: u32); }}
+
+func number(pos choice: {subject}) -> u32
+{{
+    return match choice
+    {{
+        case Empty {{ yield 0; }}
+        case Full(_) {{ yield 1; }}
+    }};
+}}
+
+func is_empty(pos choice: {subject}) -> bool
+{{
+    return choice matches Empty;
+}}
+"#
+        ));
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{subject}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}
