@@ -126,6 +126,7 @@ trusted func paths_keep_parts_that_are_not_unicode()
     // Unix: a `λ`, a wrong byte, a `b`, and the start of a character that is cut off.
     // Windows: a `λ`, the second half of a pair, the whole pair of a crab, and the first half of a pair.
     let unix: bytes<6> = [206, 187, 255, 98, 226, 130];
+
     let windows: bytes<10> = [187, 3, 0, 220, 62, 216, 128, 221, 0, 216];
 
     let (bytes, expected): (&[u8], string) = if target.identity.SYSTEM == "windows"
