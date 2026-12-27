@@ -56,18 +56,36 @@ impl<R: Read> Read for Sha256Reader<R> {
     }
 }
 
+/// How many bytes a stable digest collects before it hashes them. A single number costs much more to hash than to copy.
+const PENDING_BYTES: usize = 256;
+
 /// Incremental BLAKE3 state with platform-independent primitive encoding.
-pub struct StableDigestHasher(blake3::Hasher);
+pub struct StableDigestHasher {
+    state: blake3::Hasher,
+    pending: [u8; PENDING_BYTES],
+    pending_len: usize,
+}
 
 impl StableDigestHasher {
     /// Creates an empty stable digest.
     pub fn new() -> Self {
-        Self(blake3::Hasher::new())
+        Self {
+            state: blake3::Hasher::new(),
+            pending: [0; PENDING_BYTES],
+            pending_len: 0,
+        }
     }
 
     /// Finalizes the complete 256-bit digest.
-    pub fn finalize(self) -> [u8; 32] {
-        *self.0.finalize().as_bytes()
+    pub fn finalize(mut self) -> [u8; 32] {
+        self.hash_pending();
+
+        *self.state.finalize().as_bytes()
+    }
+
+    fn hash_pending(&mut self) {
+        self.state.update(&self.pending[..self.pending_len]);
+        self.pending_len = 0;
     }
 }
 
@@ -79,7 +97,8 @@ impl Default for StableDigestHasher {
 
 impl Hasher for StableDigestHasher {
     fn finish(&self) -> u64 {
-        let digest = self.0.clone().finalize();
+        // The digest can continue afterwards, so the bytes stay pending in it.
+        let digest = self.state.clone().update(&self.pending[..self.pending_len]).finalize();
         let mut prefix = [0; 8];
 
         prefix.copy_from_slice(&digest.as_bytes()[..8]);
@@ -88,7 +107,20 @@ impl Hasher for StableDigestHasher {
     }
 
     fn write(&mut self, bytes: &[u8]) {
-        self.0.update(bytes);
+        if bytes.len() > PENDING_BYTES - self.pending_len {
+            self.hash_pending();
+        }
+
+        if bytes.len() > PENDING_BYTES {
+            self.state.update(bytes);
+
+            return;
+        }
+
+        let end = self.pending_len + bytes.len();
+
+        self.pending[self.pending_len..end].copy_from_slice(bytes);
+        self.pending_len = end;
     }
 
     fn write_u8(&mut self, value: u8) {
@@ -151,7 +183,7 @@ mod tests {
     use std::fs;
     use std::hash::Hasher;
 
-    use super::{StableDigestHasher, sha256_file};
+    use super::{PENDING_BYTES, StableDigestHasher, sha256_file};
 
     #[test]
     fn file_sha256_is_computed_incrementally() {
@@ -174,6 +206,23 @@ mod tests {
                 0x57, 0x88, 0xb7, 0x7a, 0x13, 0xda, 0xf3, 0x30, 0xa4, 0x56, 0xf8, 0x68, 0x12, 0x79, 0xb9,
             ]
         );
+    }
+
+    #[test]
+    fn a_digest_depends_only_on_the_bytes_and_not_on_how_they_were_split() {
+        let bytes = (0..=u8::MAX).cycle().take(5 * PENDING_BYTES).collect::<Vec<_>>();
+        let expected = *blake3::hash(&bytes).as_bytes();
+
+        for part in [1, 7, PENDING_BYTES - 1, PENDING_BYTES, PENDING_BYTES + 1, bytes.len()] {
+            let mut hasher = StableDigestHasher::new();
+
+            for part in bytes.chunks(part) {
+                hasher.write(part);
+            }
+
+            assert_eq!(hasher.finish().to_le_bytes(), expected[..8]);
+            assert_eq!(hasher.finalize(), expected);
+        }
     }
 
     #[test]
