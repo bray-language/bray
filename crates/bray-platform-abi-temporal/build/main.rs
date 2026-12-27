@@ -60,6 +60,7 @@ fn build_temporal(manifest: &Path) {
 
     verify_files(&date, DATE_FILES, DATE_DIGEST, "date provider");
     verify_files(&tzdata, TZDATA_FILES, TZDATA_DIGEST, "timezone database");
+
     verify_files(
         &provider,
         PROVIDER_FILES,

@@ -2,6 +2,8 @@ module bray.standard_library_tests.time;
 
 using std.concurrent;
 using std.numeric;
+using internal std.platform;
+using internal std.platform.PlatformStatus;
 using std.task;
 using std.testing;
 using std.time;

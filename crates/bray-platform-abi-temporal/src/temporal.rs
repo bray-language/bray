@@ -16,11 +16,7 @@ unsafe extern "C" {
         capacity: u64,
         written_or_required: *mut u64,
     ) -> u32;
-    fn bray_temporal_resolve(
-        zone: u64,
-        local_seconds: i64,
-        resolution: *mut NativePlatformTemporalResolution,
-    ) -> u32;
+    fn bray_temporal_resolve(zone: u64, local_seconds: i64, resolution: *mut NativePlatformTemporalResolution) -> u32;
 }
 
 native_platform_export! {

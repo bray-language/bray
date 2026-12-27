@@ -115,8 +115,8 @@ constexpr std::int64_t seconds_of_year_start(int year)
 }
 
 // Returns a time that has the same clock rule and lies in the years for which the database gives right answers. The
-// calendar repeats every 400 years. No zone has changed its clocks before 1600, and from 2800 on the rules of every year
-// are the same.
+// calendar repeats every 400 years. No zone has changed its clocks before 1600, and from 2800 on the rules of every
+// year are the same.
 std::int64_t equivalent_time(std::int64_t seconds)
 {
     constexpr auto first = seconds_of_year_start(1600);
@@ -254,7 +254,8 @@ extern "C" std::uint32_t bray_temporal_observe(
 {
     try
     {
-        const auto info = zone(zone_handle)->get_info(date::sys_seconds{std::chrono::seconds{equivalent_time(seconds)}});
+        const auto info =
+            zone(zone_handle)->get_info(date::sys_seconds{std::chrono::seconds{equivalent_time(seconds)}});
 
         *observation = {
             static_cast<std::int32_t>(info.offset.count()),

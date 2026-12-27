@@ -100,15 +100,11 @@ impl DurationFormat = Duration(std.format.Format<Destination>)
         // The nanoseconds of a negative duration count toward zero, but its text counts away from zero.
         if self.whole_seconds < 0
         {
-            let total: i128 =
-                -(self.whole_seconds as i128 * NANOSECONDS_PER_SECOND as i128 + self.subsecond as i128);
+            let total: i128 = -(self.whole_seconds as i128 * NANOSECONDS_PER_SECOND as i128 + self.subsecond as i128);
 
             text.append_byte(b"-"[0]);
 
-            text.append_number(
-                std.numeric.truncate_to<u64>(total / NANOSECONDS_PER_SECOND as i128),
-                width = 1,
-            );
+            text.append_number(std.numeric.truncate_to<u64>(total / NANOSECONDS_PER_SECOND as i128), width = 1);
 
             text.append_fraction(std.numeric.truncate_to<u32>(total % NANOSECONDS_PER_SECOND as i128));
         }

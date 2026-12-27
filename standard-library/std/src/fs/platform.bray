@@ -107,10 +107,7 @@ internal func decode_platform_metadata(pos value: PlatformFileMetadata) -> Resul
 
     if value.present == 1
     {
-        modified = std.time.Timestamp(
-            value.modified_seconds,
-            nanoseconds = value.modified_nanoseconds
-        );
+        modified = std.time.Timestamp(value.modified_seconds, nanoseconds = value.modified_nanoseconds);
     }
 
     return Ok(

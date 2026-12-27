@@ -48,7 +48,10 @@ struct Date
     /// Creates a date, or returns none when the calendar has no such day.
     const construct(pos year: i32, pos month: u32, pos day: u32) -> Self?
     {
-        if year < -LAST_YEAR || year > LAST_YEAR || month < 1 || month > 12 || day < 1 || day > days_in_month(year, month)
+        if year < -LAST_YEAR || year > LAST_YEAR || month < 1 || month > 12 || day < 1 || day > days_in_month(
+            year,
+            month
+        )
         {
             return none;
         }
@@ -95,6 +98,7 @@ struct Date
     {
         let months: i64 = (self.calendar_year as i64 + period.years() as i64) * 12 + self.month_of_year as i64 - 1 +
             period.months() as i64;
+
         let year: i64 = floor_divide<12>(months);
 
         if year < -(LAST_YEAR as i64) || year > LAST_YEAR as i64
@@ -217,7 +221,8 @@ impl CalendarPeriodEquatable = CalendarPeriod(Equatable<CalendarPeriod>)
 {
     func equals(pos rhs: &CalendarPeriod) -> bool
     {
-        return self.year_count == rhs.year_count && self.month_count == rhs.month_count && self.day_count == rhs.day_count;
+        return self.year_count == rhs.year_count && self.month_count == rhs.month_count && self.day_count ==
+            rhs.day_count;
     }
 }
 
@@ -261,17 +266,39 @@ internal const func days_in_month(pos year: i32, pos month: u32) -> u32
 {
     if month == 2
     {
-        return if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { yield 29; } else { yield 28; };
+        return if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
+        {
+            yield 29;
+        }
+        else
+        {
+            yield 28;
+        };
     }
 
-    return if month == 4 || month == 6 || month == 9 || month == 11 { yield 30; } else { yield 31; };
+    return if month == 4 || month == 6 || month == 9 || month == 11
+    {
+        yield 30;
+    }
+    else
+    {
+        yield 31;
+    };
 }
 
 /// Returns the days from 1970-01-01 to a date.
 internal func day_number(pos year: i64, month: u32, day: u32) -> i64
 {
     // The year starts in March here, so a leap day is its last day.
-    let march_year: i64 = if month <= 2 { yield year - 1; } else { yield year; };
+    let march_year: i64 = if month <= 2
+    {
+        yield year - 1;
+    }
+    else
+    {
+        yield year;
+    };
+
     let march_month: i64 = (month as i64 + 9) % 12;
     let cycle: i64 = floor_divide<400>(march_year);
     let year_of_cycle: i64 = march_year - cycle * 400;
@@ -290,13 +317,29 @@ internal func calendar_day(pos number: i64) -> (i64, u32, u32)
     let day_of_cycle: i64 = shifted - cycle * DAYS_PER_CYCLE;
 
     // Leaves out the leap days before this day, so each year has 365 days.
-    let year_of_cycle: i64 =
-        (day_of_cycle - day_of_cycle / 1460 + day_of_cycle / 36524 - day_of_cycle / 146096) / 365;
+    let year_of_cycle: i64 = (day_of_cycle - day_of_cycle / 1460 + day_of_cycle / 36524 - day_of_cycle / 146096) / 365;
+
     let day_of_year: i64 = day_of_cycle - (365 * year_of_cycle + year_of_cycle / 4 - year_of_cycle / 100);
     let march_month: i64 = (5 * day_of_year + 2) / 153;
     let day: i64 = day_of_year - (153 * march_month + 2) / 5 + 1;
-    let month: i64 = if march_month < 10 { yield march_month + 3; } else { yield march_month - 9; };
-    let year: i64 = cycle * 400 + year_of_cycle + if month <= 2 { yield 1; } else { yield 0; };
+
+    let month: i64 = if march_month < 10
+    {
+        yield march_month + 3;
+    }
+    else
+    {
+        yield march_month - 9;
+    };
+
+    let year: i64 = cycle * 400 + year_of_cycle + if month <= 2
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
 
     return (year, std.numeric.truncate_to<u32>(month), std.numeric.truncate_to<u32>(day));
 }

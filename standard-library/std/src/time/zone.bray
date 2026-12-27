@@ -1,6 +1,5 @@
 trusted module std.time;
 
-using core.memory;
 using std.format;
 using std.hash;
 using std.memory;
@@ -253,7 +252,14 @@ impl LocalTimeResolutionEquatable = LocalTimeResolution(Equatable<LocalTimeResol
         {
             case LocalTimeResolution.Unique(value)
             {
-                yield if let LocalTimeResolution.Unique(other) = rhs { yield value == other; } else { yield false; };
+                yield if let LocalTimeResolution.Unique(other) = rhs
+                {
+                    yield value == other;
+                }
+                else
+                {
+                    yield false;
+                };
             }
             case LocalTimeResolution.Ambiguous(earlier, later)
             {
@@ -410,11 +416,7 @@ internal func zoned_date_time(pos zone: TimeZone, timestamp: Timestamp) -> Zoned
 {
     let mut abbreviation: bytes<ZONE_TEXT_CAPACITY> = [0; ZONE_TEXT_CAPACITY];
 
-    let (observation, _) = observed_zone(
-        zone,
-        seconds = timestamp.seconds(),
-        abbreviation = &mut abbreviation[..],
-    );
+    let (observation, _) = observed_zone(zone, seconds = timestamp.seconds(), abbreviation = &mut abbreviation[..]);
 
     let offset: UtcOffset = offset_from_seconds(observation.offset_seconds);
 
@@ -472,10 +474,7 @@ trusted internal func resolved_local_time(pos zone: TimeZone, local: LocalDateTi
         case _
         {
             // Both times are the moment of the change here.
-            let before: Timestamp = Timestamp(
-                resolution.first_seconds - 1,
-                nanoseconds = NANOSECONDS_PER_SECOND - 1,
-            );
+            let before: Timestamp = Timestamp(resolution.first_seconds - 1, nanoseconds = NANOSECONDS_PER_SECOND - 1);
 
             yield LocalTimeResolution.Nonexistent(
                 existing_date_time(zone, timestamp = before),

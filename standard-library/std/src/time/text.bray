@@ -79,7 +79,15 @@ internal struct TemporalText
     {
         let mut digits: bytes<20> = [b"0"[0]; 20];
         let start: usize = internal std.format.render_decimal_digits(&mut digits[..], end = 20, value = value);
-        let first: usize = if 20 - start < width { yield 20 - width; } else { yield start; };
+
+        let first: usize = if 20 - start < width
+        {
+            yield 20 - width;
+        }
+        else
+        {
+            yield start;
+        };
 
         for index in first..20
         {
@@ -146,7 +154,18 @@ internal struct TemporalText
             self.append_byte(b"+"[0]);
         }
 
-        self.append_number(magnitude(year), width = if is_long { yield 6; } else { yield 4; });
+        self.append_number(
+            magnitude(year),
+            width = if is_long
+            {
+                yield 6;
+            }
+            else
+            {
+                yield 4;
+            }
+        );
+
         self.append_byte(b"-"[0]);
         self.append_number(month as u64, width = 2);
         self.append_byte(b"-"[0]);
@@ -183,7 +202,17 @@ internal struct TemporalText
 
         let distance: u64 = magnitude(seconds as i64);
 
-        self.append_byte(if seconds < 0 { yield b"-"[0]; } else { yield b"+"[0]; });
+        self.append_byte(
+            if seconds < 0
+            {
+                yield b"-"[0];
+            }
+            else
+            {
+                yield b"+"[0];
+            }
+        );
+
         self.append_number(distance / 3600, width = 2);
         self.append_byte(b":"[0]);
         self.append_number(distance % 3600 / 60, width = 2);
@@ -223,7 +252,14 @@ internal func magnitude(pos value: i64) -> u64
 {
     let bits: u64 = std.numeric.truncate_to<u64>(value);
 
-    return if value < 0 { yield std.numeric.wrapping_subtract<u64>(0, bits); } else { yield bits; };
+    return if value < 0
+    {
+        yield std.numeric.wrapping_subtract<u64>(0, bits);
+    }
+    else
+    {
+        yield bits;
+    };
 }
 
 /// Reads the parts of a date or time from the start of a text. An error has the position of the part that is wrong.
@@ -317,7 +353,16 @@ internal struct TemporalReader
 
         self.position += 1;
 
-        let mut year: i32 = try self.read_year_digits(width = if has_plus { yield 6; } else { yield 4; });
+        let mut year: i32 = try self.read_year_digits(
+            width = if has_plus
+            {
+                yield 6;
+            }
+            else
+            {
+                yield 4;
+            }
+        );
 
         // A negative year has six digits only when it needs them.
         if is_negative && self.next_digit() matches ?_
@@ -337,7 +382,16 @@ internal struct TemporalReader
             return Error(self.error(start));
         }
 
-        return Ok(if is_negative { yield -year; } else { yield year; });
+        return Ok(
+            if is_negative
+            {
+                yield -year;
+            }
+            else
+            {
+                yield year;
+            }
+        );
     }
 
     mut func read_year_digits(width: usize) -> Result<i32, ParseError>
@@ -468,7 +522,18 @@ internal struct TemporalReader
         let minutes: u8 = try self.read_part(limit = 60);
         let seconds: i32 = hours as i32 * 3600 + minutes as i32 * 60;
 
-        return Ok(offset_from_seconds(if is_negative { yield -seconds; } else { yield seconds; }));
+        return Ok(
+            offset_from_seconds(
+                if is_negative
+                {
+                    yield -seconds;
+                }
+                else
+                {
+                    yield seconds;
+                }
+            )
+        );
     }
 
     func finish() -> Result<unit, ParseError>

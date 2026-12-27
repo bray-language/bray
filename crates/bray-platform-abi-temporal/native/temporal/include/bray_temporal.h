@@ -44,11 +44,7 @@ std::uint32_t bray_temporal_observe(
     std::uint64_t* written_or_required
 );
 
-std::uint32_t bray_temporal_resolve(
-    std::uint64_t zone,
-    std::int64_t local_seconds,
-    BrayTemporalResolution* resolution
-);
+std::uint32_t bray_temporal_resolve(std::uint64_t zone, std::int64_t local_seconds, BrayTemporalResolution* resolution);
 }
 
 #endif
