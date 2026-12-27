@@ -16,9 +16,9 @@ use super::ExpressionTypeExpectation;
 use super::box_view::{expects_view, view_box};
 use super::context::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
-use super::literal::{contextual_numeric_kind, is_literal_operation};
+use super::literal::{contextual_numeric_kind, is_empty_braces, is_literal_operation};
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
-use super::values::{behind_trust, directly_given_values, element_values, given_values, part_values};
+use super::values::{behind_trust, directly_given_values, given_values, has_type_by_itself, part_values};
 use super::variables::NodeVariables;
 
 pub(super) fn add_intrinsic_constraints(
@@ -516,8 +516,9 @@ pub(super) fn add_expectations<C>(
                 expects_nullable
                     || expects_view(request, expectation.expected())
                     || given_values(request.view(), *value).into_iter().any(|value| {
-                        !element_values(request.view(), value).is_empty()
+                        !part_values(request.view(), value).is_empty()
                             || contextual_numeric_kind(request, value).is_some()
+                            || !has_type_by_itself(request, value)
                     })
             };
 
@@ -559,6 +560,10 @@ pub(super) fn add_expectations<C>(
                 if let Some(expected) = expected {
                     inference.derive_evidence(variable, expected.ty, expectation.expression());
                 }
+            }
+            // `{}` has the type `unit` only until its place expects another one.
+            (BoundExpression::StructConstruction(_), _) if is_empty_braces(request, expectation.expression()) => {
+                inference.derive_evidence(variable, expectation.ty(), expectation.expression());
             }
             (BoundExpression::StructConstruction(construction), _) if construction.head().is_none() => {
                 inference.add_evidence(variable, expectation.ty(), expectation.expression());

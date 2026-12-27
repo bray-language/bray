@@ -28,11 +28,11 @@ pub(crate) use constraints::{
 pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 pub use literal::numeric_literal_types;
 pub(crate) use literal::{
-    contextual_numeric_kind, empty_braces_accept_type, is_literal_operation, numeric_literal_rejects_type,
-    numeric_literals_accept_type,
+    contextual_numeric_kind, empty_braces_accept_type, has_default_type, is_literal_operation,
+    numeric_literal_rejects_type, numeric_literals_accept_type,
 };
 pub(crate) use session::{ExpressionTypeSession, SessionProgress};
 pub(crate) use unresolved::has_reported_part;
 pub(crate) use values::{
-    element_values, given_values, has_type_by_itself, is_absence, is_never, part_values, possible_values,
+    element_values, given_values, has_type_by_itself, is_absence, is_never, makes_value, part_values, possible_values,
 };

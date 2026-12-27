@@ -103,9 +103,10 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
 - The argument is a construction that leaves out the generic arguments of its type, such as `Pair { left = 1 }`, and the
   parameter type is this type with generic arguments, or its nullable type.
 - The argument [borrows](borrow-expressions.md) a numeric literal, a tuple expression, an array expression, a
-  `box(...)` expression, a construction, or an expression that gets such a value from `yield` or `break`. The parameter
-  type is a borrow of the same kind, or its nullable type, and the borrowed expression matches the borrowed type. It
-  doesn't match the nullable type of the borrowed type: `&1` matches `&u8` but not `&(u8?)`.
+  `box(...)` expression, a construction, or an expression that gets its value from `yield` or `break`. The parameter
+  type is a borrow of the same kind, or its nullable type, and the borrowed expression matches the borrowed type. Only an
+  expression that gets its value from `yield` or `break` matches the nullable type of the borrowed type, because it makes
+  a new value: `&1` matches `&u8` but not `&(u8?)`, and `&{ yield 1; }` matches both.
 - The argument can form the [trait view](method-call-expressions.md#method-selection-and-call-checking) that the
   parameter type names.
 

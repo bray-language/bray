@@ -10,8 +10,8 @@ use super::operation::callable_shapes_match;
 use crate::representation::{is_scalar, type_representation};
 use crate::typing::inference::{
     array_length, contained_type, contextual_numeric_kind, element_values, empty_braces_accept_type, given_values,
-    is_absence, is_contextual_variant, is_never, named_without_arguments, numeric_literal_rejects_type,
-    numeric_literals_accept_type, possible_values, qualified_variant_union,
+    has_type_by_itself, is_absence, is_contextual_variant, is_never, makes_value, named_without_arguments,
+    numeric_literal_rejects_type, numeric_literals_accept_type, possible_values, qualified_variant_union,
 };
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -192,14 +192,20 @@ where
         BoundExpression::Structured(structured) if structured.kind() == BoundStructuredExpressionKind::Borrow => {
             let operand = *structured.operands().first()?;
 
-            if !takes_type_from_place(request, operand) {
+            let is_borrow = matches!(place, TypeData::Borrow { kind, .. } if structured.borrow_kind() == Some(*kind));
+
+            if is_borrow && !takes_type_from_place(request, operand)
+                || !is_borrow && has_type_by_itself(request, operand)
+            {
                 return None;
             }
 
             match place {
-                // The storage of a `T` is not the storage of a `T?`.
+                TypeData::Borrow { target, .. } if is_view(values, *target) => return None,
+                // The storage of a `T` is not the storage of a `T?`. An `if` or a block makes new storage.
                 TypeData::Borrow { target, .. }
-                    if is_view(values, *target) || matches!(values.type_data(*target), TypeData::Nullable(_)) =>
+                    if matches!(values.type_data(*target), TypeData::Nullable(_))
+                        && makes_value(request.view(), operand) =>
                 {
                     return None;
                 }
@@ -237,9 +243,9 @@ where
         _ => return None,
     };
 
-    // Once types are final, a value that still has none has its own error.
+    // Once types are final, a value that should have one by itself has its own error.
     let Some(parts) = parts else {
-        return (!is_final).then(|| InputMatch::Rejected(ty.ty()));
+        return (!is_final || !has_type_by_itself(request, value)).then(|| InputMatch::Rejected(ty.ty()));
     };
 
     let mut is_known = true;
@@ -270,6 +276,10 @@ fn takes_type_from_place<C>(request: CheckerUnitView<'_, C>, expression: BoundEx
 where
     C: CheckerRequestContext + ?Sized,
 {
+    if !makes_value(request.view(), expression) {
+        return true;
+    }
+
     given_values(request.view(), expression).into_iter().any(|value| {
         let is_construction = match request.view().expression(value) {
             Some(BoundExpression::BoxConstruction(_) | BoundExpression::StructConstruction(_)) => true,

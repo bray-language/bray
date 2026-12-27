@@ -9,7 +9,7 @@ use bray_symbols::{
 
 use crate::representation::representation_type;
 use crate::typing::inference::{
-    contextual_numeric_kind, given_values, has_type_by_itself, is_absence, is_never, makes_present_value, part_values,
+    given_values, has_default_type, has_type_by_itself, is_absence, is_never, makes_present_value, part_values,
     possible_values,
 };
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
@@ -232,8 +232,8 @@ where
 
         if parts.is_empty() {
             types.given_value(value).is_none_or(|ty| ty.is_recovered())
-                && has_type_by_itself(request.view(), value)
-                && contextual_numeric_kind(request, value).is_none()
+                && has_type_by_itself(request, value)
+                && !has_default_type(request, value)
                 && !types.takes_callable_type(value)
         } else {
             parts.into_iter().any(|part| awaits_type(request, types, part))
@@ -257,7 +257,7 @@ where
     };
 
     // The type that such an argument has comes from another candidate, so it says nothing about this one.
-    if !has_type_by_itself(request.view(), argument) {
+    if !has_type_by_itself(request, argument) {
         return Vec::new();
     }
 

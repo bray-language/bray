@@ -407,3 +407,147 @@ fn a_borrow_of_a_construction_or_of_a_choice_takes_the_type_of_its_place() {
         assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
     }
 }
+
+/// `Mark { value = 1 }` gets its generic argument from its place, so it decides no generic parameter.
+#[test]
+fn a_construction_without_generic_arguments_has_no_type_by_itself() {
+    let declarations = "
+        struct Mark<T> { value: T; }
+        union Slot<T> { Full(pos value: T); Empty; }
+
+        func alike<T>(pos value: T, pos other: T) -> i32 with(disposable<T>()) { return 1; }
+        func marks(pos value: Mark<u8>, pos other: Mark<i32>) -> i32 { return 1; }
+        func slots(pos value: Slot<u8>, pos other: Slot<i32>) -> i32 { return 1; }
+        overload choose = { alike, marks, slots }
+    ";
+
+    for call in [
+        "choose(Mark { value = 1 }, { value = 1 })",
+        "choose(Mark { value = 1 }, Mark { value = 1 })",
+        "choose(Slot.Full(1), .Empty)",
+        "choose(Slot.Empty, Empty)",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
+
+#[test]
+fn a_box_from_a_block_or_a_choice_takes_the_type_of_its_place() {
+    let declarations = "func stored(pos value: box (i32?)) -> i32 { return 1; }";
+
+    for value in [
+        "{ yield box(number); }",
+        "if flag { yield box(number); } else { yield box(none); }",
+        "{ yield { yield box(number); }; }",
+    ] {
+        assert_eq!(errors("", &format!("let result: box (i32?) = {value};")), [], "{value}");
+        assert_eq!(errors(declarations, &format!("let result = stored({value});")), [], "{value}");
+    }
+
+    assert_eq!(errors("", "let result: box box (i32?) = box({ yield box(number); });"), []);
+}
+
+/// `take(none)` is a `u8`, because nothing else in the call can decide the type of the other candidate.
+#[test]
+fn a_call_that_waits_for_nothing_decides_the_literals_around_it() {
+    let declarations = "
+        func seen<T>(pos value: &T) -> i32 { return 1; }
+        func byte(pos value: u8?) -> u8 { return 1; }
+        overload take = { seen, byte }
+
+        func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }
+
+        func small_first<T>(pos value: u8, pos other: T) -> i32 with(disposable<T>()) { return 1; }
+        func flags(pos value: bool, pos other: bool) -> i32 { return 1; }
+        overload choose = { small_first, flags }
+    ";
+
+    for value in [
+        "take(none) + 1",
+        "1 + take(none)",
+        "[1, take(none)]",
+        "if flag { yield 1; } else { yield take(none); }",
+        "both(take(none), 1)",
+        "both(1, take(none))",
+        "choose(1 + { yield 1; }, take(none))",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {value};")), [], "{value}");
+    }
+}
+
+#[test]
+fn empty_braces_give_up_the_type_unit_for_the_type_of_their_place() {
+    let declarations = "
+        struct Options { size: i32 = 1; }
+
+        func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }
+        func one(pos value: Options) -> i32 { return 1; }
+        func pairs<T>(pos value: [T; 2]) -> i32 with(disposable<T>()) { return 1; }
+        overload choose = { one, pairs }
+    ";
+
+    for call in [
+        "both({}, Options {})",
+        "both(Options {}, {})",
+        "both({}, {})",
+        "choose({})",
+        "choose([{}, {}])",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
+
+#[test]
+fn a_borrow_of_none_goes_only_to_a_borrow() {
+    let declarations = "
+        func lent(pos value: r32, pos other: &(i32?)) -> i32 { return 1; }
+        func alike<T>(pos value: T, pos other: T) -> i32 with(disposable<T>()) { return 1; }
+        overload choose = { lent, alike }
+    ";
+
+    assert_eq!(errors(declarations, "let result = choose(1.5, &none);"), []);
+}
+
+/// A block or an `if` makes a new value, which can be nullable.
+#[test]
+fn a_borrow_of_a_value_from_a_block_matches_the_nullable_type() {
+    let declarations = "
+        func lent(pos value: &(i32?)) -> i32 { return 1; }
+        func two(pos value: bool, pos other: i32) -> i32 { return 1; }
+        func other(pos value: bool) -> i32 { return 1; }
+        overload choose = { lent, two }
+        func lent_again(pos value: &(i32?)) -> i32 { return 1; }
+        overload choose_again = { lent_again, other }
+    ";
+
+    for value in [
+        "&{ yield 1; }",
+        "&{ yield number; }",
+        "&if flag { yield number; } else { yield none; }",
+    ] {
+        for call in ["lent", "choose", "choose_again"] {
+            let statement = format!("let result = {call}({value});");
+
+            assert_eq!(errors(declarations, &statement), [], "{statement}");
+        }
+    }
+
+    for call in ["lent", "choose", "choose_again"] {
+        assert_eq!(
+            errors(declarations, &format!("let result = {call}(&number);")).len(),
+            1,
+            "{call}"
+        );
+    }
+}
+
+#[test]
+fn a_wrong_value_inside_an_array_gives_one_error() {
+    assert_eq!(
+        errors(
+            "",
+            "let result: [Pair; 1] = [if flag { yield small; } else { yield { left = 1, right = 2 }; }];"
+        ),
+        [DiagnosticKind::CheckingIncompatibleExpressionType]
+    );
+}

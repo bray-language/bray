@@ -11,6 +11,7 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use crate::representation::{available_representation_type, representation_type, type_representation};
 use crate::typing::expression::is_boolean_result_operator;
 
+use super::constraints::contained_type;
 use super::context::{InferenceTypeId, TypeInferenceContext, TypeSite};
 use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
 use super::variables::NodeVariables;
@@ -188,7 +189,15 @@ where
         )
 }
 
-fn is_empty_braces<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+/// Whether the type that an expression has by itself is only the default of literals, which its context can replace.
+pub(crate) fn has_default_type<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    contextual_numeric_kind(request, expression).is_some() || is_empty_braces(request, expression)
+}
+
+pub(super) fn is_empty_braces<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -251,7 +260,7 @@ impl AdaptableLiterals {
         literals
     }
 
-    /// Gives each numeric literal the type that its context expects.
+    /// Gives each literal the type that its context expects.
     pub(super) fn adapt<C>(&self, request: CheckerUnitView<'_, C>, inference: &mut TypeInferenceContext)
     where
         C: CheckerRequestContext + ?Sized,
@@ -285,12 +294,16 @@ impl AdaptableLiterals {
                 .sourced_evidence(literal.variable)
                 .is_some_and(|evidence| evidence.site != TypeSite::Expression(literal.expression));
 
-            if literal.kind.is_none() || has_other_type {
+            if has_other_type {
                 continue;
             }
 
-            let expected =
-                inference.unique_matching_expectation(literal.variable, |ty| numeric_kind(request, ty) == literal.kind);
+            let expected = inference.unique_matching_expectation(literal.variable, |ty| match literal.kind {
+                Some(kind) => numeric_kind(request, ty) == Some(kind),
+                None => {
+                    empty_braces_accept_type(request, literal.expression, ty) && contained_type(request, ty).is_none()
+                }
+            });
 
             if let Some(expected) = expected {
                 inference.derive_evidence(literal.variable, expected.ty, literal.expression);

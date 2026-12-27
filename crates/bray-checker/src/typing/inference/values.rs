@@ -3,7 +3,9 @@ use bray_bound_tree::{
     CheckedExpressionTypes, ExpressionTypeResult,
 };
 use bray_compiler_known::RepresentationRole;
+use bray_symbols::{AnySymbolId, NamedTypeSymbolId};
 
+use super::constraints::{is_contextual_variant, named_without_arguments, qualified_variant_union};
 use crate::representation::type_representation;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -73,7 +75,7 @@ pub(crate) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionI
 }
 
 /// Whether an expression makes its value, possibly behind trust boundaries, and doesn't get it from a `yield` or `break`.
-pub(super) fn makes_value(view: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
+pub(crate) fn makes_value(view: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
     directly_given_values(view, behind_trust(view, expression)).is_empty()
 }
 
@@ -143,33 +145,62 @@ pub(crate) fn part_values(view: BoundUnitView<'_>, expression: BoundExpressionId
     }
 }
 
-/// Whether an expression has a type without a place that expects one. `none` and a construction that leaves out the name of
-/// its type have none, and neither has a value that is made of them.
-pub(crate) fn has_type_by_itself(view: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
-    given_values(view, expression)
+/// Whether an expression has a type without a place that expects one. `none` and a construction that leaves out its type or
+/// the generic arguments of it have none, and neither has a value that is made of them.
+pub(crate) fn has_type_by_itself<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    given_values(request.view(), expression)
         .into_iter()
-        .any(|value| value_has_type_by_itself(view, value))
+        .any(|value| value_has_type_by_itself(request, value))
 }
 
-fn value_has_type_by_itself(view: BoundUnitView<'_>, value: BoundExpressionId) -> bool {
-    let is_variant = |expression| matches!(view.expression(expression), Some(BoundExpression::LeadingDotVariant(_)));
-    let mut parts = part_values(view, value).into_iter();
+fn value_has_type_by_itself<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if is_contextual_variant(request, value) || leaves_out_generic_arguments(request, value) {
+        return false;
+    }
 
-    match view.expression(value) {
-        Some(BoundExpression::LeadingDotVariant(_)) => false,
-        Some(BoundExpression::Call(call)) => !is_variant(call.callee()),
+    let mut parts = part_values(request.view(), value).into_iter();
+
+    match request.view().expression(value) {
         // `{}` is the value of type `unit` where nothing expects another type.
         Some(BoundExpression::StructConstruction(construction)) => {
             construction.head().is_some() || construction.fields().is_empty()
         }
         Some(BoundExpression::Structured(structured)) => match structured.kind() {
             BoundStructuredExpressionKind::Absence => false,
-            BoundStructuredExpressionKind::Tuple => parts.all(|part| has_type_by_itself(view, part)),
+            BoundStructuredExpressionKind::Tuple => parts.all(|part| has_type_by_itself(request, part)),
             // One element gives the others its type.
-            _ => parts.len() == 0 || parts.any(|part| has_type_by_itself(view, part)),
+            _ => parts.len() == 0 || parts.any(|part| has_type_by_itself(request, part)),
         },
-        _ => parts.len() == 0 || parts.any(|part| has_type_by_itself(view, part)),
+        _ => parts.len() == 0 || parts.any(|part| has_type_by_itself(request, part)),
     }
+}
+
+/// Whether an expression constructs a value of a generic type that it names without generic arguments.
+fn leaves_out_generic_arguments<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let named = match request.view().expression(expression) {
+        Some(BoundExpression::StructConstruction(construction)) => {
+            match construction.head().and_then(|head| named_without_arguments(request, head)) {
+                Some(AnySymbolId::Struct(structure)) => Some(NamedTypeSymbolId::Struct(structure)),
+                _ => None,
+            }
+        }
+        Some(expression) => qualified_variant_union(request, expression).map(NamedTypeSymbolId::Union),
+        None => None,
+    };
+
+    // The declaration of the type reports a failure.
+    named
+        .and_then(|definition| request.context().open_named_type(definition).ok())
+        .is_some_and(|ty| !request.semantic_values().type_is_concrete(ty))
 }
 
 /// Returns the values of the `yield` and `break` expressions that lead to an expression.

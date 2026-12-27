@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundWalkEvent};
 
+use super::values::has_type_by_itself;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// The expressions in one call whose type is still open.
@@ -63,6 +64,38 @@ where
     }
 
     selected
+}
+
+/// Returns the open calls whose arguments all have the types that they have by themselves, or none by themselves. Such a
+/// call waits for nothing, so its result can decide the types of the literals around it.
+pub(super) fn open_calls_with_known_arguments<C>(
+    request: CheckerUnitView<'_, C>,
+    open_calls: &BTreeSet<BoundExpressionId>,
+    mut is_known: impl FnMut(BoundExpressionId) -> bool,
+) -> Vec<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    open_calls
+        .iter()
+        .copied()
+        .filter(|call| {
+            let Some(BoundExpression::Call(call)) = request.view().expression(*call) else {
+                panic!("an open call must be a call: {call:?}");
+            };
+
+            call.arguments().iter().all(|argument| {
+                let argument = argument.expression();
+
+                request
+                    .view()
+                    .expressions_in(argument)
+                    .map(|(expression, _)| expression)
+                    .chain([argument])
+                    .all(|expression| is_known(expression) || !has_type_by_itself(request, expression))
+            })
+        })
+        .collect()
 }
 
 /// Returns the calls that contain no open call. Nothing inside such a call gets a type from another call any more.

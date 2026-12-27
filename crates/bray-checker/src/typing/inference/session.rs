@@ -21,7 +21,7 @@ use super::constraints::{
 use super::context::{SourcedType, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
 use super::literal::AdaptableLiterals;
-use super::open_call::{calls_without_open_call, innermost_open_call_contents};
+use super::open_call::{calls_without_open_call, innermost_open_call_contents, open_calls_with_known_arguments};
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
 use super::values::given_values;
@@ -345,6 +345,20 @@ where
 
                 self.inference.make_final(calls);
             }
+
+            return;
+        }
+
+        let waiting = open_calls.iter().copied().filter(|call| !self.inference.is_final(*call));
+
+        let known = open_calls_with_known_arguments(self.request, &waiting.collect(), |expression| {
+            self.variables
+                .get(expression)
+                .is_none_or(|variable| self.inference.evidence(variable).is_some())
+        });
+
+        if !known.is_empty() {
+            self.inference.make_final(known);
 
             return;
         }
