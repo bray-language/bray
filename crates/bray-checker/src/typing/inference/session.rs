@@ -72,6 +72,8 @@ where
     types: ExpressionTypeDependencies,
     inference: TypeInferenceContext,
     callable_result_type: Option<TypeId>,
+    /// The revision that the last propagation started from. It changes nothing more when the revision is still the same.
+    propagated: Option<u64>,
 }
 
 impl<'view, C> ExpressionTypeSession<'view, C>
@@ -130,6 +132,7 @@ where
             types,
             inference,
             callable_result_type: None,
+            propagated: None,
         })
     }
 
@@ -159,6 +162,9 @@ where
         for &(expression, ty) in input.own_types() {
             self.inference.set_own_type(expression, ty);
         }
+
+        // These say more about the types without a new revision.
+        self.propagated = None;
 
         self.types
             .repeated_array_lengths
@@ -283,12 +289,12 @@ where
     }
 
     pub(crate) fn propagate(&mut self) -> SessionProgress<()> {
-        loop {
+        while self.propagated != Some(self.inference.revision()) {
             if self.request.is_cancelled() {
                 return SessionProgress::Cancelled;
             }
 
-            let revision = self.inference.revision();
+            self.propagated = Some(self.inference.revision());
 
             propagate_dynamic_constraints(
                 self.request,
@@ -300,11 +306,9 @@ where
             );
 
             self.literals.adapt(self.request, &mut self.inference);
-
-            if self.inference.revision() == revision {
-                return SessionProgress::Complete(());
-            }
         }
+
+        SessionProgress::Complete(())
     }
 
     /// Gives the next expressions that nothing expects a type for their default types.
