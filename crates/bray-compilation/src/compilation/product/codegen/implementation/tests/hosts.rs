@@ -397,6 +397,9 @@ fn timed_synchronous_entries_repeat_inside_one_runtime_root() {
         .and_then(|tail| tail.split("\n}").next())
         .unwrap_or_else(|| panic!("timed executable must define its synchronous callback"));
 
+    // Without this, code that is part of the callback would look for a failure again after each store.
+    assert!(callback.contains("ptr noalias"), "{callback}");
+
     assert!(callback.contains(bray_runtime_abi::PERFORMANCE_INTERVAL_BEGIN_SYMBOL));
     assert!(callback.contains(bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL));
     assert!(callback.contains("performance.iteration"));

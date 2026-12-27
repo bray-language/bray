@@ -1,6 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
-use bray_codegen::{CodegenFailure, CodegenOptions, CodegenRequest, LinkableArtifactKind, SizePreference};
+use bray_codegen::{
+    CodegenFailure, CodegenMappings, CodegenOptions, CodegenRequest, LinkableArtifactKind, SizePreference,
+};
 use bray_symbols::ProductKind;
 use inkwell::GlobalVisibility;
 use inkwell::module::{Linkage, Module};
@@ -9,6 +11,7 @@ use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
 use super::boolean::access_whole_bytes;
 use super::choice::add_without_jumps;
 use super::elements::remove_statements;
+use super::outcome::settle_outcomes;
 use super::product::multiply_once;
 use super::sum::add_in_groups;
 use crate::machine::LlvmTargetMachine;
@@ -23,10 +26,13 @@ pub(crate) fn optimize_module(
     };
 
     if optimizes_for_speed(*request.options()) {
-        return optimize_for_speed(module, machine, pipeline);
+        return optimize_for_speed(module, machine, request.mappings(), pipeline);
     }
 
-    machine.run_passes(module, pipeline)
+    machine.run_passes(module, pipeline)?;
+    settle_outcomes(module, request.mappings())?;
+
+    machine.run_passes(module, SETTLED_CHECKS)
 }
 
 /// Whether the backend may let a program grow so that it runs faster.
@@ -45,7 +51,12 @@ const SHORT_FUNCTION: usize = 40;
 /// LLVM gives the call of a local function with one caller a bonus that lets it inline a function of almost any size.
 /// The caller can then become too large for its own callers. So the first round inlines without the bonus. The pipeline
 /// gives it afterwards, but not in a short function that other units can call and may still copy.
-fn optimize_for_speed(module: &Module<'_>, machine: &LlvmTargetMachine, pipeline: &str) -> Result<(), CodegenFailure> {
+fn optimize_for_speed(
+    module: &Module<'_>,
+    machine: &LlvmTargetMachine,
+    mappings: &CodegenMappings,
+    pipeline: &str,
+) -> Result<(), CodegenFailure> {
     let local = module
         .get_functions()
         .map(|function| (function, function.get_linkage()))
@@ -61,6 +72,7 @@ fn optimize_for_speed(module: &Module<'_>, machine: &LlvmTargetMachine, pipeline
     }
 
     machine.run_passes(module, INLINING)?;
+    settle_outcomes(module, mappings)?;
     access_whole_bytes(module)?;
     add_without_jumps(module)?;
     add_in_groups(module)?;
@@ -83,8 +95,9 @@ fn optimize_for_speed(module: &Module<'_>, machine: &LlvmTargetMachine, pipeline
     machine.run_passes(module, pipeline)?;
 
     restore_linkage(kept);
+    settle_outcomes(module, mappings)?;
 
-    machine.run_passes(module, "globaldce")
+    machine.run_passes(module, FAILURE_SEPARATION)
 }
 
 fn instructions<'context>(function: FunctionValue<'context>) -> impl Iterator<Item = InstructionValue<'context>> {
@@ -127,9 +140,22 @@ const INLINING: &str = inlining!();
 /// Prepares a unit for link-time optimization, which repeats everything that this leaves out.
 ///
 /// Inlining and removing what it makes redundant lets the linker see small functions. It also saves the linker work.
-/// The global value numbering forwards the empty call outcomes, which the passes before it cannot do across a loop.
-const LINK_TIME_PREPARATION: &str =
-    concat!("globaldce,", inlining!(), ",globaldce,function(gvn,simplifycfg),hotcoldsplit");
+/// The global value numbering removes repeated loads, which the passes before it cannot do across a loop.
+const LINK_TIME_PREPARATION: &str = concat!("globaldce,", inlining!(), ",globaldce,function(gvn)");
+
+/// Removes the checks of outcomes that turned out to be empty.
+macro_rules! settled_checks {
+    () => {
+        "function(instsimplify,simplifycfg)"
+    };
+}
+
+const SETTLED_CHECKS: &str = settled_checks!();
+
+/// Moves the failures that remain into cold functions.
+///
+/// This exposes small successful paths to inlining and doesn't copy the construction of a panic along with them.
+const FAILURE_SEPARATION: &str = concat!("globaldce,", settled_checks!(), ",hotcoldsplit");
 
 const fn optimization_pipeline(options: CodegenOptions, link_time_optimization: bool) -> Option<&'static str> {
     if !options.runs_backend_optimizations() {
@@ -140,8 +166,7 @@ const fn optimization_pipeline(options: CodegenOptions, link_time_optimization: 
         SizePreference::MinimumSize => "default<Oz>",
         SizePreference::Size => "default<Os>",
         SizePreference::None if link_time_optimization => LINK_TIME_PREPARATION,
-        // Expose small successful paths to inlining while retaining cold panic construction.
-        SizePreference::None => "default<O2>,hotcoldsplit",
+        SizePreference::None => "default<O2>",
     })
 }
 
@@ -171,7 +196,7 @@ mod tests {
 
         assert_eq!(
             optimization_pipeline(options(OptimizationLevel::Full, SizePreference::None), false),
-            Some("default<O2>,hotcoldsplit")
+            Some("default<O2>")
         );
 
         assert_eq!(
@@ -300,7 +325,12 @@ mod tests {
         let machine = LlvmTargetMachine::create(&target).expect("native target is supported");
 
         machine.configure_module(&module);
-        optimize_for_speed(&module, &machine, "default<O2>").expect("the fixture optimizes");
+
+        // The mappings name none of the functions, so no function receives an outcome.
+        let request = bray_codegen::test_support::codegen_request();
+
+        optimize_for_speed(&module, &machine, request.request().mappings(), "default<O2>")
+            .expect("the fixture optimizes");
 
         module
     }
