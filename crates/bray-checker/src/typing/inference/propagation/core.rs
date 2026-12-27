@@ -326,17 +326,6 @@ fn infer_borrow<C>(
         matches!(data, TypeData::Borrow { kind: expected, .. } if *expected == kind)
     });
 
-    let expected = expected.or_else(|| {
-        let evidence = inference.evidence(variable).filter(|ty| {
-            let data = request.semantic_values().type_data(*ty);
-
-            matches!(data, TypeData::Borrow { kind: selected, target }
-            if *selected == kind && matches!(request.semantic_values().type_data(*target), TypeData::TraitView(_)))
-        })?;
-
-        Some(ExpectedType::of_place(evidence))
-    });
-
     if let Some(expected) = expected {
         let data = request.semantic_values().type_data(expected.ty);
 

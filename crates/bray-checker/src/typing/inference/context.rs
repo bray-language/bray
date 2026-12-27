@@ -108,6 +108,8 @@ pub(super) struct TypeInferenceContext {
     is_final: bool,
     /// Each with the variable that needs one type, when that is not one of the values.
     value_conflicts: BTreeSet<(ValueConflict, Option<InferenceTypeId>)>,
+    /// Two elements of each array whose elements don't have one type, unless its place decides that type later.
+    element_conflicts: BTreeMap<BoundExpressionId, ValueConflict>,
     revision: u64,
 }
 
@@ -123,6 +125,7 @@ impl TypeInferenceContext {
             shows_own_types: false,
             is_final: false,
             value_conflicts: BTreeSet::new(),
+            element_conflicts: BTreeMap::new(),
             revision: 0,
         }
     }
@@ -261,7 +264,7 @@ impl TypeInferenceContext {
         }
     }
 
-    /// Forgets the type that an expression has because of its parts, so that the parts give it one again.
+    /// Forgets the type or the error that an expression has because of its parts, so that the parts give it one again.
     pub(super) fn forget_derived_evidence(&mut self, id: InferenceTypeId, expression: BoundExpressionId) {
         let root = self.find(id);
         let index = root.to_index().expect("an inference variable has a host index");
@@ -272,6 +275,9 @@ impl TypeInferenceContext {
             .is_some_and(|current| current.site == TypeSite::Expression(expression))
         {
             node.evidence = None;
+            node.is_recovered = false;
+
+            self.element_conflicts.remove(&expression);
             self.revision = self.revision.saturating_add(1);
         }
     }
@@ -530,8 +536,13 @@ impl TypeInferenceContext {
     }
 
     /// Reports that two values do not have the one type that they need.
-    pub(super) fn add_value_conflict(&mut self, left: SourcedType, right: SourcedType) {
+    fn add_value_conflict(&mut self, left: SourcedType, right: SourcedType) {
         self.value_conflicts.insert((ValueConflict::new(left, right), None));
+    }
+
+    /// Reports that two elements of an array do not have the one type that they need.
+    pub(super) fn add_element_conflict(&mut self, array: BoundExpressionId, left: SourcedType, right: SourcedType) {
+        self.element_conflicts.insert(array, ValueConflict::new(left, right));
     }
 
     /// Reports each value whose type is not the expected one. `contained_type` returns the type `T` that `T?` contains.
@@ -662,6 +673,9 @@ impl TypeInferenceContext {
     /// is a mismatch with that place. A value that one error names is not part of another.
     fn reported_conflicts(&mut self) -> TypeConflicts {
         let mut remaining = Vec::new();
+        let elements = std::mem::take(&mut self.element_conflicts).into_values();
+
+        self.value_conflicts.extend(elements.map(|conflict| (conflict, None)));
 
         for (conflict, variable) in std::mem::take(&mut self.value_conflicts) {
             let expected = variable

@@ -22,12 +22,15 @@ pub(crate) use cardinality::{array_generator_diagnostic, iteration_problem, sour
 pub(crate) use check::check_expression_types;
 pub(crate) use check::diagnostic_type;
 pub(crate) use check::finish_expression_types_with_deferred;
-pub(crate) use constraints::makes_present_value;
+pub(crate) use constraints::{contained_type, makes_present_value};
 pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 pub use literal::numeric_literal_types;
 pub(crate) use literal::{
-    contextual_numeric_kind, empty_braces_accept_type, numeric_literal_accepts_type, numeric_literal_rejects_type,
+    contextual_numeric_kind, empty_braces_accept_type, is_literal_operation, numeric_literal_rejects_type,
+    numeric_literals_accept_type,
 };
 pub(crate) use session::{ExpressionTypeSession, SessionProgress};
 pub(crate) use unresolved::has_reported_part;
-pub(crate) use values::{element_values, given_values, is_absence, is_never, possible_values};
+pub(crate) use values::{
+    element_values, given_values, has_type_by_itself, is_absence, is_never, part_values, possible_values,
+};

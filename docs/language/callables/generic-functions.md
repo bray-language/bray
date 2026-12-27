@@ -54,8 +54,9 @@ parameter, the argument type decides it. A value of type `T` for a parameter of 
 
 - The first argument that decides a generic parameter settles it. Every other argument must then
   [match its parameter type](../expressions/arguments.md#argument-type-matching).
-- A numeric literal decides a generic parameter only when no other argument does. It then has its
-  [default type](../expressions/literal-expressions.md#literal-defaults).
+- A numeric literal decides a generic parameter only when nothing else in the arguments does. It then has its
+  [default type](../expressions/literal-expressions.md#literal-defaults). This also holds for a literal inside a tuple,
+  an array, `box(...)` or a borrow, as in `(1, true)` or `box(1)`.
 - An argument of type `never` also decides a generic parameter only when no other argument does.
 - `none` and default values decide nothing.
 

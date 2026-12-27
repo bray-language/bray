@@ -16,9 +16,9 @@ use super::ExpressionTypeExpectation;
 use super::box_view::{expects_view, view_box};
 use super::context::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
-use super::literal::contextual_numeric_kind;
+use super::literal::{contextual_numeric_kind, is_literal_operation};
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
-use super::values::{behind_trust, directly_given_values, element_values};
+use super::values::{behind_trust, directly_given_values, element_values, part_values};
 use super::variables::NodeVariables;
 
 pub(super) fn add_intrinsic_constraints(
@@ -176,6 +176,11 @@ pub(super) fn add_relationship_constraints<C>(
                 };
 
                 inference.add_evidence(variable, ty, expression_id);
+            }
+            BoundExpression::Unary(_) | BoundExpression::Binary(_) if is_literal_operation(request, expression_id) => {
+                for operand in expression.child_expressions().filter_map(|operand| variables.get(operand)) {
+                    inference.unify(variable, operand);
+                }
             }
             BoundExpression::Block(block) => {
                 if let Some(block_variable) = block_variables.get(block.block()) {
@@ -396,7 +401,7 @@ pub(super) fn add_operand_expectation<C>(
 }
 
 /// Returns the type `T` that a nullable type `T?` contains.
-pub(super) fn contained_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
+pub(crate) fn contained_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -491,8 +496,8 @@ pub(super) fn add_expectations<C>(
 
         let is_new = inference.add_expectation(variable, expectation.expected());
 
-        // What its place expects can change the type that a tuple or an array gets from its elements.
-        if is_new && !element_values(request.view(), expectation.expression()).is_empty() {
+        // What its place expects can change the type that a tuple, an array, a box or a borrow gets from its parts.
+        if is_new && !part_values(request.view(), expectation.expression()).is_empty() {
             inference.forget_derived_evidence(variable, expectation.expression());
         }
 
@@ -511,6 +516,7 @@ pub(super) fn add_expectations<C>(
                 expects_nullable
                     || expects_view(request, expectation.expected())
                     || !element_values(request.view(), *value).is_empty()
+                    || contextual_numeric_kind(request, *value).is_some()
             };
 
             if !values.iter().any(adapts) {
@@ -551,16 +557,6 @@ pub(super) fn add_expectations<C>(
                 if let Some(expected) = expected {
                     inference.derive_evidence(variable, expected.ty, expectation.expression());
                 }
-            }
-            // The operand is what doesn't fit when it has another type than the expected target.
-            (BoundExpression::Structured(borrow), TypeData::Borrow { kind, .. })
-                if borrow.kind() == BoundStructuredExpressionKind::Borrow && borrow.borrow_kind() == Some(*kind) =>
-            {
-                inference.replace_evidence(variable, expectation.ty(), expectation.expression());
-            }
-            // A box that takes its type from its operand until its context is known gets the type of the context.
-            (BoundExpression::BoxConstruction(_), TypeData::OwnedIndirection { .. }) => {
-                inference.replace_evidence(variable, expectation.ty(), expectation.expression());
             }
             (BoundExpression::StructConstruction(construction), _) if construction.head().is_none() => {
                 inference.add_evidence(variable, expectation.ty(), expectation.expression());

@@ -28,10 +28,11 @@ pub(super) struct MaterializedCallCandidates<'prepared> {
     /// The generic candidates that were left out because their parameters don't go with the arguments of the call. They
     /// say nothing about its types.
     pub(super) unfit: Vec<CallableCandidate>,
-    /// The generic candidates that were left out because an argument still has no type, with the generic parameters that
-    /// the call leaves out.
+    /// The generic candidates that need the type of an argument that has none, with the generic parameters that the call
+    /// leaves out.
     pub(super) undecided: Vec<(CallableCandidate, Vec<GenericParameterSymbolId>)>,
-    /// Whether another generic candidate was left out.
+    /// Whether a generic candidate was left out for another reason than its parameters, for example because it is
+    /// undecided.
     pub(super) is_incomplete: bool,
 }
 

@@ -127,6 +127,51 @@ pub(crate) fn element_values(view: BoundUnitView<'_>, expression: BoundExpressio
     }
 }
 
+/// Returns the expressions whose types form the type of a tuple, an array, a box or a borrow.
+pub(crate) fn part_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
+    match view.expression(expression) {
+        Some(BoundExpression::BoxConstruction(construction)) => construction
+            .arguments()
+            .first()
+            .map(|argument| argument.expression())
+            .into_iter()
+            .collect(),
+        Some(BoundExpression::Structured(structured)) if structured.kind() == BoundStructuredExpressionKind::Borrow => {
+            structured.operands().to_vec()
+        }
+        _ => element_values(view, expression),
+    }
+}
+
+/// Whether an expression has a type without a place that expects one. `none` and a construction that leaves out the name of
+/// its type have none, and neither has a value that is made of them.
+pub(crate) fn has_type_by_itself(view: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
+    given_values(view, expression)
+        .into_iter()
+        .any(|value| value_has_type_by_itself(view, value))
+}
+
+fn value_has_type_by_itself(view: BoundUnitView<'_>, value: BoundExpressionId) -> bool {
+    let is_variant = |expression| matches!(view.expression(expression), Some(BoundExpression::LeadingDotVariant(_)));
+    let mut parts = part_values(view, value).into_iter();
+
+    match view.expression(value) {
+        Some(BoundExpression::LeadingDotVariant(_)) => false,
+        Some(BoundExpression::Call(call)) => !is_variant(call.callee()),
+        // `{}` is the value of type `unit` where nothing expects another type.
+        Some(BoundExpression::StructConstruction(construction)) => {
+            construction.head().is_some() || construction.fields().is_empty()
+        }
+        Some(BoundExpression::Structured(structured)) => match structured.kind() {
+            BoundStructuredExpressionKind::Absence => false,
+            BoundStructuredExpressionKind::Tuple => parts.all(|part| has_type_by_itself(view, part)),
+            // One element gives the others its type.
+            _ => parts.len() == 0 || parts.any(|part| has_type_by_itself(view, part)),
+        },
+        _ => parts.len() == 0 || parts.any(|part| has_type_by_itself(view, part)),
+    }
+}
+
 /// Returns the values of the `yield` and `break` expressions that lead to an expression.
 fn transferred_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
     let bound = view.expression(expression).expect("a checked expression is committed");

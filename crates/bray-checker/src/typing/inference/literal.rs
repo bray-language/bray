@@ -11,11 +11,11 @@ use crate::{CheckerRequestContext, CheckerUnitView};
 use crate::representation::{available_representation_type, representation_type, type_representation};
 use crate::typing::expression::is_boolean_result_operator;
 
-use super::context::{InferenceTypeId, TypeInferenceContext};
+use super::context::{InferenceTypeId, TypeInferenceContext, TypeSite};
 use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
 use super::variables::NodeVariables;
 
-pub(crate) fn numeric_literal_accepts_type<C>(
+pub(super) fn numeric_literal_accepts_type<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     ty: TypeId,
@@ -41,6 +41,18 @@ where
     };
 
     literal_numeric_kind(literal.kind()).is_some_and(|kind| numeric_kind(request, ty) == Some(kind))
+}
+
+/// Whether an expression of numeric literals, such as `-1`, can have a type.
+pub(crate) fn numeric_literals_accept_type<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    ty: TypeId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    contextual_numeric_kind(request, expression).is_some_and(|kind| numeric_kind(request, ty) == Some(kind))
 }
 
 /// Returns the kind of number that an expression of numeric literals forms, which its context gives a type.
@@ -80,6 +92,22 @@ where
         }
         _ => None,
     }
+}
+
+/// Whether an operation on numeric literals has one type for its operands and its result, such as `-1` or `1 + 2`.
+pub(crate) fn is_literal_operation<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let kind = contextual_numeric_kind(request, expression);
+
+    kind.is_some()
+        && request
+            .view()
+            .expression(expression)
+            .expect("a checked expression is committed")
+            .child_expressions()
+            .all(|operand| contextual_numeric_kind(request, operand) == kind)
 }
 
 /// Returns the types that an expression of numeric literals can get, or nothing for another expression.
@@ -251,7 +279,12 @@ impl AdaptableLiterals {
         }
 
         for literal in &self.simple {
-            if literal.kind.is_none() || inference.evidence(literal.variable).is_some() {
+            // The default type of a literal gives way when a call that chose its candidate by that type expects another.
+            let has_other_type = inference
+                .sourced_evidence(literal.variable)
+                .is_some_and(|evidence| evidence.site != TypeSite::Expression(literal.expression));
+
+            if literal.kind.is_none() || has_other_type {
                 continue;
             }
 
@@ -259,7 +292,7 @@ impl AdaptableLiterals {
                 inference.unique_matching_expectation(literal.variable, |ty| numeric_kind(request, ty) == literal.kind);
 
             if let Some(expected) = expected {
-                inference.add_evidence(literal.variable, expected.ty, literal.expression);
+                inference.derive_evidence(literal.variable, expected.ty, literal.expression);
             }
         }
     }
@@ -590,7 +623,8 @@ mod tests {
         let element = representation(&unit, RepresentationRole::ScalarU8);
         let array = array_type(element, 2);
 
-        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
+        let input =
+            ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(expressions[2], array)]);
 
         let result = completed_expression_check(&unit, &input);
 
@@ -625,7 +659,8 @@ mod tests {
         let count = representation(&unit, RepresentationRole::ScalarUsize);
         let array = array_type(element, 2);
 
-        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
+        let input =
+            ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(expressions[2], array)]);
 
         let result = completed_expression_check(&unit, &input);
 

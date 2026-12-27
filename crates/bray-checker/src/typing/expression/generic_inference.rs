@@ -8,7 +8,7 @@ use bray_symbols::{
 };
 
 use crate::representation::representation_type;
-use crate::typing::inference::{is_absence, is_never, makes_present_value, possible_values};
+use crate::typing::inference::{has_type_by_itself, is_absence, is_never, makes_present_value, possible_values};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 /// The generic arguments that the arguments of a call select.
@@ -138,6 +138,11 @@ where
     };
 
     for (argument, parameter) in argument_parameters(request, expression, candidate)? {
+        // A parameter that names no generic parameter says nothing about the generic arguments.
+        if request.semantic_values().type_is_concrete(parameter) {
+            continue;
+        }
+
         let actual_types = argument_types(request, types, argument, is_final);
 
         if let Some(actual) = types.expression(argument)
@@ -221,6 +226,11 @@ where
     let Some(actual) = types.given_value(argument) else {
         return Vec::new();
     };
+
+    // The type that such an argument has comes from another candidate, so it says nothing about this one.
+    if !has_type_by_itself(request.view(), argument) {
+        return Vec::new();
+    }
 
     let values = possible_values(request, types, argument);
 

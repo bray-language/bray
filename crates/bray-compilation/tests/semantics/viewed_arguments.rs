@@ -47,6 +47,10 @@ const JOBS: &str = r#"
         overload put = { put_job, put_flag }
     }
 
+    func all_jobs(pos jobs: [&view Job; 2]) {}
+    func lent_jobs(pos jobs: &[&view Job; 2]) {}
+    func nested_jobs(pos jobs: ([[&view Job; 2]; 1], i32)) {}
+
     func print() -> box Print { return box(Print { value = 1 }); }
     func scan() -> box Scan { return box(Scan { value = 1 }); }
     func note() -> box Note { return box(Note { value = 1 }); }
@@ -141,4 +145,22 @@ fn a_constraint_lets_an_overload_form_a_view() {
 
     assert_eq!(generic("with(T: Job)"), []);
     assert_eq!(generic(""), [DiagnosticKind::CheckingIncompatibleCandidate]);
+}
+
+#[test]
+fn an_array_of_borrows_takes_the_views_that_its_place_expects_later() {
+    assert_errors(
+        &[
+            "all_jobs([&a.*, &b.*]);",
+            "lent_jobs(&[&a.*, &b.*]);",
+            "nested_jobs(([[&a.*, &b.*]], 1));",
+            "let mut jobs: [&view Job; 2] = [&a.*, &a.*]; jobs = [&b.*, &a.*];",
+        ],
+        &[],
+    );
+}
+
+#[test]
+fn an_array_of_borrows_of_different_types_needs_a_place_that_expects_views() {
+    assert_errors(&["let jobs = [&a.*, &b.*];"], &[DiagnosticKind::CheckingDifferentValueTypes]);
 }

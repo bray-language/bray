@@ -94,8 +94,14 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
 - The argument has type `never`. Such an argument doesn't rule out any overload.
 - The argument gets its value from `yield` or `break` expressions, as an `if` can, and each value that they supply
   matches the parameter type. A value of type `never` is not compared.
-- The argument is a tuple expression or an array expression, the parameter type is a tuple or array type with as many
-  elements, or its nullable type, and each element matches its element type.
+- The argument is a tuple expression or an array expression, `[element; count]` included, the parameter type is a tuple
+  or array type with as many elements, or its nullable type, and each element matches its element type.
+- The argument is a `box(...)` expression, the parameter type is a box type with the same storage policy, or its nullable
+  type, and the contained expression matches the contained type.
+- The argument [borrows](borrow-expressions.md) a numeric literal, a tuple expression, an array expression or a
+  `box(...)` expression, the parameter type is a borrow of the same kind, or its nullable type, and the borrowed
+  expression matches the borrowed type. It doesn't match the nullable type of the borrowed type: `&1` matches `&u8` but
+  not `&(u8?)`.
 - The argument can form the [trait view](method-call-expressions.md#method-selection-and-call-checking) that the
   parameter type names.
 

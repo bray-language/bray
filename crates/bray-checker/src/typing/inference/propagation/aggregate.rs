@@ -64,7 +64,7 @@ pub(super) fn infer_array<C>(
         return;
     };
 
-    let expected = contextual_container_element(request, variable, inference, array_element);
+    let expected = expected_container_element(request, variable, inference, array_element);
 
     if let Some((_, element)) = expected {
         for &operand in operands {
@@ -95,7 +95,7 @@ pub(super) fn infer_array<C>(
         .iter()
         .find(|element| element.ty != first.ty && element.ty != types.never)
     {
-        inference.add_value_conflict(first, different);
+        inference.add_element_conflict(expression_id, first, different);
 
         add_recovered_aggregate(expression_id, variables, types, inference);
 
@@ -184,7 +184,7 @@ pub(super) fn infer_repeated_array<C>(
         inference.mark_recovered(variable);
     }
 
-    let expected = contextual_container_element(request, variable, inference, array_element);
+    let expected = expected_container_element(request, variable, inference, array_element);
 
     if let Some((_, element)) = expected {
         add_operand_expectation(request, Some(*value), Some(element), variables, inference);
@@ -438,7 +438,7 @@ pub(super) fn infer_array_generator<C>(
         return;
     };
 
-    if let Some((ty, element)) = contextual_container_element(request, variable, inference, array_element) {
+    if let Some((ty, element)) = expected_container_element(request, variable, inference, array_element) {
         expect_of_join(request, result_variable, element, inference);
         inference.add_evidence(variable, ty.ty, expression_id);
 
@@ -464,23 +464,8 @@ pub(super) fn infer_array_generator<C>(
     }
 }
 
-pub(super) fn contextual_container_element<C>(
-    request: CheckerUnitView<'_, C>,
-    variable: InferenceTypeId,
-    inference: &mut TypeInferenceContext,
-    element: fn(&TypeData) -> Option<TypeId>,
-) -> Option<(ExpectedType, ExpectedType)>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    expected_container_element(request, variable, inference, element).or_else(|| {
-        let container = ExpectedType::of_place(inference.evidence(variable)?);
-
-        element(request.semantic_values().type_data(container.ty)).map(|element| (container, container.part(element)))
-    })
-}
-
-fn expected_container_element<C>(
+/// Returns the type that the context expects of a container, and of its elements.
+pub(super) fn expected_container_element<C>(
     request: CheckerUnitView<'_, C>,
     variable: InferenceTypeId,
     inference: &mut TypeInferenceContext,

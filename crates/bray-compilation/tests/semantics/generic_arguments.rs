@@ -58,6 +58,10 @@ fn calling(statement: &str) -> Compilation {
             func fitting<T>(pos value: i32, pos other: T) -> T {{ return other; }}
             overload pick = {{ short, bytes_only, fitting }}
 
+            func other_bytes(pos value: u8, pos other: u8) -> i32 {{ return 1; }}
+            func other_fitting<T>(pos value: i32, pos other: T) -> T {{ return other; }}
+            overload choose = {{ other_bytes, other_fitting }}
+
             func shown(pos value: &view Named) -> i32 {{ return value.name(); }}
             func shown_pair<A, B>(pos value: A, pos other: B) -> i32 with(disposable<A>(), disposable<B>()) {{ return 1; }}
             overload show = {{ shown, shown_pair }}
@@ -82,6 +86,30 @@ fn calling(statement: &str) -> Compilation {
             func far<T>(pos a: T, pos b: T, pos c: i32, pos d: i32) -> i32 with(disposable<T>(), integer<T>()) {{ return 1; }}
             overload distant = {{ near, far }}
 
+            func nothing<T>(pos value: T?) -> i32 with(disposable<T>()) {{ return 1; }}
+            func nothing_else(pos value: u8?, pos other: i32) -> i32 {{ return 1; }}
+            overload unknown = {{ nothing, nothing_else }}
+
+            func optional<T>(pos value: T, pos other: u8?) -> i32 with(disposable<T>()) {{ return 1; }}
+            func optional_three(pos a: i32, pos b: u8?, pos c: i32) -> i32 {{ return 1; }}
+            overload maybe = {{ optional_three, optional }}
+
+            func painted<T>(pos value: &u8, pos seen: &Holder, pos other: T) -> i32 with(disposable<T>()) {{ return 1; }}
+            func drawn<T>(pos value: T, pos seen: &view Named, pos other: i32) -> i32 with(disposable<T>()) {{ return 1; }}
+            overload draw = {{ painted, drawn }}
+
+            func numbered(pos value: u8?, pos other: (&view Named, u8)) -> i32 {{ return 1; }}
+            func flagged(pos value: i32, pos other: bool) -> i32 {{ return 1; }}
+            overload shaped = {{ numbered, flagged }}
+
+            func pair_beside(pos value: (&view Named, u8), pos other: i32) -> i32 {{ return 1; }}
+            func pair_alike<T>(pos value: T, pos other: T) -> i32 with(disposable<T>()) {{ return 1; }}
+            overload show_pair = {{ pair_beside, pair_alike }}
+
+            func list_beside(pos value: [(&view Named)?; 2], pos other: i32) -> i32 {{ return 1; }}
+            func list_alike<T>(pos value: T, pos other: T) -> i32 with(disposable<T>()) {{ return 1; }}
+            overload show_list = {{ list_beside, list_alike }}
+
             func check(pos number: i32, pos small: u8, pos wide: u32, pos bytes: &[u8; 4], pos holder: &Holder) -> i32
             {{
                 {statement}
@@ -94,7 +122,7 @@ fn calling(statement: &str) -> Compilation {
 
 #[test]
 fn ordinary_arguments_decide_generic_arguments() {
-    for statement in [
+    let rejected = [
         "let value: i32 = echo(number);",
         "let value: i32 = echo(1);",
         "let value: u8 = first(small, 1);",
@@ -111,19 +139,35 @@ fn ordinary_arguments_decide_generic_arguments() {
         "let value: i32 = echo(return 1);",
         "let value: i32 = pick(number, 2);",
         "let value: i32 = pick(number, 300);",
+        "let value: i32 = choose(number, 2);",
         "let local = Holder { number = 1 }; let value: i32 = show(&local);",
         "let local = Holder { number = 1 }; let value: i32 = show_tuple((&local, 1));",
         "let local = Holder { number = 1 }; let value: i32 = show_first((&local, 1));",
         "let local = Holder { number = 1 }; let value: i32 = show_with(&local, 1);",
-    ] {
-        let application = calling(statement);
+        "let value: i32 = optional(1, 1);",
+        "let value: i32 = maybe(1, 1);",
+        "let local = Holder { number = 1 }; let value: i32 = draw(1, &local, 1);",
+        "let local = Holder { number = 1 }; let value: i32 = shaped(2, (&local, 1));",
+        "let local = Holder { number = 1 }; let value: i32 = draw(plain(1), &local, 1);",
+        "let local = Holder { number = 1 }; let value: i32 = show_pair((&local, 1), 2);",
+        "let local = Holder { number = 1 }; let value: i32 = show_pair((&local, small), 2);",
+        "let local = Holder { number = 1 }; let value: i32 = show_list([&local, none], 2);",
+    ]
+    .into_iter()
+    .map(|statement| (statement, calling(statement)))
+    .filter(|(_, application)| application.check_diagnostics().has_errors())
+    .map(|(statement, application)| {
+        let errors = application
+            .check_diagnostics()
+            .errors()
+            .map(|error| error.kind())
+            .collect::<Vec<_>>();
 
-        assert!(
-            !application.check_diagnostics().has_errors(),
-            "{statement}\n{:?}",
-            application.check_diagnostics()
-        );
-    }
+        (statement, errors)
+    })
+    .collect::<Vec<_>>();
+
+    assert!(rejected.is_empty(), "{rejected:#?}");
 }
 
 #[test]

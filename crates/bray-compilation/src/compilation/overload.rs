@@ -1051,7 +1051,7 @@ func select()
 
         assert_eq!(
             diagnostic_kinds(diagnostics),
-            [DiagnosticKind::CheckingIncompatibleCandidate],
+            [DiagnosticKind::CheckingIncompatibleExpressionType],
             "{diagnostics:#?}"
         );
     }

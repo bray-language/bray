@@ -6,7 +6,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{TypeData, TypeId};
 
 use crate::representation::{representation_type, type_representation};
-use crate::typing::inference::{ExpressionTypeSession, contextual_numeric_kind, given_values};
+use crate::typing::inference::{ExpressionTypeSession, contextual_numeric_kind, given_values, is_literal_operation};
 use crate::typing::selection::representation_supports_operator;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -92,7 +92,9 @@ pub(super) fn apply_evidence<C>(
     let boolean = representation_type(request, RepresentationRole::ScalarBool);
 
     for operation in prepared {
-        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral {
+        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral
+            || is_literal_operation(request, operation.expression)
+        {
             continue;
         }
 
@@ -143,7 +145,9 @@ pub(super) fn apply_operand_expectations<C>(
     C: CheckerRequestContext + ?Sized,
 {
     for operation in prepared {
-        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral {
+        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral
+            || is_literal_operation(request, operation.expression)
+        {
             continue;
         }
 

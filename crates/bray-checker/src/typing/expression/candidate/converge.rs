@@ -280,10 +280,13 @@ where
                     .filter_map(|argument| types.expression(argument))
                     .any(|argument| is_unsized(request.semantic_values(), argument.ty()));
 
+                // A candidate could still take the argument that has an error.
+                let can_take_reported = has_reported_argument && !materialized.undecided.is_empty();
+
                 for diagnostic in selection_diagnostics {
                     let is_rejected = diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate;
 
-                    if takes_unsized
+                    if (takes_unsized || can_take_reported)
                         && (is_rejected || diagnostic.kind() == DiagnosticKind::CheckingIncompatibleCandidate)
                     {
                         continue;
