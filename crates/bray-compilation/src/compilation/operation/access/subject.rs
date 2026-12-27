@@ -74,6 +74,17 @@ impl Compilation {
 
         *diagnostics = diagnostics.merged(bound.diagnostics());
 
+        let mut constants = DiagnosticBag::new();
+
+        self.report_constant_values(bound.value().constant_expressions(), &self.state.cancellation, &mut constants)?;
+
+        *diagnostics = diagnostics.merged(&constants);
+
+        // Only the written argument knows its place. The type would report the same error without one.
+        if constants.has_errors() {
+            return Ok(None);
+        }
+
         let checked = self.checked_constant_terms(bound.value())?;
 
         *diagnostics = diagnostics.merged(checked.diagnostics());

@@ -65,7 +65,9 @@ type. When the declared type names an earlier generic parameter, the declared ty
 argument in its place. `func last<const N: usize, const VALUES: [i32; N]>()` therefore accepts `last<2, [7, 8]>()`.
 
 Generic arguments are not inferred from expected type, field initializers, result type, constraints, or surrounding
-expression context.
+expression context. Only the name of the type in a [struct](../expressions/struct-construction-expressions.md) or
+[union variant](../expressions/union-variant-construction-expressions.md) construction can omit them, when the expected
+type is known.
 
 A `with(...)` clause constrains declared generic parameters.
 

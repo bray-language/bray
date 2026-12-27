@@ -103,6 +103,7 @@ mod nullable_and_union_patterns;
 mod nullable_equality;
 mod old_values;
 mod omitted_arguments;
+mod open_generic_types;
 mod operators;
 mod overloads;
 mod packed_borrows;

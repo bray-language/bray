@@ -5,10 +5,9 @@ use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget, 
 use bray_checker::{ConstructionInputSurface, OperationCandidateState};
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeData, TypeId};
+use bray_symbols::{AnySymbolId, NamedTypeSymbolId, SemanticValueStore, TypeData, TypeId};
 
 use super::super::super::Compilation;
 use super::super::super::binder::CompilationBindingContext;
@@ -16,6 +15,7 @@ use super::super::model::SemanticResolution;
 use super::super::query::{construction_operands, operation_contract_failure};
 use super::super::trait_view::is_unresolved;
 use crate::compilation::operation::OperationSubject;
+use crate::compilation::substitution::{named_type, open_named_type};
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -45,57 +45,43 @@ impl Compilation {
                 ));
             }
 
-            // Another error already says what is wrong with a name that leads nowhere or to a struct.
-            if let BoundExpression::StructConstruction(construction) = expression
-                && construction.head().is_none_or(|head| {
-                    matches!(unit.view().expression(head), Some(BoundExpression::Name(name))
-                        if !matches!(name.target(), BoundReferenceTarget::Surface(AnySymbolId::Struct(_))))
-                })
-            {
-                diagnostics.add(
-                    construction_diagnostic(
-                        construction,
-                        DiagnosticKind::CheckingCannotInferExpressionType,
-                        DiagnosticLabelKind::UnconstrainedExpression,
-                    )
-                    .with_arg(DiagnosticArg::expression_category(DiagnosticExpressionCategory::Construction))
-                    .with_note(DiagnosticNote::new(DiagnosticNoteKind::TypeInferenceNeedsConstraint)),
-                );
-            }
-
             return Ok(None);
         };
 
-        if let BoundExpression::StructConstruction(construction) = expression
+        let is_box = matches!(expression, BoundExpression::BoxConstruction(_));
+        let values = binding_context.semantic_values();
+        let error = error_type(values)?;
+
+        // Another error already says what is wrong with the type.
+        if !is_box && values.contains_type(result_type, error) {
+            return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
+        }
+
+        if matches!(expression, BoundExpression::StructConstruction(_))
             && !self.is_made_from_fields(binding_context, result_type)
         {
             let context = self.checker_context_for(key.unit(), cancellation)?;
 
+            let span = expression.origin().source_anchor().span();
+
             diagnostics.add(
-                construction_diagnostic(
-                    construction,
-                    DiagnosticKind::CheckingTypeNotConstructible,
-                    DiagnosticLabelKind::SelectionFailure,
-                )
-                .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(
-                    &context,
-                    result_type,
-                )?)),
+                Diagnostic::new(DiagnosticKind::CheckingTypeNotConstructible, SeverityKind::Error)
+                    .with_primary_span(span)
+                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+                    .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(
+                        &context,
+                        result_type,
+                    )?)),
             );
 
             return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
         }
 
-        let is_box = matches!(expression, BoundExpression::BoxConstruction(_));
-
-        if is_box && is_unresolved(binding_context.semantic_values(), result_type) {
+        if is_box && is_unresolved(values, result_type) {
             return Ok(None);
         }
 
-        if is_box
-            && binding_context.semantic_values().is_owned_view(result_type)
-            && construction_operands(expression).next().is_some()
-        {
+        if is_box && values.is_owned_view(result_type) && construction_operands(expression).next().is_some() {
             let selected = self.resolve_view_construction(
                 key,
                 binding_context,
@@ -239,11 +225,13 @@ impl Compilation {
             if let Some(BoundExpression::Name(name)) = unit.view().expression(head)
                 && name.generic_argument_list().is_some()
             {
-                return self.member_receiver_type(binding_context, unit, types, head, diagnostics);
+                return self
+                    .stated_construction_type(binding_context, unit, types, head, diagnostics)
+                    .map(Some);
             }
         }
 
-        if let Some(result) = self.qualified_union_result_type(binding_context, unit, types, expression)? {
+        if let Some(result) = self.qualified_union_result_type(binding_context, unit, types, expression, diagnostics)? {
             return Ok(Some(result));
         }
 
@@ -257,52 +245,26 @@ impl Compilation {
             return Ok(None);
         }
 
-        let user = unit
-            .tree()
-            .expression_parent(expression)
-            .and_then(|parent| unit.view().expression(parent));
-
-        let is_returned = matches!(user, Some(BoundExpression::ControlTransfer(transfer))
-            if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Return);
-
-        if is_returned {
-            let expected = types.callable_result_type();
-
-            let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression) else {
-                return Ok(expected);
-            };
-
-            let values = binding_context.semantic_values();
-
-            // A nullable result takes the value that a construction makes.
-            let expected = expected.map(|expected| match values.type_data(expected) {
-                TypeData::Nullable(present) => *present,
-                _ => expected,
-            });
-
-            let structure = |ty| match values.type_data(ty) {
-                TypeData::Named {
-                    definition: NamedTypeSymbolId::Struct(structure), ..
-                } => Some(*structure),
-                _ => None,
-            };
-
-            let named = self.named_construction_type(binding_context, unit, semantics, construction)?;
-
-            // The result type says what the type arguments of the named struct are, but not which struct it is.
-            let expected = expected.filter(|expected| {
-                construction.head().is_none()
-                    || structure(*expected).is_some_and(|expected| named.and_then(structure) == Some(expected))
-            });
-
-            return Ok(expected.or(named));
-        }
-
         let Some(BoundExpression::StructConstruction(construction)) = unit.view().expression(expression) else {
             return Ok(None);
         };
 
         self.named_construction_type(binding_context, unit, semantics, construction)
+    }
+
+    /// Returns the type that a name with generic arguments states, or the error type after an error in it.
+    fn stated_construction_type(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        unit: &bray_bound_tree::BoundUnit,
+        types: &bray_bound_tree::CheckedExpressionTypes,
+        name: BoundExpressionId,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<TypeId, FactQueryError> {
+        match self.member_receiver_type(binding_context, unit, types, name, diagnostics)? {
+            Some(ty) => Ok(ty),
+            None => error_type(binding_context.semantic_values()),
+        }
     }
 
     /// Returns the type that a struct construction names.
@@ -331,11 +293,7 @@ impl Compilation {
             return Ok(None);
         };
 
-        super::super::super::substitution::named_type(
-            binding_context.semantic_values(),
-            NamedTypeSymbolId::Struct(structure),
-        )
-        .map(Some)
+        complete_named_type(binding_context, NamedTypeSymbolId::Struct(structure))
     }
 
     /// Whether source can construct the values of a type from fields. The compiler makes the values of the types that it
@@ -347,7 +305,6 @@ impl Compilation {
             TypeData::Named {
                 definition: NamedTypeSymbolId::Struct(structure), ..
             } => *structure,
-            TypeData::Error => return true,
             _ => return false,
         };
 
@@ -365,6 +322,7 @@ impl Compilation {
         unit: &bray_bound_tree::BoundUnit,
         types: &bray_bound_tree::CheckedExpressionTypes,
         expression: BoundExpressionId,
+        diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TypeId>, FactQueryError> {
         let member = match unit.view().expression(expression) {
             Some(BoundExpression::Call(call)) => {
@@ -383,8 +341,14 @@ impl Compilation {
             _ => None,
         };
 
+        // A receiver with generic arguments, as in `Edge<u32>.Open`, names the whole type.
+        if named_receiver.is_some_and(|receiver| receiver.generic_argument_list().is_some()) {
+            return self
+                .stated_construction_type(binding_context, unit, types, member.receiver(), diagnostics)
+                .map(Some);
+        }
+
         if let Some(receiver) = named_receiver
-            && receiver.generic_argument_list().is_none()
             && let BoundReferenceTarget::Surface(AnySymbolId::Union(union)) = receiver.target()
             && let Some(result) = types.expression(expression)
             && !result.is_recovered()
@@ -423,25 +387,23 @@ impl Compilation {
             return Ok(None);
         };
 
-        super::super::super::substitution::named_type(
-            binding_context.semantic_values(),
-            NamedTypeSymbolId::Union(union),
-        )
-        .map(Some)
+        complete_named_type(binding_context, NamedTypeSymbolId::Union(union))
     }
 }
 
-fn construction_diagnostic(
-    construction: &BoundStructConstructionExpression,
-    kind: DiagnosticKind,
-    label: DiagnosticLabelKind,
-) -> Diagnostic {
-    let anchor = construction.origin().source_anchor();
-    let span = anchor.span();
+/// Returns the type that the name of a definition gives by itself. The name of a generic definition leaves its
+/// arguments open.
+fn complete_named_type(
+    binding_context: &CompilationBindingContext<'_>,
+    definition: NamedTypeSymbolId,
+) -> Result<Option<TypeId>, FactQueryError> {
+    let ty = named_type(binding_context.semantic_values(), definition)?;
 
-    Diagnostic::new(kind, SeverityKind::Error)
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(label, span))
+    Ok((open_named_type(binding_context, definition)? == ty).then_some(ty))
+}
+
+fn error_type(values: &SemanticValueStore) -> Result<TypeId, FactQueryError> {
+    values.intern_type(TypeData::Error).map_err(FactQueryError::SemanticValueStore)
 }
 
 #[cfg(test)]

@@ -28,6 +28,14 @@ The expected-type form is valid when expression context provides a known struct 
 
 The full type form is required when the expected type is absent or insufficient for resolution.
 
+The full form of a generic struct states its generic arguments. They can be omitted together when the expected type is
+that struct, or a nullable type that contains it. The expected type then provides them.
+
+```bray
+let written = Pair<i32, r64> { first = 1, second = 2.0 };
+let expected: Pair<i32, r64> = Pair { first = 1, second = 2.0 };
+```
+
 The construction body contains field initializers.
 
 Field initializers are comma-separated.
