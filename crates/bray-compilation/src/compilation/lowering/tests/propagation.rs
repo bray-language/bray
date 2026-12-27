@@ -329,12 +329,12 @@ func main(pos value: Result<i32, never>) -> i32
         .lowered_unit(source_callable_body_key(&compilation))
         .unwrap_or_else(|error| panic!("result propagation MIR must be available: {error:?}"));
 
-    assert!(
-        lowered_mir(&result)
-            .blocks()
-            .iter()
-            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::PatternBranch { .. }))
-    );
+    let blocks = lowered_mir(&result).blocks();
+    let returns = blocks.iter().filter(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { .. }));
+
+    assert_eq!(returns.count(), 1);
+
+    assert!(blocks.iter().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)));
 }
 
 #[test]
