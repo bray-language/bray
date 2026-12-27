@@ -493,3 +493,21 @@ fn a_default_value_knows_the_defaults_of_the_calls_in_it() {
 
     assert_eq!(endless, BTreeSet::from(["itself(value)".to_owned(), "pong(value)".to_owned()]));
 }
+
+#[test]
+fn a_caller_knows_the_value_that_a_const_function_takes_from_a_result_without_errors() {
+    assert_unproven(
+        r#"
+            const func unwrapped(pos value: u32) -> u32
+            {
+                let result: Result<u32, never> = Ok(value);
+
+                return try result;
+            }
+
+            func proven() { small(unwrapped(7)); }
+            func missing() { small(unwrapped(11)); }
+        "#,
+        &["small(unwrapped(11))"],
+    );
+}
