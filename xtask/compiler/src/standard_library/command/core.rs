@@ -25,7 +25,8 @@ const USAGE: &str = "usage: cargo xtask standard-library \
         [--profile <summary|trace> --profile-output <directory>] | \
     os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>]> | \
     unicode <generate [--check]> | \
-    test [--part <unicode|provider-retention|interoperability|api|outcomes>] [--profile-output <directory>] | verify>";
+    test [--part <unicode|provider-retention|interoperability|api|outcomes>] [--target <triple>] \
+        [--profile-output <directory>] | verify>";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let result = match arguments.next().as_deref() {
@@ -61,15 +62,20 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 }
 
 fn native_test(mut arguments: impl Iterator<Item = String>) -> Result<(), BuildError> {
-    let (parts, profile_output) = native_test_options(&mut arguments)?;
+    let options = native_test_options(&mut arguments)?;
 
-    crate::standard_library::native::test(&parts, profile_output.as_deref())
+    crate::standard_library::native::test(&options.parts, options.target, options.profile_output.as_deref())
 }
 
-fn native_test_options(
-    arguments: &mut impl Iterator<Item = String>,
-) -> Result<(Vec<super::super::native::TestPart>, Option<PathBuf>), BuildError> {
+struct NativeTestOptions {
+    parts: Vec<super::super::native::TestPart>,
+    target: Option<NativeTarget>,
+    profile_output: Option<PathBuf>,
+}
+
+fn native_test_options(arguments: &mut impl Iterator<Item = String>) -> Result<NativeTestOptions, BuildError> {
     let mut parts = Vec::new();
+    let mut target = None;
     let mut profile_output = None;
 
     while let Some(argument) = arguments.next() {
@@ -83,6 +89,11 @@ fn native_test_options(
                 if !parts.contains(&value) {
                     parts.push(value);
                 }
+            }
+            "--target" if target.is_none() => {
+                let value = required_argument(arguments, "--target")?;
+
+                target = Some(crate::bundle::parse_target(value).map_err(BuildError::BuildOptions)?);
             }
             "--profile-output" if profile_output.is_none() => {
                 profile_output = Some(path_argument(arguments, "--profile-output")?);
@@ -99,7 +110,7 @@ fn native_test_options(
         })
         .transpose()?;
 
-    Ok((parts, profile_output))
+    Ok(NativeTestOptions { parts, target, profile_output })
 }
 
 pub(in crate::standard_library) fn compare_bundles(first: &Path, second: &Path) -> Result<(), BuildError> {
@@ -539,10 +550,12 @@ mod tests {
     };
 
     #[test]
-    fn native_test_parts_and_profile_output_are_explicit() {
+    fn native_test_parts_target_and_profile_output_are_explicit() {
         let mut arguments = [
             "--part".to_owned(),
             "api".to_owned(),
+            "--target".to_owned(),
+            "x86_64-apple-darwin".to_owned(),
             "--profile-output".to_owned(),
             "profiles/native".to_owned(),
             "--part".to_owned(),
@@ -550,19 +563,22 @@ mod tests {
         ]
         .into_iter();
 
-        let (parts, output) = native_test_options(&mut arguments)
+        let options = native_test_options(&mut arguments)
             .unwrap_or_else(|error| panic!("native test options must parse: {error}"));
 
-        let output = output.unwrap_or_else(|| panic!("native profile output must be retained"));
+        let output = options
+            .profile_output
+            .unwrap_or_else(|| panic!("native profile output must be retained"));
 
         assert_eq!(
-            parts,
+            options.parts,
             [
                 super::super::super::native::TestPart::Api,
                 super::super::super::native::TestPart::Outcomes,
             ]
         );
 
+        assert_eq!(options.target, Some(NativeTarget::X86_64MacOs));
         assert!(output.is_absolute());
         assert!(output.ends_with("profiles/native"));
         assert!(arguments.next().is_none());
