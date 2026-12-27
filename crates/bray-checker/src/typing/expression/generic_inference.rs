@@ -50,79 +50,19 @@ where
         return Ok(Some(InferredArguments::default()));
     }
 
-    let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in infer_call_generic_arguments"
-        );
-    };
-
-    let callable = request.semantic_values().type_data(candidate.callable_type());
-
-    let TypeData::Callable(callable) = callable else {
-        panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in infer_call_generic_arguments"
-        );
-    };
-
-    // rust-style: allow(discarded-failure-cause, reason = "the selection of the call rejects the candidate for the same reason and reports it")
-    let Ok(parameter_indices) = crate::typing::selection::argument_parameter_indices(
-        call.arguments(),
-        callable.parameters(),
-        callable.is_variadic(),
-    ) else {
+    let Some(mut inferred) = infer_from_arguments(request, expression, candidate, parameters, types, is_final) else {
         return Ok(None);
     };
 
-    let inferable = parameters.iter().copied().collect::<BTreeSet<_>>();
-    let mut inference = GenericArgumentInference::new(request, inferable);
-    let mut without_value = Vec::new();
-    let mut has_untyped = false;
-    let mut unmatched = None;
-
-    for (argument, parameter_index) in call.arguments().iter().zip(parameter_indices) {
-        let Some(parameter_index) = parameter_index else {
-            continue;
-        };
-
-        let Some(parameter) = callable.parameters().get(parameter_index) else {
-            panic!(
-                "Semantic-selection inputs do not describe the requested bound unit or operation category. in infer_call_generic_arguments"
-            );
-        };
-
-        let actual_types = argument_types(request, types, argument.expression(), is_final);
-
-        if let Some(actual) = types.expression(argument.expression())
-            && actual_types.is_empty()
-            && is_never(request, actual)
-        {
-            without_value.push((parameter.ty(), actual.ty()));
-        } else {
-            has_untyped |= actual_types.is_empty();
-        }
-
-        // The first argument that selects a generic argument decides it. The check of the call compares the others.
-        let is_single = actual_types.len() == 1;
-
-        for actual in actual_types {
-            if !inference.infer_argument(parameter.ty(), actual) {
-                // The values of one argument can differ from each other, which has its own error.
-                if !is_single {
-                    return Err(InferenceFailure::UntypedArgument);
-                }
-
-                unmatched.get_or_insert(InferenceFailure::Unmatched {
-                    argument: argument.expression(),
-                    parameter: parameter.ty(),
-                    actual,
-                });
-            }
-        }
+    if inferred.has_different_values {
+        return Err(InferenceFailure::UntypedArgument);
     }
+
+    let inference = &mut inferred.inference;
 
     // An argument that never returns fits whatever the other arguments select, so it only selects what they leave open.
     if is_final {
-        for (expected, never) in without_value {
+        for (expected, never) in inferred.without_value {
             inference.infer_argument(expected, never);
         }
     }
@@ -131,7 +71,7 @@ where
         .iter()
         .map(|parameter| {
             inference.arguments.get(parameter).copied().ok_or_else(|| {
-                unmatched.unwrap_or(if has_untyped {
+                inferred.unmatched.unwrap_or(if inferred.has_untyped {
                     InferenceFailure::UntypedArgument
                 } else {
                     InferenceFailure::Undecided(*parameter)
@@ -142,8 +82,129 @@ where
 
     Ok(Some(InferredArguments {
         arguments,
-        choices: inference.choices.into_choices().collect(),
+        choices: inferred.inference.choices.into_choices().collect(),
     }))
+}
+
+/// Returns the generic arguments that the typed arguments of a call already select, while others may still have no type.
+pub(super) fn selected_call_generic_arguments<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    candidate: &CallableCandidate,
+    parameters: &[GenericParameterSymbolId],
+    types: &CheckedExpressionTypes,
+) -> BTreeMap<GenericParameterSymbolId, GenericArgument>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    infer_from_arguments(request, expression, candidate, parameters, types, false)
+        .map(|inferred| inferred.inference.arguments)
+        .unwrap_or_default()
+}
+
+/// What each argument of a call by itself says about the generic arguments that the call leaves out.
+struct ArgumentInference<'request, C>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    inference: GenericArgumentInference<'request, C>,
+    /// The parameters whose arguments never return, with the types of these arguments.
+    without_value: Vec<(TypeId, TypeId)>,
+    has_untyped: bool,
+    /// Whether the values of one argument differ from each other, which has its own error.
+    has_different_values: bool,
+    /// The first argument that has another form than its parameter.
+    unmatched: Option<InferenceFailure>,
+}
+
+/// Infers what the arguments of a call select, or returns `None` when an argument has no parameter to go to.
+fn infer_from_arguments<'request, C>(
+    request: CheckerUnitView<'request, C>,
+    expression: BoundExpressionId,
+    candidate: &CallableCandidate,
+    parameters: &[GenericParameterSymbolId],
+    types: &CheckedExpressionTypes,
+    is_final: bool,
+) -> Option<ArgumentInference<'request, C>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut inferred = ArgumentInference {
+        inference: GenericArgumentInference::new(request, parameters.iter().copied().collect()),
+        without_value: Vec::new(),
+        has_untyped: false,
+        has_different_values: false,
+        unmatched: None,
+    };
+
+    for (argument, parameter) in argument_parameters(request, expression, candidate)? {
+        let actual_types = argument_types(request, types, argument, is_final);
+
+        if let Some(actual) = types.expression(argument)
+            && actual_types.is_empty()
+            && is_never(request, actual)
+        {
+            inferred.without_value.push((parameter, actual.ty()));
+        } else {
+            inferred.has_untyped |= actual_types.is_empty();
+        }
+
+        // The first argument that selects a generic argument decides it. The check of the call compares the others.
+        let is_single = actual_types.len() == 1;
+
+        for actual in actual_types {
+            if inferred.inference.infer_argument(parameter, actual) {
+                continue;
+            }
+
+            if is_single {
+                inferred
+                    .unmatched
+                    .get_or_insert(InferenceFailure::Unmatched { argument, parameter, actual });
+            } else {
+                inferred.has_different_values = true;
+            }
+        }
+    }
+
+    Some(inferred)
+}
+
+/// Returns the arguments of a call with the types of the parameters that a candidate has for them, or `None` when an
+/// argument has no parameter to go to. An argument beyond the declared parameters of a variadic callable isn't included.
+pub(super) fn argument_parameters<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    candidate: &CallableCandidate,
+) -> Option<Vec<(BoundExpressionId, TypeId)>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
+        panic!("generic arguments are inferred only for a call: {expression:?}");
+    };
+
+    let TypeData::Callable(callable) = request.semantic_values().type_data(candidate.callable_type()) else {
+        panic!("the type of a callable candidate must be callable: {candidate:?}");
+    };
+
+    let parameters = callable.parameters();
+
+    // rust-style: allow(discarded-failure-cause, reason = "the selection of the call rejects the candidate for the same reason and reports it")
+    let Ok(indices) =
+        crate::typing::selection::argument_parameter_indices(call.arguments(), parameters, callable.is_variadic())
+    else {
+        return None;
+    };
+
+    let arguments = call
+        .arguments()
+        .iter()
+        .zip(indices)
+        .filter_map(|(argument, index)| Some((argument.expression(), parameters[index?].ty())))
+        .collect();
+
+    Some(arguments)
 }
 
 /// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it
