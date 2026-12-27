@@ -38,6 +38,18 @@ impl TargetArchitecture {
             Self::Wasm64 => "wasm64",
         }
     }
+
+    /// Returns the LLVM option for the alignment of innermost loops, if the default of LLVM is not enough.
+    ///
+    /// A short loop can take almost twice as long on x86 when it crosses a 32-byte boundary. LLVM aligns loops to 16
+    /// bytes there, so the speed of such a loop would depend on the code before it.
+    pub const fn llvm_loop_alignment_option(self) -> Option<&'static str> {
+        match self {
+            // The option takes the power of two.
+            Self::X86_64 => Some("-x86-experimental-pref-innermost-loop-alignment=5"),
+            _ => None,
+        }
+    }
 }
 
 /// Object format produced for one target platform.
