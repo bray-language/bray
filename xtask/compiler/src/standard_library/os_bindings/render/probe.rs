@@ -101,7 +101,7 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
     }
 
     for static_ in &target.statics {
-        render_probe_static(&mut source, target, static_);
+        render_probe_static(&mut source, static_);
     }
 
     source.push('\n');
@@ -123,7 +123,7 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
     }
 
     for static_ in &target.statics {
-        render_symbol_reference(&mut source, &probe_static_name(target, static_));
+        render_symbol_reference(&mut source, &probe_static_name(static_));
     }
 
     writeln!(source, "    return 0;").expect("writing to a string must succeed");
@@ -284,10 +284,10 @@ fn render_probe_function(source: &mut String, target: &TargetDescription, functi
     render_function_symbol(source, target, function);
 }
 
-fn render_probe_static(source: &mut String, target: &TargetDescription, static_: &StaticDescription) {
-    let probe_name = probe_static_name(target, static_);
+fn render_probe_static(source: &mut String, static_: &StaticDescription) {
+    let probe_name = probe_static_name(static_);
 
-    render_static_symbol(source, target, static_, &probe_name);
+    render_static_symbol(source, static_, &probe_name);
 
     writeln!(
         source,
@@ -297,8 +297,8 @@ fn render_probe_static(source: &mut String, target: &TargetDescription, static_:
     .expect("writing to a string must succeed");
 }
 
-fn probe_static_name(target: &TargetDescription, static_: &StaticDescription) -> String {
-    if target.system != "windows" && !plain_native_symbol(&static_.native, &static_.symbol) {
+fn probe_static_name(static_: &StaticDescription) -> String {
+    if !plain_native_symbol(&static_.native, &static_.symbol) {
         return format!("bray_probe_{}_symbol", static_.name);
     }
 
@@ -324,7 +324,7 @@ fn aliases_function_symbol(
     function: &FunctionDescription,
     symbol: &SymbolDescription,
 ) -> bool {
-    !matches!(target.system.as_str(), "windows" | "darwin") && !plain_native_symbol(&function.native, symbol)
+    target.system != "darwin" && !plain_native_symbol(&function.native, symbol)
 }
 
 fn plain_native_symbol(native: &str, symbol: &SymbolDescription) -> bool {
@@ -348,16 +348,7 @@ fn render_function_symbol(source: &mut String, target: &TargetDescription, funct
     );
 }
 
-fn render_static_symbol(
-    source: &mut String,
-    target: &TargetDescription,
-    static_: &StaticDescription,
-    probe_name: &str,
-) {
-    if target.system == "windows" {
-        return;
-    }
-
+fn render_static_symbol(source: &mut String, static_: &StaticDescription, probe_name: &str) {
     // The macOS headers do not declare `environ`. Where the headers declare a static, C accepts the same declaration
     // again and refuses a different type.
     if plain_native_symbol(&static_.native, &static_.symbol) {
