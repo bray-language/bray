@@ -22,7 +22,7 @@ use crate::{
 
 use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
-use super::materialize::{dependency_progress, materialize_call_candidates};
+use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
 use super::view::formed_views;
@@ -240,26 +240,35 @@ where
 
         diagnostics.add_range(materialized.diagnostics);
 
-        match select_prepared_call(
+        let has_reported_argument = has_reported_argument(
             request,
             types,
+            &references.deferred,
+            || type_diagnostics.errors().chain(references.diagnostics.errors()),
             prepared_call,
-            &prepared.member_targets,
-            &materialized.candidates,
-            true,
-        ) {
+        );
+
+        let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
+
+        // What is wrong with an argument says more than that some candidates have other parameters.
+        let mut candidates = materialized.candidates;
+
+        if materialized.is_incomplete
+            && (has_reported_argument || materialized.rejection_hint.is_some())
+            && let Some(BoundExpression::Call(call)) = request.view().expression(prepared_call.expression)
+        {
+            candidates
+                .to_mut()
+                .retain(|candidate| takes_arguments(request, candidate, call.arguments(), true));
+        } else if !materialized.unfit.is_empty() {
+            let fitting = candidates.into_owned().into_iter();
+
+            candidates = CallableCandidate::in_canonical_order(fitting.chain(materialized.unfit)).into();
+        }
+
+        match select_prepared_call(request, types, prepared_call, &prepared.member_targets, &candidates, true) {
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
-
-                let has_reported_argument = has_reported_argument(
-                    request,
-                    types,
-                    &references.deferred,
-                    || type_diagnostics.errors().chain(references.diagnostics.errors()),
-                    prepared_call,
-                );
-
-                let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
 
                 // The error about the argument also says why the call doesn't give its callee a type.
                 if has_reported_argument && !matches!(selection, CandidateSelection::Selected(_)) {

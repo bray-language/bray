@@ -44,6 +44,30 @@ where
     };
 
     let mut supplied = vec![false; parameters.len()];
+
+    for index in parameter_indices.clone().flatten() {
+        supplied[index] = true;
+    }
+
+    // A call of an overload supplies every parameter.
+    let default_of = |index: usize| {
+        let signature = signatures.filter(|_| mode != CallableSelectionMode::Overload)?[index];
+
+        defaults
+            .iter()
+            .find(|(parameter, _)| *parameter == signature.parameter())
+            .copied()
+    };
+
+    // The types of the arguments say nothing about a candidate that needs more of them.
+    if let Some(index) = (0..parameters.len()).find(|&index| !supplied[index] && default_of(index).is_none()) {
+        return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
+            name: DiagnosticName::of(parameters[index].name()),
+            ordinal: super::super::capacity::selection_ordinal_u64(index),
+            expected: parameters[index].ty(),
+        }));
+    }
+
     let mut recovered = false;
 
     for (source_ordinal, (argument, parameter_index)) in arguments.iter().zip(parameter_indices).enumerate() {
@@ -100,8 +124,6 @@ where
             }
         };
 
-        supplied[parameter_index] = true;
-
         let parameter = signatures.map(|signatures| signatures[parameter_index].parameter());
 
         let Ok(ordinal) = u32::try_from(parameter_index) else {
@@ -130,48 +152,8 @@ where
         });
     }
 
-    let Some(signatures) = signatures else {
-        if let Some(index) = supplied.iter().position(|supplied| !supplied) {
-            let ordinal = super::super::capacity::selection_ordinal_u64(index);
-
-            return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
-                name: DiagnosticName::of(parameters[index].name()),
-                ordinal,
-                expected: parameters[index].ty(),
-            }));
-        }
-
-        return Ok(ArgumentMapping::Mapped { recovered });
-    };
-
-    for (index, signature) in signatures.iter().copied().enumerate() {
-        if supplied[index] {
-            continue;
-        }
-
-        if mode == CallableSelectionMode::Overload {
-            let ordinal = super::super::capacity::selection_ordinal_u64(index);
-
-            return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
-                name: DiagnosticName::of(parameters[index].name()),
-                ordinal,
-                expected: parameters[index].ty(),
-            }));
-        }
-
-        let Some((_, provider)) = defaults
-            .iter()
-            .find(|(parameter, _)| *parameter == signature.parameter())
-            .copied()
-        else {
-            let ordinal = super::super::capacity::selection_ordinal_u64(index);
-
-            return Ok(ArgumentMapping::Rejected(SelectionCallableArgumentRejection::Missing {
-                name: DiagnosticName::of(parameters[index].name()),
-                ordinal,
-                expected: parameters[index].ty(),
-            }));
-        };
+    for index in (0..parameters.len()).filter(|&index| !supplied[index]) {
+        let (parameter, provider) = default_of(index).expect("a parameter without an argument has a default");
 
         let Ok(ordinal) = u32::try_from(index) else {
             panic!(
@@ -180,7 +162,7 @@ where
         };
 
         on_argument(SelectedArgument::Default {
-            parameter: signature.parameter(),
+            parameter,
             ordinal,
             provider,
             ty: parameters[index].ty(),
@@ -195,7 +177,7 @@ pub(crate) fn argument_parameter_indices<'call>(
     arguments: &'call [BoundArgument],
     parameters: &'call [CallableParameterData],
     variadic: bool,
-) -> Result<impl Iterator<Item = Option<usize>> + 'call, SelectionCallableArgumentRejection> {
+) -> Result<impl Iterator<Item = Option<usize>> + Clone + 'call, SelectionCallableArgumentRejection> {
     let positional = arguments.iter().take_while(|argument| argument.name().is_none()).count();
 
     let index = move |source_ordinal: usize| {
