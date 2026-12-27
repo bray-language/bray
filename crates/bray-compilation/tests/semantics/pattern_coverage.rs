@@ -331,7 +331,7 @@ fn patterns_reject_refutable_declaration_patterns() {
 
 const NESTED_COVERAGE_DECLARATIONS: &str = r#"
 union Reason { Big; Odd; }
-union Shape { Circle(radius: i32, filled: bool); Empty; }
+union Shape { Circle(pos radius: i32, filled: bool); Empty; }
 struct Setting { on: bool; level: i32; }
 "#;
 
