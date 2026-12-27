@@ -114,13 +114,8 @@ fn only_a_box_with_another_storage_policy_lends_its_value_with_a_call() {
 
 #[test]
 #[ignore = "tier:native"]
-fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_buffer() {
-    let (backend, compilation) = codegen_compilation(memory_library_request(
-        "
-        trusted module std.fixture;
-
-        using std.memory;
-
+fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
+    let buffer = "
         trusted func append(
             pos values: &mut std.memory.RawBuffer<u64>,
         ) -> Result<unit, std.memory.MemoryLayoutError>
@@ -131,29 +126,77 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_buffer() {
                 growth = Amortized,
             );
         }
-        ",
-    ));
+    ";
 
-    let plan = compilation
-        .native_product_plan(
-            memory_library_identity(),
-            crate::BuildConfiguration::Development,
-            None,
-            [],
-            None,
-        )
-        .expect("fixture product must reach native planning");
+    let collection = "
+        struct Ring<T>
+        {
+            mut slots: std.memory.RawBuffer<T>;
+            mut count: usize = 0;
+        }
 
-    let ir = plan_ir(&backend, &plan, OptimizationLevel::Full);
+        trusted func append(pos ring: &mut Ring<u64>) -> Result<unit, std.memory.MemoryLayoutError>
+        {
+            if ring.count == ring.slots.capacity
+            {
+                try move_values<u64>(&mut ring.*);
+            }
 
-    let appends = functions(&ir)
-        .into_iter()
-        .filter(|function| function.contains("%memory.buffer.lent = alloca"))
-        .collect::<Vec<_>>();
+            ring.count += 1;
 
-    assert!(!appends.is_empty(), "{ir}");
+            return Ok(unit);
+        }
 
-    for append in appends {
-        assert!(!append.contains("%memory.buffer.grown"), "{append}");
+        trusted func move_values<T>(pos ring: &mut Ring<T>) -> Result<unit, std.memory.MemoryLayoutError>
+            uses(manual_alloc)
+        {
+            let larger: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>.with_capacity(ring.count * 2 + 4);
+
+            trusted internal std.memory.raw_buffer_replace<T>(destination = &mut ring.slots, source = larger);
+
+            return Ok(unit);
+        }
+    ";
+
+    for (source, kind) in [(buffer, "buffer"), (collection, "collection")] {
+        let source = format!("trusted module std.fixture;\n\nusing std.memory;\n{source}");
+        let (backend, compilation) = codegen_compilation(memory_library_request(&source));
+
+        let plan = compilation
+            .native_product_plan(
+                memory_library_identity(),
+                crate::BuildConfiguration::Development,
+                None,
+                [],
+                None,
+            )
+            .expect("fixture product must reach native planning");
+
+        let ir = plan_ir(&backend, &plan, OptimizationLevel::Full);
+
+        let attributes = ir
+            .lines()
+            .find(|line| line.contains(&format!("cold noinline \"bray-growth\"=\"{kind}\"")))
+            .and_then(|line| line.split(' ').nth(1))
+            .unwrap_or_else(|| panic!("{kind}: {ir}"));
+
+        let growth = functions(&ir)
+            .into_iter()
+            .filter_map(|function| function.lines().next())
+            .find(|header| header.contains(&format!(" {attributes} ")))
+            .and_then(|header| header.split_once('@')?.1.split_once('('))
+            .map(|(name, _)| format!("@{name}("))
+            .unwrap_or_else(|| panic!("{kind}: {ir}"));
+
+        let appends = functions(&ir)
+            .into_iter()
+            .filter(|function| function.contains("%memory.storage.lent = alloca"))
+            .collect::<Vec<_>>();
+
+        assert!(!appends.is_empty(), "{kind}: {ir}");
+
+        for append in appends {
+            assert!(append.contains(&growth), "{kind}: {append}");
+        }
     }
 }

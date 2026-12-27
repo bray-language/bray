@@ -375,6 +375,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         buffer: &bray_ir::MirOperand,
         buffer_type: bray_symbols::TypeId,
     ) -> Result<LoadedMemoryAggregate<'context>, CodegenFailure> {
-        self.load_owned_memory(buffer, buffer_type, 3, "memory.buffer")
+        let loaded = self.load_owned_memory(buffer, buffer_type, "memory.buffer")?;
+
+        assert_eq!(loaded.3.len(), 3, "a buffer has a pointer, a capacity and a number of elements");
+
+        Ok(loaded)
     }
 }

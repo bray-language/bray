@@ -6,14 +6,14 @@ use bray_codegen::{
 use bray_ir::MirUnitKey;
 use bray_symbols::SymbolKind;
 use inkwell::GlobalVisibility;
-use inkwell::attributes::{Attribute, AttributeLoc};
+use inkwell::attributes::AttributeLoc;
 use inkwell::builder::Builder;
 use inkwell::module::{Linkage, Module};
 use inkwell::values::{BasicMetadataValueEnum, CallSiteValue, FunctionValue, PointerValue};
 
 use super::LlvmTypeMappings;
 use super::attribute::{enum_attribute, type_attribute, value_attribute};
-use crate::translation::only_grows_buffer;
+use crate::translation::Growth;
 
 pub(crate) fn declare_symbols<'context, 'mappings>(
     module: &Module<'context>,
@@ -154,7 +154,10 @@ pub(crate) fn apply_instance_optimization_attributes(
         apply_enum_attribute(function, AttributeLoc::Function, "inlinehint", 0, types)?;
     }
 
-    if only_grows_buffer(instance.mir()) {
+    if let Some(growth) = Growth::of_body(instance.mir()) {
+        let growth = types.context().create_string_attribute(GROWTH_ATTRIBUTE, growth.as_str());
+
+        function.add_attribute(AttributeLoc::Function, growth);
         apply_enum_attribute(function, AttributeLoc::Function, "cold", 0, types)?;
         apply_enum_attribute(function, AttributeLoc::Function, "noinline", 0, types)?;
     }
@@ -162,11 +165,20 @@ pub(crate) fn apply_instance_optimization_attributes(
     Ok(())
 }
 
-/// Whether a function of this module is the growth of a buffer. Only such a function must never be inlined.
-pub(crate) fn grows_buffer(function: FunctionValue<'_>) -> bool {
-    let kind = Attribute::get_named_enum_kind_id("noinline");
+/// The attribute with the [`Growth`] that a function is.
+const GROWTH_ATTRIBUTE: &str = "bray-growth";
 
-    function.get_enum_attribute(AttributeLoc::Function, kind).is_some()
+/// Returns the growth that a function of this module is, if it is one.
+pub(crate) fn function_growth(function: FunctionValue<'_>) -> Option<Growth> {
+    let attribute = function.get_string_attribute(AttributeLoc::Function, GROWTH_ATTRIBUTE)?;
+    let name = attribute.get_string_value();
+
+    Some(
+        [Growth::Buffer, Growth::Collection]
+            .into_iter()
+            .find(|growth| name.to_bytes() == growth.as_str().as_bytes())
+            .unwrap_or_else(|| panic!("no growth has the name {name:?}")),
+    )
 }
 
 /// States that a predicate returns and only reads the storage that it observes. Its callers often live in another
