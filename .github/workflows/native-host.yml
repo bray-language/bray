@@ -228,9 +228,9 @@ jobs:
       - name: Verify every target's source and the reproducibility of the bundle
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler standard-library verify
-      # Compares the operating-system declarations with the headers of the runner. The headers of Linux and Windows
-      # have other revisions than the pinned ones, so those probes are only compiled. The macOS runner has the pinned
-      # SDK, so its own probe runs, and Rosetta runs the one for Intel Macs.
+      # Compares the operating-system declarations with the headers and libraries of the runner. Those of Linux and
+      # Windows have other revisions than the pinned ones. On Windows the probe for the other architecture is only
+      # compiled. The macOS runner has the pinned SDK, and Rosetta runs the probe for Intel Macs.
       - name: Check the operating-system binding probes
         if: ${{ !cancelled() }}
         shell: bash
@@ -238,14 +238,16 @@ jobs:
           probe() { ./target/ci/xtask-compiler standard-library os-bindings probe "$@"; }
 
           if [ "$RUNNER_OS" = Windows ]; then
-            for target in x86_64-pc-windows-msvc aarch64-pc-windows-msvc; do
-              probe --compile-only --target "$target" --sdk-root "$WindowsSdkDir" --compiler-root "$VCToolsInstallDir"
-            done
+            windows=(--any-revision --sdk-root "$WindowsSdkDir" --compiler-root "$VCToolsInstallDir")
+            if [ "$RUNNER_ARCH" = ARM64 ]; then other=x86_64; else other=aarch64; fi
+
+            probe "${windows[@]}"
+            probe "${windows[@]}" --compile-only --target "$other-pc-windows-msvc"
           elif [ "$RUNNER_OS" = macOS ]; then
             probe --sdk-root "$SDKROOT"
             probe --target x86_64-apple-darwin --sdk-root "$SDKROOT"
           else
-            probe --compile-only --sdk-root /
+            probe --any-revision --sdk-root /
           fi
       - name: Run the native execution readiness checks
         if: ${{ !cancelled() }}

@@ -24,7 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef BRAY_PROBE_COMPILE_ONLY
+#ifndef BRAY_PROBE_ANY_REVISION
 _Static_assert(__MAC_OS_X_VERSION_MAX_ALLOWED == 150500, "macOS SDK revision");
 #endif
 

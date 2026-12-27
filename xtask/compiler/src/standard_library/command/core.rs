@@ -23,7 +23,8 @@ use xtask::workspace;
 const USAGE: &str = "usage: cargo xtask standard-library \
     <build --output <directory> [--source <directory>] [--target <triple>] \
         [--profile <summary|trace> --profile-output <directory>] | \
-    os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>]> | \
+    os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] \
+        [--any-revision] [--compile-only]> | \
     unicode <generate [--check]> | \
     test [--part <unicode|provider-retention|interoperability|api|outcomes>] [--target <triple>] \
         [--profile-output <directory>] | verify>";

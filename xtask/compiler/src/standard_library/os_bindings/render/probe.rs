@@ -138,7 +138,7 @@ fn render_sdk_revision_contract(source: &mut String, revision: &SdkRevision) {
     }
 
     // A probe that is only compiled accepts the headers of other revisions.
-    writeln!(source, "#ifndef BRAY_PROBE_COMPILE_ONLY").expect("writing to a string must succeed");
+    writeln!(source, "#ifndef BRAY_PROBE_ANY_REVISION").expect("writing to a string must succeed");
 
     match revision {
         SdkRevision::Linux { kernel, glibc, .. } => {

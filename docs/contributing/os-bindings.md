@@ -30,7 +30,7 @@ cargo xtask standard-library os-bindings generate --check
 Compile and run the authoritative native probe for the current host or an explicitly named matching target with:
 
 ```text
-cargo xtask standard-library os-bindings probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] [--compile-only]
+cargo xtask standard-library os-bindings probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] [--any-revision] [--compile-only]
 ```
 
 The SDK root is the exact Linux sysroot, macOS SDK directory, or Windows Kits root named by the model. The probe removes
@@ -40,11 +40,16 @@ A probe runs only on a host that runs programs for its target. That is the targe
 for Intel Macs. For checks across all supported targets, use
 [standard-library verification](standard-library.md#verify-conformance-and-reproducibility).
 
-With `--compile-only`, the command compiles the probe without linking or running it. It then accepts headers of other
-revisions than the pinned ones, and any target whose headers the SDK root contains. This checks everything except the
-revisions, the linked symbols, and the symbols that the macOS headers select. CI runs it for Linux and Windows
-with the headers of the runner. A manual CI run on `macos-15` runs the complete probes for both macOS targets, because
-that runner has the pinned SDK and Rosetta.
+With `--any-revision`, the command accepts headers and libraries of other revisions than the pinned ones. Everything
+except the revisions is still checked, because the declarations must hold in all of them. For Windows it selects the
+newest SDK beneath the root.
+
+With `--compile-only`, the command compiles the probe without linking or running it, for any target whose headers the SDK
+root contains. This leaves out the linked symbols and the symbols that the macOS headers select.
+
+CI runs the probes for Linux and Windows with the SDK of the runner, which has another revision. On Windows it also
+compiles the probe for the other architecture. A CI run on `macos-15` runs the probes for both macOS targets with the
+pinned revision, because that runner has the pinned SDK and Rosetta.
 
 Windows probes also require `--compiler-root` naming the exact Visual C++ tools revision recorded by the model. This
 provides the UCRT compiler headers and libraries without restoring ambient Visual Studio discovery.

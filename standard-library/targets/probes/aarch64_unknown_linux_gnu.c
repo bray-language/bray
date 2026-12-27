@@ -25,7 +25,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef BRAY_PROBE_COMPILE_ONLY
+#ifndef BRAY_PROBE_ANY_REVISION
 _Static_assert(LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(6, 13, 0), "Linux SDK revision");
 _Static_assert(__GLIBC__ == 2 && __GLIBC_MINOR__ == 41, "glibc SDK revision");
 #endif
