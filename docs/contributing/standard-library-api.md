@@ -39,7 +39,7 @@ stack has no `push_first`, for example.
 | Change an element that may be missing             | `get_mut(key)`                     | A mutable borrow, or `none` |
 | Change a value, and add it first if it is missing | `get_or_insert(key, value)`        | A mutable borrow            |
 | Store or remove                                   | `insert(...)`, `remove(...)`       | Nothing                     |
-| Store or remove, and keep the old value           | `replace(...)`, `take(...)`        | The old value, or `none`    |
+| Store or remove, and return the old value         | `replace(...)`, `take(...)`        | The old value, or `none`    |
 
 - `from` and `append` take everything that a loop can go through. There are no variants for each kind of source.
 - Lists use an index where maps use a key. An index that is out of range is a panic, except for `get` and `get_mut`.
