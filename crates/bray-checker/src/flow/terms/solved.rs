@@ -13,6 +13,7 @@ use super::analysis::{PredicateCondition, TermAnalysis, TermState};
 use super::names::{BodyValueName, body_value, borrow_name, slot, value_id};
 use super::written::WrittenLoan;
 use crate::execution_guarantees::{ValueTypes, is_arithmetic};
+use crate::flow::accesses::locations;
 use crate::flow::dataflow::{BodyLocation, ForwardAnalysis, ForwardResults};
 use crate::flow::facts::BodyFacts;
 use crate::flow::initialization::InitializationAnalysis;
@@ -25,7 +26,7 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 /// name and the term.
 pub(in crate::flow) type MetEdge = (MirBlockId, Vec<(ExecutionCondition, ExecutionCondition)>);
 
-/// The terms of one body, solved once and replayed inside a block on demand.
+/// The terms of one body, solved once when something first asks for them.
 pub struct BodyTerms<'body> {
     pub(super) analysis: TermAnalysis<'body>,
     solved: Rc<SolvedTerms>,
@@ -37,9 +38,9 @@ pub struct BodyTerms<'body> {
 struct SolvedTerms {
     /// Solved when the first obligation asks for a term, because most bodies have none.
     results: OnceCell<ForwardResults<TermState>>,
-    /// The last location that something asked about, with its state. The next question is often about a later location of
-    /// the same block.
-    last: RefCell<Option<(BodyLocation, TermState)>>,
+    /// The states before each operation of a block and before its terminator, for the blocks that something asked about.
+    /// Most checks of a body ask about all of its blocks, and states share what they have in common.
+    blocks: RefCell<HashMap<MirBlockId, Rc<[TermState]>>>,
     met: RefCell<HashMap<MirBlockId, Rc<[MetEdge]>>>,
 }
 
@@ -272,9 +273,9 @@ impl<'body> BodyTerms<'body> {
     pub(in crate::flow) fn visit_block(&self, block: MirBlockId, mut visit: impl FnMut(BodyLocation, &TermsAt<'_>)) {
         let analysis = &self.analysis;
 
-        self.results().replay(analysis, analysis.unit, block, |location, state| {
+        for (location, state) in locations(analysis.unit, block).zip(&*self.block_states(block)) {
             visit(location, &TermsAt { analysis, state });
-        });
+        }
     }
 
     /// Visits the terms of what values contain and of their owners together, before the effects of each operation of a
@@ -285,37 +286,15 @@ impl<'body> BodyTerms<'body> {
         block: MirBlockId,
         mut visit: impl FnMut(BodyLocation, &TermsAt<'_>, &TermsAt<'_>),
     ) {
-        let (analysis, by_owner) = (&self.analysis, &owners.analysis);
+        let (states, owned) = (self.block_states(block), owners.block_states(block));
 
-        let mut state = self.results().entry(block).clone();
-        let mut owned = owners.results().entry(block).clone();
-
-        let block_data = analysis
-            .unit
-            .block(block)
-            .unwrap_or_else(|| panic!("{block:?} belongs to its body"));
-
-        for id in block_data.operations() {
+        for ((location, state), owned) in locations(self.analysis.unit, block).zip(&*states).zip(&*owned) {
             visit(
-                BodyLocation::Operation(*id),
-                &TermsAt { analysis, state: &state },
-                &TermsAt { analysis: by_owner, state: &owned },
+                location,
+                &TermsAt { analysis: &self.analysis, state },
+                &TermsAt { analysis: &owners.analysis, state: owned },
             );
-
-            let operation = analysis
-                .unit
-                .operation(*id)
-                .unwrap_or_else(|| panic!("{id:?} belongs to its body"));
-
-            analysis.apply_operation(&mut state, *id, operation);
-            by_owner.apply_operation(&mut owned, *id, operation);
         }
-
-        visit(
-            BodyLocation::Terminator(block),
-            &TermsAt { analysis, state: &state },
-            &TermsAt { analysis: by_owner, state: &owned },
-        );
     }
 
     /// Visits each edge out of a block with the terms on it.
@@ -469,40 +448,30 @@ impl<'body> BodyTerms<'body> {
         let TermAnalysis { unit, facts, .. } = self.analysis;
         let block = facts.block(location);
 
-        let operations = unit
-            .block(block)
-            .unwrap_or_else(|| panic!("{block:?} belongs to its body"))
-            .operations();
+        let position = locations(unit, block)
+            .position(|other| other == location)
+            .unwrap_or_else(|| panic!("{location:?} lies in its block"));
 
-        // The position of the terminator is the number of operations.
-        let position = |location| match location {
-            BodyLocation::Operation(operation) => operations
-                .iter()
-                .position(|other| *other == operation)
-                .unwrap_or_else(|| panic!("{operation:?} lies in its block")),
-            BodyLocation::Terminator(_) => operations.len(),
-        };
+        read(&self.block_states(block)[position])
+    }
 
-        let last = self.solved.last.take().filter(|(last, _)| facts.block(*last) == block);
-        let end = position(location);
-
-        let (start, mut state) = last
-            .map(|(last, state)| (position(last), state))
-            .filter(|(start, _)| *start <= end)
-            // The state changes from here on, and the solved one stays for other questions.
-            .unwrap_or_else(|| (0, self.results().entry(block).clone()));
-
-        for id in &operations[start..end] {
-            let operation = unit.operation(*id).unwrap_or_else(|| panic!("{id:?} belongs to its body"));
-
-            self.analysis.apply_operation(&mut state, *id, operation);
+    /// Returns the states before each operation of a block and before its terminator.
+    fn block_states(&self, block: MirBlockId) -> Rc<[TermState]> {
+        if let Some(states) = self.solved.blocks.borrow().get(&block) {
+            return Rc::clone(states);
         }
 
-        let result = read(&state);
+        let mut states = Vec::new();
 
-        self.solved.last.replace(Some((location, state)));
+        // Copies of a state share the terms that no operation between them changes.
+        self.results()
+            .replay(&self.analysis, self.analysis.unit, block, |_, state| states.push(state.clone()));
 
-        result
+        let states = Rc::from(states);
+
+        self.solved.blocks.borrow_mut().insert(block, Rc::clone(&states));
+
+        states
     }
 }
 
