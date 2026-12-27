@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{Scope, ScopedJoinHandle};
 
 use super::super::stack::{large_stack, on_large_stack};
-use super::super::task::run_with_evaluations;
+use super::super::task::{FactTaskContext, capture_evaluations, run_with_evaluations};
 use super::super::{FactQueryError, LocalStateFailure, QueryPriority, QueryPriorityDemand, SchedulerLocalOperation};
 use crate::WorkerBudget;
 use crate::profile::{CompilationProfileOutcome, ProfileSession};
@@ -24,6 +24,8 @@ thread_local! {
 /// The items of one indexed fan-out. Its owner and helpers claim them in index order.
 struct IndexedWork<'work> {
     priority: &'work QueryPriorityDemand,
+    /// The evaluations that the owner nests. The items are a part of the last one.
+    evaluations: Arc<[FactTaskContext]>,
     len: usize,
     evaluate: &'work (dyn Fn(usize) -> Result<(), FactQueryError> + Sync),
     next: AtomicUsize,
@@ -150,6 +152,7 @@ impl FactScheduler {
 
         let work = IndexedWork {
             priority,
+            evaluations: capture_evaluations()?,
             len,
             evaluate,
             next: AtomicUsize::new(0),
@@ -278,9 +281,11 @@ impl FactScheduler {
 
             let _active = ActiveSchedulerGuard::enter(self.identity(), Arc::clone(&slot.lease))?;
 
-            self.run_lane(scope, work, &mut helpers, || self.slots.must_yield(work.priority));
+            run_with_evaluations(&work.evaluations, || {
+                self.run_lane(scope, work, &mut helpers, || self.slots.must_yield(work.priority));
 
-            Ok::<_, FactQueryError>(())
+                Ok(())
+            })
         }));
 
         drop(slot);

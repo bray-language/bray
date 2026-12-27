@@ -14,7 +14,7 @@ use super::super::records::{FactRecord, FactRecords};
 use super::super::scheduler::FactScheduler;
 use super::super::task::{
     FactTaskContext, FactTaskIdentity, RecordedDependencies, RuntimeIdentity, active_facts, capture_evaluations,
-    current_context, record_completed_request, record_frozen_fact, record_input, request_cycle, run_with_evaluations,
+    current_context, record_completed_request, record_frozen_fact, record_input, request_cycle,
 };
 use super::super::{
     CapacityResource, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell, FactNumber, FactQueryError,
@@ -214,15 +214,9 @@ impl FactRuntime {
     where
         T: Send,
     {
-        let evaluations = capture_evaluations()?;
-
         let priority = self.current_priority()?.unwrap_or(QueryPriority::Normal);
 
-        let results = self.scheduler.map_indexed(priority, len, |index| {
-            run_with_evaluations(&evaluations, || Ok(operation(index)))
-        })?;
-
-        results.into_iter().collect()
+        self.scheduler.map_indexed(priority, len, operation)
     }
 
     /// Fails if the current task already evaluates the fact that `cycle_key` asks for.
@@ -464,9 +458,9 @@ mod tests {
     use bray_declarations::ModulePartId;
     use bray_source::SourceId;
 
-    use super::{FactEvaluationTestObserver, FactRuntime, run_with_evaluations};
+    use super::{FactEvaluationTestObserver, FactRuntime};
     use crate::WorkerBudget;
-    use crate::fact::task::RecordedDependencies;
+    use crate::fact::task::{RecordedDependencies, run_with_evaluations};
     use crate::fact::{CancellationToken, CompilationFactKey, CompilationInputKey, CompilationInputs, FactCell};
 
     #[test]

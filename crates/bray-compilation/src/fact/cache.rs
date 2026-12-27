@@ -762,6 +762,7 @@ mod tests {
     use std::time::Duration;
 
     use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticKind, DiagnosticResult, SeverityKind};
+    use bray_source::SourceId;
 
     use super::{FactCell, FactCellPublication, FactCellState, FactCellTestEvent, FactCellTestObserver};
     use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, FactRuntime, FactTaskIdentity};
@@ -1473,6 +1474,40 @@ mod tests {
         assert_eq!(result, Ok(&3));
 
         assert_eq!(runtime.dependencies(&parent_key), Ok(Some(vec![child_key].into_boxed_slice())));
+    }
+
+    #[test]
+    fn a_fact_depends_on_what_all_items_of_its_loop_asked_for() {
+        let runtime = runtime(2);
+        let cancellation = CancellationToken::new();
+
+        let parent = FactCell::new();
+        let children = [FactCell::new(), FactCell::new(), FactCell::new()];
+
+        let parent_key = CompilationFactKey::CheckDiagnostics;
+
+        let child_keys = [0, 1, 2].map(|source| CompilationFactKey::SourceUnitSyntax(SourceId::new(source)));
+
+        // The first two items wait for each other, so a helper runs one of them.
+        let both_threads = Barrier::new(2);
+
+        let result = parent.get_or_compute(&runtime, parent_key.clone(), &cancellation, || {
+            runtime
+                .map_indexed(children.len(), |index| {
+                    if index < 2 {
+                        both_threads.wait();
+                    }
+
+                    children[index]
+                        .get_or_compute(&runtime, child_keys[index].clone(), &cancellation, || Ok(1_u32))
+                        .copied()
+                })?
+                .into_iter()
+                .sum::<Result<u32, _>>()
+        });
+
+        assert_eq!(result, Ok(&3));
+        assert_eq!(runtime.dependencies(&parent_key), Ok(Some(child_keys.into())));
     }
 
     #[test]
