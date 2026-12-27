@@ -302,13 +302,16 @@ pub(crate) fn request_cycle(
     })
 }
 
+/// Records that the current evaluation asked for a fact. `fact` returns none when the runtime keeps no records.
 pub(crate) fn record_completed_request(
     runtime: RuntimeIdentity,
-    fact: impl FnOnce() -> Result<FactNumber, FactQueryError>,
+    fact: impl FnOnce() -> Option<FactNumber>,
 ) -> Result<(), FactQueryError> {
     local_evaluations(TaskLocalOperation::Current, |active| {
-        if let Some((_, recorded)) = active.current_in(runtime) {
-            recorded.record_fact(fact()?);
+        if let Some((_, recorded)) = active.current_in(runtime)
+            && let Some(fact) = fact()
+        {
+            recorded.record_fact(fact);
         }
 
         Ok(())

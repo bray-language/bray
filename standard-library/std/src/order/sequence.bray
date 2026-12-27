@@ -1,5 +1,7 @@
 module std.order;
 
+using std.numeric;
+
 /// Searches and sorts a sequence whose elements have a total order and can be reached by index.
 trait OrderedSequence
 {
@@ -518,21 +520,28 @@ internal func belongs_in_front<S>(pos sequence: &S, pos index: usize, pivot: usi
 internal func split_by_swapping<S>(pos sequence: &mut S, start: usize, end: usize) -> usize
     with(S: OrderedSequence)
 {
-    let mut last_less: usize = start;
+    let mut front_end: usize = start + 1;
 
     for index in start + 1..end
     {
         let is_less: bool = sequence(OrderedSequence).compare_indices(index, start) == Ordering.Less;
 
-        sequence(OrderedSequence).swap_indices(last_less + 1, index);
+        sequence(OrderedSequence).swap_indices(front_end, index);
 
-        if is_less
+        let moved: usize = if is_less
         {
-            last_less += 1;
+            yield 1;
         }
+        else
+        {
+            yield 0;
+        };
+
+        // The front never ends behind the element, so this can't overflow.
+        front_end = std.numeric.wrapping_add<usize>(front_end, moved);
     }
 
-    return last_less;
+    return front_end - 1;
 }
 
 internal func heap_sort<S>(pos sequence: &mut S, start: usize, end: usize)

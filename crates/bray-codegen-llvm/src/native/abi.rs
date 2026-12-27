@@ -5,6 +5,7 @@ use inkwell::AddressSpace;
 use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::builder::Builder;
 use inkwell::context::Context;
+use inkwell::module::{Linkage, Module};
 use inkwell::types::{AnyType, BasicMetadataTypeEnum, BasicType, BasicTypeEnum, FunctionType};
 use inkwell::values::{BasicMetadataValueEnum, BasicValueEnum, FunctionValue};
 
@@ -281,7 +282,7 @@ pub(crate) fn invoke_runtime_into<'context>(
 }
 
 pub(crate) fn call_void_intrinsic<'context>(
-    module: &inkwell::module::Module<'context>,
+    module: &Module<'context>,
     context: &'context Context,
     builder: &Builder<'context>,
     name: &str,
@@ -296,7 +297,7 @@ pub(crate) fn call_void_intrinsic<'context>(
 }
 
 pub(crate) fn declare_callback<'context>(
-    module: &inkwell::module::Module<'context>,
+    module: &Module<'context>,
     name: &str,
     block_name: &str,
     ty: FunctionType<'context>,
@@ -304,7 +305,7 @@ pub(crate) fn declare_callback<'context>(
 ) -> FunctionValue<'context> {
     let callback = module.add_function(name, ty, None);
 
-    callback.set_linkage(inkwell::module::Linkage::WeakODR);
+    callback.set_linkage(Linkage::WeakODR);
 
     callback.as_global_value().set_visibility(inkwell::GlobalVisibility::Hidden);
 
@@ -313,6 +314,30 @@ pub(crate) fn declare_callback<'context>(
     module.get_context().append_basic_block(callback, block_name);
 
     callback
+}
+
+/// Declares the callback of an entry, which the runtime calls with a state, an outcome and the admitted report records.
+pub(crate) fn declare_entry_callback<'context>(
+    context: &'context Context,
+    module: &Module<'context>,
+    target: &CodegenTarget,
+    name: &str,
+) -> Result<FunctionValue<'context>, CodegenFailure> {
+    let pointer = context.ptr_type(AddressSpace::default());
+
+    let parameters = [
+        super::pointer_integer_type(context, target).into(),
+        pointer.into(),
+        pointer.into(),
+    ];
+
+    let ty = context.void_type().fn_type(&parameters, false);
+    let callback = module.add_function(name, ty, Some(Linkage::Private));
+
+    // The entry only reads the outcome after the callback has returned, so stores to other memory leave it unchanged.
+    callback.add_attribute(AttributeLoc::Param(1), crate::mapping::enum_attribute("noalias", 0, context)?);
+
+    Ok(callback)
 }
 
 #[cfg(test)]
