@@ -88,7 +88,6 @@ pub(in crate::standard_library) fn api_selection<'catalog>(
             "bray.standard_library_tests.atomic.concurrency_model_atomic_operations_preserve_observed_values",
             "bray.standard_library_tests.atomic.concurrency_model_atomic_wait_observes_notification",
             "bray.standard_library_tests.channel.concurrency_model_receiver_close_resolves_buffered_messages",
-            "bray.standard_library_tests.channel.concurrency_model_channel_capacity_overflow_is_recoverable",
             "bray.standard_library_tests.sync.concurrency_model_failed_once_initialization_can_be_retried",
             "bray.standard_library_tests.sync.concurrency_model_reader_writer_lock_admits_a_pending_writer_before_later_readers",
             "bray.standard_library_tests.thread.concurrency_model_native_thread_identity_and_exact_thread_cleanup_are_observable",

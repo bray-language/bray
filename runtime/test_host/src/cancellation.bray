@@ -40,7 +40,7 @@ internal func admit(pos handle: u64)
     {
         let mut guard = ROOT.lock();
 
-        guard.get().* = handle;
+        guard.get_mut().* = handle;
     }
 
     if source() != SOURCE_NONE
@@ -54,12 +54,12 @@ internal func end_root()
 {
     let mut guard = ROOT.lock();
 
-    guard.get().* = none;
+    guard.get_mut().* = none;
 }
 
 internal func cancel_root()
 {
-    let mut guard = ROOT.lock();
+    let guard = ROOT.lock();
 
     if let ?root = guard.get()
     {

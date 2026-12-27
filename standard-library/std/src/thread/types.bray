@@ -3,6 +3,8 @@ trusted module std.thread;
 
 using core.atomic;
 using std.atomic;
+using std.format;
+using std.hash;
 using std.memory;
 using std.run;
 
@@ -51,33 +53,94 @@ impl IdEquatable = Id(Equatable<Id>)
     }
 }
 
+impl IdHashable = Id(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.value(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl IdFormat = Id(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return self.value(std.format.Format<Destination>).format(destination, options);
+    }
+}
+
+@copy
 struct ThreadFailure
 {
-    internal code: i64;
-    internal has_code: bool;
+    internal code: i64?;
 
     func native_code() -> i64?
     {
-        if !self.has_code
-        {
-            return none;
-        }
-
         return self.code;
     }
 }
 
+@copy
 union ThreadError
 {
     Capacity;
     Creation(pos failure: ThreadFailure);
 }
 
+impl ThreadErrorFormat = ThreadError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return match self
+        {
+            case ThreadError.Capacity
+            {
+                yield internal std.format.write_failure<Destination>(destination, "the system has no room for another thread", options = options);
+            }
+            case ThreadError.Creation(failure)
+            {
+                yield internal std.format.write_failure<Destination>(destination, "the system could not create the thread", code = failure.code, options = options);
+            }
+        };
+    }
+}
+
+@copy
 union ThreadNameError
 {
     Invalid;
-    Allocation;
     Platform(pos failure: ThreadFailure);
+}
+
+impl ThreadNameErrorFormat = ThreadNameError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return match self
+        {
+            case ThreadNameError.Invalid
+            {
+                yield internal std.format.write_failure<Destination>(destination, "the system cannot represent the name of the thread", options = options);
+            }
+            case ThreadNameError.Platform(failure)
+            {
+                yield internal std.format.write_failure<Destination>(destination, "the system refused the name of the thread", code = failure.code, options = options);
+            }
+        };
+    }
 }
 
 internal struct ThreadControl

@@ -595,17 +595,14 @@ func channel_close_finishes_each_panicking_element_once()
 {
     core.atomic.store<u32, 4>(&RAW_BUFFER_CLEANUP_COUNT, 0);
 
-    let (sender, receiver) = std.testing.assert_ok<
-        (std.channel.Sender<PanickingBufferElement>, std.channel.Receiver<PanickingBufferElement>),
-        std.channel.ChannelError
-    >(std.channel.bounded<PanickingBufferElement>(capacity = 3));
+    let (sender, receiver) = std.channel.bounded<PanickingBufferElement>(capacity = 3);
 
     let value_count: u8 = 3;
 
     for value in 0..value_count
     {
-        std.testing.assert_ok<unit, std.channel.TrySendError<PanickingBufferElement>>(
-            sender.try_send(
+        std.testing.assert_ok<unit, std.channel.SendNowError<PanickingBufferElement>>(
+            sender.send_now(
                 PanickingBufferElement
                 {
                     value = value

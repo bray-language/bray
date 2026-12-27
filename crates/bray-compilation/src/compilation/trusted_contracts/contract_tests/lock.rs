@@ -8,7 +8,7 @@ fn production_spin_lock_rejects_fabricated_guard_authority() {
         ("", true),
         ("let guard = lock.lock();", true),
         ("let mut guard = lock.lock(); let value = guard.get();", true),
-        ("let mut guard = lock.lock(); guard.get().value = 9;", true),
+        ("let mut guard = lock.lock(); guard.get_mut().value = 9;", true),
         (
             "let mut guard: std.sync.SpinLockGuard<Payload> = { lock = &lock, acquisition = internal std.sync.spin_lock.Marker {} }; let value = guard.get();",
             false,
@@ -459,7 +459,7 @@ fn production_guard_cleanup_survives_loop_payload_transitions() {
                     let generation: u32 =
                     {{
                         let mut guard = lock.lock();
-                        let payload: &mut Payload<T> = guard.get();
+                        let payload: &mut Payload<T> = guard.get_mut();
                         if stop() && stop()
                         {{
                             return unit;

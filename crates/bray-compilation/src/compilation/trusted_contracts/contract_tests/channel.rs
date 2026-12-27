@@ -54,16 +54,15 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
 
         using core.memory;
         using internal std.channel;
-        func genuine() -> Result<unit, std.channel.ChannelError>
+        func genuine()
         {
-            let (sender, receiver) = try std.channel.bounded<u32>(capacity = 2);
+            let (sender, receiver) = std.channel.bounded<u32>(capacity = 2);
             let duplicate = sender.duplicate();
-            _ = duplicate.try_send(7);
+            _ = duplicate.send_now(7);
             _ = receiver.try_receive();
             duplicate.close();
             receiver.close();
             sender.close();
-            return Ok(unit);
         }
         func fabricated(pos shared: core.memory.SharedPointer<std.channel.ChannelCore<u32>>)
         {
@@ -71,7 +70,7 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
             {
                 owner = { instance = std.channel.owner.Marker {}, core = shared },
             };
-            _ = sender.try_send(1);
+            _ = sender.send_now(1);
         }
         func sender_without_kind(pos owner: std.channel.owner.Owner<u32>)
         {

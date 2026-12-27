@@ -48,7 +48,7 @@ trusted internal func accept(pos bundle: bray.runtime.bootstrap.storage.Bundle) 
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-            yield match consume accept_locked(guard.get(), bundle, prepared = &mut prepared)
+            yield match consume accept_locked(guard.get_mut(), bundle, prepared = &mut prepared)
             {
                 case Ok(accepted) { return accepted; }
                 case Error(request) { yield request; }
@@ -118,7 +118,7 @@ trusted internal func discharge(pos pointer: DataPointer<bray.runtime.bootstrap.
 {
     let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool = guard.get();
+    let pool = guard.get_mut();
 
     if bundle.records > pool.credits
     {

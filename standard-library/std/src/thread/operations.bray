@@ -102,11 +102,19 @@ trusted internal func start_with_completion<State, T>(
             return Error(ThreadError.Capacity);
         }
 
+        let code: i64? = if native_error == 0
+        {
+            yield none;
+        }
+        else
+        {
+            yield native_error;
+        };
+
         return Error(
             ThreadError.Creation(
                 {
-                    code = native_error,
-                    has_code = native_error != 0,
+                    code = code,
                 },
             )
         );

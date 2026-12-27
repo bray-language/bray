@@ -21,7 +21,7 @@ trusted internal func publish(pos owner: &Reference, runtime: u64) -> usize
 
     while true
     {
-        let capacity = match consume trusted try_publish(owner, runtime = runtime, prepared = &mut prepared)
+        let capacity = match consume trusted publish_prepared(owner, runtime = runtime, prepared = &mut prepared)
         {
             case Ok(identity) { return identity; }
             case Error(capacity) { yield capacity; }
@@ -34,7 +34,7 @@ trusted internal func publish(pos owner: &Reference, runtime: u64) -> usize
     }
 }
 
-trusted internal func try_publish(
+trusted internal func publish_prepared(
     pos owner: &Reference,
     runtime: u64,
     prepared: &mut(std.memory.RawBuffer<DirectoryEntry>?)

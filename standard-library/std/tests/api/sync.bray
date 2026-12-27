@@ -4,6 +4,7 @@ using core.atomic;
 using std.atomic;
 using std.memory;
 using std.sync;
+using std.sync.BarrierWaitEquatable;
 using std.task;
 using std.testing;
 
@@ -55,13 +56,13 @@ func synchronization_owners_guard_and_publish_values()
 
     {
         let mut guard: std.sync.SpinLockGuard<i32> = spin.lock();
-        let value: &mut i32 = guard.get();
+        let value: &mut i32 = guard.get_mut();
 
         value.* = 2;
     }
 
     {
-        let mut guard = spin.lock();
+        let guard = spin.lock();
 
         assert(guard.get() == 2);
     }
@@ -115,7 +116,7 @@ func concurrency_model_failed_once_initialization_can_be_retried()
 {
     let once: std.sync.Once<i32> = std.sync.Once<i32>();
 
-    assert(std.testing.assert_error<&i32, i32>(once.get_or_try_init<i32>(failed_initialization)) == 19);
+    assert(std.testing.assert_error<&i32, i32>(once.get_or_init(failed_initialization)) == 19);
 
     assert(once.get_or_init(initialized_value) == 37);
 }
@@ -135,20 +136,57 @@ func synchronization_signals_cover_immediate_progress()
 
     automatic.wait();
 
-    let semaphore: std.sync.Semaphore = std.testing.assert_ok<std.sync.Semaphore, std.sync.SemaphoreError>(
-        std.sync.Semaphore(initial = 1, maximum = 2)
-    );
+    let semaphore: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 2);
 
-    assert(semaphore.try_acquire());
-    assert(!semaphore.try_acquire());
+    std.testing.assert_present<unit>(semaphore.try_acquire());
+    std.testing.assert_absent<unit>(semaphore.try_acquire());
+    semaphore.release();
+    std.testing.assert_present<unit>(semaphore.try_acquire());
 
-    std.testing.assert_ok<unit, std.sync.SemaphoreError>(semaphore.release());
+    let barrier: std.sync.Barrier = std.sync.Barrier(participants = 1);
 
-    let barrier: std.sync.Barrier = std.testing.assert_ok<std.sync.Barrier, std.sync.BarrierError>(
-        std.sync.Barrier(participants = 1)
-    );
+    assert(barrier.wait() == std.sync.BarrierWait.Leader);
+}
 
-    assert(barrier.wait() matches Leader);
+@test
+func impossible_permits_and_participants_panic()
+{
+    let zero: usize = 0;
+    let semaphore: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 1);
+
+    let without_permits: Result<unit, PanicReport> = catch
+    {
+        _ = std.sync.Semaphore(initial = zero, maximum = zero);
+
+        yield unit;
+    };
+
+    let with_too_many_permits: Result<unit, PanicReport> = catch
+    {
+        _ = std.sync.Semaphore(initial = zero + 2, maximum = 1);
+
+        yield unit;
+    };
+
+    let released_too_often: Result<unit, PanicReport> = catch
+    {
+        semaphore.release();
+
+        yield unit;
+    };
+
+    let without_participants: Result<unit, PanicReport> = catch
+    {
+        _ = std.sync.Barrier(participants = zero);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(without_permits);
+    _ = std.testing.assert_error<unit, PanicReport>(with_too_many_permits);
+    _ = std.testing.assert_error<unit, PanicReport>(released_too_often);
+    _ = std.testing.assert_error<unit, PanicReport>(without_participants);
+    assert(semaphore.available() == 1);
 }
 
 @test
@@ -330,7 +368,7 @@ internal func write_lock(pos lock: &std.sync.RwLock<i32>, value: i32)
     guard.keep();
 }
 
-internal func try_access(pos lock: &std.sync.RwLock<i32>, writing: bool) -> bool
+internal func can_access(pos lock: &std.sync.RwLock<i32>, writing: bool) -> bool
 {
     if writing
     {
@@ -348,8 +386,8 @@ func unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair()
     assert((catch write_and_panic(&lock)) matches Error(_));
     assert((catch read_lock(&lock)) matches Error(_));
     assert((catch write_lock(&lock, value = 3)) matches Error(_));
-    assert((catch try_access(&lock, writing = false)) matches Error(_));
-    assert((catch try_access(&lock, writing = true)) matches Error(_));
+    assert((catch can_access(&lock, writing = false)) matches Error(_));
+    assert((catch can_access(&lock, writing = true)) matches Error(_));
 
     {
         let mut guard = lock.write_for_repair();
@@ -359,8 +397,8 @@ func unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair()
     }
 
     assert(read_lock(&lock) == 5);
-    assert(try_access(&lock, writing = false));
-    assert(try_access(&lock, writing = true));
+    assert(can_access(&lock, writing = false));
+    assert(can_access(&lock, writing = true));
 
     write_lock(&lock, value = 6);
     assert(read_lock(&lock) == 6);

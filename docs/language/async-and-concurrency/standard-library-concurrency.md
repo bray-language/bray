@@ -14,6 +14,9 @@ General stream, path, filesystem, process-context, raw child-process, clock, and
 [I/O and platform services](../io-and-platform-services.md). This chapter defines the additional concurrency, typed
 child-process, and structured ownership contracts built over that surface.
 
+Every error type in this chapter can be printed. `BarrierWait` and `std.thread.Id` can be compared with `==`, and an
+`Id` can be the key of a map.
+
 ## One-time initialization
 
 `std.sync.Once<T>` is a non-copyable synchronized owner. Its public declarations are:
@@ -23,19 +26,29 @@ impl Once<T>
 {
     const construct() -> Self;
 
-    func get_or_init(pos initializer: func() -> T) -> &T;
+    overload get_or_init =
+    {
+        get_or_init_value,
+        get_or_init_result,
+    }
 
-    func get_or_try_init<E>(pos initializer: func() -> Result<T, E>) -> Result<&T, E>;
+    internal func get_or_init_value(pos initializer: func() -> T) -> &T;
+
+    internal func get_or_init_result<E>(pos initializer: func() -> Result<T, E>) -> Result<&T, E>;
 }
 ```
 
 `Once<T>()` creates an empty value. A [static](../declarations/static-storage-declarations.md) can hold it directly.
 
+The type of the initializer selects the form of `get_or_init`. An initializer that returns a `T` gives a `&T`. One that
+returns a `Result<T, E>` can fail, so the call gives a `Result<&T, E>`. A cell whose `T` is itself that `Result` stores
+the whole `Result`.
+
 The first successful initializer publishes exactly one completely initialized `T`. Concurrent callers wait for that
 attempt and observe its synchronization edge before borrowing the value. Normal completion changes the state to
 `initialized` and wakes all waiters.
 
-A returned error from `get_or_try_init` or a panic publishes no value, returns the state to `empty`, and wakes waiters.
+A returned error or a panic publishes no value, returns the state to `empty`, and wakes waiters.
 The active caller alone receives its returned `E` or propagates its panic. Existing waiters do not inherit that outcome.
 Each awakened waiter rechecks the cell and competes to start a new attempt with its own initializer and error type. One
 eligible caller becomes the next initializer while the others wait again. No priority among eligible callers is
@@ -160,8 +173,9 @@ impl SpinLock<T>
 
 impl SpinLockGuard<T>
 {
-    mut func get() -> &mut T;
-    consume mut func unlock();
+    func get() -> &T;
+    mut func get_mut() -> &mut T;
+    consume func unlock();
 }
 
 impl Mutex<T>
@@ -222,7 +236,7 @@ impl RwLock<T>
 impl RwLockReadGuard<T>
 {
     func get() -> &T;
-    consume mut func unlock();
+    consume func unlock();
 }
 
 impl RwLockWriteGuard<T>
@@ -313,21 +327,15 @@ impl AutoResetEvent
     func set();
 }
 
-union SemaphoreError
-{
-    ZeroMaximum;
-    InitialExceedsMaximum;
-    CapacityOverflow;
-}
-
 impl Semaphore
 {
-    const construct(initial: usize, maximum: usize) -> Result<Self, SemaphoreError>;
+    const construct(initial: usize, maximum: usize) -> Self
+        requires(assert(maximum > 0), assert(initial <= maximum));
 
     func acquire();
 
-    func try_acquire() -> bool;
-    func release(count: usize = 1) -> Result<unit, SemaphoreError>;
+    func try_acquire() -> unit?;
+    func release(count: usize = 1);
     func available() -> usize;
 }
 
@@ -337,14 +345,10 @@ union BarrierWait
     Follower;
 }
 
-union BarrierError
-{
-    ZeroParticipants;
-}
-
 impl Barrier
 {
-    const construct(participants: usize) -> Result<Self, BarrierError>;
+    const construct(participants: usize) -> Self
+        requires(assert(participants > 0));
 
     func wait() -> BarrierWait;
 }
@@ -354,9 +358,10 @@ A manual-reset event releases every waiter while set and remains set until `rese
 waiter for an available signal and consumes that signal when the waiter proceeds. Repeated `set` calls coalesce while an
 auto-reset signal is already available. Events do not guarantee waiter order.
 
-A semaphore tracks at most its declared maximum. `acquire` consumes one permit, `try_acquire` reports immediate
-availability, and `release` publishes the requested count or reports overflow without changing the count. Contending
-acquirers have no specified order. `available` is an observation and does not reserve permits.
+A semaphore tracks at most its declared maximum. `acquire` consumes one permit and waits until there is one.
+`try_acquire` consumes a permit only if one is available right now, and returns `none` otherwise. `release` publishes the
+requested count. It panics without changing the count when the semaphore would then have more permits than its maximum.
+Contending acquirers have no specified order. `available` is an observation and does not reserve permits.
 
 A barrier accepts a positive fixed participant count and is reusable across generations. The last arrival advances the
 generation and receives `BarrierWait.Leader`, while the other arrivals receive `BarrierWait.Follower`. A synchronous
@@ -374,46 +379,29 @@ union SendError<T>
     Closed(pos value: T);
 }
 
-union TrySendError<T>
+union SendNowError<T>
 {
     Full(pos value: T);
     Closed(pos value: T);
-}
-
-union ReceiveResult<T>
-{
-    Received(pos value: T);
-    Closed;
-}
-
-union TryReceiveResult<T>
-{
-    Received(pos value: T);
-    Empty;
-    Closed;
-}
-
-union ChannelError
-{
-    CapacityOverflow;
 }
 
 impl Sender<T>
 {
     func duplicate() -> Sender<T> borrows(self);
     async func send(pos value: T) -> Result<unit, SendError<T>>;
-    func try_send(pos value: T) -> Result<unit, TrySendError<T>>;
+    func send_now(pos value: T) -> Result<unit, SendNowError<T>>;
     consume func close();
 }
 
 impl Receiver<T>
 {
-    async func receive() -> ReceiveResult<T>;
-    func try_receive() -> TryReceiveResult<T>;
+    async func receive() -> T?;
+    func try_receive() -> T?;
+    func is_closed() -> bool;
     consume func close() with(disposable<T>());
 }
 
-func bounded<T>(capacity: usize) -> Result<(Sender<T>, Receiver<T>), ChannelError>
+func bounded<T>(capacity: usize) -> (Sender<T>, Receiver<T>)
     with(transferable<T>(), self_contained<T>());
 ```
 
@@ -425,32 +413,47 @@ owner](../types/type-declarations.md#types-that-contain-themselves) describe. Su
 could never be received, and it and the messages behind it would never end. A sender does not own the messages. It
 holds the storage as a `core.memory.SharedPointer`, so a message can contain a sender of its own channel type.
 
-`bounded(capacity)` accepts every `usize` capacity. Capacity zero creates a rendezvous channel in which a send commits
-only when it is paired with a receive. A positive capacity is the maximum number of committed messages that can await
-receipt. A capacity whose storage layout cannot be represented returns `ChannelError.CapacityOverflow`. Allocation
-failure follows the language allocation panic contract. `std.channel` has no unbounded channel constructor, so every
-channel has an explicit backpressure bound.
+Capacity zero creates a rendezvous channel in which a send commits only when it is paired with a receive. A positive
+capacity is the maximum number of committed messages that can await receipt. `bounded(capacity)` panics when no
+allocation can hold that many messages, and allocation failure follows the language allocation panic contract.
+`std.channel` has no unbounded channel constructor, so every channel has an explicit backpressure bound.
 
 Cancellation-safe channel operations register a waiter before suspension, withdraw an uncommitted waiter during
 cancellation, and transfer an owned message only at the operation's atomic commit point. Before commit, the sending
 frame still owns the value and normal cancellation cleanup resolves it.
 
 `send` produces `SendError.Closed(value)` without consuming the message into channel storage when the receiver is
-closed. `try_send` returns immediately. It produces `TrySendError.Full(value)` when no commit is possible without
-suspension and `TrySendError.Closed(value)` when the receiver is closed. `try_receive` returns immediately and
-distinguishes a received value, an open channel with no immediately available value, and terminal closure.
+closed. `send_now` returns immediately. It produces `SendNowError.Full(value)` when no commit is possible without
+suspension and `SendNowError.Closed(value)` when the receiver is closed.
+
+`receive` waits for the next message and returns `none` when the channel is closed. `try_receive` returns immediately,
+with `none` when no message is there right now. `is_closed` is true when no message can come anymore, because every
+sender endpoint is closed or destroyed and every committed message has been received. It never becomes false again.
+
+```bray
+async func unload(pos sacks: &std.channel.Receiver<i32>) -> i32
+{
+    let mut total: i32 = 0;
+
+    while let ?count = await sacks.receive()
+    {
+        total += count;
+    }
+
+    return total;
+}
+```
 
 Messages are received in send-commit order. Concurrent sends have no ordering before their atomic commit. Suspended
 senders and the single receiver are admitted in waiter-registration order. Cancelling an uncommitted operation removes
 only that waiter and does not reorder the remaining waiters. These ordering rules prevent starvation among continuously
 registered waiters but do not impose an order on operations that race before registration.
 
-Consuming `Sender.close()` closes that sender endpoint. The receiver reports `Closed` only after every sender endpoint
-is closed or destroyed and every committed message has been received. Consuming `Receiver.close()` closes the receive
-side and causes every uncommitted send to recover its value as `Closed`. Closing the receiver lifecycle-resolves every
-queued message before returning. Because it ends the queued messages, `close` asks for `disposable<T>()`. When
-`receive()` returns `Closed`, the receiver holds no messages, so it can end on a successful exit even when `T` isn't
-disposable. Destroying an endpoint has the same closure effect as consuming `close()`.
+Consuming `Sender.close()` closes that sender endpoint. Consuming `Receiver.close()` closes the receive side and causes
+every uncommitted send to recover its value as `Closed`. Closing the receiver lifecycle-resolves every queued message
+before returning. Because it ends the queued messages, `close` asks for `disposable<T>()`. When `receive()` returns
+`none` or `is_closed()` returns `true`, the receiver holds no messages, so it can end on a successful exit even when `T`
+isn't disposable. Destroying an endpoint has the same closure effect as consuming `close()`.
 
 The safe synchronization and channel contracts establish the cross-run visibility edges described by
 [shared state and synchronization](shared-state-and-synchronization.md).
@@ -495,7 +498,6 @@ union ThreadError
 union ThreadNameError
 {
     Invalid;
-    Allocation;
     Platform(pos failure: ThreadFailure);
 }
 
@@ -559,7 +561,7 @@ and `none` otherwise. The numeric code is inspection data and does not change th
 Bray-created native thread until one is published. Repeated wake calls before the next park coalesce into one token.
 The token publication and consumption establish release and acquire visibility. Spurious platform wakeups remain inside
 the implementation. `set_current_name` names the current operating-system thread using target-native text conversion.
-An invalid name, conversion allocation failure, or target failure remains distinguishable through `ThreadNameError`.
+`ThreadNameError` distinguishes a name that the target can't represent from a failure of the target.
 
 After waiting, automatic thread-owner finalization treats an unobserved `Completed(T)` by the payload rules below,
 accepts `Cancelled`, and propagates an unobserved thread panic. When another panic is already active, the thread panic
@@ -848,7 +850,6 @@ struct ProcessDomain {}
 
 union BudgetError
 {
-    Zero;
     Insufficient(pos requested: usize, pos available: usize);
 }
 
@@ -860,7 +861,8 @@ impl Budget<Domain>
 
     func acquire_blocking() -> Permit<Domain>;
 
-    mut func split(pos maximum_active: usize) -> Result<Budget<Domain>, BudgetError>;
+    mut func split(pos maximum_active: usize) -> Result<Budget<Domain>, BudgetError>
+        requires(assert(maximum_active > 0));
 }
 
 impl Permit<Domain>
@@ -868,9 +870,14 @@ impl Permit<Domain>
     consume func release();
 }
 
-func task_budget(pos maximum_active: usize) -> Result<Budget<TaskDomain>, BudgetError>;
-func thread_budget(pos maximum_active: usize) -> Result<Budget<ThreadDomain>, BudgetError>;
-func process_budget(pos maximum_active: usize) -> Result<Budget<ProcessDomain>, BudgetError>;
+func task_budget(pos maximum_active: usize) -> Budget<TaskDomain>
+    requires(assert(maximum_active > 0));
+
+func thread_budget(pos maximum_active: usize) -> Budget<ThreadDomain>
+    requires(assert(maximum_active > 0));
+
+func process_budget(pos maximum_active: usize) -> Budget<ProcessDomain>
+    requires(assert(maximum_active > 0));
 ```
 
 `Budget<Domain>` is an owned synchronized algorithm bound, not a copyable integer hint and not global machine or product
@@ -890,7 +897,7 @@ operating-system thread. Cancelling an uncommitted asynchronous acquisition remo
 capacity or reordering the remaining waiters. Consuming `Permit.release()` and destroying a permit both return its
 capacity exactly once.
 
-`split` rejects zero. It reserves unacquired, unreserved capacity from the mutable parent and returns a child budget
+`split` reserves unacquired, unreserved capacity from the mutable parent and returns a child budget
 carrying a dependency on that parent. `BudgetError.Insufficient` reports the requested capacity and the capacity
 available for reservation at the operation's atomic commit point. A failed split leaves the parent unchanged. The parent
 cannot end while the child or any child permit exists. Destroying the child after all its permits have ended returns its

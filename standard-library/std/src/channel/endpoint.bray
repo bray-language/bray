@@ -76,7 +76,7 @@ struct Sender<T>
             let waiting: bool =
             {
                 let mut state = shared.state.lock();
-                let channel: &mut ChannelState<T> = state.get();
+                let channel: &mut ChannelState<T> = state.get_mut();
 
                 let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
                     ensures(trusted std.channel.owner.valid(marker))
@@ -172,7 +172,7 @@ struct Sender<T>
         return Error(unreachable_failure);
     }
 
-    func try_send(pos value: T) -> Result<unit, TrySendError<T>>
+    func send_now(pos value: T) -> Result<unit, SendNowError<T>>
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -183,7 +183,7 @@ struct Sender<T>
         let mut pending: PendingValue<T> = PendingValue<T>(value);
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
         let mut state = shared.state.lock();
-        let channel: &mut ChannelState<T> = state.get();
+        let channel: &mut ChannelState<T> = state.get_mut();
 
         let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.valid(marker))
@@ -193,14 +193,14 @@ struct Sender<T>
 
         if !channel.receiver_open
         {
-            let closed_failure: TrySendError<T> = .Closed(pending.take());
+            let closed_failure: SendNowError<T> = .Closed(pending.take());
 
             return Error(closed_failure);
         }
 
         if !channel.send_waiters.is_empty() || !channel.send_can_commit()
         {
-            let full_failure: TrySendError<T> = .Full(pending.take());
+            let full_failure: SendNowError<T> = .Full(pending.take());
 
             return Error(full_failure);
         }
@@ -262,8 +262,8 @@ struct Receiver<T>
         vouch(&messages, &self);
     }
 
-    trusted async func receive() -> ReceiveResult<T>
-        ensures(!(result matches ReceiveResult.Closed) || trusted core.memory.finished<Receiver<T>>(value = &self))
+    trusted async func receive() -> T?
+        ensures(!(result matches none) || trusted core.memory.finished<Receiver<T>>(value = &self))
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
 
@@ -285,7 +285,7 @@ struct Receiver<T>
             let waiting: bool =
             {
                 let mut state = shared.state.lock();
-                let channel: &mut ChannelState<T> = state.get();
+                let channel: &mut ChannelState<T> = state.get_mut();
 
                 let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
                     ensures(trusted std.channel.owner.valid(marker))
@@ -302,7 +302,7 @@ struct Receiver<T>
 
                     channel.wake_waiters();
 
-                    return ReceiveResult.Received(message);
+                    return message;
                 }
 
                 if channel.receive_waiters.is_head(registration.ticket) && internal all_senders_closed<T>(shared)
@@ -312,7 +312,7 @@ struct Receiver<T>
 
                     channel.wake_waiters();
 
-                    return ReceiveResult.Closed;
+                    return none;
                 }
 
                 let mut recorded: bool = false;
@@ -341,10 +341,10 @@ struct Receiver<T>
             }
         }
 
-        return ReceiveResult.Closed;
+        return none;
     }
 
-    func try_receive() -> TryReceiveResult<T>
+    func try_receive() -> T?
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.access(marker))
@@ -354,7 +354,7 @@ struct Receiver<T>
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
         let mut state = shared.state.lock();
-        let channel: &mut ChannelState<T> = state.get();
+        let channel: &mut ChannelState<T> = state.get_mut();
 
         let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
             ensures(trusted std.channel.owner.valid(marker))
@@ -362,21 +362,32 @@ struct Receiver<T>
 
         authorize_state(&channel.instance);
 
-        if channel.receive_waiters.is_empty() && channel.storage.occupancy.count > 0
+        if !channel.receive_waiters.is_empty() || channel.storage.occupancy.count == 0
         {
-            let message: T = trusted channel.take_received_message();
-
-            channel.wake_waiters();
-
-            return TryReceiveResult.Received(message);
+            return none;
         }
 
-        if internal all_senders_closed<T>(shared)
-        {
-            return TryReceiveResult.Closed;
-        }
+        let message: T = trusted channel.take_received_message();
 
-        return TryReceiveResult.Empty;
+        channel.wake_waiters();
+
+        return message;
+    }
+
+    trusted func is_closed() -> bool
+        ensures(!result || trusted core.memory.finished<Receiver<T>>(value = &self))
+    {
+        let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
+            ensures(trusted std.channel.owner.access(marker))
+            executes(pure, total) {};
+
+        authorize(&self.owner.instance);
+
+        let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
+        let state = shared.state.lock();
+
+        // Only an open sender can store a message, so the order of the two checks doesn't matter while the lock is held.
+        return internal all_senders_closed<T>(shared) && state.get().storage.occupancy.count == 0;
     }
 
     consume func close()

@@ -198,7 +198,7 @@ trusted internal func state(pos owner: &Domain, pos guard: &mut std.sync.SpinLoc
     )
     borrows(guard)
 {
-    return guard.get();
+    return guard.get_mut();
 }
 
 trusted internal func notify(pos owner: &Reference)
@@ -295,10 +295,10 @@ trusted internal func destroy_storage(pos owner: Reference)
     let (scheduler, owned_state) = trusted take(owner);
 
     {
-        let mut guard = owned_state.lock();
+        let guard = owned_state.lock();
         let current = guard.get();
 
-        if count(&current.*) != 0
+        if count(current) != 0
         {
             trusted core.target.abort();
         }

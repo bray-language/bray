@@ -154,7 +154,7 @@ trusted internal func close_worker_admission(pos owner: &Reference)
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
 
-    guard.get().worker_closed = true;
+    guard.get_mut().worker_closed = true;
 }
 
 trusted internal func worker_admission(pos owner: &Reference) -> bool
@@ -162,7 +162,7 @@ trusted internal func worker_admission(pos owner: &Reference) -> bool
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
-    let mut guard = trusted lock(value);
+    let guard = trusted lock(value);
 
     return !guard.get().worker_closed;
 }

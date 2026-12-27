@@ -62,7 +62,15 @@ struct Once<T>
         }
     }
 
-    func get_or_init(pos initializer: func() -> T) -> &T
+    /// Returns the value, and computes it first if there is none. An initializer that returns a `Result` can fail, and
+    /// then nothing is stored.
+    overload get_or_init =
+    {
+        get_or_init_value,
+        get_or_init_result,
+    }
+
+    internal func get_or_init_value(pos initializer: func() -> T) -> &T
     {
         match consume self.claim()
         {
@@ -76,7 +84,7 @@ struct Once<T>
         }
     }
 
-    func get_or_try_init<E>(pos initializer: func() -> Result<T, E>) -> Result<&T, E>
+    internal func get_or_init_result<E>(pos initializer: func() -> Result<T, E>) -> Result<&T, E>
     {
         match consume self.claim()
         {

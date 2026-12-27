@@ -223,7 +223,7 @@ trusted internal func activate_secured_record() -> ReportRecords
     {
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-            let pool = guard.get();
+            let pool = guard.get_mut();
 
             if pool.free != 0
             {
@@ -246,7 +246,7 @@ trusted internal func admit_records(pos count: usize) -> ReportRecords?
         let request =
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-            let pool = guard.get();
+            let pool = guard.get_mut();
             let maximum: usize = std.numeric.USIZE_MAX;
 
             if count > maximum - pool.credits
@@ -310,7 +310,7 @@ trusted internal func take_report_value(pos mut chain: ReportRecords) -> (Report
     }
 
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool: &mut ReportPool = guard.get();
+    let pool: &mut ReportPool = guard.get_mut();
 
     chain = recycle_unused(pool, chain);
 

@@ -47,7 +47,7 @@ internal func register(pos host: Host, control: bray.runtime.bootstrap.entry.bri
     {
         let mut guard = REGISTRATION.lock();
 
-        guard.get().* =
+        guard.get_mut().* =
         {
             host = host,
             control = control
@@ -76,7 +76,7 @@ internal func notify(pos event: Event) -> u32
     // The host reports events of its own, so it runs outside the lock.
     let host =
     {
-        let mut guard = REGISTRATION.lock();
+        let guard = REGISTRATION.lock();
 
         yield match guard.get()
         {
@@ -98,7 +98,7 @@ internal func start_root() -> bool
 
     let control =
     {
-        let mut guard = REGISTRATION.lock();
+        let guard = REGISTRATION.lock();
 
         yield match guard.get()
         {

@@ -1,0 +1,42 @@
+@target(target.platform.native_threads)
+module bray.standard_library_tests.failure_text;
+
+using std.thread;
+using std.thread.ThreadErrorFormat;
+using std.thread.ThreadNameErrorFormat;
+
+@test
+func thread_errors_name_the_code_of_the_system() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let capacity: std.thread.ThreadError = .Capacity;
+
+    let creation: std.thread.ThreadError = std.thread.ThreadError.Creation(
+        internal std.thread.ThreadFailure
+        {
+            code = 11
+        }
+    );
+
+    let unknown: std.thread.ThreadError = std.thread.ThreadError.Creation(
+        internal std.thread.ThreadFailure
+        {
+            code = none
+        }
+    );
+
+    let invalid: std.thread.ThreadNameError = .Invalid;
+
+    try assert_text<std.thread.ThreadError>(&capacity, "the system has no room for another thread");
+    try assert_text<std.thread.ThreadError>(&creation, "the system could not create the thread (error 11)");
+    try assert_text<std.thread.ThreadError>(&unknown, "the system could not create the thread");
+
+    try assert_text<std.thread.ThreadError>(
+        &creation,
+        "   the system could not create the thread (error 11)",
+        width = 52
+    );
+
+    try assert_text<std.thread.ThreadNameError>(&invalid, "the system cannot represent the name of the thread");
+
+    return Ok(unit);
+}

@@ -23,7 +23,7 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
     let native: std.path.NativeText = match consume std.path.NativeText.from_string(name)
     {
         case Ok(value) { yield value; }
-        case Error(std.path.PathError.MemoryLayout) { return Error(ThreadNameError.Allocation); }
+        case Error(std.path.PathError.MemoryLayout) { panic("no allocation can hold the name of a thread"); }
         case Error(_) { return Error(ThreadNameError.Invalid); }
     };
 
@@ -32,7 +32,7 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
     let terminated: std.memory.RawBuffer<u16> = match internal std.platform.owned_windows_text(bytes, terminate = true)
     {
         case Ok(value) { yield value; }
-        case Error(_) { return Error(ThreadNameError.Allocation); }
+        case Error(_) { panic("no allocation can hold the name of a thread"); }
     };
 
     let description: DataPointer<u16> = std.memory.pointer<u16>(&terminated);
@@ -48,7 +48,6 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
             ThreadNameError.Platform(
                 {
                     code = status as i64,
-                    has_code = true,
                 },
             )
         );

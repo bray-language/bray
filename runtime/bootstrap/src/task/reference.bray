@@ -141,7 +141,7 @@ trusted internal func duplicate_reference(pos owner: &Reference) -> Reference
     uses(intrinsic)
 {
     let mut guard = trusted lock_cell(owner);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     if !retain(control)
     {

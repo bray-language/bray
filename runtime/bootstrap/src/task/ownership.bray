@@ -30,7 +30,7 @@ trusted internal func observe_reference(pos reference: &Reference) -> Result<bra
     ensures(trusted retained(owner = reference), trusted resolution_owner(owner = reference))
 {
     let mut guard = trusted lock_cell(reference);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     if !control.source_owner || control.phase matches Phase.Admitted | Phase.Resolved
     {
@@ -134,7 +134,7 @@ trusted internal func take_completed(pos reference: &Reference) -> (bool, usize,
     )
 {
     let mut guard = trusted lock_cell(reference);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     let value = match control.phase
     {
@@ -165,7 +165,7 @@ trusted internal func end_claim(pos reference: &Reference) -> (u32, Remains)
     ensures(trusted left_over(remains = &result.1))
 {
     let mut guard = trusted lock_cell(reference);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     if !control.source_owner
     {

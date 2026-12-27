@@ -25,7 +25,7 @@ trusted internal func wait_references(pos child: &Reference, pos parent: &Refere
     }
 
     let mut guard = trusted lock_cell(child);
-    let control = guard.get();
+    let control = guard.get_mut();
 
     if !control.source_owner || control.phase matches Phase.Admitted
     {

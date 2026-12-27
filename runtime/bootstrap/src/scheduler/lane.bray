@@ -92,7 +92,7 @@ trusted internal func select(pos owner: &Reference, registration: u64, requireme
     }
 
     let mut guard = trusted lock(value);
-    let state = guard.get();
+    let state = guard.get_mut();
     let index = index_of(state, registration = registration);
 
     if index == 0
@@ -133,7 +133,7 @@ trusted internal func retain_registration_driver(
 {
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
-    let state = guard.get();
+    let state = guard.get_mut();
     let index = index_of(state, registration = registration);
 
     let row = entry(state, index);
@@ -199,7 +199,7 @@ trusted internal func has_other_movable(pos owner: &Reference, registration: u64
     ensures(trusted retained(owner = owner))
 {
     let mut guard = trusted lock(trusted domain(owner));
-    let state = guard.get();
+    let state = guard.get_mut();
     let index = index_of(state, registration = registration);
 
     let own: usize = if index != 0 && entry(state, index).lane.placement == 0
