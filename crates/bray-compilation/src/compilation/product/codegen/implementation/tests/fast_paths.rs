@@ -118,7 +118,7 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
     let buffer = "
         trusted func append(
             pos values: &mut std.memory.RawBuffer<u64>,
-        ) -> Result<unit, std.memory.MemoryLayoutError>
+        )
         {
             return internal std.memory.reserve_raw_buffer<u64>(
                 &mut values.*,
@@ -135,26 +135,22 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
             mut count: usize = 0;
         }
 
-        trusted func append(pos ring: &mut Ring<u64>) -> Result<unit, std.memory.MemoryLayoutError>
+        trusted func append(pos ring: &mut Ring<u64>)
         {
             if ring.count == ring.slots.capacity
             {
-                try move_values<u64>(&mut ring.*);
+                move_values<u64>(&mut ring.*);
             }
 
             ring.count += 1;
-
-            return Ok(unit);
         }
 
-        trusted func move_values<T>(pos ring: &mut Ring<T>) -> Result<unit, std.memory.MemoryLayoutError>
+        trusted func move_values<T>(pos ring: &mut Ring<T>)
             uses(manual_alloc)
         {
-            let larger: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>.with_capacity(ring.count * 2 + 4);
+            let larger: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(ring.count * 2 + 4);
 
             trusted internal std.memory.raw_buffer_replace<T>(destination = &mut ring.slots, source = larger);
-
-            return Ok(unit);
         }
     ";
 

@@ -48,23 +48,22 @@ struct RawBuffer<T>
     }
 
     /// Creates a buffer with memory for `capacity` elements.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
+        ensures(result.capacity == capacity, result.initialized == 0)
         uses(manual_alloc)
     {
         if capacity == 0
         {
-            return Ok(RawBuffer<T>());
+            return RawBuffer<T>();
         }
 
-        _ = try layout_of<T>(count = capacity);
+        require_layout<T>(count = capacity);
 
-        let buffer: RawBuffer<T> = trusted internal allocate_buffer<T>(
+        return trusted internal allocate_buffer<T>(
             capacity = capacity,
             bytes = stride_of<T>() * capacity,
             align = align_of<T>(),
         );
-
-        return Ok(buffer);
     }
 }
 
@@ -186,43 +185,24 @@ extern trusted internal func raw_buffer_grow<T>(pos buffer: &mut RawBuffer<T>, c
     ensures(buffer.initialized == old.buffer.initialized, !result || buffer.capacity == capacity)
     uses(manual_alloc);
 
-trusted internal func reserve_raw_buffer<T>(
-    pos buffer: &mut RawBuffer<T>,
-    additional: usize,
-    growth: CapacityGrowth,
-) -> Result<unit, MemoryLayoutError>
-    ensures(
-        buffer.initialized == old.buffer.initialized,
-        result matches Error(_) || buffer.initialized + additional <= buffer.capacity,
-    )
+trusted internal func reserve_raw_buffer<T>(pos buffer: &mut RawBuffer<T>, additional: usize, growth: CapacityGrowth)
+    ensures(buffer.initialized == old.buffer.initialized, buffer.initialized + additional <= buffer.capacity)
 {
     let current_length: usize = initialized_count<T>(&buffer.*);
 
     if additional <= buffer.capacity - current_length
     {
-        return Ok(unit);
+        return;
     }
 
-    try internal grow_raw_buffer<T>(&mut buffer.*, additional = additional, growth = growth);
-
-    return Ok(unit);
+    internal grow_raw_buffer<T>(&mut buffer.*, additional = additional, growth = growth);
 }
 
-trusted internal func grow_raw_buffer<T>(
-    pos buffer: &mut RawBuffer<T>,
-    additional: usize,
-    growth: CapacityGrowth,
-) -> Result<unit, MemoryLayoutError>
-    ensures(
-        buffer.initialized == old.buffer.initialized,
-        result matches Error(_) || buffer.initialized + additional <= buffer.capacity,
-    )
+trusted internal func grow_raw_buffer<T>(pos buffer: &mut RawBuffer<T>, additional: usize, growth: CapacityGrowth)
+    ensures(buffer.initialized == old.buffer.initialized, buffer.initialized + additional <= buffer.capacity)
     uses(manual_alloc)
 {
-    if additional > SIZE_LIMIT || buffer.initialized > SIZE_LIMIT - additional
-    {
-        return Error(MemoryLayoutError.SizeOverflow);
-    }
+    require_room(buffer.initialized, additional = additional);
 
     let replacement_capacity: usize = growth_capacity(
         current_length = buffer.initialized,
@@ -232,18 +212,16 @@ trusted internal func grow_raw_buffer<T>(
         smallest = smallest_growth<T>(),
     );
 
-    _ = try layout_of<T>(count = replacement_capacity);
+    require_layout<T>(count = replacement_capacity);
 
     let grown: bool = trusted raw_buffer_grow<T>(&mut buffer.*, capacity = replacement_capacity);
 
     assert(grown, "memory allocation failed");
-
-    return Ok(unit);
 }
 
-trusted internal func grow_byte_buffer(pos buffer: &mut RawBuffer<u8>) -> Result<unit, MemoryLayoutError>
+trusted internal func grow_byte_buffer(pos buffer: &mut RawBuffer<u8>)
 {
-    return internal reserve_raw_buffer<u8>(buffer = buffer, additional = 1, growth = CapacityGrowth.Amortized);
+    internal reserve_raw_buffer<u8>(buffer = buffer, additional = 1, growth = CapacityGrowth.Amortized);
 }
 
 trusted internal func copy_bytes(pos destination: &mut [u8], pos source: &[u8])

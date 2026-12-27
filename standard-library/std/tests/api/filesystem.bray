@@ -17,7 +17,6 @@ using std.io.IoErrorKindEquatable;
 using internal std.io.BufferedReaderSourceReader;
 using internal std.io.BufferedWriterSinkWriter;
 using std.path;
-using std.string;
 using std.testing;
 
 @test(serial)
@@ -134,10 +133,7 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
         std.fs.File.open(&path, options = options),
     );
 
-    let mut writer: std.io.BufferedWriter<std.fs.File> = std.testing.assert_ok<
-        std.io.BufferedWriter<std.fs.File>,
-        std.io.IoError,
-    >(std.io.BufferedWriter<std.fs.File>(opened, capacity = 2));
+    let mut writer: std.io.BufferedWriter<std.fs.File> = std.io.BufferedWriter<std.fs.File>(opened, capacity = 2);
 
     let first: bytes = b"AB";
     let second: bytes = b"C";
@@ -156,10 +152,7 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
 
     assert(position == 0);
 
-    let mut reader: std.io.BufferedReader<std.fs.File> = std.testing.assert_ok<
-        std.io.BufferedReader<std.fs.File>,
-        std.io.IoError,
-    >(std.io.BufferedReader<std.fs.File>(writable, capacity = 2));
+    let mut reader: std.io.BufferedReader<std.fs.File> = std.io.BufferedReader<std.fs.File>(writable, capacity = 2);
 
     let mut destination: bytes<3> = [0; 3];
 

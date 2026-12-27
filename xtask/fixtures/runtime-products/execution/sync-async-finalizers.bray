@@ -149,28 +149,24 @@ func fail<T>(pos value: T)
     panic("");
 }
 
-func fail_with_list() -> Result<unit, std.memory.MemoryLayoutError>
+func fail_with_list()
 {
     let mut sessions: std.collection.List<Session> = std.collection.List<Session>();
 
-    try sessions.push(session());
-    try sessions.push(session());
+    sessions.push(session());
+    sessions.push(session());
 
     fail(sessions);
-
-    return Ok(unit);
 }
 
-func fail_with_futures() -> Result<unit, std.memory.MemoryLayoutError>
+func fail_with_futures()
 {
     let mut calls: std.collection.List<Future<unit>> = std.collection.List<Future<unit>>();
 
-    try calls.push(use_session(session()));
-    try calls.push(use_value<Session>(session()));
+    calls.push(use_session(session()));
+    calls.push(use_value<Session>(session()));
 
     fail(calls);
-
-    return Ok(unit);
 }
 
 func fail_with_captured<T>(pos value: T)

@@ -274,7 +274,7 @@ trusted internal func zone_name(pos handle: u64) -> Result<string, TimeError>
 
     try checked_variable_text_measure(measured, outcome = outcome, required = required);
 
-    let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
+    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(required as usize);
 
     let copied: (std.platform.PlatformStatus, u32, usize) = fill_zone_name(handle, &mut buffer);
 
@@ -388,7 +388,7 @@ trusted internal func observe_timestamp(
 
     try checked_variable_text_measure(measured, outcome = outcome, required = required);
 
-    let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
+    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(required as usize);
 
     let observed: (std.platform.PlatformStatus, u32, usize) = fill_temporal_observation(
         zone,

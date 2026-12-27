@@ -20,19 +20,15 @@ trusted func current_platform_identity() -> u64
 trusted internal func platform_set_current_thread_name(pos name: &string) -> Result<unit, ThreadNameError>
     uses(foreign_call)
 {
-    let native: std.path.NativeText = match consume std.path.NativeText.from_string(name)
-    {
-        case Ok(value) { yield value; }
-        case Error(std.path.PathError.MemoryLayout) { panic("no allocation can hold the name of a thread"); }
-        case Error(_) { return Error(ThreadNameError.Invalid); }
-    };
+    let native: std.path.NativeText = std.path.NativeText.from_string(name);
 
-    let bytes: &[u8] = internal std.path.native_bytes(&native);
-
-    let terminated: std.memory.RawBuffer<u16> = match internal std.platform.owned_windows_text(bytes, terminate = true)
+    let terminated: std.memory.RawBuffer<u16> = match internal std.platform.owned_windows_text(
+        internal std.path.native_bytes(&native),
+        terminate = true,
+    )
     {
-        case Ok(value) { yield value; }
-        case Error(_) { panic("no allocation can hold the name of a thread"); }
+        case Ok(text) { yield text; }
+        case Error(_) { panic("encoded text has a whole number of UTF-16 units"); }
     };
 
     let description: DataPointer<u16> = std.memory.pointer<u16>(&terminated);

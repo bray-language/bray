@@ -17,25 +17,24 @@ using std.collection.StackReadIterable;
 using std.collection.StackWriteCursorFinite;
 using std.collection.StackWriteCursorIterator;
 using std.collection.StackWriteIterable;
-using std.memory;
 using std.testing;
 
 @test
-trusted func queue_and_stack_share_storage_operations() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func queue_and_stack_share_storage_operations()
 {
     let mut queue: std.collection.Queue<i32> = std.collection.Queue<i32>();
     let mut stack: std.collection.Stack<i32> = std.collection.Stack<i32>();
 
-    try queue.reserve_exact(additional = 3);
-    try stack.reserve(additional = 3);
+    queue.reserve_exact(additional = 3);
+    stack.reserve(additional = 3);
 
     assert(queue.capacity() == 3);
     assert(stack.capacity() >= 3);
 
-    try queue.enqueue(1);
-    try stack.push(1);
-    try queue.shrink_to_fit();
-    try stack.shrink_to_fit();
+    queue.enqueue(1);
+    stack.push(1);
+    queue.shrink_to_fit();
+    stack.shrink_to_fit();
 
     assert(queue.capacity() == 1);
     assert(stack.capacity() == 1);
@@ -49,36 +48,49 @@ trusted func queue_and_stack_share_storage_operations() -> Result<unit, std.memo
     assert(stack.is_empty());
     assert(stack.capacity() == 1);
 
-    _ = std.testing.assert_error<unit, std.memory.MemoryLayoutError>(queue.reserve(additional = ~0));
-    _ = std.testing.assert_error<unit, std.memory.MemoryLayoutError>(stack.reserve_exact(additional = ~0));
+    let queue_growth: Result<unit, PanicReport> = catch
+    {
+        queue.reserve(additional = ~0);
 
-    return Ok(unit);
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(queue_growth);
+
+    let stack_growth: Result<unit, PanicReport> = catch
+    {
+        stack.reserve_exact(additional = ~0);
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(stack_growth);
 }
 
 /// Creates a queue that holds 1, 2 and 3 and whose storage wraps after the first value.
-trusted func wrapped_queue() -> Result<std.collection.Queue<i32>, std.memory.MemoryLayoutError>
+trusted func wrapped_queue() -> std.collection.Queue<i32>
 {
-    let mut queue: std.collection.Queue<i32> = try std.collection.Queue<i32>.with_capacity(3);
+    let mut queue: std.collection.Queue<i32> = std.collection.Queue<i32>.with_capacity(3);
 
-    try queue.enqueue(-1);
-    try queue.enqueue(0);
-    try queue.enqueue(1);
+    queue.enqueue(-1);
+    queue.enqueue(0);
+    queue.enqueue(1);
 
     _ = queue.dequeue();
     _ = queue.dequeue();
 
-    try queue.enqueue(2);
-    try queue.enqueue(3);
+    queue.enqueue(2);
+    queue.enqueue(3);
 
     assert(queue.capacity() == 3);
 
-    return Ok(queue);
+    return queue;
 }
 
 @test
-trusted func shared_queue_iteration_follows_dequeue_order() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func shared_queue_iteration_follows_dequeue_order()
 {
-    let queue: std.collection.Queue<i32> = try wrapped_queue();
+    let queue: std.collection.Queue<i32> = wrapped_queue();
     let mut expected: i32 = 1;
 
     for value in queue
@@ -90,14 +102,12 @@ trusted func shared_queue_iteration_follows_dequeue_order() -> Result<unit, std.
 
     assert(expected == 4);
     assert(queue.length() == 3);
-
-    return Ok(unit);
 }
 
 @test
-trusted func mutable_queue_iteration_changes_the_stored_values() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func mutable_queue_iteration_changes_the_stored_values()
 {
-    let mut queue: std.collection.Queue<i32> = try wrapped_queue();
+    let mut queue: std.collection.Queue<i32> = wrapped_queue();
     let mut position: i32 = 0;
 
     for value in mut queue
@@ -109,14 +119,12 @@ trusted func mutable_queue_iteration_changes_the_stored_values() -> Result<unit,
     assert(queue.dequeue() matches ?10);
     assert(queue.dequeue() matches ?21);
     assert(queue.dequeue() matches ?32);
-
-    return Ok(unit);
 }
 
 @test
-trusted func consuming_queue_iteration_follows_dequeue_order() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func consuming_queue_iteration_follows_dequeue_order()
 {
-    let queue: std.collection.Queue<i32> = try wrapped_queue();
+    let queue: std.collection.Queue<i32> = wrapped_queue();
     let mut expected: i32 = 1;
 
     for value in move queue
@@ -127,12 +135,10 @@ trusted func consuming_queue_iteration_follows_dequeue_order() -> Result<unit, s
     }
 
     assert(expected == 4);
-
-    return Ok(unit);
 }
 
 @test
-trusted func empty_queue_iteration_yields_nothing() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func empty_queue_iteration_yields_nothing()
 {
     let queue: std.collection.Queue<i32> = std.collection.Queue<i32>();
 
@@ -140,15 +146,13 @@ trusted func empty_queue_iteration_yields_nothing() -> Result<unit, std.memory.M
     {
         panic("an empty queue has no values");
     }
-
-    return Ok(unit);
 }
 
 /// Creates a stack with 3 on top of 2 on top of 1.
 @test
-trusted func an_array_is_filled_from_a_stack() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func an_array_is_filled_from_a_stack()
 {
-    let mut values: std.collection.Stack<i32> = try three_value_stack();
+    let mut values: std.collection.Stack<i32> = three_value_stack();
 
     assert(values.length() == 3);
 
@@ -182,25 +186,23 @@ trusted func an_array_is_filled_from_a_stack() -> Result<unit, std.memory.Memory
     assert(shared == [3, 2, 1]);
     assert(updated == [4, 3, 2]);
     assert(owned == [4, 3, 2]);
-
-    return Ok(unit);
 }
 
-trusted func three_value_stack() -> Result<std.collection.Stack<i32>, std.memory.MemoryLayoutError>
+trusted func three_value_stack() -> std.collection.Stack<i32>
 {
     let mut stack: std.collection.Stack<i32> = std.collection.Stack<i32>();
 
-    try stack.push(1);
-    try stack.push(2);
-    try stack.push(3);
+    stack.push(1);
+    stack.push(2);
+    stack.push(3);
 
-    return Ok(stack);
+    return stack;
 }
 
 @test
-trusted func shared_stack_iteration_follows_pop_order() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func shared_stack_iteration_follows_pop_order()
 {
-    let stack: std.collection.Stack<i32> = try three_value_stack();
+    let stack: std.collection.Stack<i32> = three_value_stack();
     let mut expected: i32 = 3;
 
     for value in stack
@@ -212,14 +214,12 @@ trusted func shared_stack_iteration_follows_pop_order() -> Result<unit, std.memo
 
     assert(expected == 0);
     assert(stack.length() == 3);
-
-    return Ok(unit);
 }
 
 @test
-trusted func mutable_stack_iteration_changes_the_stored_values() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func mutable_stack_iteration_changes_the_stored_values()
 {
-    let mut stack: std.collection.Stack<i32> = try three_value_stack();
+    let mut stack: std.collection.Stack<i32> = three_value_stack();
     let mut position: i32 = 0;
 
     for value in mut stack
@@ -231,14 +231,12 @@ trusted func mutable_stack_iteration_changes_the_stored_values() -> Result<unit,
     assert(stack.pop() matches ?30);
     assert(stack.pop() matches ?21);
     assert(stack.pop() matches ?12);
-
-    return Ok(unit);
 }
 
 @test
-trusted func consuming_stack_iteration_follows_pop_order() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func consuming_stack_iteration_follows_pop_order()
 {
-    let stack: std.collection.Stack<i32> = try three_value_stack();
+    let stack: std.collection.Stack<i32> = three_value_stack();
     let mut expected: i32 = 3;
 
     for value in move stack
@@ -249,14 +247,12 @@ trusted func consuming_stack_iteration_follows_pop_order() -> Result<unit, std.m
     }
 
     assert(expected == 0);
-
-    return Ok(unit);
 }
 
 @test
-trusted func stack_iteration_follows_pop_order_across_wrapped_storage() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func stack_iteration_follows_pop_order_across_wrapped_storage()
 {
-    let queue: std.collection.Queue<i32> = try wrapped_queue();
+    let queue: std.collection.Queue<i32> = wrapped_queue();
     let stack: std.collection.Stack<i32> = std.collection.Stack<i32>.from_deque(queue.into_deque());
     let mut expected: i32 = 3;
 
@@ -268,8 +264,6 @@ trusted func stack_iteration_follows_pop_order_across_wrapped_storage() -> Resul
     }
 
     assert(expected == 0);
-
-    return Ok(unit);
 }
 
 /// Records its digit when it is dropped, so that the recorded number shows which values were dropped in which order.
@@ -287,7 +281,7 @@ struct DroppedValue
 }
 
 @test
-trusted func abandoned_queue_iteration_drops_every_value_once() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func abandoned_queue_iteration_drops_every_value_once()
 {
     let dropped = core.atomic.initialize<usize>(0);
     let mut queue: std.collection.Queue<DroppedValue> = std.collection.Queue<DroppedValue>();
@@ -296,7 +290,7 @@ trusted func abandoned_queue_iteration_drops_every_value_once() -> Result<unit, 
 
     for digit in 1..end
     {
-        try queue.enqueue(
+        queue.enqueue(
             {
                 dropped = &dropped,
                 digit = digit
@@ -314,12 +308,10 @@ trusted func abandoned_queue_iteration_drops_every_value_once() -> Result<unit, 
     let total: usize = core.atomic.load<usize, 1>(&dropped);
 
     assert(total == 123 || total == 132);
-
-    return Ok(unit);
 }
 
 @test
-trusted func abandoned_stack_iteration_drops_every_value_once() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func abandoned_stack_iteration_drops_every_value_once()
 {
     let dropped = core.atomic.initialize<usize>(0);
     let mut stack: std.collection.Stack<DroppedValue> = std.collection.Stack<DroppedValue>();
@@ -328,7 +320,7 @@ trusted func abandoned_stack_iteration_drops_every_value_once() -> Result<unit, 
 
     for digit in 1..end
     {
-        try stack.push(
+        stack.push(
             {
                 dropped = &dropped,
                 digit = digit
@@ -346,6 +338,4 @@ trusted func abandoned_stack_iteration_drops_every_value_once() -> Result<unit, 
     let total: usize = core.atomic.load<usize, 1>(&dropped);
 
     assert(total == 312 || total == 321);
-
-    return Ok(unit);
 }

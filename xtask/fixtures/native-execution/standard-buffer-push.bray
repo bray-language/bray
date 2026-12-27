@@ -2,15 +2,15 @@ trusted module std.bytes;
 
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let mut buffer: Buffer = Buffer();
 
-    try buffer.reserve(additional = 3);
-    try buffer.push(4);
-    try buffer.push(5);
-    try buffer.push(6);
-    try buffer.reserve(additional = 2);
+    buffer.reserve(additional = 3);
+    buffer.push(4);
+    buffer.push(5);
+    buffer.push(6);
+    buffer.reserve(additional = 2);
 
     assert(buffer.length() == 3);
     assert(buffer.capacity() >= 5);
@@ -20,6 +20,4 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     assert(values[0] == 4);
     assert(values[1] == 5);
     assert(values[2] == 6);
-
-    return Ok(unit);
 }

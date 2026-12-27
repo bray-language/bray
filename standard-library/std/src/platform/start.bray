@@ -74,7 +74,7 @@ trusted internal func start_environment() -> Result<std.memory.RawBuffer<u8>, Pl
         case Ok(recorded)
         {
             let text: &[u8] = trusted std.memory.initialized_slice<u8>(&recorded);
-            let mut copy: std.memory.RawBuffer<u8> = internal context_buffer(text.length());
+            let mut copy: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(text.length());
 
             assert(text.length() <= copy.capacity - copy.initialized);
 

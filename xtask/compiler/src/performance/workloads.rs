@@ -34,14 +34,14 @@ pub(super) const DEQUE_MIXED_ENDS: Workload = Workload {
 using std.collection;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
-    let mut values: std.collection.Deque<u64> = try std.collection.Deque<u64>.with_capacity(64);
+    let mut values: std.collection.Deque<u64> = std.collection.Deque<u64>.with_capacity(64);
     let mut value: u64 = 0;
 
     while value < 64
     {
-        try values.push_back(value);
+        values.push_back(value);
         value += 1;
     }
 
@@ -60,7 +60,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     while value < 96
     {
-        try values.push_back(value);
+        values.push_back(value);
         value += 1;
     }
 
@@ -76,7 +76,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
                 case none { panic("deque front must exist"); }
             };
 
-            try values.push_back(current);
+            values.push_back(current);
         }
         else
         {
@@ -86,13 +86,13 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
                 case none { panic("deque back must exist"); }
             };
 
-            try values.push_front(current);
+            values.push_front(current);
         }
 
         round += 1;
     }
 
-    try values.push_back(96);
+    values.push_back(96);
 
     assert(values.length() == 65);
     assert(values.capacity() == 128);
@@ -108,8 +108,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         case ?current { assert(current == 96); }
         case none { panic("deque back must exist"); }
     }
-
-    return Ok(unit);
 }
 "#,
     expected_output: ExpectedOutput::Empty,
@@ -137,7 +135,7 @@ using std.hash.StableHasherSink;
 using std.hash.U64Hashable;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let mut map: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
     let mut key: u64 = 0;
@@ -145,7 +143,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     while key < 4096
     {
         let value: u64 = key;
-        _ = try map.insert(key, value);
+        _ = map.insert(key, value);
 
         key += 1;
     }
@@ -163,8 +161,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     assert(map.length() == 4096);
     assert(map.capacity() == 6144);
-
-    return Ok(unit);
 }
 "#,
     expected_output: ExpectedOutput::Empty,
@@ -214,16 +210,16 @@ impl CollisionKeyHashable = CollisionKey(std.hash.Hashable<Sink>)
     }
 }
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let mut map: std.collection.HashMap<CollisionKey, u64> =
-        try std.collection.HashMap<CollisionKey, u64>.with_capacity(48);
+        std.collection.HashMap<CollisionKey, u64>.with_capacity(48);
 
     let mut value: u64 = 0;
 
     while value < 48
     {
-        _ = try map.insert(
+        _ = map.insert(
             {
                 value = value,
             },
@@ -249,8 +245,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     assert(map.length() == 48);
     assert(map.capacity() == 48);
-
-    return Ok(unit);
 }
 "#,
     expected_output: ExpectedOutput::Empty,
@@ -275,7 +269,7 @@ pub(super) const ORDERED_COLLECTIONS_MONOTONIC_UPDATES: Workload = Workload {
 using std.collection;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let mut map: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>();
     let mut set: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
@@ -283,7 +277,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     while value < 4096
     {
-        _ = try map.insert(value, value);
+        _ = map.insert(value, value);
         value += 1;
     }
 
@@ -293,7 +287,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     {
         value -= 1;
 
-        _ = try set.insert(value);
+        _ = set.insert(value);
     }
 
     value = 0;
@@ -312,8 +306,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     assert(map.length() == 4096);
     assert(set.length() == 4096);
-
-    return Ok(unit);
 }
 "#,
     expected_output: ExpectedOutput::Empty,
@@ -404,7 +396,7 @@ using std.collection.ListOrderedSequence;
 using std.memory;
 using std.order;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let mut values: std.collection.List<u64> = std.collection.List<u64>();
     let mut state: u64 = 88172645463325252;
@@ -415,7 +407,7 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         state = state ^ (state >> 7);
         state = state ^ (state << 17);
 
-        try values.push(state);
+        values.push(state);
     }
 
     values.sort_unstable();
@@ -428,8 +420,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
         index += 1;
     }
-
-    return Ok(unit);
 }
 "#,
     expected_output: ExpectedOutput::Empty,

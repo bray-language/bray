@@ -31,15 +31,14 @@ struct OrderedSet<Value>
     }
 
     /// Creates an empty set able to retain at least `capacity` values without growing.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let tree: OrderedTree<OrderedSetItem<Value>> = try OrderedTree<OrderedSetItem<Value>>.with_capacity(capacity);
+        let tree: OrderedTree<OrderedSetItem<Value>> = OrderedTree<OrderedSetItem<Value>>.with_capacity(capacity);
 
-        return Ok(
-            {
-                tree = tree,
-            }
-        );
+        return
+        {
+            tree = tree,
+        };
     }
 
     /// Returns the number of values in the set.
@@ -61,9 +60,9 @@ struct OrderedSet<Value>
     }
 
     /// Reserves room for at least `additional` more values.
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return ordered_tree_reserve<OrderedSetItem<Value>>(&mut self.tree, additional = additional);
+        ordered_tree_reserve<OrderedSetItem<Value>>(&mut self.tree, additional = additional);
     }
 
     /// Borrows the stored value equal to `value`.
@@ -86,14 +85,14 @@ struct OrderedSet<Value>
     }
 
     /// Inserts `value` and reports whether it was newly added.
-    trusted mut func insert(pos value: Value) -> Result<bool, std.memory.MemoryLayoutError>
+    trusted mut func insert(pos value: Value) -> bool
         with(Value: TotalOrder<Value>, disposable<Value>())
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
 
         if search.is_found
         {
-            return Ok(false);
+            return false;
         }
 
         let item: OrderedSetItem<Value> =
@@ -101,13 +100,13 @@ struct OrderedSet<Value>
             value = value,
         };
 
-        try ordered_tree_insert<OrderedSetItem<Value>>(&mut self.tree, item, at = search.place);
+        ordered_tree_insert<OrderedSetItem<Value>>(&mut self.tree, item, at = search.place);
 
-        return Ok(true);
+        return true;
     }
 
     /// Inserts `value` and returns the equal value it replaced, if any.
-    trusted mut func replace(pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
+    trusted mut func replace(pos value: Value) -> Value?
         with(Value: TotalOrder<Value>)
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedSetItem<Value>, Value>(&self.tree, &value);
@@ -121,7 +120,7 @@ struct OrderedSet<Value>
 
             let previous: Value = std.memory.replace<Value>(&mut item.value, value);
 
-            return Ok(previous);
+            return previous;
         }
 
         let item: OrderedSetItem<Value> =
@@ -129,9 +128,9 @@ struct OrderedSet<Value>
             value = value,
         };
 
-        try ordered_tree_insert<OrderedSetItem<Value>>(&mut self.tree, item, at = search.place);
+        ordered_tree_insert<OrderedSetItem<Value>>(&mut self.tree, item, at = search.place);
 
-        return Ok(none);
+        return none;
     }
 
     /// Removes an equal value and reports whether it was present.

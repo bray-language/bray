@@ -17,16 +17,16 @@ struct List<T>
     }
 
     /// Creates an empty list with room for `capacity` elements.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let storage: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>.with_capacity(capacity);
+        let storage: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(capacity);
 
         let list: List<T> =
         {
             storage = storage,
         };
 
-        return Ok(list);
+        return list;
     }
 
     trusted const func as_slice() -> &[T]
@@ -63,9 +63,9 @@ struct List<T>
     }
 
     /// Reserves capacity for at least `additional` more elements.
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return internal std.memory.reserve_raw_buffer<T>(
+        internal std.memory.reserve_raw_buffer<T>(
             buffer = &mut self.storage,
             additional = additional,
             growth = internal std.memory.CapacityGrowth.Amortized,
@@ -73,9 +73,9 @@ struct List<T>
     }
 
     /// Reserves capacity for `additional` more elements without extra room for growth.
-    trusted mut func reserve_exact(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve_exact(additional: usize)
     {
-        return internal std.memory.reserve_raw_buffer<T>(
+        internal std.memory.reserve_raw_buffer<T>(
             buffer = &mut self.storage,
             additional = additional,
             growth = internal std.memory.CapacityGrowth.Exact,
@@ -83,17 +83,15 @@ struct List<T>
     }
 
     /// Appends an element.
-    trusted mut func push(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func push(pos value: T)
     {
-        try internal std.memory.reserve_raw_buffer<T>(
+        internal std.memory.reserve_raw_buffer<T>(
             buffer = &mut self.storage,
             additional = 1,
             growth = internal std.memory.CapacityGrowth.Amortized,
         );
 
         internal std.memory.initialize_spare<T>(&mut self.storage, value);
-
-        return Ok(unit);
     }
 
     /// Removes and returns the last element, or returns `none` for an empty list.
@@ -117,23 +115,23 @@ struct List<T>
     /// Inserts an element before the element at `index`.
     ///
     /// Returns `false` and drops the value without changing the list when `index` is larger than the length.
-    trusted mut func insert(pos value: T, index: usize) -> Result<bool, std.memory.MemoryLayoutError>
+    trusted mut func insert(pos value: T, index: usize) -> bool
         with(disposable<T>())
     {
         let current_length: usize = self.storage.initialized;
 
         if index > current_length
         {
-            return Ok(false);
+            return false;
         }
 
-        try self.reserve(additional = 1);
+        self.reserve(additional = 1);
 
         internal std.memory.initialize_spare<T>(&mut self.storage, value);
 
         internal std.memory.relocate_slot<T>(&mut self.storage, from = current_length, to = index);
 
-        return Ok(true);
+        return true;
     }
 
     /// Removes and returns the element at `index` and keeps the order of the others.

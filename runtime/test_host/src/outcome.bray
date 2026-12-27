@@ -63,7 +63,7 @@ internal struct Encoding
     {
         if self.complete
         {
-            self.complete = internal self.bytes.try_append(value);
+            self.complete = internal self.bytes.try_append(value) matches ?_;
         }
     }
 

@@ -32,17 +32,16 @@ struct OrderedMap<Key, Value>
     }
 
     /// Creates an empty map able to retain at least `capacity` entries without growing.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let tree: OrderedTree<OrderedMapItem<Key, Value>> = try OrderedTree<OrderedMapItem<Key, Value>>.with_capacity(
+        let tree: OrderedTree<OrderedMapItem<Key, Value>> = OrderedTree<OrderedMapItem<Key, Value>>.with_capacity(
             capacity
         );
 
-        return Ok(
-            {
-                tree = tree,
-            }
-        );
+        return
+        {
+            tree = tree,
+        };
     }
 
     /// Returns the number of entries in the map.
@@ -64,9 +63,9 @@ struct OrderedMap<Key, Value>
     }
 
     /// Reserves room for at least `additional` more entries.
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return ordered_tree_reserve<OrderedMapItem<Key, Value>>(&mut self.tree, additional = additional);
+        ordered_tree_reserve<OrderedMapItem<Key, Value>>(&mut self.tree, additional = additional);
     }
 
     /// Borrows the value associated with `key`.
@@ -109,7 +108,7 @@ struct OrderedMap<Key, Value>
     }
 
     /// Inserts an entry and returns the replaced value when the key was already present.
-    trusted mut func insert(pos key: Key, pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
+    trusted mut func insert(pos key: Key, pos value: Value) -> Value?
         with(Key: TotalOrder<Key>, disposable<Key>())
     {
         let search: OrderedTreeSearch = ordered_tree_search<OrderedMapItem<Key, Value>, Key>(&self.tree, &key);
@@ -123,7 +122,7 @@ struct OrderedMap<Key, Value>
 
             let previous: Value = std.memory.replace<Value>(&mut item.value, value);
 
-            return Ok(previous);
+            return previous;
         }
 
         let item: OrderedMapItem<Key, Value> =
@@ -132,9 +131,9 @@ struct OrderedMap<Key, Value>
             value = value,
         };
 
-        try ordered_tree_insert<OrderedMapItem<Key, Value>>(&mut self.tree, item, at = search.place);
+        ordered_tree_insert<OrderedMapItem<Key, Value>>(&mut self.tree, item, at = search.place);
 
-        return Ok(none);
+        return none;
     }
 
     /// Removes `key` and returns its value when present.

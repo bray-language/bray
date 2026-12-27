@@ -1,7 +1,6 @@
 module bray.standard_library_tests.collection_lifecycle;
 
 using core.atomic;
-using std.channel;
 using std.collection;
 using std.task;
 using std.testing;
@@ -76,18 +75,16 @@ func element(pos ends: &Ends, pos id: u64) -> Element
 /// Returns a deque with the elements from zero to `count`, which continue at the first slot after the last one.
 func wrapped_deque(pos ends: &Ends, count: u64) -> std.collection.Deque<Element>
 {
-    let mut deque: std.collection.Deque<Element> = std.testing.assert_ok(
-        std.collection.Deque<Element>.with_capacity(count as usize)
-    );
+    let mut deque: std.collection.Deque<Element> = std.collection.Deque<Element>.with_capacity(count as usize);
 
     for id in count / 2..count
     {
-        std.testing.assert_ok(deque.push_back(element(ends, id)));
+        deque.push_back(element(ends, id));
     }
 
     for step in 0..count / 2
     {
-        std.testing.assert_ok(deque.push_front(element(ends, count / 2 - 1 - step)));
+        deque.push_front(element(ends, count / 2 - 1 - step));
     }
 
     return deque;
@@ -99,7 +96,7 @@ func hash_map(pos ends: &Ends, count: u64) -> std.collection.HashMap<u64, Elemen
 
     for id in 0..count
     {
-        std.testing.assert_absent(std.testing.assert_ok(map.insert(id, element(ends, id))));
+        std.testing.assert_absent(map.insert(id, element(ends, id)));
     }
 
     return map;
@@ -111,7 +108,7 @@ func ordered_map(pos ends: &Ends, count: u64) -> std.collection.OrderedMap<u64, 
 
     for id in 0..count
     {
-        std.testing.assert_absent(std.testing.assert_ok(map.insert(id, element(ends, id))));
+        std.testing.assert_absent(map.insert(id, element(ends, id)));
     }
 
     return map;
@@ -318,9 +315,9 @@ async func a_wrapped_deque_cancels_all_tasks_before_an_element_ends()
     {
         let mut deque: std.collection.Deque<Waiting> = std.collection.Deque<Waiting>();
 
-        std.testing.assert_ok(deque.push_back(await waiting(&ended, count = 3)));
-        std.testing.assert_ok(deque.push_front(await waiting(&ended, count = 3)));
-        std.testing.assert_ok(deque.push_front(await waiting(&ended, count = 3)));
+        deque.push_back(await waiting(&ended, count = 3));
+        deque.push_front(await waiting(&ended, count = 3));
+        deque.push_front(await waiting(&ended, count = 3));
     }
 
     assert(core.atomic.load<u64, 1>(&ended) == 3);
@@ -337,7 +334,7 @@ async func a_hash_map_cancels_all_tasks_before_an_element_ends()
 
         for key in 0..count
         {
-            std.testing.assert_absent(std.testing.assert_ok(map.insert(key, await waiting(&ended, count = count))));
+            std.testing.assert_absent(map.insert(key, await waiting(&ended, count = count)));
         }
     }
 
@@ -355,7 +352,7 @@ async func an_ordered_map_cancels_all_tasks_before_an_element_ends()
 
         for key in 0..count
         {
-            std.testing.assert_absent(std.testing.assert_ok(map.insert(key, await waiting(&ended, count = count))));
+            std.testing.assert_absent(map.insert(key, await waiting(&ended, count = count)));
         }
     }
 
@@ -401,7 +398,7 @@ func a_deque_keeps_its_other_elements_when_one_panics_during_clear()
 
         for id in 0..count
         {
-            std.testing.assert_ok(deque.push_back(fragile(&ended, id)));
+            deque.push_back(fragile(&ended, id));
         }
 
         let caught: Result<unit, PanicReport> = catch
@@ -415,7 +412,7 @@ func a_deque_keeps_its_other_elements_when_one_panics_during_clear()
 
         assert(deque.length() == 1);
 
-        std.testing.assert_ok(deque.push_back(fragile(&ended, count)));
+        deque.push_back(fragile(&ended, count));
     }
 
     assert(core.atomic.load<u64, 1>(&ended) == 15);
@@ -433,7 +430,7 @@ func a_hash_map_stays_usable_when_an_element_panics_during_clear()
 
         for id in 0..cleared
         {
-            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+            std.testing.assert_absent(map.insert(id, fragile(&ended, id)));
         }
 
         let caught: Result<unit, PanicReport> = catch
@@ -448,7 +445,7 @@ func a_hash_map_stays_usable_when_an_element_panics_during_clear()
         // The keys are new, so the search for each of them has to reach an empty bucket.
         for id in cleared..count
         {
-            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+            std.testing.assert_absent(map.insert(id, fragile(&ended, id)));
         }
     }
 
@@ -467,7 +464,7 @@ func an_ordered_map_stays_usable_when_an_element_panics_during_clear()
 
         for id in 0..cleared
         {
-            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+            std.testing.assert_absent(map.insert(id, fragile(&ended, id)));
         }
 
         let caught: Result<unit, PanicReport> = catch
@@ -481,7 +478,7 @@ func an_ordered_map_stays_usable_when_an_element_panics_during_clear()
 
         for id in cleared..count
         {
-            std.testing.assert_absent(std.testing.assert_ok(map.insert(id, fragile(&ended, id))));
+            std.testing.assert_absent(map.insert(id, fragile(&ended, id)));
         }
     }
 

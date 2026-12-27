@@ -157,7 +157,7 @@ trusted internal func adopt_file_handle(pos file: &mut File, handle: u64)
 }
 
 /// Opens one file as a scalar handle that its caller owns until process termination.
-trusted func open_file_handle(pos path: &std.path.Path, options: OpenOptions) -> Result<u64, std.io.IoError>
+trusted internal func open_file_handle(pos path: &std.path.Path, options: OpenOptions) -> Result<u64, std.io.IoError>
     ensures(result matches Error(_) || trusted file_handle_live(handle = obtained_handle(&result)))
 {
     let mut file: File = try acquire(path, options = options);
@@ -323,7 +323,7 @@ trusted internal func write_file_handle(pos handle: u64, pos source: &[u8]) -> R
 }
 
 /// Writes an entire byte slice to a scalar file handle owned by a trusted runtime component.
-trusted func write_all_file_handle(pos handle: u64, pos source: &[u8]) -> Result<unit, std.io.IoError>
+trusted internal func write_all_file_handle(pos handle: u64, pos source: &[u8]) -> Result<unit, std.io.IoError>
     requires(trusted file_handle_live(handle = handle))
 {
     let mut written: usize = 0;

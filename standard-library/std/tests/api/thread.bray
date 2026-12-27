@@ -380,6 +380,16 @@ func native_thread_can_set_its_platform_name()
 }
 
 @test
+func a_thread_name_with_a_nul_is_invalid()
+{
+    let result: Result<unit, std.thread.ThreadNameError> = std.thread.set_current_name(&"bray\0test");
+
+    assert(
+        std.testing.assert_error<unit, std.thread.ThreadNameError>(result) matches std.thread.ThreadNameError.Invalid
+    );
+}
+
+@test
 func native_thread_realizes_distinct_generic_thread_statics()
 {
     let mut thread: std.thread.Thread<(u64, u64)> = std.testing.assert_ok<

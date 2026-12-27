@@ -102,10 +102,7 @@ func main() -> Result<unit, std.io.IoError>
     let opened: std.fs.File = std.testing.assert_ok<std.fs.File, std.io.IoError>(
         std.fs.File.open(&path, options = options),
     );
-    let mut writer: std.io.BufferedWriter<std.fs.File> =
-        std.testing.assert_ok<std.io.BufferedWriter<std.fs.File>, std.io.IoError>(
-            std.io.BufferedWriter<std.fs.File>(opened, capacity = 256),
-        );
+    let mut writer: std.io.BufferedWriter<std.fs.File> = std.io.BufferedWriter<std.fs.File>(opened, capacity = 256);
     let bytes: [u8; 4096] = [120; 4096];
 
     std.testing.assert_ok<unit, std.io.IoError>(writer.write_all(&bytes[..]));
@@ -145,11 +142,9 @@ impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
 {
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
-        match self.bytes.append(source)
-        {
-            case Ok(_) { return Ok(source.length()); }
-            case Error(_) { panic("captured output storage must remain available"); }
-        }
+        self.bytes.append(source);
+
+        return Ok(source.length());
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
@@ -160,11 +155,7 @@ impl CapturedOutputWriter = CapturedOutput(std.io.Writer)
 
 func main() -> Result<unit, std.io.IoError>
 {
-    let storage: std.bytes.Buffer = match std.bytes.Buffer.with_capacity(4096)
-    {
-        case Ok(buffer) { yield buffer; }
-        case Error(_) { panic("captured output storage must be created"); }
-    };
+    let storage: std.bytes.Buffer = std.bytes.Buffer.with_capacity(4096);
 
     let mut output: CapturedOutput =
     {
@@ -279,13 +270,7 @@ func run_pipe_child() -> Result<unit, std.io.IoError>
 
 func run_pipe_parent() -> Result<unit, std.io.IoError>
 {
-    let executable_key: std.path.NativeText = match consume std.path.NativeText.from_string(
-        &"BRAY_PERFORMANCE_EXECUTABLE"
-    )
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { panic("performance executable key must be valid"); }
-    };
+    let executable_key: std.path.NativeText = std.path.NativeText.from_string(&"BRAY_PERFORMANCE_EXECUTABLE");
 
     let current_executable: std.path.NativeText? = match consume std.process.current_environment_value(&executable_key)
     {
@@ -305,30 +290,10 @@ func run_pipe_parent() -> Result<unit, std.io.IoError>
         case Error(_) { panic("performance executable path must be valid"); }
     };
 
-    let mut command: std.process.ChildCommand = match consume std.process.ChildCommand(executable)
-    {
-        case Ok(created) { yield created; }
-        case Error(_) { panic("performance child command must be created"); }
-    };
+    let mut command: std.process.ChildCommand = std.process.ChildCommand(executable);
 
-    match command.environment_policy(policy = std.process.EnvironmentPolicy.Empty)
-    {
-        case Ok(_) {}
-        case Error(_) { panic("performance child environment must be isolated"); }
-    }
-
-    let child_argument: std.path.NativeText = match consume std.path.NativeText.from_string(&"pipe-child")
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { panic("performance child argument must be valid"); }
-    };
-
-    match command.argument(child_argument)
-    {
-        case Ok(_) {}
-        case Error(_) { panic("performance child argument must be added"); }
-    }
-
+    command.environment_policy(policy = std.process.EnvironmentPolicy.Empty);
+    command.argument(std.path.NativeText.from_string(&"pipe-child"));
     command.standard_input(policy = std.process.ChildStreamPolicy.Piped);
     command.standard_output(policy = std.process.ChildStreamPolicy.Null);
     command.standard_error(policy = std.process.ChildStreamPolicy.Null);

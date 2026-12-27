@@ -4,7 +4,6 @@ using std.bytes;
 using std.ffi;
 using std.ffi.c;
 using std.memory;
-using std.string;
 using std.testing;
 using internal std.platform.PlatformStatus;
 
@@ -47,9 +46,9 @@ func c_scalar_wrappers_preserve_values_and_layouts()
 }
 
 @test
-trusted func callback_bindings_preserve_state_ownership() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func callback_bindings_preserve_state_ownership()
 {
-    let context: std.ffi.CallbackContext<i32> = try std.ffi.CallbackContext<i32>(41);
+    let context: std.ffi.CallbackContext<i32> = std.ffi.CallbackContext<i32>(41);
 
     let entry: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
@@ -57,15 +56,13 @@ trusted func callback_bindings_preserve_state_ownership() -> Result<unit, std.me
     let callback = std.ffi.borrow_callback(&context, entry);
 
     assert(!std.memory.is_null<i32>(callback.context()));
-
-    return Ok(unit);
 }
 
 @test
-trusted func callback_entries_recover_state() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func callback_entries_recover_state()
     uses(foreign_call)
 {
-    let context: std.ffi.CallbackContext<i32> = try std.ffi.CallbackContext<i32>(41);
+    let context: std.ffi.CallbackContext<i32> = std.ffi.CallbackContext<i32>(41);
 
     let exported: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
@@ -78,8 +75,6 @@ trusted func callback_entries_recover_state() -> Result<unit, std.memory.MemoryL
     assert(trusted entry(callback.context(), 41));
 
     _ = internal callback.owner;
-
-    return Ok(unit);
 }
 
 @test
