@@ -93,7 +93,7 @@ it saves after a compiler edit.
 ## Build the compiler for distribution
 
 The `dist` profile builds the compiler as users get it. It inherits release settings, optimizes the whole program at
-link time and uses one codegen unit:
+link time, uses one codegen unit and ends the process on a panic:
 
 ```text
 cargo build --profile dist --bin brayc
@@ -102,6 +102,10 @@ cargo build --profile dist --bin brayc
 On Linux x86-64, checking takes 8 to 24% less CPU time than with the `tooling` compiler, depending on the program, and
 builds take 11 to 15% less. Every edit makes Cargo optimize the whole compiler again, which takes several minutes, so
 use this profile to measure the compiler, not to develop it.
+
+The language server contains a panic to one request, so it can't be built in `dist`. The `dist-server` profile has the
+same settings, but unwinds a panic. To measure the language server as users get it, run
+`cargo run --profile dist-server --bin xtask -- language-server benchmark`.
 
 The `release` profile doesn't use these settings, because the runtime and platform archives that Bray programs link are
 built in it too.

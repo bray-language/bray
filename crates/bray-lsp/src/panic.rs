@@ -5,6 +5,11 @@ use std::sync::Once;
 
 use serde_json::{Value, json};
 
+#[cfg(panic = "abort")]
+compile_error!(
+    "the language server contains panics, so build it in a profile that unwinds them, such as `dist-server`"
+);
+
 /// A compiler panic that the server contained to one request or one document update.
 ///
 /// A panic is a compiler bug. Containing it keeps the server answering, and the panic text and location reach the
