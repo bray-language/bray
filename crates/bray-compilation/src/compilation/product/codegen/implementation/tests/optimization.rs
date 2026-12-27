@@ -150,13 +150,13 @@ fn full_optimization_outlines_panic_construction_from_successful_calls() {
     assert!(
         bodies
             .iter()
-            .any(|body| body.lines().next().is_some_and(|header| header.contains(".cold."))),
+            .any(|body| body.lines().next().is_some_and(|header| header.contains("@bray.panic."))),
         "the uncommon panic path remains in an outlined helper: {ir}"
     );
 
     let successful = bodies
         .iter()
-        .filter(|body| body.lines().next().is_some_and(|header| !header.contains(".cold.")))
+        .filter(|body| body.lines().next().is_some_and(|header| !header.contains("@bray.panic.")))
         .collect::<Vec<_>>();
 
     assert!(!successful.is_empty(), "{ir}");

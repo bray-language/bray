@@ -22,17 +22,28 @@ pub(super) fn rewritten(
     rewrite: impl FnOnce(&Module<'_>) -> Result<(), CodegenFailure>,
 ) -> Vec<String> {
     let context = Context::create();
-    let source = format!("{DECLARATIONS}{function}");
-    let buffer = MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "fixture");
-    let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
-    let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
-    let machine = LlvmTargetMachine::create(&target).expect("native target is supported");
+    let module = module(&context, function);
 
-    machine.configure_module(&module);
     rewrite(&module).expect("the fixture can be rewritten");
 
-    machine
-        .run_passes(&module, "verify,dce")
+    instructions(&module)
+}
+
+/// Returns a module with the given functions.
+pub(super) fn module<'context>(context: &'context Context, functions: &str) -> Module<'context> {
+    let source = format!("{DECLARATIONS}{functions}");
+    let buffer = MemoryBuffer::create_from_memory_range_copy(source.as_bytes(), "fixture");
+    let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
+
+    machine().configure_module(&module);
+
+    module
+}
+
+/// Returns the instructions of a module that something else uses or that do something.
+pub(super) fn instructions(module: &Module<'_>) -> Vec<String> {
+    machine()
+        .run_passes(module, "verify,dce")
         .expect("the rewrite keeps the module valid");
 
     module
@@ -41,4 +52,11 @@ pub(super) fn rewritten(
         .flat_map(|block| block.get_instructions())
         .map(|instruction| instruction.print_to_string().to_string().trim().to_owned())
         .collect()
+}
+
+/// Returns the machine that the modules are for.
+pub(super) fn machine() -> LlvmTargetMachine {
+    let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
+
+    LlvmTargetMachine::create(&target).expect("native target is supported")
 }

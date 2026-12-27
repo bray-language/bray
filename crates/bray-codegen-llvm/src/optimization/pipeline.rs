@@ -1,23 +1,24 @@
 use std::collections::{HashMap, HashSet};
 
-use bray_codegen::{
-    CodegenFailure, CodegenMappings, CodegenOptions, CodegenRequest, LinkableArtifactKind, SizePreference,
-};
+use bray_codegen::{CodegenFailure, CodegenOptions, CodegenRequest, LinkableArtifactKind, SizePreference};
 use bray_symbols::ProductKind;
 use inkwell::GlobalVisibility;
+use inkwell::context::Context;
 use inkwell::module::{Linkage, Module};
 use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
 
 use super::boolean::access_whole_bytes;
 use super::choice::add_without_jumps;
 use super::elements::remove_statements;
-use super::outcome::settle_outcomes;
+use super::failure::share_failures;
+use super::outcome::{keep_statements, settle_outcomes};
 use super::product::multiply_once;
 use super::sum::add_in_groups;
 use crate::machine::LlvmTargetMachine;
 
-pub(crate) fn optimize_module(
-    module: &Module<'_>,
+pub(crate) fn optimize_module<'context>(
+    context: &'context Context,
+    module: &Module<'context>,
     machine: &LlvmTargetMachine,
     request: CodegenRequest<'_>,
 ) -> Result<(), CodegenFailure> {
@@ -26,11 +27,13 @@ pub(crate) fn optimize_module(
     };
 
     if optimizes_for_speed(*request.options()) {
-        return optimize_for_speed(module, machine, request.mappings(), pipeline);
+        return optimize_for_speed(context, module, machine, request, pipeline);
     }
 
     machine.run_passes(module, pipeline)?;
     settle_outcomes(module, request.mappings())?;
+    share_failures(context, module, request.target())?;
+    keep_statements(module, request.mappings());
 
     machine.run_passes(module, SETTLED_CHECKS)
 }
@@ -51,10 +54,11 @@ const SHORT_FUNCTION: usize = 40;
 /// LLVM gives the call of a local function with one caller a bonus that lets it inline a function of almost any size.
 /// The caller can then become too large for its own callers. So the first round inlines without the bonus. The pipeline
 /// gives it afterwards, but not in a short function that other units can call and may still copy.
-fn optimize_for_speed(
-    module: &Module<'_>,
+fn optimize_for_speed<'context>(
+    context: &'context Context,
+    module: &Module<'context>,
     machine: &LlvmTargetMachine,
-    mappings: &CodegenMappings,
+    request: CodegenRequest<'_>,
     pipeline: &str,
 ) -> Result<(), CodegenFailure> {
     let local = module
@@ -72,7 +76,7 @@ fn optimize_for_speed(
     }
 
     machine.run_passes(module, INLINING)?;
-    settle_outcomes(module, mappings)?;
+    settle_outcomes(module, request.mappings())?;
     access_whole_bytes(module)?;
     add_without_jumps(module)?;
     add_in_groups(module)?;
@@ -95,7 +99,9 @@ fn optimize_for_speed(
     machine.run_passes(module, pipeline)?;
 
     restore_linkage(kept);
-    settle_outcomes(module, mappings)?;
+    settle_outcomes(module, request.mappings())?;
+    share_failures(context, module, request.target())?;
+    keep_statements(module, request.mappings());
 
     machine.run_passes(module, FAILURE_SEPARATION)
 }
@@ -144,18 +150,21 @@ const INLINING: &str = inlining!();
 const LINK_TIME_PREPARATION: &str = concat!("globaldce,", inlining!(), ",globaldce,function(gvn)");
 
 /// Removes the checks of outcomes that turned out to be empty.
-macro_rules! settled_checks {
-    () => {
-        "function(instsimplify,simplifycfg)"
-    };
-}
+const SETTLED_CHECKS: &str = "function(instsimplify,simplifycfg)";
 
-const SETTLED_CHECKS: &str = settled_checks!();
-
-/// Moves the failures that remain into cold functions.
+/// Joins the failures of a function that do the same, and moves those that remain into cold functions.
 ///
-/// This exposes small successful paths to inlining and doesn't copy the construction of a panic along with them.
-const FAILURE_SEPARATION: &str = concat!("globaldce,", settled_checks!(), ",hotcoldsplit");
+/// This exposes small successful paths to inlining and doesn't copy the cleanup after a failure along with them.
+///
+/// LLVM takes a block for rare when a rare branch leads to it, even if the block also runs without a failure. It can then
+/// take the whole function for rare and leave it as it is. So each branch to a shared block first gets a block of its
+/// own, which goes again in the end.
+const FAILURE_SEPARATION: &str = concat!(
+    "globaldce,",
+    "function(simplifycfg<sink-common-insts>,instsimplify,simplifycfg,break-crit-edges),",
+    "hotcoldsplit,",
+    "function(simplifycfg)",
+);
 
 const fn optimization_pipeline(options: CodegenOptions, link_time_optimization: bool) -> Option<&'static str> {
     if !options.runs_backend_optimizations() {
@@ -318,6 +327,46 @@ mod tests {
         }
     }
 
+    #[test]
+    fn the_cleanup_of_a_failure_leaves_a_function_that_goes_on_after_it() {
+        // Both the failure and the usual way lead to the last block, so it runs without a failure too.
+        let cleanup = "store volatile i64 0, ptr %report\n".repeat(40);
+
+        let ir = format!(
+            "define void @stores(ptr %report, ptr %state, i64 %value) {{
+                %failed = load volatile i1, ptr %state
+                br i1 %failed, label %cleans, label %usual, !prof !0
+            usual:
+                store i64 %value, ptr %report
+                br label %ends
+            cleans:
+                {cleanup}
+                %fails_again = load volatile i1, ptr %state
+                br i1 %fails_again, label %ends, label %finishes, !prof !0
+            finishes:
+                {cleanup}
+                br label %ends
+            ends:
+                store volatile i1 false, ptr %state
+                ret void
+            }}
+
+            !0 = !{{!\"branch_weights\", i32 1, i32 2000}}"
+        );
+
+        let context = Context::create();
+        let module = optimized(&context, &ir);
+        let stores = module.get_function("stores").expect("the module keeps its public function");
+
+        let calls = instructions(stores)
+            .filter_map(|instruction| CallSiteValue::try_from(instruction).ok()?.get_called_fn_value())
+            .map(|callee| callee.get_name().to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+
+        assert_eq!(calls, ["stores.cold.1"]);
+        assert!(instructions(stores).count() < 20, "the cleanup is in the cold function");
+    }
+
     fn optimized<'context>(context: &'context Context, ir: &str) -> Module<'context> {
         let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "fixture");
         let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
@@ -329,7 +378,7 @@ mod tests {
         // The mappings name none of the functions, so no function receives an outcome.
         let request = bray_codegen::test_support::codegen_request();
 
-        optimize_for_speed(&module, &machine, request.request().mappings(), "default<O2>")
+        optimize_for_speed(context, &module, &machine, request.request(), "default<O2>")
             .expect("the fixture optimizes");
 
         module

@@ -13,7 +13,6 @@ use inkwell::values::{BasicMetadataValueEnum, CallSiteValue, FunctionValue, Poin
 
 use super::LlvmTypeMappings;
 use super::attribute::{enum_attribute, type_attribute, value_attribute};
-use crate::translation::Growth;
 
 pub(crate) fn declare_symbols<'context, 'mappings>(
     module: &Module<'context>,
@@ -97,6 +96,11 @@ fn declare_symbol<'context>(
         apply_predicate_attributes(function, mapping, types)?;
     }
 
+    if mapping.growth().is_some() {
+        apply_enum_attribute(function, AttributeLoc::Function, "cold", 0, types)?;
+        apply_enum_attribute(function, AttributeLoc::Function, "noinline", 0, types)?;
+    }
+
     Ok(function)
 }
 
@@ -154,31 +158,7 @@ pub(crate) fn apply_instance_optimization_attributes(
         apply_enum_attribute(function, AttributeLoc::Function, "inlinehint", 0, types)?;
     }
 
-    if let Some(growth) = Growth::of_body(instance.mir()) {
-        let growth = types.context().create_string_attribute(GROWTH_ATTRIBUTE, growth.as_str());
-
-        function.add_attribute(AttributeLoc::Function, growth);
-        apply_enum_attribute(function, AttributeLoc::Function, "cold", 0, types)?;
-        apply_enum_attribute(function, AttributeLoc::Function, "noinline", 0, types)?;
-    }
-
     Ok(())
-}
-
-/// The attribute with the [`Growth`] that a function is.
-const GROWTH_ATTRIBUTE: &str = "bray-growth";
-
-/// Returns the growth that a function of this module is, if it is one.
-pub(crate) fn function_growth(function: FunctionValue<'_>) -> Option<Growth> {
-    let attribute = function.get_string_attribute(AttributeLoc::Function, GROWTH_ATTRIBUTE)?;
-    let name = attribute.get_string_value();
-
-    Some(
-        [Growth::Buffer, Growth::Collection]
-            .into_iter()
-            .find(|growth| name.to_bytes() == growth.as_str().as_bytes())
-            .unwrap_or_else(|| panic!("no growth has the name {name:?}")),
-    )
 }
 
 /// States that a predicate returns and only reads the storage that it observes. Its callers often live in another
@@ -688,7 +668,7 @@ mod tests {
         CodegenValueAttribute, TargetAddressSpaceKind,
     };
     use bray_ir::{
-        MirBlockKind, MirExecutableTemplateId, MirFrameDescriptor, MirFrameState, MirFrameStateId,
+        MirBlockKind, MirExecutableTemplateId, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirGrowth,
         MirImportedExecutableKey, MirSourceAnchor, MirTerminatorKind, MirUnitBuilder, MirUnitId, MirUnitKey,
         MirUnitKind,
     };
@@ -706,7 +686,7 @@ mod tests {
     use inkwell::module::Linkage;
 
     use super::{
-        apply_instance_optimization_attributes, apply_linkage, declare_native_entry, declare_symbols,
+        apply_instance_optimization_attributes, apply_linkage, declare_native_entry, declare_symbol, declare_symbols,
         is_static_trait_fulfillment,
     };
     use crate::machine::LlvmTargetMachine;
@@ -1182,6 +1162,38 @@ mod tests {
                 .get_enum_attribute(AttributeLoc::Function, inline_hint)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn a_unit_that_only_calls_a_growth_keeps_it_apart_from_its_callers() {
+        let fixture = codegen_request();
+        let request = fixture.request();
+        let machine = LlvmTargetMachine::create(request.target()).expect("the target has an LLVM machine");
+        let target_data = machine.target_data();
+        let context = Context::create();
+        let mut types = LlvmTypeMappings::new(&context, request.mappings(), request.target(), &target_data);
+
+        let [mapping, ..] = request.mappings().symbols() else {
+            panic!("the fixture maps its only function");
+        };
+
+        for growth in [None, Some(MirGrowth::Buffer)] {
+            let module = context.create_module("caller");
+            let mapping = mapping.clone().with_growth(growth);
+
+            let function = declare_symbol(&module, &mapping, request.target(), None, &mut types)
+                .expect("the function can be declared");
+
+            for attribute in ["cold", "noinline"] {
+                let kind = inkwell::attributes::Attribute::get_named_enum_kind_id(attribute);
+
+                assert_eq!(
+                    function.get_enum_attribute(AttributeLoc::Function, kind).is_some(),
+                    growth.is_some(),
+                    "{attribute} {growth:?}"
+                );
+            }
+        }
     }
 
     #[test]

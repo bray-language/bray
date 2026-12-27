@@ -15,6 +15,7 @@ mod continuation;
 mod control;
 mod effect;
 mod frame;
+mod growth;
 mod helper;
 mod id;
 mod nullable;
@@ -44,6 +45,7 @@ pub use control::{
 };
 pub use effect::{MirPlaceEffect, MirSuccessor};
 pub use frame::{MirFrameComposition, MirFrameDescriptor, MirFrameReference, MirFrameRetention, MirFrameState};
+pub use growth::MirGrowth;
 pub use helper::{MirHelperReference, MirStandardLibraryHelper};
 pub use id::{MirBlockId, MirFrameStateId, MirOperationId, MirStorageId, MirUnitId, MirValueId};
 pub use nullable::{MirNullableQuery, MirNullableQueryKind};

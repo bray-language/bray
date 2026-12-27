@@ -330,7 +330,6 @@ pub(crate) fn functions_with_outcome<'context>(
             signature.has_panic_report_context() && signature.abi() == CallableAbi::Bray
         })
         .filter_map(|symbol| module.get_function(symbol.name().as_str()))
-        .filter(|function| function.count_basic_blocks() > 0)
         .map(|function| {
             let outcome = function
                 .get_last_param()

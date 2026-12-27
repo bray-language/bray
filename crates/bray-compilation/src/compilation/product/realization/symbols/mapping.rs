@@ -8,7 +8,7 @@ use bray_codegen::{
     CodegenLinkage, CodegenOperationMapping, CodegenSymbolKey, CodegenSymbolMapping, CodegenTarget, CodegenUnit,
     mapped_runtime_references,
 };
-use bray_ir::MirUnitKind;
+use bray_ir::{MirGrowth, MirUnitKind};
 use bray_runtime_interface::{ExecutableHostContract, ProtectedFrameOperation};
 use bray_symbols::CallableAbi;
 use std::collections::BTreeSet;
@@ -111,7 +111,8 @@ impl Compilation {
             };
 
             let mut symbol =
-                CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.key().clone()), name, linkage, signature);
+                CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.key().clone()), name, linkage, signature)
+                    .with_growth(MirGrowth::of_body(instance.mir()));
 
             if let Some(native_entry) = native_entry {
                 symbol = symbol.with_native_entry(native_entry);
@@ -148,8 +149,14 @@ impl Compilation {
 
             let signature = self.codegen_instance_signature(realization, cancellation)?;
 
+            let growth = reachability
+                .graph()
+                .instance(instance)
+                .and_then(|instance| MirGrowth::of_body(instance.mir()));
+
             let mut symbol =
-                CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.clone()), name, linkage, signature);
+                CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.clone()), name, linkage, signature)
+                    .with_growth(growth);
 
             if let Some(native_entry) = native_entry {
                 symbol = symbol.with_native_entry(native_entry);

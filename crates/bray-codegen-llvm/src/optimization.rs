@@ -2,6 +2,7 @@ mod arm;
 mod boolean;
 mod choice;
 mod elements;
+mod failure;
 #[cfg(test)]
 mod fixture;
 mod outcome;

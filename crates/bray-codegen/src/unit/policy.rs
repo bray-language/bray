@@ -171,10 +171,10 @@ impl CodegenPartitionPolicy {
     /// Policy for native compilation that the backend optimizes. It keeps more calls inside one unit.
     pub const NATIVE_OPTIMIZED: Self = Self {
         identity: 3,
-        revision: 1,
+        revision: 2,
         upper_bound: CodegenWork::new(8_192),
         call_group_bound: CodegenWork::new(8_192),
-        copied_definition_bound: CodegenWork::new(128),
+        copied_definition_bound: CodegenWork::new(160),
         ..Self::NATIVE_BALANCED
     };
 

@@ -1,6 +1,6 @@
 //! Removes checks for failures that can't have happened.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bray_codegen::{CodegenFailure, CodegenMappings};
 use inkwell::IntPredicate;
@@ -11,10 +11,11 @@ use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{
     AnyValueEnum, AsValueRef, BasicValue, BasicValueEnum, BasicValueUse, CallSiteValue, FunctionValue,
-    InstructionOpcode, InstructionValue, IntValue, PointerValue,
+    InstructionOpcode, InstructionValue, IntValue, PhiValue, PointerValue,
 };
 
 use super::arm::{Branch, branch, called_function, int_operand, operand};
+use super::choice::Predecessors;
 use crate::translation::{assume_empty_outcome, functions_with_outcome};
 
 /// The size of the state, which is the first field of an outcome.
@@ -29,10 +30,44 @@ const STATE_BYTES: u64 = 4;
 /// The statements for LLVM stand at the end of a function, where a caller that inlines it checks the outcome next.
 pub(super) fn settle_outcomes(module: &Module<'_>, mappings: &CodegenMappings) -> Result<(), CodegenFailure> {
     for (function, outcome) in functions_with_outcome(module, mappings) {
-        settle_outcome(module, function, outcome)?;
+        if function.count_basic_blocks() > 0 {
+            settle_outcome(module, function, outcome)?;
+        }
     }
 
     Ok(())
+}
+
+/// Lets the statements about outcomes stay when LLVM optimizes the functions again at link time.
+///
+/// A callee knows that no other address leads to its outcome. For LLVM, a statement after a write then only repeats an
+/// earlier one, so it goes. A caller can lose that knowledge when it inlines the function, and then it needs the
+/// statement. The unit has already used the knowledge, so this takes it away.
+pub(super) fn keep_statements(module: &Module<'_>, mappings: &CodegenMappings) {
+    for (function, _) in functions_with_outcome(module, mappings) {
+        share_outcome(function);
+    }
+}
+
+/// Stops telling LLVM that no other address leads to the outcome of a function.
+fn share_outcome(function: FunctionValue<'_>) {
+    let exclusive = Attribute::get_named_enum_kind_id("noalias");
+    let outcome = AttributeLoc::Param(function.count_params() - 1);
+    let mut next = function.as_global_value().as_pointer_value().get_first_use();
+
+    function.remove_enum_attribute(outcome, exclusive);
+
+    while let Some(function_use) = next {
+        next = function_use.get_next_use();
+
+        let call = user(function_use)
+            .filter(|user| called_function(*user) == Some(function))
+            .and_then(|call| CallSiteValue::try_from(call).ok());
+
+        if let Some(call) = call {
+            call.remove_enum_attribute(outcome, exclusive);
+        }
+    }
 }
 
 fn settle_outcome<'context>(
@@ -44,10 +79,11 @@ fn settle_outcome<'context>(
         return Ok(());
     };
 
-    for load in states.settled_loads() {
-        let state = IntValue::try_from(load).expect("the state is an integer");
+    for (load, state) in states.settled_loads() {
+        IntValue::try_from(load)
+            .expect("the state is an integer")
+            .replace_all_uses_with(state);
 
-        state.replace_all_uses_with(state.get_type().const_zero());
         load.erase_from_basic_block();
     }
 
@@ -63,35 +99,53 @@ fn settle_outcome<'context>(
 
 /// What an instruction does with the state of an outcome.
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum Access {
+enum Access<'context> {
     Reads,
     /// Tells LLVM that the state is empty.
     States,
-    Empties,
+    Writes(IntValue<'context>),
     CanFill,
 }
 
 /// What is known about the state of an outcome at one point of a function.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum State<'context> {
-    Empty,
-    /// The state still has the value that the program loaded.
-    Loaded(IntValue<'context>),
+    /// The state is a constant, or a value that the program loaded or merged from the states of several paths.
+    Is(IntValue<'context>),
     Unknown,
 }
 
 impl<'context> State<'context> {
-    fn after(self, instruction: InstructionValue<'context>, access: Access) -> Self {
+    fn after(self, instruction: InstructionValue<'context>, access: Access<'context>, empty: Self) -> Self {
         match (access, self) {
-            (Access::States | Access::Empties, _) | (Access::Reads, Self::Empty) => Self::Empty,
-            (Access::Reads, _) => Self::Loaded(IntValue::try_from(instruction).expect("the state is an integer")),
+            (Access::States, _) => empty,
+            (Access::Writes(state), _) => Self::Is(state),
+            (Access::Reads, Self::Is(state)) if state.is_const() => self,
+            (Access::Reads, _) => Self::Is(IntValue::try_from(instruction).expect("the state is an integer")),
             (Access::CanFill, _) => Self::Unknown,
         }
+    }
+
+    /// Returns a higher number for a state of which more is known.
+    fn certainty(self) -> u8 {
+        match self {
+            Self::Is(state) if state.is_const() => 2,
+            Self::Is(_) => 1,
+            Self::Unknown => 0,
+        }
+    }
+
+    /// Whether a value is the state.
+    fn is(self, value: BasicValueEnum<'context>) -> bool {
+        matches!(self, Self::Is(state) if BasicValueEnum::from(state) == value)
     }
 }
 
 /// Returns the instructions that access the state, or `None` if the function doesn't only use the outcome directly.
-fn accesses(outcome: PointerValue<'_>) -> Option<HashMap<InstructionValue<'_>, Access>> {
+fn accesses<'context>(
+    outcome: PointerValue<'context>,
+    empty: IntValue<'context>,
+) -> Option<HashMap<InstructionValue<'context>, Access<'context>>> {
     let mut accesses = HashMap::new();
     let mut pending = vec![(outcome, Some(0))];
 
@@ -118,11 +172,11 @@ fn accesses(outcome: PointerValue<'_>) -> Option<HashMap<InstructionValue<'_>, A
                 InstructionOpcode::Load => continue,
                 InstructionOpcode::Store if operand(user, 0) == Some(address.into()) => return None,
                 InstructionOpcode::Store if is_behind_state => continue,
-                InstructionOpcode::Store if offset == Some(0) && stores_zero(user) => Access::Empties,
+                InstructionOpcode::Store if offset == Some(0) => written_state(user, empty),
                 InstructionOpcode::Store => Access::CanFill,
                 InstructionOpcode::Call if keeps(user, address) => return None,
                 InstructionOpcode::Call if is_behind_state && is_memory_write(user) => continue,
-                InstructionOpcode::Call if offset == Some(0) && clears(user) => Access::Empties,
+                InstructionOpcode::Call if offset == Some(0) && clears(user) => Access::Writes(empty),
                 InstructionOpcode::Call => Access::CanFill,
                 _ => return None,
             };
@@ -137,8 +191,10 @@ fn accesses(outcome: PointerValue<'_>) -> Option<HashMap<InstructionValue<'_>, A
 /// What is known about the state of an outcome throughout a function.
 struct OutcomeStates<'context> {
     function: FunctionValue<'context>,
+    empty: State<'context>,
     /// The instructions that access the state, in the order in which their block runs them.
-    accesses: HashMap<BasicBlock<'context>, Vec<(InstructionValue<'context>, Access)>>,
+    accesses: HashMap<BasicBlock<'context>, Vec<(InstructionValue<'context>, Access<'context>)>>,
+    predecessors: Predecessors<'context>,
     /// What is known at the start of each block that the function can reach.
     starts: HashMap<BasicBlock<'context>, State<'context>>,
 }
@@ -147,28 +203,32 @@ impl<'context> OutcomeStates<'context> {
     /// Returns `None` if the function doesn't only use the outcome directly.
     fn of(function: FunctionValue<'context>, outcome: PointerValue<'context>) -> Option<Self> {
         let entry = function.get_first_basic_block().expect("the function has a body");
+        let zero = function.get_type().get_context().i32_type().const_zero();
+        let empty = State::Is(zero);
 
         let mut states = Self {
             function,
-            accesses: in_blocks(&accesses(outcome)?),
-            starts: HashMap::from([(entry, State::Empty)]),
+            empty,
+            accesses: in_blocks(&accesses(outcome, zero)?),
+            predecessors: Predecessors::of(function),
+            starts: HashMap::from([(entry, empty)]),
         };
 
-        let mut pending = vec![entry];
+        let order = in_execution_order(entry);
 
-        // A state only changes from a known one to an unknown one, so this ends.
-        while let Some(block) = pending.pop() {
-            for (successor, state) in continued_states(block, states.end(block)) {
-                let known = states.starts.get(&successor).copied();
+        let positions = order
+            .iter()
+            .zip(0..)
+            .map(|(block, position)| (*block, position))
+            .collect::<HashMap<_, usize>>();
 
-                let joined = match known {
-                    Some(known) if known != state => State::Unknown,
-                    _ => state,
-                };
+        let mut pending = BTreeSet::from([0]);
 
-                if known != Some(joined) {
-                    states.starts.insert(successor, joined);
-                    pending.push(successor);
+        // A block runs after the blocks before it unless a loop repeats it, so most states are final when they are used.
+        while let Some(position) = pending.pop_first() {
+            for successor in successors(order[position]) {
+                if states.update(successor) {
+                    pending.insert(positions[&successor]);
                 }
             }
         }
@@ -176,8 +236,88 @@ impl<'context> OutcomeStates<'context> {
         Some(states)
     }
 
-    /// Returns the loads whose value is known, and those that only told LLVM about it.
-    fn settled_loads(&self) -> Vec<InstructionValue<'context>> {
+    /// Finds out again what is known at the start of a block, and returns whether that has changed.
+    fn update(&mut self, block: BasicBlock<'context>) -> bool {
+        let known = self.starts.get(&block).copied();
+        let state = self.joined(block);
+
+        // Only a loop can change what several paths have in common. It then has to get less, so that this ends.
+        let state = match known {
+            Some(known)
+                if known != state
+                    && state.certainty() >= known.certainty()
+                    && self.predecessors.leading_to(block).len() > 1 =>
+            {
+                State::Unknown
+            }
+            _ => state,
+        };
+
+        self.starts.insert(block, state);
+
+        known != Some(state)
+    }
+
+    /// Returns what is known after all blocks that continue with a block.
+    fn joined(&self, block: BasicBlock<'context>) -> State<'context> {
+        let mut states = self
+            .predecessors
+            .leading_to(block)
+            .iter()
+            .filter(|before| self.starts.contains_key(before))
+            .flat_map(|before| self.continued(*before).filter(|(successor, _)| *successor == block))
+            .map(|(_, state)| state);
+
+        let first = states.next().expect("a block that runs has a block before it");
+
+        if states.all(|state| state == first) && !is_merged_in(first, block) {
+            first
+        } else {
+            self.merged(block)
+        }
+    }
+
+    /// Returns the value that merges the states of all blocks that continue with a block.
+    fn merged(&self, block: BasicBlock<'context>) -> State<'context> {
+        block
+            .get_instructions()
+            .map_while(|instruction| PhiValue::try_from(instruction).ok())
+            .find(|phi| {
+                phi.get_incomings()
+                    .filter(|(_, before)| self.starts.contains_key(before))
+                    .all(|(value, before)| {
+                        // LLVM can also merge the loaded value where its test tells which constant it is.
+                        self.end(before).is(value)
+                            || self
+                                .continued(before)
+                                .filter(|(successor, _)| *successor == block)
+                                .all(|(_, state)| state.is(value))
+                    })
+            })
+            .map_or(State::Unknown, |phi| State::Is(phi.as_basic_value().into_int_value()))
+    }
+
+    /// Returns the blocks that can run after a block, with what is known at their start.
+    fn continued(&self, block: BasicBlock<'context>) -> impl Iterator<Item = (BasicBlock<'context>, State<'context>)> {
+        let end = self.end(block);
+
+        let tested = match end {
+            State::Is(state) => tested_states(block, state),
+            State::Unknown => Vec::new(),
+        };
+
+        successors(block).map(move |successor| {
+            let state = tested
+                .iter()
+                .find(|(tested, _)| *tested == successor)
+                .map_or(end, |(_, state)| State::Is(*state));
+
+            (successor, state)
+        })
+    }
+
+    /// Returns the loads whose value is a known constant, and those that only told LLVM about it.
+    fn settled_loads(&self) -> Vec<(InstructionValue<'context>, IntValue<'context>)> {
         let mut loads = Vec::new();
 
         for (block, accesses) in &self.accesses {
@@ -186,11 +326,19 @@ impl<'context> OutcomeStates<'context> {
             };
 
             for (instruction, access) in accesses {
-                if *access == Access::States || (*access == Access::Reads && state == State::Empty) {
-                    loads.push(*instruction);
+                let known = match access {
+                    Access::States => self.empty,
+                    Access::Reads => state,
+                    Access::Writes(_) | Access::CanFill => State::Unknown,
+                };
+
+                if let State::Is(value) = known
+                    && value.is_const()
+                {
+                    loads.push((*instruction, value));
                 }
 
-                state = state.after(*instruction, *access);
+                state = state.after(*instruction, *access, self.empty);
             }
         }
 
@@ -202,13 +350,13 @@ impl<'context> OutcomeStates<'context> {
     /// They have the order of the function, so that the same source always gives the same code.
     fn last_empty_blocks(&self) -> impl Iterator<Item = BasicBlock<'context>> {
         self.function.get_basic_block_iter().filter(|block| {
-            if !self.starts.contains_key(block) || self.end(*block) != State::Empty {
+            if !self.starts.contains_key(block) || self.end(*block) != self.empty {
                 return false;
             }
 
             let mut successors = successors(*block).peekable();
 
-            successors.peek().is_none() || successors.any(|successor| self.starts[&successor] != State::Empty)
+            successors.peek().is_none() || successors.any(|successor| self.starts[&successor] != self.empty)
         })
     }
 
@@ -218,15 +366,37 @@ impl<'context> OutcomeStates<'context> {
             .into_iter()
             .flatten()
             .fold(self.starts[&block], |state, (instruction, access)| {
-                state.after(*instruction, *access)
+                state.after(*instruction, *access, self.empty)
             })
     }
 }
 
+/// Returns the blocks that a function can reach, each after the blocks that lead to it unless a loop does.
+fn in_execution_order(entry: BasicBlock<'_>) -> Vec<BasicBlock<'_>> {
+    let mut order = Vec::new();
+    let mut found = HashSet::from([entry]);
+    let mut open = vec![(entry, successors(entry))];
+
+    while let Some((block, successors_left)) = open.last_mut() {
+        match successors_left.next() {
+            Some(successor) if found.insert(successor) => open.push((successor, successors(successor))),
+            Some(_) => {}
+            None => {
+                order.push(*block);
+                open.pop();
+            }
+        }
+    }
+
+    order.reverse();
+
+    order
+}
+
 /// Sorts accesses by the block that they belong to.
 fn in_blocks<'context>(
-    accesses: &HashMap<InstructionValue<'context>, Access>,
-) -> HashMap<BasicBlock<'context>, Vec<(InstructionValue<'context>, Access)>> {
+    accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
+) -> HashMap<BasicBlock<'context>, Vec<(InstructionValue<'context>, Access<'context>)>> {
     accesses
         .keys()
         .map(|instruction| instruction.get_parent().expect("an instruction of a function has a block"))
@@ -243,63 +413,62 @@ fn in_blocks<'context>(
         .collect()
 }
 
-/// Returns the blocks that can run after a block, with what is known at their start.
-fn continued_states<'context>(
-    block: BasicBlock<'context>,
-    end: State<'context>,
-) -> impl Iterator<Item = (BasicBlock<'context>, State<'context>)> {
-    let emptied = match end {
-        State::Loaded(state) => successor_without_failure(block, state),
-        State::Empty | State::Unknown => None,
-    };
-
-    successors(block).map(move |successor| {
-        (
-            successor,
-            if emptied == Some(successor) {
-                State::Empty
-            } else {
-                end
-            },
-        )
-    })
+/// Whether a state is a value that a block merges, so that it gets a new value when the block starts again.
+fn is_merged_in(state: State<'_>, block: BasicBlock<'_>) -> bool {
+    match state {
+        State::Is(value) => value
+            .as_instruction()
+            .is_some_and(|value| value.get_opcode() == InstructionOpcode::Phi && value.get_parent() == Some(block)),
+        State::Unknown => false,
+    }
 }
 
-/// Returns the block that only runs after another one if the loaded state is empty.
-fn successor_without_failure<'context>(
+/// Returns the blocks that only run after another one if the state, which is a value that it tests, is one constant.
+fn tested_states<'context>(
     block: BasicBlock<'context>,
     state: IntValue<'context>,
-) -> Option<BasicBlock<'context>> {
+) -> Vec<(BasicBlock<'context>, IntValue<'context>)> {
     let terminator = terminator(block);
 
-    let successor = if terminator.get_opcode() == InstructionOpcode::Switch {
+    let mut tested = if terminator.get_opcode() == InstructionOpcode::Switch {
         if int_operand(terminator, 0) != Some(state) {
-            return None;
+            return Vec::new();
         }
 
         (1..)
             .zip(successors(block).skip(1))
-            .find(|(index, _)| is_zero_case(terminator, *index))?
-            .1
+            .map(|(index, successor)| (successor, case_value(terminator, index)))
+            .collect()
     } else {
-        let Branch::If { condition, holds, fails } = branch(block)? else {
-            return None;
-        };
-
-        let comparison = condition.as_instruction()?;
-
-        if int_operand(comparison, 0) != Some(state) || !int_operand(comparison, 1).is_some_and(is_zero) {
-            return None;
-        }
-
-        match comparison.get_icmp_predicate()? {
-            IntPredicate::EQ => holds,
-            IntPredicate::NE => fails,
-            _ => return None,
-        }
+        tested_state(block, state).into_iter().collect::<Vec<_>>()
     };
 
-    (successors(block).filter(|other| *other == successor).count() == 1).then_some(successor)
+    tested.retain(|(tested, _)| successors(block).filter(|other| other == tested).count() == 1);
+
+    tested
+}
+
+/// Returns the block that a branch only continues with if a value is one constant, with that constant.
+fn tested_state<'context>(
+    block: BasicBlock<'context>,
+    state: IntValue<'context>,
+) -> Option<(BasicBlock<'context>, IntValue<'context>)> {
+    let Branch::If { condition, holds, fails } = branch(block)? else {
+        return None;
+    };
+
+    let comparison = condition.as_instruction()?;
+    let constant = int_operand(comparison, 1).filter(|constant| constant.is_const())?;
+
+    if int_operand(comparison, 0) != Some(state) {
+        return None;
+    }
+
+    match comparison.get_icmp_predicate()? {
+        IntPredicate::EQ => Some((holds, constant)),
+        IntPredicate::NE => Some((fails, constant)),
+        _ => None,
+    }
 }
 
 fn successors(block: BasicBlock<'_>) -> impl Iterator<Item = BasicBlock<'_>> {
@@ -310,14 +479,14 @@ fn terminator(block: BasicBlock<'_>) -> InstructionValue<'_> {
     block.get_terminator().expect("a finished block has a terminator")
 }
 
-/// Whether a switch continues with one of its successors when its value is zero. The first successor is the default.
+/// Returns the value for which a switch continues with one of its successors. The first successor is the default.
 #[expect(unsafe_code, reason = "Inkwell 0.11.0 does not expose the values of a switch")]
-fn is_zero_case(switch: InstructionValue<'_>, successor: u32) -> bool {
+fn case_value<'context>(switch: InstructionValue<'context>, successor: u32) -> IntValue<'context> {
     assert_eq!(switch.get_opcode(), InstructionOpcode::Switch, "only a switch has cases");
     assert!(successor > 0, "the default successor has no value");
 
     // SAFETY: The instruction is a switch and the index belongs to one of its cases, whose value is an integer.
-    is_zero(unsafe { IntValue::new(LLVMGetSwitchCaseValue(switch.as_value_ref(), successor)) })
+    unsafe { IntValue::new(LLVMGetSwitchCaseValue(switch.as_value_ref(), successor)) }
 }
 
 fn is_zero(value: IntValue<'_>) -> bool {
@@ -345,10 +514,14 @@ fn only_supports_statement(load: InstructionValue<'_>) -> bool {
         .is_some_and(|statement| intrinsic_starts_with(statement, "llvm.assume"))
 }
 
-fn stores_zero(store: InstructionValue<'_>) -> bool {
+/// Returns what a store to the start of an outcome does with the state.
+fn written_state<'context>(store: InstructionValue<'context>, empty: IntValue<'context>) -> Access<'context> {
     match operand(store, 0) {
-        Some(BasicValueEnum::IntValue(value)) => is_zero(value) && value.get_type().get_bit_width() >= 32,
-        _ => false,
+        Some(BasicValueEnum::IntValue(state)) if state.get_type() == empty.get_type() => Access::Writes(state),
+        Some(BasicValueEnum::IntValue(value)) if is_zero(value) && value.get_type().get_bit_width() > 32 => {
+            Access::Writes(empty)
+        }
+        _ => Access::CanFill,
     }
 }
 
@@ -425,7 +598,7 @@ fn user(address_use: BasicValueUse<'_>) -> Option<InstructionValue<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use super::settle_outcome;
+    use super::{settle_outcome, share_outcome};
     use crate::optimization::fixture;
 
     const STATEMENT: [&str; 3] = [
@@ -500,6 +673,125 @@ mod tests {
     }
 
     #[test]
+    fn a_state_that_two_paths_merge_is_known_where_it_is_tested() {
+        let instructions = settled(
+            "declare void @grow(ptr noalias captures(none))
+
+            define void @push(i1 %full, ptr %end, ptr noalias captures(none) %outcome) {
+            entry:
+                br i1 %full, label %grows, label %fits
+            grows:
+                call void @grow(ptr noalias captures(none) %outcome)
+                %grown = load i32, ptr %outcome
+                br label %join
+            fits:
+                br label %join
+            join:
+                %state = phi i32 [ %grown, %grows ], [ 0, %fits ]
+                %completed = icmp eq i32 %state, 0
+                br i1 %completed, label %writes, label %failed
+            writes:
+                store i32 65, ptr %end
+                ret void
+            failed:
+                ret void
+            }",
+        );
+
+        let (_, written) = instructions
+            .split_once("store i32 65")
+            .expect("the write stays in the function");
+
+        let (written, failed) = written.split_once("ret void").expect("the function returns after the write");
+
+        assert!(written.contains("@llvm.assume"), "{instructions}");
+        assert!(!failed.contains("@llvm.assume"), "{instructions}");
+    }
+
+    #[test]
+    fn a_failure_that_the_function_reports_itself_is_known_where_the_paths_meet() {
+        let instructions = settled(
+            "define i32 @check(i1 %holds, ptr noalias captures(none) %outcome) {
+            entry:
+                br i1 %holds, label %join, label %fails
+            fails:
+                store i32 2, ptr %outcome
+                br label %join
+            join:
+                %state = phi i32 [ 0, %entry ], [ 2, %fails ]
+                switch i32 %state, label %failed [ i32 0, label %completed i32 2, label %panicked ]
+            completed:
+                %empty = load i32, ptr %outcome
+                ret i32 %empty
+            panicked:
+                %failure = load i32, ptr %outcome
+                ret i32 %failure
+            failed:
+                ret i32 1
+            }",
+        );
+
+        assert!(instructions.contains("ret i32 0"), "{instructions}");
+        assert!(instructions.contains("ret i32 2"), "{instructions}");
+    }
+
+    #[test]
+    fn a_state_that_the_first_path_does_not_have_is_known_after_the_test() {
+        let instructions = settled(
+            "define i32 @check(i1 %fails, ptr noalias captures(none) %outcome) {
+            entry:
+                br i1 %fails, label %failed, label %holds
+            failed:
+                store i32 2, ptr %outcome
+                br label %join
+            holds:
+                br label %join
+            join:
+                %state = phi i32 [ 2, %failed ], [ 0, %holds ]
+                %completed = icmp eq i32 %state, 0
+                br i1 %completed, label %adds, label %panicked
+            adds:
+                br label %next
+            next:
+                %empty = load i32, ptr %outcome
+                ret i32 %empty
+            panicked:
+                ret i32 1
+            }",
+        );
+
+        assert!(instructions.contains("ret i32 0"), "{instructions}");
+    }
+
+    #[test]
+    fn a_state_of_an_earlier_round_is_not_the_merged_one() {
+        // The value that the loop merges is zero in the first round and that of the round before in each other one.
+        let instructions = settled(
+            "declare void @step(ptr noalias captures(none))
+
+            define i32 @steps(ptr noalias captures(none) %outcome) {
+            entry:
+                br label %loop
+            loop:
+                %earlier = phi i32 [ 0, %entry ], [ %last, %loop ]
+                %last = phi i32 [ 0, %entry ], [ %state, %loop ]
+                call void @step(ptr noalias captures(none) %outcome)
+                %state = load i32, ptr %outcome, align 4
+                %completed = icmp eq i32 %earlier, 0
+                br i1 %completed, label %loop, label %done
+            done:
+                ret i32 %state
+            }",
+        );
+
+        let (_, repeated) = instructions
+            .split_once("%earlier = phi")
+            .expect("the loop stays in the function");
+
+        assert!(!repeated.contains("@llvm.assume"), "{instructions}");
+    }
+
+    #[test]
     fn a_failure_of_the_function_itself_stays_visible() {
         let instructions = settled(
             "define i32 @reserve(i1 %fits, ptr noalias captures(none) %outcome) {
@@ -533,6 +825,41 @@ mod tests {
             }";
 
         assert_eq!(settled(function), fixture::rewritten(function, |_| Ok(())).join("\n"));
+    }
+
+    #[test]
+    fn a_statement_after_a_write_stays_when_llvm_optimizes_the_function_again() {
+        let function = "define void @store(ptr %end, ptr noalias captures(none) %outcome) {
+                %before = load i32, ptr %outcome
+                %empty_before = icmp eq i32 %before, 0
+                call void @llvm.assume(i1 %empty_before)
+                store i32 65, ptr %end
+                %after = load i32, ptr %outcome
+                %empty_after = icmp eq i32 %after, 0
+                call void @llvm.assume(i1 %empty_after)
+                ret void
+            }
+
+            define void @fill(ptr %data, ptr %outcome) {
+                call void @store(ptr %data, ptr noalias captures(none) %outcome)
+                ret void
+            }";
+
+        let statements = |keeps: bool| {
+            let instructions = fixture::rewritten(function, |module| {
+                if keeps {
+                    share_outcome(module.get_function("store").expect("the fixture defines the function"));
+                }
+
+                fixture::machine().run_passes(module, "function(early-cse<memssa>),inline,function(early-cse<memssa>)")
+            });
+
+            instructions.join("\n").matches("@llvm.assume").count()
+        };
+
+        // Each function has a statement on both sides of its write.
+        assert_eq!(statements(true), 4);
+        assert_eq!(statements(false), 2);
     }
 
     /// Returns the instructions of the only function with a body, whose last parameter is the outcome.

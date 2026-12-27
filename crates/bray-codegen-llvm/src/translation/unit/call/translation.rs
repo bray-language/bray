@@ -1,6 +1,5 @@
 use super::super::core::UnitTranslator;
 use super::super::support::pointer_value;
-use crate::mapping::function_growth;
 use bray_codegen::{CodegenCallSite, CodegenCallableSignature, CodegenFailure, CodegenHelperMapping, CodegenTypeKind};
 use bray_ir::{MirCall, MirCallTarget};
 use inkwell::values::{BasicValueEnum, FunctionValue};
@@ -104,7 +103,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .unwrap_or_else(|| symbol.signature())
                     .clone();
 
-                let lent = function_growth(function)
+                let lent = symbol
+                    .growth()
                     .map(|growth| self.lend_storage(growth, call, semantic_arguments))
                     .transpose()?;
 
