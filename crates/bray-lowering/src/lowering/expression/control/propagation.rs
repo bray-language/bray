@@ -62,7 +62,9 @@ impl Lowerer<'_> {
 
         let (boundary, result_type) = match self.selected_propagation(id) {
             SelectedPropagation::Nullable { boundary, result_type } => (*boundary, *result_type),
-            SelectedPropagation::Result { .. } | SelectedPropagation::CurrentRun { .. } => {
+            SelectedPropagation::Result { .. }
+            | SelectedPropagation::Infallible { .. }
+            | SelectedPropagation::CurrentRun { .. } => {
                 panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
             }
         };
@@ -145,17 +147,19 @@ impl Lowerer<'_> {
         operand_type: TypeId,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let (boundary, result_type, error_conversion) = match self.selected_propagation(id) {
+        let selected = match self.selected_propagation(id) {
+            SelectedPropagation::Infallible { .. } => None,
             SelectedPropagation::Result { boundary, result_type, error_conversion, .. } => {
                 // MIR owns the selected conversion independently of the checked selection table.
-                (*boundary, *result_type, error_conversion.clone())
+                Some((*boundary, *result_type, error_conversion.clone()))
             }
             SelectedPropagation::Nullable { .. } | SelectedPropagation::CurrentRun { .. } => {
                 panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
             }
         };
 
-        let target = self.propagation_target(boundary, result_type);
+        let propagation = selected
+            .map(|(boundary, result_type, conversion)| (self.propagation_target(boundary, result_type), conversion));
 
         let operand = self.lower_expression(operand_id, current)?;
 
@@ -174,8 +178,15 @@ impl Lowerer<'_> {
 
         let (success, value, error, error_value) = self.branch_result_value(current, &source, operand, operand_type)?;
 
+        let Some((target, conversion)) = propagation else {
+            self.builder
+                .set_terminator(error, Self::retained_source(&source), MirTerminatorKind::Unreachable);
+
+            return Ok(LoweredExpression::continuing(success, Some(value), source));
+        };
+
         let (error, error_value) =
-            self.convert_operand(id, error, Self::retained_source(&source), error_value, &error_conversion)?;
+            self.convert_operand(id, error, Self::retained_source(&source), error_value, &conversion)?;
 
         let propagated = self.construct_result(error, &source, target.result_type, false, error_value)?;
 

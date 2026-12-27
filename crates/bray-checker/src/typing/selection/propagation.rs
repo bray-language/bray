@@ -196,6 +196,12 @@ where
                 return Ok(None);
             };
 
+            let success = crate::representation::union_payload(request, "ResultVariant0Ok", "ResultVariant0OkValue");
+
+            if type_representation(request, error_type) == Some(RepresentationRole::Never) {
+                return Ok(Some(Ok(SelectedPropagation::Infallible { success })));
+            }
+
             Ok(Some(match select_result_boundary(request, types, boundaries, error_type)? {
                 Ok((boundary, conversion)) => Ok(SelectedPropagation::Result {
                     boundary: boundary.target,
@@ -206,7 +212,7 @@ where
                         "ResultVariant1Error",
                         "ResultVariant1ErrorError",
                     ),
-                    success: crate::representation::union_payload(request, "ResultVariant0Ok", "ResultVariant0OkValue"),
+                    success,
                 }),
                 Err(available_errors) => Err(missing_boundary_diagnostic(
                     request,
