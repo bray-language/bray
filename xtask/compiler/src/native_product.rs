@@ -16,11 +16,14 @@ pub(crate) fn compile_c_fixture(
     compiler: &Path,
     source: &Path,
     object: &Path,
+    target: NativeTarget,
     definitions: &[&str],
 ) -> Result<(), String> {
     let mut command = Command::new(compiler);
 
-    command.args(["-std=c11", "-O2", "-c"]);
+    command
+        .arg(format!("--target={}", target.as_str()))
+        .args(["-std=c11", "-O2", "-c"]);
 
     command.args(definitions.iter().map(|definition| format!("-D{definition}")));
 

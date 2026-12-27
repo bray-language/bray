@@ -55,7 +55,7 @@ pub(in crate::standard_library) fn audit(
     let output = output.join("unicode");
 
     fs::create_dir(&output).map_err(|error| BuildError::write(&output, error))?;
-    build_opaque_scalar(root, &output)?;
+    build_opaque_scalar(root, &output, target)?;
 
     let payloads = super::data::table_payloads().map_err(failure)?;
 
@@ -132,14 +132,20 @@ pub(in crate::standard_library) fn audit(
     Ok(())
 }
 
-fn build_opaque_scalar(root: &Path, output: &Path) -> Result<(), BuildError> {
+fn build_opaque_scalar(root: &Path, output: &Path, target: NativeTarget) -> Result<(), BuildError> {
     let object = output.join("unicode-scalar.o");
 
     let compiler = bray_tooling::llvm_tool_path(DiagnosticLlvmToolRole::CompilerDriver)
         .map_err(|error| failure(error.to_string()))?;
 
-    crate::native_product::compile_c_fixture(&compiler, &root.join("xtask/fixtures/unicode-scalar.c"), &object, &[])
-        .map_err(failure)?;
+    crate::native_product::compile_c_fixture(
+        &compiler,
+        &root.join("xtask/fixtures/unicode-scalar.c"),
+        &object,
+        target,
+        &[],
+    )
+    .map_err(failure)?;
 
     let bytes = fs::read(&object).map_err(|error| BuildError::read(&object, error))?;
 

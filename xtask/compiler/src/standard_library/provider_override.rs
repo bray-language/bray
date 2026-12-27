@@ -65,6 +65,7 @@ pub(super) fn audit(
         &compiler,
         &root.join("xtask/fixtures/platform-provider-override.c"),
         &object,
+        target,
         &[],
     )
     .map_err(|error| BuildError::conformance(CHECK, error))?;
