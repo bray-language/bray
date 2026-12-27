@@ -1,0 +1,24 @@
+module app;
+
+using std.time;
+
+// Dates, times and their texts don't need the time zone database.
+func main()
+{
+    let meeting: std.time.Timestamp = match std.time.Timestamp.parse(&"9999-12-31T23:59:59.5+01:00")
+    {
+        case Ok(timestamp) { yield timestamp; }
+        case Error(_) { panic("the text is an RFC 3339 timestamp"); }
+    };
+
+    assert(meeting.seconds() == 253402297199);
+
+    if let ?text = meeting.to_rfc3339()
+    {
+        assert(text == "9999-12-31T22:59:59.5Z");
+    }
+    else
+    {
+        panic("RFC 3339 has the year 9999");
+    }
+}

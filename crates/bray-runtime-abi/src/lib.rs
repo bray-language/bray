@@ -39,10 +39,7 @@ pub use symbols::{
     MEMORY_ALLOCATION_OBSERVATION_SYMBOL, MEMORY_COPY_OBSERVATION_SYMBOL, MEMORY_OBSERVATION_BEGIN_SYMBOL,
     PERFORMANCE_INTERVAL_BEGIN_SYMBOL, PERFORMANCE_INTERVAL_END_SYMBOL,
 };
-pub use temporal::{
-    NativePlatformDateTime, NativePlatformTemporalObservation, NativePlatformTemporalResolution,
-    NativePlatformTemporalValue,
-};
+pub use temporal::{NativePlatformTemporalObservation, NativePlatformTemporalResolution};
 
 pub use signature::{PlatformAbiType, PlatformAbiValue, platform_signature_matches};
 pub use worker::NativeWorkerFailure;

@@ -33,18 +33,10 @@ pub enum PlatformAbiType {
     ChildRequest,
     /// Raw pointer to a fixed-layout child exit-status record.
     ExitStatusPointer,
-    /// The fixed-layout civil date-time record.
-    TemporalDateTime,
-    /// Raw pointer to a civil date-time record.
-    TemporalDateTimePointer,
     /// Raw pointer to a timezone observation record.
     TemporalObservationPointer,
     /// Raw pointer to a local-time resolution record.
     TemporalResolutionPointer,
-    /// The fixed-layout parsing and formatting value record.
-    TemporalValue,
-    /// Raw pointer to a parsing and formatting value record.
-    TemporalValuePointer,
     /// The fixed-layout platform status record.
     Status,
 }
@@ -81,8 +73,6 @@ values! {
     crate::NativePlatformText => NativeText,
     crate::NativePlatformFileOptions => FileOptions,
     crate::NativePlatformChildRequest => ChildRequest,
-    crate::NativePlatformDateTime => TemporalDateTime,
-    crate::NativePlatformTemporalValue => TemporalValue,
     crate::NativePlatformStatus => Status,
 }
 
@@ -102,10 +92,8 @@ pointers! {
     usize => RawAddressPointer,
     crate::NativePlatformFileMetadata => FileMetadataPointer,
     crate::NativePlatformExitStatus => ExitStatusPointer,
-    crate::NativePlatformDateTime => TemporalDateTimePointer,
     crate::NativePlatformTemporalObservation => TemporalObservationPointer,
     crate::NativePlatformTemporalResolution => TemporalResolutionPointer,
-    crate::NativePlatformTemporalValue => TemporalValuePointer,
 }
 
 const fn same_signature(

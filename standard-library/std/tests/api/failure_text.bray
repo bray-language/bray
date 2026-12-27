@@ -14,6 +14,16 @@ using std.numeric.RoundingRuleEquatable;
 using std.numeric.RoundingRuleFormat;
 using std.sync;
 using std.sync.LockErrorFormat;
+using std.testing;
+using std.time;
+using std.time.CalendarPeriodFormat;
+using std.time.DateFormat;
+using std.time.DurationFormat;
+using std.time.ParseErrorFormat;
+using std.time.TimeZoneErrorFormat;
+using std.time.TimeZoneFormat;
+using std.time.TimestampFormat;
+using std.time.ZonedDateTimeFormat;
 
 internal func assert_text<Value>(
     pos value: &Value,
@@ -63,4 +73,49 @@ func numeric_errors_and_rules_describe_themselves() -> Result<unit, std.memory.M
     try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
 
     return assert_text<std.numeric.RoundingRule>(&rule, "toward zero");
+}
+
+@test
+func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let early: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
+    let long: std.time.Duration = std.time.Duration(90, nanoseconds = 1);
+    let far: std.time.Timestamp = std.time.Timestamp(i64.MAX, nanoseconds = 5);
+    let first: std.time.Timestamp = std.time.Timestamp(i64.MIN);
+    let party: std.time.Date = std.testing.assert_present<std.time.Date>(std.time.Date(2026, 8, 30));
+    let trip: std.time.CalendarPeriod = std.time.CalendarPeriod(years = 1, months = -2, days = 3);
+    let nothing: std.time.CalendarPeriod = std.time.CalendarPeriod();
+    let unknown: std.time.TimeZoneError = std.time.TimeZoneError.Unknown;
+
+    let error: std.time.ParseError = std.testing.assert_error<std.time.Date, std.time.ParseError>(
+        std.time.Date.parse(&"2024")
+    );
+
+    try assert_text<std.time.Duration>(&early, "-0.5s");
+    try assert_text<std.time.Duration>(&long, "90.000000001s");
+    try assert_text<std.time.Timestamp>(&far, "+292277026596-12-04T15:30:07.000000005Z");
+    try assert_text<std.time.Timestamp>(&first, "-292277022657-01-27T08:29:52Z");
+    try assert_text<std.time.Date>(&party, "  2026-08-30", width = 12);
+    try assert_text<std.time.CalendarPeriod>(&trip, "P1Y-2M3D");
+    try assert_text<std.time.CalendarPeriod>(&nothing, "P0D");
+    try assert_text<std.time.ParseError>(&error, "no date or time at byte 4");
+    try assert_text<std.time.TimeZoneError>(&unknown, "no time zone has this name");
+
+    return Ok(unit);
+}
+
+@test
+func zoned_times_print_their_zone() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let amsterdam: std.time.TimeZone = std.testing.assert_ok<std.time.TimeZone, std.time.TimeZoneError>(
+        std.time.TimeZone.load(&"Europe/Amsterdam")
+    );
+
+    let party: std.time.ZonedDateTime = std.testing.assert_present<std.time.ZonedDateTime>(
+        amsterdam.at(std.time.Timestamp(1788101100))
+    );
+
+    try assert_text<std.time.TimeZone>(&amsterdam, "Europe/Brussels");
+
+    return assert_text<std.time.ZonedDateTime>(&party, "2026-08-30T16:45:00+02:00[Europe/Brussels]");
 }

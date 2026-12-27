@@ -67,18 +67,10 @@ pub enum DiagnosticPlatformAbiType {
     ChildRequest,
     /// A pointer through which a child exit status is returned.
     ExitStatusPointer,
-    /// The runtime calendar date-and-time value.
-    TemporalDateTime,
-    /// A pointer to a runtime calendar date-and-time value.
-    TemporalDateTimePointer,
     /// A pointer through which a clock observation is returned.
     TemporalObservationPointer,
     /// A pointer through which a local-time resolution is returned.
     TemporalResolutionPointer,
-    /// The runtime temporal scalar value.
-    TemporalValue,
-    /// A pointer to a runtime temporal scalar value.
-    TemporalValuePointer,
     /// The runtime platform-operation status value.
     Status,
 }

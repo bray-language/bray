@@ -27,7 +27,7 @@ happen to match.
 
 Trusted Bray implements ordinary operating-system services through exact-target `std.os` declarations. Public wrappers
 own buffering, conversion, traversal ordering, command policy, typed process protocols, cancellation composition, and
-error adaptation. The pinned temporal provider is a deliberate third-party exception for calendar and timezone work.
+error adaptation. The pinned temporal provider is a deliberate third-party exception for timezone rules.
 
 Standard streams, files, pipes, and captured output have distinct operation and retention boundaries. Concrete standard
 streams own synchronization. Generic transfer, buffering, formatting, and native leaves do not independently add guards.

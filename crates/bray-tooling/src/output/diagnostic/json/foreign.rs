@@ -140,12 +140,8 @@ const fn platform_abi_type_key(ty: bray_diagnostics::DiagnosticPlatformAbiType) 
         PlatformType::FileMetadataPointer => "file_metadata_pointer",
         PlatformType::ChildRequest => "child_request",
         PlatformType::ExitStatusPointer => "exit_status_pointer",
-        PlatformType::TemporalDateTime => "temporal_date_time",
-        PlatformType::TemporalDateTimePointer => "temporal_date_time_pointer",
         PlatformType::TemporalObservationPointer => "temporal_observation_pointer",
         PlatformType::TemporalResolutionPointer => "temporal_resolution_pointer",
-        PlatformType::TemporalValue => "temporal_value",
-        PlatformType::TemporalValuePointer => "temporal_value_pointer",
         PlatformType::Status => "status",
     }
 }

@@ -325,7 +325,7 @@ internal func windows_metadata(
 
     match internal std.platform.windows_file_time(low = write_low, high = write_high)
     {
-        case Ok(parts) { modified = internal std.time.timestamp_from_parts(seconds = parts.0, nanoseconds = parts.1); }
+        case Ok(parts) { modified = std.time.Timestamp(parts.0, nanoseconds = parts.1); }
         case Error(_) {}
     }
 

@@ -18,32 +18,42 @@ The API makes policy choices explicit. Validation does not silently normalize in
 exposes ambiguity or gaps rather than guessing the caller's intended instant. Parsing and formatting remain strict and
 locale-independent at this layer. Localized presentation belongs to locale services.
 
-## Native provider
+## Calendar and text
 
-A pinned revision of Howard Hinnant's `date` and `tz` libraries supplies calendar and timezone algorithms. The toolchain
-also pins IANA timezone data and CLDR Windows-to-IANA mappings. Their provenance is part of the selected toolchain, so
-host libraries and runtime downloads cannot change time behavior.
+Bray code does the calendar arithmetic and reads and writes the texts. It counts in seconds and days and keeps the
+nanoseconds apart, so every year of the calendar has the same precision. Constants can create values from
+their fields. A program that uses only these operations contains no native time code.
+
+## Timezone provider
+
+A pinned revision of Howard Hinnant's `date` and `tz` libraries supplies the timezone rules. The toolchain also pins IANA
+timezone data and CLDR Windows-to-IANA mappings. Their provenance is part of the selected toolchain, so host libraries
+and runtime downloads cannot change time behavior.
+
+The provider answers only questions about a zone: its name, the rule at a moment, and the moments of a local time. The
+questions and answers are whole seconds, because timezone rules never change within a second. Bray adds the nanoseconds
+and derives the civil fields.
+
+The libraries give right answers only near the years that people use. The provider therefore asks about a year far in the
+past or the future through one that has the same calendar and the same rules, a multiple of 400 years away.
 
 Demanded provider code and timezone data link from toolchain-supplied static support. Products require no separately
 installed provider DLL, C++ runtime package, or timezone database.
 
-Bray owns the public types, ownership, failures, and policy vocabulary. A small private C ABI exchanges fixed-width
-values, caller-owned buffers, and opaque local identities. C++ layouts, allocators, and exceptions remain behind that
-boundary. Failures cross it as closed status values. Host-zone discovery maps native identities into the pinned IANA
-namespace and can report that no deterministic mapping is available.
+Bray owns the public types, failures, and policy vocabulary. A small private C ABI exchanges fixed-width values,
+caller-owned buffers, and opaque local identities. C++ layouts, allocators, and exceptions remain behind that boundary.
+Failures cross it as closed status values. Host-zone discovery maps native identities into the pinned IANA namespace and
+can report that no deterministic mapping is available.
 
 ## Demand and retention
 
-Monotonic clocks, civil calendar operations, parsing and formatting, and named-zone services have distinct retention
-boundaries. The timezone database belongs to named-zone support. Selecting ordinary filesystem, process, or clock
-services must not pull the temporal provider into a product.
+The timezone database belongs to named-zone support. Selecting calendar, clock, filesystem or process services must not
+pull the provider into a product. Target artifact metadata records the provider's inputs, while public package interfaces
+contain ordinary Bray declarations. This keeps third-party names and physical database locations out of the public
+semantic model.
 
-Provider code and immutable data are independently discardable across supported native object formats. Target artifact
-metadata records provider inputs and capability partitions, while public package interfaces contain ordinary Bray
-declarations. This keeps third-party names and physical database locations out of the public semantic model.
-
-Timezone loading is demand-driven and thread-safe. Immutable provider state may be interned by stable zone name and
-pinned database version, including failed lookups. Caching changes cost without changing interpretation.
+Timezone loading is demand-driven and thread-safe. The database stays in memory from the first use until the process
+ends, and holds each zone once. A zone value is therefore a plain identity that needs no owner and can be copied.
 
 Blocking time operations announce that they block, like other platform services. An asynchronous wrapper
 carries its deferred requirements, so starting it or awaiting it checks them where it runs.

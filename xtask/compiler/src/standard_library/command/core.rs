@@ -26,7 +26,7 @@ const USAGE: &str = "usage: cargo xtask standard-library \
     os-bindings <generate [--check] | probe [--target <triple>] --sdk-root <path> [--compiler-root <path>] \
         [--any-revision] [--compile-only]> | \
     unicode <generate [--check]> | \
-    test [--part <unicode|provider-retention|interoperability|api|outcomes>] [--target <triple>] \
+    test [--part <unicode|interoperability|api|outcomes>] [--target <triple>] \
         [--profile-output <directory>] | verify>";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {

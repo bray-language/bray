@@ -1,0 +1,84 @@
+trusted module std.time;
+
+using std.format;
+using std.hash;
+
+const MAXIMUM_UTC_OFFSET_SECONDS: i32 = 86399;
+
+/// How far the clocks of a place are ahead of UTC, which is negative west of it.
+@copy
+struct UtcOffset
+{
+    internal seconds_ahead: i32;
+
+    /// Creates an offset, or returns none when it is a whole day or more.
+    const construct(seconds: i32) -> Self?
+    {
+        if seconds < -MAXIMUM_UTC_OFFSET_SECONDS || seconds > MAXIMUM_UTC_OFFSET_SECONDS
+        {
+            return none;
+        }
+
+        return offset_from_seconds(seconds);
+    }
+
+    const construct utc() -> Self
+    {
+        return offset_from_seconds(0);
+    }
+
+    func seconds() -> i32
+        executes(pure, total)
+    {
+        return self.seconds_ahead;
+    }
+}
+
+impl UtcOffsetEquatable = UtcOffset(Equatable<UtcOffset>)
+{
+    func equals(pos rhs: &UtcOffset) -> bool
+    {
+        return self.seconds_ahead == rhs.seconds_ahead;
+    }
+}
+
+impl UtcOffsetComparable = UtcOffset(Comparable<UtcOffset>)
+{
+    func compare(pos rhs: &UtcOffset) -> Ordering
+    {
+        return self.seconds_ahead.compare(&rhs.seconds_ahead);
+    }
+}
+
+impl UtcOffsetHashable = UtcOffset(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.seconds_ahead(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl UtcOffsetFormat = UtcOffset(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let mut text: TemporalText = TemporalText();
+
+        text.append_offset(self);
+
+        return text.write<Destination>(destination, options = options);
+    }
+}
+
+internal const func offset_from_seconds(pos seconds: i32) -> UtcOffset
+{
+    return
+    {
+        seconds_ahead = seconds
+    };
+}
