@@ -99,7 +99,7 @@ trusted internal func write_bytes(pos bytes: &[u8])
 
     authorize(handle);
 
-    match consume trusted std.fs.write_all_file_handle(handle, bytes)
+    match consume trusted internal std.fs.write_all_file_handle(handle, bytes)
     {
         case Ok(_) { return; }
         case Error(_) { internal fatal("performance observation output write failed\n"); }
@@ -167,7 +167,7 @@ trusted internal func initialize()
         creation = std.fs.FileCreation.CreateOrTruncate,
     );
 
-    let handle: u64 = match consume std.fs.open_file_handle(&path, options = options)
+    let handle: u64 = match consume internal std.fs.open_file_handle(&path, options = options)
     {
         case Ok(value) { yield value; }
         case Error(_) { return internal fatal("performance observation output could not be opened\n"); }

@@ -60,7 +60,7 @@ trusted internal func write_file(pos path: &std.path.Path, pos contents: &[u8]) 
 {
     let options = std.fs.OpenOptions(access = std.fs.FileAccess.Write, creation = std.fs.FileCreation.CreateOrTruncate);
 
-    let handle = match consume std.fs.open_file_handle(path, options = options)
+    let handle = match consume internal std.fs.open_file_handle(path, options = options)
     {
         case Ok(value) { yield value; }
         case Error(_) { return false; }
@@ -73,5 +73,5 @@ trusted internal func write_file(pos path: &std.path.Path, pos contents: &[u8]) 
 
     opened(handle);
 
-    return (trusted std.fs.write_all_file_handle(handle, contents)) matches Ok(_);
+    return (trusted internal std.fs.write_all_file_handle(handle, contents)) matches Ok(_);
 }

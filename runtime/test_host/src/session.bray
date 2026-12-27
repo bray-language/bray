@@ -329,7 +329,7 @@ trusted internal func record_report(
                 return copied;
             }
 
-            if !(internal message.try_append(&part[0..length]))
+            if internal message.try_append(&part[0..length]) matches none
             {
                 keep_failure(bray.runtime.test_host.outcome.MESSAGE_STORAGE, none);
 
@@ -564,7 +564,7 @@ internal func read_command() -> bray.runtime.test_host.command.Command
             count = part.length();
         }
 
-        if !read_exactly(&mut part[0..count]) || !(internal payload.try_append(&part[0..count]))
+        if !read_exactly(&mut part[0..count]) || internal payload.try_append(&part[0..count]) matches none
         {
             return bray.runtime.test_host.native.end_process(COMMAND_UNREADABLE);
         }

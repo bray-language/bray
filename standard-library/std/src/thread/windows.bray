@@ -3,7 +3,6 @@ trusted module std.thread;
 
 using core.target;
 using core.memory;
-using std.bytes;
 using std.numeric;
 using std.path;
 using internal std.platform;
@@ -21,11 +20,6 @@ trusted func current_platform_identity() -> u64
 trusted internal func platform_set_current_thread_name(pos name: &string) -> Result<unit, ThreadNameError>
     uses(foreign_call)
 {
-    if std.bytes.find(name.as_bytes(), 0) matches ?_
-    {
-        return Error(ThreadNameError.Invalid);
-    }
-
     let native: std.path.NativeText = std.path.NativeText.from_string(name);
 
     let terminated: std.memory.RawBuffer<u16> = match internal std.platform.owned_windows_text(

@@ -150,7 +150,7 @@ trusted func refused_growth_keeps_the_buffer()
     // No supported system has this much memory.
     let additional: usize = internal std.memory.SIZE_LIMIT / 2;
 
-    assert(!(internal std.memory.try_reserve_bytes(&mut buffer, additional = additional)));
+    assert(internal std.memory.try_reserve_bytes(&mut buffer, additional = additional) matches none);
     assert(std.memory.capacity<u8>(&buffer) == 2);
 
     let values: &[u8] = trusted std.memory.initialized_slice<u8>(&buffer);

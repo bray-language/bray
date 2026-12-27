@@ -97,7 +97,7 @@ fn a_file_cannot_be_built_around_another_handle() {
 #[test]
 fn a_file_handle_without_an_owner_cannot_be_closed_or_written() {
     assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.platform_file_close(5);");
-    assert_requires_an_owner("std.fs", "_ = trusted std.fs.write_all_file_handle(5, &b\"text\"[..]);");
+    assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.write_all_file_handle(5, &b\"text\"[..]);");
 }
 
 #[test]
