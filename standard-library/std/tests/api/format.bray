@@ -23,7 +23,6 @@ using std.format.UsizeFormat;
 using std.bytes;
 using std.io;
 using std.io.WriterFormattingSink;
-using std.memory;
 using std.numeric;
 using std.string;
 using std.testing;

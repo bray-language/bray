@@ -2,7 +2,6 @@ module bray.standard_library_tests.sequence_order;
 
 using core.atomic;
 using std.collection;
-using std.testing;
 
 /// Writes its digit behind the digits of the values that were destroyed before.
 struct Digit
@@ -43,9 +42,9 @@ func three_in_deque(pos written: &core.atomic.Atomic<u64>) -> std.collection.Deq
 {
     let mut deque: std.collection.Deque<Digit> = std.collection.Deque<Digit>.with_capacity(4);
 
-    std.testing.assert_ok(deque.push_back(digit(written, 2)));
-    std.testing.assert_ok(deque.push_back(digit(written, 3)));
-    std.testing.assert_ok(deque.push_front(digit(written, 1)));
+    deque.push_back(digit(written, 2));
+    deque.push_back(digit(written, 3));
+    deque.push_front(digit(written, 1));
 
     return deque;
 }

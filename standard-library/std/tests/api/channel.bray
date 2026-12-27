@@ -359,15 +359,16 @@ func concurrency_model_receiver_close_resolves_buffered_messages()
 }
 
 @test
-func concurrency_model_channel_capacity_overflow_is_recoverable()
+func concurrency_model_a_channel_that_no_allocation_can_hold_panics()
 {
-    let impossible_capacity: usize = ~0;
+    let result: Result<unit, PanicReport> = catch
+    {
+        _ = std.channel.bounded<u64>(capacity = ~0);
 
-    assert(
-        std.testing.assert_error<(std.channel.Sender<u64>, std.channel.Receiver<u64>), std.channel.ChannelError>(
-            std.channel.bounded<u64>(capacity = impossible_capacity)
-        ) matches CapacityOverflow
-    );
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(result);
 }
 
 @test

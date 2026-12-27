@@ -17,7 +17,6 @@ using std.io.IoErrorKindEquatable;
 using internal std.io.BufferedReaderSourceReader;
 using internal std.io.BufferedWriterSinkWriter;
 using std.path;
-using std.string;
 using std.testing;
 
 @test(serial)

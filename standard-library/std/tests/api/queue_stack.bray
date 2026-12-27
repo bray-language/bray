@@ -17,7 +17,6 @@ using std.collection.StackReadIterable;
 using std.collection.StackWriteCursorFinite;
 using std.collection.StackWriteCursorIterator;
 using std.collection.StackWriteIterable;
-using std.memory;
 using std.testing;
 
 @test

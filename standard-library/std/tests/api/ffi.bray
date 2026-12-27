@@ -4,7 +4,6 @@ using std.bytes;
 using std.ffi;
 using std.ffi.c;
 using std.memory;
-using std.string;
 using std.testing;
 using internal std.platform.PlatformStatus;
 

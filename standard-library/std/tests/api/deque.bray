@@ -9,7 +9,6 @@ using std.collection.DequeReadIterable;
 using std.collection.DequeWriteCursorFinite;
 using std.collection.DequeWriteCursorIterator;
 using std.collection.DequeWriteIterable;
-using std.memory;
 using std.numeric;
 using std.testing;
 

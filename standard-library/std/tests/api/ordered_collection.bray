@@ -14,8 +14,6 @@ using std.collection.OrderedSetMoveIterable;
 using std.collection.OrderedSetRangeCursorIterator;
 using std.collection.OrderedSetReadCursorIterator;
 using std.collection.OrderedSetReadIterable;
-using std.iteration;
-using std.memory;
 using std.testing;
 
 struct OwnedOrderedValue

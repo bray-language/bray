@@ -427,9 +427,9 @@ holds the storage as a `core.memory.SharedPointer`, so a message can contain a s
 
 `bounded(capacity)` accepts every `usize` capacity. Capacity zero creates a rendezvous channel in which a send commits
 only when it is paired with a receive. A positive capacity is the maximum number of committed messages that can await
-receipt. A capacity whose storage layout cannot be represented returns `ChannelError.CapacityOverflow`. Allocation
-failure follows the language allocation panic contract. `std.channel` has no unbounded channel constructor, so every
-channel has an explicit backpressure bound.
+receipt. `bounded(capacity)` panics when no allocation can hold that many messages. Allocation failure follows the
+language allocation panic contract. `std.channel` has no unbounded channel constructor, so every channel has an explicit
+backpressure bound.
 
 Cancellation-safe channel operations register a waiter before suspension, withdraw an uncommitted waiter during
 cancellation, and transfer an owned message only at the operation's atomic commit point. Before commit, the sending

@@ -7,7 +7,6 @@ using std.io.IoErrorKindEquatable;
 using internal std.io.BufferedReaderSourceReader;
 using internal std.io.BufferedWriterSinkWriter;
 using internal std.io.StandardErrorWriter;
-using std.string;
 using std.testing;
 
 struct CountingWriter
@@ -364,7 +363,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
 {
     let sink: CountingWriter = CountingWriter(limit = 16);
 
-    let mut writer: std.io.BufferedWriter<CountingWriter> = try std.io.BufferedWriter<CountingWriter>(
+    let mut writer: std.io.BufferedWriter<CountingWriter> = std.io.BufferedWriter<CountingWriter>(
         sink,
         capacity = 4
     );
@@ -384,7 +383,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
 
     let large_sink: CountingWriter = CountingWriter(limit = 16);
 
-    let mut large_writer: std.io.BufferedWriter<CountingWriter> = try std.io.BufferedWriter<CountingWriter>(
+    let mut large_writer: std.io.BufferedWriter<CountingWriter> = std.io.BufferedWriter<CountingWriter>(
         large_sink,
         capacity = 4
     );
@@ -401,7 +400,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
 
     let direct_source: CountingReader = CountingReader(remaining = 8, limit = 8);
 
-    let mut direct_reader: std.io.BufferedReader<CountingReader> = try std.io.BufferedReader<CountingReader>(
+    let mut direct_reader: std.io.BufferedReader<CountingReader> = std.io.BufferedReader<CountingReader>(
         direct_source,
         capacity = 4
     );
@@ -418,7 +417,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
 
     let buffered_source: CountingReader = CountingReader(remaining = 4, limit = 4);
 
-    let mut buffered_reader: std.io.BufferedReader<CountingReader> = try std.io.BufferedReader<CountingReader>(
+    let mut buffered_reader: std.io.BufferedReader<CountingReader> = std.io.BufferedReader<CountingReader>(
         buffered_source,
         capacity = 4
     );
@@ -441,7 +440,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
         fail_flush = true,
     };
 
-    let mut recovering: std.io.BufferedWriter<RecoveringWriter> = try std.io.BufferedWriter<RecoveringWriter>(
+    let mut recovering: std.io.BufferedWriter<RecoveringWriter> = std.io.BufferedWriter<RecoveringWriter>(
         recovering_sink,
         capacity = 4
     );

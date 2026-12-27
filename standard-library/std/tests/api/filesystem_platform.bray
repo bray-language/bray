@@ -7,7 +7,6 @@ using std.path;
 using std.testing;
 using std.time;
 using internal std.fs.PlatformFileMetadata;
-using internal std.fs.PlatformPath;
 using internal std.memory.slice_pointer_mut;
 using internal std.platform;
 using internal std.path.native_bytes;

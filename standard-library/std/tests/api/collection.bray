@@ -41,7 +41,6 @@ using std.iteration.TakeIterator;
 using std.hash;
 using std.hash.StableHasherSink;
 using std.hash.U64Hashable;
-using std.memory;
 using std.testing;
 
 struct OwnedValue

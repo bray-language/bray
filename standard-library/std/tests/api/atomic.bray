@@ -1,7 +1,6 @@
 module bray.standard_library_tests.atomic;
 
 using std.atomic;
-using std.task;
 using std.testing;
 using std.thread;
 

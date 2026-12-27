@@ -1,7 +1,6 @@
 module bray.standard_library_tests.bytes;
 
 using std.bytes;
-using std.memory;
 using std.testing;
 
 const LIB_NAME: bytes<4> = b"lib\0";
@@ -276,7 +275,7 @@ func a_byte_buffer_that_no_allocation_can_hold_panics()
 
     _ = std.testing.assert_error<unit, PanicReport>(result);
 
-    assert(buffer.as_slice().* == b"\x01".*);
+    assert(std.bytes.equals(buffer.as_slice(), &b"\x01"[..]));
 }
 
 @test

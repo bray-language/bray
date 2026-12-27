@@ -5,7 +5,6 @@ using internal std.collection;
 using std.hash;
 using std.hash.StableHasherSink;
 using std.hash.U64Hashable;
-using std.memory;
 using std.numeric;
 using std.testing;
 

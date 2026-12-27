@@ -1,13 +1,11 @@
 trusted module bray.standard_library_tests.path;
 
 using std.bytes;
-using std.io;
 using std.memory;
 using std.path;
 using std.path.PathEquatable;
 using std.path.PathComparable;
 using internal std.platform;
-using std.string;
 using std.testing;
 
 @test
