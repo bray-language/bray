@@ -138,18 +138,7 @@ trusted internal func platform_child_spawn(
         return status;
     }
 
-    let mut attributes: std.memory.RawBuffer<u8> = match internal windows_buffer(attribute_size)
-    {
-        case Ok(value) { yield value; }
-        case Error(status)
-        {
-            internal release_windows_child_handles(input);
-            internal release_windows_child_handles(output);
-            internal release_windows_child_handles(error);
-
-            return status;
-        }
-    };
+    let mut attributes: std.memory.RawBuffer<u8> = internal windows_buffer(attribute_size);
 
     let attributes_pointer: DataPointer<u8> = std.memory.pointer<u8>(&attributes);
 

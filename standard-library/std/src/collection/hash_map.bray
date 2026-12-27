@@ -33,15 +33,14 @@ struct HashMap<Key, Value>
     }
 
     /// Creates an empty map able to retain at least `capacity` entries without growing.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let table: HashTable<MapItem<Key, Value>> = try HashTable<MapItem<Key, Value>>.with_capacity(capacity);
+        let table: HashTable<MapItem<Key, Value>> = HashTable<MapItem<Key, Value>>.with_capacity(capacity);
 
-        return Ok(
-            {
-                table = table,
-            }
-        );
+        return
+        {
+            table = table,
+        };
     }
 
     /// Returns the number of entries in the map.
@@ -63,9 +62,9 @@ struct HashMap<Key, Value>
     }
 
     /// Reserves room for at least `additional` more entries.
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return hash_table_reserve<MapItem<Key, Value>>(&mut self.table, additional = additional);
+        hash_table_reserve<MapItem<Key, Value>>(&mut self.table, additional = additional);
     }
 
     /// Borrows the value associated with `key` without allocating or copying the key.
@@ -118,7 +117,7 @@ struct HashMap<Key, Value>
     }
 
     /// Inserts an entry and returns the replaced value when the key was already present.
-    trusted mut func insert(pos key: Key, pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
+    trusted mut func insert(pos key: Key, pos value: Value) -> Value?
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
@@ -134,10 +133,10 @@ struct HashMap<Key, Value>
 
             let previous: Value = std.memory.replace<Value>(&mut item.value, value);
 
-            return Ok(previous);
+            return previous;
         }
 
-        let index: usize = try hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
+        let index: usize = hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
 
         let item: MapItem<Key, Value> =
         {
@@ -147,7 +146,7 @@ struct HashMap<Key, Value>
 
         hash_table_insert_at<MapItem<Key, Value>>(&mut self.table, item, hash = hash, index = index);
 
-        return Ok(none);
+        return none;
     }
 
     /// Removes `key` and returns its value when present.
@@ -179,7 +178,7 @@ struct HashMap<Key, Value>
     }
 
     /// Returns occupied or vacant access to `key`, reserving only for a vacant entry.
-    trusted mut func entry(pos key: Key) -> Result<Entry<Key, Value>, std.memory.MemoryLayoutError>
+    trusted mut func entry(pos key: Key) -> Entry<Key, Value>
         with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
@@ -188,12 +187,12 @@ struct HashMap<Key, Value>
 
         if slot.occupied
         {
-            return Ok(occupied_map_entry<Key, Value>(&mut self, index = slot.index));
+            return occupied_map_entry<Key, Value>(&mut self, index = slot.index);
         }
 
-        let index: usize = try hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
+        let index: usize = hash_table_reserve_slot<MapItem<Key, Value>>(&mut self.table, slot = slot, hash = hash);
 
-        return Ok(vacant_map_entry<Key, Value>(&mut self, key, hash = hash, index = index));
+        return vacant_map_entry<Key, Value>(&mut self, key, hash = hash, index = index);
     }
 
     /// Removes all entries while retaining the allocation.

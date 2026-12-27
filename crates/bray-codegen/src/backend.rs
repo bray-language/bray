@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 
-use crate::{BackendCapabilities, CodegenFailure, CodegenOutcome, CodegenRequest, CodegenTarget};
+use crate::{BackendCapabilities, CodegenOutcome, CodegenRequest};
 
 /// Stable compiler-facing identity of one backend implementation and compatible toolchain.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -90,10 +90,8 @@ pub trait CodeGenerator: Send + Sync {
     /// Returns the backend's immutable declared capabilities.
     fn capabilities(&self) -> &BackendCapabilities;
 
-    /// Validates the complete target contract against backend-specific machine support.
-    fn validate_target(&self, target: &CodegenTarget) -> Result<(), CodegenFailure>;
-
     /// Generates every requested artifact for one validated codegen unit.
+    /// The backend checks once that its machine supports the complete contract of a target.
     /// Native library contributions must carry a native unit observed from their final bytes,
     /// after all backend and host processing, with an authenticating SHA-256 digest.
     fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome;

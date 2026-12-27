@@ -75,13 +75,9 @@ func bounded<T>(capacity: usize) -> (Sender<T>, Receiver<T>)
         yield capacity;
     };
 
-    let storage: std.memory.SlotBuffer<T, std.collection.ring.Ring> = match internal std.collection.ring.allocate<T>(
+    let storage: std.memory.SlotBuffer<T, std.collection.ring.Ring> = internal std.collection.ring.allocate<T>(
         capacity = storage_capacity
-    )
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { panic("no allocation can hold the messages of a channel with this capacity"); }
-    };
+    );
 
     let state: ChannelState<T> =
     {

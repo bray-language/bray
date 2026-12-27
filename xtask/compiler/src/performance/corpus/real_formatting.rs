@@ -156,9 +156,9 @@ using std.format.R64Format;
 using std.format.ByteSinkFormatting;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 7082);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 7082);
     let mut index: u32 = 0;
 
     while index < 1024
@@ -170,8 +170,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     }
 
     assert(sink.as_bytes().length() == 7082);
-
-    return Ok(unit);
 }
 "#,
     expected_output: ExpectedOutput::Empty,

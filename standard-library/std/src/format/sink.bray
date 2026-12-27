@@ -52,16 +52,12 @@ struct ByteSink
 {
     internal mut buffer: std.bytes.Buffer;
 
-    construct(capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    construct(capacity: usize) -> Self
     {
-        let buffer: std.bytes.Buffer = try std.bytes.Buffer.with_capacity(capacity);
-
-        let sink: ByteSink =
+        return
         {
-            buffer = buffer,
+            buffer = std.bytes.Buffer.with_capacity(capacity),
         };
-
-        return Ok(sink);
     }
 
     /// Borrows the bytes written so far.
@@ -79,21 +75,27 @@ struct ByteSink
 
 impl ByteSinkFormatting = ByteSink(Sink)
 {
-    type Failure = std.memory.MemoryLayoutError;
+    type Failure = never;
 
-    mut func prepare(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    mut func prepare(additional: usize) -> Result<unit, never>
     {
-        return self.buffer.reserve(additional = additional);
+        self.buffer.reserve(additional = additional);
+
+        return Ok(unit);
     }
 
-    mut func write(pos source: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
+    mut func write(pos source: &[u8]) -> Result<unit, never>
     {
-        return self.buffer.append(source);
+        self.buffer.append(source);
+
+        return Ok(unit);
     }
 
-    mut func write_repeated(value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    mut func write_repeated(value: u8, count: usize) -> Result<unit, never>
     {
-        return self.buffer.append(value, count = count);
+        self.buffer.append(value, count = count);
+
+        return Ok(unit);
     }
 }
 
@@ -257,16 +259,12 @@ struct TextSink
 {
     internal mut bytes: ByteSink;
 
-    construct(capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    construct(capacity: usize) -> Self
     {
-        let sink: ByteSink = try ByteSink(capacity = capacity);
-
-        let result: TextSink =
+        return
         {
-            bytes = sink,
+            bytes = ByteSink(capacity = capacity),
         };
-
-        return Ok(result);
     }
 
     /// Copies the written bytes into an owned string when they are valid UTF-8.
@@ -284,19 +282,19 @@ struct TextSink
 
 impl TextSinkFormatting = TextSink(Sink)
 {
-    type Failure = std.memory.MemoryLayoutError;
+    type Failure = never;
 
-    mut func prepare(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    mut func prepare(additional: usize) -> Result<unit, never>
     {
         return (&mut self.bytes)(Sink).prepare(additional = additional);
     }
 
-    mut func write(pos source: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
+    mut func write(pos source: &[u8]) -> Result<unit, never>
     {
         return (&mut self.bytes)(Sink).write(source);
     }
 
-    mut func write_repeated(value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    mut func write_repeated(value: u8, count: usize) -> Result<unit, never>
     {
         return (&mut self.bytes)(Sink).write_repeated(value = value, count = count);
     }

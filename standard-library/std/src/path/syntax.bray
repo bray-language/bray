@@ -242,26 +242,17 @@ internal func append_segment(
     current_length: usize,
     start: usize,
     end: usize,
-) -> Result<usize, PathError>
+) -> usize
 {
     let mut next_length: usize = current_length;
 
     if join_requires_separator(output.as_slice())
     {
-        try append_native_unit(&mut output.*, separator_value());
+        append_native_unit(&mut output.*, separator_value());
         next_length += native_unit_bytes();
     }
 
-    try append_bytes(&mut output.*, bytes = &source[start..end]);
+    output.append(&source[start..end]);
 
-    return Ok(next_length + end - start);
-}
-
-internal func push_segment_start(pos starts: &mut std.collection.List<usize>, value: usize) -> Result<unit, PathError>
-{
-    match starts.push(value)
-    {
-        case Ok(_) { return Ok(unit); }
-        case Error(_) { return Error(PathError.MemoryLayout); }
-    }
+    return next_length + end - start;
 }

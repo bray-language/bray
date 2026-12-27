@@ -90,7 +90,7 @@ scope StandardFfi at std.ffi {
         surface {
             trusted construct(
                 pos state: State,
-            ) -> Result<Self, std.memory.MemoryLayoutError>
+            ) -> Self
             {}
         }
     }

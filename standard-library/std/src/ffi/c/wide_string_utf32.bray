@@ -6,18 +6,13 @@ using std.collection;
 using std.numeric;
 using std.string;
 
-/// Returns `StringError.InvalidEncoding` for a non-Unicode scalar value and
-/// `StringError.Allocation` when the decoded Bray string cannot be allocated.
+/// Returns `StringError.InvalidEncoding` for a non-Unicode scalar value.
 trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Result<string, StringError>
 {
     let units: &[WideChar] = value.as_units();
     let count: usize = units.length();
 
-    let mut bytes: std.bytes.Buffer = match std.bytes.Buffer.with_capacity(count)
-    {
-        case Ok(buffer) { yield buffer; }
-        case Error(_) { return Error(StringError.Allocation); }
-    };
+    let mut bytes: std.bytes.Buffer = std.bytes.Buffer.with_capacity(count);
 
     for code_unit in units.*
     {
@@ -34,15 +29,10 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
     return internal decoded_wide_string(&bytes);
 }
 
-/// Returns `StringError.InteriorNul` when the text contains NUL and
-/// `StringError.Allocation` when the owned wide string cannot be allocated.
+/// Returns `StringError.InteriorNul` when the text contains NUL.
 trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWideString, StringError>
 {
-    let mut units: std.collection.List<WideChar> = match std.collection.List<WideChar>.with_capacity(value.length())
-    {
-        case Ok(list) { yield list; }
-        case Error(_) { return Error(StringError.Allocation); }
-    };
+    let mut units: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(value.length());
 
     let mut scalars: std.string.ScalarCursor = value.characters();
 
@@ -61,11 +51,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
             return Error(StringError.InteriorNul);
         }
 
-        match units.push(wide_char_wrapping(scalar as i128))
-        {
-            case Ok(_) {}
-            case Error(_) { return Error(StringError.Allocation); }
-        }
+        units.push(wide_char_wrapping(scalar as i128));
     }
 
     return OwnedWideString.from_units(units.as_slice());

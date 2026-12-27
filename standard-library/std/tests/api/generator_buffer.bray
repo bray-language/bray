@@ -1,7 +1,6 @@
 module bray.standard_library_tests.generator_buffer;
 
 using internal std.runtime.memory;
-using std.testing;
 
 @test
 func a_full_generator_buffer_grows_up_to_its_limit()

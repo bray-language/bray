@@ -67,13 +67,13 @@ struct Held
 
 // Each count leaves a different number of free records, so that the call in the finalizer of the child's session has to
 // grow the pool in one of the runs.
-func hold(pos count: usize) -> Result<std.collection.List<Held>, std.memory.MemoryLayoutError>
+func hold(pos count: usize) -> std.collection.List<Held>
 {
     let mut values: std.collection.List<Held> = std.collection.List<Held>();
 
     for _ in 0..count
     {
-        try values.push(
+        values.push(
             Held
             {
                 value = 1
@@ -81,7 +81,7 @@ func hold(pos count: usize) -> Result<std.collection.List<Held>, std.memory.Memo
         );
     }
 
-    return Ok(values);
+    return values;
 }
 
 func open() -> Session
@@ -112,9 +112,8 @@ async func timed_wait() -> Result<unit, std.time.ClockError>
 trusted async func main()
     uses(foreign_call)
 {
-    let held = hold(trusted held_records() as usize);
-
-    assert(held matches Ok(_), "the values were not held");
+    let count = trusted held_records() as usize;
+    let held = hold(count);
 
     let first = open();
     let started = child(3).start();
@@ -132,6 +131,7 @@ trusted async func main()
 
     assert(value == 3, "the child lost its value");
     assert(attempts != 0, "the probe saw no allocation");
+    assert(held.length() == count, "the values were not held");
 
     let second = open();
 }

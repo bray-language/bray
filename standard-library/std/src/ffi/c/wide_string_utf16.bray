@@ -6,18 +6,13 @@ using std.character;
 using std.collection;
 using std.string;
 
-/// Returns `StringError.InvalidEncoding` for an invalid surrogate sequence and
-/// `StringError.Allocation` when the decoded Bray string cannot be allocated.
+/// Returns `StringError.InvalidEncoding` for an invalid surrogate sequence.
 trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Result<string, StringError>
 {
     let units: &[WideChar] = value.as_units();
     let count: usize = units.length();
 
-    let mut bytes: std.bytes.Buffer = match std.bytes.Buffer.with_capacity(count)
-    {
-        case Ok(buffer) { yield buffer; }
-        case Error(_) { return Error(StringError.Allocation); }
-    };
+    let mut bytes: std.bytes.Buffer = std.bytes.Buffer.with_capacity(count);
 
     let mut index: usize = 0;
 
@@ -52,15 +47,10 @@ trusted internal func decode_wide_string(pos value: &BorrowedWideString) -> Resu
     return internal decoded_wide_string(&bytes);
 }
 
-/// Returns `StringError.InteriorNul` when the text contains NUL and
-/// `StringError.Allocation` when the owned wide string cannot be allocated.
+/// Returns `StringError.InteriorNul` when the text contains NUL.
 trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWideString, StringError>
 {
-    let mut units: std.collection.List<WideChar> = match std.collection.List<WideChar>.with_capacity(value.length())
-    {
-        case Ok(list) { yield list; }
-        case Error(_) { return Error(StringError.Allocation); }
-    };
+    let mut units: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(value.length());
 
     let mut scalars: std.string.ScalarCursor = value.characters();
 
@@ -81,11 +71,11 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
 
         let (first, second) = internal std.character.utf16_units(scalar);
 
-        try push_utf16_unit(&mut units, scalar = first as u32);
+        push_utf16_unit(&mut units, scalar = first as u32);
 
         match second
         {
-            case ?unit_value { try push_utf16_unit(&mut units, scalar = unit_value as u32); }
+            case ?unit_value { push_utf16_unit(&mut units, scalar = unit_value as u32); }
             case none {}
         }
     }
@@ -93,14 +83,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
     return OwnedWideString.from_units(units.as_slice());
 }
 
-trusted internal func push_utf16_unit(
-    pos units: &mut std.collection.List<WideChar>,
-    scalar: u32,
-) -> Result<unit, StringError>
+trusted internal func push_utf16_unit(pos units: &mut std.collection.List<WideChar>, scalar: u32)
 {
-    match units.push(wide_char_wrapping(scalar as u128))
-    {
-        case Ok(_) { return Ok(unit); }
-        case Error(_) { return Error(StringError.Allocation); }
-    }
+    units.push(wide_char_wrapping(scalar as u128));
 }

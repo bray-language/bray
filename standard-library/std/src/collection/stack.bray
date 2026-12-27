@@ -16,15 +16,14 @@ struct Stack<T>
     }
 
     /// Creates an empty stack with room for `capacity` elements.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let storage: Deque<T> = try Deque<T>.with_capacity(capacity);
+        let storage: Deque<T> = Deque<T>.with_capacity(capacity);
 
-        return Ok(
-            {
-                storage = storage,
-            }
-        );
+        return
+        {
+            storage = storage,
+        };
     }
 
     /// Adopts an owned deque as stack storage.
@@ -46,9 +45,9 @@ struct Stack<T>
         return self.storage.back_mut();
     }
 
-    trusted mut func push(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func push(pos value: T)
     {
-        return self.storage.push_back(value);
+        self.storage.push_back(value);
     }
 
     trusted mut func pop() -> T?
@@ -76,21 +75,21 @@ struct Stack<T>
     }
 
     /// Reserves capacity for at least `additional` more values.
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return self.storage.reserve(additional = additional);
+        self.storage.reserve(additional = additional);
     }
 
     /// Reserves capacity for `additional` more values without extra room for growth.
-    trusted mut func reserve_exact(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve_exact(additional: usize)
     {
-        return self.storage.reserve_exact(additional = additional);
+        self.storage.reserve_exact(additional = additional);
     }
 
     /// Reduces the capacity to the number of stored values.
-    trusted mut func shrink_to_fit() -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func shrink_to_fit()
     {
-        return self.storage.shrink_to_fit();
+        self.storage.shrink_to_fit();
     }
 
     /// Drops every stored value and keeps the allocation.

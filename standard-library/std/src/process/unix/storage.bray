@@ -14,107 +14,43 @@ trusted internal func spawn_storage(
     working_directory_span: &[u8],
 ) -> Result<SpawnStorage, std.platform.PlatformStatus>
 {
-    let executable_length: usize = match internal native_text_length(executable, allow_empty = false)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return Error(status); }
-    };
-
-    let program_length: usize = match internal native_text_length(program, allow_empty = false)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return Error(status); }
-    };
-
-    let working_length: usize = match internal native_text_length(working_directory_span, allow_empty = true)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return Error(status); }
-    };
+    let executable_length: usize = try internal native_text_length(executable, allow_empty = false);
+    let program_length: usize = try internal native_text_length(program, allow_empty = false);
+    let working_length: usize = try internal native_text_length(working_directory_span, allow_empty = true);
 
     let argument_count: usize = arguments.length();
     let environment_count: usize = environment.length();
 
-    let mut total: usize = match internal added_text_capacity(0, length = executable_length)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return Error(status); }
-    };
-
-    total = match internal added_text_capacity(total, length = program_length)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return Error(status); }
-    };
+    // Every text ends with a NUL.
+    let mut total: usize = executable_length + program_length + 2;
 
     if working_length > 0
     {
-        total = match internal added_text_capacity(total, length = working_length)
-        {
-            case Ok(value) { yield value; }
-            case Error(status) { return Error(status); }
-        };
+        total += working_length + 1;
     }
 
     for argument in arguments.*
     {
-        let span: &[u8] = argument.*;
-
-        let length: usize = match internal native_text_length(span, allow_empty = true)
-        {
-            case Ok(value) { yield value; }
-            case Error(status) { return Error(status); }
-        };
-
-        total = match internal added_text_capacity(total, length = length)
-        {
-            case Ok(value) { yield value; }
-            case Error(status) { return Error(status); }
-        };
+        total += 1 + try internal native_text_length(argument.*, allow_empty = true);
     }
 
     for entry in environment.*
     {
-        let key_length: usize = match internal environment_key_length(entry.key)
-        {
-            case Ok(value) { yield value; }
-            case Error(status) { return Error(status); }
-        };
+        let key_length: usize = try internal environment_key_length(entry.key);
+        let value_length: usize = try internal native_text_length(entry.value, allow_empty = true);
 
-        let value_length: usize = match internal native_text_length(entry.value, allow_empty = true)
-        {
-            case Ok(value) { yield value; }
-            case Error(status) { return Error(status); }
-        };
-
-        total = match internal added_environment_capacity(total, key_length = key_length, value_length = value_length)
-        {
-            case Ok(value) { yield value; }
-            case Error(status) { return Error(status); }
-        };
+        total += key_length + value_length + 2;
     }
 
-    let mut text: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>.with_capacity(total)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(internal std.platform.exhausted_status()); }
-    };
+    let mut text: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(total);
 
-    let mut argument_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<
+    let mut argument_pointers: std.memory.RawBuffer<DataPointer<u8>> = std.memory.RawBuffer<
         DataPointer<u8>
-    >.with_capacity(argument_count + 2)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(internal std.platform.exhausted_status()); }
-    };
+    >.with_capacity(argument_count + 2);
 
-    let mut environment_pointers: std.memory.RawBuffer<DataPointer<u8>> = match std.memory.RawBuffer<
+    let mut environment_pointers: std.memory.RawBuffer<DataPointer<u8>> = std.memory.RawBuffer<
         DataPointer<u8>
-    >.with_capacity(environment_count + 1)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(internal std.platform.exhausted_status()); }
-    };
+    >.with_capacity(environment_count + 1);
 
     let program_pointer: DataPointer<u8> = internal copy_native_text(&mut text, program);
 
@@ -182,11 +118,7 @@ trusted internal func native_text_length(
 
 trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, std.platform.PlatformStatus>
 {
-    let length: usize = match internal native_text_length(text, allow_empty = false)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return Error(status); }
-    };
+    let length: usize = try internal native_text_length(text, allow_empty = false);
 
     if std.bytes.find(text, b"="[0]) matches ?_
     {
@@ -194,35 +126,6 @@ trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, s
     }
 
     return Ok(length);
-}
-
-internal func added_text_capacity(pos current: usize, length: usize) -> Result<usize, std.platform.PlatformStatus>
-{
-    if length == std.numeric.USIZE_MAX || current > std.numeric.USIZE_MAX - length - 1
-    {
-        return Error(internal std.platform.exhausted_status());
-    }
-
-    return Ok(current + length + 1);
-}
-
-internal func added_environment_capacity(
-    pos current: usize,
-    key_length: usize,
-    value_length: usize,
-) -> Result<usize, std.platform.PlatformStatus>
-{
-    let with_key: usize = match internal added_text_capacity(current, length = key_length)
-    {
-        case Ok(value) { yield value; }
-        case Error(status) { return Error(status); }
-    };
-
-    match internal added_text_capacity(with_key, length = value_length)
-    {
-        case Ok(value) { return Ok(value); }
-        case Error(status) { return Error(status); }
-    }
 }
 
 trusted internal func copy_native_text(

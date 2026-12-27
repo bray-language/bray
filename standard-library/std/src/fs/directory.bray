@@ -217,11 +217,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
 
     loop
     {
-        let mut storage: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>.with_capacity(capacity)
-        {
-            case Ok(value) { yield value; }
-            case Error(_) { return Error(internal std.io.buffer_allocation_error()); }
-        };
+        let mut storage: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
 
         let initialized: usize = internal std.memory.fill_spare_bytes(&mut storage, value = 0, count = capacity);
 

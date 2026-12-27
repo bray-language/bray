@@ -13,43 +13,27 @@ struct NativeText
     internal length: usize;
 
     /// Encodes UTF-8 text in the target's native path representation.
-    construct from_string(pos value: &string) -> Result<Self, PathError>
+    construct from_string(pos value: &string) -> Self
     {
-        let width: usize = internal std.platform.native_text_width();
         let encoded: &[u8] = value.as_bytes();
 
-        if width == 8
+        if native_unit_bytes() == 1
         {
-            let buffer: std.bytes.Buffer = try buffer_from_utf8(encoded);
-
-            return Ok(native_text_from_buffer(buffer));
+            return native_text_from_buffer(std.bytes.Buffer.from_slice(encoded));
         }
 
-        if width != 16
-        {
-            return Error(PathError.InvalidNativeValue);
-        }
+        let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(utf16_byte_length(encoded));
 
-        let capacity: usize = try utf16_byte_length(encoded);
-        let mut buffer: std.bytes.Buffer = try allocate_buffer(capacity);
+        append_utf16_encoded(&mut buffer, encoded = encoded);
 
-        try append_utf16_encoded(&mut buffer, encoded = encoded);
-
-        return Ok(native_text_from_buffer(buffer));
+        return native_text_from_buffer(buffer);
     }
 
     func to_string() -> Result<string, PathError>
     {
-        let width: usize = internal std.platform.native_text_width();
-
-        if width == 8
+        if native_unit_bytes() == 1
         {
             return decode_utf8(native_bytes(&self));
-        }
-
-        if width != 16
-        {
-            return Error(PathError.InvalidNativeValue);
         }
 
         return decode_utf16(native_bytes(&self));
@@ -64,9 +48,7 @@ internal func native_bytes(pos value: &NativeText) -> &[u8]
 
 trusted internal func native_text_from_bytes(pos bytes: &[u8]) -> Result<NativeText, PathError>
 {
-    let buffer: std.bytes.Buffer = try buffer_from_utf8(bytes);
-
-    let native: NativeText = native_text_from_buffer(buffer);
+    let native: NativeText = native_text_from_buffer(std.bytes.Buffer.from_slice(bytes));
 
     if !valid_native_text(&native)
     {
@@ -89,7 +71,7 @@ internal func native_text_from_buffer(pos buffer: std.bytes.Buffer) -> NativeTex
 }
 
 // Reserve before choosing the aligned start so the address cannot change during initialization.
-trusted internal func terminate_native_text(pos value: &mut NativeText) -> Result<unit, PathError>
+trusted internal func terminate_native_text(pos value: &mut NativeText)
 {
     let width: usize = native_unit_bytes();
 
@@ -117,15 +99,11 @@ trusted internal func terminate_native_text(pos value: &mut NativeText) -> Resul
 
     value.bytes.truncate(new_length = value.length);
 
-    match value.bytes.reserve_exact(additional = extra)
-    {
-        case Ok(_) {}
-        case Error(_) { return Error(PathError.MemoryLayout); }
-    }
+    value.bytes.reserve_exact(additional = extra);
 
     if width == 2 && internal std.platform.pointer_handle(std.memory.pointer<u8>(&value.bytes.storage)) % 2 != 0
     {
-        try append_byte(&mut value.bytes, 0);
+        value.bytes.push(0);
 
         let bytes: &mut [u8] = value.bytes.as_slice_mut();
         let mut index: usize = value.length;
@@ -139,7 +117,7 @@ trusted internal func terminate_native_text(pos value: &mut NativeText) -> Resul
         value.start = 1;
     }
 
-    return append_native_unit(&mut value.bytes, 0);
+    append_native_unit(&mut value.bytes, 0);
 }
 
 internal func terminated_native_bytes(pos value: &NativeText) -> &[u8]
@@ -150,24 +128,27 @@ internal func terminated_native_bytes(pos value: &NativeText) -> &[u8]
 
 internal func path_from_bytes(pos bytes: &[u8]) -> Result<Path, PathError>
 {
-    let buffer: std.bytes.Buffer = try buffer_from_utf8(bytes);
+    let native: NativeText = try native_text_from_bytes(bytes);
 
-    return path_from_buffer(buffer);
+    return Ok(path_from_valid_text(native));
 }
 
-internal func path_from_buffer(pos buffer: std.bytes.Buffer) -> Result<Path, PathError>
+internal func path_from_valid_text(pos mut native: NativeText) -> Path
 {
-    let native: NativeText = native_text_from_buffer(buffer);
+    terminate_native_text(&mut native);
 
-    return Path.from_native(native);
+    return
+    {
+        native = native,
+    };
 }
 
-/// Joins native path text in one allocation that also has room for the terminator.
-internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Result<Path, PathError>
+/// Joins valid native path text in one allocation that also has room for the terminator.
+internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Path
 {
     if path_replaces_base(child)
     {
-        return path_from_bytes(child);
+        return path_from_valid_text(native_text_from_buffer(std.bytes.Buffer.from_slice(child)));
     }
 
     let child_has_root: bool = path_has_root(child);
@@ -184,18 +165,18 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Result<Path, Pat
     // A separator, a terminator, and one byte that can align the text.
     let extra: usize = 2 * native_unit_bytes() + 1;
 
-    let mut joined: std.bytes.Buffer = try allocate_buffer(kept.length() + child.length() + extra);
+    let mut joined: std.bytes.Buffer = std.bytes.Buffer.with_capacity(kept.length() + child.length() + extra);
 
-    try append_bytes(&mut joined, bytes = kept);
+    joined.append(kept);
 
     if !child_has_root && join_requires_separator(kept)
     {
-        try append_native_unit(&mut joined, separator_value());
+        append_native_unit(&mut joined, separator_value());
     }
 
-    try append_bytes(&mut joined, bytes = child);
+    joined.append(child);
 
-    return path_from_buffer(joined);
+    return path_from_valid_text(native_text_from_buffer(joined));
 }
 
 /// Hands over the storage of a path and the index at which its terminated text starts.
@@ -206,16 +187,7 @@ internal func path_storage(pos path: Path) -> (std.memory.RawBuffer<u8>, isize)
     return (path.native.bytes.storage, start);
 }
 
-internal func allocate_buffer(pos capacity: usize) -> Result<std.bytes.Buffer, PathError>
-{
-    match std.bytes.Buffer.with_capacity(capacity)
-    {
-        case Ok(buffer) { return Ok(buffer); }
-        case Error(_) { return Error(PathError.MemoryLayout); }
-    }
-}
-
-internal func utf16_byte_length(pos encoded: &[u8]) -> Result<usize, PathError>
+internal func utf16_byte_length(pos encoded: &[u8]) -> usize
 {
     let mut bytes: usize = 0;
     let mut index: usize = 0;
@@ -224,7 +196,7 @@ internal func utf16_byte_length(pos encoded: &[u8]) -> Result<usize, PathError>
     {
         let utf8_bytes: usize = utf8_sequence_length(encoded[index]);
 
-        let utf16_bytes: usize = if utf8_bytes <= 3
+        bytes += if utf8_bytes <= 3
         {
             yield 2;
         }
@@ -233,19 +205,13 @@ internal func utf16_byte_length(pos encoded: &[u8]) -> Result<usize, PathError>
             yield 4;
         };
 
-        match std.numeric.checked_add(bytes, utf16_bytes)
-        {
-            case ?total { bytes = total; }
-            case none { return Error(PathError.MemoryLayout); }
-        }
-
         index += utf8_bytes;
     }
 
-    return Ok(bytes);
+    return bytes;
 }
 
-trusted internal func append_utf16_encoded(pos buffer: &mut std.bytes.Buffer, encoded: &[u8]) -> Result<unit, PathError>
+trusted internal func append_utf16_encoded(pos buffer: &mut std.bytes.Buffer, encoded: &[u8])
 {
     let mut index: usize = 0;
 
@@ -254,12 +220,10 @@ trusted internal func append_utf16_encoded(pos buffer: &mut std.bytes.Buffer, en
         let utf8_bytes: usize = utf8_sequence_length(encoded[index]);
         let scalar: u32 = utf8_scalar(encoded, index = index, length = utf8_bytes);
 
-        try append_utf16_scalar(&mut buffer.*, scalar = scalar);
+        append_utf16_scalar(&mut buffer.*, scalar = scalar);
 
         index += utf8_bytes;
     }
-
-    return Ok(unit);
 }
 
 internal func utf8_sequence_length(pos first: u8) -> usize
@@ -318,63 +282,27 @@ trusted internal func utf8_scalar(pos encoded: &[u8], index: usize, length: usiz
     return scalar;
 }
 
-internal func buffer_from_utf8(pos bytes: &[u8]) -> Result<std.bytes.Buffer, PathError>
-{
-    match std.bytes.Buffer.from_slice(bytes)
-    {
-        case Ok(buffer) { return Ok(buffer); }
-        case Error(_) { return Error(PathError.MemoryLayout); }
-    }
-}
-
-internal func append_bytes(pos buffer: &mut std.bytes.Buffer, bytes: &[u8]) -> Result<unit, PathError>
-{
-    match buffer.append(bytes)
-    {
-        case Ok(_) { return Ok(unit); }
-        case Error(_) { return Error(PathError.MemoryLayout); }
-    }
-}
-
-internal func append_byte(pos buffer: &mut std.bytes.Buffer, pos value: u8) -> Result<unit, PathError>
-{
-    match buffer.push(value)
-    {
-        case Ok(_) { return Ok(unit); }
-        case Error(_) { return Error(PathError.MemoryLayout); }
-    }
-}
-
-internal func append_utf16(pos buffer: &mut std.bytes.Buffer, pos value: char) -> Result<unit, PathError>
-{
-    let scalar: u32 = value.code_point();
-
-    return append_utf16_scalar(&mut buffer.*, scalar = scalar);
-}
-
-internal func append_utf16_scalar(pos buffer: &mut std.bytes.Buffer, scalar: u32) -> Result<unit, PathError>
+internal func append_utf16_scalar(pos buffer: &mut std.bytes.Buffer, scalar: u32)
 {
     let (first, second) = internal std.character.utf16_units(scalar);
 
-    try append_native_unit(&mut buffer.*, first as u32);
+    append_native_unit(&mut buffer.*, first as u32);
 
     match second
     {
-        case ?value { return append_native_unit(&mut buffer.*, value as u32); }
-        case none { return Ok(unit); }
+        case ?value { append_native_unit(&mut buffer.*, value as u32); }
+        case none {}
     }
 }
 
-internal func append_native_unit(pos buffer: &mut std.bytes.Buffer, pos value: u32) -> Result<unit, PathError>
+internal func append_native_unit(pos buffer: &mut std.bytes.Buffer, pos value: u32)
 {
-    if native_unit_bytes() == 1
+    buffer.push(std.numeric.truncate_to<u8>(value));
+
+    if native_unit_bytes() == 2
     {
-        return append_byte(&mut buffer.*, std.numeric.truncate_to<u8>(value));
+        buffer.push(std.numeric.truncate_to<u8>(value / 256));
     }
-
-    try append_byte(&mut buffer.*, std.numeric.truncate_to<u8>(value));
-
-    return append_byte(&mut buffer.*, std.numeric.truncate_to<u8>(value / 256));
 }
 
 internal func decode_utf8(pos bytes: &[u8]) -> Result<string, PathError>
@@ -424,7 +352,7 @@ internal func decode_utf16(pos bytes: &[u8]) -> Result<string, PathError>
 
         match character
         {
-            case ?value { try append_utf8_scalar(&mut utf8, value); }
+            case ?value { utf8.append(value.encode_utf8().as_slice()); }
             case none { return Error(PathError.NotUtf8); }
         }
 
@@ -432,13 +360,6 @@ internal func decode_utf16(pos bytes: &[u8]) -> Result<string, PathError>
     }
 
     return decode_utf8(utf8.as_slice());
-}
-
-internal func append_utf8_scalar(pos buffer: &mut std.bytes.Buffer, pos value: char) -> Result<unit, PathError>
-{
-    let encoding: std.character.Utf8Encoding = value.encode_utf8();
-
-    return append_bytes(buffer, bytes = encoding.as_slice());
 }
 
 internal func valid_native_text(pos value: &NativeText) -> bool

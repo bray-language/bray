@@ -104,11 +104,9 @@ fn buffer_destruction_emits_element_paths() {
 
         async func dispose_groups(pos buffer: std.memory.RawBuffer<Group>) {}
 
-        trusted async func construct_suspending() -> Result<unit, std.memory.MemoryLayoutError>
+        trusted async func construct_suspending()
         {
-            let buffer: std.memory.RawBuffer<Suspending> = try std.memory.RawBuffer<Suspending>.with_capacity(1);
-
-            return Ok(unit);
+            let buffer: std.memory.RawBuffer<Suspending> = std.memory.RawBuffer<Suspending>.with_capacity(1);
         }
 
         struct Node

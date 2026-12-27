@@ -34,19 +34,18 @@ func main() {}
 using std.bytes;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
     let mut index: usize = 0;
 
     while index < 64
     {
-        try buffer.push(65);
+        buffer.push(65);
         index += 1;
     }
 
     assert(buffer.length() == 64);
-    return Ok(unit);
 }
 "#,
         expected_output: ExpectedOutput::Empty,
@@ -70,19 +69,18 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 using std.bytes;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
     let mut index: usize = 0;
 
     while index < 4096
     {
-        try buffer.push(65);
+        buffer.push(65);
         index += 1;
     }
 
     assert(buffer.length() == 4096);
-    return Ok(unit);
 }
 "#,
         expected_output: ExpectedOutput::Empty,
@@ -161,11 +159,7 @@ func main()
         escaping = std.format.Escaping.Quoted,
     );
 
-    let mut sink: std.format.ByteSink = match consume std.format.ByteSink(capacity = 0)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { panic("text sink allocation failed"); }
-    };
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
 
     assert(middle.length() == byte_count - 2);
     assert(literal == duplicate);
@@ -176,18 +170,10 @@ func main()
 
     for _ in 0..256
     {
-        match consume std.format.Argument<string>(&literal).write_to<std.format.ByteSink>(&mut sink)
-        {
-            case Ok(_) {}
-            case Error(_) { panic("raw text formatting failed"); }
-        }
+        try std.format.Argument<string>(&literal).write_to<std.format.ByteSink>(&mut sink);
     }
 
-    match consume std.format.Argument<string>(&long, options = quoted).write_to<std.format.ByteSink>(&mut sink)
-    {
-        case Ok(_) {}
-        case Error(_) { panic("escaped text formatting failed"); }
-    }
+    try std.format.Argument<string>(&long, options = quoted).write_to<std.format.ByteSink>(&mut sink);
 
     assert(sink.as_bytes().length() > 0);
 }
@@ -211,9 +197,9 @@ using std.format.ByteSinkFormatting;
 using std.format.U32Format;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 2986);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 2986);
     let mut value: u32 = 0;
 
     while value < 1024
@@ -226,8 +212,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     }
 
     assert(sink.as_bytes().length() == 2986);
-
-    return Ok(unit);
 }
 "#,
         expected_output: ExpectedOutput::Empty,
@@ -253,9 +237,9 @@ using std.format.ByteSinkFormatting;
 using std.format.U32Format;
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 133120);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 133120);
     let value: u32 = 42;
     let mut formatted: usize = 0;
 
@@ -299,8 +283,6 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
 
         index += 1;
     }
-
-    return Ok(unit);
 }
 "#,
         expected_output: ExpectedOutput::Empty,

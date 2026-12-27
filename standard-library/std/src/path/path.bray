@@ -7,7 +7,6 @@ union PathError
 {
     InvalidNativeValue;
     NotUtf8;
-    MemoryLayout;
 }
 
 struct Path
@@ -15,28 +14,20 @@ struct Path
     internal native: NativeText;
 
     /// Validates and adopts target-native path text.
-    construct from_native(pos mut value: NativeText) -> Result<Self, PathError>
+    construct from_native(pos value: NativeText) -> Result<Self, PathError>
     {
         if !valid_native_text(&value)
         {
             return Error(PathError.InvalidNativeValue);
         }
 
-        try internal terminate_native_text(&mut value);
-
-        return Ok(
-            {
-                native = value
-            }
-        );
+        return Ok(internal path_from_valid_text(value));
     }
 
     /// Converts UTF-8 text into a validated native path.
     construct from_string(pos value: &string) -> Result<Self, PathError>
     {
-        let native: NativeText = try NativeText.from_string(value);
-
-        return Path.from_native(native);
+        return Path.from_native(NativeText.from_string(value));
     }
 
     func as_native() -> &NativeText
@@ -50,12 +41,12 @@ struct Path
         return self.native.to_string();
     }
 
-    func join(pos child: &Path) -> Result<Path, PathError>
+    func join(pos child: &Path) -> Path
     {
         return joined_path(native_bytes(&self.native), native_bytes(&child.native));
     }
 
-    func normalize() -> Result<Path, PathError>
+    func normalize() -> Path
     {
         let source: &[u8] = native_bytes(&self.native);
         let width: usize = native_unit_bytes();
@@ -69,14 +60,14 @@ struct Path
 
         if prefix_length > 0
         {
-            try append_bytes(&mut output, bytes = &source[0..prefix_length]);
+            output.append(&source[0..prefix_length]);
         }
 
         if rooted
         {
             if !ends_with_separator(output.as_slice())
             {
-                try append_native_unit(&mut output, separator_value());
+                append_native_unit(&mut output, separator_value());
                 output_length += width;
             }
 
@@ -109,7 +100,7 @@ struct Path
                     {
                         if !anchored
                         {
-                            output_length = try append_segment(
+                            output_length = append_segment(
                                 &mut output,
                                 source,
                                 current_length = output_length,
@@ -124,7 +115,7 @@ struct Path
             {
                 let rollback: usize = output_length;
 
-                output_length = try append_segment(
+                output_length = append_segment(
                     &mut output,
                     source,
                     current_length = output_length,
@@ -132,7 +123,7 @@ struct Path
                     end = end,
                 );
 
-                try push_segment_start(&mut segment_starts, value = rollback);
+                segment_starts.push(rollback);
             }
 
             index = skip_separators(source, start = end);
@@ -140,10 +131,10 @@ struct Path
 
         if output_length == 0 && source.length() != 0
         {
-            try append_native_unit(&mut output, 46);
+            append_native_unit(&mut output, 46);
         }
 
-        return path_from_buffer(output);
+        return path_from_valid_text(native_text_from_buffer(output));
     }
 }
 
