@@ -5,12 +5,11 @@ use bray_symbols::CallableAbi;
 use inkwell::basic_block::BasicBlock;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
-use inkwell::intrinsics::Intrinsic;
 use inkwell::module::Module;
 use inkwell::types::StructType;
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 
-use super::unit::{native_run_outcome, native_run_state_is};
+use super::unit::{assume, native_run_outcome, native_run_state_is};
 
 /// Branches to `failed` when `condition` holds, weighting the failure as cold.
 pub(crate) fn build_failure_branch<'context>(
@@ -357,16 +356,7 @@ pub(crate) fn assume_empty_outcome<'context>(
 
     let empty = native_run_state_is(builder, state, NativeRunState::COMPLETED, "outcome.empty")?;
 
-    let assume = Intrinsic::find("llvm.assume")
-        .expect("LLVM supplies assume")
-        .get_declaration(module, &[])
-        .expect("assume is not overloaded");
-
-    builder
-        .build_call(assume, &[empty.into()], "")
-        .map_err(CodegenFailure::backend_library)?;
-
-    Ok(())
+    assume(module, builder, empty, &[])
 }
 
 /// Leaves a run outcome completed, without payload and with an empty report.

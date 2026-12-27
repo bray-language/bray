@@ -10,4 +10,6 @@ pub(crate) use panic::{
     assume_empty_outcome, branch_on_pending_outcome, functions_with_outcome, require_runtime_success,
 };
 pub(crate) use string::{publish_shared_constant, string_constant_name};
-pub(crate) use unit::{Growth, TranslationError, integer_constant, llvm, real_width, real_words, translate_instances};
+pub(crate) use unit::{
+    Growth, TranslationError, assume, integer_constant, llvm, real_width, real_words, translate_instances,
+};
