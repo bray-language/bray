@@ -385,6 +385,11 @@ impl SemanticValueStore {
         self.tables.types.contents(self.id, ty).is_concrete()
     }
 
+    /// Returns whether a type is or contains the type of something that has an error.
+    pub fn type_has_error(&self, ty: TypeId) -> bool {
+        self.tables.types.contents(self.id, ty).has_error()
+    }
+
     /// Returns whether normalization leaves a type as it is where no types are equal to each other. Such a type has no
     /// `Self`, no type member and no constant.
     pub fn type_is_normal(&self, ty: TypeId) -> bool {

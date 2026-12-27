@@ -167,6 +167,11 @@ impl ExpressionTypeInput {
         }
     }
 
+    /// Returns the types that are given for one expression.
+    pub(crate) fn evidence_of(&self, expression: BoundExpressionId) -> impl Iterator<Item = TypeId> {
+        entries_for(&self.evidence, expression, |entry| entry.expression()).map(|entry| entry.ty())
+    }
+
     pub(crate) fn evidence(&self) -> &[ExpressionTypeEvidence] {
         &self.evidence
     }
@@ -197,10 +202,19 @@ fn entries_of<T: Copy>(
     let mut selected = Vec::new();
 
     for wanted in expressions {
-        let start = entries.partition_point(|entry| expression(entry) < *wanted);
-
-        selected.extend(entries[start..].iter().take_while(|entry| expression(entry) == *wanted));
+        selected.extend(entries_for(entries, *wanted, &expression));
     }
 
     selected.into()
+}
+
+/// Returns the entries of one expression. The entries are in ascending order.
+fn entries_for<T>(
+    entries: &[T],
+    wanted: BoundExpressionId,
+    expression: impl Fn(&T) -> BoundExpressionId,
+) -> impl Iterator<Item = &T> {
+    let start = entries.partition_point(|entry| expression(entry) < wanted);
+
+    entries[start..].iter().take_while(move |entry| expression(entry) == wanted)
 }
