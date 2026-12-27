@@ -187,7 +187,8 @@ fn render_callback(source: &mut String, callback: &CallbackDescription) {
     )
     .expect("writing to a string must succeed");
 
-    render_parameters(source, &callback.parameters);
+    // The operating system makes these calls, so no call can benefit from names.
+    render_parameters(source, &callback.parameters, callback.parameters.len());
 
     write!(source, ") -> {}", callback.result).expect("writing to a string must succeed");
 
@@ -217,7 +218,14 @@ fn render_function(source: &mut String, target: &TargetDescription, function: &F
 
     write!(source, "extern trusted func {}(", function.name).expect("writing to a string must succeed");
 
-    render_parameters(source, &function.parameters);
+    // Variadic arguments are positional, and positional arguments come before named ones.
+    let positional = if function.variadic {
+        function.parameters.len()
+    } else {
+        1
+    };
+
+    render_parameters(source, &function.parameters, positional);
 
     if function.variadic {
         if !function.parameters.is_empty() {
@@ -323,13 +331,18 @@ fn render_symbol(source: &mut String, symbol: Option<&SymbolDescription>, fallba
     writeln!(source, "@symbol(name = \"{}\"{version})", symbol.name).expect("writing to a string must succeed");
 }
 
-fn render_parameters(source: &mut String, parameters: &[ParameterDescription]) {
+/// Writes the parameters. The first `positional` ones accept arguments without a name.
+fn render_parameters(source: &mut String, parameters: &[ParameterDescription], positional: usize) {
     for (index, parameter) in parameters.iter().enumerate() {
         if index != 0 {
             source.push_str(", ");
         }
 
-        write!(source, "pos {}: {}", parameter.name, parameter.ty).expect("writing to a string must succeed");
+        if index < positional {
+            source.push_str("pos ");
+        }
+
+        write!(source, "{}: {}", parameter.name, parameter.ty).expect("writing to a string must succeed");
     }
 }
 

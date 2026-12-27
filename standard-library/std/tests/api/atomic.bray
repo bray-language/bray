@@ -42,12 +42,20 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
     counter.store(2, order = std.atomic.StoreOrder.Release);
     assert(counter.exchange(3, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) == 2);
 
-    let strong = counter.compare_exchange(3, 5, order = std.atomic.CompareExchangeOrder.SequentiallyConsistentAcquire);
+    let strong = counter.compare_exchange(
+        expected = 3,
+        desired = 5,
+        order = std.atomic.CompareExchangeOrder.SequentiallyConsistentAcquire
+    );
 
     assert(strong.0 == 3);
     assert(strong.1);
 
-    let weak = counter.compare_exchange_weak(5, 7, order = std.atomic.CompareExchangeOrder.AcquireRelaxed);
+    let weak = counter.compare_exchange_weak(
+        expected = 5,
+        desired = 7,
+        order = std.atomic.CompareExchangeOrder.AcquireRelaxed
+    );
 
     assert(weak.0 == 5);
 
@@ -118,8 +126,8 @@ func concurrency_model_atomic_operations_preserve_observed_values()
     let value: std.atomic.Atomic<u16> = std.atomic.Atomic<u16>(10);
 
     let failed = value.compare_exchange(
-        11,
-        20,
+        expected = 11,
+        desired = 20,
         order = std.atomic.CompareExchangeOrder.SequentiallyConsistentSequentiallyConsistent,
     );
 

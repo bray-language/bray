@@ -7,7 +7,7 @@ using internal std.platform;
 
 trusted internal func windows_command_line(
     pos executable: &[u8],
-    pos arguments: &[&[u8]],
+    arguments: &[&[u8]],
 ) -> Result<std.memory.RawBuffer<u16>, std.platform.PlatformStatus>
     uses(raw_memory)
 {

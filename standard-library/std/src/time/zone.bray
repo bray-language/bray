@@ -81,7 +81,7 @@ struct TimeZone
 
     func at(pos timestamp: Timestamp) -> Result<ZonedDateTime, TimeError>
     {
-        return zoned_from_timestamp(&self, timestamp);
+        return zoned_from_timestamp(&self, timestamp = timestamp);
     }
 
     func resolve(pos local: &LocalDateTime) -> Result<LocalTimeResolution, TimeError>
@@ -99,7 +99,7 @@ struct TimeZone
 
         if resolution.kind == 0
         {
-            return Ok(LocalTimeResolution.Unique(value = try zoned_from_timestamp(&self, first)));
+            return Ok(LocalTimeResolution.Unique(value = try zoned_from_timestamp(&self, timestamp = first)));
         }
 
         let second: Timestamp = timestamp_from_parts(
@@ -111,8 +111,8 @@ struct TimeZone
         {
             return Ok(
                 LocalTimeResolution.Ambiguous(
-                    earlier = try zoned_from_timestamp(&self, first),
-                    later = try zoned_from_timestamp(&self, second),
+                    earlier = try zoned_from_timestamp(&self, timestamp = first),
+                    later = try zoned_from_timestamp(&self, timestamp = second),
                 )
             );
         }
@@ -121,8 +121,8 @@ struct TimeZone
         {
             return Ok(
                 LocalTimeResolution.Nonexistent(
-                    before = try zoned_from_timestamp(&self, first),
-                    after = try zoned_from_timestamp(&self, second),
+                    before = try zoned_from_timestamp(&self, timestamp = first),
+                    after = try zoned_from_timestamp(&self, timestamp = second),
                 )
             );
         }
@@ -205,7 +205,7 @@ trusted internal func load_zone(pos name: &string) -> Result<TimeZone, TimeError
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome);
+    try checked_temporal_call(status, outcome = outcome);
 
     return named_zone(adopt_zone_reference(handle));
 }
@@ -221,7 +221,7 @@ trusted internal func local_zone() -> Result<TimeZone, TimeError>
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome);
+    try checked_temporal_call(status, outcome = outcome);
 
     return named_zone(adopt_zone_reference(handle));
 }
@@ -272,7 +272,7 @@ trusted internal func zone_name(pos handle: u64) -> Result<string, TimeError>
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_variable_text_measure(measured, outcome, required);
+    try checked_variable_text_measure(measured, outcome = outcome, required = required);
 
     let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
 
@@ -280,7 +280,7 @@ trusted internal func zone_name(pos handle: u64) -> Result<string, TimeError>
 
     trusted std.memory.set_initialized_count<u8>(&mut buffer, count = copied.2);
 
-    try checked_temporal_call(copied.0, copied.1);
+    try checked_temporal_call(copied.0, outcome = copied.1);
 
     return temporal_text(buffer);
 }
@@ -325,7 +325,7 @@ trusted internal func fill_zone_name(
 
 trusted internal func zoned_from_timestamp(
     pos zone: &TimeZone,
-    pos timestamp: Timestamp,
+    timestamp: Timestamp,
 ) -> Result<ZonedDateTime, TimeError>
 {
     let observation: TemporalObservation = try observe_timestamp(
@@ -359,8 +359,8 @@ internal struct TemporalObservation
 
 trusted internal func observe_timestamp(
     pos zone: u64,
-    pos fixed_offset_seconds: i32,
-    pos timestamp: &Timestamp,
+    fixed_offset_seconds: i32,
+    timestamp: &Timestamp,
 ) -> Result<TemporalObservation, TimeError>
     uses(foreign_call, unchecked_init)
 {
@@ -376,9 +376,9 @@ trusted internal func observe_timestamp(
 
     let measured: std.platform.PlatformStatus = trusted platform_time_observe(
         zone,
-        fixed_offset_seconds,
-        timestamp.seconds(),
-        timestamp.nanoseconds(),
+        fixed_offset_seconds = fixed_offset_seconds,
+        seconds = timestamp.seconds(),
+        nanoseconds = timestamp.nanoseconds(),
         observation = std.memory.address_of_mut<PlatformTemporalObservation>(&mut value),
         abbreviation = std.memory.null<u8>(),
         capacity = 0,
@@ -386,22 +386,22 @@ trusted internal func observe_timestamp(
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_variable_text_measure(measured, outcome, required);
+    try checked_variable_text_measure(measured, outcome = outcome, required = required);
 
     let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
 
     let observed: (std.platform.PlatformStatus, u32, usize) = fill_temporal_observation(
         zone,
-        fixed_offset_seconds,
-        timestamp.seconds(),
-        timestamp.nanoseconds(),
-        &mut value,
-        &mut buffer,
+        fixed_offset_seconds = fixed_offset_seconds,
+        seconds = timestamp.seconds(),
+        nanoseconds = timestamp.nanoseconds(),
+        observation = &mut value,
+        buffer = &mut buffer,
     );
 
     trusted std.memory.set_initialized_count<u8>(&mut buffer, count = observed.2);
 
-    try checked_temporal_call(observed.0, observed.1);
+    try checked_temporal_call(observed.0, outcome = observed.1);
 
     return Ok(
         {
@@ -413,11 +413,11 @@ trusted internal func observe_timestamp(
 
 trusted internal func fill_temporal_observation(
     pos zone: u64,
-    pos fixed_offset_seconds: i32,
-    pos seconds: i64,
-    pos nanoseconds: u32,
-    pos observation: &mut PlatformTemporalObservation,
-    pos buffer: &mut std.memory.RawBuffer<u8>,
+    fixed_offset_seconds: i32,
+    seconds: i64,
+    nanoseconds: u32,
+    observation: &mut PlatformTemporalObservation,
+    buffer: &mut std.memory.RawBuffer<u8>,
 ) -> (std.platform.PlatformStatus, u32, usize)
     ensures(
         result.2 <= buffer.capacity,
@@ -432,9 +432,9 @@ trusted internal func fill_temporal_observation(
 
     let status: std.platform.PlatformStatus = trusted platform_time_observe(
         zone,
-        fixed_offset_seconds,
-        seconds,
-        nanoseconds,
+        fixed_offset_seconds = fixed_offset_seconds,
+        seconds = seconds,
+        nanoseconds = nanoseconds,
         observation = std.memory.address_of_mut<PlatformTemporalObservation>(observation),
         abbreviation = trusted std.memory.spare_pointer<u8>(buffer),
         capacity = capacity as u64,
@@ -459,8 +459,8 @@ trusted internal func fill_temporal_observation(
 
 trusted internal func resolve_local_platform(
     pos zone: u64,
-    pos fixed_offset_seconds: i32,
-    pos local: PlatformDateTime,
+    fixed_offset_seconds: i32,
+    local: PlatformDateTime,
 ) -> Result<PlatformTemporalResolution, TimeError>
     uses(foreign_call)
 {
@@ -480,13 +480,13 @@ trusted internal func resolve_local_platform(
 
     let status: std.platform.PlatformStatus = trusted platform_time_resolve(
         zone,
-        fixed_offset_seconds,
-        local,
+        fixed_offset_seconds = fixed_offset_seconds,
+        local = local,
         resolution = std.memory.address_of_mut<PlatformTemporalResolution>(&mut resolution),
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_temporal_call(status, outcome);
+    try checked_temporal_call(status, outcome = outcome);
 
     return Ok(resolution);
 }

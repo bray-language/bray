@@ -17,7 +17,7 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
         std.memory.is_null<u8>(result) || trusted core.memory.sole_ownership<u8>(pointer = result),
     )
 {
-    return internal std.runtime.memory.try_allocate(bytes, align);
+    return internal std.runtime.memory.try_allocate(bytes, align = align);
 }
 
 // Memory for one value of `T`, or null. The caller stores the value there, and calls `free_value_memory` when it ended.
@@ -240,7 +240,7 @@ trusted internal func grow<T>(
             executes(pure, total) {};
 
         permit(&buffer.*, &replacement);
-        trusted internal std.memory.raw_buffer_relocate<T>(buffer, &mut replacement);
+        trusted internal std.memory.raw_buffer_relocate<T>(source = buffer, destination = &mut replacement);
         internal std.memory.swap_values<std.memory.RawBuffer<T>>(buffer, &mut replacement);
 
         return Ok(true);

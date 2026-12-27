@@ -708,11 +708,17 @@ fn integer_policies_have_a_compiler_provided_body_for_each_integer_type() {
         .iter()
         .flat_map(|ty| {
             operations.iter().map(move |(operation, nullable)| {
+                let name = if operation.starts_with("rotate") {
+                    "count = "
+                } else {
+                    ""
+                };
+
                 format!(
                     "
             func {operation}_{ty}(pos left: {ty}, pos right: {ty}) -> {ty}{nullable}
             {{
-                return std.numeric.{operation}(left, right);
+                return std.numeric.{operation}(left, {name}right);
             }}
         "
                 )

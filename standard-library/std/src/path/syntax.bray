@@ -252,7 +252,7 @@ internal func append_segment(
         next_length += native_unit_bytes();
     }
 
-    try append_bytes(&mut output.*, &source[start..end]);
+    try append_bytes(&mut output.*, bytes = &source[start..end]);
 
     return Ok(next_length + end - start);
 }

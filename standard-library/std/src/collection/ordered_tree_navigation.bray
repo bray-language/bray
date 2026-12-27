@@ -13,7 +13,7 @@ trusted internal func ordered_tree_search_node<Item, Key>(
 {
     let items: &[Item] = internal std.memory.borrow_slots<Item>(
         &tree.storage.slots,
-        from = ordered_tree_slot(node, 0),
+        from = ordered_tree_slot(node, position = 0),
         count = length,
     );
 
@@ -144,7 +144,7 @@ trusted internal func ordered_tree_bound<Item, Key>(
 }
 
 /// Returns the first item in the leftmost leaf at or below a node.
-internal func ordered_tree_first_below(pos nodes: &[OrderedTreeNode], pos start: usize) -> OrderedTreePlace
+internal func ordered_tree_first_below(pos nodes: &[OrderedTreeNode], start: usize) -> OrderedTreePlace
 {
     let mut node: usize = start;
 
@@ -161,7 +161,7 @@ internal func ordered_tree_first_below(pos nodes: &[OrderedTreeNode], pos start:
 }
 
 /// Returns the last item in the rightmost leaf at or below a node.
-internal func ordered_tree_last_below(pos nodes: &[OrderedTreeNode], pos start: usize) -> OrderedTreePlace
+internal func ordered_tree_last_below(pos nodes: &[OrderedTreeNode], start: usize) -> OrderedTreePlace
 {
     let mut node: usize = start;
 
@@ -184,7 +184,7 @@ trusted internal func ordered_tree_minimum<Item>(pos tree: &OrderedTree<Item>) -
 
     return ordered_tree_first_below(
         trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes),
-        root
+        start = root
     );
 }
 
@@ -195,7 +195,7 @@ trusted internal func ordered_tree_maximum<Item>(pos tree: &OrderedTree<Item>) -
 
     return ordered_tree_last_below(
         trusted std.memory.initialized_slice<OrderedTreeNode>(&tree.storage.occupancy.nodes),
-        root
+        start = root
     );
 }
 
@@ -215,7 +215,7 @@ trusted internal func ordered_tree_successor<Item>(
 
     if node.level > 0
     {
-        return ordered_tree_first_below(nodes, node.children[position]);
+        return ordered_tree_first_below(nodes, start = node.children[position]);
     }
 
     if position < node.length
@@ -276,8 +276,8 @@ internal func ordered_tree_successor_before<Item>(
 /// Returns the first item within the bounds, and the first item after them.
 internal func ordered_range<Item, Key>(
     pos tree: &OrderedTree<Item>,
-    pos start: Bound<Key>,
-    pos end: Bound<Key>,
+    start: Bound<Key>,
+    end: Bound<Key>,
 ) -> (OrderedTreePlace?, OrderedTreePlace?)
     with(Item: OrderedTreeItem<Key>)
 {

@@ -321,14 +321,14 @@ func atomic_surface(pos counter: &Atomic<u64>)
     let replaced: u64 = counter.exchange(10, order = ReadModifyWriteOrder.AcquireRelease);
 
     let (observed, exchanged): (u64, bool) = counter.compare_exchange(
-        replaced,
-        20,
+        expected = replaced,
+        desired = 20,
         order = CompareExchangeOrder.AcquireReleaseAcquire,
     );
 
     let (weak_observed, weak_exchanged): (u64, bool) = counter.compare_exchange_weak(
-        observed,
-        30,
+        expected = observed,
+        desired = 30,
         order = CompareExchangeOrder.AcquireReleaseAcquire,
     );
 

@@ -2046,7 +2046,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             let count: usize = source.length();
             let source_pointer: DataPointer<u8> = internal slice_pointer(source, count = count);
             let destination: DataPointer<u8> = trusted core.memory.allocate(bytes = count, align = 1);
-            trusted std.memory.copy_overlapping<u8>(source_pointer, destination, count = count);
+            trusted std.memory.copy_overlapping<u8>(source = source_pointer, destination = destination, count = count);
             return destination;
         }
 
@@ -2087,7 +2087,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
             if !(2 <= source.length()) || !(2 <= destination.length()) { panic("storage too small"); }
             let source_pointer: DataPointer<u8> = internal slice_pointer(source, count = 2);
             let destination_pointer: DataPointer<u8> = internal slice_pointer_mut(destination, count = 2);
-            trusted std.memory.copy_overlapping<u8>(source_pointer, destination_pointer, count = 2);
+            trusted std.memory.copy_overlapping<u8>(source = source_pointer, destination = destination_pointer, count = 2);
         }
         "#]);
 
@@ -2141,7 +2141,7 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
                 trusted core.memory.valid_read<u8>(pointer = source, count = 1),
                 trusted core.memory.valid_write<u8>(pointer = destination, count = 1),
             ) uses(raw_memory, unchecked_init) {
-            trusted std.memory.copy_overlapping<u8>(source, destination, count = 1);
+            trusted std.memory.copy_overlapping<u8>(source = source, destination = destination, count = 1);
         }
         "#,
             DiagnosticKind::CheckingTrustedObligationNotProven,
@@ -3377,7 +3377,7 @@ fn empty_raw_copies_preserve_deallocation_authority() {
                     !trusted core.memory.cleanup_resolved(pointer = destination, count = 1),
                 )
                 uses(manual_alloc, raw_memory, unchecked_init) {{
-                trusted std.memory.{operation}<u8>(source, destination, count = {extent});
+                trusted std.memory.{operation}<u8>(source = source, destination = destination, count = {extent});
                 trusted core.memory.deallocate(destination, bytes = 1, align = 1);
             }}
             "#,
@@ -4900,7 +4900,7 @@ fn returned_pointer_ranges_keep_their_borrowed_scalar_extent() {
             {{
                 let {binding} = trusted std.range_test.ranges(&owner{argument});
 
-                trusted std.memory.copy<Uninit<u8>>({source}, {destination}, count = {count});
+                trusted std.memory.copy<Uninit<u8>>(source = {source}, destination = {destination}, count = {count});
             }}
         "#
         );

@@ -169,7 +169,7 @@ impl UsizeHashable = usize(Hashable<Sink>)
 }
 
 /// Contributes the bytes of one block, whose first byte is the lowest one, with their number above them.
-internal func write_string_block<Sink>(pos sink: &mut Sink, pos count: usize, low: u64, high: u64) -> unit
+internal func write_string_block<Sink>(pos sink: &mut Sink, count: usize, low: u64, high: u64) -> unit
     with(Sink: HashSink)
 {
     sink.write(low as u128 | (high | count as u64 << 56) as u128 << 64);
@@ -190,7 +190,7 @@ impl StringHashable = string(Hashable<Sink>)
             let low: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index);
             let high: u64 = internal std.bytes.u64_from_little_endian(bytes, index = index + 7) >> 8;
 
-            write_string_block<Sink>(&mut sink.*, STRING_BLOCK_BYTES, low = low, high = high);
+            write_string_block<Sink>(&mut sink.*, count = STRING_BLOCK_BYTES, low = low, high = high);
 
             index += STRING_BLOCK_BYTES;
         }
@@ -212,6 +212,6 @@ impl StringHashable = string(Hashable<Sink>)
             }
         }
 
-        write_string_block<Sink>(&mut sink.*, rest, low = low, high = high);
+        write_string_block<Sink>(&mut sink.*, count = rest, low = low, high = high);
     }
 }

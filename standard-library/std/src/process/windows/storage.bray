@@ -9,8 +9,8 @@ using internal std.platform;
 
 trusted internal func windows_spawn_storage(
     pos executable: &[u8],
-    pos arguments: &[&[u8]],
-    pos environment: &[PlatformEnvironmentEntry],
+    arguments: &[&[u8]],
+    environment: &[PlatformEnvironmentEntry],
     working_directory: &[u8],
 ) -> Result<WindowsSpawnStorage, std.platform.PlatformStatus>
 {
@@ -25,7 +25,7 @@ trusted internal func windows_spawn_storage(
         allow_empty = false,
     );
 
-    let command_line: std.memory.RawBuffer<u16> = try internal windows_command_line(executable, arguments);
+    let command_line: std.memory.RawBuffer<u16> = try internal windows_command_line(executable, arguments = arguments);
     let environment_storage: std.memory.RawBuffer<u16> = try internal windows_environment(environment);
 
     let working_storage: std.memory.RawBuffer<u16> = try internal windows_working_directory(working_directory);

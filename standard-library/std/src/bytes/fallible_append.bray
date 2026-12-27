@@ -15,7 +15,11 @@ impl Buffer
             return false;
         }
 
-        let initialized: usize = internal std.memory.copy_spare_bytes(&mut self.storage, bytes, count = byte_count);
+        let initialized: usize = internal std.memory.copy_spare_bytes(
+            &mut self.storage,
+            bytes = bytes,
+            count = byte_count
+        );
 
         trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
 

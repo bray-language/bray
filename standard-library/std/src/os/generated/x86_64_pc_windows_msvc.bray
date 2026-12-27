@@ -208,9 +208,9 @@ callable ThreadStorageDestructor =
 @abi(system)
 extern trusted func bcrypt_gen_random(
     pos algorithm: DataPointer<u8>,
-    pos destination: DataPointer<u8>,
-    pos length: u32,
-    pos flags: u32
+    destination: DataPointer<u8>,
+    length: u32,
+    flags: u32
 ) -> i32
     uses(foreign_call);
 
@@ -223,11 +223,11 @@ extern trusted func bcrypt_gen_random(
 @abi(c)
 extern trusted func begin_thread_ex(
     pos security: DataPointer<u8>,
-    pos stack_size: u32,
-    pos entry: FunctionPointer<BeginThreadRoutine>,
-    pos context: DataPointer<u8>,
-    pos creation_flags: u32,
-    pos thread_identifier: DataPointer<u32>
+    stack_size: u32,
+    entry: FunctionPointer<BeginThreadRoutine>,
+    context: DataPointer<u8>,
+    creation_flags: u32,
+    thread_identifier: DataPointer<u32>
 ) -> usize
     requires(trusted core.memory.callable_address_valid<BeginThreadRoutine>(pointer = entry))
     uses(foreign_call);
@@ -251,7 +251,7 @@ extern trusted func close_handle(pos handle: DataPointer<u8>) -> i32
 @abi(system)
 extern trusted func command_line_to_argv_w(
     pos command_line: DataPointer<u16>,
-    pos count: DataPointer<i32>
+    count: DataPointer<i32>
 ) -> DataPointer<DataPointer<u16>>
     requires(
         trusted core.memory.wide_nul_terminated_read(pointer = command_line),
@@ -270,10 +270,10 @@ extern trusted func command_line_to_argv_w(
 @abi(system)
 extern trusted func compare_string_ordinal(
     pos left: DataPointer<u16>,
-    pos left_length: i32,
-    pos right: DataPointer<u16>,
-    pos right_length: i32,
-    pos ignore_case: i32
+    left_length: i32,
+    right: DataPointer<u16>,
+    right_length: i32,
+    ignore_case: i32
 ) -> i32
     uses(foreign_call);
 
@@ -284,7 +284,7 @@ extern trusted func compare_string_ordinal(
 @link(name = "Kernel32", kind = system)
 @symbol(name = "CreateDirectoryW")
 @abi(system)
-extern trusted func create_directory_w(pos path: DataPointer<u16>, pos security: DataPointer<u8>) -> i32
+extern trusted func create_directory_w(pos path: DataPointer<u16>, security: DataPointer<u8>) -> i32
     uses(foreign_call);
 
 // Error state: returns INVALID_HANDLE_VALUE and records GetLastError state on failure.
@@ -296,12 +296,12 @@ extern trusted func create_directory_w(pos path: DataPointer<u16>, pos security:
 @abi(system)
 extern trusted func create_file_w(
     pos path: DataPointer<u16>,
-    pos access: u32,
-    pos share: u32,
-    pos security: DataPointer<u8>,
-    pos creation: u32,
-    pos attributes: u32,
-    pos template_file: DataPointer<u8>
+    access: u32,
+    share: u32,
+    security: DataPointer<u8>,
+    creation: u32,
+    attributes: u32,
+    template_file: DataPointer<u8>
 ) -> DataPointer<u8>
     borrows()
     uses(foreign_call);
@@ -315,9 +315,9 @@ extern trusted func create_file_w(
 @abi(system)
 extern trusted func create_pipe(
     pos read_pipe: DataPointer<DataPointer<u8>>,
-    pos write_pipe: DataPointer<DataPointer<u8>>,
-    pos security: DataPointer<u8>,
-    pos size: u32
+    write_pipe: DataPointer<DataPointer<u8>>,
+    security: DataPointer<u8>,
+    size: u32
 ) -> i32
     uses(foreign_call);
 
@@ -330,15 +330,15 @@ extern trusted func create_pipe(
 @abi(system)
 extern trusted func create_process_w(
     pos application: DataPointer<u16>,
-    pos command_line: DataPointer<u16>,
-    pos process_security: DataPointer<u8>,
-    pos thread_security: DataPointer<u8>,
-    pos inherit_handles: i32,
-    pos creation_flags: u32,
-    pos environment: DataPointer<u8>,
-    pos working_directory: DataPointer<u16>,
-    pos startup: DataPointer<u8>,
-    pos process_information: DataPointer<u8>
+    command_line: DataPointer<u16>,
+    process_security: DataPointer<u8>,
+    thread_security: DataPointer<u8>,
+    inherit_handles: i32,
+    creation_flags: u32,
+    environment: DataPointer<u8>,
+    working_directory: DataPointer<u16>,
+    startup: DataPointer<u8>,
+    process_information: DataPointer<u8>
 ) -> i32
     uses(foreign_call);
 
@@ -370,12 +370,12 @@ extern trusted func delete_proc_thread_attribute_list(pos attributes: DataPointe
 @abi(system)
 extern trusted func duplicate_handle(
     pos source_process: DataPointer<u8>,
-    pos source: DataPointer<u8>,
-    pos target_process: DataPointer<u8>,
-    pos target: DataPointer<DataPointer<u8>>,
-    pos access: u32,
-    pos inherit: i32,
-    pos options: u32
+    source: DataPointer<u8>,
+    target_process: DataPointer<u8>,
+    target: DataPointer<DataPointer<u8>>,
+    access: u32,
+    inherit: i32,
+    options: u32
 ) -> i32
     uses(foreign_call);
 
@@ -422,11 +422,11 @@ extern trusted func find_close(pos handle: Handle) -> i32
 @abi(system)
 extern trusted func find_first_file_ex_w(
     pos pattern: DataPointer<u16>,
-    pos information_level: i32,
-    pos data: DataPointer<u8>,
-    pos search_operation: i32,
-    pos search_filter: DataPointer<u8>,
-    pos flags: u32
+    information_level: i32,
+    data: DataPointer<u8>,
+    search_operation: i32,
+    search_filter: DataPointer<u8>,
+    flags: u32
 ) -> Handle
     uses(foreign_call);
 
@@ -437,7 +437,7 @@ extern trusted func find_first_file_ex_w(
 @link(name = "Kernel32", kind = system)
 @symbol(name = "FindNextFileW")
 @abi(system)
-extern trusted func find_next_file_w(pos handle: Handle, pos data: DataPointer<u8>) -> i32
+extern trusted func find_next_file_w(pos handle: Handle, data: DataPointer<u8>) -> i32
     uses(foreign_call);
 
 // Error state: returns FLS_OUT_OF_INDEXES and records GetLastError state on failure.
@@ -479,7 +479,7 @@ extern trusted func fls_get_value(pos key: u32) -> DataPointer<u8>
 @link(name = "Kernel32", kind = system)
 @symbol(name = "FlsSetValue")
 @abi(system)
-extern trusted func fls_set_value(pos key: u32, pos value: DataPointer<u8>) -> i32
+extern trusted func fls_set_value(pos key: u32, value: DataPointer<u8>) -> i32
     executes(total)
     uses(foreign_call);
 
@@ -531,7 +531,7 @@ extern trusted func get_command_line_w() -> DataPointer<u16>
 @link(name = "Kernel32", kind = system)
 @symbol(name = "GetCurrentDirectoryW")
 @abi(system)
-extern trusted func get_current_directory_w(pos capacity: u32, pos destination: DataPointer<u16>) -> u32
+extern trusted func get_current_directory_w(pos capacity: u32, destination: DataPointer<u16>) -> u32
     uses(foreign_call);
 
 // Error state: returns the current process pseudo handle.
@@ -587,7 +587,7 @@ extern trusted func get_environment_strings_w() -> DataPointer<u16>
 @link(name = "Kernel32", kind = system)
 @symbol(name = "GetExitCodeProcess")
 @abi(system)
-extern trusted func get_exit_code_process(pos process: DataPointer<u8>, pos exit_code: DataPointer<u32>) -> i32
+extern trusted func get_exit_code_process(pos process: DataPointer<u8>, exit_code: DataPointer<u32>) -> i32
     uses(foreign_call);
 
 // Error state: returns zero and records GetLastError state.
@@ -599,8 +599,8 @@ extern trusted func get_exit_code_process(pos process: DataPointer<u8>, pos exit
 @abi(system)
 extern trusted func get_file_attributes_ex_w(
     pos path: DataPointer<u16>,
-    pos information_level: i32,
-    pos data: DataPointer<u8>
+    information_level: i32,
+    data: DataPointer<u8>
 ) -> i32
     uses(foreign_call);
 
@@ -611,7 +611,7 @@ extern trusted func get_file_attributes_ex_w(
 @link(name = "Kernel32", kind = system)
 @symbol(name = "GetFileInformationByHandle")
 @abi(system)
-extern trusted func get_file_information_by_handle(pos handle: DataPointer<u8>, pos data: DataPointer<u8>) -> i32
+extern trusted func get_file_information_by_handle(pos handle: DataPointer<u8>, data: DataPointer<u8>) -> i32
     uses(foreign_call);
 
 // Error state: returns the calling thread's last-error state.
@@ -630,7 +630,7 @@ extern trusted func get_last_error() -> u32
 @link(name = "Kernel32", kind = system)
 @symbol(name = "GetProcAddress")
 @abi(system)
-extern trusted func get_proc_address(pos library: DataPointer<u8>, pos name: DataPointer<u8>) -> DataPointer<u8>
+extern trusted func get_proc_address(pos library: DataPointer<u8>, name: DataPointer<u8>) -> DataPointer<u8>
     uses(foreign_call);
 
 // Error state: returns zero and records GetLastError state.
@@ -652,10 +652,10 @@ extern trusted func get_process_id(pos process: DataPointer<u8>) -> u32
 @abi(system)
 extern trusted func get_process_times(
     pos process: DataPointer<u8>,
-    pos created: DataPointer<FileTime>,
-    pos exited: DataPointer<FileTime>,
-    pos kernel: DataPointer<FileTime>,
-    pos user: DataPointer<FileTime>
+    created: DataPointer<FileTime>,
+    exited: DataPointer<FileTime>,
+    kernel: DataPointer<FileTime>,
+    user: DataPointer<FileTime>
 ) -> i32
     uses(foreign_call);
 
@@ -685,9 +685,9 @@ extern trusted func get_system_time_precise_as_file_time(pos time: DataPointer<F
 @abi(system)
 extern trusted func initialize_proc_thread_attribute_list(
     pos attributes: DataPointer<u8>,
-    pos count: u32,
-    pos flags: u32,
-    pos size: DataPointer<usize>
+    count: u32,
+    flags: u32,
+    size: DataPointer<usize>
 ) -> i32
     uses(foreign_call);
 
@@ -698,11 +698,7 @@ extern trusted func initialize_proc_thread_attribute_list(
 @link(name = "Kernel32", kind = system)
 @symbol(name = "LoadLibraryExW")
 @abi(system)
-extern trusted func load_library_ex_w(
-    pos path: DataPointer<u16>,
-    pos file: DataPointer<u8>,
-    pos flags: u32
-) -> DataPointer<u8>
+extern trusted func load_library_ex_w(pos path: DataPointer<u16>, file: DataPointer<u8>, flags: u32) -> DataPointer<u8>
     uses(foreign_call);
 
 // Error state: returns null on success and the retained allocation on failure.
@@ -723,11 +719,7 @@ extern trusted func local_free(pos allocation: DataPointer<u8>) -> DataPointer<u
 @link(name = "Kernel32", kind = system)
 @symbol(name = "MoveFileExW")
 @abi(system)
-extern trusted func move_file_ex_w(
-    pos source: DataPointer<u16>,
-    pos destination: DataPointer<u16>,
-    pos flags: u32
-) -> i32
+extern trusted func move_file_ex_w(pos source: DataPointer<u16>, destination: DataPointer<u16>, flags: u32) -> i32
     uses(foreign_call);
 
 // Initialization: initializes the supplied unbiased interrupt-time count.
@@ -746,10 +738,10 @@ extern trusted func query_interrupt_time_precise(pos ticks: DataPointer<u64>) ->
 @abi(system)
 extern trusted func read_file(
     pos handle: DataPointer<u8>,
-    pos destination: DataPointer<u8>,
-    pos length: u32,
-    pos transferred: DataPointer<u32>,
-    pos overlapped: DataPointer<u8>
+    destination: DataPointer<u8>,
+    length: u32,
+    transferred: DataPointer<u32>,
+    overlapped: DataPointer<u8>
 ) -> i32
     uses(foreign_call);
 
@@ -772,9 +764,9 @@ extern trusted func remove_directory_w(pos path: DataPointer<u16>) -> i32
 @abi(system)
 extern trusted func set_file_pointer_ex(
     pos handle: DataPointer<u8>,
-    pos distance: LargeInteger,
-    pos position: DataPointer<LargeInteger>,
-    pos origin: u32
+    distance: LargeInteger,
+    position: DataPointer<LargeInteger>,
+    origin: u32
 ) -> i32
     uses(foreign_call);
 
@@ -785,7 +777,7 @@ extern trusted func set_file_pointer_ex(
 @link(name = "Kernel32", kind = system)
 @symbol(name = "SetHandleInformation")
 @abi(system)
-extern trusted func set_handle_information(pos handle: DataPointer<u8>, pos mask: u32, pos flags: u32) -> i32
+extern trusted func set_handle_information(pos handle: DataPointer<u8>, mask: u32, flags: u32) -> i32
     uses(foreign_call);
 
 // Error state: sets the calling native thread error state.
@@ -804,7 +796,7 @@ extern trusted func set_last_error(pos code: u32) -> unit
 @link(name = "Kernel32", kind = system)
 @symbol(name = "SetThreadDescription")
 @abi(system)
-extern trusted func set_thread_description(pos thread: DataPointer<u8>, pos description: DataPointer<u16>) -> i32
+extern trusted func set_thread_description(pos thread: DataPointer<u8>, description: DataPointer<u16>) -> i32
     uses(foreign_call);
 
 // Dependencies: foreign_call.
@@ -821,7 +813,7 @@ extern trusted func sleep(pos milliseconds: u32) -> unit
 @link(name = "Kernel32", kind = system)
 @symbol(name = "TerminateProcess")
 @abi(system)
-extern trusted func terminate_process(pos process: DataPointer<u8>, pos exit_code: u32) -> i32
+extern trusted func terminate_process(pos process: DataPointer<u8>, exit_code: u32) -> i32
     uses(foreign_call);
 
 // Error state: returns zero and records GetLastError state.
@@ -833,12 +825,12 @@ extern trusted func terminate_process(pos process: DataPointer<u8>, pos exit_cod
 @abi(system)
 extern trusted func update_proc_thread_attribute(
     pos attributes: DataPointer<u8>,
-    pos flags: u32,
-    pos attribute: usize,
-    pos value: DataPointer<u8>,
-    pos size: usize,
-    pos previous: DataPointer<u8>,
-    pos return_size: DataPointer<usize>
+    flags: u32,
+    attribute: usize,
+    value: DataPointer<u8>,
+    size: usize,
+    previous: DataPointer<u8>,
+    return_size: DataPointer<usize>
 ) -> i32
     uses(foreign_call);
 
@@ -849,7 +841,7 @@ extern trusted func update_proc_thread_attribute(
 @link(name = "Kernel32", kind = system)
 @symbol(name = "WaitForSingleObject")
 @abi(system)
-extern trusted func wait_for_single_object(pos handle: DataPointer<u8>, pos milliseconds: u32) -> u32
+extern trusted func wait_for_single_object(pos handle: DataPointer<u8>, milliseconds: u32) -> u32
     uses(foreign_call);
 
 // Error state: returns zero and records GetLastError state.
@@ -859,9 +851,9 @@ extern trusted func wait_for_single_object(pos handle: DataPointer<u8>, pos mill
 @abi(system)
 extern trusted func wait_on_address(
     pos address: DataPointer<u8>,
-    pos expected: DataPointer<u8>,
-    pos size: usize,
-    pos timeout: u32
+    expected: DataPointer<u8>,
+    size: usize,
+    timeout: u32
 ) -> i32
     uses(foreign_call);
 
@@ -900,9 +892,9 @@ extern trusted func wide_string_length(pos text: DataPointer<u16>) -> i32
 @abi(system)
 extern trusted func write_file(
     pos handle: DataPointer<u8>,
-    pos source: DataPointer<u8>,
-    pos length: u32,
-    pos transferred: DataPointer<u32>,
-    pos overlapped: DataPointer<u8>
+    source: DataPointer<u8>,
+    length: u32,
+    transferred: DataPointer<u32>,
+    overlapped: DataPointer<u8>
 ) -> i32
     uses(foreign_call);

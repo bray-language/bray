@@ -6,7 +6,7 @@ using std.string;
 
 internal func write_padding<Destination>(
     pos destination: &mut Destination,
-    pos count: usize,
+    count: usize,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -15,7 +15,7 @@ internal func write_padding<Destination>(
 
 internal func write_leading_zeroes<Destination>(
     pos destination: &mut Destination,
-    pos count: usize,
+    count: usize,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -25,7 +25,7 @@ internal func write_leading_zeroes<Destination>(
 internal func write_aligned<Destination>(
     pos destination: &mut Destination,
     pos content: &[u8],
-    pos options: &Options,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -34,14 +34,14 @@ internal func write_aligned<Destination>(
         return destination.write(content);
     }
 
-    return write_padded<Destination>(destination, content, options);
+    return write_padded<Destination>(destination, content, options = options);
 }
 
 // Writes content that is shorter than the requested width.
 internal func write_padded<Destination>(
     pos destination: &mut Destination,
     pos content: &[u8],
-    pos options: &Options,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -95,7 +95,7 @@ internal func digit_offset(pos uppercase: bool) -> u8
     return b"a"[0];
 }
 
-internal func digit_byte(pos value: u8, pos uppercase: bool) -> u8
+internal func digit_byte(pos value: u8, uppercase: bool) -> u8
 {
     if value < 10
     {
@@ -129,7 +129,7 @@ internal func sign_length(pos negative: bool, pos options: &Options) -> usize
     }
 }
 
-internal func integer_content_length(pos sign: usize, pos digits: usize) -> usize
+internal func integer_content_length(pos sign: usize, digits: usize) -> usize
 {
     return std.numeric.saturating_add(sign, digits);
 }
@@ -144,7 +144,7 @@ internal func maximum(pos left: usize, pos right: usize) -> usize
     return right;
 }
 
-internal func padding_count(pos width: usize, pos content_length: usize) -> usize
+internal func padding_count(pos width: usize, content_length: usize) -> usize
 {
     if width > content_length
     {
@@ -181,8 +181,8 @@ internal func requested_sign(pos negative: bool, pos options: &Options) -> u8?
 
 internal func write_requested_sign<Destination>(
     pos destination: &mut Destination,
-    pos negative: bool,
-    pos options: &Options,
+    negative: bool,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -199,16 +199,21 @@ internal func write_requested_sign<Destination>(
 // The natural digits fill `digits` from `start`, which leaves room for a sign before them.
 internal func write_integer_digits<Destination>(
     pos destination: &mut Destination,
-    pos digits: &mut [u8],
-    pos start: usize,
-    pos negative: bool,
-    pos options: &Options,
+    digits: &mut [u8],
+    start: usize,
+    negative: bool,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
     if digits.length() - start < minimum_digits(options)
     {
-        return write_extended_digits<Destination>(destination, &digits[start..], negative, options);
+        return write_extended_digits<Destination>(
+            destination,
+            digits = &digits[start..],
+            negative = negative,
+            options = options
+        );
     }
 
     let mut content: usize = start;
@@ -219,30 +224,30 @@ internal func write_integer_digits<Destination>(
         digits[content] = sign;
     }
 
-    return write_aligned<Destination>(destination, &digits[content..], options);
+    return write_aligned<Destination>(destination, &digits[content..], options = options);
 }
 
 // Writes digits that need leading zeroes to reach the requested precision.
 internal func write_extended_digits<Destination>(
     pos destination: &mut Destination,
-    pos digits: &[u8],
-    pos negative: bool,
-    pos options: &Options,
+    digits: &[u8],
+    negative: bool,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
     let minimum: usize = minimum_digits(options);
-    let content_length: usize = integer_content_length(sign_length(negative, options), minimum);
-    let padding: usize = padding_count(options.width, content_length);
+    let content_length: usize = integer_content_length(sign_length(negative, options), digits = minimum);
+    let padding: usize = padding_count(options.width, content_length = content_length);
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = content_length + padding);
-    try write_padding<Destination>(&mut destination.*, left);
-    try write_requested_sign<Destination>(&mut destination.*, negative, options);
-    try write_leading_zeroes<Destination>(&mut destination.*, minimum - digits.length());
+    try write_padding<Destination>(&mut destination.*, count = left);
+    try write_requested_sign<Destination>(&mut destination.*, negative = negative, options = options);
+    try write_leading_zeroes<Destination>(&mut destination.*, count = minimum - digits.length());
     try destination.write(digits);
 
-    return write_padding<Destination>(destination, padding - left);
+    return write_padding<Destination>(destination, count = padding - left);
 }
 
 // One sign and the 128 binary digits of the widest integer.
@@ -253,7 +258,7 @@ internal const DECIMAL_CHUNK: u128 = 10000000000000000000;
 
 internal const DECIMAL_CHUNK_DIGITS: usize = 19;
 
-internal func render_wide_decimal_digits(pos digits: &mut [u8], pos end: usize, pos value: u128) -> usize
+internal func render_wide_decimal_digits(pos digits: &mut [u8], end: usize, value: u128) -> usize
 {
     let mut start: usize = end;
     let mut remaining: u128 = value;
@@ -263,20 +268,20 @@ internal func render_wide_decimal_digits(pos digits: &mut [u8], pos end: usize, 
         let chunk: u64 = std.numeric.truncate_to<u64>(remaining % DECIMAL_CHUNK);
         let chunk_start: usize = start - DECIMAL_CHUNK_DIGITS;
 
-        fill_decimal_digits(digits, chunk_start, start, chunk);
+        fill_decimal_digits(digits, start = chunk_start, end = start, value = chunk);
 
         start = chunk_start;
         remaining /= DECIMAL_CHUNK;
     }
 
-    return render_decimal_digits(digits, start, std.numeric.truncate_to<u64>(remaining));
+    return render_decimal_digits(digits, end = start, value = std.numeric.truncate_to<u64>(remaining));
 }
 
-internal func render_wide_digits(pos digits: &mut [u8], pos end: usize, pos value: u128, pos options: &Options) -> usize
+internal func render_wide_digits(pos digits: &mut [u8], pos end: usize, value: u128, options: &Options) -> usize
 {
     if options.radix matches Decimal
     {
-        return render_wide_decimal_digits(digits, end, value);
+        return render_wide_decimal_digits(digits, end = end, value = value);
     }
 
     let bits: u128 = radix_bits(options) as u128;
@@ -288,25 +293,31 @@ internal func render_wide_digits(pos digits: &mut [u8], pos end: usize, pos valu
     while remaining > std.numeric.U64_MAX as u128
     {
         start -= 1;
-        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase);
+        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase = uppercase);
         remaining >>= bits;
     }
 
-    return render_native_digits(digits, start, std.numeric.truncate_to<u64>(remaining), options);
+    return render_native_digits(digits, start, value = std.numeric.truncate_to<u64>(remaining), options = options);
 }
 
 internal func write_wide_integer<Destination>(
     pos destination: &mut Destination,
-    pos magnitude: u128,
-    pos negative: bool,
-    pos options: &Options,
+    magnitude: u128,
+    negative: bool,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
     let mut digits: bytes<WIDE_DIGIT_CAPACITY> = [0; WIDE_DIGIT_CAPACITY];
-    let start: usize = render_wide_digits(&mut digits[..], WIDE_DIGIT_CAPACITY, magnitude, options);
+    let start: usize = render_wide_digits(&mut digits[..], WIDE_DIGIT_CAPACITY, value = magnitude, options = options);
 
-    return write_integer_digits<Destination>(destination, &mut digits[..], start, negative, options);
+    return write_integer_digits<Destination>(
+        destination,
+        digits = &mut digits[..],
+        start = start,
+        negative = negative,
+        options = options
+    );
 }
 
 internal func write_escape<Destination>(
@@ -402,7 +413,7 @@ internal func write_escaped_string<Destination>(
 internal func write_string_value<Destination>(
     pos destination: &mut Destination,
     pos value: &string,
-    pos options: &Options,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -412,12 +423,12 @@ internal func write_string_value<Destination>(
         {
             let content: &[u8] = value.as_bytes();
 
-            return write_aligned<Destination>(destination, content, options);
+            return write_aligned<Destination>(destination, content, options = options);
         }
         case Quoted
         {
             let length: usize = escaped_string_length(value);
-            let padding: usize = padding_count(options.width, length);
+            let padding: usize = padding_count(options.width, content_length = length);
             let left: usize = left_padding(padding, options);
 
             try destination.prepare(additional = length + padding);
@@ -433,7 +444,7 @@ internal func write_string_value<Destination>(
 internal func write_boolean_value<Destination>(
     pos destination: &mut Destination,
     pos value: bool,
-    pos options: &Options,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -442,10 +453,10 @@ internal func write_boolean_value<Destination>(
 
     if value
     {
-        return write_aligned<Destination>(destination, &true_bytes[..], options);
+        return write_aligned<Destination>(destination, &true_bytes[..], options = options);
     }
 
-    return write_aligned<Destination>(destination, &false_bytes[..], options);
+    return write_aligned<Destination>(destination, &false_bytes[..], options = options);
 }
 
 internal func character_is_escaped(pos scalar: u32) -> bool
@@ -482,7 +493,7 @@ internal func write_raw_character<Destination>(
 internal func write_character_value<Destination>(
     pos destination: &mut Destination,
     pos value: char,
-    pos options: &Options,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -511,7 +522,7 @@ internal func write_character_value<Destination>(
         rendered_length += 2;
     }
 
-    let padding: usize = padding_count(options.width, rendered_length);
+    let padding: usize = padding_count(options.width, content_length = rendered_length);
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = rendered_length + padding);
@@ -550,7 +561,7 @@ impl StringFormat = string(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_string_value<Destination>(destination, &self, options);
+        return write_string_value<Destination>(destination, &self, options = options);
     }
 }
 
@@ -559,7 +570,7 @@ impl BooleanFormat = bool(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_boolean_value<Destination>(destination, self, options);
+        return write_boolean_value<Destination>(destination, self, options = options);
     }
 }
 
@@ -568,7 +579,7 @@ impl CharacterFormat = char(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_character_value<Destination>(destination, self, options);
+        return write_character_value<Destination>(destination, self, options = options);
     }
 }
 
@@ -577,7 +588,12 @@ impl U8Format = u8(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_native_integer<Destination>(destination, self as u64, false, options);
+        return write_native_integer<Destination>(
+            destination,
+            magnitude = self as u64,
+            negative = false,
+            options = options
+        );
     }
 }
 
@@ -586,7 +602,12 @@ impl U16Format = u16(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_native_integer<Destination>(destination, self as u64, false, options);
+        return write_native_integer<Destination>(
+            destination,
+            magnitude = self as u64,
+            negative = false,
+            options = options
+        );
     }
 }
 
@@ -595,7 +616,12 @@ impl U32Format = u32(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_native_integer<Destination>(destination, self as u64, false, options);
+        return write_native_integer<Destination>(
+            destination,
+            magnitude = self as u64,
+            negative = false,
+            options = options
+        );
     }
 }
 
@@ -604,7 +630,7 @@ impl U64Format = u64(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_native_integer<Destination>(destination, self, false, options);
+        return write_native_integer<Destination>(destination, magnitude = self, negative = false, options = options);
     }
 }
 
@@ -613,7 +639,7 @@ impl U128Format = u128(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_wide_integer<Destination>(destination, self, false, options);
+        return write_wide_integer<Destination>(destination, magnitude = self, negative = false, options = options);
     }
 }
 
@@ -622,7 +648,12 @@ impl UsizeFormat = usize(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_native_integer<Destination>(destination, self as u64, false, options);
+        return write_native_integer<Destination>(
+            destination,
+            magnitude = self as u64,
+            negative = false,
+            options = options
+        );
     }
 }
 
@@ -631,7 +662,7 @@ impl I8Format = i8(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_signed_native_integer<Destination>(destination, self as i64, options);
+        return write_signed_native_integer<Destination>(destination, self as i64, options = options);
     }
 }
 
@@ -640,7 +671,7 @@ impl I16Format = i16(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_signed_native_integer<Destination>(destination, self as i64, options);
+        return write_signed_native_integer<Destination>(destination, self as i64, options = options);
     }
 }
 
@@ -649,7 +680,7 @@ impl I32Format = i32(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_signed_native_integer<Destination>(destination, self as i64, options);
+        return write_signed_native_integer<Destination>(destination, self as i64, options = options);
     }
 }
 
@@ -658,7 +689,7 @@ impl I64Format = i64(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_signed_native_integer<Destination>(destination, self, options);
+        return write_signed_native_integer<Destination>(destination, self, options = options);
     }
 }
 
@@ -675,7 +706,12 @@ impl I128Format = i128(Format<Destination>)
             magnitude = std.numeric.wrapping_subtract<u128>(0, magnitude);
         }
 
-        return write_wide_integer<Destination>(destination, magnitude, negative, options);
+        return write_wide_integer<Destination>(
+            destination,
+            magnitude = magnitude,
+            negative = negative,
+            options = options
+        );
     }
 }
 
@@ -684,6 +720,6 @@ impl IsizeFormat = isize(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_signed_native_integer<Destination>(destination, self as i64, options);
+        return write_signed_native_integer<Destination>(destination, self as i64, options = options);
     }
 }

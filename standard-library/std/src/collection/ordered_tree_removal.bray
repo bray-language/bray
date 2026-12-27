@@ -5,7 +5,7 @@ using std.memory;
 trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<Item>, place: OrderedTreePlace) -> Item
     uses(raw_memory)
 {
-    let index: usize = ordered_tree_slot(place.node, place.position);
+    let index: usize = ordered_tree_slot(place.node, position = place.position);
     let item: Item = internal std.memory.take_slot<Item>(&mut tree.storage.slots, index = index);
     let mut gap: OrderedTreePlace = place;
 
@@ -16,11 +16,11 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
     if nodes[place.node].level > 0
     {
         // Only a leaf can give up a place, so the item before the removed one takes over the place in the inner node.
-        gap = ordered_tree_last_below(nodes, nodes[place.node].children[place.position]);
+        gap = ordered_tree_last_below(nodes, start = nodes[place.node].children[place.position]);
 
         internal std.memory.shift_slots<Item>(
             &mut tree.storage.slots,
-            from = ordered_tree_slot(gap.node, gap.position),
+            from = ordered_tree_slot(gap.node, position = gap.position),
             to = index,
             count = 1,
         );
@@ -29,7 +29,7 @@ trusted internal func ordered_tree_remove_at<Item>(pos tree: &mut OrderedTree<It
     ordered_tree_close_gap<Item>(&mut tree.*, node = gap.node, position = gap.position);
     tree.count -= 1;
 
-    ordered_tree_refill<Item>(&mut tree.*, gap.node);
+    ordered_tree_refill<Item>(&mut tree.*, leaf = gap.node);
 
     return item;
 }
@@ -43,7 +43,7 @@ trusted internal func ordered_tree_close_gap<Item>(pos tree: &mut OrderedTree<It
     );
 
     let length: usize = nodes[node].length - 1;
-    let gap: usize = ordered_tree_slot(node, position);
+    let gap: usize = ordered_tree_slot(node, position = position);
 
     internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = gap + 1, to = gap, count = length - position);
 
@@ -51,7 +51,7 @@ trusted internal func ordered_tree_close_gap<Item>(pos tree: &mut OrderedTree<It
 }
 
 /// Gives nodes that hold too few items after a removal new ones, from a leaf up to the root.
-trusted internal func ordered_tree_refill<Item>(pos tree: &mut OrderedTree<Item>, pos leaf: usize)
+trusted internal func ordered_tree_refill<Item>(pos tree: &mut OrderedTree<Item>, leaf: usize)
     uses(raw_memory)
 {
     let mut node: usize = leaf;
@@ -91,17 +91,29 @@ trusted internal func ordered_tree_refill<Item>(pos tree: &mut OrderedTree<Item>
         {
             if node == left
             {
-                ordered_tree_borrow_from_right<Item>(&mut tree.*, parent, separator, left = left, right = right);
+                ordered_tree_borrow_from_right<Item>(
+                    &mut tree.*,
+                    parent = parent,
+                    separator = separator,
+                    left = left,
+                    right = right
+                );
             }
             else
             {
-                ordered_tree_borrow_from_left<Item>(&mut tree.*, parent, separator, left = left, right = right);
+                ordered_tree_borrow_from_left<Item>(
+                    &mut tree.*,
+                    parent = parent,
+                    separator = separator,
+                    left = left,
+                    right = right
+                );
             }
 
             return unit;
         }
 
-        ordered_tree_merge<Item>(&mut tree.*, parent, separator, left = left, right = right);
+        ordered_tree_merge<Item>(&mut tree.*, parent = parent, separator = separator, left = left, right = right);
         node = parent;
     }
 
@@ -142,22 +154,22 @@ trusted internal func ordered_tree_shrink_root<Item>(pos tree: &mut OrderedTree<
 /// Moves the separator to the end of the left node, and the first item of the right node into its place.
 trusted internal func ordered_tree_borrow_from_right<Item>(
     pos tree: &mut OrderedTree<Item>,
-    pos parent: usize,
-    pos separator: usize,
+    parent: usize,
+    separator: usize,
     left: usize,
     right: usize
 )
     uses(raw_memory)
 {
-    let between: usize = ordered_tree_slot(parent, separator);
-    let first: usize = ordered_tree_slot(right, 0);
+    let between: usize = ordered_tree_slot(parent, position = separator);
+    let first: usize = ordered_tree_slot(right, position = 0);
 
     let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
     );
 
     let length: usize = nodes[left].length;
-    let end: usize = ordered_tree_slot(left, length);
+    let end: usize = ordered_tree_slot(left, position = length);
 
     internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = between, to = end, count = 1);
     internal std.memory.shift_slots<Item>(&mut tree.storage.slots, from = first, to = between, count = 1);
@@ -184,15 +196,15 @@ trusted internal func ordered_tree_borrow_from_right<Item>(
 /// Moves the separator to the start of the right node, and the last item of the left node into its place.
 trusted internal func ordered_tree_borrow_from_left<Item>(
     pos tree: &mut OrderedTree<Item>,
-    pos parent: usize,
-    pos separator: usize,
+    parent: usize,
+    separator: usize,
     left: usize,
     right: usize
 )
     uses(raw_memory)
 {
-    let between: usize = ordered_tree_slot(parent, separator);
-    let first: usize = ordered_tree_slot(right, 0);
+    let between: usize = ordered_tree_slot(parent, position = separator);
+    let first: usize = ordered_tree_slot(right, position = 0);
 
     let nodes: &mut [OrderedTreeNode] = trusted std.memory.initialized_slice_mut<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes
@@ -206,7 +218,7 @@ trusted internal func ordered_tree_borrow_from_left<Item>(
 
     internal std.memory.shift_slots<Item>(
         &mut tree.storage.slots,
-        from = ordered_tree_slot(left, last),
+        from = ordered_tree_slot(left, position = last),
         to = between,
         count = 1,
     );
@@ -234,8 +246,8 @@ trusted internal func ordered_tree_borrow_from_left<Item>(
 /// Moves the separator and everything in the right node to the end of the left node.
 trusted internal func ordered_tree_merge<Item>(
     pos tree: &mut OrderedTree<Item>,
-    pos parent: usize,
-    pos separator: usize,
+    parent: usize,
+    separator: usize,
     left: usize,
     right: usize
 )
@@ -247,18 +259,18 @@ trusted internal func ordered_tree_merge<Item>(
 
     let kept: usize = nodes[left].length;
     let added: usize = nodes[right].length;
-    let end: usize = ordered_tree_slot(left, kept);
+    let end: usize = ordered_tree_slot(left, position = kept);
 
     internal std.memory.shift_slots<Item>(
         &mut tree.storage.slots,
-        from = ordered_tree_slot(parent, separator),
+        from = ordered_tree_slot(parent, position = separator),
         to = end,
         count = 1,
     );
 
     internal std.memory.shift_slots<Item>(
         &mut tree.storage.slots,
-        from = ordered_tree_slot(right, 0),
+        from = ordered_tree_slot(right, position = 0),
         to = end + 1,
         count = added,
     );

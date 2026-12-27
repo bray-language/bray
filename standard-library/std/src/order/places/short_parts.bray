@@ -223,10 +223,10 @@ trusted internal func sort_short_stable<T>(
 
     for index in 0..count
     {
-        copy_place<T>(places.first, start + index, spare, ranks[index], count = 1);
+        copy_place<T>(places.first, from = start + index, destination = spare, to = ranks[index], count = 1);
     }
 
-    copy_place<T>(spare, 0, places.first, start, count = count);
+    copy_place<T>(spare, from = 0, destination = places.first, to = start, count = count);
 }
 
 /// Exchanges two elements if the condition holds, without a jump that depends on it.
