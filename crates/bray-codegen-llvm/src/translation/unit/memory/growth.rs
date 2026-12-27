@@ -54,6 +54,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let (original, llvm_type, value, fields) = self.load_raw_buffer(buffer, self.operand_type(buffer))?;
+
         let copy = self.allocate_temporary(llvm_type, "memory.buffer.lent")?;
 
         llvm(self.builder.build_store(copy, value))?;

@@ -124,6 +124,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let storage = self.place(owner)?;
         let witnesses = self.witnesses(storage, owner.ty())?;
+
         let [policy, table] = self.owned_view_fields(owner.ty());
 
         let is_heap = self
@@ -186,6 +187,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let witnesses = self.witnesses(storage, owner.ty())?;
         let function = self.hidden_entry(witnesses, entry)?;
+
         let [_, table] = self.owned_view_fields(owner.ty());
 
         let signature = CodegenCallableSignature::new(
@@ -218,6 +220,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         owner: TypeId,
     ) -> Result<PointerValue<'context>, CodegenFailure> {
         let [_, table] = self.owned_view_fields(owner);
+
         let place = self.field_place(storage, &table)?;
         let pointer = self.types.context().ptr_type(AddressSpace::default());
         let witnesses = self.load(place, pointer.into(), "view.witnesses")?;
