@@ -66,16 +66,14 @@ trusted func sink_defaults_prepare_and_repeat_through_write()
 trusted func assert_default_integer_format<Value>(
     pos value: &Value,
     pos expected: string
-) -> Result<unit, std.memory.MemoryLayoutError>
+)
     with(Value: std.format.Format<std.format.ByteSink>)
 {
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
 
     try std.format.Argument<Value>(value).write_to<std.format.ByteSink>(&mut sink);
 
     assert(std.bytes.equals(sink.as_bytes(), expected.as_bytes()));
-
-    return Ok(unit);
 }
 
 @test
@@ -97,9 +95,9 @@ func formatting_options_are_available()
 }
 
 @test
-trusted func scalar_formatting_is_deterministic() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func scalar_formatting_is_deterministic()
 {
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
     let number: i32 = -42;
     let character: char = 'A';
 
@@ -120,12 +118,10 @@ trusted func scalar_formatting_is_deterministic() -> Result<unit, std.memory.Mem
     let expected: bytes = b"-42trueA";
 
     assert(std.bytes.equals(sink.as_bytes(), &expected[..]));
-
-    return Ok(unit);
 }
 
 @test
-trusted func formatting_options_control_output() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func formatting_options_control_output()
 {
     let options: std.format.Options = std.format.Options(
         radix = std.format.Radix.HexadecimalUppercase,
@@ -139,22 +135,20 @@ trusted func formatting_options_control_output() -> Result<unit, std.memory.Memo
     );
 
     let argument: std.format.Argument<u32> = std.format.Argument<u32>(&42, options = options);
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 6);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 6);
 
     try argument.write_to<std.format.ByteSink>(&mut sink);
 
     let expected: bytes = b" +002A";
 
     assert(std.bytes.equals(sink.as_bytes(), &expected[..]));
-
-    return Ok(unit);
 }
 
 @test
-trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func wide_integer_formatting_is_total()
 {
     let minimum: i128 = -170141183460469231731687303715884105727 - 1;
-    let mut decimal_sink: std.format.ByteSink = try std.format.ByteSink(capacity = 40);
+    let mut decimal_sink: std.format.ByteSink = std.format.ByteSink(capacity = 40);
 
     try std.format.Argument<i128>(&minimum).write_to<std.format.ByteSink>(&mut decimal_sink);
 
@@ -173,7 +167,7 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
         escaping = std.format.Escaping.Raw,
     );
 
-    let mut hexadecimal_sink: std.format.ByteSink = try std.format.ByteSink(capacity = 33);
+    let mut hexadecimal_sink: std.format.ByteSink = std.format.ByteSink(capacity = 33);
 
     try std.format.Argument<i128>(&minimum, options = hexadecimal_options).write_to<std.format.ByteSink>(
         &mut hexadecimal_sink
@@ -184,7 +178,7 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
     assert(std.bytes.equals(hexadecimal_sink.as_bytes(), expected_hexadecimal.as_bytes()));
 
     let maximum: u128 = 340282366920938463463374607431768211455;
-    let mut maximum_sink: std.format.ByteSink = try std.format.ByteSink(capacity = 32);
+    let mut maximum_sink: std.format.ByteSink = std.format.ByteSink(capacity = 32);
 
     let maximum_hexadecimal_options: std.format.Options = std.format.Options(
         radix = std.format.Radix.HexadecimalLowercase,
@@ -204,12 +198,10 @@ trusted func wide_integer_formatting_is_total() -> Result<unit, std.memory.Memor
     let expected_maximum: string = "ffffffffffffffffffffffffffffffff";
 
     assert(std.bytes.equals(maximum_sink.as_bytes(), expected_maximum.as_bytes()));
-
-    return Ok(unit);
 }
 
 @test
-trusted func escaped_string_formatting() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func escaped_string_formatting()
 {
     let options: std.format.Options = std.format.Options(
         radix = std.format.Radix.Decimal,
@@ -223,15 +215,13 @@ trusted func escaped_string_formatting() -> Result<unit, std.memory.MemoryLayout
     );
 
     let argument: std.format.Argument<string> = std.format.Argument<string>(&"A\n", options = options);
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
 
     try argument.write_to<std.format.ByteSink>(&mut sink);
 
     let expected: bytes = b"\"A\\n\"";
 
     assert(std.bytes.equals(sink.as_bytes(), &expected[..]));
-
-    return Ok(unit);
 }
 
 @test
@@ -358,7 +348,7 @@ trusted func fixed_formatting_handles_maximum_width_without_arithmetic_overflow(
 }
 
 @test
-trusted func integer_width_boundaries_preserve_values() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func integer_width_boundaries_preserve_values()
 {
     let u8_maximum: u8 = std.numeric.U8_MAX;
     let u16_maximum: u16 = std.numeric.U16_MAX;
@@ -367,12 +357,12 @@ trusted func integer_width_boundaries_preserve_values() -> Result<unit, std.memo
     let u128_maximum: u128 = std.numeric.U128_MAX;
     let usize_maximum: usize = std.numeric.USIZE_MAX;
 
-    try assert_default_integer_format<u8>(&u8_maximum, "255");
-    try assert_default_integer_format<u16>(&u16_maximum, "65535");
-    try assert_default_integer_format<u32>(&u32_maximum, "4294967295");
-    try assert_default_integer_format<u64>(&u64_maximum, "18446744073709551615");
-    try assert_default_integer_format<u128>(&u128_maximum, "340282366920938463463374607431768211455");
-    try assert_default_integer_format<usize>(&usize_maximum, "18446744073709551615");
+    assert_default_integer_format<u8>(&u8_maximum, "255");
+    assert_default_integer_format<u16>(&u16_maximum, "65535");
+    assert_default_integer_format<u32>(&u32_maximum, "4294967295");
+    assert_default_integer_format<u64>(&u64_maximum, "18446744073709551615");
+    assert_default_integer_format<u128>(&u128_maximum, "340282366920938463463374607431768211455");
+    assert_default_integer_format<usize>(&usize_maximum, "18446744073709551615");
 
     let i8_minimum: i8 = std.numeric.I8_MIN;
     let i8_maximum: i8 = std.numeric.I8_MAX;
@@ -387,20 +377,18 @@ trusted func integer_width_boundaries_preserve_values() -> Result<unit, std.memo
     let isize_minimum: isize = std.numeric.ISIZE_MIN;
     let isize_maximum: isize = std.numeric.ISIZE_MAX;
 
-    try assert_default_integer_format<i8>(&i8_minimum, "-128");
-    try assert_default_integer_format<i8>(&i8_maximum, "127");
-    try assert_default_integer_format<i16>(&i16_minimum, "-32768");
-    try assert_default_integer_format<i16>(&i16_maximum, "32767");
-    try assert_default_integer_format<i32>(&i32_minimum, "-2147483648");
-    try assert_default_integer_format<i32>(&i32_maximum, "2147483647");
-    try assert_default_integer_format<i64>(&i64_minimum, "-9223372036854775808");
-    try assert_default_integer_format<i64>(&i64_maximum, "9223372036854775807");
-    try assert_default_integer_format<i128>(&i128_minimum, "-170141183460469231731687303715884105728");
-    try assert_default_integer_format<i128>(&i128_maximum, "170141183460469231731687303715884105727");
-    try assert_default_integer_format<isize>(&isize_minimum, "-9223372036854775808");
-    try assert_default_integer_format<isize>(&isize_maximum, "9223372036854775807");
-
-    return Ok(unit);
+    assert_default_integer_format<i8>(&i8_minimum, "-128");
+    assert_default_integer_format<i8>(&i8_maximum, "127");
+    assert_default_integer_format<i16>(&i16_minimum, "-32768");
+    assert_default_integer_format<i16>(&i16_maximum, "32767");
+    assert_default_integer_format<i32>(&i32_minimum, "-2147483648");
+    assert_default_integer_format<i32>(&i32_maximum, "2147483647");
+    assert_default_integer_format<i64>(&i64_minimum, "-9223372036854775808");
+    assert_default_integer_format<i64>(&i64_maximum, "9223372036854775807");
+    assert_default_integer_format<i128>(&i128_minimum, "-170141183460469231731687303715884105728");
+    assert_default_integer_format<i128>(&i128_maximum, "170141183460469231731687303715884105727");
+    assert_default_integer_format<isize>(&isize_minimum, "-9223372036854775808");
+    assert_default_integer_format<isize>(&isize_maximum, "9223372036854775807");
 }
 
 @test
@@ -435,21 +423,21 @@ func decimal_digits_name_every_number_below_a_thousand()
 }
 
 @test
-trusted func wide_integers_keep_the_zeroes_between_their_digits() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func wide_integers_keep_the_zeroes_between_their_digits()
 {
     let below: u128 = 9999999999999999999;
     let power: u128 = 10000000000000000000;
     let sparse: u128 = 100000000000000000000000000000000000007;
     let negative: i128 = -10000000000000000000000000000000000000;
 
-    try assert_default_integer_format<u128>(&below, "9999999999999999999");
-    try assert_default_integer_format<u128>(&power, "10000000000000000000");
-    try assert_default_integer_format<u128>(&sparse, "100000000000000000000000000000000000007");
-    try assert_default_integer_format<i128>(&negative, "-10000000000000000000000000000000000000");
+    assert_default_integer_format<u128>(&below, "9999999999999999999");
+    assert_default_integer_format<u128>(&power, "10000000000000000000");
+    assert_default_integer_format<u128>(&sparse, "100000000000000000000000000000000000007");
+    assert_default_integer_format<i128>(&negative, "-10000000000000000000000000000000000000");
 
     let minimum: i128 = std.numeric.I128_MIN;
     let binary: std.format.Options = std.format.Options(radix = std.format.Radix.Binary);
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 129);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 129);
 
     try std.format.Argument<i128>(&minimum, options = binary).write_to<std.format.ByteSink>(&mut sink);
 
@@ -462,8 +450,6 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits() -> Result<unit
     {
         assert(digit == b"0"[0]);
     }
-
-    return Ok(unit);
 }
 
 func centered_five_digits() -> std.format.Options
@@ -477,24 +463,22 @@ func centered_five_digits() -> std.format.Options
 }
 
 @test
-trusted func integer_sign_precision_and_width_apply_in_order() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func integer_sign_precision_and_width_apply_in_order()
 {
     let native: i64 = -42;
     let wide: i128 = 42;
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 18);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 18);
 
     try std.format.Argument<i64>(&native, options = centered_five_digits()).write_to<std.format.ByteSink>(&mut sink);
 
     try std.format.Argument<i128>(&wide, options = centered_five_digits()).write_to<std.format.ByteSink>(&mut sink);
 
     assert(std.bytes.equals(sink.as_bytes(), " -00042   +00042  ".as_bytes()));
-
-    return Ok(unit);
 }
 
 @test
 trusted func native_integer_zero_preserves_space_sign_precision_and_padding(
-) -> Result<unit, std.memory.MemoryLayoutError>
+)
 {
     let options: std.format.Options = std.format.Options(
         radix = std.format.Radix.Decimal,
@@ -508,15 +492,13 @@ trusted func native_integer_zero_preserves_space_sign_precision_and_padding(
     );
 
     let value: u64 = 0;
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 4);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 4);
 
     try std.format.Argument<u64>(&value, options = options).write_to<std.format.ByteSink>(&mut sink);
 
     let expected: bytes = b" 00 ";
 
     assert(std.bytes.equals(sink.as_bytes(), &expected[..]));
-
-    return Ok(unit);
 }
 
 @test
@@ -624,9 +606,9 @@ trusted func streaming_formatting_writes_without_collecting_an_intermediate_buff
 }
 
 @test
-trusted func a_consumed_byte_sink_returns_its_buffer() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func a_consumed_byte_sink_returns_its_buffer()
 {
-    let mut sink: std.format.ByteSink = try std.format.ByteSink(capacity = 8);
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 8);
 
     try sink.write("bray".as_bytes());
 
@@ -634,14 +616,12 @@ trusted func a_consumed_byte_sink_returns_its_buffer() -> Result<unit, std.memor
 
     assert(buffer.capacity() == 8);
     assert(std.bytes.equals(buffer.as_slice(), "bray".as_bytes()));
-
-    return Ok(unit);
 }
 
 @test
-trusted func a_text_sink_keeps_its_text_after_a_copy() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func a_text_sink_keeps_its_text_after_a_copy()
 {
-    let mut sink: std.format.TextSink = try std.format.TextSink(capacity = 0);
+    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
 
     try sink.write("br".as_bytes());
 
@@ -650,18 +630,14 @@ trusted func a_text_sink_keeps_its_text_after_a_copy() -> Result<unit, std.memor
     try sink.write("ay".as_bytes());
 
     assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "bray");
-
-    return Ok(unit);
 }
 
 @test
-trusted func a_text_sink_rejects_bytes_that_are_not_text() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func a_text_sink_rejects_bytes_that_are_not_text()
 {
-    let mut sink: std.format.TextSink = try std.format.TextSink(capacity = 1);
+    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 1);
 
     try sink.as_byte_sink_mut().write_repeated(value = 255, count = 1);
 
     _ = std.testing.assert_error<string, std.string.Utf8Error>(sink.to_string());
-
-    return Ok(unit);
 }

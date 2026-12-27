@@ -2,13 +2,13 @@ trusted module std.bytes;
 
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let first: u8 = 1;
     let second: u8 = 2;
     let third: u8 = 3;
     let bytes: bytes<3> = [first, second, third];
-    let copied: Buffer = try Buffer.from_slice(&bytes[..]);
+    let copied: Buffer = Buffer.from_slice(&bytes[..]);
     let values: &[u8] = copied.as_slice();
 
     assert(copied.length() == 3);
@@ -22,6 +22,4 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     assert(equals(values, &bytes[..]));
     assert(!equals(values, &different[..]));
     assert(!equals(values, &shorter[..]));
-
-    return Ok(unit);
 }

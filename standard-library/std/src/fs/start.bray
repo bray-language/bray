@@ -24,12 +24,7 @@ internal func start_path(pos path: &[u8]) -> Result<std.path.Path?, std.platform
         return Ok(none);
     }
 
-    match consume internal std.path.joined_path(base, &path[prefix_length..path.length()])
-    {
-        case Ok(joined) { return Ok(joined); }
-        case Error(std.path.PathError.MemoryLayout) { return Error(internal std.platform.exhausted_status()); }
-        case Error(_) { return Error(internal std.platform.invalid_input_status()); }
-    }
+    return Ok(internal std.path.joined_path(base, &path[prefix_length..path.length()]));
 }
 
 internal func same_drive(pos base: &[u8], pos path: &[u8]) -> bool

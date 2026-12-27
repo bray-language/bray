@@ -55,58 +55,46 @@ struct ChildCommand
 {
     internal mut state: ChildCommandState;
 
-    construct(pos executable: std.path.Path) -> Result<Self, ChildError>
+    construct(pos executable: std.path.Path) -> Self
     {
-        let initial_environment: std.collection.List<EnvironmentEntry> = try inherited_environment();
-
-        return Ok(
-            {
-                state =
-                {
-                    executable = executable,
-                    argument_values = std.collection.List<std.path.NativeText>(),
-                    environment_values = initial_environment,
-                    working_directory = none,
-                    input_policy = ChildStreamPolicy.Inherit,
-                    output_policy = ChildStreamPolicy.Inherit,
-                    error_policy = ChildStreamPolicy.Inherit,
-                }
-            }
-        );
-    }
-
-    mut func argument(pos value: std.path.NativeText) -> Result<unit, ChildError>
-    {
-        return push_value<std.path.NativeText>(&mut self.state.argument_values, value, kind = Creation);
-    }
-
-    mut func environment_policy(policy: EnvironmentPolicy) -> Result<unit, ChildError>
-    {
-        self.state.environment_values.clear();
-
-        match policy
+        return
         {
-            case Empty { return Ok(unit); }
-            case InheritSnapshot
+            state =
             {
-                try append_inherited_environment(&mut self.state.environment_values);
-
-                return Ok(unit);
-            }
-        }
+                executable = executable,
+                argument_values = std.collection.List<std.path.NativeText>(),
+                environment_values = inherited_environment(),
+                working_directory = none,
+                input_policy = ChildStreamPolicy.Inherit,
+                output_policy = ChildStreamPolicy.Inherit,
+                error_policy = ChildStreamPolicy.Inherit,
+            },
+        };
     }
 
-    mut func set_environment(pos key: std.path.NativeText, pos value: std.path.NativeText) -> Result<unit, ChildError>
+    mut func argument(pos value: std.path.NativeText)
+    {
+        self.state.argument_values.push(value);
+    }
+
+    mut func environment_policy(policy: EnvironmentPolicy)
+    {
+        self.state.environment_values = match policy
+        {
+            case Empty { yield std.collection.List<EnvironmentEntry>(); }
+            case InheritSnapshot { yield inherited_environment(); }
+        };
+    }
+
+    mut func set_environment(pos key: std.path.NativeText, pos value: std.path.NativeText)
     {
         remove_environment_entry(&mut self.state.environment_values, key = &key);
 
-        return push_value<EnvironmentEntry>(
-            &mut self.state.environment_values,
+        self.state.environment_values.push(
             {
                 key = key,
                 value = value,
-            },
-            kind = Creation,
+            }
         );
     }
 
@@ -255,48 +243,21 @@ struct ChildProcess
     }
 }
 
-trusted internal func inherited_environment() -> Result<std.collection.List<EnvironmentEntry>, ChildError>
-{
-    let mut values: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
-
-    try append_inherited_environment(&mut values);
-
-    return Ok(values);
-}
-
-trusted internal func append_inherited_environment(
-    pos values: &mut std.collection.List<EnvironmentEntry>
-) -> Result<unit, ChildError>
+internal func inherited_environment() -> std.collection.List<EnvironmentEntry>
 {
     let snapshot: Environment = environment();
+    let mut values: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
 
     for index in 0..snapshot.length()
     {
-        let next_entry: EnvironmentEntry? = snapshot.entry_at(index);
-
-        match consume next_entry
+        match snapshot.entry_at(index)
         {
-            case ?value { try push_value<EnvironmentEntry>(&mut values.*, value, kind = Creation); }
-            case none { return Error(internal std.process.allocation_child_error(kind = Creation)); }
+            case ?value { values.push(value); }
+            case none { panic("the environment has an entry for every index below its length"); }
         }
     }
 
-    return Ok(unit);
-}
-
-trusted internal func push_value<T>(
-    pos values: &mut std.collection.List<T>,
-    pos value: T,
-    kind: ChildErrorKind,
-) -> Result<unit, ChildError>
-{
-    let pushed: Result<unit, std.memory.MemoryLayoutError> = values.push(value);
-
-    match consume pushed
-    {
-        case Ok(_) { return Ok(unit); }
-        case Error(_) { return Error(internal std.process.allocation_child_error(kind = kind)); }
-    }
+    return values;
 }
 
 trusted internal func remove_environment_entry(
@@ -339,9 +300,9 @@ internal func environment_entry_index(
 
 trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildProcess, ChildError>
 {
-    let argument_views: std.collection.List<&[u8]> = try argument_spans(&state.argument_values);
+    let argument_views: std.collection.List<&[u8]> = argument_spans(&state.argument_values);
 
-    let environment_views: std.collection.List<PlatformEnvironmentEntry> = try environment_spans(
+    let environment_views: std.collection.List<PlatformEnvironmentEntry> = environment_spans(
         &state.environment_values
     );
 
@@ -478,7 +439,7 @@ trusted internal func adopt_child(pos child: &mut SpawnedChild, handle: u64)
 
 trusted internal func argument_spans(
     pos values: &std.collection.List<std.path.NativeText>
-) -> Result<std.collection.List<&[u8]>, ChildError>
+) -> std.collection.List<&[u8]>
 {
     let mut spans: std.collection.List<&[u8]> = std.collection.List<&[u8]>();
 
@@ -486,15 +447,15 @@ trusted internal func argument_spans(
 
     for entry in entries.*
     {
-        try push_value<&[u8]>(&mut spans, internal std.process.native_text_bytes(entry), kind = Creation);
+        spans.push(internal std.process.native_text_bytes(entry));
     }
 
-    return Ok(spans);
+    return spans;
 }
 
 trusted internal func environment_spans(
     pos values: &std.collection.List<EnvironmentEntry>
-) -> Result<std.collection.List<PlatformEnvironmentEntry>, ChildError>
+) -> std.collection.List<PlatformEnvironmentEntry>
 {
     let mut spans: std.collection.List<PlatformEnvironmentEntry> = std.collection.List<PlatformEnvironmentEntry>();
 
@@ -502,17 +463,15 @@ trusted internal func environment_spans(
 
     for entry in entries.*
     {
-        try push_value<PlatformEnvironmentEntry>(
-            &mut spans,
+        spans.push(
             {
                 key = internal std.process.native_text_bytes(&entry.key),
                 value = internal std.process.native_text_bytes(&entry.value),
-            },
-            kind = Creation,
+            }
         );
     }
 
-    return Ok(spans);
+    return spans;
 }
 
 trusted internal func open_child_handle(pos child: &SpawnedChild, kind: ChildErrorKind) -> Result<u64, ChildError>

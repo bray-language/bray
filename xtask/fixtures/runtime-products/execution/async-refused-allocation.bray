@@ -67,13 +67,13 @@ struct Held
 
 // Each count leaves a different number of free records, so that the call in the finalizer of the child's session has to
 // grow the pool in one of the runs.
-func hold(pos count: usize) -> Result<std.collection.List<Held>, std.memory.MemoryLayoutError>
+func hold(pos count: usize) -> std.collection.List<Held>
 {
     let mut values: std.collection.List<Held> = std.collection.List<Held>();
 
     for _ in 0..count
     {
-        try values.push(
+        values.push(
             Held
             {
                 value = 1
@@ -81,7 +81,7 @@ func hold(pos count: usize) -> Result<std.collection.List<Held>, std.memory.Memo
         );
     }
 
-    return Ok(values);
+    return values;
 }
 
 func open() -> Session

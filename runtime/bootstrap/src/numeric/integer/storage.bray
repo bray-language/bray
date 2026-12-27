@@ -30,29 +30,18 @@ trusted internal func zeroed(pos count: usize) -> Natural
         };
     }
 
-    match std.collection.List<u64>.with_capacity(count)
+    let mut values: std.collection.List<u64> = std.collection.List<u64>.with_capacity(count);
+
+    for _ in 0..count
     {
-        case Ok(value)
-        {
-            let mut values = value;
-
-            for _ in 0..count
-            {
-                match values.push(0)
-                {
-                    case Ok(_) {}
-                    case Error(_) { trusted core.target.abort(); }
-                }
-            }
-
-            return
-            {
-                storage = WordStorage.Heap(values),
-                count = count
-            };
-        }
-        case Error(_) { trusted core.target.abort(); }
+        values.push(0);
     }
+
+    return
+    {
+        storage = WordStorage.Heap(values),
+        count = count
+    };
 }
 
 internal func word_count(pos value: &Natural) -> usize

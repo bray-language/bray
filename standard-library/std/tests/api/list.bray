@@ -9,16 +9,16 @@ using std.memory;
 using std.testing;
 
 /// Creates a list with the numbers below `count` in order.
-func numbered(count: usize) -> Result<std.collection.List<usize>, std.memory.MemoryLayoutError>
+func numbered(count: usize) -> std.collection.List<usize>
 {
     let mut values: std.collection.List<usize> = std.collection.List<usize>();
 
     for number in 0..count
     {
-        try values.push(number);
+        values.push(number);
     }
 
-    return Ok(values);
+    return values;
 }
 
 func assert_holds(pos values: &std.collection.List<usize>, pos expected: &[usize])
@@ -27,9 +27,9 @@ func assert_holds(pos values: &std.collection.List<usize>, pos expected: &[usize
 }
 
 @test
-func an_element_changes_through_its_index() -> Result<unit, std.memory.MemoryLayoutError>
+func an_element_changes_through_its_index()
 {
-    let mut values: std.collection.List<usize> = try numbered(count = 4);
+    let mut values: std.collection.List<usize> = numbered(count = 4);
 
     values[1] = 10;
     values[1] += 5;
@@ -49,33 +49,29 @@ func an_element_changes_through_its_index() -> Result<unit, std.memory.MemoryLay
     let middle: [usize; 2] = [15, 20];
 
     assert(values[1..3] == middle[..]);
-
-    return Ok(unit);
 }
 
 @test
-func a_method_changes_an_element_through_its_index() -> Result<unit, std.memory.MemoryLayoutError>
+func a_method_changes_an_element_through_its_index()
 {
     let mut rows: std.collection.List<std.collection.List<usize>> = std.collection.List<std.collection.List<usize>>();
 
-    try rows.push(try numbered(count = 1));
-    try rows.push(try numbered(count = 2));
-    try rows[1].push(7);
+    rows.push(numbered(count = 1));
+    rows.push(numbered(count = 2));
+    rows[1].push(7);
 
     let expected: [usize; 3] = [0, 1, 7];
 
     assert(rows[0].length() == 1);
     assert_holds(&rows[1], &expected[..]);
-
-    return Ok(unit);
 }
 
 @test
-func changing_an_element_behind_the_end_panics() -> Result<unit, std.memory.MemoryLayoutError>
+func changing_an_element_behind_the_end_panics()
 {
-    let mut values: std.collection.List<usize> = try std.collection.List<usize>.with_capacity(8);
+    let mut values: std.collection.List<usize> = std.collection.List<usize>.with_capacity(8);
 
-    try values.push(1);
+    values.push(1);
 
     let index: usize = values.length();
 
@@ -91,20 +87,18 @@ func changing_an_element_behind_the_end_panics() -> Result<unit, std.memory.Memo
     let expected: [usize; 1] = [1];
 
     assert_holds(&values, &expected[..]);
-
-    return Ok(unit);
 }
 
 @test
-func inserting_and_removing_at_any_index_keeps_the_order_of_the_others() -> Result<unit, std.memory.MemoryLayoutError>
+func inserting_and_removing_at_any_index_keeps_the_order_of_the_others()
 {
     let count: usize = 5;
 
     for index in 0..count + 1
     {
-        let mut values: std.collection.List<usize> = try numbered(count = count);
+        let mut values: std.collection.List<usize> = numbered(count = count);
 
-        assert(try values.insert(100, index = index));
+        assert(values.insert(100, index = index));
         assert(values.length() == count + 1);
 
         for position in 0..index
@@ -127,6 +121,4 @@ func inserting_and_removing_at_any_index_keeps_the_order_of_the_others() -> Resu
 
         assert_holds(&values, &expected[..]);
     }
-
-    return Ok(unit);
 }

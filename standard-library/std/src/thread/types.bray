@@ -76,7 +76,6 @@ union ThreadError
 union ThreadNameError
 {
     Invalid;
-    Allocation;
     Platform(pos failure: ThreadFailure);
 }
 

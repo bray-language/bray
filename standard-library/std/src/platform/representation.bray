@@ -69,19 +69,6 @@ trusted internal func copy_context_text(pos address: DataPointer<u8>, length: u6
     return buffer;
 }
 
-trusted internal func context_buffer(pos capacity: usize) -> std.memory.RawBuffer<u8>
-{
-    let created: Result<std.memory.RawBuffer<u8>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<
-        u8
-    >.with_capacity(capacity);
-
-    match consume created
-    {
-        case Ok(buffer) { return buffer; }
-        case Error(_) { panic("the platform process context cannot be allocated"); }
-    }
-}
-
 trusted internal func terminated_native_text(
     pos address: DataPointer<u8>,
     length: u64,

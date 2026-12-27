@@ -1111,9 +1111,9 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
             using std.memory;
             using internal std.collection;
 
-            internal func escape() -> Result< &i32, std.memory.MemoryLayoutError> {
-                let table = try std.collection.HashTable<i32>.with_capacity(4);
-                return Ok(std.collection.hash_table_item<i32>(&table, index = 0));
+            internal func escape() -> &i32 {
+                let table = std.collection.HashTable<i32>.with_capacity(4);
+                return std.collection.hash_table_item<i32>(&table, index = 0);
             }
             "#,
             bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
@@ -1198,16 +1198,16 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
             using std.bytes;
             using std.memory;
 
-            func exercise() -> Result<usize, std.memory.MemoryLayoutError> {
+            func exercise() -> usize {
                 let bytes: [u8; 2] = [1, 2];
-                let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.from_slice(&bytes[..]);
+                let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from_slice(&bytes[..]);
 
-                try buffer.append(&bytes[..]);
-                try buffer.append(7, count = 2);
-                try buffer.resize(new_length = 8, fill = 9);
+                buffer.append(&bytes[..]);
+                buffer.append(7, count = 2);
+                buffer.resize(new_length = 8, fill = 9);
                 buffer.truncate(new_length = 3);
 
-                return Ok(buffer.as_slice().length());
+                return buffer.as_slice().length();
             }
         "#,
     ]);
@@ -2060,24 +2060,17 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
 
         trusted internal func copy_slice_to_fresh_buffer(
             pos source: &[u8],
-        ) -> Result<RawBuffer<u8>, MemoryLayoutError>
+        ) -> RawBuffer<u8>
             uses(unchecked_init)
         {
             let count: usize = source.length();
-            let created: Result<RawBuffer<u8>, MemoryLayoutError> = RawBuffer<u8>.with_capacity(count);
-
-            match consume created {
-                case Ok(buffer) {
-                    let mut buffer: RawBuffer<u8> = buffer;
-                    if count > buffer.capacity - initialized_count<u8>(&buffer) { panic("buffer too small"); }
-                    let source_pointer: DataPointer<u8> = internal slice_pointer(source, count = count);
-                    let initialized: usize = trusted internal copy_spare_raw_bytes(&mut buffer,
-                        source = source_pointer, count = count);
-                    trusted set_initialized_count(&mut buffer, count = initialized);
-                    return Ok(buffer);
-                }
-                case Error(error) { return Error(error); }
-            }
+            let mut buffer: RawBuffer<u8> = RawBuffer<u8>.with_capacity(count);
+            if count > buffer.capacity - initialized_count<u8>(&buffer) { panic("buffer too small"); }
+            let source_pointer: DataPointer<u8> = internal slice_pointer(source, count = count);
+            let initialized: usize = trusted internal copy_spare_raw_bytes(&mut buffer,
+                source = source_pointer, count = count);
+            trusted set_initialized_count(&mut buffer, count = initialized);
+            return buffer;
         }
 
         trusted internal func copy_raw_to_fresh_buffer(pos source: DataPointer<u8>, count: usize) -> RawBuffer<u8>
@@ -2816,12 +2809,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         r#"
             trusted module std.memory;
 
-            union MemoryLayoutError
-            {
-                SizeOverflow;
-                UnsupportedAlignment;
-            }
-
             trusted func copy_bytes(pos destination: &mut [u8], pos source: &[u8])
             {
                 loop
@@ -2845,14 +2832,12 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             {
                 internal value: bool;
 
-                internal construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+                internal construct with_capacity(pos capacity: usize) -> Self
                 {
-                    let buffer: Buffer =
+                    return
                     {
                         value = false,
                     };
-
-                    return Ok(buffer);
                 }
 
                 func as_slice() -> &[u8]
@@ -2869,21 +2854,21 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     }
                 }
 
-                mut func push(pos value: u8) -> Result<unit, std.memory.MemoryLayoutError>
+                mut func push(pos value: u8)
                 {
                     loop
                     {
                     }
                 }
 
-                internal mut func append_slice(pos bytes: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
+                internal mut func append_slice(pos bytes: &[u8])
                 {
                     loop
                     {
                     }
                 }
 
-                internal mut func append_repeated(pos value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
+                internal mut func append_repeated(pos value: u8, count: usize)
                 {
                     loop
                     {
@@ -2896,14 +2881,14 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                     append_repeated,
                 }
 
-                mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+                mut func reserve(additional: usize)
                 {
                     loop
                     {
                     }
                 }
 
-                mut func resize(new_length: usize, fill: u8 = 0) -> Result<unit, std.memory.MemoryLayoutError>
+                mut func resize(new_length: usize, fill: u8 = 0)
                 {
                     loop
                     {
@@ -3178,7 +3163,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
 
-            func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, std.memory.MemoryLayoutError>
+            func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, never>
             {
                 return std.format.Argument<string>(&value).write_to<std.format.ByteSink>(destination);
             }
@@ -3186,7 +3171,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             func render_integer(
                 pos destination: &mut std.format.ByteSink,
                 pos value: i32
-            ) -> Result<unit, std.memory.MemoryLayoutError>
+            ) -> Result<unit, never>
             {
                 return std.format.Argument<i32>(&value).write_to<std.format.ByteSink>(destination);
             }
@@ -4043,17 +4028,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
 
             trusted func create_buffer(pos anchor: &mut Owner) -> std.memory.RawBuffer<{element}>
             {{
-                let mut storage: std.memory.RawBuffer<{element}> = match std.memory.RawBuffer<{element}>.with_capacity(1)
-                {{
-                    case Ok(buffer)
-                    {{
-                        yield buffer;
-                    }}
-                    case Error(_)
-                    {{
-                        panic("buffer layout failed");
-                    }}
-                }};
+                let mut storage: std.memory.RawBuffer<{element}> = std.memory.RawBuffer<{element}>.with_capacity(1);
                 internal std.memory.initialize_spare<{element}>(&mut storage, {value});
                 return storage;
             }}
@@ -4161,11 +4136,7 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
             with(disposable<T>())
         {
             let moved = value;
-            let mut buffer: std.memory.RawBuffer<T> = match std.memory.RawBuffer<T>.with_capacity(1)
-            {
-                case Ok(buffer) { yield buffer; }
-                case Error(_) { panic("buffer layout failed"); }
-            };
+            let mut buffer: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(1);
 
             internal std.memory.initialize_spare<T>(&mut buffer, moved);
             return buffer;

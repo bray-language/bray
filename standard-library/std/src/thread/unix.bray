@@ -12,7 +12,6 @@ trusted internal func platform_set_current_thread_name(pos name: &string) -> Res
     let native: std.ffi.c.OwnedNarrowString = match std.ffi.c.OwnedNarrowString.from_utf8(name)
     {
         case Ok(value) { yield value; }
-        case Error(std.ffi.c.StringError.Allocation) { return Error(ThreadNameError.Allocation); }
         case Error(_) { return Error(ThreadNameError.Invalid); }
     };
 

@@ -3,6 +3,7 @@ trusted module std.thread;
 
 using core.target;
 using core.memory;
+using std.bytes;
 using std.numeric;
 using std.path;
 using internal std.platform;
@@ -20,19 +21,20 @@ trusted func current_platform_identity() -> u64
 trusted internal func platform_set_current_thread_name(pos name: &string) -> Result<unit, ThreadNameError>
     uses(foreign_call)
 {
-    let native: std.path.NativeText = match consume std.path.NativeText.from_string(name)
+    if std.bytes.find(name.as_bytes(), 0) matches ?_
     {
-        case Ok(value) { yield value; }
-        case Error(std.path.PathError.MemoryLayout) { return Error(ThreadNameError.Allocation); }
-        case Error(_) { return Error(ThreadNameError.Invalid); }
-    };
+        return Error(ThreadNameError.Invalid);
+    }
 
-    let bytes: &[u8] = internal std.path.native_bytes(&native);
+    let native: std.path.NativeText = std.path.NativeText.from_string(name);
 
-    let terminated: std.memory.RawBuffer<u16> = match internal std.platform.owned_windows_text(bytes, terminate = true)
+    let terminated: std.memory.RawBuffer<u16> = match internal std.platform.owned_windows_text(
+        internal std.path.native_bytes(&native),
+        terminate = true,
+    )
     {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(ThreadNameError.Allocation); }
+        case Ok(text) { yield text; }
+        case Error(_) { panic("encoded text has a whole number of UTF-16 units"); }
     };
 
     let description: DataPointer<u16> = std.memory.pointer<u16>(&terminated);

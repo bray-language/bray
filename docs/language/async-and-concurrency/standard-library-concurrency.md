@@ -495,7 +495,6 @@ union ThreadError
 union ThreadNameError
 {
     Invalid;
-    Allocation;
     Platform(pos failure: ThreadFailure);
 }
 
@@ -559,7 +558,7 @@ and `none` otherwise. The numeric code is inspection data and does not change th
 Bray-created native thread until one is published. Repeated wake calls before the next park coalesce into one token.
 The token publication and consumption establish release and acquire visibility. Spurious platform wakeups remain inside
 the implementation. `set_current_name` names the current operating-system thread using target-native text conversion.
-An invalid name, conversion allocation failure, or target failure remains distinguishable through `ThreadNameError`.
+An invalid name and a target failure remain distinguishable through `ThreadNameError`.
 
 After waiting, automatic thread-owner finalization treats an unobserved `Completed(T)` by the payload rules below,
 accepts `Cancelled`, and propagates an unobserved thread panic. When another panic is already active, the thread panic

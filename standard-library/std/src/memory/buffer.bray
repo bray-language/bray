@@ -49,6 +49,7 @@ struct RawBuffer<T>
 
     /// Creates a buffer with memory for `capacity` elements.
     trusted construct with_capacity(pos capacity: usize) -> Self
+        ensures(result.capacity == capacity, result.initialized == 0)
         uses(manual_alloc)
     {
         if capacity == 0
@@ -58,13 +59,11 @@ struct RawBuffer<T>
 
         require_layout<T>(count = capacity);
 
-        let buffer: RawBuffer<T> = trusted internal allocate_buffer<T>(
+        return trusted internal allocate_buffer<T>(
             capacity = capacity,
             bytes = stride_of<T>() * capacity,
             align = align_of<T>(),
         );
-
-        return buffer;
     }
 }
 

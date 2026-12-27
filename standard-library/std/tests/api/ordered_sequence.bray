@@ -33,17 +33,16 @@ impl KeyedValueComparable = KeyedValue(Comparable<KeyedValue>)
     }
 }
 
-func keyed_value(key: u32, position: u32) -> Result<KeyedValue, std.memory.MemoryLayoutError>
+func keyed_value(key: u32, position: u32) -> KeyedValue
 {
     let bytes: bytes<1> = [std.numeric.truncate_to<u8>(position)];
 
-    return Ok(
-        {
-            key = key,
-            position = position,
-            bytes = try std.bytes.Buffer.from_slice(&bytes[..]),
-        }
-    );
+    return
+    {
+        key = key,
+        position = position,
+        bytes = std.bytes.Buffer.from_slice(&bytes[..]),
+    };
 }
 
 /// Returns the number after `state` in a fixed sequence without an obvious order.
@@ -54,19 +53,19 @@ func scrambled(pos state: u32) -> u32
 
 const LARGE_COUNT: usize = 1000;
 
-trusted func scrambled_list() -> Result<std.collection.List<u32>, std.memory.MemoryLayoutError>
+trusted func scrambled_list() -> std.collection.List<u32>
 {
-    let mut values: std.collection.List<u32> = try std.collection.List<u32>.with_capacity(LARGE_COUNT);
+    let mut values: std.collection.List<u32> = std.collection.List<u32>.with_capacity(LARGE_COUNT);
     let mut state: u32 = 1;
 
     for _ in 0..LARGE_COUNT
     {
         state = scrambled(state);
 
-        try values.push(state);
+        values.push(state);
     }
 
-    return Ok(values);
+    return values;
 }
 
 func assert_ascending(pos values: &[u32])
@@ -78,29 +77,25 @@ func assert_ascending(pos values: &[u32])
 }
 
 @test
-trusted func sort_stable_orders_a_large_list() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_stable_orders_a_large_list()
 {
-    let mut values: std.collection.List<u32> = try scrambled_list();
+    let mut values: std.collection.List<u32> = scrambled_list();
 
     values.sort_stable();
 
     assert(values.length() == LARGE_COUNT);
     assert_ascending(values.as_slice());
-
-    return Ok(unit);
 }
 
 @test
-trusted func sort_unstable_orders_a_large_list() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_unstable_orders_a_large_list()
 {
-    let mut values: std.collection.List<u32> = try scrambled_list();
+    let mut values: std.collection.List<u32> = scrambled_list();
 
     values.sort_unstable();
 
     assert(values.length() == LARGE_COUNT);
     assert_ascending(values.as_slice());
-
-    return Ok(unit);
 }
 
 /// A sequence of its own, which only compares and exchanges elements.
@@ -191,13 +186,13 @@ func shaped(shape: usize, index: usize) -> u32
 const SHAPES: usize = 9;
 
 /// Counts how often each number up to `LARGE_COUNT` occurs.
-func occurrences(pos values: &[u32]) -> Result<std.collection.List<u32>, std.memory.MemoryLayoutError>
+func occurrences(pos values: &[u32]) -> std.collection.List<u32>
 {
     let mut counts: std.collection.List<u32> = std.collection.List<u32>();
 
     for _ in 0..LARGE_COUNT + 1
     {
-        try counts.push(0);
+        counts.push(0);
     }
 
     for value in values.*
@@ -205,12 +200,12 @@ func occurrences(pos values: &[u32]) -> Result<std.collection.List<u32>, std.mem
         counts.as_slice_mut()[value.* as usize] += 1;
     }
 
-    return Ok(counts);
+    return counts;
 }
 
 /// Sorts a sequence of every shape in all ways, and checks that the same elements are in order afterwards.
 @test
-trusted func every_sort_orders_sequences_of_every_shape() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func every_sort_orders_sequences_of_every_shape()
 {
     for shape in 0..SHAPES
     {
@@ -220,10 +215,10 @@ trusted func every_sort_orders_sequences_of_every_shape() -> Result<unit, std.me
 
             for index in 0..LARGE_COUNT
             {
-                try values.push(shaped(shape = shape, index = index));
+                values.push(shaped(shape = shape, index = index));
             }
 
-            let expected: std.collection.List<u32> = try occurrences(values.as_slice());
+            let expected: std.collection.List<u32> = occurrences(values.as_slice());
 
             match way
             {
@@ -251,7 +246,7 @@ trusted func every_sort_orders_sequences_of_every_shape() -> Result<unit, std.me
 
             assert_ascending(values.as_slice());
 
-            let counted: std.collection.List<u32> = try occurrences(values.as_slice());
+            let counted: std.collection.List<u32> = occurrences(values.as_slice());
 
             for number in 0..expected.length()
             {
@@ -259,8 +254,6 @@ trusted func every_sort_orders_sequences_of_every_shape() -> Result<unit, std.me
             }
         }
     }
-
-    return Ok(unit);
 }
 
 /// A value that is large enough for a split to move only the values on the wrong side of the pivot.
@@ -279,7 +272,7 @@ impl LargeValueComparable = LargeValue(Comparable<LargeValue>)
 }
 
 @test
-trusted func sort_unstable_orders_large_values_of_every_shape() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_unstable_orders_large_values_of_every_shape()
 {
     for shape in 0..SHAPES
     {
@@ -290,9 +283,9 @@ trusted func sort_unstable_orders_large_values_of_every_shape() -> Result<unit, 
         {
             let key: u32 = shaped(shape = shape, index = index);
 
-            try keys.push(key);
+            keys.push(key);
 
-            try values.push(
+            values.push(
                 {
                     key = key,
                     copies = [key; 30]
@@ -309,15 +302,13 @@ trusted func sort_unstable_orders_large_values_of_every_shape() -> Result<unit, 
             assert(values[index].copies[29] == keys[index]);
         }
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func a_part_without_steps_left_is_sorted_as_a_heap() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func a_part_without_steps_left_is_sorted_as_a_heap()
 {
-    let mut values: std.collection.List<u32> = try scrambled_list();
-    let mut expected: std.collection.List<u32> = try scrambled_list();
+    let mut values: std.collection.List<u32> = scrambled_list();
+    let mut expected: std.collection.List<u32> = scrambled_list();
 
     internal std.order.sort_part<std.collection.List<u32>, std.order.InsertionSort<std.collection.List<u32>>>(
         &mut values,
@@ -335,25 +326,21 @@ trusted func a_part_without_steps_left_is_sorted_as_a_heap() -> Result<unit, std
     {
         assert(values[index] == expected[index]);
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func sort_stable_accepts_values_without_a_size() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_stable_accepts_values_without_a_size()
 {
     let mut values: std.collection.List<EmptyValue> = std.collection.List<EmptyValue>();
 
     for _ in 0..100
     {
-        try values.push( {});
+        values.push( {});
     }
 
     values.sort_stable();
 
     assert(values.length() == 100);
-
-    return Ok(unit);
 }
 
 /// Always comes before the value that it is compared with, so no order of them satisfies the comparison.
@@ -370,7 +357,7 @@ impl EmptyValueComparable = EmptyValue(Comparable<EmptyValue>)
 }
 
 @test
-trusted func sort_stable_keeps_the_order_of_equal_owned_values() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_stable_keeps_the_order_of_equal_owned_values()
 {
     let mut values: std.collection.List<KeyedValue> = std.collection.List<KeyedValue>();
     let count: u32 = 200;
@@ -380,7 +367,7 @@ trusted func sort_stable_keeps_the_order_of_equal_owned_values() -> Result<unit,
     {
         state = scrambled(state);
 
-        try values.push(try keyed_value(key = state % 7, position = position));
+        values.push(keyed_value(key = state % 7, position = position));
     }
 
     values.sort_stable();
@@ -393,12 +380,10 @@ trusted func sort_stable_keeps_the_order_of_equal_owned_values() -> Result<unit,
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
         assert(current.bytes.as_slice()[0] == std.numeric.truncate_to<u8>(current.position));
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func sorting_leaves_empty_and_single_element_lists_unchanged() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sorting_leaves_empty_and_single_element_lists_unchanged()
 {
     let mut values: std.collection.List<u32> = std.collection.List<u32>();
 
@@ -407,25 +392,23 @@ trusted func sorting_leaves_empty_and_single_element_lists_unchanged() -> Result
 
     assert(values.is_empty());
 
-    try values.push(7);
+    values.push(7);
     values.sort_stable();
     values.sort_unstable();
 
     assert(values.as_slice()[0] == 7);
-
-    return Ok(unit);
 }
 
 /// Creates a full deque whose values continue at the start of the storage after its first half.
-trusted func wrapped_deque(count: u32) -> Result<std.collection.Deque<KeyedValue>, std.memory.MemoryLayoutError>
+trusted func wrapped_deque(count: u32) -> std.collection.Deque<KeyedValue>
 {
-    let mut values: std.collection.Deque<KeyedValue> = try std.collection.Deque<KeyedValue>.with_capacity(
+    let mut values: std.collection.Deque<KeyedValue> = std.collection.Deque<KeyedValue>.with_capacity(
         count as usize
     );
 
     for _ in 0..count / 2
     {
-        try values.push_back(try keyed_value(key = 0, position = 0));
+        values.push_back(keyed_value(key = 0, position = 0));
     }
 
     let mut state: u32 = 1;
@@ -442,19 +425,19 @@ trusted func wrapped_deque(count: u32) -> Result<std.collection.Deque<KeyedValue
 
         state = scrambled(state);
 
-        try values.push_back(try keyed_value(key = state % 11, position = position));
+        values.push_back(keyed_value(key = state % 11, position = position));
     }
 
     assert(values.length() == count as usize);
     assert(values.capacity() == count as usize);
 
-    return Ok(values);
+    return values;
 }
 
 @test
-trusted func sort_stable_orders_a_wrapped_deque() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_stable_orders_a_wrapped_deque()
 {
-    let mut values: std.collection.Deque<KeyedValue> = try wrapped_deque(count = 64);
+    let mut values: std.collection.Deque<KeyedValue> = wrapped_deque(count = 64);
 
     values.sort_stable();
 
@@ -467,14 +450,12 @@ trusted func sort_stable_orders_a_wrapped_deque() -> Result<unit, std.memory.Mem
 
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func sort_unstable_orders_a_wrapped_deque() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_unstable_orders_a_wrapped_deque()
 {
-    let mut values: std.collection.Deque<KeyedValue> = try wrapped_deque(count = 64);
+    let mut values: std.collection.Deque<KeyedValue> = wrapped_deque(count = 64);
 
     values.sort_unstable();
 
@@ -482,14 +463,12 @@ trusted func sort_unstable_orders_a_wrapped_deque() -> Result<unit, std.memory.M
     {
         assert(values[index - 1].key <= values[index].key);
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func sort_stable_orders_a_wrapped_deque_with_room_left() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func sort_stable_orders_a_wrapped_deque_with_room_left()
 {
-    let mut values: std.collection.Deque<KeyedValue> = try wrapped_deque(count = 64);
+    let mut values: std.collection.Deque<KeyedValue> = wrapped_deque(count = 64);
 
     for _ in 0..10
     {
@@ -509,50 +488,44 @@ trusted func sort_stable_orders_a_wrapped_deque_with_room_left() -> Result<unit,
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
         assert(current.bytes.as_slice()[0] == std.numeric.truncate_to<u8>(current.position));
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func deque_search_uses_logical_positions() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func deque_search_uses_logical_positions()
 {
-    let mut values: std.collection.Deque<i32> = try std.collection.Deque<i32>.with_capacity(3);
+    let mut values: std.collection.Deque<i32> = std.collection.Deque<i32>.with_capacity(3);
 
-    try values.push_back(0);
-    try values.push_back(0);
-    try values.push_back(1);
+    values.push_back(0);
+    values.push_back(0);
+    values.push_back(1);
 
     _ = values.pop_front();
     _ = values.pop_front();
 
-    try values.push_back(5);
-    try values.push_back(9);
+    values.push_back(5);
+    values.push_back(9);
 
     assert(values.capacity() == 3);
     assert(values.find(&5) matches ?1);
     assert(values.binary_search(&9) matches ?2);
     assert(values.binary_search(&4) matches none);
-
-    return Ok(unit);
 }
 
 @test
-trusted func find_returns_the_first_equal_element() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func find_returns_the_first_equal_element()
 {
     let mut values: std.collection.List<i32> = std.collection.List<i32>();
 
-    try values.push(4);
-    try values.push(2);
-    try values.push(2);
+    values.push(4);
+    values.push(2);
+    values.push(2);
 
     assert(values.find(&2) matches ?1);
     assert(values.find(&3) matches none);
-
-    return Ok(unit);
 }
 
 @test
-trusted func binary_search_finds_every_element_of_a_sorted_list() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func binary_search_finds_every_element_of_a_sorted_list()
 {
     let mut values: std.collection.List<u32> = std.collection.List<u32>();
 
@@ -560,7 +533,7 @@ trusted func binary_search_finds_every_element_of_a_sorted_list() -> Result<unit
 
     for value in 0..count
     {
-        try values.push(value * 2);
+        values.push(value * 2);
     }
 
     for index in 0..values.length()
@@ -571,8 +544,6 @@ trusted func binary_search_finds_every_element_of_a_sorted_list() -> Result<unit
         assert(std.testing.assert_present<usize>(values.binary_search(&value)) == index);
         assert(values.binary_search(&absent) matches none);
     }
-
-    return Ok(unit);
 }
 
 @test
@@ -732,7 +703,7 @@ const CONTRADICTING_COUNT: u32 = 200;
 const ALMOST_IN_ORDER: u32 = 2000000;
 
 @test
-trusted func contradicting_comparisons_keep_every_value() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func contradicting_comparisons_keep_every_value()
 {
     for way in 0..5
     {
@@ -751,7 +722,7 @@ trusted func contradicting_comparisons_keep_every_value() -> Result<unit, std.me
 
         for key in 0..CONTRADICTING_COUNT
         {
-            try values.push(
+            values.push(
                 {
                     answers = &answers,
                     key = key
@@ -777,8 +748,6 @@ trusted func contradicting_comparisons_keep_every_value() -> Result<unit, std.me
 
         assert(values.length() == 200);
     }
-
-    return Ok(unit);
 }
 
 /// Counts what happens to all values of a sort.
@@ -818,22 +787,20 @@ impl FallibleValueComparable = FallibleValue(Comparable<FallibleValue>)
 const FALLIBLE_COUNT: u32 = 40;
 
 @test
-trusted func a_failed_comparison_leaves_every_value_in_the_list() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func a_failed_comparison_leaves_every_value_in_the_list()
 {
     // Without an ascending start the values are split. With a long one the rest is merged into it, in another way if it
     // has few values.
-    try fail_each_comparison(ascending = 0, stable = false);
+    fail_each_comparison(ascending = 0, stable = false);
 
-    try fail_each_comparison(ascending = 0, stable = true);
-    try fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = false);
-    try fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = true);
-    try fail_each_comparison(ascending = FALLIBLE_COUNT - 2, stable = true);
-
-    return Ok(unit);
+    fail_each_comparison(ascending = 0, stable = true);
+    fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = false);
+    fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = true);
+    fail_each_comparison(ascending = FALLIBLE_COUNT - 2, stable = true);
 }
 
 /// Sorts the same values with more and more comparisons until no comparison fails.
-func fail_each_comparison(ascending: u32, stable: bool) -> Result<unit, std.memory.MemoryLayoutError>
+func fail_each_comparison(ascending: u32, stable: bool)
 {
     let mut count: usize = 0;
 
@@ -845,7 +812,7 @@ func fail_each_comparison(ascending: u32, stable: bool) -> Result<unit, std.memo
             comparisons = core.atomic.initialize<usize>(count),
         };
 
-        let failed: bool = try sorting_fails(ascending = ascending, stable = stable, sort = &sort);
+        let failed: bool = sorting_fails(ascending = ascending, stable = stable, sort = &sort);
 
         assert(core.atomic.load<usize, 0>(&sort.dropped) == 40);
 
@@ -858,12 +825,10 @@ func fail_each_comparison(ascending: u32, stable: bool) -> Result<unit, std.memo
     }
 
     assert(count > 40);
-
-    return Ok(unit);
 }
 
 /// Sorts a list of values and checks that every value stays in it.
-func sorting_fails(ascending: u32, stable: bool, sort: &FallibleSort) -> Result<bool, std.memory.MemoryLayoutError>
+func sorting_fails(ascending: u32, stable: bool, sort: &FallibleSort) -> bool
 {
     let mut values: std.collection.List<FallibleValue> = std.collection.List<FallibleValue>();
 
@@ -878,7 +843,7 @@ func sorting_fails(ascending: u32, stable: bool, sort: &FallibleSort) -> Result<
             yield index * 17 % FALLIBLE_COUNT;
         };
 
-        try values.push(
+        values.push(
             {
                 sort = sort,
                 key = key
@@ -906,7 +871,7 @@ func sorting_fails(ascending: u32, stable: bool, sort: &FallibleSort) -> Result<
     assert(key_sum(values.as_slice()) == expected);
     assert(core.atomic.load<usize, 0>(&sort.dropped) == 0);
 
-    return Ok(sorted matches Error(_));
+    return sorted matches Error(_);
 }
 
 func key_sum(pos values: &[FallibleValue]) -> u32
@@ -1003,7 +968,7 @@ func assert_stable(pos values: &[SmallKeyedValue])
 }
 
 @test
-func sort_stable_keeps_small_equal_elements_in_order() -> Result<unit, std.memory.MemoryLayoutError>
+func sort_stable_keeps_small_equal_elements_in_order()
 {
     let mut values: std.collection.List<SmallKeyedValue> = std.collection.List<SmallKeyedValue>();
     let mut state: u32 = 1;
@@ -1012,7 +977,7 @@ func sort_stable_keeps_small_equal_elements_in_order() -> Result<unit, std.memor
     {
         state = scrambled(state);
 
-        try values.push(
+        values.push(
             {
                 key = state % 5,
                 position = position
@@ -1023,12 +988,10 @@ func sort_stable_keeps_small_equal_elements_in_order() -> Result<unit, std.memor
     values.sort_stable();
 
     assert_stable(values.as_slice());
-
-    return Ok(unit);
 }
 
 @test
-func sort_stable_keeps_equal_elements_in_order_behind_a_sorted_start() -> Result<unit, std.memory.MemoryLayoutError>
+func sort_stable_keeps_equal_elements_in_order_behind_a_sorted_start()
 {
     let mut values: std.collection.List<SmallKeyedValue> = std.collection.List<SmallKeyedValue>();
     let new_elements: u32 = SMALL_COUNT / 20;
@@ -1045,7 +1008,7 @@ func sort_stable_keeps_equal_elements_in_order_behind_a_sorted_start() -> Result
             yield scrambled(position) % 5;
         };
 
-        try values.push(
+        values.push(
             {
                 key = key,
                 position = position
@@ -1056,6 +1019,4 @@ func sort_stable_keeps_equal_elements_in_order_behind_a_sorted_start() -> Result
     values.sort_stable();
 
     assert_stable(values.as_slice());
-
-    return Ok(unit);
 }

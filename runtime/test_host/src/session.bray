@@ -442,11 +442,7 @@ internal func finish()
 // The exit status names this step, and the runner has no other channel for the cause.
 internal func write_result(pos result: &[u8]) -> bool
 {
-    let key = match consume std.path.NativeText.from_string(&"BRAY_TEST_RESULT_PATH")
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return false; }
-    };
+    let key = std.path.NativeText.from_string(&"BRAY_TEST_RESULT_PATH");
 
     let value = match consume std.process.current_environment_value(&key)
     {

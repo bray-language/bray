@@ -6,18 +6,16 @@ struct CallbackContext<State>
 {
     internal mut storage: std.memory.RawBuffer<State>;
 
-    trusted construct(pos state: State) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct(pos state: State) -> Self
     {
-        let mut storage: std.memory.RawBuffer<State> = try std.memory.RawBuffer<State>.with_capacity(1);
+        let mut storage: std.memory.RawBuffer<State> = std.memory.RawBuffer<State>.with_capacity(1);
 
         internal std.memory.initialize_spare<State>(&mut storage, state);
 
-        let context: CallbackContext<State> =
+        return
         {
             storage = storage,
         };
-
-        return Ok(context);
     }
 }
 
