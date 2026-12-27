@@ -81,23 +81,36 @@ impl ExpressionTypeEntry {
 pub struct CheckedExpressionTypes {
     unit: BoundUnitId,
     kind: BoundUnitKind,
-    entries: Arc<[ExpressionTypeEntry]>,
+    /// The results by the position of their expression.
+    results: Arc<[Option<ExpressionTypeResult>]>,
     box_views: Arc<[(BoundExpressionId, TypeId)]>,
     flexible_callables: Arc<[BoundExpressionId]>,
     callable_result_type: Option<TypeId>,
 }
 
 impl CheckedExpressionTypes {
-    /// Creates a complete expression type table in expression ID order.
+    /// Creates a complete expression type table from entries in any order.
+    ///
+    /// Panics when an expression belongs to another unit.
     pub fn new(unit: BoundUnitId, kind: BoundUnitKind, entries: impl IntoIterator<Item = ExpressionTypeEntry>) -> Self {
-        let mut entries = entries.into_iter().collect::<Vec<_>>();
+        let mut results = Vec::new();
 
-        entries.sort_unstable_by_key(|entry| entry.expression());
+        for entry in entries {
+            assert_eq!(entry.expression().unit(), unit, "an expression type belongs to its unit");
+
+            let index = index(entry.expression());
+
+            if results.len() <= index {
+                results.resize(index + 1, None);
+            }
+
+            results[index] = Some(entry.result());
+        }
 
         Self {
             unit,
             kind,
-            entries: entries.into(),
+            results: results.into(),
             box_views: Arc::default(),
             flexible_callables: Arc::default(),
             callable_result_type: None,
@@ -145,16 +158,21 @@ impl CheckedExpressionTypes {
     }
 
     /// Returns entries in canonical bound-expression ID order.
-    pub fn entries(&self) -> &[ExpressionTypeEntry] {
-        &self.entries
+    pub fn entries(&self) -> impl Iterator<Item = ExpressionTypeEntry> + '_ {
+        (0..).zip(&*self.results).filter_map(|(slot, result)| {
+            let expression = BoundExpressionId::from_slot(self.unit, slot);
+
+            result.map(|result| ExpressionTypeEntry::new(expression, result))
+        })
     }
 
     /// Returns the type result for one expression occurrence.
     pub fn expression(&self, expression: BoundExpressionId) -> Option<ExpressionTypeResult> {
-        self.entries
-            .binary_search_by_key(&expression, |entry| entry.expression())
-            .ok()
-            .map(|index| self.entries[index].result())
+        if expression.unit() != self.unit {
+            return None;
+        }
+
+        self.results.get(index(expression)).copied().flatten()
     }
 
     /// Returns the expressions whose box becomes a box of a trait view in its place, each with the type of that view.
@@ -188,8 +206,12 @@ impl CheckedExpressionTypes {
 
     /// Returns whether any expression required type recovery.
     pub fn is_recovered(&self) -> bool {
-        self.entries.iter().any(|entry| entry.result().is_recovered())
+        self.results.iter().flatten().any(|result| result.is_recovered())
     }
+}
+
+fn index(expression: BoundExpressionId) -> usize {
+    expression.to_index().expect("an expression of a unit has a position")
 }
 
 #[cfg(test)]
@@ -224,7 +246,7 @@ mod tests {
         );
 
         assert_eq!(
-            types.entries(),
+            types.entries().collect::<Vec<_>>(),
             [
                 ExpressionTypeEntry::new(first, result),
                 ExpressionTypeEntry::new(second, result),
