@@ -183,7 +183,7 @@ impl Compilation {
         Ok(DiagnosticResult::new(outcome, diagnostics))
     }
 
-    fn evaluate_constraint_once(
+    pub(super) fn evaluate_constraint_once(
         &self,
         owner: bray_symbols::GenericOwnerId,
         constraint: &GenericConstraintTemplate,
