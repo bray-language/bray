@@ -124,6 +124,7 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
     // Finishing the scope transfers its two actual owners. Restoring the saved
     // attachment owner cannot replace the independent counted Current value.
     let isolated = owner.isolated;
+
     let status = owner.status;
 
     let take = trusted lambda(pos owner: EntryScope) -> (Current, bray.runtime.bootstrap.host.ExecutionOwner?, Current?)
