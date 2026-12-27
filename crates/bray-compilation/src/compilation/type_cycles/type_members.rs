@@ -37,7 +37,7 @@ impl Compilation {
         ty: TypeId,
     ) -> Result<bool, FactQueryError> {
         let values = context.semantic_values();
-        let mut pending = named_type_members(values, ty);
+        let mut pending = named_type_members(values, SemanticReference::Type(ty));
 
         if pending.is_empty() {
             return Ok(false);
@@ -67,7 +67,7 @@ impl Compilation {
 
             if !is_endless {
                 earlier.push(selected.substitution);
-                pending.extend(named_type_members(values, selected.ty));
+                pending.extend(named_type_members(values, SemanticReference::Type(selected.ty)));
             }
         }
 
@@ -152,17 +152,20 @@ impl Compilation {
 
 /// A type member of a trait as a type names it, as in `T(Source).Input`.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
-struct NamedTypeMember {
-    subject: TypeId,
-    application: TraitApplicationId,
-    member: TraitTypeMemberSymbolId,
+pub(in crate::compilation) struct NamedTypeMember {
+    pub(in crate::compilation) subject: TypeId,
+    pub(in crate::compilation) application: TraitApplicationId,
+    pub(in crate::compilation) member: TraitTypeMemberSymbolId,
 }
 
-/// Returns the type members of traits that a type names anywhere.
-fn named_type_members(values: &SemanticValueStore, ty: TypeId) -> Vec<NamedTypeMember> {
+/// Returns the type members of traits that a type or a trait application names anywhere.
+pub(in crate::compilation) fn named_type_members(
+    values: &SemanticValueStore,
+    named_in: SemanticReference,
+) -> Vec<NamedTypeMember> {
     let mut found = Vec::new();
     let mut seen = HashSet::new();
-    let mut pending = vec![SemanticReference::Type(ty)];
+    let mut pending = vec![named_in];
 
     while let Some(reference) = pending.pop() {
         if !seen.insert(reference.clone()) {

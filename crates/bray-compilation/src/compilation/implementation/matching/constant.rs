@@ -481,7 +481,7 @@ mod tests {
         assert_eq!(call_matcher.match_constant(pattern_call, actual_call), Ok(true));
 
         assert_eq!(
-            call_matcher.arguments.get(&parameter_id),
+            call_matcher.known.arguments.get(&parameter_id),
             Some(&bray_symbols::GenericArgument::Constant(value_term))
         );
 
@@ -515,7 +515,7 @@ mod tests {
             );
 
             assert_eq!(
-                projection_matcher.arguments.get(&parameter_id),
+                projection_matcher.known.arguments.get(&parameter_id),
                 Some(&bray_symbols::GenericArgument::Constant(value_term))
             );
         }
@@ -558,7 +558,7 @@ mod tests {
         assert_eq!(matcher.match_constant(pattern, actual), Ok(true));
 
         assert_eq!(
-            matcher.arguments.get(&parameter_id),
+            matcher.known.arguments.get(&parameter_id),
             Some(&bray_symbols::GenericArgument::Constant(child_term))
         );
     }

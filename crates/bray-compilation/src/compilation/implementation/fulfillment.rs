@@ -100,7 +100,10 @@ pub(in crate::compilation) fn implementation_instance_requirement(
         .substitute_trait_application(application, instance.substitution())
         .map_err(FactQueryError::SemanticValueStore)?;
 
-    Ok(ImplementationRequirementKey::new(subject, application))
+    binding_context.compilation().evaluated_requirement(
+        ImplementationRequirementKey::new(subject, application),
+        binding_context.cancellation(),
+    )
 }
 
 pub(in crate::compilation) fn selected_type_valued_member(
