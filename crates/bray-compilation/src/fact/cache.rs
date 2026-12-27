@@ -22,6 +22,8 @@ pub(crate) struct FactCell<T> {
 struct FactCellStorage<T> {
     publication: OnceLock<FactCellPublication<T>>,
     published: AtomicBool,
+    /// Whether a second evaluation has started to end a deadlock. The first one can still run after the publication.
+    superseded: AtomicBool,
     state: Mutex<FactCellState>,
     changed: Condvar,
     #[cfg(test)]
@@ -114,6 +116,7 @@ impl<T> FactCell<T> {
             storage: Arc::new(FactCellStorage {
                 published: AtomicBool::new(publication.get().is_some()),
                 publication,
+                superseded: AtomicBool::new(false),
                 state: Mutex::new(state),
                 changed: Condvar::new(),
                 #[cfg(test)]
@@ -324,7 +327,14 @@ impl<T> FactCell<T> {
         let mut query_request = profile.map(|(profile, query)| profile.start_query_request(query));
 
         if let Some(publication) = self.published(&key) {
-            runtime.check_request_cycle(requested)?;
+            // The only evaluation of a published fact has ended, so the request can't come from it. An own cycle key
+            // stands for other facts too.
+            if cycle_key.is_some() || self.storage.superseded.load(Ordering::Relaxed) {
+                runtime.check_request_cycle(requested)?;
+            } else {
+                debug_assert_eq!(runtime.check_request_cycle(requested), Ok(()));
+            }
+
             cancellation.check()?;
             runtime.record_completed_request(publication.fact)?;
             record_cache_outcome(&mut query_request, true);
@@ -437,6 +447,10 @@ impl<T> FactCell<T> {
 
                         if !may_start(&state) {
                             return Ok(None);
+                        }
+
+                        if superseded.is_some() {
+                            self.storage.superseded.store(true, Ordering::Relaxed);
                         }
 
                         record_cache_outcome(&mut query_request, false);
@@ -1078,24 +1092,52 @@ mod tests {
         let child = FactCell::new();
         let parent_key = CompilationFactKey::DeclarationTable;
         let child_key = CompilationFactKey::SyntaxTree;
+        let cycle_key = CompilationFactKey::ProductSourceGraph;
 
-        assert_eq!(
-            child.get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(1_u32)),
-            Ok(&1)
-        );
+        let request_child = || {
+            child
+                .get_or_compute_with_cycle_key(&runtime, child_key.clone(), cycle_key.clone(), &cancellation, || {
+                    Ok(1_u32)
+                })
+                .copied()
+        };
+
+        assert_eq!(request_child(), Ok(1));
 
         let cycle =
-            parent.get_or_compute_with_cycle_key(&runtime, parent_key, child_key.clone(), &cancellation, || {
-                child
-                    .get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(2_u32))
-                    .copied()
-            });
+            parent.get_or_compute_with_cycle_key(&runtime, parent_key, cycle_key.clone(), &cancellation, request_child);
 
         let Err(FactQueryError::Cycle(cycle)) = cycle else {
             panic!("published recursive dependency must report a cycle");
         };
 
-        assert_eq!(cycle.facts(), &[child_key.clone(), child_key.clone()]);
+        assert_eq!(cycle.facts(), &[cycle_key.clone(), cycle_key]);
+    }
+
+    #[test]
+    fn an_evaluation_that_another_one_overtakes_still_finds_its_cycle() {
+        let runtime = FactRuntime::default();
+        let cancellation = CancellationToken::new();
+        let key = CompilationFactKey::SyntaxTree;
+
+        let cell = FactCell::new();
+
+        assert_eq!(cell.get_or_compute(&runtime, key.clone(), &cancellation, || Ok(1_u32)), Ok(&1));
+
+        cell.storage.superseded.store(true, Ordering::Relaxed);
+
+        // The first evaluation still runs, and asks for its own fact after the second one published it.
+        let first = FactCell::new();
+
+        let cycle = first.get_or_compute(&runtime, key.clone(), &cancellation, || {
+            cell.get_or_compute(&runtime, key.clone(), &cancellation, || Ok(2_u32)).copied()
+        });
+
+        let Err(FactQueryError::Cycle(cycle)) = cycle else {
+            panic!("an evaluation that needs its own fact must report a cycle");
+        };
+
+        assert_eq!(cycle.facts(), &[key.clone(), key]);
     }
 
     #[test]

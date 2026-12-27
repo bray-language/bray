@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use bray_binder::BinderDependency;
 use bray_bound_tree::BoundUnitKey;
+use bray_checker::RepresentationTypes;
 use bray_codegen::CodegenConfiguration;
 use bray_declarations::{
     DeclarationChunkResult, DeclarationTable, DeclarationTableResult, SyntaxAnchor, discover_source_unit_declarations,
@@ -204,6 +205,7 @@ impl Compilation {
                 test_discoveries: FactCellMap::new(),
                 available_compiler_known_symbols: OnceLock::new(),
                 language_predicates: OnceLock::new(),
+                representation_types: RepresentationTypes::default(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
                 bound_unit_identities: BoundUnitIdentityMap::default(),

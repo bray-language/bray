@@ -54,6 +54,8 @@ impl BuildArguments<'_> {
 
         arguments.extend([
             "build".to_owned(),
+            // Some programs are trusted modules.
+            "--accept-trusted-code".to_owned(),
             "--package".to_owned(),
             self.package.to_owned(),
             "--product".to_owned(),
@@ -65,8 +67,6 @@ impl BuildArguments<'_> {
             "--release".to_owned(),
             "--artifact".to_owned(),
             artifact.to_owned(),
-            // The corpus is part of this repository and some workloads call the system directly.
-            "--accept-trusted-code".to_owned(),
         ]);
 
         if application {
