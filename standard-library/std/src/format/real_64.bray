@@ -1,27 +1,22 @@
 trusted module std.format;
 
-using core.memory;
-using std.memory;
+using std.numeric;
 
-// These concrete numeric representations have equal size and alignment and no padding.
-trusted internal func real64_pointer(pos value: &r64) -> DataPointer<u64>
-    ensures(
-        trusted core.memory.valid_read<u64>(pointer = result, count = 1),
-        trusted core.memory.aligned_for<u64>(pointer = result),
-        trusted core.memory.initialized_as<u64>(pointer = result),
-    )
-    uses(layout_reinterpret)
+internal func real64_bits(pos value: &r64) -> u128
 {
-    return trusted std.memory.reinterpret<u64, r64>(std.memory.address_of<r64>(value));
+    return same_bits<u64, r64>(value.*) as u128;
 }
 
-trusted internal func real64_bits(pos value: &r64) -> u128
-    uses(raw_memory)
+internal func real64_from_bits(pos bits: u64) -> r64
 {
-    let pointer: DataPointer<u64> = real64_pointer(value);
-    let bits: u64 = trusted std.memory.read<u64>(pointer);
+    return same_bits<r64, u64>(bits);
+}
 
-    return bits as u128;
+internal func read_real64(pos text: &string) -> Result<r64, std.numeric.ParseError>
+{
+    let bits: u128 = try read_real_bits<52, 11, REAL_64_WORDS>(text);
+
+    return Ok(real64_from_bits(std.numeric.truncate_to<u64>(bits)));
 }
 
 impl R64Format = r64(Format<Destination>)

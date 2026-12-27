@@ -1,0 +1,24 @@
+trusted module std.format;
+
+using core.memory;
+using std.memory;
+
+trusted internal func same_bits_pointer<Target, Source>(pos value: &Source) -> DataPointer<Target>
+    ensures(
+        trusted core.memory.valid_read<Target>(pointer = result, count = 1),
+        trusted core.memory.aligned_for<Target>(pointer = result),
+        trusted core.memory.initialized_as<Target>(pointer = result),
+    )
+    uses(layout_reinterpret)
+{
+    return trusted std.memory.reinterpret<Target, Source>(std.memory.address_of<Source>(value));
+}
+
+/// Returns the number that has the same bits. Both types must be numbers of the same size and alignment, which have no
+/// padding.
+trusted internal func same_bits<Target, Source>(pos value: Source) -> Target
+    with(Target: Copyable, Source: Copyable)
+    uses(raw_memory)
+{
+    return trusted std.memory.read<Target>(same_bits_pointer<Target, Source>(&value));
+}

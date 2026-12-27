@@ -1,0 +1,183 @@
+module bray.standard_library_tests.real_parsing;
+
+using std.bytes;
+using std.format;
+using std.format.ByteSinkFormatting;
+using std.numeric;
+using std.numeric.ParseErrorEquatable;
+using std.string;
+using std.testing;
+using internal std.format;
+using internal std.format.REAL_16_WORDS;
+using internal std.format.REAL_32_WORDS;
+using internal std.format.REAL_64_WORDS;
+using internal std.format.REAL_128_WORDS;
+
+func parsed(pos text: string) -> r64
+{
+    return std.testing.assert_ok<r64, std.numeric.ParseError>(r64.parse(&text));
+}
+
+func parsed_single(pos text: string) -> r32
+{
+    return std.testing.assert_ok<r32, std.numeric.ParseError>(r32.parse(&text));
+}
+
+func parse_failure(pos text: string) -> std.numeric.ParseError
+{
+    return std.testing.assert_error<r64, std.numeric.ParseError>(r64.parse(&text));
+}
+
+func bits(pos value: r64) -> u64
+{
+    return std.numeric.truncate_to<u64>(internal std.format.real64_bits(&value));
+}
+
+@test
+func decimal_texts_have_their_closest_value()
+{
+    assert(parsed("0") == 0.0);
+    assert(parsed("42") == 42.0);
+    assert(parsed("+1.5") == 1.5);
+    assert(parsed("-0.1") == -0.1);
+    assert(parsed(".5") == 0.5);
+    assert(parsed("5.") == 5.0);
+    assert(parsed("6.02214076e23") == 602214076000000000000000.0);
+    assert(parsed("1E-7") == 0.0000001);
+    assert(parsed("1e+2") == 100.0);
+    assert(parsed("000123.4500") == 123.45);
+    assert(parsed("0.000000000000000000000000000000000000000000001e45") == 1.0);
+    assert(bits(parsed("-0")) == 9223372036854775808);
+    assert(bits(parsed("1.7976931348623157e308")) == 9218868437227405311);
+    assert(bits(parsed("5e-324")) == 1);
+    assert(bits(parsed("2.2250738585072011e-308")) == 4503599627370495);
+    assert(bits(parsed("1e-400")) == 0);
+    assert(bits(parsed("0e99999999999999999999999999")) == 0);
+    assert(bits(parsed("1e-99999999999999999999999999")) == 0);
+    assert(parsed_single("16777217") == 16777216.0);
+    assert(parsed_single("3.4028235e38") == 340282350000000000000000000000000000000.0);
+}
+
+// 2^53 + 1 lies in the middle between two values. One more digit, however far away, decides.
+@test
+func the_middle_between_two_values_rounds_to_the_even_one()
+{
+    assert(parsed("9007199254740993") == 9007199254740992.0);
+    assert(parsed("9007199254740995") == 9007199254740996.0);
+    assert(parsed("9007199254740993.00000000000000000000000000000000000000000000000000001") == 9007199254740994.0);
+    assert(parsed("9007199254740992.99999999999999999999999999999999999999999999999999999") == 9007199254740992.0);
+    assert(parsed("9007199254740993000000000000000000000000000000000000000000001e-45") == 9007199254740994.0);
+
+    // Half of the smallest value, and a bit more than it.
+    assert(bits(parsed("2.4703282292062327e-324")) == 0);
+    assert(bits(parsed("2.4703282292062328e-324")) == 1);
+}
+
+@test
+func names_of_special_values_are_numbers()
+{
+    assert(bits(parsed("inf")) == 9218868437227405312);
+    assert(bits(parsed("-INF")) == 18442240474082181120);
+    assert(bits(parsed("NaN")) == 9221120237041090560);
+    assert(bits(parsed("-nan")) == 18444492273895866368);
+}
+
+@test
+func wrong_texts_have_the_position_of_the_wrong_byte()
+{
+    assert(parse_failure("") == ParseError.Empty);
+    assert(parse_failure("-") == ParseError.Empty);
+    assert(parse_failure("+.") == ParseError.Empty);
+    assert(parse_failure("e5") == ParseError.InvalidDigit(0));
+    assert(parse_failure(" 1") == ParseError.InvalidDigit(0));
+    assert(parse_failure("1 ") == ParseError.InvalidDigit(1));
+    assert(parse_failure("1.2.3") == ParseError.InvalidDigit(3));
+    assert(parse_failure("--1") == ParseError.InvalidDigit(1));
+    assert(parse_failure("1e") == ParseError.InvalidDigit(1));
+    assert(parse_failure("1e-") == ParseError.InvalidDigit(1));
+    assert(parse_failure("1e5x") == ParseError.InvalidDigit(3));
+    assert(parse_failure("infinity") == ParseError.InvalidDigit(0));
+    assert(parse_failure("1.7976931348623159e308") == ParseError.Overflow);
+    assert(parse_failure("-1e309") == ParseError.Overflow);
+    assert(parse_failure("1e99999999999999999999999999") == ParseError.Overflow);
+    assert(r32.parse(&"3.4028236e38") matches Error(ParseError.Overflow));
+}
+
+func read_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(pos text: &string) -> u128
+{
+    return std.testing.assert_ok<u128, std.numeric.ParseError>(
+        internal std.format.read_real_bits<FRACTION_BITS, EXPONENT_BITS, WORDS>(text)
+    );
+}
+
+func reads_back<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
+    pos bits: u128,
+    options: std.format.Options = std.format.Options(),
+) -> bool
+{
+    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 64);
+
+    std.testing.assert_ok<unit, std.memory.MemoryLayoutError>(
+        internal std.format.write_real_bits<std.format.ByteSink, FRACTION_BITS, EXPONENT_BITS, WORDS>(
+            &mut sink,
+            bits = bits,
+            options = &options
+        )
+    );
+
+    let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(sink.as_bytes()));
+
+    return read_bits<FRACTION_BITS, EXPONENT_BITS, WORDS>(&text) == bits;
+}
+
+// The bits are the same on every target, also where a program can't use all these types. They come from a fixed sequence,
+// so every run checks the same values of all sizes.
+@test
+func every_printed_value_reads_back()
+{
+    let mut state: u128 = 88172645463325252;
+
+    for _ in 0..1000
+    {
+        state ^= state << 23;
+        state ^= state >> 17;
+        state ^= state << 49;
+
+        // A clear bit in the exponent leaves out infinity and NaN.
+        assert(reads_back<10, 5, REAL_16_WORDS>(state & 64511));
+        assert(reads_back<23, 8, REAL_32_WORDS>(state & 4286578687));
+        assert(reads_back<52, 11, REAL_64_WORDS>(state & 18442240474082181119));
+        assert(reads_back<112, 15, REAL_128_WORDS>(state & u128.MAX - (1 << 112)));
+    }
+
+    // The smallest value with all its digits.
+    assert(reads_back<52, 11, REAL_64_WORDS>(1, options = std.format.Options(precision = 1074)));
+}
+
+@test
+func every_format_rounds_at_its_own_limits()
+{
+    assert(read_bits<10, 5, REAL_16_WORDS>(&"65519.99999999999999999999999999999999999999999") == 31743);
+    assert(internal std.format.read_real_bits<10, 5, REAL_16_WORDS>(&"65520") matches Error(ParseError.Overflow));
+    assert(internal std.format.read_real_bits<10, 5, REAL_16_WORDS>(&"1e4000") matches Error(ParseError.Overflow));
+
+    // The smallest values need the last powers of ten.
+    assert(read_bits<112, 15, REAL_128_WORDS>(&"6.475175119438025110924438958227646552e-4966") == 1);
+    assert(read_bits<112, 15, REAL_128_WORDS>(&"3.2375875597190125554622194791138232762e-4966") == 0);
+    assert(read_bits<112, 15, REAL_128_WORDS>(&"3.2375875597190125554622194791138232763e-4966") == 1);
+    assert(read_bits<112, 15, REAL_128_WORDS>(&"1e-4967") == 0);
+
+    // 2^113 + 1 lies in the middle between two values.
+    assert(
+        read_bits<112, 15, REAL_128_WORDS>(&"10384593717069655257060992658440193") == read_bits<112, 15, REAL_128_WORDS>(
+            &"10384593717069655257060992658440192"
+        )
+    );
+
+    assert(
+        read_bits<112, 15, REAL_128_WORDS>(&"1.189731495357231765085759326628007016e4932") ==
+            170135991163610696904058773219554885631
+    );
+
+    assert(internal std.format.read_real_bits<112, 15, REAL_128_WORDS>(&"1.19e4932") matches Error(ParseError.Overflow));
+}

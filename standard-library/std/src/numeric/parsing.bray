@@ -2,14 +2,14 @@ module std.numeric;
 
 using std.format;
 
-/// Why a text isn't an integer of the requested type.
+/// Why a text isn't a number of the requested type.
 @copy
 union ParseError
 {
     /// The text has no digits.
     Empty;
 
-    /// The byte at the offset is no digit in the radix.
+    /// The byte at the offset is no digit in the radix, and the number can't have it there.
     InvalidDigit(pos offset: usize);
 
     /// The type can't hold the number.

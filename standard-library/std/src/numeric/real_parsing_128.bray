@@ -1,0 +1,16 @@
+@target(target.scalar.R128)
+module std.numeric;
+
+using std.format;
+
+impl r128
+{
+    /// Reads a decimal number, which can have a sign, a point and an exponent, such as `-1.5e3`.
+    ///
+    /// The result is the closest value, and the even one of two that are as close. A number too close to zero gives zero,
+    /// and one beyond the largest value is an overflow. `inf` and `nan` are numbers too, with letters in either case.
+    static func parse(pos text: &string) -> Result<r128, ParseError>
+    {
+        return internal std.format.read_real128(text);
+    }
+}
