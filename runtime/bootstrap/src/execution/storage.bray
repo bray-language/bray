@@ -35,9 +35,9 @@ internal func empty_services() -> Services
 trusted internal func initialize_domain(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    pos arena: bray.runtime.bootstrap.task.ArenaReference,
-    pos configuration: Configuration,
-    pos services: Services,
+    arena: bray.runtime.bootstrap.task.ArenaReference,
+    configuration: Configuration,
+    services: Services,
     shared: bool
 ) -> Owner
     requires(

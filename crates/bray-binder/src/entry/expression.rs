@@ -1,7 +1,8 @@
 use bray_bound_tree::{
-    BoundBlock, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundNodeOrigin, BoundUnitId, BoundUnitKey,
+    BoundBlock, BoundBlockId, BoundBlockItem, BoundExpressionId, BoundNodeOrigin, BoundUnit, BoundUnitId, BoundUnitKey,
     BoundUnitRoot,
 };
+use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CallableSignatureQuery, LocalScopeId, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery,
     SymbolQueryRequest,
@@ -18,8 +19,7 @@ use super::support::{
 };
 use crate::binder::{Binder, BinderOutput};
 use crate::binding::{EntryScope, ExpressionBinder, callable_normal_completion_has_value, push_contract_scope};
-use crate::publication::assemble_bound_unit;
-use crate::{BindingQueryContext, BoundUnitComputation, SymbolQueryProvider};
+use crate::{BindingQueryContext, SymbolQueryProvider};
 
 macro_rules! define_expression_unit {
     ($bind:ident, $helper:ident, $root:ident, [$($query_contract:ty),* $(,)?], $description:literal) => {
@@ -28,14 +28,14 @@ macro_rules! define_expression_unit {
             binding_context: &C,
             unit: BoundUnitId,
             key: BoundUnitKey,
-        ) -> Result<BoundUnitComputation, BoundUnitBindingError<C::UpstreamError>>
+        ) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<C::UpstreamError>>
         where
             C: BindingQueryContext + ?Sized,
             $(C::SymbolSemantics: SymbolQueryProvider<$query_contract>,)*
         {
             let (output, root) = $helper(binding_context, unit, key)?;
 
-            Ok(assemble_bound_unit(output, BoundUnitRoot::$root(root)))
+            Ok(output.into_bound_unit(BoundUnitRoot::$root(root)))
         }
     };
 }
@@ -402,7 +402,7 @@ pub fn bind_predicate_clause_expressions<C>(
     unit: BoundUnitId,
     key: BoundUnitKey,
     expressions: impl IntoIterator<Item = ExpressionSyntax>,
-) -> Result<BoundUnitComputation, BoundUnitBindingError<C::UpstreamError>>
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
@@ -436,7 +436,7 @@ where
         expressions.into_iter().collect(),
     )?;
 
-    Ok(assemble_bound_unit(output, BoundUnitRoot::ExpressionSequence(root)))
+    Ok(output.into_bound_unit(BoundUnitRoot::ExpressionSequence(root)))
 }
 
 /// Binds contract type inputs as declaration-local placeholders with stable parameter ordinals.
@@ -447,12 +447,11 @@ pub fn bind_callable_type_clause<C>(
     parameters: &[(bray_symbols::SymbolName, bray_symbols::TypeId, bray_declarations::SyntaxAnchor)],
     result: Option<bray_symbols::TypeId>,
     expressions: Vec<ExpressionSyntax>,
-) -> Result<(BoundUnitComputation, Vec<bray_bound_tree::BoundReferenceTarget>), BoundUnitBindingError<C::UpstreamError>>
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
 {
     let has_result = key.source().syntax_kind() == SyntaxKind::EnsuresClause;
-    let mut references = Vec::with_capacity(parameters.len());
 
     let (output, root) = bind_expression_sequence(
         context,
@@ -470,7 +469,6 @@ where
                     .map_err(map_binding_error)?;
 
                 binder.record_value_type(reference, *ty);
-                references.push(reference);
             }
 
             Ok(())
@@ -478,7 +476,7 @@ where
         expressions,
     )?;
 
-    Ok((assemble_bound_unit(output, BoundUnitRoot::ExpressionSequence(root)), references))
+    Ok(output.into_bound_unit(BoundUnitRoot::ExpressionSequence(root)))
 }
 
 fn bind_expression_sequence<C>(

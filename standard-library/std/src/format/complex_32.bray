@@ -6,7 +6,7 @@ using std.memory;
 
 // Complex storage holds its real component followed by its imaginary component.
 // A Boolean selects exactly one initialized component of the concrete scalar.
-trusted internal func complex32_pointer(pos value: &c32, pos imaginary: bool) -> DataPointer<u16>
+trusted internal func complex32_pointer(pos value: &c32, imaginary: bool) -> DataPointer<u16>
     ensures(
         trusted core.memory.valid_read<u16>(pointer = result, count = 1),
         trusted core.memory.aligned_for<u16>(pointer = result),
@@ -31,8 +31,8 @@ trusted internal func complex32_pointer(pos value: &c32, pos imaginary: bool) ->
 trusted internal func complex32_bits(pos value: &c32) -> (u128, u128)
     uses(raw_memory)
 {
-    let real_pointer: DataPointer<u16> = complex32_pointer(value, false);
-    let imaginary_pointer: DataPointer<u16> = complex32_pointer(value, true);
+    let real_pointer: DataPointer<u16> = complex32_pointer(value, imaginary = false);
+    let imaginary_pointer: DataPointer<u16> = complex32_pointer(value, imaginary = true);
     let real: u16 = trusted std.memory.read<u16>(real_pointer);
     let imaginary: u16 = trusted std.memory.read<u16>(imaginary_pointer);
 
@@ -46,6 +46,11 @@ impl C32Format = c32(Format<Destination>)
     {
         let (real, imaginary): (u128, u128) = complex32_bits(&self);
 
-        return write_complex_bits<Destination, 10, 5, REAL_16_WORDS>(destination, real, imaginary, options);
+        return write_complex_bits<Destination, 10, 5, REAL_16_WORDS>(
+            destination,
+            real = real,
+            imaginary = imaginary,
+            options = options
+        );
     }
 }

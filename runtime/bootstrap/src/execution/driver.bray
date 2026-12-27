@@ -195,7 +195,7 @@ trusted internal func prepare_driver(pos attachment: &bray.runtime.bootstrap.hos
 
     if previous matches ?_
     {
-        _ = trusted bray.runtime.bootstrap.host.retire_execution(previous, 0);
+        _ = trusted bray.runtime.bootstrap.host.retire_execution(previous, identity = 0);
     }
 
     return 0;

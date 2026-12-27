@@ -7,7 +7,7 @@ using internal bray.runtime.bootstrap.numeric.fixed;
 trusted internal func decode(
     pos format: &bray.runtime.bootstrap.numeric.format.Format,
     pos bits: [u128; 2],
-    pos recover: bool,
+    recover: bool,
 ) -> [bray.runtime.bootstrap.numeric.number.Number; 2]
 {
     let infinite: bool = bray.runtime.bootstrap.numeric.format.is_infinite(format, bits[0]) ||
@@ -50,11 +50,11 @@ trusted internal func encode_scaled(
     pos format: &bray.runtime.bootstrap.numeric.format.Format,
     pos real: &bray.runtime.bootstrap.numeric.number.Number,
     pos imaginary: &bray.runtime.bootstrap.numeric.number.Number,
-    pos scale: &bray.runtime.bootstrap.numeric.number.Number,
+    scale: &bray.runtime.bootstrap.numeric.number.Number,
 ) -> [u128; 2]
 {
-    let a = bray.runtime.bootstrap.numeric.number.product(real, scale, 0);
-    let b = bray.runtime.bootstrap.numeric.number.product(imaginary, scale, 0);
+    let a = bray.runtime.bootstrap.numeric.number.product(real, scale, precision = 0);
+    let b = bray.runtime.bootstrap.numeric.number.product(imaginary, scale, precision = 0);
 
     return [
         bray.runtime.bootstrap.numeric.format.encode(format, &a),
@@ -79,20 +79,20 @@ trusted internal func multiply(
         bray.runtime.bootstrap.numeric.format.is_infinite(format, right[0]) ||
         bray.runtime.bootstrap.numeric.format.is_infinite(format, right[1]);
 
-    let a = decode(format, left, infinite);
-    let b = decode(format, right, infinite);
-    let ac = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[0], 0);
-    let bd = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[1], 0);
-    let ad = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[1], 0);
-    let bc = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[0], 0);
-    let real = bray.runtime.bootstrap.numeric.number.difference(&ac, &bd, 0);
-    let imaginary = bray.runtime.bootstrap.numeric.number.sum(&ad, &bc, 0);
+    let a = decode(format, left, recover = infinite);
+    let b = decode(format, right, recover = infinite);
+    let ac = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[0], precision = 0);
+    let bd = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[1], precision = 0);
+    let ad = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[1], precision = 0);
+    let bc = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[0], precision = 0);
+    let real = bray.runtime.bootstrap.numeric.number.difference(&ac, &bd, precision = 0);
+    let imaginary = bray.runtime.bootstrap.numeric.number.sum(&ad, &bc, precision = 0);
 
     if infinite
     {
-        let scale = bray.runtime.bootstrap.numeric.number.special(1, false);
+        let scale = bray.runtime.bootstrap.numeric.number.special(1, negative = false);
 
-        return encode_scaled(format, &real, &imaginary, &scale);
+        return encode_scaled(format, &real, &imaginary, scale = &scale);
     }
 
     return [
@@ -118,10 +118,10 @@ trusted internal func divide(
         right[1]
     )
     {
-        let scale = bray.runtime.bootstrap.numeric.number.special(1, right[0] & format.sign != 0);
-        let values = decode(format, left, false);
+        let scale = bray.runtime.bootstrap.numeric.number.special(1, negative = right[0] & format.sign != 0);
+        let values = decode(format, left, recover = false);
 
-        return encode_scaled(format, &values[0], &values[1], &scale);
+        return encode_scaled(format, &values[0], &values[1], scale = &scale);
     }
 
     if left_infinite && right_infinite
@@ -139,14 +139,14 @@ trusted internal func divide(
         }
     }
 
-    let a = decode(format, left, left_infinite);
-    let b = decode(format, right, right_infinite);
-    let ac = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[0], 0);
-    let bd = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[1], 0);
-    let bc = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[0], 0);
-    let ad = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[1], 0);
-    let real = bray.runtime.bootstrap.numeric.number.sum(&ac, &bd, 0);
-    let imaginary = bray.runtime.bootstrap.numeric.number.difference(&bc, &ad, 0);
+    let a = decode(format, left, recover = left_infinite);
+    let b = decode(format, right, recover = right_infinite);
+    let ac = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[0], precision = 0);
+    let bd = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[1], precision = 0);
+    let bc = bray.runtime.bootstrap.numeric.number.product(&a[1], &b[0], precision = 0);
+    let ad = bray.runtime.bootstrap.numeric.number.product(&a[0], &b[1], precision = 0);
+    let real = bray.runtime.bootstrap.numeric.number.sum(&ac, &bd, precision = 0);
+    let imaginary = bray.runtime.bootstrap.numeric.number.difference(&bc, &ad, precision = 0);
 
     if left_infinite || right_infinite
     {
@@ -159,17 +159,17 @@ trusted internal func divide(
             {
                 yield 0;
             },
-            false
+            negative = false
         );
 
-        return encode_scaled(format, &real, &imaginary, &scale);
+        return encode_scaled(format, &real, &imaginary, scale = &scale);
     }
 
-    let cc = bray.runtime.bootstrap.numeric.number.product(&b[0], &b[0], 0);
-    let dd = bray.runtime.bootstrap.numeric.number.product(&b[1], &b[1], 0);
-    let divisor = bray.runtime.bootstrap.numeric.number.sum(&cc, &dd, 0);
-    let x = bray.runtime.bootstrap.numeric.number.quotient(&real, &divisor, format.fraction_bits + 4);
-    let y = bray.runtime.bootstrap.numeric.number.quotient(&imaginary, &divisor, format.fraction_bits + 4);
+    let cc = bray.runtime.bootstrap.numeric.number.product(&b[0], &b[0], precision = 0);
+    let dd = bray.runtime.bootstrap.numeric.number.product(&b[1], &b[1], precision = 0);
+    let divisor = bray.runtime.bootstrap.numeric.number.sum(&cc, &dd, precision = 0);
+    let x = bray.runtime.bootstrap.numeric.number.quotient(&real, &divisor, precision = format.fraction_bits + 4);
+    let y = bray.runtime.bootstrap.numeric.number.quotient(&imaginary, &divisor, precision = format.fraction_bits + 4);
 
     return [
         bray.runtime.bootstrap.numeric.format.encode(format, &x),

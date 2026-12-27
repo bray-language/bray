@@ -49,9 +49,14 @@ pub(super) fn add_unresolved_diagnostics<C>(
         return;
     }
 
+    // The name of a type that a construction uses has no type of its own, and no error.
+    let is_used_name = |expression| {
+        request.view().expression(expression).is_some_and(names_no_value) && is_qualifier(request, expression)
+    };
+
     let mut has_reported_error = results
         .iter()
-        .filter(|(_, result)| result.is_recovered())
+        .filter(|(expression, result)| result.is_recovered() && !is_used_name(*expression))
         .map(|(expression, _)| *expression)
         .collect::<BTreeSet<_>>();
 
@@ -83,9 +88,28 @@ pub(super) fn add_unresolved_diagnostics<C>(
         }
     }
 
+    // Nothing says what type an argument of an unknown function has.
+    let is_argument_of_unknown = |expression| {
+        request.view().expression_parent(expression).is_some_and(|parent| {
+            match request.view().expression(parent) {
+                Some(BoundExpression::ErrorCall(_)) => true,
+                // A name that leads nowhere could be a variant until no type is found that has it.
+                Some(BoundExpression::Call(call)) => {
+                    unresolved.contains(&parent)
+                        && matches!(
+                            request.view().expression(call.callee()),
+                            Some(BoundExpression::UnqualifiedVariant(_))
+                        )
+                }
+                _ => false,
+            }
+        })
+    };
+
     // An argument without a type leaves the call and its callee without one too.
     let is_explained = |expression| {
         wholes.contains(&expression)
+            || is_argument_of_unknown(expression)
             || call_of(request, expression).is_some_and(|call| {
                 call.arguments().iter().map(|argument| argument.expression()).any(|argument| {
                     has_reported_error.contains(&argument)

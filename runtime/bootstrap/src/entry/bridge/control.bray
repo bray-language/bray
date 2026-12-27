@@ -36,7 +36,7 @@ trusted internal func load_control(pos key: u64) -> Result<usize, u32>
 
 trusted internal func store_control(
     pos synchronization: &bray.runtime.bootstrap.host.Synchronization,
-    pos address: usize
+    address: usize
 ) -> u32
     executes(total)
     uses(intrinsic)
@@ -110,7 +110,7 @@ trusted internal func replace_control(pos address: usize)
 {
     let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
-    if store_control(synchronization, address) != 0
+    if store_control(synchronization, address = address) != 0
     {
         trusted core.target.abort();
     }

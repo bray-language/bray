@@ -487,8 +487,8 @@ fn reuse_mapped_cells(
 
     updated.symbol_semantics = previous.symbol_semantics.updated(reusable);
     updated.discovery_symbol_semantics = previous.discovery_symbol_semantics.updated(reusable);
-    updated.source_outputs = previous.source_outputs.updated(reusable);
 
+    reuse!(source_outputs, |key| CompilationFactKey::SourceOutputUnit(key.clone()));
     reuse!(bound_units, |key| CompilationFactKey::BoundUnit(key.clone()));
 
     reuse!(declared_value_type_templates, |key| {

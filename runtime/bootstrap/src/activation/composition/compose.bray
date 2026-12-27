@@ -27,9 +27,9 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
 
     let execution = match consume trusted bray.runtime.bootstrap.activation.requirements.active(
         &mut owner.parent,
-        state,
-        0,
-        0
+        state = state,
+        operation = 0,
+        argument = 0
     )
     {
         case ?execution { yield execution; }
@@ -59,9 +59,9 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
     let own = match consume trusted inspect_child(
         &mut owner.parent,
         bray.runtime.bootstrap.activation.producer_reference(&owner.request.producer),
-        operation,
-        argument,
-        origin
+        operation = operation,
+        argument = argument,
+        origin = origin
     )
     {
         case ?requirements { yield requirements; }
@@ -70,9 +70,9 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
 
     let combined = match consume bray.runtime.bootstrap.activation.requirements.combine(
         own.requirements,
-        own.origin,
-        execution.requirements,
-        execution.origin
+        origin = own.origin,
+        retained = execution.requirements,
+        retained_origin = execution.origin
     )
     {
         case ?requirements { yield requirements; }
@@ -145,7 +145,7 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
 
         trusted authorize(&producer, owner.origin);
 
-        let address = trusted bray.runtime.bootstrap.activation.begin(producer, owner.origin);
+        let address = trusted bray.runtime.bootstrap.activation.begin(producer, origin = owner.origin);
 
         return (owner, address);
     };
@@ -189,11 +189,11 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
             bray.runtime.bootstrap.activation.attach(
                 retained,
                 attached,
-                execution.address,
-                address,
-                execution.requirements.affinity,
-                execution.requirements.lanes,
-                execution.origin
+                parent_address = execution.address,
+                child_address = address,
+                affinity = execution.requirements.affinity,
+                lanes = execution.requirements.lanes,
+                origin = execution.origin
             );
 
             attached.destination = owner.request.destination;
@@ -218,9 +218,9 @@ trusted internal func compose_owned(pos mut owner: Composition) -> usize
 trusted internal func inspect_child(
     pos cursor: &mut bray.runtime.bootstrap.activation.run.Cursor,
     pos value: &bray.runtime.bootstrap.activation.Producer,
-    pos operation: u32,
-    pos argument: usize,
-    pos origin: u64
+    operation: u32,
+    argument: usize,
+    origin: u64
 ) -> bray.runtime.bootstrap.activation.requirements.Execution?
     requires(
         trusted bray.runtime.bootstrap.activation.run.selected(cursor = &cursor.*),
@@ -232,7 +232,13 @@ trusted internal func inspect_child(
         trusted bray.runtime.bootstrap.activation.producer_owned(owner = &value.acquisition)
     )
 {
-    return trusted bray.runtime.bootstrap.activation.requirements.read(value, 0, operation, argument, origin);
+    return trusted bray.runtime.bootstrap.activation.requirements.read(
+        value,
+        state = 0,
+        operation = operation,
+        argument = argument,
+        origin = origin
+    );
 }
 
 // Admission reads the execution of this thread and leaves the held parent alone.

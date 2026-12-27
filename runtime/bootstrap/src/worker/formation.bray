@@ -40,7 +40,7 @@ trusted internal func retained_worker_value(pos owner: &WorkerReference) -> &Wor
 }
 
 // Runs one of the operations that `request` lists.
-trusted internal func apply(pos reference: &Reference, pos operation: u32) -> Failure
+trusted internal func apply(pos reference: &Reference, operation: u32) -> Failure
     requires(
         trusted retained(owner = &reference.marker),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -51,7 +51,7 @@ trusted internal func apply(pos reference: &Reference, pos operation: u32) -> Fa
 {
     if operation == DEMAND || operation == REPLACE
     {
-        return trusted ensure(reference, operation == DEMAND);
+        return trusted ensure(reference, close_on_failure = operation == DEMAND);
     }
 
     if operation != BLOCK && operation != UNBLOCK
@@ -117,7 +117,7 @@ trusted internal func select_worker(pos owner: &Reference, pos state: &State) ->
 // A failed demand closes worker admission, because movable tasks then have no
 // worker. A failed start for a blocked worker leaves admission open, because the
 // blocked worker continues once its operation ends.
-trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bool) -> Failure
+trusted internal func ensure(pos reference: &Reference, close_on_failure: bool) -> Failure
     requires(
         trusted retained(owner = &reference.marker),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -165,7 +165,7 @@ trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bo
                 {
                     let reserved = bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<Worker>>(
                         &mut state.entries,
-                        &mut prepared
+                        prepared = &mut prepared
                     );
 
                     yield match consume reserved
@@ -198,7 +198,7 @@ trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bo
                                     case none { yield trusted core.target.abort(); }
                                 };
 
-                                let row = trusted publish_worker(reference, state, storage);
+                                let row = trusted publish_worker(reference, state, node = storage);
 
                                 state.count += 1;
                                 state.live += 1;
@@ -215,7 +215,7 @@ trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bo
         {
             case FormationChoice.Grow(capacity)
             {
-                prepared = trusted prepare_collection(reference, capacity);
+                prepared = trusted prepare_collection(reference, capacity = capacity);
 
                 if prepared matches none
                 {
@@ -272,7 +272,7 @@ trusted internal func ensure(pos reference: &Reference, pos close_on_failure: bo
 trusted internal func publish_worker(
     pos owner: &Reference,
     pos state: &mut State,
-    pos node: std.memory.RawBuffer<Worker>
+    node: std.memory.RawBuffer<Worker>
 ) -> Descriptor
     requires(trusted retained(owner = &owner.marker), assert(node.initialized == 1))
     ensures(
@@ -417,7 +417,7 @@ trusted internal func await_worker(pos reference: &WorkerReference) -> Failure
 
 trusted internal func prepare_collection(
     pos reference: &Reference,
-    pos capacity: usize
+    capacity: usize
 ) -> std.memory.RawBuffer<std.memory.RawBuffer<Worker>>?
     requires(trusted retained(owner = &reference.marker))
     ensures(trusted retained(owner = &reference.marker))

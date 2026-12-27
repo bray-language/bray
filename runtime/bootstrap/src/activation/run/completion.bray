@@ -5,7 +5,7 @@ using core.target;
 using internal bray.runtime.bootstrap;
 using std.memory;
 
-trusted internal func transfer(pos cursor: &mut Cursor, pos driver: usize) -> u32
+trusted internal func transfer(pos cursor: &mut Cursor, driver: usize) -> u32
     requires(
         trusted selected(cursor = &cursor.*),
         trusted bray.runtime.bootstrap.entry.native_entry(),
@@ -59,10 +59,10 @@ trusted internal func transfer(pos cursor: &mut Cursor, pos driver: usize) -> u3
 
     let status = trusted bray.runtime.bootstrap.activation.execution.invoke_retaining(
         cursor,
-        driver,
-        bray.runtime.bootstrap.activation.callback.MOVE,
-        destination,
-        &mut unused
+        driver = driver,
+        operation = bray.runtime.bootstrap.activation.callback.MOVE,
+        argument = destination,
+        outcome = &mut unused
     );
 
     if status == bray.runtime.bootstrap.STATUS_SUCCESS

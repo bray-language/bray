@@ -1,5 +1,4 @@
-use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
@@ -9,15 +8,9 @@ use bray_symbols::{CallableContractSet, CallableContractsQuery, CallableSymbolId
 
 use super::Compilation;
 use super::diagnostics::UnitDiagnosticOrder;
-use crate::fact::{CancellationToken, CompilationFactKey, FactCell, FactQueryError, SynchronizationComponent};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
-/// Outputs own their completed source facts until their compilation is released.
-/// Only native generation and interface publication request these units. Interactive
-/// analysis and check-only requests continue using the bounded working caches.
-pub(in crate::compilation) struct SourceOutputs {
-    units: Mutex<BTreeMap<BoundUnitKey, Arc<FactCell<Arc<SourceOutputUnit>>>>>,
-}
-
+/// What native code and package interfaces need of one unit of the source.
 #[derive(Hash)]
 pub(in crate::compilation) struct SourceOutputUnit {
     pub(in crate::compilation) lowered: Option<Arc<DiagnosticResult<Option<LoweredUnit>>>>,
@@ -46,72 +39,13 @@ impl SourceOutputUnit {
     }
 }
 
-impl SourceOutputs {
-    pub(in crate::compilation) fn new() -> Self {
-        Self { units: Mutex::new(BTreeMap::new()) }
-    }
-
-    pub(in crate::compilation) fn updated(&self, reusable: &std::collections::BTreeSet<CompilationFactKey>) -> Self {
-        let units = self.units.lock().expect("source output ownership must remain available");
-
-        Self {
-            units: Mutex::new(
-                units
-                    .iter()
-                    .filter_map(|(key, cell)| {
-                        let fact = CompilationFactKey::SourceOutputUnit(key.clone());
-
-                        if reusable.contains(&fact) && cell.get_if_published(&fact).is_some() {
-                            // Revised snapshots share outputs only after exact dependency reuse is proven.
-                            Some((key.clone(), Arc::clone(cell)))
-                        } else {
-                            None
-                        }
-                    })
-                    .collect(),
-            ),
-        }
-    }
-
-    fn requested_cell(&self, key: &BoundUnitKey) -> Result<Arc<FactCell<Arc<SourceOutputUnit>>>, FactQueryError> {
-        let mut units = self.units.lock().unwrap_or_else(|_| {
-            panic!(
-                "query runtime SynchronizationPoisoned contract failed: component={:?}",
-                SynchronizationComponent::CellMap
-            )
-        });
-
-        // Each actual output demand owns one stable unit identity and one shared publication.
-        Ok(Arc::clone(
-            units.entry(key.clone()).or_insert_with(|| Arc::new(FactCell::new())),
-        ))
-    }
-
-    pub(in crate::compilation) fn published(
-        &self,
-        key: &BoundUnitKey,
-    ) -> Result<Option<Arc<SourceOutputUnit>>, FactQueryError> {
-        let units = self.units.lock().unwrap_or_else(|_| {
-            panic!(
-                "query runtime SynchronizationPoisoned contract failed: component={:?}",
-                SynchronizationComponent::CellMap
-            )
-        });
-
-        Ok(units.get(key).and_then(|cell| {
-            cell.get_if_published(&CompilationFactKey::SourceOutputUnit(key.clone()))
-                .map(Arc::clone)
-        }))
-    }
-}
-
 impl Compilation {
     pub(in crate::compilation) fn source_output_unit(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Arc<SourceOutputUnit>, FactQueryError> {
-        let cell = self.state.source_outputs.requested_cell(&key)?;
+        let cell = self.state.source_outputs.cell(key.clone());
 
         let result = cell.get_or_compute_requested(
             &self.state.fact_runtime,
@@ -181,11 +115,11 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<Arc<SourceOutputUnit>>, FactQueryError> {
-        let Some(output) = self.state.source_outputs.published(key)? else {
+        let fact = CompilationFactKey::SourceOutputUnit(key.clone());
+
+        let Some(output) = self.state.source_outputs.published(key, &fact) else {
             return Ok(None);
         };
-
-        let fact = CompilationFactKey::SourceOutputUnit(key.clone());
 
         self.state.fact_runtime.check_request_cycle(&fact)?;
         cancellation.check()?;
@@ -205,7 +139,7 @@ mod tests {
         InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
     };
 
-    use crate::fact::{CancellationToken, FactQueryError};
+    use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
     use crate::test_support::{compilation, package_identity, package_version, source_function_body_key, source_input};
     use crate::{
         Compilation, CompilationProfileConfiguration, CompilationProfileMode, CompilationRequest,
@@ -354,8 +288,7 @@ mod tests {
             compilation
                 .state
                 .source_outputs
-                .published(&key)
-                .expect("output lookup must succeed")
+                .published(&key, &CompilationFactKey::SourceOutputUnit(key.clone()))
                 .is_none()
         );
 
@@ -486,8 +419,7 @@ mod tests {
             updated
                 .state
                 .source_outputs
-                .published(&key)
-                .expect("output lookup must succeed")
+                .published(&key, &CompilationFactKey::SourceOutputUnit(key.clone()))
                 .is_none()
         );
 

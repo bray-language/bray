@@ -118,8 +118,8 @@ fn nested_body(
         .constant_body_template(unit, &compilation.state.cancellation)
         .map_err(super::super::fact_query_export_error)?;
 
-    let Some(template) = body.result().value() else {
-        return Err(source_diagnostic_export_error(body.result().diagnostics())
+    let Some(template) = body.value() else {
+        return Err(source_diagnostic_export_error(body.diagnostics())
             .expect("missing checked constant body retains its source diagnostics"));
     };
 

@@ -711,6 +711,12 @@ impl ContradictingValueComparable = ContradictingValue(Comparable<ContradictingV
 
         let answer: u32 = core.atomic.fetch_add<u32, 0>(self.answers, 1);
 
+        // Almost all values look like they are in order, so that the others are merged into them.
+        if answer >= ALMOST_IN_ORDER && answer < ALMOST_IN_ORDER + 190
+        {
+            return Ordering.Greater;
+        }
+
         // At first all values are less than each other, so splitting them makes no progress.
         if answer == 0 || answer > 1000000 && scrambled(answer) < 30000
         {
@@ -723,19 +729,20 @@ impl ContradictingValueComparable = ContradictingValue(Comparable<ContradictingV
 
 const CONTRADICTING_COUNT: u32 = 200;
 
+const ALMOST_IN_ORDER: u32 = 2000000;
+
 @test
 trusted func contradicting_comparisons_keep_every_value() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    for way in 0..4
+    for way in 0..5
     {
         let answers = core.atomic.initialize<u32>(
-            if way < 2
+            match way
             {
-                yield 0;
-            }
-            else
-            {
-                yield 1000001;
+                case 0 { yield 0; }
+                case 1 { yield 0; }
+                case 4 { yield ALMOST_IN_ORDER; }
+                case _ { yield 1000001; }
             }
         );
 
@@ -813,12 +820,14 @@ const FALLIBLE_COUNT: u32 = 40;
 @test
 trusted func a_failed_comparison_leaves_every_value_in_the_list() -> Result<unit, std.memory.MemoryLayoutError>
 {
-    // Without an ascending start the values are split. With a long one the rest is merged into it.
+    // Without an ascending start the values are split. With a long one the rest is merged into it, in another way if it
+    // has few values.
     try fail_each_comparison(ascending = 0, stable = false);
 
     try fail_each_comparison(ascending = 0, stable = true);
     try fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = false);
     try fail_each_comparison(ascending = FALLIBLE_COUNT * 3 / 4, stable = true);
+    try fail_each_comparison(ascending = FALLIBLE_COUNT - 2, stable = true);
 
     return Ok(unit);
 }
@@ -980,6 +989,19 @@ impl SmallKeyedValueComparable = SmallKeyedValue(Comparable<SmallKeyedValue>)
     }
 }
 
+func assert_stable(pos values: &[SmallKeyedValue])
+{
+    assert(values.length() == 500);
+
+    for index in 1..values.length()
+    {
+        let earlier: &SmallKeyedValue = &values[index - 1];
+        let later: &SmallKeyedValue = &values[index];
+
+        assert(earlier.key < later.key || earlier.key == later.key && earlier.position < later.position);
+    }
+}
+
 @test
 func sort_stable_keeps_small_equal_elements_in_order() -> Result<unit, std.memory.MemoryLayoutError>
 {
@@ -1000,15 +1022,40 @@ func sort_stable_keeps_small_equal_elements_in_order() -> Result<unit, std.memor
 
     values.sort_stable();
 
-    assert(values.length() == 500);
+    assert_stable(values.as_slice());
 
-    for index in 1..values.length()
+    return Ok(unit);
+}
+
+@test
+func sort_stable_keeps_equal_elements_in_order_behind_a_sorted_start() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut values: std.collection.List<SmallKeyedValue> = std.collection.List<SmallKeyedValue>();
+    let new_elements: u32 = SMALL_COUNT / 20;
+
+    // Every key occurs many times, also at both ends of the sorted start.
+    for position in 0..SMALL_COUNT
     {
-        let earlier: &SmallKeyedValue = &values[index - 1];
-        let later: &SmallKeyedValue = &values[index];
+        let key: u32 = if position < SMALL_COUNT - new_elements
+        {
+            yield position / 100;
+        }
+        else
+        {
+            yield scrambled(position) % 5;
+        };
 
-        assert(earlier.key < later.key || earlier.key == later.key && earlier.position < later.position);
+        try values.push(
+            {
+                key = key,
+                position = position
+            }
+        );
     }
+
+    values.sort_stable();
+
+    assert_stable(values.as_slice());
 
     return Ok(unit);
 }

@@ -146,9 +146,9 @@ fn clause_predicates(
         .contract_clause_entries(contract.clause_key(context, clause)?, context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    diagnostics.add_range(clause.result().diagnostics().iter().cloned());
+    diagnostics.add_range(clause.diagnostics().iter().cloned());
 
-    Ok(callable_clause_conditions(context, clause.result().value(), boolean)?
+    Ok(callable_clause_conditions(context, clause.value(), boolean)?
         .into_iter()
         .map(|(entry, term, domain)| {
             PredicateSemanticSummary::new()
@@ -472,7 +472,8 @@ pub(super) fn bind_callable_clause_unit(
     context: &CompilationBindingContext<'_>,
     unit: BoundUnitId,
     key: BoundUnitKey,
-) -> Result<bray_binder::BoundUnitComputation, bray_binder::BoundUnitBindingError<crate::fact::FactQueryError>> {
+) -> Result<DiagnosticResult<bray_bound_tree::BoundUnit>, bray_binder::BoundUnitBindingError<crate::fact::FactQueryError>>
+{
     let header = callable_clause_header(context, &key)
         .map_err(crate::compilation::binder::binding_query_error)
         .map_err(bray_binder::BoundUnitBindingError::Upstream)?;
@@ -533,8 +534,7 @@ pub(super) fn bind_callable_clause_unit(
         clause.guards.into_iter().chain(clause.conditions).collect()
     };
 
-    let (bound, _) =
-        bind_callable_type_clause(context, unit, key, &inputs, Some(header.value().result()), expressions)?;
+    let bound = bind_callable_type_clause(context, unit, key, &inputs, Some(header.value().result()), expressions)?;
 
     Ok(with_errors(bound, &errors))
 }

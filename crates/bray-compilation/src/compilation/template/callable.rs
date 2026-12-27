@@ -9,7 +9,7 @@ use bray_symbols::{CallableDefinitionId, CallableSignatureQuery, SymbolQueryRequ
 
 use super::SourceTemplate;
 use crate::compilation::{Compilation, binder::binding_query_error};
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// Returns the template alone, without the code that its nodes come from.
 pub(in crate::compilation) fn template_result(
@@ -36,7 +36,7 @@ impl Compilation {
         if let Some(key) = self.predicate_definition_key(predicate)? {
             let template = self.constant_body_template(key, cancellation)?;
 
-            return Ok(template_result(template.result()));
+            return Ok(template_result(&template));
         }
 
         let context = self.binding_context(cancellation)?;
@@ -60,7 +60,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<SourceTemplate>>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<Option<SourceTemplate>>>, FactQueryError> {
         self.unit_query(
             &self.state.constant_body_templates,
             CompilationFactKey::ConstantBodyTemplate(key.clone()),
@@ -78,7 +78,7 @@ impl Compilation {
                         cancellation,
                     )?;
 
-                    return Ok((template, Box::new([])));
+                    return Ok(template);
                 }
 
                 if matches!(
@@ -102,12 +102,12 @@ impl Compilation {
                         cancellation,
                     )?;
 
-                    return Ok((template, Box::new([])));
+                    return Ok(template);
                 }
 
                 // Only a `const` body can be unfolded, so no other body has a template.
                 if !self.unit_requires_constant_evaluation(&key, cancellation)? {
-                    return Ok((bray_diagnostics::DiagnosticResult::without_diagnostics(None), Box::new([])));
+                    return Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None));
                 }
 
                 let inputs = self.constant_body_inputs(&key, cancellation)?;
@@ -124,10 +124,7 @@ impl Compilation {
                     let definition = self.predicate_definition_with_cancellation(predicate, cancellation)?;
 
                     if definition.diagnostics().has_errors() {
-                        return Ok((
-                            bray_diagnostics::DiagnosticResult::new(None, definition.diagnostics().clone()),
-                            Box::new([]),
-                        ));
+                        return Ok(bray_diagnostics::DiagnosticResult::new(None, definition.diagnostics().clone()));
                     }
 
                     let bray_symbols::PredicateDefinitionState::Defined(_) = definition.value() else {
@@ -141,7 +138,7 @@ impl Compilation {
 
                 let template = self.checked_source_template(key.clone(), kind, key.source(), inputs, cancellation)?;
 
-                Ok((template, Box::new([])))
+                Ok(template)
             },
         )
     }
@@ -192,7 +189,6 @@ impl Compilation {
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let template = declared
-            .result()
             .value()
             .callable_type()
             .expect("anonymous const body retains its callable type");
@@ -204,12 +200,11 @@ impl Compilation {
             panic!("anonymous const body has a callable type");
         };
 
-        let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.result().value().root() else {
+        let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.value().root() else {
             panic!("anonymous const body retains its callable root");
         };
 
         let callable = bound
-            .result()
             .value()
             .local_symbols()
             .anonymous_callable(callable)

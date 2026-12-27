@@ -147,9 +147,9 @@ impl Compilation {
         while let Some(key) = pending.pop() {
             let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
             let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
-            let semantics = semantics.result().value();
+            let semantics = semantics.value();
 
-            self.constant_references(bound.result().value(), semantics, cancellation, &mut diagnostics, |_, value| {
+            self.constant_references(bound.value(), semantics, cancellation, &mut diagnostics, |_, value| {
                 if let Some(value) = value {
                     targets = targets.union(value.usage().targets());
                 }
@@ -317,13 +317,13 @@ impl Compilation {
             };
 
             let clause = self.contract_clause_entries(key, cancellation)?;
-            let clause_diagnostics = clause.result().diagnostics();
+            let clause_diagnostics = clause.diagnostics();
             let span = super::super::failure::source_span(*anchor);
 
             if clause_diagnostics.has_errors() {
                 conditions.push((ExecutionCondition::unknown(), bray_symbols::PredicateDomain::Value, span));
             } else {
-                let clause = clause.result().value();
+                let clause = clause.value();
 
                 // The guards of a callable clause's groups are conditions of its domain. An asserted
                 // entry is certified on its own, so it carries the span of its entry.

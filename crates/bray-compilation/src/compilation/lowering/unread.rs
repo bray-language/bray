@@ -29,7 +29,6 @@ impl Compilation {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
         let names = bound
-            .result()
             .value()
             .tree()
             .patterns()

@@ -4,7 +4,7 @@ use bray_base::{StableDigestHasher, lowercase_hex};
 use inkwell::module::{Linkage, Module};
 use inkwell::values::{BasicValueEnum, GlobalValue, UnnamedAddress};
 
-pub(crate) fn publish_string_global<'context>(
+pub(crate) fn publish_shared_constant<'context>(
     module: &Module<'context>,
     target: &bray_codegen::CodegenTarget,
     name: &str,

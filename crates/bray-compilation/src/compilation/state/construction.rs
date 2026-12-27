@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use bray_binder::BinderDependency;
 use bray_bound_tree::BoundUnitKey;
 use bray_checker::RepresentationTypes;
 use bray_codegen::CodegenConfiguration;
@@ -18,7 +17,7 @@ use bray_syntax::SyntaxTree;
 
 use crate::fact::{
     BoundUnitIdentityMap, CancellationToken, CompilationFactKey, FactCell, FactCellMap, FactQueryError, FactRuntime,
-    PublishedUnitResult, UnitQueryCache,
+    UnitQueryCache,
 };
 use crate::request::{CompilationRequest, DependencyInterfaceInput};
 
@@ -206,6 +205,7 @@ impl Compilation {
                 available_compiler_known_symbols: OnceLock::new(),
                 language_predicates: OnceLock::new(),
                 representation_types: RepresentationTypes::default(),
+                operator_checks: Mutex::default(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
                 bound_unit_identities: BoundUnitIdentityMap::default(),
@@ -257,7 +257,7 @@ impl Compilation {
                 checked_body_behaviors: UnitQueryCache::new(),
                 unit_checks: UnitQueryCache::new(),
                 lowered_units: UnitQueryCache::new(),
-                source_outputs: crate::compilation::source_output::SourceOutputs::new(),
+                source_outputs: FactCellMap::new(),
                 codegen,
                 codegen_artifacts: FactCellMap::new(),
                 generated_lifecycle: FactCellMap::new(),
@@ -558,9 +558,8 @@ impl Compilation {
         semantic_key: CompilationFactKey,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-        compute: impl FnOnce(&CancellationToken) -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
-        + Send,
-    ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError>
+        compute: impl FnOnce(&CancellationToken) -> Result<DiagnosticResult<T>, FactQueryError> + Send,
+    ) -> Result<Arc<DiagnosticResult<T>>, FactQueryError>
     where
         T: Send + Sync + 'static,
     {
@@ -580,9 +579,8 @@ impl Compilation {
         key: BoundUnitKey,
         cancellation: &CancellationToken,
         priority: crate::QueryPriority,
-        compute: impl FnOnce(&CancellationToken) -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
-        + Send,
-    ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError>
+        compute: impl FnOnce(&CancellationToken) -> Result<DiagnosticResult<T>, FactQueryError> + Send,
+    ) -> Result<Arc<DiagnosticResult<T>>, FactQueryError>
     where
         T: Send + Sync + 'static,
     {

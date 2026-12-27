@@ -27,7 +27,7 @@ trusted internal func parse_temporal_value(pos kind: u32, pos text: &string) -> 
         return Error(TimeError.OutOfRange);
     }
 
-    try checked_temporal_call(status, outcome, invalid_offset = offset);
+    try checked_temporal_call(status, outcome = outcome, invalid_offset = offset);
 
     return Ok(value);
 }
@@ -50,15 +50,15 @@ trusted internal func format_temporal_value(
         outcome = std.memory.address_of_mut<u32>(&mut outcome),
     );
 
-    try checked_variable_text_measure(measured, outcome, required);
+    try checked_variable_text_measure(measured, outcome = outcome, required = required);
 
     let mut buffer: std.memory.RawBuffer<u8> = try temporal_text_buffer(required);
 
-    let formatted: (std.platform.PlatformStatus, u32, usize) = fill_temporal_value(kind, value, &mut buffer);
+    let formatted: (std.platform.PlatformStatus, u32, usize) = fill_temporal_value(kind, value, buffer = &mut buffer);
 
     trusted std.memory.set_initialized_count<u8>(&mut buffer, count = formatted.2);
 
-    try checked_temporal_call(formatted.0, formatted.1);
+    try checked_temporal_call(formatted.0, outcome = formatted.1);
 
     return temporal_text(buffer);
 }
@@ -66,7 +66,7 @@ trusted internal func format_temporal_value(
 trusted internal func fill_temporal_value(
     pos kind: u32,
     pos value: PlatformTemporalValue,
-    pos buffer: &mut std.memory.RawBuffer<u8>,
+    buffer: &mut std.memory.RawBuffer<u8>,
 ) -> (std.platform.PlatformStatus, u32, usize)
     ensures(
         result.2 <= buffer.capacity,
@@ -105,8 +105,8 @@ trusted internal func fill_temporal_value(
 
 internal func checked_variable_text_measure(
     pos status: std.platform.PlatformStatus,
-    pos outcome: u32,
-    pos required: u64,
+    outcome: u32,
+    required: u64,
 ) -> Result<unit, TimeError>
 {
     try checked_platform_status(status);

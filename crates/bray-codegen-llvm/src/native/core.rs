@@ -633,24 +633,16 @@ mod tests {
         let panic = super::runtime_function_type(&context, &target, RuntimeAbiRole::PanicReportConstruction)
             .unwrap_or_else(|| panic!("panic report construction must have a native ABI"));
 
-        assert_eq!(panic.count_param_types(), 14);
+        assert_eq!(panic.count_param_types(), 6);
 
         assert_eq!(
             panic.get_param_types(),
             [
                 context.ptr_type(inkwell::AddressSpace::default()).into(),
                 context.i32_type().into(),
-                context.i32_type().into(),
-                context.i32_type().into(),
-                context.i32_type().into(),
-                context.i32_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
                 context.ptr_type(inkwell::AddressSpace::default()).into(),
                 context.i64_type().into(),
+                context.ptr_type(inkwell::AddressSpace::default()).into(),
                 context.i64_type().into(),
             ]
         );
@@ -676,24 +668,16 @@ mod tests {
         let panic = super::runtime_function_type(&context, &target, RuntimeAbiRole::PanicReportConstruction)
             .unwrap_or_else(|| panic!("panic report construction must have a native ABI"));
 
-        assert_eq!(panic.count_param_types(), 14);
+        assert_eq!(panic.count_param_types(), 6);
 
         assert_eq!(
             panic.get_param_types(),
             [
                 context.ptr_type(inkwell::AddressSpace::default()).into(),
                 context.i32_type().into(),
-                context.i32_type().into(),
-                context.i32_type().into(),
-                context.i32_type().into(),
-                context.i32_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
-                context.i64_type().into(),
                 context.ptr_type(inkwell::AddressSpace::default()).into(),
                 context.i64_type().into(),
+                context.ptr_type(inkwell::AddressSpace::default()).into(),
                 context.i64_type().into(),
             ]
         );

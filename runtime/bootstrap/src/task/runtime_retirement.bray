@@ -125,7 +125,7 @@ trusted internal func detach_runtime_slot(
 
     return if last
     {
-        yield trusted take_released(&lease, reference, record);
+        yield trusted take_released(&lease, reference, record = record);
     }
     else
     {

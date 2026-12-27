@@ -329,14 +329,13 @@ impl Compilation {
         let declared_types = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let template = declared_types
-            .result()
             .value()
             .callable_type()
             .expect("anonymous unit owns its callable type");
 
         let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
 
-        diagnostics.add_range(declared_types.result().diagnostics().iter().cloned());
+        diagnostics.add_range(declared_types.diagnostics().iter().cloned());
         diagnostics.add_range(constants.diagnostics().iter().cloned());
 
         if diagnostics.has_errors() {
@@ -358,13 +357,13 @@ impl Compilation {
         for anchor in anchors {
             let clause = self.contract_clause_entries(Self::callable_clause_key(key, anchor), cancellation)?;
 
-            diagnostics.add_range(clause.result().diagnostics().iter().cloned());
+            diagnostics.add_range(clause.diagnostics().iter().cloned());
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             }
 
-            let clause = clause.result().value();
+            let clause = clause.value();
 
             // Each check evaluates the condition over only the parameters it reads, in order,
             // and then the result.
@@ -561,6 +560,37 @@ impl Compilation {
     /// Returns the checks of the asserted requirements of a built-in integer operator on operands of type `ty`. Each
     /// failed check reports its condition over the operands, named as the `std.numeric` policies name them.
     pub(in crate::compilation) fn integer_operator_checks(
+        &self,
+        checker: &crate::compilation::checker::CompilationCheckerContext<'_>,
+        operator: bray_bound_tree::BoundOperator,
+        unary: bool,
+        ty: bray_symbols::TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[EntryCheck]>, FactQueryError> {
+        const POISONED: &str = "no thread panics while it holds the operator checks";
+
+        // Every request asks for the symbols, so that each query records that it depends on the target.
+        self.available_compiler_known_symbols();
+
+        let key = (operator, unary, ty);
+        let known = self.state.operator_checks.lock().expect(POISONED).get(&key).cloned();
+
+        if let Some(checks) = known {
+            return Ok(checks);
+        }
+
+        let checks = self.find_integer_operator_checks(checker, operator, unary, ty, cancellation)?;
+
+        self.state
+            .operator_checks
+            .lock()
+            .expect(POISONED)
+            .insert(key, Arc::clone(&checks));
+
+        Ok(checks)
+    }
+
+    fn find_integer_operator_checks(
         &self,
         checker: &crate::compilation::checker::CompilationCheckerContext<'_>,
         operator: bray_bound_tree::BoundOperator,

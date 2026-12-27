@@ -61,8 +61,8 @@ scope CoreAtomic at core.atomic {
         surface {
             func compare_exchange<T, const SUCCESS: usize, const FAILURE: usize>(
                 pos storage: &Atomic<T>,
-                pos expected: T,
-                pos desired: T,
+                expected: T,
+                desired: T,
             ) -> (T, bool)
                 with(atomic<T>());
         }
@@ -75,8 +75,8 @@ scope CoreAtomic at core.atomic {
         surface {
             func compare_exchange_weak<T, const SUCCESS: usize, const FAILURE: usize>(
                 pos storage: &Atomic<T>,
-                pos expected: T,
-                pos desired: T,
+                expected: T,
+                desired: T,
             ) -> (T, bool)
                 with(atomic<T>());
         }

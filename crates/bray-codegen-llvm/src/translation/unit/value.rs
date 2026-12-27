@@ -411,7 +411,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let identity = crate::translation::string_constant_name(text);
         let name = format!("{identity}.data");
 
-        let global = crate::translation::publish_string_global(self.module, self.request.target(), &name, bytes);
+        let global = crate::translation::publish_shared_constant(self.module, self.request.target(), &name, bytes);
 
         let mapping = self
             .type_mapping(representation)
@@ -426,7 +426,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let name = format!("{identity}.value");
 
                 let global =
-                    crate::translation::publish_string_global(self.module, self.request.target(), &name, value);
+                    crate::translation::publish_shared_constant(self.module, self.request.target(), &name, value);
 
                 Ok(global.as_pointer_value().into())
             }

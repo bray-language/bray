@@ -245,7 +245,7 @@ where
             TypeData::Named { definition, substitution } => {
                 let substitution = self.normalize_substitution(*substitution)?;
 
-                self.intern(TypeData::Named { definition: *definition, substitution })?
+                self.rebuilt(ty, TypeData::Named { definition: *definition, substitution })?
             }
             TypeData::TypeValuedMemberProjection { subject, application, member } => {
                 let subject = self.normalize_type(*subject)?;
@@ -263,9 +263,10 @@ where
 
                 match selected {
                     Some(selected) if selected != ty => self.normalize_type(selected)?,
-                    Some(_) | None => {
-                        self.intern(TypeData::TypeValuedMemberProjection { subject, application, member: *member })?
-                    }
+                    Some(_) | None => self.rebuilt(
+                        ty,
+                        TypeData::TypeValuedMemberProjection { subject, application, member: *member },
+                    )?,
                 }
             }
             TypeData::Tuple(elements) => {
@@ -275,7 +276,7 @@ where
                     .map(|element| self.normalize_type(element))
                     .collect::<Result<Vec<_>, _>>()?;
 
-                self.intern(TypeData::tuple(elements))?
+                self.rebuilt(ty, TypeData::tuple(elements))?
             }
             TypeData::Array { element, length } => {
                 let element = self.normalize_type(*element)?;
@@ -287,48 +288,48 @@ where
                 self.diagnostics.extend(length.diagnostics().iter().cloned());
 
                 if recovered {
-                    self.intern(TypeData::Error)?
+                    self.rebuilt(ty, TypeData::Error)?
                 } else {
-                    self.intern(TypeData::Array { element, length: *length.value() })?
+                    self.rebuilt(ty, TypeData::Array { element, length: *length.value() })?
                 }
             }
             TypeData::FlexibleArray(element) => {
                 let element = self.normalize_type(*element)?;
 
-                self.intern(TypeData::FlexibleArray(element))?
+                self.rebuilt(ty, TypeData::FlexibleArray(element))?
             }
             TypeData::Slice(element) => {
                 let element = self.normalize_type(*element)?;
 
-                self.intern(TypeData::Slice(element))?
+                self.rebuilt(ty, TypeData::Slice(element))?
             }
             TypeData::Generator(element) => {
                 let element = self.normalize_type(*element)?;
 
-                self.intern(TypeData::Generator(element))?
+                self.rebuilt(ty, TypeData::Generator(element))?
             }
             TypeData::Nullable(target) => {
                 let target = self.normalize_type(*target)?;
 
-                self.intern(TypeData::Nullable(target))?
+                self.rebuilt(ty, TypeData::Nullable(target))?
             }
             TypeData::Borrow { kind, target } => {
                 let target = self.normalize_type(*target)?;
 
-                self.intern(TypeData::Borrow { kind: *kind, target })?
+                self.rebuilt(ty, TypeData::Borrow { kind: *kind, target })?
             }
             TypeData::TraitView(application) => {
                 let application = self.normalize_trait_application(*application)?;
 
-                self.intern(TypeData::TraitView(application))?
+                self.rebuilt(ty, TypeData::TraitView(application))?
             }
             TypeData::OwnedIndirection { storage, target } => {
                 let storage = self.normalize_type(*storage)?;
                 let target = self.normalize_type(*target)?;
 
-                self.intern(TypeData::OwnedIndirection { storage, target })?
+                self.rebuilt(ty, TypeData::OwnedIndirection { storage, target })?
             }
-            TypeData::Callable(callable) => self.normalize_callable_type(callable)?,
+            TypeData::Callable(callable) => self.normalize_callable_type(ty, callable)?,
         };
 
         let normalized = if normalized != ty && self.equalities.contains_key(&normalized) {
@@ -345,6 +346,7 @@ where
 
     fn normalize_callable_type(
         &mut self,
+        ty: TypeId,
         callable: &CallableTypeData,
     ) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
         let parameters = callable
@@ -385,7 +387,7 @@ where
         .with_variadic(callable.is_variadic())
         .with_phase_behaviors(phases);
 
-        self.intern(TypeData::Callable(callable))
+        self.rebuilt(ty, TypeData::Callable(callable))
     }
 
     pub(crate) fn normalize_term(
@@ -500,6 +502,10 @@ where
 
         let substitution = self.normalize_substitution(data.substitution())?;
 
+        if substitution == data.substitution() {
+            return Ok(application);
+        }
+
         Ok(self
             .request
             .semantic_values()
@@ -537,6 +543,15 @@ where
             })
             .collect::<Result<Vec<_>, _>>()?;
 
+        if data
+            .bindings()
+            .iter()
+            .map(|binding| binding.argument())
+            .eq(arguments.iter().copied())
+        {
+            return Ok(substitution);
+        }
+
         let normalized = data.with_arguments(arguments).unwrap_or_else(|error| {
             panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
         });
@@ -563,10 +578,15 @@ where
         clauses.try_map_static_arguments(|arguments| self.normalize_substitution(*arguments))
     }
 
-    fn intern(&self, data: TypeData) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
-        Ok(self
-            .request
-            .semantic_values()
+    /// Returns the type of `data`, which `ty` has after its parts are normalized. Most types stay the same.
+    fn rebuilt(&self, ty: TypeId, data: TypeData) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
+        let values = self.request.semantic_values();
+
+        if *values.type_data(ty) == data {
+            return Ok(ty);
+        }
+
+        Ok(values
             .intern_type(data)
             .unwrap_or_else(|error| panic!("intern must satisfy its checked construction contract: {error:?}")))
     }

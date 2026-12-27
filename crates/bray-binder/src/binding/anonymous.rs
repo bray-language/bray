@@ -5,7 +5,7 @@ use bray_syntax::{LambdaExpressionSyntax, SourceSyntaxNode};
 use super::name::symbol_name;
 use super::{BindingError, BindingResult};
 use crate::BindingQueryContext;
-use crate::binder::{Binder, BinderDependency};
+use crate::binder::Binder;
 use crate::unit::AnonymousCallableBoundary;
 
 impl<C> Binder<'_, C>
@@ -21,8 +21,8 @@ where
         let source = self.anonymous_source(syntax);
         let unit = self.unit().nested_anonymous_callable_key(source);
 
-        // The dependency set and caller retain the same Arc-backed immutable unit key.
-        self.record_dependency(BinderDependency::Unit(unit.clone()));
+        // The list and the caller share the immutable unit key.
+        self.add_nested_unit(unit.clone());
 
         Ok(unit)
     }
@@ -98,7 +98,7 @@ mod tests {
     use crate::unit::BoundUnitLocalBuilder;
 
     #[test]
-    fn anonymous_boundaries_publish_parameters_and_nested_unit_dependencies() {
+    fn anonymous_boundaries_publish_parameters_and_nested_units() {
         let fixture = TestFixture::from_source(concat!(
             "module app;\n",
             "const size: i32 = 1;\n",
@@ -147,7 +147,7 @@ mod tests {
 
         let outer = binder.finish();
 
-        assert_eq!(outer.dependencies(), &[crate::BinderDependency::Unit(nested_key.clone())]);
+        assert_eq!(outer.nested_units(), std::slice::from_ref(&nested_key));
 
         let nested_unit = match BoundUnitLocalBuilder::new(
             bray_bound_tree::BoundUnitId::new(31),

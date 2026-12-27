@@ -188,7 +188,7 @@ trusted internal func activation_value(pos descriptor: &Descriptor) -> &core.ato
     return trusted &pointer(descriptor).*;
 }
 
-trusted internal func stamp_provider(pos provider: &mut LoadedProvider, pos epoch: u64)
+trusted internal func stamp_provider(pos provider: &mut LoadedProvider, epoch: u64)
     requires(trusted native_host())
     uses(raw_memory, intrinsic)
 {

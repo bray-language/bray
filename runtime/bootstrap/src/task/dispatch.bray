@@ -15,7 +15,7 @@ using internal bray.runtime.bootstrap.scheduler;
 
 trusted internal func frame_snapshot(
     pos owner: &Dispatch,
-    pos cancellation: bool
+    cancellation: bool
 ) -> bray.runtime.bootstrap.activation.requirements.Execution
     requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
@@ -30,7 +30,7 @@ trusted internal func frame_snapshot(
 
     trusted permit(owner, root);
 
-    return trusted bray.runtime.bootstrap.activation.run.snapshot(root, cancellation);
+    return trusted bray.runtime.bootstrap.activation.run.snapshot(root, cancellation = cancellation);
 }
 
 // Publish only after frame cleanup. Worker admission failure first uses ordinary
@@ -61,7 +61,7 @@ trusted internal func complete_dispatch(
     // The native terminal path reports that late failure at once instead.
     if failure.stage != 0 && progress.kind != 1
     {
-        trusted add_worker_failure(reference, progress, &failure.*);
+        trusted add_worker_failure(reference, progress, failure = &failure.*);
         failure.stage = 0;
     }
 
@@ -71,7 +71,7 @@ trusted internal func complete_dispatch(
     {
         let mut guard = trusted lock_cell(reference);
 
-        return trusted publish_outcome(owner, guard.get(), Phase.Completed(progress.payload));
+        return trusted publish_outcome(owner, guard.get(), outcome = Phase.Completed(progress.payload));
     }
 
     let mut outcome: bray.runtime.bootstrap.ReportOutcome =
@@ -93,13 +93,13 @@ trusted internal func complete_dispatch(
         control.failure_records = bray.runtime.bootstrap.empty_records();
     }
 
-    return trusted publish_outcome(owner, control, Phase.Terminal(outcome));
+    return trusted publish_outcome(owner, control, outcome = Phase.Terminal(outcome));
 }
 
 trusted internal func publish_outcome(
     pos owner: &Dispatch,
     pos control: &mut Control,
-    pos outcome: Phase
+    outcome: Phase
 ) -> bray.runtime.bootstrap.scheduler.Handover
     requires(
         owner.active,
@@ -108,16 +108,21 @@ trusted internal func publish_outcome(
     )
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
-    complete(control, outcome);
+    complete(control, outcome = outcome);
 
-    return trusted finish_registration(trusted dispatch_reference(owner), control, owner.follower, owner.takes);
+    return trusted finish_registration(
+        trusted dispatch_reference(owner),
+        control,
+        follower = owner.follower,
+        takes = owner.takes
+    );
 }
 
 // The task ends with the failure of its worker. A panic that it already had keeps the failure as a suppressed report.
 trusted internal func add_worker_failure(
     pos reference: &Reference,
     pos progress: &mut bray.runtime.bootstrap.activation.Progress,
-    pos failure: &bray.runtime.bootstrap.worker.Failure
+    failure: &bray.runtime.bootstrap.worker.Failure
 )
     requires(
         trusted retained(owner = reference),
@@ -197,7 +202,7 @@ trusted internal func advance_dispatch(
 {
     for _ in 0..256
     {
-        let step = trusted step_dispatch(owner, failure.stage != 0);
+        let step = trusted step_dispatch(owner, worker_failed = failure.stage != 0);
 
         if step.outcome == bray.runtime.bootstrap.activation.run.CONTINUE
         {
@@ -211,7 +216,7 @@ trusted internal func advance_dispatch(
 
         if step.outcome == bray.runtime.bootstrap.activation.run.SUSPEND && step.kind == 7 && !trusted wait_for_claim(
             owner,
-            step.payload
+            claim = step.payload
         )
         {
             continue;
@@ -225,7 +230,7 @@ trusted internal func advance_dispatch(
 
 // Registers the task for the outcome of the one that its frame waits for. False means that the outcome is there.
 // The dispatch still runs, so a delivery in the meantime makes the task ready again when the dispatch ends.
-trusted internal func wait_for_claim(pos owner: &Dispatch, pos claim: usize) -> bool
+trusted internal func wait_for_claim(pos owner: &Dispatch, claim: usize) -> bool
     requires(
         owner.active,
         trusted dispatch_acquired(owner = &owner.acquisition),
@@ -285,7 +290,7 @@ trusted internal func next_snapshot(pos owner: &Dispatch) -> bray.runtime.bootst
     requires(owner.active, owner.root != 0, trusted dispatch_acquired(owner = &owner.acquisition))
     ensures(trusted dispatch_acquired(owner = &owner.acquisition))
 {
-    return trusted frame_snapshot(owner, trusted dispatch_cancellation(owner));
+    return trusted frame_snapshot(owner, cancellation = trusted dispatch_cancellation(owner));
 }
 
 trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool
@@ -297,10 +302,7 @@ trusted internal func dispatch_cancellation(pos owner: &Dispatch) -> bool
     return trusted cancellation_observable(reference);
 }
 
-trusted internal func step_dispatch(
-    pos owner: &Dispatch,
-    pos worker_failed: bool
-) -> bray.runtime.bootstrap.activation.Step
+trusted internal func step_dispatch(pos owner: &Dispatch, worker_failed: bool) -> bray.runtime.bootstrap.activation.Step
     requires(
         owner.active,
         owner.root != 0,
@@ -318,13 +320,13 @@ trusted internal func step_dispatch(
 
     if failed
     {
-        _ = trusted withdraw_wait(reference, false);
+        _ = trusted withdraw_wait(reference, preserve_unready = false);
     }
 
     return trusted bray.runtime.bootstrap.activation.run.step(
         trusted cursor(owner),
-        owner.driver,
-        cancellation,
+        driver = owner.driver,
+        cancellation = cancellation,
         abandoning = failed
     );
 }

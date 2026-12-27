@@ -1,4 +1,5 @@
 mod configuration;
+mod debug;
 mod driver;
 mod family;
 mod response;

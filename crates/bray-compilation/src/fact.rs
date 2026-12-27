@@ -40,7 +40,7 @@ pub(crate) use cell_map::FactCellMap;
 pub(crate) use codegen::{CodegenArtifactQueryKey, OptimizedMirQueryKey};
 pub(crate) use completion::complete_symbol;
 pub(crate) use diagnostic::{DiagnosticPublicationOrder, OrderedDiagnosticCollection, publish_diagnostics};
-pub(crate) use fingerprint::{CompilationInputKey, CompilationInputs, InputFingerprint};
+pub(crate) use fingerprint::{CompilationInputKey, CompilationInputs};
 pub(crate) use key::{
     CompilationFactKey, ConstantCallQueryKey, ConstantInstanceQueryKey, ImportedConstantCodeAddress,
     ImportedExecutableTemplateAddress, IterationSourceQueryKey, NativeProductQueryKey, RuntimeNativeIndexQueryIdentity,
@@ -58,4 +58,4 @@ pub(crate) use runtime::{
 pub(crate) use stack::continue_on_new_stack;
 pub(crate) use symbol::SymbolQueryCache;
 pub(crate) use task::FactTaskIdentity;
-pub(crate) use unit::{BoundUnitIdentityMap, PublishedUnitResult, UnitQueryCache};
+pub(crate) use unit::{BoundUnitIdentityMap, UnitQueryCache};

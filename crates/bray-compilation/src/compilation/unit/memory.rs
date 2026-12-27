@@ -7,14 +7,14 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use crate::compilation::checker::checker_result;
 use crate::compilation::state::Compilation;
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
     pub(in crate::compilation) fn memory_operations_with_cancellation(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<CheckedMemoryOperations>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<CheckedMemoryOperations>>, FactQueryError> {
         self.unit_query(
             &self.state.memory_operations,
             CompilationFactKey::MemoryOperations(key.clone()),
@@ -27,21 +27,21 @@ impl Compilation {
 
                 let context = self.checker_context_for(&key, cancellation)?;
 
-                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
+                let semantic_context = semantic_unit_context(context.symbols(), bound.value());
 
-                let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+                let unit = bray_checker::CheckerUnitView::new(bound.value(), &semantic_context, &context);
 
                 let result = checker_result(DefaultMemoryOperationChecker.check_memory_operations(
                     unit,
-                    expressions.result().value().selections(),
-                    expressions.result().value().literals(),
+                    expressions.value().selections(),
+                    expressions.value().literals(),
                 ))?;
 
                 let (operations, operation_diagnostics) = result.into_parts();
 
                 let diagnostics = DiagnosticBag::merged_all([
-                    bound.result().diagnostics(),
-                    expressions.result().diagnostics(),
+                    bound.diagnostics(),
+                    expressions.diagnostics(),
                     &operation_diagnostics,
                 ]);
 
@@ -51,7 +51,7 @@ impl Compilation {
                     "memory-operation checking of {key:?} left a call unchecked although no pass reported an error"
                 );
 
-                Ok((DiagnosticResult::new(operations, diagnostics), Box::new([])))
+                Ok(DiagnosticResult::new(operations, diagnostics))
             },
         )
     }

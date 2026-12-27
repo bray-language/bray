@@ -35,7 +35,7 @@ trusted internal func integer_modulo_four(pos value: &bray.runtime.bootstrap.num
     {
         let shift: usize = std.numeric.truncate_to<usize>(-value.scale);
 
-        if bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, shift)
+        if bray.runtime.bootstrap.numeric.integer.has_low_bits(&value.mantissa, count = shift)
         {
             return -1;
         }
@@ -61,7 +61,7 @@ trusted internal func integer_modulo_four(pos value: &bray.runtime.bootstrap.num
 
 trusted internal func bounded_exponent(
     pos value: &bray.runtime.bootstrap.numeric.number.Number,
-    pos factor_exponent: i64
+    factor_exponent: i64
 ) -> u64
 {
     let top: i64 = bray.runtime.bootstrap.numeric.number.exponent(value);
@@ -77,14 +77,14 @@ trusted internal func bounded_exponent(
     {
         whole = bray.runtime.bootstrap.numeric.integer.shift_left(
             &value.mantissa,
-            std.numeric.truncate_to<usize>(value.scale)
+            count = std.numeric.truncate_to<usize>(value.scale)
         );
     }
     else
     {
         whole = bray.runtime.bootstrap.numeric.integer.shift_right(
             &value.mantissa,
-            std.numeric.truncate_to<usize>(-value.scale)
+            count = std.numeric.truncate_to<usize>(-value.scale)
         );
     }
 
@@ -112,7 +112,7 @@ trusted internal func bounded_exponent(
     return count;
 }
 
-internal func working_precision(pos format: &bray.runtime.bootstrap.numeric.format.Format, pos growth: i64) -> usize
+internal func working_precision(pos format: &bray.runtime.bootstrap.numeric.format.Format, growth: i64) -> usize
 {
     let extra: usize = if growth > 0
     {
@@ -136,8 +136,8 @@ internal func working_precision(pos format: &bray.runtime.bootstrap.numeric.form
 trusted internal func integer_power(
     pos base: &bray.runtime.bootstrap.numeric.number.Number,
     pos exponent: &bray.runtime.bootstrap.numeric.number.Number,
-    pos count: u64,
-    pos precision: usize
+    count: u64,
+    precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     let mut remaining: u64 = count;
@@ -148,14 +148,14 @@ trusted internal func integer_power(
     {
         if remaining & 1 != 0
         {
-            result = bray.runtime.bootstrap.numeric.number.product(&result, &factor, precision);
+            result = bray.runtime.bootstrap.numeric.number.product(&result, &factor, precision = precision);
         }
 
         remaining >>= 1;
 
         if remaining != 0
         {
-            factor = bray.runtime.bootstrap.numeric.number.product(&factor, &factor, precision);
+            factor = bray.runtime.bootstrap.numeric.number.product(&factor, &factor, precision = precision);
         }
     }
 
@@ -163,7 +163,7 @@ trusted internal func integer_power(
     {
         let one = bray.runtime.bootstrap.numeric.number.integer(1);
 
-        return bray.runtime.bootstrap.numeric.number.divide(&one, &result, precision);
+        return bray.runtime.bootstrap.numeric.number.divide(&one, &result, precision = precision);
     }
 
     return result;
@@ -172,7 +172,7 @@ trusted internal func integer_power(
 trusted internal func magnitude_power(
     pos base: &bray.runtime.bootstrap.numeric.number.Number,
     pos exponent: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize
+    precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     let one = bray.runtime.bootstrap.numeric.number.integer(1);
@@ -198,7 +198,7 @@ trusted internal func magnitude_power(
             {
                 yield 0;
             },
-            false
+            negative = false
         );
     }
 
@@ -215,22 +215,22 @@ trusted internal func magnitude_power(
             {
                 yield 0;
             },
-            false
+            negative = false
         );
     }
 
-    let count: u64 = bounded_exponent(exponent, bray.runtime.bootstrap.numeric.number.exponent(base));
+    let count: u64 = bounded_exponent(exponent, factor_exponent = bray.runtime.bootstrap.numeric.number.exponent(base));
 
     if count != 0
     {
-        return integer_power(base, exponent, count, precision);
+        return integer_power(base, exponent, count = count, precision = precision);
     }
 
-    let half = bray.runtime.bootstrap.numeric.number.scale_by(&one, -1);
+    let half = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = -1);
 
     if bray.runtime.bootstrap.numeric.number.order(exponent, &half) == 0
     {
-        return bray.runtime.bootstrap.numeric.number.square_root(base, precision);
+        return bray.runtime.bootstrap.numeric.number.square_root(base, precision = precision);
     }
 
     let mut pi = bray.runtime.bootstrap.numeric.number.zero(false);
@@ -241,16 +241,16 @@ trusted internal func magnitude_power(
     }
 
     let ln2 = bray.runtime.bootstrap.numeric.math.ln2(precision + 192, &pi);
-    let logarithm = bray.runtime.bootstrap.numeric.math.logarithm(base, precision, &ln2, &pi);
-    let product = bray.runtime.bootstrap.numeric.number.product(&logarithm, exponent, precision);
+    let logarithm = bray.runtime.bootstrap.numeric.math.logarithm(base, precision = precision, ln2 = &ln2, pi = &pi);
+    let product = bray.runtime.bootstrap.numeric.number.product(&logarithm, exponent, precision = precision);
 
-    return bray.runtime.bootstrap.numeric.math.exponential(&product, precision, &ln2, &pi);
+    return bray.runtime.bootstrap.numeric.math.exponential(&product, precision = precision, ln2 = &ln2, pi = &pi);
 }
 
 trusted internal func real_power(
     pos format: &bray.runtime.bootstrap.numeric.format.Format,
     pos base: u128,
-    pos exponent: u128
+    exponent: u128
 ) -> u128
 {
     if bray.runtime.bootstrap.numeric.format.is_zero(format, exponent) || base == format.one
@@ -352,9 +352,9 @@ trusted internal func real_power(
         };
     }
 
-    let precision: usize = working_precision(format, growth);
+    let precision: usize = working_precision(format, growth = growth);
     let base_value = bray.runtime.bootstrap.numeric.format.decode(format, magnitude);
-    let result = magnitude_power(&base_value, &exponent_value, precision);
+    let result = magnitude_power(&base_value, &exponent_value, precision = precision);
 
     return bray.runtime.bootstrap.numeric.format.encode(format, &result) | sign;
 }

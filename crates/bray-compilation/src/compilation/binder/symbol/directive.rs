@@ -302,7 +302,7 @@ fn bind_directive_argument_diagnostics(
                 .bound_unit_with_cancellation(key, context.cancellation)
                 .map_err(binder_error)?;
 
-            diagnostics.add_range(bound.result().diagnostics().iter().cloned());
+            diagnostics.add_range(bound.diagnostics().iter().cloned());
         }
     }
 

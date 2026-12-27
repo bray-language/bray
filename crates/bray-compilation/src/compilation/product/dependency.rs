@@ -60,8 +60,8 @@ pub(super) fn validate_public_expression_dependencies(
             let expressions = compilation.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
             let internal = bound_expression_internal_dependency(
-                bound.result().value(),
-                expressions.result().value().selections(),
+                bound.value(),
+                expressions.value().selections(),
                 semantic_values,
                 symbols,
                 declarations,
@@ -74,7 +74,7 @@ pub(super) fn validate_public_expression_dependencies(
     let mut recovered_owners = BTreeMap::new();
 
     for ((owner, _), (expressions, internal)) in completed {
-        diagnostics.add_range(expressions.result().diagnostics().iter().cloned());
+        diagnostics.add_range(expressions.diagnostics().iter().cloned());
 
         if let Some(internal) = internal {
             recovered_owners.entry(owner).or_insert(internal);

@@ -7,14 +7,14 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use super::support::plan_storage;
 use crate::compilation::checker::checker_result;
 use crate::compilation::state::Compilation;
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
     pub(in crate::compilation) fn storage_plan_with_cancellation(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<StoragePlan>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<StoragePlan>>, FactQueryError> {
         self.unit_query(
             &self.state.storage_plans,
             CompilationFactKey::StoragePlan(key.clone()),
@@ -31,28 +31,28 @@ impl Compilation {
 
                 let context = self.checker_context_for(&key, cancellation)?;
 
-                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
+                let semantic_context = semantic_unit_context(context.symbols(), bound.value());
 
                 let result = plan_storage(
-                    bound.result().value(),
+                    bound.value(),
                     &semantic_context,
                     &context,
-                    declared.result().value(),
-                    expressions.result().value(),
-                    patterns.result().value(),
+                    declared.value(),
+                    expressions.value(),
+                    patterns.value(),
                 )?;
 
                 let (plan, plan_diagnostics) = result.into_parts();
 
                 let diagnostics = DiagnosticBag::merged_all([
-                    bound.result().diagnostics(),
-                    declared.result().diagnostics(),
-                    expressions.result().diagnostics(),
-                    patterns.result().diagnostics(),
+                    bound.diagnostics(),
+                    declared.diagnostics(),
+                    expressions.diagnostics(),
+                    patterns.diagnostics(),
                     &plan_diagnostics,
                 ]);
 
-                Ok((DiagnosticResult::new(plan, diagnostics), Box::new([])))
+                Ok(DiagnosticResult::new(plan, diagnostics))
             },
         )
     }
@@ -61,7 +61,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<bray_bound_tree::CheckedStorageCleanup>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<bray_bound_tree::CheckedStorageCleanup>>, FactQueryError> {
         self.unit_query(
             &self.state.storage_cleanup,
             CompilationFactKey::StorageCleanup(key.clone()),
@@ -72,20 +72,20 @@ impl Compilation {
                 let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
                 let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
                 let context = self.checker_context_for(&key, cancellation)?;
-                let semantic = semantic_unit_context(context.symbols(), bound.result().value());
-                let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic, &context);
+                let semantic = semantic_unit_context(context.symbols(), bound.value());
+                let request = bray_checker::CheckerUnitView::new(bound.value(), &semantic, &context);
 
                 let result = checker_result(bray_checker::plan_storage_cleanup(
                     request,
-                    expressions.result().value(),
-                    storage.result().value(),
+                    expressions.value(),
+                    storage.value(),
                 ))?;
 
                 let (cleanup, diagnostics) = result.into_parts();
 
-                let diagnostics = DiagnosticBag::merged_all([storage.result().diagnostics(), &diagnostics]);
+                let diagnostics = DiagnosticBag::merged_all([storage.diagnostics(), &diagnostics]);
 
-                Ok((DiagnosticResult::new(cleanup, diagnostics), Box::new([])))
+                Ok(DiagnosticResult::new(cleanup, diagnostics))
             },
         )
     }
@@ -99,9 +99,9 @@ impl Compilation {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(key, cancellation)?;
-        let semantic = semantic_unit_context(context.symbols(), bound.result().value());
-        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic, &context);
+        let semantic = semantic_unit_context(context.symbols(), bound.value());
+        let request = bray_checker::CheckerUnitView::new(bound.value(), &semantic, &context);
 
-        Ok(bray_checker::generator_observations(request, expressions.result().value()))
+        Ok(bray_checker::generator_observations(request, expressions.value()))
     }
 }

@@ -106,7 +106,7 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
-        for entry in semantics.result().value().types().entries() {
+        for entry in semantics.value().types().entries() {
             if !entry.result().is_recovered()
                 && self.holds_owner(entry.result().ty(), |held| held.is_declared, cancellation)?
             {

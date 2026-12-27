@@ -13,12 +13,116 @@ use bray_testing::assert_goal_state_diagnostic_kind;
 
 use super::fixtures::{always_cancelled, file_bytes, never_cancelled};
 
-use crate::test_support::{product_identity, target_identity};
+use crate::test_support::{product_identity, target_identity, wait_for_lease_release};
 use crate::{
     ArtifactId, ArtifactKind, ArtifactProducer, ArtifactPublisher, ArtifactRequirement, ArtifactRole, EmissionFailure,
     EmissionPlan, EmissionRequest, EmissionStatus, LinkerProducerId, OutputSink, PlannedArtifact,
     PlannedArtifactDestination, ProductKind, ReplacementPolicy, RequestedArtifact, RequestedArtifactDestination,
 };
+
+const DEBUG_BUNDLE_COMPANION: &str = "primary.final.dSYM/Contents/Resources/DWARF/primary.final";
+
+#[test]
+fn a_debug_bundle_disappears_with_its_product_unless_it_holds_other_files() {
+    for keeps_bundle in [false, true] {
+        let directory = bray_testing::temporary_directory();
+
+        let fixture = linked_publication_fixture(directory.path(), debug_case());
+
+        let outcome = ArtifactPublisher::new(&never_cancelled).publish_linked(
+            &fixture.emission,
+            [],
+            &fixture.link,
+            &fixture.outcome,
+        );
+
+        let store = outcome
+            .generation()
+            .expect("managed publication must expose its generation")
+            .store()
+            .to_owned();
+
+        let companion = directory.path().join(DEBUG_BUNDLE_COMPANION);
+        let bundle = directory.path().join("primary.final.dSYM");
+        let foreign = bundle.join("Contents/Info.plist");
+
+        assert_eq!(file_bytes(&companion), b"companion linked bytes");
+
+        if keeps_bundle {
+            std::fs::write(&foreign, b"other").expect("fixture contents must be written");
+        }
+
+        drop(outcome);
+        wait_for_lease_release(&store.join("entry.lock"));
+
+        crate::clean_storage(directory.path(), &crate::StorageSelection::default(), false, &never_cancelled)
+            .expect("fixture storage must be cleanable");
+
+        assert!(!companion.exists());
+        assert_eq!(bundle.exists(), keeps_bundle);
+        assert_eq!(foreign.exists(), keeps_bundle);
+    }
+}
+
+#[test]
+fn a_cancelled_first_publication_leaves_no_debug_bundle() {
+    for cancelled_after in ["primary.final", DEBUG_BUNDLE_COMPANION] {
+        let directory = bray_testing::temporary_directory();
+        let fixture = linked_publication_fixture(directory.path(), debug_case());
+        let published = directory.path().join(cancelled_after);
+
+        let outcome = ArtifactPublisher::new(&|| published.exists()).publish_linked(
+            &fixture.emission,
+            [],
+            &fixture.link,
+            &fixture.outcome,
+        );
+
+        assert!(matches!(outcome.status(), EmissionStatus::Cancelled), "{outcome:#?}");
+        assert!(!directory.path().join("primary.final").exists());
+        assert!(!directory.path().join("primary.final.dSYM").exists());
+    }
+}
+
+#[test]
+fn a_stale_debug_bundle_is_restored_after_cancellation_and_removed_after_success() {
+    let directory = bray_testing::temporary_directory();
+    let first = linked_publication_fixture(directory.path(), debug_case());
+
+    let outcome =
+        ArtifactPublisher::new(&never_cancelled).publish_linked(&first.emission, [], &first.link, &first.outcome);
+
+    assert!(matches!(outcome.status(), EmissionStatus::Complete), "{outcome:#?}");
+
+    let companion = directory.path().join(DEBUG_BUNDLE_COMPANION);
+
+    let without_companion = linked_case(
+        LinkedProductKind::Executable,
+        ArtifactKind::Executable,
+        LinkedArtifactKind::Executable,
+        None,
+    );
+
+    let cancelled = linked_publication_fixture(directory.path(), without_companion);
+
+    let outcome = ArtifactPublisher::new(&|| !companion.exists()).publish_linked(
+        &cancelled.emission,
+        [],
+        &cancelled.link,
+        &cancelled.outcome,
+    );
+
+    assert!(matches!(outcome.status(), EmissionStatus::Cancelled), "{outcome:#?}");
+    assert_eq!(file_bytes(&companion), b"companion linked bytes");
+
+    let second = linked_publication_fixture(directory.path(), without_companion);
+
+    let outcome =
+        ArtifactPublisher::new(&never_cancelled).publish_linked(&second.emission, [], &second.link, &second.outcome);
+
+    assert!(matches!(outcome.status(), EmissionStatus::Complete), "{outcome:#?}");
+    assert!(!directory.path().join("primary.final.dSYM").exists());
+}
 
 #[test]
 fn linked_products_and_companions_publish_from_validated_staging() {
@@ -287,6 +391,15 @@ const fn linked_case(
     LinkedPublicationCase { product, artifact, linked, companion }
 }
 
+const fn debug_case() -> LinkedPublicationCase {
+    linked_case(
+        LinkedProductKind::Executable,
+        ArtifactKind::Executable,
+        LinkedArtifactKind::Executable,
+        Some(LinkedArtifactKind::DebugCompanion),
+    )
+}
+
 fn linked_publication_fixture(directory: &Path, case: LinkedPublicationCase) -> LinkedPublicationFixture {
     let product_kind = match case.product {
         LinkedProductKind::Executable => ProductKind::Executable,
@@ -323,6 +436,7 @@ fn linked_publication_fixture(directory: &Path, case: LinkedPublicationCase) -> 
     let primary_staging = directory.join("primary.stage");
 
     let mut planned = vec![linked_planned_artifact(
+        directory,
         &request,
         case.artifact,
         ArtifactRole::Product,
@@ -336,10 +450,16 @@ fn linked_publication_fixture(directory: &Path, case: LinkedPublicationCase) -> 
     }];
 
     if case.companion.is_some() {
-        let companion_final = directory.join("companion.final");
+        let companion_final = directory.join(if case.companion == Some(LinkedArtifactKind::DebugCompanion) {
+            DEBUG_BUNDLE_COMPANION
+        } else {
+            "companion.final"
+        });
+
         let companion_staging = directory.join("companion.stage");
 
         planned.push(linked_planned_artifact(
+            directory,
             &request,
             ArtifactKind::LinkedCompanion,
             ArtifactRole::Companion,
@@ -425,17 +545,18 @@ fn linked_publication_fixture(directory: &Path, case: LinkedPublicationCase) -> 
 }
 
 fn linked_planned_artifact(
+    root: &Path,
     request: &EmissionRequest,
     kind: ArtifactKind,
     role: ArtifactRole,
     path: PathBuf,
 ) -> PlannedArtifact {
-    let root = path.parent().unwrap_or_else(|| panic!("test linked path must have a parent"));
-
     let name = path
-        .file_name()
+        .strip_prefix(root)
+        .ok()
         .and_then(|name| name.to_str())
-        .unwrap_or_else(|| panic!("test linked path must have a portable name"));
+        .unwrap_or_else(|| panic!("test linked path must have a portable name"))
+        .replace('\\', "/");
 
     PlannedArtifact::new(
         ArtifactId::new(request.product().clone(), kind, 0),

@@ -65,7 +65,7 @@ extern trusted func write<T>(pos pointer: DataPointer<T>, pos value: T) -> unit
     ensures(trusted core.memory.initialized_as<T>(pointer = pointer))
     uses(raw_memory, unchecked_init);
 
-extern trusted func copy<T>(pos source: DataPointer<T>, pos destination: DataPointer<T>, count: usize) -> unit
+extern trusted func copy<T>(source: DataPointer<T>, destination: DataPointer<T>, count: usize) -> unit
     requires(
         trusted core.memory.valid_read<T>(pointer = source, count = count),
         trusted core.memory.valid_write<T>(pointer = destination, count = count),
@@ -80,11 +80,7 @@ extern trusted func copy<T>(pos source: DataPointer<T>, pos destination: DataPoi
     ensures(trusted core.memory.initialized_range_as<T>(pointer = destination, count = count))
     uses(raw_memory, unchecked_init);
 
-extern trusted func copy_overlapping<T>(
-    pos source: DataPointer<T>,
-    pos destination: DataPointer<T>,
-    count: usize
-) -> unit
+extern trusted func copy_overlapping<T>(source: DataPointer<T>, destination: DataPointer<T>, count: usize) -> unit
     requires(
         trusted core.memory.valid_read<T>(pointer = source, count = count),
         trusted core.memory.valid_write<T>(pointer = destination, count = count),

@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 using core.target;
 
-trusted internal func release_slot(pos owner: &Reference, pos registration: u64) -> u32
+trusted internal func release_slot(pos owner: &Reference, registration: u64) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
@@ -14,7 +14,7 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
-        let index = index_of(state, registration);
+        let index = index_of(state, registration = registration);
 
         if index == 0
         {
@@ -35,7 +35,7 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
 
         row.slot = false;
 
-        yield everyone_if(release_running(state, value.limit));
+        yield everyone_if(release_running(state, limit = value.limit));
     };
 
     announce(value, audience);
@@ -43,7 +43,7 @@ trusted internal func release_slot(pos owner: &Reference, pos registration: u64)
     return 1;
 }
 
-trusted internal func acquire_slot(pos owner: &Reference, pos registration: u64) -> u32
+trusted internal func acquire_slot(pos owner: &Reference, registration: u64) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
@@ -51,7 +51,7 @@ trusted internal func acquire_slot(pos owner: &Reference, pos registration: u64)
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let state = guard.get();
-    let index = index_of(state, registration);
+    let index = index_of(state, registration = registration);
 
     if index == 0
     {

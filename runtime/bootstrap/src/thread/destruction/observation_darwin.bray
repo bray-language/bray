@@ -32,7 +32,7 @@ trusted internal func observe_thread_exit()
         }
 
         // Without a mark, the next static registers the callback again. A repeated callback finds no attachment.
-        _ = mark_exit_callback(selected - 1, 1);
+        _ = mark_exit_callback(selected - 1, registered = 1);
     }
 
     trusted internal std.thread.platform_thread_exit_observe(observed_exit_address());
@@ -73,7 +73,7 @@ trusted internal func exit_slot() -> u64
     return previous;
 }
 
-trusted internal func mark_exit_callback(pos key: u64, pos registered: usize) -> bool
+trusted internal func mark_exit_callback(pos key: u64, registered: usize) -> bool
     executes(total)
     uses(intrinsic)
 {
@@ -97,7 +97,7 @@ trusted internal func observed_thread_exit(pos value: DataPointer<u8>)
     if selected != 0
     {
         // A later callback of the thread can attach it again.
-        _ = mark_exit_callback(selected - 1, 0);
+        _ = mark_exit_callback(selected - 1, registered = 0);
     }
 
     let identity = internal bray.runtime.bootstrap.host.current_native_thread_identity();

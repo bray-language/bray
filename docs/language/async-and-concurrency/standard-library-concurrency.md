@@ -102,14 +102,14 @@ impl Atomic<T>
     func exchange(pos value: T, order: ReadModifyWriteOrder) -> T;
 
     func compare_exchange(
-        pos expected: T,
-        pos desired: T,
+        expected: T,
+        desired: T,
         order: CompareExchangeOrder,
     ) -> (T, bool);
 
     func compare_exchange_weak(
-        pos expected: T,
-        pos desired: T,
+        expected: T,
+        desired: T,
         order: CompareExchangeOrder,
     ) -> (T, bool);
 

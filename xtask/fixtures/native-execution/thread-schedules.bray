@@ -45,8 +45,8 @@ internal async func increment(pos counter: &std.atomic.Atomic<u32>)
         let observed: u32 = counter.load(order = std.atomic.LoadOrder.Acquire);
 
         let exchange = counter.compare_exchange_weak(
-            observed,
-            observed + 1,
+            expected = observed,
+            desired = observed + 1,
             order = std.atomic.CompareExchangeOrder.AcquireReleaseAcquire,
         );
 

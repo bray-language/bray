@@ -120,8 +120,9 @@ async func a_suspended_sleep_leaves_its_thread_to_other_tasks() -> Result<unit, 
 func unavailable_monotonic_clocks_preserve_the_typed_failure()
 {
     assert(
-        std.testing.assert_error<unit, std.time.ClockError>(internal std.time.checked_clock_status(1, 0, 0)) matches
-            std.time.ClockError.Unavailable
+        std.testing.assert_error<unit, std.time.ClockError>(
+            internal std.time.checked_clock_status(1, reserved = 0, native_code = 0)
+        ) matches std.time.ClockError.Unavailable
     );
 }
 

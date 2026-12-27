@@ -20,7 +20,7 @@ use super::super::checker::{CompilationCheckerContext, checker_result};
 
 use super::CompilationConstantTemplateResolver;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// Reports a constant expression whose type or value needs the type that it stands in.
 fn cyclic_constant_diagnostics(occurrence: &ConstantExpressionOccurrence) -> DiagnosticBag {
@@ -232,18 +232,18 @@ impl Compilation {
         // Published query keys share the Arc-backed unit identity.
         let published = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
 
-        if let Some(term) = *published.result().value() {
-            return Ok(DiagnosticResult::new(term, published.result().diagnostics().clone()));
+        if let Some(term) = *published.value() {
+            return Ok(DiagnosticResult::new(term, published.diagnostics().clone()));
         }
 
         let evaluated = self.embedded_constant_evaluation(key, cancellation)?;
 
         let term = self
             .semantic_value_store()?
-            .intern_constant_term(ConstantTermData::Value(evaluated.result().value().value()))
+            .intern_constant_term(ConstantTermData::Value(evaluated.value().value()))
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        Ok(DiagnosticResult::new(term, evaluated.result().diagnostics().clone()))
+        Ok(DiagnosticResult::new(term, evaluated.diagnostics().clone()))
     }
 
     /// Returns the result of a constant expression that has no value. Its term is an error value, so that nothing that
@@ -300,14 +300,14 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<EvaluatedConstantCall>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<EvaluatedConstantCall>>, FactQueryError> {
         // Independently cached results retain the same Arc-backed unit identity.
         self.unit_query(
             &self.state.embedded_constant_values,
             CompilationFactKey::EmbeddedConstantValue(key.clone()),
             key.clone(),
             cancellation,
-            |cancellation| Ok((self.evaluate_embedded_constant(&key, cancellation)?, Box::new([]))),
+            |cancellation| self.evaluate_embedded_constant(&key, cancellation),
         )
     }
 
@@ -319,11 +319,8 @@ impl Compilation {
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
         let ty = self.initializer_type(key, cancellation)?;
 
-        if term.result().diagnostics().has_errors() {
-            return Ok(DiagnosticResult::new(
-                self.error_constant(ty)?,
-                term.result().diagnostics().clone(),
-            ));
+        if term.diagnostics().has_errors() {
+            return Ok(DiagnosticResult::new(self.error_constant(ty)?, term.diagnostics().clone()));
         }
 
         let context = self.checker_context_for(key, cancellation)?;
@@ -332,7 +329,7 @@ impl Compilation {
 
         let span = syntax.span();
 
-        let mut evaluated = match *term.result().value() {
+        let mut evaluated = match *term.value() {
             Some(term) => checker_result(evaluate_constant_term(&context, term, ty, &resolver, Some(span)))?,
             None => DiagnosticResult::without_diagnostics(None),
         };
@@ -340,9 +337,9 @@ impl Compilation {
         // A term doesn't know which code it comes from, so the template also finds the code that fails.
         if evaluated.value().is_none() {
             let template = self.constant_body_template(key.clone(), cancellation)?;
-            let diagnostics = template.result().diagnostics();
+            let diagnostics = template.diagnostics();
 
-            evaluated = match template.result().value() {
+            evaluated = match template.value() {
                 Some(built) => {
                     let (value, evaluated) = checker_result(evaluate_constant_expression_template(
                         &context,
@@ -368,7 +365,7 @@ impl Compilation {
             None => self.error_constant(ty)?,
         };
 
-        Ok(DiagnosticResult::new(value, term.result().diagnostics().merged(&diagnostics)))
+        Ok(DiagnosticResult::new(value, term.diagnostics().merged(&diagnostics)))
     }
 
     /// Returns the errors of evaluating a constant expression, or none while it depends on a generic parameter.
@@ -387,7 +384,7 @@ impl Compilation {
             // The code runs once the generic arguments are known, but its own errors don't depend on them.
             let template = self.constant_body_template(key, cancellation)?;
 
-            return Ok(term.diagnostics().merged(template.result().diagnostics()));
+            return Ok(term.diagnostics().merged(template.diagnostics()));
         }
 
         if term.diagnostics().has_errors()
@@ -400,11 +397,7 @@ impl Compilation {
             return Ok(term.diagnostics().clone());
         }
 
-        Ok(self
-            .embedded_constant_evaluation(key, cancellation)?
-            .result()
-            .diagnostics()
-            .clone())
+        Ok(self.embedded_constant_evaluation(key, cancellation)?.diagnostics().clone())
     }
 
     /// Reports the constant expressions in written types that have no value.

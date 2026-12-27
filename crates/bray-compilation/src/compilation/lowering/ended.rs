@@ -237,7 +237,7 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-        Ok(match bound.result().value().root() {
+        Ok(match bound.value().root() {
             BoundUnitRoot::CallableBody { execution, .. } | BoundUnitRoot::AnonymousCallable { execution, .. } => {
                 execution == CallableExecution::Asynchronous
             }

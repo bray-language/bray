@@ -38,7 +38,7 @@ trusted internal predicate output_acquired(owner: &bray.runtime.bootstrap.task.M
 
 internal predicate writable(output: &Output) = output_acquired(owner = &output.acquisition);
 
-trusted internal func accept(pos destination: DataPointer<u8>, pos layout: DataPointer<Layout>) -> Output
+trusted internal func accept(pos destination: DataPointer<u8>, layout: DataPointer<Layout>) -> Output
     requires(trusted lent(destination = destination, layout = layout))
     ensures(trusted writable(output = &result))
     uses(raw_memory)
@@ -63,7 +63,7 @@ trusted internal func accept(pos destination: DataPointer<u8>, pos layout: DataP
 }
 
 // The result has `count` values of type T at the offset.
-trusted internal func field<T>(pos output: &Output, pos offset: usize, count: usize) -> DataPointer<T>
+trusted internal func field<T>(pos output: &Output, offset: usize, count: usize) -> DataPointer<T>
     requires(trusted writable(output = output))
     ensures(
         trusted writable(output = output),
@@ -78,7 +78,7 @@ trusted internal func field<T>(pos output: &Output, pos offset: usize, count: us
     );
 }
 
-trusted internal func write_tag(pos output: &Output, pos tag: u64)
+trusted internal func write_tag(pos output: &Output, tag: u64)
     requires(trusted writable(output = output))
     ensures(trusted writable(output = output))
     uses(intrinsic, raw_memory, unchecked_init)
@@ -88,25 +88,25 @@ trusted internal func write_tag(pos output: &Output, pos tag: u64)
         case 1
         {
             trusted std.memory.write<u8>(
-                trusted field<u8>(output, 0, count = 1),
+                trusted field<u8>(output, offset = 0, count = 1),
                 std.numeric.truncate_to<u8, u64>(tag)
             );
         }
         case 2
         {
             trusted std.memory.write<u16>(
-                trusted field<u16>(output, 0, count = 1),
+                trusted field<u16>(output, offset = 0, count = 1),
                 std.numeric.truncate_to<u16, u64>(tag)
             );
         }
         case 4
         {
             trusted std.memory.write<u32>(
-                trusted field<u32>(output, 0, count = 1),
+                trusted field<u32>(output, offset = 0, count = 1),
                 std.numeric.truncate_to<u32, u64>(tag)
             );
         }
-        case 8 { trusted std.memory.write<u64>(trusted field<u64>(output, 0, count = 1), tag); }
+        case 8 { trusted std.memory.write<u64>(trusted field<u64>(output, offset = 0, count = 1), tag); }
         case _ { trusted core.target.abort(); }
     }
 }
@@ -119,12 +119,12 @@ trusted internal func write_completed(pos output: &Output, pos value: usize)
 {
     let count = output.layout.completed_size;
 
-    trusted write_tag(output, output.layout.completed_tag);
+    trusted write_tag(output, tag = output.layout.completed_tag);
 
     // Padding is representation storage, not initialized u8 values.
     let source = trusted core.target.from_exposed_address<Uninit<u8>>(address = value);
 
-    let completed = trusted field<Uninit<u8>>(output, output.layout.completed_offset, count = count);
+    let completed = trusted field<Uninit<u8>>(output, offset = output.layout.completed_offset, count = count);
 
     let permit = trusted lambda(
         pos source: DataPointer<Uninit<u8>>,
@@ -145,11 +145,11 @@ trusted internal func write_completed(pos output: &Output, pos value: usize)
 
     permit(source, completed, count);
 
-    trusted std.memory.copy<Uninit<u8>>(source, completed, count = count);
+    trusted std.memory.copy<Uninit<u8>>(source = source, destination = completed, count = count);
 }
 
 // A failure of the runtime has no representation in the result, so it is returned as a status.
-trusted internal func write_outcome(pos output: &Output, pos mut outcome: bray.runtime.bootstrap.ReportOutcome) -> u32
+trusted internal func write_outcome(pos output: &Output, mut outcome: bray.runtime.bootstrap.ReportOutcome) -> u32
     requires(
         trusted writable(output = output),
         trusted bray.runtime.bootstrap.native_report_callbacks(report = &outcome.report)
@@ -166,7 +166,7 @@ trusted internal func write_outcome(pos output: &Output, pos mut outcome: bray.r
 
     if outcome.state == bray.runtime.bootstrap.RUN_CANCELLED
     {
-        trusted write_tag(output, output.layout.cancelled_tag);
+        trusted write_tag(output, tag = output.layout.cancelled_tag);
 
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     }
@@ -176,10 +176,14 @@ trusted internal func write_outcome(pos output: &Output, pos mut outcome: bray.r
         return bray.runtime.bootstrap.STATUS_RUNTIME_FAILURE;
     }
 
-    trusted write_tag(output, output.layout.panicked_tag);
+    trusted write_tag(output, tag = output.layout.panicked_tag);
 
     trusted std.memory.write<bray.runtime.bootstrap.PanicReportData>(
-        trusted field<bray.runtime.bootstrap.PanicReportData>(output, output.layout.panicked_offset, count = 1),
+        trusted field<bray.runtime.bootstrap.PanicReportData>(
+            output,
+            offset = output.layout.panicked_offset,
+            count = 1
+        ),
         std.memory.replace<bray.runtime.bootstrap.PanicReportData>(
             &mut outcome.report,
             bray.runtime.bootstrap.empty_panic_report()

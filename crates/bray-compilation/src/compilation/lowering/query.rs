@@ -13,9 +13,6 @@ use super::proofs::BodyProofs;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
 
-type LoweredUnitComputation = (DiagnosticResult<Option<LoweredUnit>>, Box<[bray_binder::BinderDependency]>);
-type UnitCheckComputation = (DiagnosticResult<bool>, Box<[bray_binder::BinderDependency]>);
-
 pub(super) fn lowering_error(error: LoweringError) -> FactQueryError {
     match error {
         LoweringError::SemanticValue(error) => FactQueryError::SemanticValueStore(error),
@@ -43,16 +40,14 @@ impl Compilation {
             return Ok(result);
         }
 
-        let published = self.unit_query_with_priority(
+        self.unit_query_with_priority(
             &self.state.lowered_units,
             CompilationFactKey::LoweredUnit(key.clone()),
             key.clone(),
             cancellation,
             priority,
             |cancellation| self.compute_lowered_unit(&key, cancellation),
-        )?;
-
-        Ok(Arc::clone(published.result()))
+        )
     }
 
     fn published_output_lowering(
@@ -60,7 +55,9 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<Arc<DiagnosticResult<Option<LoweredUnit>>>>, FactQueryError> {
-        let Some(output) = self.state.source_outputs.published(key)? else {
+        let output = CompilationFactKey::SourceOutputUnit(key.clone());
+
+        let Some(output) = self.state.source_outputs.published(key, &output) else {
             return Ok(None);
         };
 
@@ -110,24 +107,22 @@ impl Compilation {
             |cancellation| self.compute_unit_check(key, cancellation),
         )?;
 
-        Ok(DiagnosticResult::clone(checked.result()))
+        Ok(DiagnosticResult::clone(&checked))
     }
 
     fn compute_unit_check(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<UnitCheckComputation, FactQueryError> {
-        let result = match CompileTimeUnit::try_new(key.clone()) {
+    ) -> Result<DiagnosticResult<bool>, FactQueryError> {
+        Ok(match CompileTimeUnit::try_new(key.clone()) {
             Some(unit) => DiagnosticResult::new(true, self.condition_errors(&unit, cancellation)?),
             None => {
                 let (body, diagnostics) = self.checked_body(key, cancellation, |_, _| Ok(()))?;
 
                 DiagnosticResult::new(body.is_some(), diagnostics)
             }
-        };
-
-        Ok((result, Box::new([])))
+        })
     }
 
     /// Lowers and checks the body of a unit, and returns it unless it has errors.
@@ -145,12 +140,11 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let mut unread = DiagnosticBag::new();
 
-        let checked =
-            self.check_lowered_body(mir, key, storage.result().value(), cancellation, |proofs, cleanup| {
-                unread = self.unread_store_warnings(key, proofs.ownership, cancellation)?;
+        let checked = self.check_lowered_body(mir, key, storage.value(), cancellation, |proofs, cleanup| {
+            unread = self.unread_store_warnings(key, proofs.ownership, cancellation)?;
 
-                derive(proofs, cleanup)
-            })?;
+            derive(proofs, cleanup)
+        })?;
 
         Ok(match checked {
             Ok(body) => (Some(body), diagnostics.merged(&unread)),
@@ -162,27 +156,27 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<LoweredUnitComputation, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<LoweredUnit>>, FactQueryError> {
         // The lowering result owns the same immutable unit identity independently of binding.
         if let Some(unit) = CompileTimeUnit::try_new(key.clone()) {
             let check = self.unit_check_with_cancellation(key, cancellation)?;
 
-            return Ok((
-                DiagnosticResult::new(Some(LoweredUnit::CompileTime(unit)), check.diagnostics().clone()),
-                Box::new([]),
+            return Ok(DiagnosticResult::new(
+                Some(LoweredUnit::CompileTime(unit)),
+                check.diagnostics().clone(),
             ));
         }
 
         let (body, diagnostics) = self.checked_body(key, cancellation, Self::decide_elaboration)?;
 
         let Some(body) = body else {
-            return Ok((DiagnosticResult::new(None, diagnostics), Box::new([])));
+            return Ok(DiagnosticResult::new(None, diagnostics));
         };
 
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
 
-        let (mir, targets) = self.elaborate_checked_body(body, key, storage.result().value(), cancellation)?;
+        let (mir, targets) = self.elaborate_checked_body(body, key, storage.value(), cancellation)?;
 
         let mir = bray_lowering::expand_sequence_calls(
             mir,
@@ -191,7 +185,7 @@ impl Compilation {
         )
         .map_err(lowering_error)?;
 
-        let mir = self.prune_lowered_cleanup(mir, cleanup.result().value(), cancellation)?;
+        let mir = self.prune_lowered_cleanup(mir, cleanup.value(), cancellation)?;
         let mir = self.lay_out_receiver_record(mir)?;
         let mir = bray_lowering::record_assumed_targets(mir, targets);
 
@@ -211,10 +205,7 @@ impl Compilation {
 
         cancellation.check()?;
 
-        Ok((
-            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics),
-            Box::new([]),
-        ))
+        Ok(DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics))
     }
 
     /// Returns the body that the flow checker gets, unless it has errors already, and the diagnostics it has so far.
@@ -228,9 +219,9 @@ impl Compilation {
         }
 
         let body = self.visible_body_with_cancellation(key, cancellation)?;
-        let diagnostics = body.result().diagnostics().clone();
+        let diagnostics = body.diagnostics().clone();
 
-        Ok(match body.result().value() {
+        Ok(match body.value() {
             // Callers of the function keep reading its body, so the flow checker gets one of its own.
             Some(body) => Ok((body.mir.clone(), diagnostics)),
             None => Err(diagnostics),
@@ -253,9 +244,9 @@ impl Compilation {
         let execution_requirements = self.declared_unit_execution_requirements(key, cancellation)?;
 
         let (constant_reference_operands, constant_reference_diagnostics) = self.constant_reference_operands(
-            unit.result().value(),
-            expressions.result().value().types(),
-            expressions.result().value().selections(),
+            unit.value(),
+            expressions.value().types(),
+            expressions.value().selections(),
             cancellation,
         )?;
 
@@ -264,18 +255,18 @@ impl Compilation {
         let observations = (!generators.is_empty()).then_some(&generators);
 
         let invoked_declarations =
-            self.lowering_invoked_declarations(key, expressions.result().value().selections(), cancellation)?;
+            self.lowering_invoked_declarations(key, expressions.value().selections(), cancellation)?;
 
         let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
 
         let body_checks = self.lowering_body_checks(key, cancellation)?;
 
         let diagnostics = DiagnosticBag::merged_all([
-            unit.result().diagnostics(),
-            expressions.result().diagnostics(),
-            patterns.result().diagnostics(),
-            storage.result().diagnostics(),
-            cleanup.result().diagnostics(),
+            unit.diagnostics(),
+            expressions.diagnostics(),
+            patterns.diagnostics(),
+            storage.diagnostics(),
+            cleanup.diagnostics(),
             execution_requirements.diagnostics(),
             &constant_reference_diagnostics,
             invoked_declarations.diagnostics(),
@@ -285,11 +276,11 @@ impl Compilation {
         // A body with a syntax error has no errors of its own here, but also no complete tree to lower. The same goes for
         // a body that uses a type with an error, even if only its declaration names the type.
         if diagnostics.has_errors()
-            || unit.result().value().tree().is_recovered()
-            || patterns.result().value().is_recovered()
-            || storage.result().value().is_recovered()
-            || cleanup.result().value().is_recovered()
-            || Self::calls_recovered_requirement(expressions.result().value().selections())
+            || unit.value().tree().is_recovered()
+            || patterns.value().is_recovered()
+            || storage.value().is_recovered()
+            || cleanup.value().is_recovered()
+            || Self::calls_recovered_requirement(expressions.value().selections())
         {
             return Ok(Err(diagnostics));
         }
@@ -298,25 +289,24 @@ impl Compilation {
 
         let target = self.mir_target();
 
-        let unit_kind = executable_unit_kind(unit.result().value(), &target);
+        let unit_kind = executable_unit_kind(unit.value(), &target);
 
-        let native_static_templates =
-            self.native_static_templates(expressions.result().value().selections(), cancellation)?;
+        let native_static_templates = self.native_static_templates(expressions.value().selections(), cancellation)?;
 
         let semantic_values = self.semantic_value_store()?;
 
         let execution_requirements = execution_requirements.value().iter().copied().collect::<Vec<_>>();
 
         let input = LoweringInput::new(
-            unit.result().value(),
+            unit.value(),
             observations,
-            expressions.result().value().types(),
-            patterns.result().value(),
-            expressions.result().value().literals(),
-            memory.result().value(),
-            storage.result().value(),
-            cleanup.result().value(),
-            expressions.result().value().selections(),
+            expressions.value().types(),
+            patterns.value(),
+            expressions.value().literals(),
+            memory.value(),
+            storage.value(),
+            cleanup.value(),
+            expressions.value().selections(),
             self.available_compiler_known_symbols(),
             &execution_requirements,
             semantic_values,
@@ -326,21 +316,18 @@ impl Compilation {
             &invoked_declarations.value().0,
         );
 
-        let runtime_calls = self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?;
+        let runtime_calls = self.runtime_lowering_calls(expressions.value().selections(), cancellation)?;
 
         let (present_result_calls, presents_result) =
-            self.lowering_present_results(key, expressions.result().value().selections(), cancellation)?;
+            self.lowering_present_results(key, expressions.value().selections(), cancellation)?;
 
         let erased_requirement_reports =
-            self.lowering_erased_requirement_reports(expressions.result().value().selections(), cancellation)?;
+            self.lowering_erased_requirement_reports(expressions.value().selections(), cancellation)?;
 
-        let operator_checks = self.lowering_operator_checks(
-            unit.result().value(),
-            expressions.result().value().selections(),
-            cancellation,
-        )?;
+        let operator_checks =
+            self.lowering_operator_checks(unit.value(), expressions.value().selections(), cancellation)?;
 
-        let bounds_reports = self.lowering_bounds_reports(unit.result().value(), cancellation)?;
+        let bounds_reports = self.lowering_bounds_reports(unit.value(), cancellation)?;
 
         let input = input
             .with_native_static_templates(&native_static_templates)
@@ -366,8 +353,7 @@ impl Compilation {
             span.finish(crate::profile::result_outcome(&result));
         }
 
-        let mir =
-            self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.result().value(), cancellation)?;
+        let mir = self.remove_empty_admissions(result.map_err(lowering_error)?, cleanup.value(), cancellation)?;
 
         let mir = self.with_known_promises(mir, &KnownConditions::of_unit(key), cancellation)?;
 

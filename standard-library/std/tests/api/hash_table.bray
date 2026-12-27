@@ -118,7 +118,7 @@ func keys_that_differ_in_high_bits_use_many_groups()
         {
             let key: u64 = value << pattern * 9;
             let hash: usize = internal std.collection.hash_table_fingerprint(std.hash.stable_hash<u64>(&key));
-            let group: usize = internal std.collection.hash_table_group(hash, 512);
+            let group: usize = internal std.collection.hash_table_group(hash, group_count = 512);
 
             if !used[group]
             {

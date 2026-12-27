@@ -355,13 +355,13 @@ impl Compilation {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
         // The published gate owns its diagnostics.
-        let mut diagnostics = bound.result().diagnostics().clone();
+        let mut diagnostics = bound.diagnostics().clone();
 
         // Checking any other expression could need the declarations that this gate selects.
         if !diagnostics.has_errors()
-            && let Some(source) = self.expression_outside_target_gate(bound.result().value())
+            && let Some(source) = self.expression_outside_target_gate(bound.value())
         {
-            diagnostics.add(constant_eligibility_diagnostic(bound.result().value(), source));
+            diagnostics.add(constant_eligibility_diagnostic(bound.value(), source));
         }
 
         if diagnostics.has_errors() {
@@ -372,42 +372,38 @@ impl Compilation {
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(&key, cancellation)?;
 
-        let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
+        let semantic_context = semantic_unit_context(context.symbols(), bound.value());
 
         let mut dependencies = Vec::new();
 
-        let references = collect_constant_references(
-            bound.result().value(),
-            semantics.result().value().selections(),
-            |_, target, _| {
-                let Some(dependency) = self.target_gate_reference(target)? else {
-                    return Ok(None);
-                };
+        let references = collect_constant_references(bound.value(), semantics.value().selections(), |_, target, _| {
+            let Some(dependency) = self.target_gate_reference(target)? else {
+                return Ok(None);
+            };
 
-                let values = self.semantic_value_store()?;
-                let property = AnyConstantDefinitionId::Constant(dependency.property());
-                let substitution = empty_substitution(values, property.into_any())?;
+            let values = self.semantic_value_store()?;
+            let property = AnyConstantDefinitionId::Constant(dependency.property());
+            let substitution = empty_substitution(values, property.into_any())?;
 
-                let term = values
-                    .intern_constant_term(ConstantInstanceKey::new(property, substitution, None).into())
-                    .map_err(FactQueryError::SemanticValueStore)?;
+            let term = values
+                .intern_constant_term(ConstantInstanceKey::new(property, substitution, None).into())
+                .map_err(FactQueryError::SemanticValueStore)?;
 
-                dependencies.push(dependency);
+            dependencies.push(dependency);
 
-                Ok(Some(term))
-            },
-        )?;
+            Ok(Some(term))
+        })?;
 
-        let input = ConstantTermInput::new(semantics.result().value().types(), semantics.result().value().selections())
+        let input = ConstantTermInput::new(semantics.value().types(), semantics.value().selections())
             .with_references(references);
 
-        let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let unit = bray_checker::CheckerUnitView::new(bound.value(), &semantic_context, &context);
         let term = checker_result(DefaultConstantChecker.check_constant_term(unit, &input))?;
 
         diagnostics = DiagnosticBag::merged_all([
             &diagnostics,
-            semantics.result().diagnostics(),
-            patterns.result().diagnostics(),
+            semantics.diagnostics(),
+            patterns.diagnostics(),
             term.diagnostics(),
         ]);
 

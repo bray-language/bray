@@ -144,7 +144,7 @@ impl Compilation {
                     .checker_context_for(&key, cancellation)?
                     .with_implementation_witnesses(selected_implementation);
 
-                let evaluated = match template.result().value() {
+                let evaluated = match template.value() {
                     Some(built) => Some(checker_result(evaluate_constant_definition_template(
                         &context,
                         &built.template,
@@ -157,7 +157,7 @@ impl Compilation {
                     None => None,
                 };
 
-                (template.result().diagnostics().clone(), evaluated)
+                (template.diagnostics().clone(), evaluated)
             }
             None => {
                 let binding_context = self.binding_context(cancellation)?;
@@ -548,7 +548,7 @@ mod tests {
             .constant_body_template(body_key, &compilation.state.cancellation)
             .expect("certified constant callable publishes its shared template");
 
-        assert!(body.result().value().is_some(), "{:#?}", body.result().diagnostics());
+        assert!(body.value().is_some(), "{:#?}", body.diagnostics());
 
         let first = compilation
             .constant_call_with_cancellation(&request, &compilation.state.cancellation)

@@ -30,7 +30,7 @@ trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execut
         {
             match consume trusted bray.runtime.bootstrap.deadline.create_execution(
                 trusted pin(owner),
-                value.configuration.timers
+                limit = value.configuration.timers
             )
             {
                 case Ok(service)
@@ -52,7 +52,7 @@ trusted internal func ensure_deadlines(pos owner: &bray.runtime.bootstrap.execut
 
 // Returns the identity of the registration, or zero when the execution can't wait for the deadline.
 @abi(c)
-trusted internal func task_event_deadline_registration(pos event: usize, pos deadline: u64) -> u64
+trusted internal func task_event_deadline_registration(pos event: usize, deadline: u64) -> u64
     requires(
         trusted bray.runtime.bootstrap.entry.native_entry(),
         trusted bray.runtime.bootstrap.host.product.native_host(),
@@ -75,7 +75,7 @@ trusted internal func task_event_deadline_registration(pos event: usize, pos dea
 
     if let ?service = trusted deadlines(owner)
     {
-        return trusted bray.runtime.bootstrap.deadline.register(service, deadline, event);
+        return trusted bray.runtime.bootstrap.deadline.register(service, deadline = deadline, event = event);
     }
 
     return 0;
@@ -99,7 +99,7 @@ trusted internal func task_event_deadline_withdrawal(pos identity: u64) -> u32
 
     if let ?service = trusted deadlines(trusted bound_execution(&selected))
     {
-        _ = trusted bray.runtime.bootstrap.deadline.withdraw(service, identity);
+        _ = trusted bray.runtime.bootstrap.deadline.withdraw(service, identity = identity);
     }
 
     return 0;

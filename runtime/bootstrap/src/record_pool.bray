@@ -43,8 +43,8 @@ trusted internal func slab_index(pos pool: &mut ReportPool) -> &mut std.memory.R
 
 trusted internal func reserve_records(
     pos pool: &mut ReportPool,
-    pos count: usize,
-    pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
+    count: usize,
+    prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
 {
     if count <= pool.available
@@ -68,7 +68,10 @@ trusted internal func reserve_records(
         additional = pool.total;
     }
 
-    match consume internal bray.runtime.bootstrap.heap.reserve<ReportSlab>(&mut pool.slabs, &mut prepared.record_slabs)
+    match consume internal bray.runtime.bootstrap.heap.reserve<ReportSlab>(
+        &mut pool.slabs,
+        prepared = &mut prepared.record_slabs
+    )
     {
         case Ok(ready)
         {
@@ -134,7 +137,7 @@ trusted internal func reserve_records(
     }
 }
 
-trusted internal func record(pos pool: &mut ReportPool, pos handle: usize) -> &mut ReportRecord
+trusted internal func record(pos pool: &mut ReportPool, handle: usize) -> &mut ReportRecord
     uses(intrinsic, raw_memory)
 {
     if handle == 0 || handle > pool.total
@@ -180,7 +183,7 @@ trusted internal func record(pos pool: &mut ReportPool, pos handle: usize) -> &m
 }
 
 // Takes the first `count` free records. They stay linked and become one chain.
-trusted internal func activate_records(pos pool: &mut ReportPool, pos count: usize) -> ReportRecords
+trusted internal func activate_records(pos pool: &mut ReportPool, count: usize) -> ReportRecords
 {
     if count == 0
     {
@@ -192,10 +195,10 @@ trusted internal func activate_records(pos pool: &mut ReportPool, pos count: usi
 
     for _ in 1..count
     {
-        tail = record(pool, tail).next;
+        tail = record(pool, handle = tail).next;
     }
 
-    let last = record(pool, tail);
+    let last = record(pool, handle = tail);
     let free = last.next;
 
     last.next = 0;
@@ -224,7 +227,7 @@ trusted internal func activate_secured_record() -> ReportRecords
 
             if pool.free != 0
             {
-                return activate_records(pool, 1);
+                return activate_records(pool, count = 1);
             }
         }
 
@@ -253,7 +256,7 @@ trusted internal func admit_records(pos count: usize) -> ReportRecords?
 
             let requested = pool.credits + count;
 
-            yield match consume reserve_records(pool, requested, &mut prepared)
+            yield match consume reserve_records(pool, count = requested, prepared = &mut prepared)
             {
                 case Error(request) { yield request; }
                 case Ok(ready)
@@ -263,7 +266,7 @@ trusted internal func admit_records(pos count: usize) -> ReportRecords?
                         return none;
                     }
 
-                    return activate_records(pool, count);
+                    return activate_records(pool, count = count);
                 }
             };
         };
@@ -279,19 +282,19 @@ trusted internal func admit_records(pos count: usize) -> ReportRecords?
 // secure records for failures, so most of them are still unused here.
 internal func recycle_unused(pos pool: &mut ReportPool, pos mut chain: ReportRecords) -> ReportRecords
 {
-    while chain.count != 0 && !holds_report(&record(pool, chain.head).value)
+    while chain.count != 0 && !holds_report(&record(pool, handle = chain.head).value)
     {
         let handle = detach_record(pool, &mut chain);
 
-        recycle_record(pool, handle);
+        recycle_record(pool, handle = handle);
     }
 
     return chain;
 }
 
-internal func recycle_record(pos pool: &mut ReportPool, pos handle: usize)
+internal func recycle_record(pos pool: &mut ReportPool, handle: usize)
 {
-    record(pool, handle).next = pool.free;
+    record(pool, handle = handle).next = pool.free;
     pool.free = handle;
     pool.available += 1;
 }
@@ -319,11 +322,11 @@ trusted internal func take_report_value(pos mut chain: ReportRecords) -> (Report
     let handle = detach_record(pool, &mut chain);
 
     let found = std.memory.replace<StoredReportPrimary>(
-        &mut record(pool, handle).value,
+        &mut record(pool, handle = handle).value,
         trusted stored_primary(empty_primary())
     );
 
-    recycle_record(pool, handle);
+    recycle_record(pool, handle = handle);
 
     return (chain, found);
 }

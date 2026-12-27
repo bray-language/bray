@@ -7,7 +7,7 @@ using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host;
 
 // Raises the number of cells that ordinary admission leaves to secured cleanups.
-trusted internal func secure_cells(pos execution: &bray.runtime.bootstrap.execution.Reference, pos count: usize) -> bool
+trusted internal func secure_cells(pos execution: &bray.runtime.bootstrap.execution.Reference, count: usize) -> bool
     requires(
         count != 0,
         trusted bray.runtime.bootstrap.execution.retained(owner = execution),
@@ -41,7 +41,7 @@ trusted internal func secure_cells(pos execution: &bray.runtime.bootstrap.execut
                 return true;
             }
 
-            yield match consume grow(entries, &mut prepared, count - 1)
+            yield match consume grow(entries, prepared = &mut prepared, kept = count - 1)
             {
                 case Ok(ready)
                 {
@@ -58,8 +58,8 @@ trusted internal func secure_cells(pos execution: &bray.runtime.bootstrap.execut
 
         if !trusted prepare_growth(
             trusted bray.runtime.bootstrap.execution.scheduler_reference(execution),
-            &mut prepared,
-            request
+            prepared = &mut prepared,
+            request = request
         )
         {
             return false;
@@ -103,7 +103,7 @@ trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execu
 
             if entries.available != 0
             {
-                break trusted take_cell(entries, &mut record, execution);
+                break trusted take_cell(entries, &mut record, execution = execution);
             }
         }
 
@@ -112,7 +112,7 @@ trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execu
 
     if record.count != 0
     {
-        _ = trusted bray.runtime.bootstrap.consume_record_values(record, 0);
+        _ = trusted bray.runtime.bootstrap.consume_record_values(record, reporting = 0);
     }
 
     return reference;

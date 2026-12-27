@@ -383,8 +383,8 @@ pub(super) fn export_call_facts(
         return Ok(());
     };
 
-    let Some(body) = body.result().value() else {
-        return Err(super::super::error::source_diagnostic_export_error(body.result().diagnostics())
+    let Some(body) = body.value() else {
+        return Err(super::super::error::source_diagnostic_export_error(body.diagnostics())
             .expect("a body that can't be lowered has an error"));
     };
 
@@ -530,8 +530,8 @@ fn export_runtime_default(
         .constant_body_template(key, &compilation.state.cancellation)
         .map_err(super::super::fact_query_export_error)?;
 
-    let template = cached.result().value().as_ref().ok_or_else(|| {
-        super::super::error::source_diagnostic_export_error(cached.result().diagnostics())
+    let template = cached.value().as_ref().ok_or_else(|| {
+        super::super::error::source_diagnostic_export_error(cached.diagnostics())
             .expect("missing checked source default retains its diagnostics")
     })?;
 

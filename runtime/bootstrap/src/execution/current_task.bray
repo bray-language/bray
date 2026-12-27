@@ -101,9 +101,9 @@ trusted internal func selected_lane(pos selected: &Current) -> bray.runtime.boot
 trusted internal func dispatch_task(
     pos selected: &Current,
     pos reference: &bray.runtime.bootstrap.task.Reference,
-    pos registration: u64,
-    pos lane: bray.runtime.bootstrap.scheduler.Lane,
-    pos takes: bool
+    registration: u64,
+    lane: bray.runtime.bootstrap.scheduler.Lane,
+    takes: bool
 ) -> (bray.runtime.bootstrap.task.Turn, bool)
     requires(
         trusted view_owned(owner = &selected.acquisition),
@@ -129,9 +129,9 @@ trusted internal func dispatch_task(
 
     let (claim, mut failure) = trusted bray.runtime.bootstrap.task.acquire_dispatch(
         reference,
-        trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
-        trusted follower(selected),
-        takes
+        driver = trusted core.target.expose_address<Context>(std.memory.address_of<Context>(value)),
+        follower = trusted follower(selected),
+        takes = takes
     );
 
     if !claim.active
@@ -168,7 +168,7 @@ trusted internal func dispatch_task(
 
     let failed = if let bray.runtime.bootstrap.task.Turn.Paused(_, execution) = turn
     {
-        yield trusted bray.runtime.bootstrap.task.release_dispatch(claim, &execution, &failure);
+        yield trusted bray.runtime.bootstrap.task.release_dispatch(claim, &execution, failure = &failure);
     }
     else
     {
@@ -216,17 +216,17 @@ trusted internal func task_control(pos operation: u32) -> u32
 
     if operation == 0
     {
-        return trusted bray.runtime.bootstrap.task.cancellation_change(reference, 0);
+        return trusted bray.runtime.bootstrap.task.cancellation_change(reference, operation = 0);
     }
 
     if operation == 1
     {
-        _ = trusted bray.runtime.bootstrap.task.cancellation_change(reference, 2);
+        _ = trusted bray.runtime.bootstrap.task.cancellation_change(reference, operation = 2);
 
         return 0;
     }
 
-    if trusted bray.runtime.bootstrap.task.cancellation_change(reference, 3) != 0
+    if trusted bray.runtime.bootstrap.task.cancellation_change(reference, operation = 3) != 0
     {
         _ = trusted wake_reference(reference);
     }

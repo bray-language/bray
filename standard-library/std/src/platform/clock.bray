@@ -26,7 +26,7 @@ trusted internal func clock_monotonic_now(pos ticks: DataPointer<u64>) -> Platfo
 }
 
 @abi(c)
-trusted internal func clock_wall_now(pos seconds: DataPointer<i64>, pos nanoseconds: DataPointer<u32>) -> PlatformStatus
+trusted internal func clock_wall_now(pos seconds: DataPointer<i64>, nanoseconds: DataPointer<u32>) -> PlatformStatus
     requires(
         trusted core.memory.valid_write<i64>(pointer = seconds, count = 1),
         trusted core.memory.aligned_for<i64>(pointer = seconds),
@@ -35,7 +35,10 @@ trusted internal func clock_wall_now(pos seconds: DataPointer<i64>, pos nanoseco
     )
     uses(raw_memory, unchecked_init)
 {
-    let prepared: Result<(i64, u32), PlatformStatus> = trusted internal prepare_clock_wall_now(seconds, nanoseconds);
+    let prepared: Result<(i64, u32), PlatformStatus> = trusted internal prepare_clock_wall_now(
+        seconds,
+        nanoseconds = nanoseconds
+    );
 
     match consume prepared
     {

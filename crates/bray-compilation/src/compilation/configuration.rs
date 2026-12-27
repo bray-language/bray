@@ -54,11 +54,12 @@ impl BuildConfiguration {
     }
 
     /// Returns whether linked debug information uses a companion artifact.
-    ///
-    /// A Mach-O companion is a dSYM bundle, which no linker writes. Mach-O builds have no linked line tables until a
-    /// step after the link creates the bundle.
     pub const fn requires_linked_debug_companion(self, object_format: bray_target::ObjectFormat) -> bool {
-        matches!(self, Self::Development) && matches!(object_format, bray_target::ObjectFormat::Coff)
+        matches!(self, Self::Development)
+            && matches!(
+                object_format,
+                bray_target::ObjectFormat::Coff | bray_target::ObjectFormat::MachO
+            )
     }
 
     pub(super) const fn codegen_options(self) -> CodegenOptions {
@@ -147,14 +148,15 @@ mod tests {
     }
 
     #[test]
-    fn only_coff_development_builds_require_debug_companions() {
+    fn only_coff_and_mach_o_development_builds_require_debug_companions() {
         let development = BuildConfiguration::Development;
 
         assert!(development.requires_linked_debug_companion(bray_target::ObjectFormat::Coff));
-        assert!(!development.requires_linked_debug_companion(bray_target::ObjectFormat::MachO));
+        assert!(development.requires_linked_debug_companion(bray_target::ObjectFormat::MachO));
         assert!(!development.requires_linked_debug_companion(bray_target::ObjectFormat::Elf));
 
         assert!(!BuildConfiguration::Release.requires_linked_debug_companion(bray_target::ObjectFormat::Coff));
+        assert!(!BuildConfiguration::Release.requires_linked_debug_companion(bray_target::ObjectFormat::MachO));
 
         assert!(!BuildConfiguration::ObservedRelease.requires_linked_debug_companion(bray_target::ObjectFormat::Coff));
 

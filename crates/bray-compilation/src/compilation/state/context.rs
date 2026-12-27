@@ -76,6 +76,8 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) available_compiler_known_symbols: OnceLock<AvailableCompilerKnownSymbols>,
     pub(in crate::compilation) language_predicates: OnceLock<Arc<LanguagePredicates>>,
     pub(in crate::compilation) representation_types: RepresentationTypes,
+    /// The checks of the built-in integer operators. They depend on nothing but the target.
+    pub(in crate::compilation) operator_checks: Mutex<bray_lowering::OperatorChecks>,
     pub(in crate::compilation) module_contribution_gates:
         FactCellMap<ModulePartId, Arc<DiagnosticResult<bray_symbols::ModuleContributionGate>>>,
     pub(in crate::compilation) callable_type_directives:
@@ -165,7 +167,9 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) checked_body_behaviors: UnitQueryCache<CheckedBodyBehavior>,
     pub(in crate::compilation) unit_checks: UnitQueryCache<bool>,
     pub(in crate::compilation) lowered_units: UnitQueryCache<Option<bray_lowering::LoweredUnit>>,
-    pub(in crate::compilation) source_outputs: crate::compilation::source_output::SourceOutputs,
+    /// Only native code generation and the publication of an interface fill these. A check uses the results of its queries.
+    pub(in crate::compilation) source_outputs:
+        FactCellMap<BoundUnitKey, Arc<crate::compilation::source_output::SourceOutputUnit>>,
     pub(in crate::compilation) codegen: Option<CodegenConfiguration>,
     pub(in crate::compilation) codegen_artifacts:
         FactCellMap<crate::fact::CodegenArtifactQueryKey, Arc<CodegenOutcome>>,

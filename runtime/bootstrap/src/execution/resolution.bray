@@ -9,8 +9,8 @@ using internal bray.runtime.bootstrap;
 @abi(c)
 trusted internal func task_resolution(
     pos handle: u64,
-    pos destination: DataPointer<u8>,
-    pos layout: DataPointer<bray.runtime.bootstrap.task.result.Layout>
+    destination: DataPointer<u8>,
+    layout: DataPointer<bray.runtime.bootstrap.task.result.Layout>
 ) -> u32
     requires(
         trusted resolution_input(owner = &handle),
@@ -21,7 +21,7 @@ trusted internal func task_resolution(
     )
     ensures(!trusted resolution_input(owner = &handle))
 {
-    let output = trusted bray.runtime.bootstrap.task.result.accept(destination, layout);
+    let output = trusted bray.runtime.bootstrap.task.result.accept(destination, layout = layout);
     let owner = trusted bray.runtime.bootstrap.task.take_source_claim(&handle);
 
     // An awaited task already has its outcome when its waiter runs again.
@@ -37,7 +37,10 @@ trusted internal func task_resolution(
         return bray.runtime.bootstrap.STATUS_SUCCESS;
     }
 
-    let status = trusted bray.runtime.bootstrap.task.result.write_outcome(&output, trusted wait_for_outcome(&owner));
+    let status = trusted bray.runtime.bootstrap.task.result.write_outcome(
+        &output,
+        outcome = trusted wait_for_outcome(&owner)
+    );
 
     if status != bray.runtime.bootstrap.STATUS_SUCCESS
     {

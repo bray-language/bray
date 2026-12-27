@@ -61,7 +61,7 @@ internal func dependency_less(pos left: ProviderHandle, pos right: ProviderHandl
 
 // Canonicalize once at admission, in place, with bounded stack and O(n log n)
 // comparisons. Frozen binding comparison is linear and root release is O(1).
-trusted internal func sift_dependencies(pos rows: &mut [ProviderDependency], pos start: usize, pos end: usize)
+trusted internal func sift_dependencies(pos rows: &mut [ProviderDependency], start: usize, end: usize)
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut root = start;
@@ -97,7 +97,7 @@ trusted internal func sort_dependencies(pos rows: &mut [ProviderDependency])
     while start != 0
     {
         start -= 1;
-        trusted sift_dependencies(rows, start, count);
+        trusted sift_dependencies(rows, start = start, end = count);
     }
 
     let mut end = rows.length();
@@ -110,7 +110,7 @@ trusted internal func sort_dependencies(pos rows: &mut [ProviderDependency])
 
         rows[0].handle = rows[end].handle;
         rows[end].handle = temporary;
-        trusted sift_dependencies(rows, 0, end);
+        trusted sift_dependencies(rows, start = 0, end = end);
     }
 }
 
@@ -246,7 +246,7 @@ trusted internal func bind_dependencies(
             {
                 if let ?mut products = host.products
                 {
-                    if let ?product = find_product(&mut products, row.handle.key)
+                    if let ?product = find_product(&mut products, key = row.handle.key)
                     {
                         if let ?provider = product.provider
                         {
@@ -268,7 +268,7 @@ trusted internal func bind_dependencies(
             {
                 if let ?mut products = host.products
                 {
-                    if let ?product = find_product(&mut products, row.handle.key)
+                    if let ?product = find_product(&mut products, key = row.handle.key)
                     {
                         if let ?provider = product.provider
                         {

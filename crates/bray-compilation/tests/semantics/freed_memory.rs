@@ -153,7 +153,7 @@ fn memory_that_holds_a_value_that_needs_cleanup_cannot_be_freed() {
             "nodes: DataPointer<Node>",
             "let destination = typed<Node>(memory);
              separate(nodes, destination);
-             trusted core.memory.copy<Node>(nodes, destination, count = 1);",
+             trusted core.memory.copy<Node>(source = nodes, destination = destination, count = 1);",
         ),
         (
             "is_used: bool",

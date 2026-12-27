@@ -25,7 +25,7 @@ trusted internal func entry(pos state: &mut State, pos index: usize) -> &mut Ent
 }
 
 // The low half of a registration is the index of its row. Zero stands for a task that isn't registered anymore.
-trusted internal func index_of(pos state: &mut State, pos registration: u64) -> usize
+trusted internal func index_of(pos state: &mut State, registration: u64) -> usize
 {
     let index = std.numeric.truncate_to<usize, u64>(registration & 0xffffffff);
 
@@ -39,7 +39,7 @@ trusted internal func index_of(pos state: &mut State, pos registration: u64) -> 
 
 // Makes sure that the first `rows` rows exist. A task has the row with the index of its cell, so the arena calls this
 // before it adds cells, and registering a task never needs storage.
-trusted internal func cover(pos owner: &Reference, pos rows: usize) -> bool
+trusted internal func cover(pos owner: &Reference, rows: usize) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -52,7 +52,7 @@ trusted internal func cover(pos owner: &Reference, pos rows: usize) -> bool
         {
             let mut guard = trusted lock(trusted domain(owner));
 
-            yield match consume add_rows(guard.get(), &mut entries, &mut queues, rows)
+            yield match consume add_rows(guard.get(), &mut entries, prepared_queues = &mut queues, rows = rows)
             {
                 case Ok(ready) { return ready; }
                 case Error(request) { yield request; }
@@ -86,13 +86,13 @@ trusted internal func cover(pos owner: &Reference, pos rows: usize) -> bool
 trusted internal func add_rows(
     pos state: &mut State,
     pos prepared_entries: &mut(std.memory.RawBuffer<Entry>?),
-    pos prepared_queues: &mut(std.memory.RawBuffer<Queue>?),
-    pos rows: usize
+    prepared_queues: &mut(std.memory.RawBuffer<Queue>?),
+    rows: usize
 ) -> Result<bool, Growth>
 {
     while state.rows < rows
     {
-        match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, prepared_entries)
+        match consume bray.runtime.bootstrap.heap.reserve<Entry>(&mut state.entries, prepared = prepared_entries)
         {
             case Error(required) { return Error(Growth.Entries(first_capacity(required))); }
             case Ok(ready)
@@ -104,7 +104,7 @@ trusted internal func add_rows(
             }
         }
 
-        match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, prepared_queues)
+        match consume bray.runtime.bootstrap.heap.reserve<Queue>(&mut state.queues, prepared = prepared_queues)
         {
             case Error(required) { return Error(Growth.Queues(first_capacity(required))); }
             case Ok(ready)
@@ -152,12 +152,12 @@ internal func first_capacity(pos required: usize) -> usize
 // Adds a task, which is ready at once, to the row that its registration names.
 trusted internal func register(
     pos owner: &Reference,
-    pos registration: u64,
-    pos task: u64,
-    pos parent: u64,
-    pos lane: Lane,
-    pos driver: Lane?,
-    pos follower: Follower
+    registration: u64,
+    task: u64,
+    parent: u64,
+    lane: Lane,
+    driver: Lane?,
+    follower: Follower
 )
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -186,9 +186,9 @@ trusted internal func register(
         row.watched = false;
         row.driver = driver;
 
-        let started_by = index_of(state, parent);
+        let started_by = index_of(state, registration = parent);
 
-        set_parent(state, index, started_by);
+        set_parent(state, index, parent = started_by);
 
         if lane.placement == 0
         {

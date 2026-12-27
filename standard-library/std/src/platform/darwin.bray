@@ -178,7 +178,7 @@ trusted internal func prepare_clock_monotonic_now(pos ticks: DataPointer<u64>) -
 
 trusted internal func prepare_clock_wall_now(
     pos seconds: DataPointer<i64>,
-    pos nanoseconds: DataPointer<u32>
+    nanoseconds: DataPointer<u32>
 ) -> Result<(i64, u32), PlatformStatus>
     requires(
         trusted core.memory.valid_write<i64>(pointer = seconds, count = 1),
@@ -217,7 +217,7 @@ trusted internal func prepare_clock_wall_now(
 }
 
 @abi(c)
-trusted internal func clock_sleep(pos seconds: u64, pos nanoseconds: u32) -> PlatformStatus
+trusted internal func clock_sleep(pos seconds: u64, nanoseconds: u32) -> PlatformStatus
     uses(foreign_call)
 {
     if nanoseconds >= std.time.NANOSECONDS_PER_SECOND || seconds > std.numeric.U64_MAX >> 1
@@ -255,8 +255,8 @@ trusted internal func clock_sleep(pos seconds: u64, pos nanoseconds: u32) -> Pla
 
 trusted internal func prepare_entropy_fill(
     pos destination: DataPointer<u8>,
-    pos length: u64,
-    pos transferred: DataPointer<u64>,
+    length: u64,
+    transferred: DataPointer<u64>,
 ) -> Result<usize, PlatformStatus>
     requires(
         trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),

@@ -7,8 +7,8 @@ using internal std.platform;
 
 trusted internal func spawn_storage(
     pos executable: &[u8],
-    pos arguments: &[&[u8]],
-    pos environment: &[PlatformEnvironmentEntry],
+    arguments: &[&[u8]],
+    environment: &[PlatformEnvironmentEntry],
     program: &[u8],
     working_directory_span: &[u8],
 ) -> Result<SpawnStorage, std.platform.PlatformStatus>
@@ -34,13 +34,13 @@ trusted internal func spawn_storage(
     let argument_count: usize = arguments.length();
     let environment_count: usize = environment.length();
 
-    let mut total: usize = match internal added_text_capacity(0, executable_length)
+    let mut total: usize = match internal added_text_capacity(0, length = executable_length)
     {
         case Ok(value) { yield value; }
         case Error(status) { return Error(status); }
     };
 
-    total = match internal added_text_capacity(total, program_length)
+    total = match internal added_text_capacity(total, length = program_length)
     {
         case Ok(value) { yield value; }
         case Error(status) { return Error(status); }
@@ -48,7 +48,7 @@ trusted internal func spawn_storage(
 
     if working_length > 0
     {
-        total = match internal added_text_capacity(total, working_length)
+        total = match internal added_text_capacity(total, length = working_length)
         {
             case Ok(value) { yield value; }
             case Error(status) { return Error(status); }
@@ -65,7 +65,7 @@ trusted internal func spawn_storage(
             case Error(status) { return Error(status); }
         };
 
-        total = match internal added_text_capacity(total, length)
+        total = match internal added_text_capacity(total, length = length)
         {
             case Ok(value) { yield value; }
             case Error(status) { return Error(status); }
@@ -86,7 +86,7 @@ trusted internal func spawn_storage(
             case Error(status) { return Error(status); }
         };
 
-        total = match internal added_environment_capacity(total, key_length, value_length)
+        total = match internal added_environment_capacity(total, key_length = key_length, value_length = value_length)
         {
             case Ok(value) { yield value; }
             case Error(status) { return Error(status); }
@@ -201,7 +201,7 @@ trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, s
     return Ok(length);
 }
 
-internal func added_text_capacity(pos current: usize, pos length: usize) -> Result<usize, std.platform.PlatformStatus>
+internal func added_text_capacity(pos current: usize, length: usize) -> Result<usize, std.platform.PlatformStatus>
 {
     if length == std.numeric.USIZE_MAX || current > std.numeric.USIZE_MAX - length - 1
     {
@@ -213,17 +213,17 @@ internal func added_text_capacity(pos current: usize, pos length: usize) -> Resu
 
 internal func added_environment_capacity(
     pos current: usize,
-    pos key_length: usize,
-    pos value_length: usize,
+    key_length: usize,
+    value_length: usize,
 ) -> Result<usize, std.platform.PlatformStatus>
 {
-    let with_key: usize = match internal added_text_capacity(current, key_length)
+    let with_key: usize = match internal added_text_capacity(current, length = key_length)
     {
         case Ok(value) { yield value; }
         case Error(status) { return Error(status); }
     };
 
-    match internal added_text_capacity(with_key, value_length)
+    match internal added_text_capacity(with_key, length = value_length)
     {
         case Ok(value) { return Ok(value); }
         case Error(status) { return Error(status); }
@@ -249,7 +249,7 @@ trusted internal func copy_native_text(
         panic("process text exceeds its prepared storage");
     }
 
-    let initialized: usize = internal std.memory.copy_spare_bytes(destination, text, count = length);
+    let initialized: usize = internal std.memory.copy_spare_bytes(destination, bytes = text, count = length);
 
     trusted std.memory.set_initialized_count<u8>(destination, count = initialized);
     internal std.memory.initialize_spare<u8>(destination, b"\0"[0]);
@@ -277,7 +277,11 @@ trusted internal func copy_environment_entry(
         panic("process text exceeds its prepared storage");
     }
 
-    let key_initialized: usize = internal std.memory.copy_spare_bytes(destination, entry.key, count = key_length);
+    let key_initialized: usize = internal std.memory.copy_spare_bytes(
+        destination,
+        bytes = entry.key,
+        count = key_length
+    );
 
     trusted std.memory.set_initialized_count<u8>(destination, count = key_initialized);
     internal std.memory.initialize_spare<u8>(destination, b"="[0]);
@@ -287,7 +291,11 @@ trusted internal func copy_environment_entry(
         panic("process text exceeds its prepared storage");
     }
 
-    let value_initialized: usize = internal std.memory.copy_spare_bytes(destination, entry.value, count = value_length);
+    let value_initialized: usize = internal std.memory.copy_spare_bytes(
+        destination,
+        bytes = entry.value,
+        count = value_length
+    );
 
     trusted std.memory.set_initialized_count<u8>(destination, count = value_initialized);
     internal std.memory.initialize_spare<u8>(destination, b"\0"[0]);

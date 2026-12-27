@@ -452,11 +452,11 @@ impl Compilation {
             let clause = self.contract_clause_entries(clause_key, cancellation)?;
 
             let conditions =
-                callable_clause_conditions(&context, clause.result().value(), boolean).map_err(binding_query_error)?;
+                callable_clause_conditions(&context, clause.value(), boolean).map_err(binding_query_error)?;
 
             for (entry, condition, domain) in conditions {
                 if domain != PredicateDomain::Execution && entry.message.is_none() {
-                    let expression = bound.result().value().view().expression(entry.expression);
+                    let expression = bound.value().view().expression(entry.expression);
                     let origin = expression.expect("a clause entry belongs to its clause").origin();
 
                     stated.push((condition, source_span(origin.source_anchor())));
@@ -488,7 +488,7 @@ impl Compilation {
         let bound = self.bound_unit_with_cancellation(clause.clone(), cancellation)?;
         let inputs = self.execution_unit_inputs(&clause, cancellation)?;
 
-        let mentions = bound.result().value().tree().expressions().filter_map(|(_, expression)| {
+        let mentions = bound.value().tree().expressions().filter_map(|(_, expression)| {
             let BoundExpression::Name(name) = expression else {
                 return None;
             };

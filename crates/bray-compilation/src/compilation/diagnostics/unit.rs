@@ -7,7 +7,7 @@ use bray_bound_tree::{
 use bray_checker::{TargetAbiValue, TargetCallableAbiRequirement, TargetValidityRequest, TargetValidityRequirement};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticEmissionEvaluationFailure, DiagnosticEmissionFailure,
-    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticResult, SeverityKind,
 };
 use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeExpressionTemplate};
 
@@ -15,7 +15,7 @@ use super::publication::ordered_diagnostic_collections;
 use crate::compilation::{
     Compilation, SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation,
 };
-use crate::fact::{CancellationToken, FactQueryError, PublishedUnitResult, publish_diagnostics};
+use crate::fact::{CancellationToken, FactQueryError, publish_diagnostics};
 
 pub(super) fn semantic_query_failure_diagnostics(
     key: &BoundUnitKey,
@@ -62,7 +62,7 @@ impl Compilation {
 
         let nested = bound
             .iter()
-            .flat_map(|bound| bound.result().value().nested_units().iter().cloned())
+            .flat_map(|bound| bound.value().nested_units().iter().cloned())
             .map(unit_order_key)
             .collect();
 
@@ -86,7 +86,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<(Arc<PublishedUnitResult<BoundUnit>>, Vec<DiagnosticBag>), FactQueryError> {
+    ) -> Result<(Arc<DiagnosticResult<BoundUnit>>, Vec<DiagnosticBag>), FactQueryError> {
         // Each source request owns the same Arc-backed unit identity independently.
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
@@ -98,25 +98,22 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let memory = self.memory_operations_with_cancellation(key.clone(), cancellation)?;
 
-        let target_validity = self.semantic_unit_target_validity(
-            bound.result().value(),
-            expression_semantics.result().value(),
-            cancellation,
-        )?;
+        let target_validity =
+            self.semantic_unit_target_validity(bound.value(), expression_semantics.value(), cancellation)?;
 
-        let has_errors = bound.result().diagnostics().has_errors()
-            || expression_semantics.result().diagnostics().has_errors()
-            || storage.result().diagnostics().has_errors()
-            || names_value_of_unknown_type(bound.result().value(), expression_semantics.result().value());
+        let has_errors = bound.diagnostics().has_errors()
+            || expression_semantics.diagnostics().has_errors()
+            || storage.diagnostics().has_errors()
+            || names_value_of_unknown_type(bound.value(), expression_semantics.value());
 
         // A type with an error of its own can miss the arguments that it gives.
         let failed_uses = if has_errors {
             DiagnosticBag::new()
         } else {
             self.failed_use_diagnostics(
-                bound.result().value(),
-                declared_types.result().value(),
-                expression_semantics.result().value(),
+                bound.value(),
+                declared_types.value(),
+                expression_semantics.value(),
                 cancellation,
             )?
         };
@@ -134,28 +131,28 @@ impl Compilation {
         } else {
             self.trusted_operation_diagnostics(
                 &key,
-                bound.result().value(),
-                expression_semantics.result().value(),
-                storage.result().value(),
+                bound.value(),
+                expression_semantics.value(),
+                storage.value(),
                 cancellation,
             )?
         };
 
         // The batch retains bags without extending the lifetime of checked values.
         let mut sources = vec![
-            bound.result().diagnostics().clone(),
-            declared_types.result().diagnostics().clone(),
-            expression_semantics.result().diagnostics().clone(),
-            patterns.result().diagnostics().clone(),
-            storage.result().diagnostics().clone(),
-            memory.result().diagnostics().clone(),
+            bound.diagnostics().clone(),
+            declared_types.diagnostics().clone(),
+            expression_semantics.diagnostics().clone(),
+            patterns.diagnostics().clone(),
+            storage.diagnostics().clone(),
+            memory.diagnostics().clone(),
             failed_uses,
             lowered,
             target_validity,
             trusted_operations,
         ];
 
-        let declared = declared_types.result().value();
+        let declared = declared_types.value();
 
         let mut embedded_constants = DiagnosticBag::new();
 

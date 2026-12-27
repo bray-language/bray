@@ -454,7 +454,6 @@ fn imported_runtime_default_keeps_its_borrowed_result_type() {
         .unwrap_or_else(|error| panic!("consumer selections must publish: {error:?}"));
 
     let parameter = semantics
-        .result()
         .value()
         .selections()
         .entries()

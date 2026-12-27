@@ -131,8 +131,8 @@ trusted func write<T>(pos pointer: DataPointer<T>, pos value: T) -> unit
     uses(raw_memory, unchecked_init);
 
 trusted func copy<T>(
-    pos source: DataPointer<T>,
-    pos destination: DataPointer<T>,
+    source: DataPointer<T>,
+    destination: DataPointer<T>,
     count: usize,
 ) -> unit
     requires(
@@ -152,8 +152,8 @@ trusted func copy<T>(
     uses(raw_memory, unchecked_init);
 
 trusted func copy_overlapping<T>(
-    pos source: DataPointer<T>,
-    pos destination: DataPointer<T>,
+    source: DataPointer<T>,
+    destination: DataPointer<T>,
     count: usize,
 ) -> unit
     requires(
@@ -207,7 +207,7 @@ let next = std.memory.offset(pointer, elements = 1);
 let value = trusted std.memory.read<u32>(pointer);
 
 trusted std.memory.write<u32>(pointer, value);
-trusted std.memory.copy(source, destination, count = count);
+trusted std.memory.copy(source = source, destination = destination, count = count);
 ```
 
 The standard library can expose method-style wrappers when the corresponding declarations are visible:

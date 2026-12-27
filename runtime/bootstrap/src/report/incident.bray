@@ -110,7 +110,10 @@ trusted internal func retain_outcome(pos value: StoredOutcome) -> (u32, bray.run
         yield bray.runtime.bootstrap.STATUS_SUCCESS;
     };
 
-    return (status, trusted bray.runtime.bootstrap.retain_primary(value.primary, value.remaining, value.reserved));
+    return (
+        status,
+        trusted bray.runtime.bootstrap.retain_primary(value.primary, value.remaining, reserved = value.reserved)
+    );
 }
 
 trusted internal func read_record(pos pointer: DataPointer<Record>) -> Record
@@ -147,5 +150,9 @@ trusted internal func deliver(pos pointer: DataPointer<Record>) -> u32
 {
     let record = trusted read_record(pointer);
 
-    return trusted bray.runtime.bootstrap.report.format.write_report(record.format, record.length, record.payload);
+    return trusted bray.runtime.bootstrap.report.format.write_report(
+        record.format,
+        length = record.length,
+        payload = record.payload
+    );
 }

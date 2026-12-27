@@ -111,13 +111,13 @@ trusted func a_movable_task_keeps_its_turn_until_it_has_a_worker()
     assert(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
             &owner,
-            task,
-            MOVABLE,
-            false,
-            true,
-            0,
-            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
-            false
+            registration = task,
+            requirements = MOVABLE,
+            staffed = false,
+            continues = true,
+            awaited = 0,
+            follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
+            takes = false
         ) matches none
     );
 
@@ -169,13 +169,13 @@ trusted func a_blocked_task_is_replaced_only_when_another_task_can_move()
     assert(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
             &owner,
-            bound,
-            BOUND,
-            true,
-            false,
-            0,
-            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
-            false
+            registration = bound,
+            requirements = BOUND,
+            staffed = true,
+            continues = false,
+            awaited = 0,
+            follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
+            takes = false
         ) matches ?_
     );
 
@@ -194,13 +194,13 @@ trusted func a_task_that_continues_is_ready_when_its_turn_ends()
     assert(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
             &owner,
-            task,
-            MOVABLE,
-            true,
-            true,
-            0,
-            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
-            false
+            registration = task,
+            requirements = MOVABLE,
+            staffed = true,
+            continues = true,
+            awaited = 0,
+            follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
+            takes = false
         ) matches ?_
     );
 
@@ -283,10 +283,10 @@ trusted func the_end_of_a_task_takes_the_one_that_waits_for_it()
 
     let (handover, _) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.finish_registration(
         &owner,
-        ending,
-        waiting,
-        FOLLOWER,
-        true
+        registration = ending,
+        waiter = waiting,
+        follower = FOLLOWER,
+        takes = true
     );
 
     match handover.next
@@ -336,7 +336,10 @@ trusted func an_ended_task_keeps_its_row_until_the_receiver_of_its_tasks_is_know
     assert(!(trusted finish(&owner, starter, 0)));
     assert(trusted wake(&owner, starter) == 0);
 
-    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(&owner, starter);
+    trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.withdraw_registration(
+        &owner,
+        registration = starter
+    );
 
     assert(trusted wake(&owner, starter) == 2);
     assert(trusted wake(&owner, 2) == 1);
@@ -368,17 +371,30 @@ trusted func a_parked_task_lends_its_slot_and_stays_claimed()
     assert(trusted wake(&owner, parked) == 1);
     assert(trusted wake(&owner, other) == 1);
     assert(trusted taken_task(&owner) == 1);
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, parked) == 1);
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, parked) == 0);
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, registration = parked) == 1
+    );
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, registration = parked) == 0
+    );
+
     assert(trusted wake(&owner, parked) == 0);
     assert(trusted taken_task(&owner) == 2);
     assert(trusted taken_task(&owner) == 0);
 
     // The other task uses the only slot, so the parked one can't continue yet.
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, parked) == 0);
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, registration = parked) == 0
+    );
 
     assert(trusted suspend(&owner, other));
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, parked) == 1);
+
+    assert(
+        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, registration = parked) == 1
+    );
+
     assert(trusted taken_task(&owner) == 0);
     assert(trusted suspend(&owner, parked));
     assert(trusted taken_task(&owner) == 1);
@@ -402,7 +418,12 @@ trusted func a_task_bound_to_a_thread_waits_for_that_thread()
     assert(trusted wake(&owner, task) == 1);
     assert(trusted taken_task(&owner) == 0);
 
-    match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(&owner, OTHER_THREAD, LANES, none)
+    match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(
+        &owner,
+        thread = OTHER_THREAD,
+        lanes = LANES,
+        within = none
+    )
     {
         case ?ready { assert(ready.registration == task); }
         case none { panic("the thread of the task must receive it"); }
@@ -524,7 +545,8 @@ trusted func a_lane_follows_the_affinity_of_the_task()
 
     let (pinned, _) = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.choose_lane(
         LANES,
-        THREAD,
+        main = THREAD,
+        requirements =
         {
             affinity = 1,
             lanes = 0,
@@ -537,7 +559,8 @@ trusted func a_lane_follows_the_affinity_of_the_task()
 
     let (main, _) = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.choose_lane(
         LANES,
-        THREAD,
+        main = THREAD,
+        requirements =
         {
             affinity = 2,
             lanes = 0,
@@ -556,7 +579,8 @@ func lane_status(capabilities: u32, affinity: u32, lanes: u32) -> u32
 {
     let (_, status) = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.choose_lane(
         capabilities,
-        THREAD,
+        main = THREAD,
+        requirements =
         {
             affinity = affinity,
             lanes = lanes,
@@ -578,7 +602,11 @@ trusted func scheduler(limit: usize) -> bray_runtime_bootstrap.bray.runtime.boot
 
     permit();
 
-    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(LANES, THREAD, limit)
+    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(
+        LANES,
+        main = THREAD,
+        limit = limit
+    )
     {
         case ?owner { return owner; }
         case none { panic("no memory for the scheduler"); }
@@ -603,8 +631,8 @@ trusted func admit_to(
 {
     let (lane, status) = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.choose_lane(
         LANES,
-        THREAD,
-        requirements
+        main = THREAD,
+        requirements = requirements
     );
 
     assert(status == 0);
@@ -614,22 +642,22 @@ trusted func admit_to(
     assert(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(
             owner,
-            requirements.origin,
-            LANES,
-            task
+            thread = requirements.origin,
+            lanes = LANES,
+            within = task
         ) matches ?_
     );
 
     assert(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
             owner,
-            task,
-            requirements,
-            true,
-            false,
-            0,
-            bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
-            false
+            registration = task,
+            requirements = requirements,
+            staffed = true,
+            continues = false,
+            awaited = 0,
+            follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
+            takes = false
         ) matches ?_
     );
 
@@ -658,16 +686,16 @@ trusted func start_in(
 {
     let row = std.numeric.truncate_to<usize, u64>(task & 0xffffffff);
 
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.cover(owner, row));
+    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.cover(owner, rows = row));
 
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.register(
         owner,
-        task,
-        task,
-        parent,
-        lane,
-        none,
-        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
+        registration = task,
+        task = task,
+        parent = parent,
+        lane = lane,
+        driver = none,
+        follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
     );
 }
 
@@ -682,10 +710,10 @@ trusted func finish(
 {
     let (_, vacated) = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.finish_registration(
         owner,
-        registration,
-        waiter,
-        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
-        false
+        registration = registration,
+        waiter = waiter,
+        follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
+        takes = false
     );
 
     return vacated;
@@ -699,7 +727,12 @@ trusted func depends(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
-    match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(owner, THREAD, LANES, registration)
+    match trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(
+        owner,
+        thread = THREAD,
+        lanes = LANES,
+        within = registration
+    )
     {
         case ?ready { return trusted suspend(owner, ready.registration); }
         case none { return false; }
@@ -713,7 +746,10 @@ trusted func has_other(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
-    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.has_other_movable(owner, registration);
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.has_other_movable(
+        owner,
+        registration = registration
+    );
 }
 
 trusted func wake(
@@ -725,8 +761,8 @@ trusted func wake(
 {
     return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.wake_registration(
         owner,
-        registration,
-        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
+        registration = registration,
+        follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER
     );
 }
 
@@ -736,7 +772,12 @@ trusted func take(
     requires(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = owner))
 {
-    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(owner, THREAD, LANES, none);
+    return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire(
+        owner,
+        thread = THREAD,
+        lanes = LANES,
+        within = none
+    );
 }
 
 // Takes the next ready task. Zero means that none is ready.
@@ -760,13 +801,13 @@ trusted func suspend(
 {
     return trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
         owner,
-        registration,
-        MOVABLE,
-        true,
-        false,
-        0,
-        bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
-        false
+        registration = registration,
+        requirements = MOVABLE,
+        staffed = true,
+        continues = false,
+        awaited = 0,
+        follower = bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.NO_FOLLOWER,
+        takes = false
     ) matches ?_;
 }
 
@@ -781,13 +822,13 @@ trusted func next_task(
 {
     let released = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_registration(
         owner,
-        registration,
-        MOVABLE,
-        true,
-        continues,
-        0,
-        FOLLOWER,
-        true
+        registration = registration,
+        requirements = MOVABLE,
+        staffed = true,
+        continues = continues,
+        awaited = 0,
+        follower = FOLLOWER,
+        takes = true
     );
 
     if let ?(_, next) = released

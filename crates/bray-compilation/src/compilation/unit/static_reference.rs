@@ -150,13 +150,11 @@ impl Compilation {
                 }
             };
 
-            let BoundUnitRoot::AnonymousCallable { callable: callable_symbol, .. } =
-                nested_bound.result().value().root()
-            else {
+            let BoundUnitRoot::AnonymousCallable { callable: callable_symbol, .. } = nested_bound.value().root() else {
                 panic!(
                     "anonymous callable unit {:?} must have an anonymous root, got {:?}",
                     callable.unit(),
-                    nested_bound.result().value().root()
+                    nested_bound.value().root()
                 );
             };
 
@@ -170,7 +168,7 @@ impl Compilation {
                     }
                 };
 
-            let Some(callable_type) = nested.result().value().callable_type() else {
+            let Some(callable_type) = nested.value().callable_type() else {
                 failure = Some(unit_contract_failure(
                     callable.unit(),
                     crate::compilation::SemanticQueryViolation::Missing(

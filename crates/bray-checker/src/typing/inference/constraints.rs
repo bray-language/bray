@@ -2,12 +2,12 @@ use std::collections::BTreeSet;
 
 use crate::{CheckerRequestContext, CheckerUnitRoot, CheckerUnitView, SemanticUnitContext};
 use bray_bound_tree::{
-    BoundBlockId, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundLiteralKind, BoundReferenceTarget,
-    BoundStructuredExpressionKind,
+    BoundBlockId, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundLiteralKind, BoundMemberSelector,
+    BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_declarations::SyntaxAnchor;
-use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
+use bray_symbols::{AnySymbolId, MemberLookupResult, NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::representation::representation_type;
 use crate::typing::selection::callable_shapes_match;
@@ -421,7 +421,8 @@ where
                 | BoundStructuredExpressionKind::RepeatedArray
                 | BoundStructuredExpressionKind::Borrow
         ),
-        _ => false,
+        Some(expression) => qualified_variant_union(request, expression).is_some(),
+        None => false,
     };
 
     is_construction
@@ -553,14 +554,21 @@ pub(super) fn add_expectations<C>(
             (BoundExpression::BoxConstruction(_), TypeData::OwnedIndirection { .. }) => {
                 inference.replace_evidence(variable, expectation.ty(), expectation.expression());
             }
+            (BoundExpression::StructConstruction(construction), _) if construction.head().is_none() => {
+                inference.add_evidence(variable, expectation.ty(), expectation.expression());
+            }
             (
                 BoundExpression::StructConstruction(construction),
-                TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. },
-            ) if construction.head().is_none() => {
+                TypeData::Named {
+                    definition: NamedTypeSymbolId::Struct(expected), ..
+                },
+            ) if construction.head().and_then(|head| named_without_arguments(request, head))
+                == Some((*expected).into()) =>
+            {
                 inference.add_evidence(variable, expectation.ty(), expectation.expression());
             }
             (expression, TypeData::Named { definition: NamedTypeSymbolId::Union(expected), .. })
-                if qualified_union_construction(request, expression) == Some(*expected) =>
+                if qualified_variant_union(request, expression) == Some(*expected) =>
             {
                 inference.add_evidence(variable, expectation.ty(), expectation.expression());
             }
@@ -640,7 +648,8 @@ where
     }
 }
 
-fn qualified_union_construction<C>(
+/// Returns the union of a variant that an expression names or constructs through the name of the union alone.
+fn qualified_variant_union<C>(
     request: CheckerUnitView<'_, C>,
     expression: &BoundExpression,
 ) -> Option<bray_symbols::UnionSymbolId>
@@ -659,17 +668,31 @@ where
         _ => return None,
     };
 
-    let BoundExpression::Name(receiver) = request.view().expression(member.receiver())? else {
+    let AnySymbolId::Union(union) = named_without_arguments(request, member.receiver())? else {
         return None;
     };
 
-    if receiver.generic_argument_list().is_some() {
+    let BoundMemberSelector::Name(name) = member.selector()? else {
         return None;
+    };
+
+    // Name binding looks the same member up and reports a failure.
+    match request.lookup_member(union.into(), name.as_str()).ok()? {
+        MemberLookupResult::Found(AnySymbolId::UnionVariant(_)) => Some(union),
+        _ => None,
     }
+}
 
-    let BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::Union(union)) = receiver.target() else {
-        return None;
-    };
-
-    Some(union)
+/// Returns the declaration that an expression names without generic arguments.
+fn named_without_arguments<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Option<AnySymbolId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(expression)? {
+        BoundExpression::Name(name) if name.generic_argument_list().is_none() => match name.target() {
+            BoundReferenceTarget::Surface(symbol) => Some(symbol),
+            _ => None,
+        },
+        _ => None,
+    }
 }

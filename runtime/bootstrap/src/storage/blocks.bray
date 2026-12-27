@@ -60,8 +60,8 @@ internal func block_size(pos index: usize) -> usize
 trusted internal func reserve_blocks(
     pos pool: &mut bray.runtime.bootstrap.ReportPool,
     pos index: usize,
-    pos count: usize,
-    pos prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
+    count: usize,
+    prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
     requires(index < CLASS_COUNT)
     uses(intrinsic)
@@ -91,7 +91,7 @@ trusted internal func reserve_blocks(
 
     match consume bray.runtime.bootstrap.heap.reserve<std.memory.RawBuffer<u8>>(
         &mut pool.regions,
-        &mut prepared.regions
+        prepared = &mut prepared.regions
     )
     {
         case Ok(ready)
@@ -141,7 +141,7 @@ trusted internal func reserve_blocks(
     {
         let block = first + position * size;
 
-        write_next(block, free);
+        write_next(block, next = free);
         free = block;
     }
 
@@ -177,12 +177,12 @@ trusted internal func take_block(pos pool: &mut bray.runtime.bootstrap.ReportPoo
 trusted internal func release_block(
     pos pool: &mut bray.runtime.bootstrap.ReportPool,
     pos descriptor: &Descriptor,
-    pos block: usize
+    block: usize
 )
 {
     let class = &mut pool.classes[class_index(descriptor)];
 
-    write_next(block, class.free);
+    write_next(block, next = class.free);
 
     class.free = block;
     class.available += 1;
@@ -207,7 +207,7 @@ trusted func read_next(pos block: usize) -> usize
     return trusted std.memory.read<usize>(pointer);
 }
 
-trusted func write_next(pos block: usize, pos next: usize)
+trusted func write_next(pos block: usize, next: usize)
     uses(intrinsic, raw_memory, unchecked_init)
 {
     let pointer = trusted core.target.from_exposed_address<usize>(address = block);

@@ -189,7 +189,7 @@ trusted internal func root_release(pos context: usize)
 
         if last
         {
-            _ = trusted progress(key, trusted transition(key, 6));
+            _ = trusted progress(key, trusted transition(key, operation = 6));
         }
 
         yield (key, epoch, last);
@@ -197,7 +197,7 @@ trusted internal func root_release(pos context: usize)
 
     if last
     {
-        trusted retire_resident(key, epoch);
+        trusted retire_resident(key, epoch = epoch);
     }
 }
 

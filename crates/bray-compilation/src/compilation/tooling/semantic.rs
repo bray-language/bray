@@ -207,7 +207,7 @@ impl Compilation {
             let key = bound.value().key().clone();
             let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
-            let Some(result) = semantics.result().value().types().expression(expression) else {
+            let Some(result) = semantics.value().types().expression(expression) else {
                 return Ok(recovery_or_unavailable(true, None));
             };
 
@@ -290,9 +290,7 @@ impl Compilation {
                 .expressions()
                 .filter(|(_, expression)| syntax_contains(expression.origin().source_anchor(), syntax))
                 .filter_map(|(expression, node)| {
-                    let SemanticSelection::Call(call) =
-                        expressions.result().value().selections().expression(expression)?
-                    else {
+                    let SemanticSelection::Call(call) = expressions.value().selections().expression(expression)? else {
                         return None;
                     };
 

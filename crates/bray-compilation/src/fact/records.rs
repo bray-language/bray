@@ -1,11 +1,12 @@
 use hashbrown::HashMap;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_base::ContentHashBuilder;
 use bray_source::SourceId;
 
-use super::{CompilationFactKey, CompilationInputKey, CompilationInputs, InputFingerprint};
+use super::task::RecordedDependencies;
+use super::{CompilationFactKey, CompilationInputKey, CompilationInputs};
 
 /// How many facts a chain of snapshots can drop for each one that it holds, before a snapshot starts without results.
 ///
@@ -19,12 +20,21 @@ const DROPPED_PER_FACT: usize = 16;
 pub(crate) struct FactNumber(usize);
 
 /// Everything that the published value of a fact depends on.
-#[derive(Clone, Debug)]
-struct FactRecord {
+#[derive(Debug)]
+pub(super) struct FactRecord {
     key: Arc<CompilationFactKey>,
-    facts: Arc<[FactNumber]>,
-    inputs: Arc<[(CompilationInputKey, InputFingerprint)]>,
+    dependencies: RecordedDependencies,
     is_published: bool,
+}
+
+impl FactRecord {
+    pub(super) fn published(key: Arc<CompilationFactKey>, dependencies: RecordedDependencies) -> Arc<Self> {
+        Arc::new(Self { key, dependencies, is_published: true })
+    }
+
+    pub(super) fn key(&self) -> &CompilationFactKey {
+        &self.key
+    }
 }
 
 /// A source whose text an update replaces.
@@ -41,60 +51,51 @@ impl SourceEdit {
     }
 }
 
-/// The dependency records of the facts that a snapshot has published.
+/// The dependency records of the facts that a snapshot has published. All of them hold with the inputs of the snapshot.
 #[derive(Clone, Debug, Default)]
 pub(super) struct FactRecords {
     numbers: HashMap<Arc<CompilationFactKey>, FactNumber, ContentHashBuilder>,
     /// The record of each number, none for the facts that an update invalidated.
-    records: Vec<Option<FactRecord>>,
+    records: Vec<Option<Arc<FactRecord>>>,
     unused: Vec<FactNumber>,
     /// The number of facts that the updates of this chain of snapshots have dropped.
     dropped: usize,
 }
 
 impl FactRecords {
-    /// Records that the value of `key` depends on `facts` and `inputs`, in place of what an earlier value depended on.
-    pub(super) fn insert(
-        &mut self,
-        key: Arc<CompilationFactKey>,
-        facts: impl Into<Arc<[FactNumber]>>,
-        inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
-    ) -> FactNumber {
-        let number = self.reserve(&key);
+    /// Records what the value of a fact depends on, in place of what an earlier value depended on.
+    pub(super) fn insert(&mut self, record: Arc<FactRecord>) -> FactNumber {
+        let number = self.number_or_new(&record.key);
 
-        self.records[number.0] = Some(FactRecord {
-            key,
-            facts: facts.into(),
-            inputs: inputs.into_iter().collect(),
-            is_published: true,
-        });
+        self.records[number.0] = Some(record);
 
         number
     }
 
     /// Returns the number of a fact that may still be in evaluation. A fact without a value never holds after an update.
     pub(super) fn reserve(&mut self, key: &Arc<CompilationFactKey>) -> FactNumber {
-        if let Some(number) = self.number(key) {
-            return number;
-        }
+        let number = self.number_or_new(key);
 
-        let record = FactRecord {
-            key: Arc::clone(key),
-            facts: Arc::default(),
-            inputs: Arc::default(),
-            is_published: false,
-        };
-
-        let number = self.unused.pop().unwrap_or_else(|| {
-            self.records.push(None);
-
-            FactNumber(self.records.len() - 1)
+        self.records[number.0].get_or_insert_with(|| {
+            Arc::new(FactRecord {
+                key: Arc::clone(key),
+                dependencies: RecordedDependencies::default(),
+                is_published: false,
+            })
         });
 
-        self.records[number.0] = Some(record);
-        self.numbers.insert(Arc::clone(key), number);
-
         number
+    }
+
+    /// Returns the number of a fact. A new one has no record yet.
+    fn number_or_new(&mut self, key: &Arc<CompilationFactKey>) -> FactNumber {
+        *self.numbers.entry(Arc::clone(key)).or_insert_with(|| {
+            self.unused.pop().unwrap_or_else(|| {
+                self.records.push(None);
+
+                FactNumber(self.records.len() - 1)
+            })
+        })
     }
 
     pub(super) fn number(&self, key: &CompilationFactKey) -> Option<FactNumber> {
@@ -113,13 +114,15 @@ impl FactRecords {
         self.records().map(|(_, record)| record.key.as_ref())
     }
 
-    /// Splits the facts into the ones that still hold with `inputs` and the keys of the ones that don't.
+    /// Splits the facts, which hold with the inputs `before`, into the ones that still hold with the inputs `after` and
+    /// the keys of the ones that don't.
     ///
     /// `edits` name the sources that are parsed already. The surface or a body of such a source keeps its number when its
     /// content is still the same, so what depends on nothing else of the source holds too.
     pub(super) fn retained(
         &self,
-        inputs: &CompilationInputs,
+        before: &CompilationInputs,
+        after: &CompilationInputs,
         identity_namespace_matches: bool,
         edits: &[SourceEdit],
     ) -> (Self, BTreeSet<CompilationFactKey>) {
@@ -132,9 +135,27 @@ impl FactRecords {
         let dependents = self.dependents();
         let mut is_invalid = vec![false; self.records.len()];
 
+        // What read an input that has no known value may not hold.
+        let has_changed =
+            |input: &CompilationInputKey| before.get(input).is_none() || before.get(input) != after.get(input);
+
+        let changed_fixed_inputs = CompilationInputKey::FIXED
+            .iter()
+            .filter(|input| has_changed(input))
+            .filter_map(CompilationInputKey::fixed_bit)
+            .fold(0, |changed, bit| changed | bit);
+
+        // The key of a fact can mean something else with new inputs.
+        let is_outdated = |record: &FactRecord| {
+            !record.is_published
+                || (!identity_namespace_matches && !record.key.has_stable_snapshot_identity())
+                || record.dependencies.fixed_inputs & changed_fixed_inputs != 0
+                || record.dependencies.inputs.iter().any(has_changed)
+        };
+
         let mut pending = self
             .records()
-            .filter(|(_, record)| is_outdated(record, inputs, identity_namespace_matches))
+            .filter(|(_, record)| is_outdated(record))
             .map(|(number, _)| number)
             .collect::<Vec<_>>();
 
@@ -152,32 +173,33 @@ impl FactRecords {
             if let Some(record) = retained.records[index].take() {
                 retained.numbers.remove(&record.key);
                 retained.unused.push(FactNumber(index));
-                invalidated.insert(Arc::unwrap_or_clone(record.key));
+
+                // The snapshot before still has the record.
+                invalidated.insert(record.key().clone());
             }
         }
 
         retained.dropped += invalidated.len();
 
         for edit in edits {
-            retained.insert_edit(edit, inputs);
+            retained.insert_edit(edit);
         }
 
         (retained, invalidated)
     }
 
     /// Records the syntax that the update has already made for an edited source.
-    fn insert_edit(&mut self, edit: &SourceEdit, inputs: &CompilationInputs) {
-        let input = CompilationInputKey::Source(edit.source);
-        let fingerprint = inputs.get(&input).expect("an edited source is an input");
-
-        let syntax = self.insert(
+    fn insert_edit(&mut self, edit: &SourceEdit) {
+        let syntax = self.insert(FactRecord::published(
             Arc::new(CompilationFactKey::SourceUnitSyntax(edit.source)),
-            [],
-            BTreeMap::from([(input, fingerprint)]),
-        );
+            RecordedDependencies::of_input(CompilationInputKey::Source(edit.source)),
+        ));
 
         for key in &edit.kept {
-            self.insert(Arc::new(key.clone()), [syntax], BTreeMap::new());
+            // The record owns its key.
+            let key = Arc::new(key.clone());
+
+            self.insert(FactRecord::published(key, RecordedDependencies::of_fact(syntax)));
         }
     }
 
@@ -186,10 +208,12 @@ impl FactRecords {
         let record = self.record(*self.numbers.get(key)?)?;
 
         let mut keys = record
+            .dependencies
             .facts
             .iter()
             .filter_map(|fact| self.record(*fact))
-            .map(|record| record.key.as_ref().clone())
+            .map(|record| record.key().clone())
+            .chain(record.dependencies.frozen_facts().cloned())
             .collect::<Box<[_]>>();
 
         keys.sort_unstable();
@@ -201,26 +225,37 @@ impl FactRecords {
     pub(super) fn input_dependencies(&self, key: &CompilationFactKey) -> Option<Box<[CompilationInputKey]>> {
         let record = self.record(*self.numbers.get(key)?)?;
 
-        Some(record.inputs.iter().map(|(key, _)| key.clone()).collect())
+        let fixed = CompilationInputKey::FIXED
+            .iter()
+            .filter(|input| input.fixed_bit().is_some_and(|bit| record.dependencies.fixed_inputs & bit != 0));
+
+        let inputs = record.dependencies.inputs.iter().chain(fixed).cloned().collect::<BTreeSet<_>>();
+
+        Some(inputs.into_iter().collect())
     }
 
     #[cfg(test)]
     fn record(&self, number: FactNumber) -> Option<&FactRecord> {
-        self.records.get(number.0)?.as_ref()
+        self.records.get(number.0)?.as_deref()
     }
 
     fn records(&self) -> impl Iterator<Item = (FactNumber, &FactRecord)> {
         self.records
             .iter()
             .enumerate()
-            .filter_map(|(index, record)| record.as_ref().map(|record| (FactNumber(index), record)))
+            .filter_map(|(index, record)| record.as_deref().map(|record| (FactNumber(index), record)))
     }
 
     fn dependents(&self) -> Vec<Vec<FactNumber>> {
         let mut dependents = vec![Vec::new(); self.records.len()];
 
         for (number, record) in self.records() {
-            for fact in &*record.facts {
+            let frozen = record.dependencies.frozen_facts().map(|fact| {
+                self.number(fact)
+                    .unwrap_or_else(|| panic!("fact {:?}: completed dependency {fact:?} has no record", record.key))
+            });
+
+            for fact in record.dependencies.facts.iter().copied().chain(frozen) {
                 dependents[fact.0].push(number);
             }
         }
@@ -229,47 +264,45 @@ impl FactRecords {
     }
 }
 
-/// Whether the inputs that `record` depends on directly have changed, or its key means something else with new inputs.
-fn is_outdated(record: &FactRecord, inputs: &CompilationInputs, identity_namespace_matches: bool) -> bool {
-    !record.is_published
-        || (!identity_namespace_matches && !record.key.has_stable_snapshot_identity())
-        || record.inputs.iter().any(|(key, value)| inputs.get(key) != Some(*value))
-}
-
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
     use std::sync::Arc;
 
     use bray_source::SourceId;
 
-    use super::{FactNumber, FactRecords, SourceEdit};
-    use crate::fact::{CompilationFactKey, CompilationInputKey, CompilationInputs, InputFingerprint};
+    use super::{FactNumber, FactRecord, FactRecords, SourceEdit};
+    use crate::fact::task::RecordedDependencies;
+    use crate::fact::{CompilationFactKey, CompilationInputKey, CompilationInputs};
 
     #[test]
     fn a_new_fact_takes_over_the_number_of_an_invalidated_one() {
         let mut inputs = CompilationInputs::default();
+        let source = CompilationInputKey::Source(SourceId::new(0));
 
-        inputs.insert(CompilationInputKey::ProductKind, &0_u8);
+        inputs.insert(source.clone(), "text");
 
-        let input = inputs.get(&CompilationInputKey::ProductKind).expect("the input is set");
         let mut records = FactRecords::default();
 
-        let kept = insert(&mut records, CompilationFactKey::SyntaxTree, BTreeMap::new());
+        let kept = insert(&mut records, CompilationFactKey::SyntaxTree, RecordedDependencies::default());
 
         let outdated = insert(
             &mut records,
             CompilationFactKey::CheckDiagnostics,
-            BTreeMap::from([(CompilationInputKey::ProductKind, input)]),
+            RecordedDependencies::of_input(source),
         );
 
-        let (mut updated, invalidated) = records.retained(&CompilationInputs::default(), true, &[]);
+        let (mut updated, invalidated) = records.retained(&inputs, &CompilationInputs::default(), true, &[]);
 
         assert_eq!(invalidated, BTreeSet::from([CompilationFactKey::CheckDiagnostics]));
         assert_eq!(updated.number(&CompilationFactKey::CheckDiagnostics), None);
         assert_eq!(updated.number(&CompilationFactKey::SyntaxTree), Some(kept));
 
-        let new = insert(&mut updated, CompilationFactKey::DeclarationTable, BTreeMap::new());
+        let new = insert(
+            &mut updated,
+            CompilationFactKey::DeclarationTable,
+            RecordedDependencies::default(),
+        );
 
         assert_eq!(new, outdated);
         assert_eq!(records.number(&CompilationFactKey::CheckDiagnostics), Some(outdated));
@@ -280,9 +313,15 @@ mod tests {
         let mut records = FactRecords::default();
         let unpublished = records.reserve(&Arc::new(CompilationFactKey::SyntaxTree));
 
-        records.insert(Arc::new(CompilationFactKey::CheckDiagnostics), [unpublished], BTreeMap::new());
+        insert(
+            &mut records,
+            CompilationFactKey::CheckDiagnostics,
+            RecordedDependencies::of_fact(unpublished),
+        );
 
-        let (_, invalidated) = records.retained(&CompilationInputs::default(), true, &[]);
+        let inputs = CompilationInputs::default();
+
+        let (_, invalidated) = records.retained(&inputs, &inputs, true, &[]);
 
         assert_eq!(
             invalidated,
@@ -330,27 +369,38 @@ mod tests {
             inputs
         });
 
-        let fingerprint = before.get(&input).expect("the source is an input");
         let mut records = FactRecords::default();
 
         let syntax = insert(
             &mut records,
             CompilationFactKey::SourceUnitSyntax(source),
-            BTreeMap::from([(input, fingerprint)]),
+            RecordedDependencies::of_input(input),
         );
 
-        records.insert(Arc::new(CompilationFactKey::SyntaxTree), [syntax], BTreeMap::new());
+        insert(
+            &mut records,
+            CompilationFactKey::SyntaxTree,
+            RecordedDependencies::of_fact(syntax),
+        );
 
-        let surface = records.insert(Arc::new(CompilationFactKey::SurfaceSyntax(source)), [syntax], BTreeMap::new());
+        let surface = insert(
+            &mut records,
+            CompilationFactKey::SurfaceSyntax(source),
+            RecordedDependencies::of_fact(syntax),
+        );
 
-        records.insert(Arc::new(CompilationFactKey::DeclarationTable), [surface], BTreeMap::new());
+        insert(
+            &mut records,
+            CompilationFactKey::DeclarationTable,
+            RecordedDependencies::of_fact(surface),
+        );
 
         let kept = keeps_surface
             .then_some(CompilationFactKey::SurfaceSyntax(source))
             .into_iter()
             .collect();
 
-        let (updated, invalidated) = records.retained(&after, true, &[SourceEdit { source, kept }]);
+        let (updated, invalidated) = records.retained(&before, &after, true, &[SourceEdit { source, kept }]);
 
         // The update replaces the syntax of the source, so its record is there again.
         assert!(updated.number(&CompilationFactKey::SourceUnitSyntax(source)).is_some());
@@ -358,11 +408,47 @@ mod tests {
         invalidated
     }
 
-    fn insert(
-        records: &mut FactRecords,
-        key: CompilationFactKey,
-        inputs: BTreeMap<CompilationInputKey, InputFingerprint>,
-    ) -> FactNumber {
-        records.insert(Arc::new(key), [], inputs)
+    #[test]
+    fn a_fact_holds_until_one_of_its_fixed_inputs_or_frozen_facts_changes() {
+        let [before, after] = [0_u8, 1].map(|target| {
+            let mut inputs = CompilationInputs::default();
+
+            inputs.insert(CompilationInputKey::ProductKind, &0_u8);
+            inputs.insert(CompilationInputKey::SelectedTarget, &target);
+
+            inputs
+        });
+
+        let frozen = CompilationFactKey::SymbolGraph;
+
+        let of_frozen_fact = RecordedDependencies {
+            frozen_facts: frozen.frozen_bit().expect("the fact is frozen"),
+            ..RecordedDependencies::default()
+        };
+
+        let mut records = FactRecords::default();
+
+        insert(
+            &mut records,
+            frozen.clone(),
+            RecordedDependencies::of_input(CompilationInputKey::SelectedTarget),
+        );
+
+        insert(&mut records, CompilationFactKey::CheckDiagnostics, of_frozen_fact);
+
+        insert(
+            &mut records,
+            CompilationFactKey::SemanticDiagnostics,
+            RecordedDependencies::of_input(CompilationInputKey::ProductKind),
+        );
+
+        let (updated, invalidated) = records.retained(&before, &after, true, &[]);
+
+        assert_eq!(invalidated, BTreeSet::from([frozen, CompilationFactKey::CheckDiagnostics]));
+        assert!(updated.number(&CompilationFactKey::SemanticDiagnostics).is_some());
+    }
+
+    fn insert(records: &mut FactRecords, key: CompilationFactKey, dependencies: RecordedDependencies) -> FactNumber {
+        records.insert(FactRecord::published(Arc::new(key), dependencies))
     }
 }

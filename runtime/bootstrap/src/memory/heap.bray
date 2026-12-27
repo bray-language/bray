@@ -17,7 +17,7 @@ trusted internal func allocate(pos bytes: usize, align: usize) -> DataPointer<u8
         std.memory.is_null<u8>(result) || trusted core.memory.sole_ownership<u8>(pointer = result),
     )
 {
-    return internal std.runtime.memory.try_allocate(bytes, align);
+    return internal std.runtime.memory.try_allocate(bytes, align = align);
 }
 
 // Memory for one value of `T`, or null. The caller stores the value there, and calls `free_value_memory` when it ended.
@@ -110,7 +110,7 @@ trusted internal func try_buffer<T>(pos capacity: usize) -> std.memory.RawBuffer
         return none;
     }
 
-    let pointer: DataPointer<T> = trusted allocation_pointer<T>(allocation, capacity);
+    let pointer: DataPointer<T> = trusted allocation_pointer<T>(allocation, capacity = capacity);
 
     let buffer: std.memory.RawBuffer<T> =
     {
@@ -136,7 +136,7 @@ internal const func buffer_value<T>(pos owner: &(std.memory.RawBuffer<T>?)) -> &
     };
 }
 
-trusted internal func allocation_pointer<T>(pos pointer: DataPointer<u8>, pos capacity: usize) -> DataPointer<T>
+trusted internal func allocation_pointer<T>(pos pointer: DataPointer<u8>, capacity: usize) -> DataPointer<T>
     requires(
         std.memory.stride_of<T>() * capacity <= std.numeric.USIZE_MAX,
         trusted core.memory.owned_allocation(
@@ -166,13 +166,13 @@ trusted internal func allocation_pointer<T>(pos pointer: DataPointer<u8>, pos ca
 // Replaced empty backing stays in prepared until the caller has released its lock.
 trusted internal func reserve<T>(
     pos buffer: &mut(std.memory.RawBuffer<T>?),
-    pos prepared: &mut(std.memory.RawBuffer<T>?)
+    prepared: &mut(std.memory.RawBuffer<T>?)
 ) -> Result<bool, usize>
     executes(total)
 {
     if let ?mut storage = buffer
     {
-        return grow<T>(&mut storage, prepared);
+        return grow<T>(&mut storage, prepared = prepared);
     }
 
     if let ?replacement = prepared
@@ -194,7 +194,7 @@ trusted internal func reserve<T>(
 
 trusted internal func grow<T>(
     pos buffer: &mut std.memory.RawBuffer<T>,
-    pos prepared: &mut(std.memory.RawBuffer<T>?)
+    prepared: &mut(std.memory.RawBuffer<T>?)
 ) -> Result<bool, usize>
     executes(total)
     uses(raw_memory, unchecked_init)
@@ -240,7 +240,7 @@ trusted internal func grow<T>(
             executes(pure, total) {};
 
         permit(&buffer.*, &replacement);
-        trusted internal std.memory.raw_buffer_relocate<T>(buffer, &mut replacement);
+        trusted internal std.memory.raw_buffer_relocate<T>(source = buffer, destination = &mut replacement);
         internal std.memory.swap_values<std.memory.RawBuffer<T>>(buffer, &mut replacement);
 
         return Ok(true);

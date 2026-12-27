@@ -57,11 +57,11 @@ impl Compilation {
 
                 self.collect_generic_needs(&body, cancellation, &mut needs)?;
 
-                Ok((DiagnosticResult::without_diagnostics(needs.found.into()), Box::new([])))
+                Ok(DiagnosticResult::without_diagnostics(needs.found.into()))
             },
         )?;
 
-        Ok(Arc::clone(needs.result().value()))
+        Ok(Arc::clone(needs.value()))
     }
 
     /// Adds the needs of a unit and of the units inside it, unless the unit has an error.
@@ -78,13 +78,13 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
         // The diagnostics of a storage plan include those of the results that it is made from.
-        if storage.result().diagnostics().has_errors() {
+        if storage.diagnostics().has_errors() {
             return Ok(());
         }
 
-        let bound = bound.result().value();
-        let semantics = semantics.result().value();
-        let storage = storage.result().value();
+        let bound = bound.value();
+        let semantics = semantics.value();
+        let storage = storage.value();
 
         let Some(constants) = self.open_block_constants(bound, cancellation)? else {
             return Ok(());
@@ -96,7 +96,7 @@ impl Compilation {
 
         let checker = self.checker_context(cancellation)?;
 
-        for (template, written_at) in self.written_types(bound, declared.result().value()) {
+        for (template, written_at) in self.written_types(bound, declared.value()) {
             if let Some(ty) = self.resolve_declared_type(template, cancellation)? {
                 needs.add_type(ty, written_at, GenericNeed::FixedSize);
             }

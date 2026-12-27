@@ -374,7 +374,7 @@ impl Compilation {
 
             // Only the check of a built-in operator's requirement panics at the operator itself.
             let at_operator = broken.cause == DiagnosticExecutionProofFailure::Panic
-                && broken.source.is_some_and(|anchor| is_operator(bound.result().value(), anchor));
+                && broken.source.is_some_and(|anchor| is_operator(bound.value(), anchor));
 
             // The report points at the access and not at the operation that reads the element.
             let access = broken
@@ -383,7 +383,6 @@ impl Compilation {
                     let plan = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
                     let access = plan
-                        .result()
                         .value()
                         .access(element.access)
                         .expect("a place keeps the planned access of its body");
@@ -406,7 +405,7 @@ impl Compilation {
                     let obligation = self.check_unit(key, cancellation, |request| {
                         bray_checker::flow::call_obligation(
                             request,
-                            expressions.result().value().selections(),
+                            expressions.value().selections(),
                             call,
                             None,
                             bray_diagnostics::DiagnosticContractObligationKind::CallRequirement,
@@ -429,7 +428,7 @@ impl Compilation {
                 cause: broken.cause,
             };
 
-            errors.add(source.diagnostic(failure, bound.result().value(), at_operator));
+            errors.add(source.diagnostic(failure, bound.value(), at_operator));
         }
 
         Ok(errors)
@@ -566,7 +565,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<BTreeSet<MirOperationId>, FactQueryError> {
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
-        let checked = cleanup.result().value();
+        let checked = cleanup.value();
         let known = analysis.scope.known(key);
         let mut reporting = BTreeSet::new();
 
@@ -592,7 +591,7 @@ impl Compilation {
     ) -> Result<T, FactQueryError> {
         let BodyAnalysis { mir, facts, loans, terms, defaults, .. } = *analysis;
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
-        let checked = cleanup.result().value();
+        let checked = cleanup.value();
         let known = analysis.scope.known(key);
         let reporting_ends = self.reporting_ends(analysis, key, cancellation)?;
         let owner_results = self.owner_results(mir, cancellation)?;

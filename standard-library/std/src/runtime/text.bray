@@ -19,7 +19,7 @@ internal struct ValidatedText
     text: OwnedText;
 }
 
-trusted internal func scalar_count(pos data: DataPointer<u8>, pos length: usize) -> usize
+trusted internal func scalar_count(pos data: DataPointer<u8>, length: usize) -> usize
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -46,7 +46,7 @@ trusted internal func scalar_count(pos data: DataPointer<u8>, pos length: usize)
 }
 
 /// Borrows the bytes of a string. The caller vouches that the string outlives the borrow.
-trusted internal func text_bytes(pos data: DataPointer<u8>, pos length: usize) -> &[u8]
+trusted internal func text_bytes(pos data: DataPointer<u8>, length: usize) -> &[u8]
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -73,9 +73,9 @@ trusted internal func text_bytes(pos data: DataPointer<u8>, pos length: usize) -
 
 trusted internal func equals(
     pos left_data: DataPointer<u8>,
-    pos left_length: usize,
-    pos right_data: DataPointer<u8>,
-    pos right_length: usize,
+    left_length: usize,
+    right_data: DataPointer<u8>,
+    right_length: usize,
 ) -> bool
     requires(
         trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
@@ -90,14 +90,17 @@ trusted internal func equals(
         trusted core.memory.initialized_range_as<u8>(pointer = right_data, count = right_length),
     )
 {
-    return std.bytes.equals(trusted text_bytes(left_data, left_length), trusted text_bytes(right_data, right_length));
+    return std.bytes.equals(
+        trusted text_bytes(left_data, length = left_length),
+        trusted text_bytes(right_data, length = right_length)
+    );
 }
 
 trusted internal func compare(
     pos left_data: DataPointer<u8>,
-    pos left_length: usize,
-    pos right_data: DataPointer<u8>,
-    pos right_length: usize,
+    left_length: usize,
+    right_data: DataPointer<u8>,
+    right_length: usize,
 ) -> Ordering
     requires(
         trusted core.memory.valid_read<u8>(pointer = left_data, count = left_length),
@@ -114,12 +117,12 @@ trusted internal func compare(
 {
     // UTF-8 bytes in order compare like the code points they encode.
     return internal std.bytes.compare(
-        trusted text_bytes(left_data, left_length),
-        trusted text_bytes(right_data, right_length)
+        trusted text_bytes(left_data, length = left_length),
+        trusted text_bytes(right_data, length = right_length)
     );
 }
 
-trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> u32?
+trusted internal func scalar_at(pos data: DataPointer<u8>, length: usize, index: usize) -> u32?
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -152,12 +155,7 @@ trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, po
     return none;
 }
 
-trusted internal func scalar_slice(
-    pos data: DataPointer<u8>,
-    pos length: usize,
-    pos start: usize,
-    pos end: usize,
-) -> OwnedText
+trusted internal func scalar_slice(pos data: DataPointer<u8>, length: usize, start: usize, end: usize) -> OwnedText
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -240,7 +238,7 @@ trusted internal func scalar_slice_data(
     return std.memory.offset<u8>(data, elements = std.numeric.truncate_to<isize>(start));
 }
 
-trusted internal func from_utf8(pos data: DataPointer<u8>, pos length: usize) -> ValidatedText
+trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> ValidatedText
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -262,7 +260,7 @@ trusted internal func from_utf8(pos data: DataPointer<u8>, pos length: usize) ->
     };
 }
 
-trusted internal func valid_utf8(pos data: DataPointer<u8>, pos length: usize) -> bool
+trusted internal func valid_utf8(pos data: DataPointer<u8>, length: usize) -> bool
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -289,7 +287,7 @@ trusted internal func valid_utf8(pos data: DataPointer<u8>, pos length: usize) -
     return true;
 }
 
-trusted internal func scalar_width(pos data: DataPointer<u8>, pos length: usize, pos offset: usize) -> usize
+trusted internal func scalar_width(pos data: DataPointer<u8>, length: usize, offset: usize) -> usize
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -370,12 +368,7 @@ trusted internal func scalar_width(pos data: DataPointer<u8>, pos length: usize,
     return 0;
 }
 
-trusted internal func decode_scalar(
-    pos data: DataPointer<u8>,
-    pos length: usize,
-    pos offset: usize,
-    pos width: usize,
-) -> u32
+trusted internal func decode_scalar(pos data: DataPointer<u8>, length: usize, offset: usize, width: usize) -> u32
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -409,7 +402,7 @@ trusted internal func decode_scalar(
     }
 }
 
-trusted internal func copy_text(pos data: DataPointer<u8>, pos length: usize) -> OwnedText
+trusted internal func copy_text(pos data: DataPointer<u8>, length: usize) -> OwnedText
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -442,7 +435,7 @@ trusted internal func copy_text(pos data: DataPointer<u8>, pos length: usize) ->
     {
         let destination: DataPointer<u8> = text_destination(&text);
 
-        trusted std.memory.copy_overlapping<u8>(data, destination = destination, count = length);
+        trusted std.memory.copy_overlapping<u8>(source = data, destination = destination, count = length);
     }
 
     trusted std.memory.write<usize>(reference_count, value = 1);
@@ -481,7 +474,7 @@ trusted internal func empty_text() -> OwnedText
     };
 }
 
-trusted internal func byte(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> u8
+trusted internal func byte(pos data: DataPointer<u8>, length: usize, index: usize) -> u8
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
@@ -500,7 +493,7 @@ trusted internal func byte(pos data: DataPointer<u8>, pos length: usize, pos ind
     return trusted internal std.memory.byte_buffer_read(data, index = index);
 }
 
-trusted internal func continuation(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> bool
+trusted internal func continuation(pos data: DataPointer<u8>, length: usize, index: usize) -> bool
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),

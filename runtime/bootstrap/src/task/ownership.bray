@@ -51,7 +51,7 @@ trusted internal func observe_reference(pos reference: &Reference) -> Result<bra
 // destination. An address or an ordinary storage pin cannot publish this fact.
 trusted internal func publish_terminal(
     pos output: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
-    pos outcome: bray.runtime.bootstrap.ReportOutcome
+    outcome: bray.runtime.bootstrap.ReportOutcome
 )
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(trusted terminal_output(pointer = output))
@@ -202,7 +202,7 @@ trusted internal func release_claim(pos reference: &Reference, pos control: &mut
     {
         trusted bray.runtime.bootstrap.scheduler.withdraw_registration(
             trusted bray.runtime.bootstrap.execution.scheduler_reference(trusted execution_reference(reference)),
-            trusted registration_of(reference)
+            registration = trusted registration_of(reference)
         );
 
         yield 2;

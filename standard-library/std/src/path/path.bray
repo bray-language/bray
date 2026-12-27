@@ -69,7 +69,7 @@ struct Path
 
         if prefix_length > 0
         {
-            try append_bytes(&mut output, &source[0..prefix_length]);
+            try append_bytes(&mut output, bytes = &source[0..prefix_length]);
         }
 
         if rooted

@@ -31,8 +31,8 @@ internal func divide_real<const NATIVE: bool, const DIVISOR: u64>(pos value: u12
 /// does.
 internal func shortest_real_decimal<const FRACTION_BITS: u32>(
     pos significand: u128,
-    pos binary_exponent: i32,
-    pos closer: bool,
+    binary_exponent: i32,
+    closer: bool,
 ) -> RealDecimal
 {
     let exponent: i32 = real_log10(binary_exponent, three_quarters = closer);
@@ -47,9 +47,9 @@ internal func shortest_real_decimal<const FRACTION_BITS: u32>(
     // All scaled numbers are quarters.
     let scaled: RealScaled = scale_real<(FRACTION_BITS < 64)>(
         significand * 4,
-        lower_offset,
-        binary_exponent,
-        -exponent
+        lower_offset = lower_offset,
+        binary_exponent = binary_exponent,
+        exponent = -exponent
     );
 
     let mut lower: u128 = scaled.lower;
@@ -67,12 +67,12 @@ internal func shortest_real_decimal<const FRACTION_BITS: u32>(
 
     if lower <= tens * 40
     {
-        return shorten_real_decimal<(FRACTION_BITS < 64)>(tens, exponent + 1);
+        return shorten_real_decimal<(FRACTION_BITS < 64)>(tens, exponent = exponent + 1);
     }
 
     if tens * 40 + 40 <= upper
     {
-        return shorten_real_decimal<(FRACTION_BITS < 64)>(tens + 1, exponent + 1);
+        return shorten_real_decimal<(FRACTION_BITS < 64)>(tens + 1, exponent = exponent + 1);
     }
 
     let floor_reads_back: bool = lower <= floor * 4;
@@ -105,7 +105,7 @@ internal func shortest_real_decimal<const FRACTION_BITS: u32>(
 }
 
 /// Removes the trailing zeroes of a coefficient that is not zero.
-internal func shorten_real_decimal<const NATIVE: bool>(pos coefficient: u128, pos exponent: i32) -> RealDecimal
+internal func shorten_real_decimal<const NATIVE: bool>(pos coefficient: u128, exponent: i32) -> RealDecimal
 {
     let mut remaining: u128 = coefficient;
     let mut removed: i32 = 0;

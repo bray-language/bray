@@ -160,10 +160,7 @@ extern trusted internal func raw_buffer_replace<T>(pos destination: &mut RawBuff
     ensures(destination.initialized == old.source.initialized, destination.capacity == old.source.capacity)
     uses(manual_alloc);
 
-extern trusted internal func raw_buffer_relocate<T>(
-    pos source: &mut RawBuffer<T>,
-    pos destination: &mut RawBuffer<T>,
-) -> unit
+extern trusted internal func raw_buffer_relocate<T>(source: &mut RawBuffer<T>, destination: &mut RawBuffer<T>) -> unit
     requires(
         destination.initialized == 0,
         source.initialized <= destination.capacity,
@@ -270,7 +267,7 @@ trusted internal func copy_bytes_from_pointer(pos destination: &mut [u8], source
 
     let destination_pointer: DataPointer<u8> = internal slice_pointer_mut<u8>(destination, count = count);
 
-    trusted copy_overlapping<u8>(source, destination_pointer, count = count);
+    trusted copy_overlapping<u8>(source = source, destination = destination_pointer, count = count);
 }
 
 trusted internal func fill_bytes(pos destination: &mut [u8], value: u8)
@@ -303,7 +300,7 @@ trusted internal func fill_spare_bytes(pos buffer: &mut RawBuffer<u8>, value: u8
     return initialized + count;
 }
 
-trusted internal func copy_spare_bytes(pos buffer: &mut RawBuffer<u8>, pos bytes: &[u8], count: usize) -> usize
+trusted internal func copy_spare_bytes(pos buffer: &mut RawBuffer<u8>, bytes: &[u8], count: usize) -> usize
     requires(
         count <= bytes.length(),
         buffer.initialized <= buffer.capacity,

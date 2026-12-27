@@ -20,9 +20,9 @@ trusted internal predicate composition_frame_input(
 
 trusted internal func composition_request(
     pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos state: u32,
-    pos destination: usize,
-    pos disposition: u8
+    state: u32,
+    destination: usize,
+    disposition: u8
 ) -> bray.runtime.bootstrap.activation.composition.Request
     requires(
         trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
@@ -51,9 +51,9 @@ trusted internal func composition_request(
 @abi(c)
 trusted internal func awaited_composition(
     pos frame: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos state: u32,
-    pos destination: usize,
-    pos disposition: u8
+    state: u32,
+    destination: usize,
+    disposition: u8
 )
     requires(
         trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame),
@@ -70,7 +70,13 @@ trusted internal func awaited_composition(
     ensures(!trusted bray.runtime.bootstrap.activation.inactive_frame(frame = frame))
     uses(intrinsic)
 {
-    let request = trusted composition_request(frame, state, destination, disposition);
+    let request = trusted composition_request(
+        frame,
+        state = state,
+        destination = destination,
+        disposition = disposition
+    );
+
     let selected = trusted entered_current();
 
     if selected.status != 0 || !trusted has_execution(&selected)
@@ -79,9 +85,9 @@ trusted internal func awaited_composition(
     }
 
     let origin = (trusted context(&selected)).thread;
-    let parent = trusted composition_parent(&selected, &request, origin);
+    let parent = trusted composition_parent(&selected, &request, origin = origin);
 
-    let status = trusted bray.runtime.bootstrap.task.compose_reference(parent, request, origin);
+    let status = trusted bray.runtime.bootstrap.task.compose_reference(parent, request, origin = origin);
 
     if status != 0
     {
@@ -92,7 +98,7 @@ trusted internal func awaited_composition(
 trusted internal func composition_parent(
     pos selected: &Current,
     pos request: &bray.runtime.bootstrap.activation.composition.Request,
-    pos origin: u64
+    origin: u64
 ) -> &bray.runtime.bootstrap.task.Reference
     requires(
         trusted view_owned(owner = &selected.acquisition),
@@ -146,9 +152,9 @@ trusted internal func composition_status(
 
     let (_, status) = trusted select_lane(
         trusted bound_execution(&selected),
-        core.atomic.load<u64, 0>(&(trusted context(&selected)).registration),
-        execution,
-        none
+        registration = core.atomic.load<u64, 0>(&(trusted context(&selected)).registration),
+        execution = execution,
+        driver = none
     );
 
     return status;

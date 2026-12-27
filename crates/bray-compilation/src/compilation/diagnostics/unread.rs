@@ -30,27 +30,24 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
         let units = self.bound_units_for_source(source, cancellation, QueryPriority::Background)?;
-        let mut read = BTreeSet::new();
 
-        for unit in &units {
-            read.extend(self.read_names(unit.value(), cancellation)?);
-        }
+        let read = self.check_each(&units, cancellation, |unit| self.read_names(unit.value(), cancellation))?;
+        let read = read.into_iter().flatten().collect::<BTreeSet<_>>();
 
-        let mut diagnostics = DiagnosticBag::new();
-
-        for unit in &units {
-            cancellation.check()?;
-
+        let unread = self.check_each(&units, cancellation, |unit| {
             let unit = unit.value();
+            let mut diagnostics = DiagnosticBag::new();
 
             self.add_unread_locals(unit, &read, cancellation, &mut diagnostics)?;
 
             if unit.key().kind() == BoundUnitKind::CallableBody {
                 self.add_unread_parameters(unit, &read, cancellation, &mut diagnostics)?;
             }
-        }
 
-        Ok(diagnostics)
+            Ok(diagnostics)
+        })?;
+
+        Ok(unread.into_iter().flatten().collect())
     }
 
     /// Returns the names whose value a unit reads. An assignment that replaces a value or a part of it reads nothing.
@@ -81,7 +78,6 @@ impl Compilation {
 
                 // What a reference leads to belongs to another variable, so finding it reads the reference.
                 if semantics
-                    .result()
                     .value()
                     .types()
                     .expression(destination)
@@ -98,7 +94,6 @@ impl Compilation {
                 self.named_value(unit, destination, cancellation)?
                 && self
                     .patterns_with_cancellation(unit.key().clone(), cancellation)?
-                    .result()
                     .value()
                     .binding_type(binding)
                     .is_some_and(|binding| {
@@ -135,7 +130,7 @@ impl Compilation {
             Some(BoundExpression::PatternReference(_)) => {
                 let semantics = self.expression_semantics_with_cancellation(unit.key().clone(), cancellation)?;
 
-                match semantics.result().value().selections().expression(id) {
+                match semantics.value().selections().expression(id) {
                     Some(SemanticSelection::Reference(target)) => Some(target.declared()),
                     _ => None,
                 }
@@ -170,7 +165,7 @@ impl Compilation {
 
             let patterns = self.patterns_with_cancellation(unit.key().clone(), cancellation)?;
 
-            let Some(ty) = patterns.result().value().binding_type(binding.id()) else {
+            let Some(ty) = patterns.value().binding_type(binding.id()) else {
                 continue;
             };
 

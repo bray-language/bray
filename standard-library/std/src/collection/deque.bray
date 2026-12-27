@@ -182,13 +182,13 @@ trusted internal func borrow_deque_element<T>(pos deque: &Deque<T>, logical_inde
 {
     return internal std.memory.borrow_slot<T>(
         &deque.storage.slots,
-        index = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index),
+        index = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index = logical_index),
     );
 }
 
 trusted internal func borrow_deque_element_mut<T>(pos deque: &mut Deque<T>, logical_index: usize) -> &mut T
 {
-    let index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index);
+    let index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index = logical_index);
 
     return internal std.memory.borrow_slot_mut<T>(&mut deque.storage.slots, index = index);
 }
@@ -199,8 +199,8 @@ trusted internal func swap_deque_elements<T>(pos deque: &mut Deque<T>, left: usi
 
     assert(left < count && right < count);
 
-    let left_index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, left);
-    let right_index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, right);
+    let left_index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index = left);
+    let right_index: usize = internal std.collection.ring.slot_of<T>(&deque.storage, logical_index = right);
 
     internal std.memory.swap_slots<T>(&mut deque.storage.slots, left = left_index, right = right_index);
 }
@@ -226,7 +226,7 @@ trusted internal func reserve_deque<T>(
 
     let new_capacity: usize = internal std.memory.growth_capacity(
         count,
-        previous,
+        current_capacity = previous,
         additional = additional,
         growth = growth,
     );
