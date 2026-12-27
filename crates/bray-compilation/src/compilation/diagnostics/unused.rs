@@ -17,11 +17,8 @@ use bray_symbols::{
 use bray_syntax::{AccessExpressionSyntax, PathSyntax, SourceSyntaxNode, SyntaxKind};
 
 use crate::compilation::Compilation;
-use crate::compilation::tooling::declaration_containers;
+use crate::compilation::tooling::{VisitEnd, declaration_containers};
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
-
-/// The target of a reference and the path that it writes.
-type WrittenReference = (AnySymbolId, Vec<String>);
 
 /// A `using` declaration that only names can use.
 struct UsingCandidate<'declarations> {
@@ -99,44 +96,15 @@ impl Compilation {
             }
         }
 
-        let references_by_module = self.candidate_references(&candidates, symbols, declarations, cancellation)?;
+        let used = self.used_candidates(&candidates, symbols, declarations, cancellation)?;
         let mut diagnostics = DiagnosticBag::new();
 
-        for UsingCandidate {
-            module,
-            declaration,
-            target: using_target,
-            internal_scope,
-        } in candidates
+        for UsingCandidate { declaration, .. } in candidates
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !used.contains(index))
+            .map(|(_, candidate)| candidate)
         {
-            let imported = if internal_scope {
-                binder
-                    .imported_symbols()
-                    .map_err(crate::compilation::binder::binding_query_error)?
-            } else {
-                None
-            };
-
-            let used = references_by_module.get(&module).is_some_and(|references| {
-                references.iter().any(|(target, path)| {
-                    if internal_scope
-                        && !can_access_symbol(Some(symbols), imported, *target, NameAccess::Local)
-                        && using_scope_contains(symbols, imported, using_target, *target)
-                    {
-                        return true;
-                    }
-
-                    let components = path.iter().map(String::as_str).collect::<Vec<_>>();
-
-                    (matches!(target, AnySymbolId::Module(_) | AnySymbolId::Package(_)) || *target == using_target)
-                        && using_covers_path(declaration, &components)
-                })
-            });
-
-            if used {
-                continue;
-            }
-
             let span = declaration.syntax_anchor().span();
 
             let name = declaration
@@ -156,103 +124,122 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Returns the references that can use one of `candidates`, by the module that writes them.
-    fn candidate_references(
+    /// Returns the positions of the candidates that a reference uses.
+    fn used_candidates(
         &self,
         candidates: &[UsingCandidate<'_>],
         symbols: &SymbolGraph,
         declarations: &DeclarationTable,
         cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<ModuleSymbolId, BTreeSet<WrittenReference>>, FactQueryError> {
-        let modules = candidates.iter().map(|candidate| candidate.module).collect::<BTreeSet<_>>();
+    ) -> Result<BTreeSet<usize>, FactQueryError> {
+        let mut by_source = BTreeMap::<SourceId, Vec<(usize, &UsingCandidate<'_>)>>::new();
 
-        let sources = declarations
-            .module_parts()
-            .iter()
-            .filter(|part| {
-                symbols
-                    .module_for_part(part.id())
-                    .is_some_and(|module| modules.contains(&module.id()))
-            })
-            .map(|part| part.source_id())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect::<Vec<_>>();
+        for (index, candidate) in candidates.iter().enumerate() {
+            let module = symbols
+                .module(candidate.module)
+                .expect("candidate belongs to a module of the graph");
 
-        let targets = candidates.iter().map(|candidate| candidate.target).collect::<BTreeSet<_>>();
+            let sources = module
+                .module_parts()
+                .iter()
+                .map(|part| declarations.module_part(*part).expect("module part is declared").source_id())
+                .collect::<BTreeSet<_>>();
 
-        // Internal access reaches every declaration in the scope of its target.
-        let has_internal_scope = candidates.iter().any(|candidate| candidate.internal_scope);
+            for source in sources {
+                by_source.entry(source).or_default().push((index, candidate));
+            }
+        }
 
-        let can_use = |target: AnySymbolId| {
-            has_internal_scope
-                || matches!(target, AnySymbolId::Module(_) | AnySymbolId::Package(_))
-                || targets.contains(&target)
-        };
+        let sources = by_source.into_iter().collect::<Vec<_>>();
 
-        let references = self.check_each(&sources, cancellation, |source| {
-            self.written_references(*source, symbols, declarations, can_use, cancellation)
+        let used = self.check_each(&sources, cancellation, |(source, candidates)| {
+            self.used_candidates_in(*source, candidates, symbols, declarations, cancellation)
         })?;
 
-        let mut references_by_module = BTreeMap::<_, BTreeSet<_>>::new();
-
-        for (module, reference) in references.into_iter().flatten() {
-            references_by_module.entry(module).or_default().insert(reference);
-        }
-
-        Ok(references_by_module)
+        Ok(used.into_iter().flatten().collect())
     }
 
-    /// Returns the references of one source to the targets that `can_use` accepts, with their modules.
-    fn written_references(
+    /// Returns the positions of the candidates that a reference in one source uses.
+    fn used_candidates_in(
         &self,
         source: SourceId,
+        candidates: &[(usize, &UsingCandidate<'_>)],
         symbols: &SymbolGraph,
         declarations: &DeclarationTable,
-        can_use: impl Fn(AnySymbolId) -> bool,
         cancellation: &CancellationToken,
-    ) -> Result<BTreeSet<(ModuleSymbolId, WrittenReference)>, FactQueryError> {
-        let index = self
-            .source_reference_index(source, cancellation, QueryPriority::Background)?
-            .expect("loaded source has a reference index");
+    ) -> Result<Vec<usize>, FactQueryError> {
+        let binder = self.binding_context(cancellation)?;
+
+        let imported = if candidates.iter().any(|(_, candidate)| candidate.internal_scope) {
+            binder
+                .imported_symbols()
+                .map_err(crate::compilation::binder::binding_query_error)?
+        } else {
+            None
+        };
 
         let containers = declaration_containers(declarations, source);
+        let mut unused = candidates.to_vec();
+        let mut used = Vec::new();
 
-        // The same name is written many times, and each one is compared with every `using` of its module.
-        let mut written = BTreeSet::new();
-
-        for (target, references) in &index.references {
+        self.visit_references(source, cancellation, QueryPriority::Background, &mut |target, syntax| {
             let BoundReferenceTarget::Surface(target) = target else {
-                continue;
+                return Ok(());
             };
 
-            if !can_use(*target) {
-                continue;
+            let names_scope = matches!(target, AnySymbolId::Module(_) | AnySymbolId::Package(_));
+
+            let can_use =
+                |candidate: &UsingCandidate<'_>| candidate.internal_scope || names_scope || candidate.target == target;
+
+            if !unused.iter().any(|(_, candidate)| can_use(candidate)) {
+                return Ok(());
             }
 
-            for reference in references {
-                cancellation.check()?;
+            let syntax = syntax();
 
-                let syntax = *reference;
+            let Some(declaration) = containers.innermost(syntax) else {
+                return Ok(());
+            };
 
-                let Some(declaration) = containers.innermost(syntax) else {
-                    continue;
+            if matches!(declaration.kind(), DeclarationKind::Using | DeclarationKind::Module)
+                || syntax == declaration.syntax_anchor()
+            {
+                return Ok(());
+            }
+
+            let module = self.source_module_for_declaration(symbols, declaration)?.id();
+            let path = self.reference_path(syntax);
+            let components = path.iter().map(String::as_str).collect::<Vec<_>>();
+
+            unused.retain(|(index, candidate)| {
+                let uses_scope = || {
+                    candidate.internal_scope
+                        && !can_access_symbol(Some(symbols), imported, target, NameAccess::Local)
+                        && using_scope_contains(symbols, imported, candidate.target, target)
                 };
 
-                if matches!(declaration.kind(), DeclarationKind::Using | DeclarationKind::Module)
-                    || syntax == declaration.syntax_anchor()
-                {
-                    continue;
+                let uses_path = || {
+                    (names_scope || candidate.target == target) && using_covers_path(candidate.declaration, &components)
+                };
+
+                let is_used = candidate.module == module && (uses_scope() || uses_path());
+
+                if is_used {
+                    used.push(*index);
                 }
 
-                let module = self.source_module_for_declaration(symbols, declaration)?;
-                let components = self.reference_path(syntax);
+                !is_used
+            });
 
-                written.insert((module.id(), (*target, components)));
+            if unused.is_empty() {
+                return Err(VisitEnd::Complete);
             }
-        }
 
-        Ok(written)
+            Ok(())
+        })?;
+
+        Ok(used)
     }
 
     fn reference_path(&self, anchor: SyntaxAnchor) -> Vec<String> {
