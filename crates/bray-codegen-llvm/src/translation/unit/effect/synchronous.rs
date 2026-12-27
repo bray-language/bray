@@ -45,20 +45,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let usize = crate::native::pointer_integer_type(self.types.context(), self.request.target());
 
-        let callback_type = self.types.context().void_type().fn_type(
-            &[
-                usize.into(),
-                self.types.context().ptr_type(inkwell::AddressSpace::default()).into(),
-                self.types.context().ptr_type(inkwell::AddressSpace::default()).into(),
-            ],
-            false,
-        );
-
-        let callback = self.module.add_function(
+        let callback = crate::native::declare_entry_callback(
+            self.types.context(),
+            self.module,
+            self.request.target(),
             &format!("bray_host_synchronous_root_callback_{}", entry.slot()),
-            callback_type,
-            Some(inkwell::module::Linkage::Private),
-        );
+        )?;
 
         let host_block = self
             .builder

@@ -8,7 +8,7 @@ use bray_runtime_interface::{NativeEntryKind, RuntimeAbiRole};
 use inkwell::AddressSpace;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
-use inkwell::module::{Linkage, Module};
+use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicMetadataValueEnum, FunctionValue, PointerValue};
 
@@ -274,19 +274,8 @@ fn declare_callback<'context>(
     types: &mut LlvmTypeMappings<'context, '_>,
 ) -> Result<FunctionValue<'context>, CodegenFailure> {
     let target = request.target();
-    let usize = crate::native::pointer_integer_type(context, target);
-
-    let callback_type = context.void_type().fn_type(
-        &[
-            usize.into(),
-            context.ptr_type(AddressSpace::default()).into(),
-            context.ptr_type(AddressSpace::default()).into(),
-        ],
-        false,
-    );
-
     let name = format!("{}.bray_callback_invoke", symbol.name().as_str());
-    let callback = module.add_function(&name, callback_type, Some(Linkage::Private));
+    let callback = crate::native::declare_entry_callback(context, module, target, &name)?;
     let entry = context.append_basic_block(callback, "callback.invoke");
     let builder = context.create_builder();
 

@@ -26,7 +26,7 @@ use crate::mapping::{LlvmTypeMappings, create_debug_metadata, declare_symbols};
 use crate::optimization::optimize_module;
 use crate::serialization::{ModuleUse, serialize_artifact};
 use crate::session::LlvmBackendSession;
-use crate::translation::{TranslationError, assume_empty_entry_outcomes, translate_instances};
+use crate::translation::{TranslationError, translate_instances};
 
 const BACKEND_NAME: &str = "llvm";
 const BACKEND_REVISION: &str = "1";
@@ -290,14 +290,12 @@ impl LlvmCodeGenerator {
         let content = if kind == BackendArtifactKind::BackendBitcode
             && request.artifacts().serialization().bitcode_semantics() == bray_codegen::BackendBitcodeSemantics::ThinLto
         {
-            // Only link-time optimization needs the statements, so other artifacts of the module stay as they were.
-            let module = module.clone();
-
-            assume_empty_entry_outcomes(&module, request.mappings())?;
+            // LLVM adds the bitcode to the module.
+            let copy = (module_use == ModuleUse::Kept).then(|| module.clone());
 
             match thin_lto_bitcode(
                 machine,
-                &module,
+                copy.as_ref().unwrap_or(module),
                 request.target().machine().object_format(),
                 self.bitcode_optimizer.as_deref(),
                 request.cancellation(),

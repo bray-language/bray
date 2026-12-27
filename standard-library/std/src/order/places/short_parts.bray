@@ -145,17 +145,24 @@ trusted internal func sort_by_steps<T>(pos places: &mut Places<T>, start: usize,
     with(T: TotalOrder<T>)
 {
     let count: usize = end - start;
+
+    let part: Places<T> =
+    {
+        first = place<T>(places.first, start, count = count),
+        count = count,
+    };
+
     let first_step: usize = std.numeric.truncate_to<usize>(SORTING_STEPS.first_steps[count]);
     let last_step: usize = std.numeric.truncate_to<usize>(SORTING_STEPS.first_steps[count + 1]);
 
     for index in first_step..last_step
     {
         let step: usize = std.numeric.truncate_to<usize>(SORTING_STEPS.steps[index]);
-        let left: usize = start + (step & 15);
-        let right: usize = start + (step >> 4);
-        let is_greater: bool = places.compare_indices(left, right) == Ordering.Greater;
+        let left: usize = step & 15;
+        let right: usize = step >> 4;
+        let is_greater: bool = part.compare_indices(left, right) == Ordering.Greater;
 
-        swap_places_if<T>(places.first, is_greater, left, right);
+        swap_places_if<T>(part.first, is_greater, left, right);
     }
 }
 

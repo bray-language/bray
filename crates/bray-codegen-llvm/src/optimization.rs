@@ -4,6 +4,7 @@ mod choice;
 mod elements;
 #[cfg(test)]
 mod fixture;
+mod outcome;
 mod pipeline;
 mod product;
 mod sum;
