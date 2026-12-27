@@ -56,6 +56,8 @@ impl Lowerer<'_> {
                 PatternPredicate::NullableAbsent
                     | PatternPredicate::NullablePresent
                     | PatternPredicate::ActiveUnionVariant(_)
+                    | PatternPredicate::Literal(_)
+                    | PatternPredicate::Constant(_)
             )
         ) {
             return Ok(subject);
@@ -73,8 +75,8 @@ impl Lowerer<'_> {
 
         let mut projections = place.projections().to_vec();
 
-        // A borrow of an optional value or a union tests the referent's discriminant. Testing
-        // the non-null borrow itself would turn an absent payload into a match.
+        // A test through a borrow is about the value that it reaches, such as the discriminant of a nullable value. The
+        // address in the borrow itself says nothing about it.
         let source_type = self.append_projection_dereferences(place.ty(), &mut projections);
         let source = MirPlace::new(place.storage(), projections, source_type).with_access(place.access());
 

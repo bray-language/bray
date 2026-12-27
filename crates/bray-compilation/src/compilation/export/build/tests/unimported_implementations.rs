@@ -211,3 +211,26 @@ fn a_parameter_of_an_imported_implementation_needs_an_argument() {
         []
     );
 }
+
+#[test]
+fn a_package_adds_no_members_to_a_type_of_another_package() {
+    let provider = compilation(API);
+
+    let consumer = execution_consumer(
+        &provider,
+        "module app;
+        using example.package.api;
+        impl example.package.api.Widget { func length() -> i32 { return 1; } }
+        impl WidgetLimits = example.package.api.Widget(Limits) { func most() -> i32 { return 1; } }
+        trait Limits { func most() -> i32; }",
+    );
+
+    let errors = consumer
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error)
+        .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic).message().to_owned())
+        .collect::<Vec<_>>();
+
+    assert_eq!(errors, ["this package can't add members to 'example.package.api.Widget'"]);
+}

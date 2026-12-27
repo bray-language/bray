@@ -809,6 +809,10 @@ impl DiagnosticKind {
                 &[ReferencedName, DeclarationName],
                 note_components!(&[ReferencedName, DeclarationName], DiagnosticNoteKind::NameTraitArguments),
             ),
+            Self::CheckingForeignInherentImplementation => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::AddBehaviorOutsideType),
+            ),
             Self::CheckingUndecidedGenericArgument => Self::quality_source(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::WriteGenericArguments),

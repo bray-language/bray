@@ -55,7 +55,7 @@ where
 }
 
 /// Returns the expressions that give an expression its value, or the expression itself when it makes the value.
-pub(super) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
+pub(crate) fn given_values(view: BoundUnitView<'_>, expression: BoundExpressionId) -> Vec<BoundExpressionId> {
     let mut values = Vec::new();
     let mut pending = vec![expression];
 

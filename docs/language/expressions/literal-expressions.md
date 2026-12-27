@@ -355,6 +355,7 @@ Expected type context can come from:
 - function return types,
 - function parameter types,
 - named argument parameter types,
+- type equalities that a called function states about its arguments,
 - struct field types,
 - union variant payload field types,
 - tuple element types,
@@ -379,6 +380,17 @@ let shape: Shape = Circle(radius = 1.0, center = origin);
 ```
 
 In each example, the expected type controls literal typing.
+
+A type equality of the called function controls literals inside an argument whose own type is a generic argument:
+
+```bray
+func sum<I>(pos values: I) -> u64
+    with(I: Iterable, I(Iterable).Element == u64);
+
+let total: u64 = sum([1, 2, 3]);
+```
+
+Here the elements of the array have to be `u64`, so `I` is `[u64; 3]`.
 
 When no expected type controls a numeric literal, the default literal type applies.
 
