@@ -4,8 +4,8 @@ Constructors create fully initialized values of `Self`.
 
 Constructor bodies have no `self` binding.
 
-A constructor's successful result is a fully initialized `Self` value or a `Result.Ok` carrying a fully initialized
-`Self` value, according to its declared result type. The body returns that result under the ordinary
+A constructor's successful result is a fully initialized `Self` value, according to its declared result type. The
+declared type is `Self`, `Self?` or `Result<Self, E>`. The body returns that result under the ordinary
 [callable result rules](../callables/callable-results-and-bodies.md).
 
 The constructed `Self` value can come from:
@@ -14,8 +14,9 @@ The constructed `Self` value can come from:
 - another constructor call,
 - another expression whose result type is `Self`.
 
-Constructor failure produces no constructed `Self`. A recoverable failure returns `Result.Error(error)`, preserving
-the error payload. Panic, cancellation, and other non-returning exits produce no ordinary constructor result.
+Constructor failure produces no constructed `Self`. A recoverable failure returns `none` or `Result.Error(error)`,
+according to the declared result type. `Result.Error(error)` preserves the error payload. Panic, cancellation, and other
+non-returning exits produce no ordinary constructor result.
 
 Values, temporaries, and partially initialized storage created before such an exit are resolved by ordinary ownership,
 destruction, and finalization rules.

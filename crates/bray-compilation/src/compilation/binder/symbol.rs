@@ -4,6 +4,7 @@ mod clause_path;
 mod completion;
 mod compute;
 mod constant;
+mod constructor_result;
 mod contract;
 mod declaration_body;
 mod directive;

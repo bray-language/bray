@@ -809,6 +809,9 @@ impl DiagnosticKind {
                 &[ReferencedName, DeclarationName],
                 note_components!(&[ReferencedName, DeclarationName], DiagnosticNoteKind::NameTraitArguments),
             ),
+            Self::CheckingInvalidConstructorResult => {
+                Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
+            }
             Self::CheckingUndecidedGenericArgument => Self::quality_source(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::WriteGenericArguments),

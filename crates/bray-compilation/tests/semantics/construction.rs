@@ -1,4 +1,4 @@
-use super::support::fixtures::source_errors;
+use super::support::fixtures::{assert_source_errors, source_errors};
 use super::support::selection::selection_rejections;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
@@ -529,4 +529,36 @@ fn a_method_is_called_directly_on_a_union_variant() {
     ));
 
     assert_eq!(errors, []);
+}
+
+#[test]
+fn a_constructor_returns_self_alone_or_in_a_nullable_or_result() {
+    for result in ["Self", "Self?", "Result<Self, i32>"] {
+        assert_source_errors(&constructor_with_result(result), &[], result);
+    }
+
+    for result in ["i32", "i32?", "Point", "&Point", "Result<i32, Self>", "Result<Self?, i32>", "Self??"] {
+        assert_source_errors(
+            &constructor_with_result(result),
+            &[(DiagnosticKind::CheckingInvalidConstructorResult, result)],
+            result,
+        );
+    }
+
+    assert_source_errors(
+        &constructor_with_result("Result<Missing, i32>"),
+        &[(DiagnosticKind::BindingUnresolvedName, "Missing")],
+        "a result type with its own error",
+    );
+
+    let compilation = compilation(&constructor_with_result("i32"));
+
+    assert_goal_state_diagnostic_kind(
+        compilation.check_diagnostics(),
+        DiagnosticKind::CheckingInvalidConstructorResult,
+    );
+}
+
+fn constructor_with_result(result: &str) -> String {
+    format!("module app; struct Point {{ x: i32; construct() -> {result} {{ return panic(\"unused\"); }} }}")
 }

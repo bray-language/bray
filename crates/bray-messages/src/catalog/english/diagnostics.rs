@@ -1849,6 +1849,11 @@ const CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER: &[MessageTemplatePart] = &
     MessageTemplatePart::Text(", a parameter of the selected implementation"),
 ];
 
+const CHECKING_INVALID_CONSTRUCTOR_RESULT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("a constructor must return `Self`, `Self?` or `Result<Self, E>`, not "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+];
+
 const CHECKING_UNDECIDED_GENERIC_ARGUMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("the arguments of this call don't decide the generic parameter "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -3089,6 +3094,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUndeterminedImplementationParameter => {
             MessageTemplate::new(CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER)
         }
+        DiagnosticKind::CheckingInvalidConstructorResult => MessageTemplate::new(CHECKING_INVALID_CONSTRUCTOR_RESULT),
         DiagnosticKind::CheckingUndecidedGenericArgument => MessageTemplate::new(CHECKING_UNDECIDED_GENERIC_ARGUMENT),
         DiagnosticKind::CheckingCapacityExceeded => MessageTemplate::new(CHECKING_CAPACITY_EXCEEDED),
         DiagnosticKind::CheckingIncompatiblePattern => MessageTemplate::new(CHECKING_INCOMPATIBLE_PATTERN),
