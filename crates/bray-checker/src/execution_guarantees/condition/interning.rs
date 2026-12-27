@@ -1,6 +1,7 @@
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 
-use super::model::ConditionNode;
+use super::hashing::structural_hash;
+use super::model::{ConditionNode, ExecutionConditionKind};
 
 const SHARDS: usize = 64;
 
@@ -28,9 +29,9 @@ fn shard(hash: u64) -> &'static Shard {
     &INTERNER.shards[(hash >> 32) as usize % SHARDS]
 }
 
-/// Returns the live node equal to `node`, or publishes `node` as that node.
-pub(super) fn intern(mut node: ConditionNode) -> Arc<ConditionNode> {
-    let hash = node.hash();
+/// Returns the live node of `kind`, or publishes a new one.
+pub(super) fn intern(kind: ExecutionConditionKind) -> Arc<ConditionNode> {
+    let hash = structural_hash(&kind);
     let mut found = None;
 
     // An upgraded candidate can be the last owner. It must drop after the
@@ -48,7 +49,7 @@ pub(super) fn intern(mut node: ConditionNode) -> Arc<ConditionNode> {
             return false;
         };
 
-        if existing.same_node(&node) {
+        if existing.is(&kind) {
             found = Some(existing);
 
             return true;
@@ -60,11 +61,9 @@ pub(super) fn intern(mut node: ConditionNode) -> Arc<ConditionNode> {
     });
 
     let (interned, duplicate) = match found {
-        Some(existing) => (existing, Some(node)),
+        Some(existing) => (existing, Some(kind)),
         None => {
-            node.mark_interned();
-
-            let interned = Arc::new(node);
+            let interned = Arc::new(ConditionNode::new(kind, hash));
 
             table.insert_unique(hash, (hash, Arc::downgrade(&interned)), |(hash, _)| *hash);
 

@@ -234,8 +234,8 @@ impl std::fmt::Debug for ConditionNode {
 }
 
 impl ConditionNode {
-    fn new(kind: ExecutionConditionKind) -> Self {
-        let hash = super::hashing::structural_hash(&kind);
+    /// Creates the published node of a kind with this structural hash.
+    pub(super) fn new(kind: ExecutionConditionKind, hash: u64) -> Self {
         let may_observe_live_value = kind.may_observe_live_value();
 
         let mut roots = kind.root_bit();
@@ -270,15 +270,15 @@ impl ConditionNode {
             names_slice,
             names_position,
             values: OnceLock::new(),
-            interned: false,
+            interned: true,
         }
     }
 
     #[cfg(test)]
     fn with_test_hash(kind: ExecutionConditionKind, hash: u64) -> Self {
-        let mut node = Self::new(kind);
+        let mut node = Self::new(kind, hash);
 
-        node.hash = hash;
+        node.interned = false;
 
         node
     }
@@ -287,29 +287,24 @@ impl ConditionNode {
         self.hash
     }
 
-    pub(super) fn mark_interned(&mut self) {
-        self.interned = true;
-    }
-
-    /// Whether this node and a node with canonical children have equal fields and identical children.
-    pub(super) fn same_node(&self, other: &Self) -> bool {
-        self.shallow_cmp(other).is_eq()
-            && self
-                .cmp_parts(other, &mut |left, right| {
-                    if Arc::ptr_eq(&left.0, &right.0) {
-                        Ordering::Equal
-                    } else {
-                        Ordering::Less
-                    }
-                })
-                .is_eq()
+    /// Whether this node has the fields of `kind`, whose children are canonical, and identical children.
+    pub(super) fn is(&self, kind: &ExecutionConditionKind) -> bool {
+        self.kind
+            .cmp_parts(kind, &mut |left, right| {
+                if Arc::ptr_eq(&left.0, &right.0) {
+                    Ordering::Equal
+                } else {
+                    Ordering::Less
+                }
+            })
+            .is_eq()
     }
 }
 
 impl ExecutionCondition {
     /// Creates a condition from its checked structural kind.
     pub fn new(kind: ExecutionConditionKind) -> Self {
-        Self(super::interning::intern(ConditionNode::new(kind)))
+        Self(super::interning::intern(kind))
     }
 
     /// Returns the condition's structural kind.
