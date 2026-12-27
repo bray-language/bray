@@ -211,7 +211,7 @@ fn apple_compiler_arguments(
             text if text.starts_with("--thinlto-") => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
-            "-exported_symbol" | "-u" | "-U" | "-force_load" | "-oso_prefix" => {
+            "-exported_symbol" | "-u" | "-U" | "-force_load" | "-oso_prefix" | "-mllvm" => {
                 let value = value();
 
                 arguments.push(OsString::from(format!("-Wl,{text}")));
@@ -252,6 +252,7 @@ fn arguments_for_with_directory(plan: &LinkPlan, flavor: LldFlavor, current_dire
     push_target_arguments(&mut arguments, plan, flavor);
     push_output_arguments(&mut arguments, plan, flavor, current_directory);
     push_policy_arguments(&mut arguments, plan.policy(), flavor);
+    push_loop_alignment(&mut arguments, plan, flavor);
     push_symbol_arguments(&mut arguments, plan, flavor);
     push_search_paths(&mut arguments, plan, flavor, current_directory);
 
@@ -476,6 +477,23 @@ fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flav
             LldFlavor::Coff => format!("/opt:lldltojobs={jobs}").into(),
             LldFlavor::MachO => format!("--thinlto-jobs={jobs}").into(),
         });
+    }
+}
+
+/// Aligns the loops of the code that the linker optimizes as the compiler aligns those that it optimizes itself.
+fn push_loop_alignment(arguments: &mut Vec<OsString>, plan: &LinkPlan, flavor: LldFlavor) {
+    if matches!(plan.policy().optimization(), LinkTimeOptimizationPolicy::None) {
+        return;
+    }
+
+    let Some(option) = plan.target().architecture().llvm_loop_alignment_option() else {
+        return;
+    };
+
+    match flavor {
+        LldFlavor::Elf => arguments.push(format!("--mllvm={option}").into()),
+        LldFlavor::Coff => arguments.push(format!("/mllvm:{option}").into()),
+        LldFlavor::MachO => arguments.extend(["-mllvm".into(), option.into()]),
     }
 }
 
@@ -1491,6 +1509,59 @@ mod tests {
                     ]),
                 "typed bitcode must bypass compiler frontend: {family:?}"
             );
+        }
+    }
+
+    #[test]
+    fn the_linker_aligns_the_loops_that_it_optimizes() {
+        let jobs = NonZeroUsize::MIN;
+        let option = "-x86-experimental-pref-innermost-loop-alignment=5";
+
+        let cases = [
+            (
+                ObjectFormat::Elf,
+                SystemLinkerFamily::GnuCompiler,
+                vec![format!("-Wl,--mllvm={option}")],
+            ),
+            (
+                ObjectFormat::Coff,
+                SystemLinkerFamily::MicrosoftCompiler,
+                vec!["-Xlinker".to_owned(), format!("/mllvm:{option}")],
+            ),
+            (
+                ObjectFormat::MachO,
+                SystemLinkerFamily::AppleCompiler,
+                vec!["-Wl,-mllvm".to_owned(), format!("-Wl,{option}")],
+            ),
+        ];
+
+        for (format, family, expected) in cases {
+            let expected = expected.into_iter().map(OsString::from).collect::<Vec<_>>();
+
+            for (architecture, optimization, aligns) in [
+                (TargetArchitecture::X86_64, LinkTimeOptimizationPolicy::ThinLto { jobs }, true),
+                (TargetArchitecture::Aarch64, LinkTimeOptimizationPolicy::ThinLto { jobs }, false),
+                (TargetArchitecture::X86_64, LinkTimeOptimizationPolicy::None, false),
+            ] {
+                let plan = executable_plan_with_startup(
+                    architecture,
+                    format,
+                    "application",
+                    "native-unit.payload",
+                    LinkInputKind::Bitcode,
+                    crate::LinkStartupMode::PlatformCompilerDriver,
+                    optimization,
+                );
+
+                let arguments = system_arguments_for(&plan, family, None)
+                    .unwrap_or_else(|error| panic!("the compiler plan must be valid: {error:?}"));
+
+                assert_eq!(
+                    arguments.windows(expected.len()).any(|arguments| arguments == expected),
+                    aligns,
+                    "{family:?} {architecture:?} {optimization:?}: {arguments:?}"
+                );
+            }
         }
     }
 
