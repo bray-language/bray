@@ -349,7 +349,7 @@ pub(super) fn runtime_value_type<'context>(
         RuntimeAbiType::U32 => context.i32_type().into(),
         RuntimeAbiType::U64 | RuntimeAbiType::I64 => context.i64_type().into(),
         RuntimeAbiType::Usize => usize.into(),
-        RuntimeAbiType::Pointer | RuntimeAbiType::PanicReportPointer => {
+        RuntimeAbiType::Pointer | RuntimeAbiType::PanicReportPointer | RuntimeAbiType::OutcomePointer => {
             context.ptr_type(AddressSpace::default()).into()
         }
         RuntimeAbiType::RootStart => root_start_type(context).into(),

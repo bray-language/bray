@@ -64,6 +64,8 @@ pub enum CodegenValueAttribute {
     StackAlignment16,
     /// The call writes nothing through the pointer.
     ReadOnly,
+    /// The call keeps no copy of the pointer after it returns.
+    NotKept,
     /// The pointer has at least this alignment in bytes.
     Aligned(NonZeroU64),
     /// The pointer leads to at least this many readable bytes when the call starts.

@@ -35,8 +35,8 @@ impl Compilation {
         let mut parameters = Vec::with_capacity(signature.parameters().len());
 
         for parameter in signature.parameters() {
-            let ty = match parameter {
-                CodegenParameterMapping::Direct { ty, .. } => *ty,
+            let (ty, stated) = match parameter {
+                CodegenParameterMapping::Direct { ty, attributes, .. } => (*ty, attributes),
                 CodegenParameterMapping::Ignore | CodegenParameterMapping::Indirect { .. } => {
                     panic!(
                         "ABI classification requires a semantic signature, got {signature:?} for {:?}",
@@ -46,7 +46,7 @@ impl Compilation {
             };
 
             let mut parameter =
-                self.classify_codegen_parameter(ty, signature.abi(), signature.is_variadic(), realization)?;
+                self.classify_codegen_parameter(ty, stated, signature.abi(), signature.is_variadic(), realization)?;
 
             if let Some(registers) = registers.as_mut()
                 && !registers.consume(&parameter, realization.mappings)
@@ -68,9 +68,11 @@ impl Compilation {
         }
     }
 
+    /// Selects how a call passes a value. A borrow also has the `stated` attributes, which don't follow from its type.
     pub(in crate::compilation::product::realization) fn classify_codegen_parameter(
         &self,
         ty: TypeId,
+        stated: &[CodegenValueAttribute],
         abi: CallableAbi,
         variadic: bool,
         realization: &mut CodegenTypeRealization<'_>,
@@ -97,7 +99,13 @@ impl Compilation {
         )? {
             return Ok(match value.coercion {
                 Some(coercion) => CodegenParameterMapping::coerced(ty, coercion, value.extension, value.attribute),
-                None => CodegenParameterMapping::direct(ty, value.extension, self.borrow_attributes(ty, realization)?),
+                None => CodegenParameterMapping::direct(
+                    ty,
+                    value.extension,
+                    self.borrow_attributes(ty, realization)?
+                        .into_iter()
+                        .chain(stated.iter().copied()),
+                ),
             });
         }
 
@@ -832,6 +840,7 @@ mod tests {
 
             let parameter = compilation.classify_codegen_parameter(
                 ty,
+                &[],
                 CallableAbi::C,
                 false,
                 &mut CodegenTypeRealization::new(&target, &CancellationToken::new(), &mut mappings),
