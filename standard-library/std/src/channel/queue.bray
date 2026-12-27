@@ -56,11 +56,7 @@ internal struct WaitQueue
             event = 0,
         };
 
-        match self.entries.push(entry)
-        {
-            case Ok(_) {}
-            case Error(_) { panic("channel waiter storage cannot be allocated"); }
-        }
+        self.entries.push(entry);
 
         self.next_ticket += 1;
 

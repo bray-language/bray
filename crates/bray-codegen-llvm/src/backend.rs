@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::hash::Hash;
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 use bray_base::{StableDigestHasher, lowercase_hex};
@@ -114,16 +115,15 @@ impl LlvmCodeGenerator {
         &self,
         request: CodegenRequest<'_>,
         context: &'context Context,
-    ) -> Result<Option<(LlvmTargetMachine, Module<'context>)>, CodegenFailure> {
+    ) -> Result<Option<(Rc<LlvmTargetMachine>, Module<'context>)>, CodegenFailure> {
         let session = self.session(request.target(), request.options().optimization())?;
 
-        let machine = LlvmTargetMachine::create_for_session(&session)?;
+        let machine = LlvmTargetMachine::for_session(&session)?;
 
         let module = context.create_module("bray.codegen.unit");
 
         module.set_source_file_name(&unit_source_name(request.unit()));
 
-        machine.validate_contract(request.target(), context);
         machine.configure_module(&module);
 
         let target_data = machine.target_data();
@@ -324,16 +324,6 @@ impl CodeGenerator for LlvmCodeGenerator {
 
     fn capabilities(&self) -> &BackendCapabilities {
         &self.capabilities
-    }
-
-    fn validate_target(&self, target: &CodegenTarget) -> Result<(), CodegenFailure> {
-        let session = self.session(target, OptimizationLevel::None)?;
-        let machine = LlvmTargetMachine::create_for_session(&session)?;
-        let context = Context::create();
-
-        machine.validate_contract(target, &context);
-
-        Ok(())
     }
 
     fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome {
@@ -542,19 +532,15 @@ mod tests {
                 .supports_debug_information(bray_codegen::DebugInformationMode::Full)
         );
 
-        assert_eq!(backend.validate_target(&codegen_target()), Ok(()));
+        assert!(crate::machine::LlvmTargetMachine::create(&codegen_target()).is_ok());
     }
 
     #[test]
     #[should_panic(expected = "must name the machine object format")]
     fn target_definitions_that_disagree_with_their_triple_are_compiler_bugs() {
-        let Ok(backend) = LlvmCodeGenerator::try_new() else {
-            panic!("LLVM backend constants must be valid");
-        };
-
         let mismatched = codegen_target_with_profile(test_target_profile(), "x86_64-pc-windows-msvc");
 
-        let _ = backend.validate_target(&mismatched);
+        let _ = crate::machine::LlvmTargetMachine::create(&mismatched);
     }
 
     #[test]

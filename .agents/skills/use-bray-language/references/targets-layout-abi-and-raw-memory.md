@@ -402,7 +402,7 @@ trusted func anchored_write<T, Capability>(
     return trusted std.memory.anchored_view_mut<T, Capability>(capability, pointer);
 }
 
-trusted func allocate_words(count: usize) -> Result<std.memory.RawBuffer<u32>, std.memory.MemoryLayoutError>
+trusted func allocate_words(count: usize) -> std.memory.RawBuffer<u32>
     uses(layout_reinterpret, manual_alloc)
 {
     return trusted std.memory.RawBuffer<u32>.with_capacity(count);

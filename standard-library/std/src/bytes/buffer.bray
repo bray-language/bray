@@ -17,32 +17,32 @@ struct Buffer
     }
 
     /// Creates an empty byte buffer with room for `capacity` bytes.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let storage: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>.with_capacity(capacity);
+        let storage: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
 
         let buffer: Buffer =
         {
             storage = storage,
         };
 
-        return Ok(buffer);
+        return buffer;
     }
 
     /// Copies a byte slice into an owned buffer.
-    trusted construct from_slice(pos bytes: &[u8]) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct from_slice(pos bytes: &[u8]) -> Self
         uses(unchecked_init)
     {
         let byte_count: usize = bytes.length();
 
         if byte_count == 0
         {
-            return Ok(Buffer());
+            return Buffer();
         }
 
         let mut buffer: Buffer = Buffer();
 
-        try internal std.memory.reserve_raw_buffer<u8>(
+        internal std.memory.reserve_raw_buffer<u8>(
             &mut buffer.storage,
             additional = byte_count,
             growth = std.memory.CapacityGrowth.Exact,
@@ -56,7 +56,7 @@ struct Buffer
 
         trusted std.memory.set_initialized_count<u8>(buffer = &mut buffer.storage, count = initialized);
 
-        return Ok(buffer);
+        return buffer;
     }
 
     trusted func as_slice() -> &[u8]
@@ -86,9 +86,9 @@ struct Buffer
     }
 
     /// Reserves capacity for at least `additional` more bytes.
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return internal std.memory.reserve_raw_buffer<u8>(
+        internal std.memory.reserve_raw_buffer<u8>(
             buffer = &mut self.storage,
             additional = additional,
             growth = internal std.memory.CapacityGrowth.Amortized,
@@ -96,9 +96,9 @@ struct Buffer
     }
 
     /// Reserves capacity for `additional` more bytes without extra room for growth.
-    trusted mut func reserve_exact(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve_exact(additional: usize)
     {
-        return internal std.memory.reserve_raw_buffer<u8>(
+        internal std.memory.reserve_raw_buffer<u8>(
             buffer = &mut self.storage,
             additional = additional,
             growth = internal std.memory.CapacityGrowth.Exact,
@@ -106,7 +106,7 @@ struct Buffer
     }
 
     /// Changes the length to `new_length` and gives every added byte the value `fill`.
-    trusted mut func resize(new_length: usize, fill: u8 = 0) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func resize(new_length: usize, fill: u8 = 0)
     {
         let current_length: usize = self.storage.initialized;
 
@@ -114,10 +114,10 @@ struct Buffer
         {
             self.truncate(new_length = new_length);
 
-            return Ok(unit);
+            return;
         }
 
-        return self.append_repeated(fill, count = new_length - current_length);
+        self.append_repeated(fill, count = new_length - current_length);
     }
 
     /// Removes bytes from the end until at most `new_length` are left.
@@ -139,29 +139,27 @@ struct Buffer
     }
 
     /// Appends one byte.
-    trusted mut func push(pos value: u8) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func push(pos value: u8)
     {
         if self.storage.initialized == self.storage.capacity
         {
-            try internal std.memory.grow_byte_buffer(&mut self.storage);
+            internal std.memory.grow_byte_buffer(&mut self.storage);
         }
 
         internal std.memory.initialize_spare<u8>(&mut self.storage, value);
-
-        return Ok(unit);
     }
 
-    trusted internal mut func append_slice(pos bytes: &[u8]) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted internal mut func append_slice(pos bytes: &[u8])
         uses(unchecked_init)
     {
         let byte_count: usize = bytes.length();
 
         if byte_count == 0
         {
-            return Ok(unit);
+            return;
         }
 
-        try internal std.memory.reserve_raw_buffer<u8>(
+        internal std.memory.reserve_raw_buffer<u8>(
             buffer = &mut self.storage,
             additional = byte_count,
             growth = internal std.memory.CapacityGrowth.Amortized,
@@ -174,25 +172,21 @@ struct Buffer
         );
 
         trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
-
-        return Ok(unit);
     }
 
-    trusted internal mut func append_repeated(pos value: u8, count: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted internal mut func append_repeated(pos value: u8, count: usize)
         uses(unchecked_init)
     {
         if count == 0
         {
-            return Ok(unit);
+            return;
         }
 
-        try self.reserve(additional = count);
+        self.reserve(additional = count);
 
         let initialized: usize = internal std.memory.fill_spare_bytes(&mut self.storage, value = value, count = count);
 
         trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
-
-        return Ok(unit);
     }
 
     /// Appends a byte slice or one repeated byte.

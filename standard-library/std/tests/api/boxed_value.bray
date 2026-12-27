@@ -1,7 +1,6 @@
 module bray.standard_library_tests.boxed_value;
 
 using std.task;
-using std.testing;
 
 struct Counter
 {

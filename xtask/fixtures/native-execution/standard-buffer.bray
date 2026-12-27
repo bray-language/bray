@@ -2,7 +2,7 @@ trusted module std.bytes;
 
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     {
         let empty: Buffer = Buffer();
@@ -12,11 +12,9 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     }
 
     {
-        let allocated: Buffer = try Buffer.with_capacity(5);
+        let allocated: Buffer = Buffer.with_capacity(5);
 
         assert(allocated.length() == 0);
         assert(allocated.capacity() == 5);
     }
-
-    return Ok(unit);
 }

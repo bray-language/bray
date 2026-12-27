@@ -275,7 +275,7 @@ mod tests {
     };
     use bray_codegen::{
         ArtifactContent, BackendArtifactContribution, BackendArtifactKind, BackendCapabilities, BackendIdentity,
-        CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenFailure, CodegenOutcome, CodegenRequest,
+        CodeGenerator, CodeGeneratorRegistry, CodegenConfiguration, CodegenOutcome, CodegenRequest,
     };
     use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, SeverityKind};
     use bray_emitter::{
@@ -486,10 +486,6 @@ mod tests {
 
         fn capabilities(&self) -> &BackendCapabilities {
             &self.capabilities
-        }
-
-        fn validate_target(&self, _target: &bray_codegen::CodegenTarget) -> Result<(), CodegenFailure> {
-            Ok(())
         }
 
         fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome {

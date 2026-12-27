@@ -30,15 +30,9 @@ trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, envir
 
     let count: usize = source_count - skipped;
 
-    let created: Result<std.memory.RawBuffer<ProcessContextEntry>, std.memory.MemoryLayoutError> = std.memory.RawBuffer<
+    let mut entries: std.memory.RawBuffer<ProcessContextEntry> = std.memory.RawBuffer<
         ProcessContextEntry
     >.with_capacity(count);
-
-    let mut entries: std.memory.RawBuffer<ProcessContextEntry> = match consume created
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { panic("the platform process context cannot be allocated"); }
-    };
 
     let mut start: usize = 0;
     let mut index: usize = 0;

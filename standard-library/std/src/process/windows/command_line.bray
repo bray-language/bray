@@ -15,22 +15,10 @@ trusted internal func windows_command_line(
 
     for argument in arguments.*
     {
-        let argument_units: usize = try internal quoted_windows_units(argument.*);
-
-        if units > (std.numeric.USIZE_MAX >> 1) - 1 - argument_units
-        {
-            return Error(internal std.platform.exhausted_status());
-        }
-
-        units += argument_units + 1;
+        units += 1 + try internal quoted_windows_units(argument.*);
     }
 
-    if units == std.numeric.USIZE_MAX >> 1
-    {
-        return Error(internal std.platform.exhausted_status());
-    }
-
-    let mut storage: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(units + 1);
+    let mut storage: std.memory.RawBuffer<u16> = internal std.platform.zeroed_windows_text(units + 1);
     let destination: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut storage);
     let mut written: usize = internal write_quoted_windows_argument(destination, executable, index = 0);
 
@@ -63,11 +51,6 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
         {
             let emitted: usize = if value == 34
             {
-                if slashes > (std.numeric.USIZE_MAX >> 1) - 1
-                {
-                    return Error(internal std.platform.exhausted_status());
-                }
-
                 yield slashes * 2 + 2;
             }
             else
@@ -75,19 +58,9 @@ internal func quoted_windows_units(pos text: &[u8]) -> Result<usize, std.platfor
                 yield slashes + 1;
             };
 
-            if result > std.numeric.USIZE_MAX - emitted
-            {
-                return Error(internal std.platform.exhausted_status());
-            }
-
             result += emitted;
             slashes = 0;
         }
-    }
-
-    if slashes > (std.numeric.USIZE_MAX - result) / 2
-    {
-        return Error(internal std.platform.exhausted_status());
     }
 
     return Ok(result + slashes * 2);

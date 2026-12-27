@@ -431,10 +431,7 @@ trusted func audit_callbacks()
 
     assert(trusted native_invoke_plain(plain, 41) == 42);
 
-    let context: std.ffi.CallbackContext<i32> = std.testing.assert_ok<
-        std.ffi.CallbackContext<i32>,
-        std.memory.MemoryLayoutError
-    >(std.ffi.CallbackContext<i32>(40));
+    let context: std.ffi.CallbackContext<i32> = std.ffi.CallbackContext<i32>(40);
 
     let entry: @abi(c)
     trusted func(pos context: DataPointer<i32>, pos value: i32) -> i32

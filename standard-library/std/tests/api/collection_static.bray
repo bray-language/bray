@@ -2,7 +2,6 @@ module bray.standard_library_tests.collection_static;
 
 using std.bytes;
 using std.collection;
-using std.memory;
 using std.sync;
 using std.testing;
 using std.thread;
@@ -43,9 +42,9 @@ internal func add_name(pos state: u64)
     let mut guard: std.sync.MutexGuard<Index> = INDEX.lock();
     let index: &mut Index = guard.get_mut();
 
-    std.testing.assert_ok<unit, std.memory.MemoryLayoutError>(index.names.push("name"));
+    index.names.push("name");
 
-    _ = std.testing.assert_ok<u64?, std.memory.MemoryLayoutError>(index.counts.insert(state, state * 2));
+    _ = index.counts.insert(state, state * 2);
 
     guard.keep();
 }
@@ -73,21 +72,19 @@ func threads_fill_collections_that_start_empty_in_a_static() -> Result<unit, std
 }
 
 @test
-func a_static_buffer_allocates_on_its_first_insertion() -> Result<unit, std.memory.MemoryLayoutError>
+func a_static_buffer_allocates_on_its_first_insertion()
 {
     let mut guard: std.sync.MutexGuard<std.bytes.Buffer> = BYTES.lock();
     let bytes: &mut std.bytes.Buffer = guard.get_mut();
 
     assert(bytes.capacity() == 0);
 
-    try bytes.push(7);
+    bytes.push(7);
 
     assert(bytes.capacity() > 0);
     assert(bytes.as_slice()[0] == 7);
 
     guard.keep();
-
-    return Ok(unit);
 }
 
 @test

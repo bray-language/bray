@@ -32,15 +32,14 @@ struct HashSet<Value>
     }
 
     /// Creates an empty set able to retain at least `capacity` values without growing.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let table: HashTable<SetItem<Value>> = try HashTable<SetItem<Value>>.with_capacity(capacity);
+        let table: HashTable<SetItem<Value>> = HashTable<SetItem<Value>>.with_capacity(capacity);
 
-        return Ok(
-            {
-                table = table,
-            }
-        );
+        return
+        {
+            table = table,
+        };
     }
 
     /// Returns the number of values in the set.
@@ -62,9 +61,9 @@ struct HashSet<Value>
     }
 
     /// Reserves room for at least `additional` more values.
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return hash_table_reserve<SetItem<Value>>(&mut self.table, additional = additional);
+        hash_table_reserve<SetItem<Value>>(&mut self.table, additional = additional);
     }
 
     /// Borrows the stored value equal to `value` without allocating or copying it.
@@ -96,7 +95,7 @@ struct HashSet<Value>
     }
 
     /// Inserts `value` and reports whether it was newly added.
-    trusted mut func insert(pos value: Value) -> Result<bool, std.memory.MemoryLayoutError>
+    trusted mut func insert(pos value: Value) -> bool
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>, disposable<Value>())
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(&value));
@@ -105,10 +104,10 @@ struct HashSet<Value>
 
         if slot.occupied
         {
-            return Ok(false);
+            return false;
         }
 
-        let index: usize = try hash_table_reserve_slot<SetItem<Value>>(&mut self.table, slot = slot, hash = hash);
+        let index: usize = hash_table_reserve_slot<SetItem<Value>>(&mut self.table, slot = slot, hash = hash);
 
         let item: SetItem<Value> =
         {
@@ -117,11 +116,11 @@ struct HashSet<Value>
 
         hash_table_insert_at<SetItem<Value>>(&mut self.table, item, hash = hash, index = index);
 
-        return Ok(true);
+        return true;
     }
 
     /// Inserts `value` and returns the equal value it replaced, if any.
-    trusted mut func replace(pos value: Value) -> Result<Value?, std.memory.MemoryLayoutError>
+    trusted mut func replace(pos value: Value) -> Value?
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(&value));
@@ -139,10 +138,10 @@ struct HashSet<Value>
 
             hash_table_write<SetItem<Value>>(&mut self.table, replacement, hash = hash, index = slot.index);
 
-            return Ok(item.value);
+            return item.value;
         }
 
-        let index: usize = try hash_table_reserve_slot<SetItem<Value>>(&mut self.table, slot = slot, hash = hash);
+        let index: usize = hash_table_reserve_slot<SetItem<Value>>(&mut self.table, slot = slot, hash = hash);
 
         let item: SetItem<Value> =
         {
@@ -151,7 +150,7 @@ struct HashSet<Value>
 
         hash_table_insert_at<SetItem<Value>>(&mut self.table, item, hash = hash, index = index);
 
-        return Ok(none);
+        return none;
     }
 
     /// Removes an equal value and reports whether it was present.

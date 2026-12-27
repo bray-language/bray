@@ -139,11 +139,9 @@ func an_environment_key_of_a_child_has_no_equals_sign()
     // Each `=` is at another position, because the search compares several bytes at once.
     for key in ["=LANGUAGE", "LANG=UAGE", "A_KEY_THAT_IS_LONGER=THAN_ONE_STEP"]
     {
-        let mut command: std.process.ChildCommand = required_child_command(required_child_executable());
+        let mut command: std.process.ChildCommand = std.process.ChildCommand(required_child_executable());
 
-        std.testing.assert_ok<unit, std.process.ChildError>(
-            command.set_environment(required_native_text(key.*), required_native_text("value"))
-        );
+        command.set_environment(required_native_text(key.*), required_native_text("value"));
 
         let failure = std.testing.assert_error<std.process.ChildProcess, std.process.ChildError>(command.spawn());
 
@@ -154,9 +152,9 @@ func an_environment_key_of_a_child_has_no_equals_sign()
 /// A command that writes a short text to its piped output and ends.
 func piped_command() -> std.process.ChildCommand
 {
-    let mut command: std.process.ChildCommand = required_child_command(required_child_executable());
+    let mut command: std.process.ChildCommand = std.process.ChildCommand(required_child_executable());
 
-    required_argument(&mut command, "--help");
+    command.argument(required_native_text("--help"));
     command.standard_input(policy = Null);
     command.standard_output(policy = Piped);
     command.standard_error(policy = Null);
@@ -176,19 +174,7 @@ func required_child_executable() -> std.path.Path
 
 func required_native_text(pos value: string) -> std.path.NativeText
 {
-    return std.testing.assert_ok<std.path.NativeText, std.path.PathError>(std.path.NativeText.from_string(&value));
-}
-
-func required_child_command(pos executable: std.path.Path) -> std.process.ChildCommand
-{
-    return std.testing.assert_ok<std.process.ChildCommand, std.process.ChildError>(
-        std.process.ChildCommand(executable)
-    );
-}
-
-func required_argument(pos command: &mut std.process.ChildCommand, pos value: string)
-{
-    std.testing.assert_ok<unit, std.process.ChildError>(command.argument(required_native_text(value)));
+    return std.path.NativeText.from_string(&value);
 }
 
 func required_child(pos command: std.process.ChildCommand) -> std.process.ChildProcess

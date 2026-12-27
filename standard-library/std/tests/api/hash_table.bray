@@ -5,7 +5,6 @@ using internal std.collection;
 using std.hash;
 using std.hash.StableHasherSink;
 using std.hash.U64Hashable;
-using std.memory;
 using std.numeric;
 using std.testing;
 
@@ -50,10 +49,10 @@ func assert_same_contents(pos map: &std.collection.HashMap<ClusteredKey, usize>,
 }
 
 @test
-trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink()
 {
     // The clusters fill most of the 16 groups, so they overlap and continue in the first group after the last one.
-    let mut map: std.collection.HashMap<ClusteredKey, usize> = try std.collection.HashMap<
+    let mut map: std.collection.HashMap<ClusteredKey, usize> = std.collection.HashMap<
         ClusteredKey,
         usize
     >.with_capacity(96);
@@ -81,7 +80,7 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink() -> Result
 
         if insert
         {
-            assert((try map.insert(key, step)) == expected[value]);
+            assert((map.insert(key, step)) == expected[value]);
 
             expected[value] = step;
         }
@@ -99,8 +98,6 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink() -> Result
     }
 
     assert(map.capacity() == 96);
-
-    return Ok(unit);
 }
 
 @test

@@ -25,12 +25,12 @@ func path(pos text: string) -> std.path.Path
 
 func native(pos text: string) -> std.path.NativeText
 {
-    return std.testing.assert_ok<std.path.NativeText, std.path.PathError>(std.path.NativeText.from_string(&text));
+    return std.path.NativeText.from_string(&text);
 }
 
 func joined(pos base: &std.path.Path, pos child: string) -> std.path.Path
 {
-    return std.testing.assert_ok<std.path.Path, std.path.PathError>(base.join(&path(child)));
+    return base.join(&path(child));
 }
 
 func text(pos value: &std.path.NativeText) -> string
@@ -121,12 +121,10 @@ func run_child(
     pos expected: &std.path.Path
 )
 {
-    let mut command: std.process.ChildCommand = std.testing.assert_ok<std.process.ChildCommand, std.process.ChildError>(
-        std.process.ChildCommand(path(text(program.as_native())))
-    );
+    let mut command: std.process.ChildCommand = std.process.ChildCommand(path(text(program.as_native())));
 
-    std.testing.assert_ok<unit, std.process.ChildError>(command.argument(native(mode)));
-    std.testing.assert_ok<unit, std.process.ChildError>(command.argument(native(text(expected.as_native()))));
+    command.argument(native(mode));
+    command.argument(native(text(expected.as_native())));
 
     if let ?selected = directory
     {

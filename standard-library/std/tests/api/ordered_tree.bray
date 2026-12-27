@@ -156,7 +156,7 @@ func assert_matches_model(
 }
 
 @test
-trusted func ordered_map_matches_a_model_under_mixed_updates() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func ordered_map_matches_a_model_under_mixed_updates()
 {
     let mut map: std.collection.OrderedMap<usize, u64> = std.collection.OrderedMap<usize, u64>();
     let mut present: [bool; KEY_COUNT] = [false; KEY_COUNT];
@@ -176,7 +176,7 @@ trusted func ordered_map_matches_a_model_under_mixed_updates() -> Result<unit, s
 
             if state / 16384 % 10 < insertions_in_ten[phase]
             {
-                let replaced: u64? = try map.insert(key, state);
+                let replaced: u64? = map.insert(key, state);
 
                 assert(replaced.is_present() == present[key]);
 
@@ -205,15 +205,13 @@ trusted func ordered_map_matches_a_model_under_mixed_updates() -> Result<unit, s
 
     assert(map.is_empty());
     assert_balanced(&map);
-
-    return Ok(unit);
 }
 
 /// Checks that a map holds as many entries as its capacity promises, also after every entry was replaced. The keys
 /// arrive in steps of `stride`.
-trusted func assert_capacity_holds(stride: usize) -> Result<unit, std.memory.MemoryLayoutError>
+trusted func assert_capacity_holds(stride: usize)
 {
-    let mut map: std.collection.OrderedMap<usize, u64> = try std.collection.OrderedMap<usize, u64>.with_capacity(300);
+    let mut map: std.collection.OrderedMap<usize, u64> = std.collection.OrderedMap<usize, u64>.with_capacity(300);
     let capacity: usize = map.capacity();
 
     assert(capacity >= 300);
@@ -221,7 +219,7 @@ trusted func assert_capacity_holds(stride: usize) -> Result<unit, std.memory.Mem
     for step in 0..capacity
     {
         // The modulus is a prime, so the keys differ.
-        _ = try map.insert(step * stride % 1009, 0);
+        _ = map.insert(step * stride % 1009, 0);
     }
 
     assert(map.capacity() == capacity);
@@ -231,23 +229,19 @@ trusted func assert_capacity_holds(stride: usize) -> Result<unit, std.memory.Mem
     {
         assert(map.remove(&(step * stride % 1009)).is_present());
 
-        _ = try map.insert((step + capacity) * stride % 1009, 0);
+        _ = map.insert((step + capacity) * stride % 1009, 0);
     }
 
     assert(map.length() == capacity);
     assert(map.capacity() == capacity);
-
-    return Ok(unit);
 }
 
 @test
-trusted func reserved_ordered_map_does_not_grow_in_any_insertion_order() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func reserved_ordered_map_does_not_grow_in_any_insertion_order()
 {
     // The keys are ascending, descending and scattered.
-    try assert_capacity_holds(stride = 1);
+    assert_capacity_holds(stride = 1);
 
-    try assert_capacity_holds(stride = 1008);
-    try assert_capacity_holds(stride = 389);
-
-    return Ok(unit);
+    assert_capacity_holds(stride = 1008);
+    assert_capacity_holds(stride = 389);
 }

@@ -32,10 +32,9 @@ internal struct PanickingBufferElement
 
 trusted internal func initialized_panicking_buffer() -> std.memory.RawBuffer<PanickingBufferElement>
 {
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
-        std.memory.RawBuffer<PanickingBufferElement>,
-        std.memory.MemoryLayoutError,
-    >(std.memory.RawBuffer<PanickingBufferElement>.with_capacity(1));
+    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.memory.RawBuffer<
+        PanickingBufferElement
+    >.with_capacity(1);
 
     let value: PanickingBufferElement =
     {
@@ -391,10 +390,9 @@ trusted func raw_buffer_release_finishes_each_element_once()
 {
     core.atomic.store<u32, 4>(&RAW_BUFFER_CLEANUP_COUNT, 0);
 
-    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.testing.assert_ok<
-        std.memory.RawBuffer<PanickingBufferElement>,
-        std.memory.MemoryLayoutError,
-    >(std.memory.RawBuffer<PanickingBufferElement>.with_capacity(2));
+    let mut buffer: std.memory.RawBuffer<PanickingBufferElement> = std.memory.RawBuffer<
+        PanickingBufferElement
+    >.with_capacity(2);
 
     internal std.memory.initialize_spare<PanickingBufferElement>(
         &mut buffer,

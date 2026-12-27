@@ -100,10 +100,6 @@ impl CodeGeneratorRegistry {
             return Ok(CodegenOutcome::failed(request, failure, DiagnosticBag::new()));
         }
 
-        if let Err(failure) = generator.validate_target(request.target()) {
-            return Ok(CodegenOutcome::failed(request, failure, DiagnosticBag::new()));
-        }
-
         Ok(generator.generate(request))
     }
 }
@@ -376,10 +372,6 @@ mod tests {
 
         fn capabilities(&self) -> &BackendCapabilities {
             &self.capabilities
-        }
-
-        fn validate_target(&self, _target: &crate::CodegenTarget) -> Result<(), CodegenFailure> {
-            Ok(())
         }
 
         fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome {

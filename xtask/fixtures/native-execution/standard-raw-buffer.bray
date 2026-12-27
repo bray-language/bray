@@ -18,14 +18,14 @@ internal struct CleanupProbe
     }
 }
 
-trusted func main() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func main()
 {
     let empty: std.memory.RawBuffer<CleanupProbe> = std.memory.RawBuffer<CleanupProbe>();
 
     assert(std.memory.initialized_count<CleanupProbe>(&empty) == 0);
     assert(std.memory.capacity<CleanupProbe>(&empty) == 0);
 
-    let buffer: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>.with_capacity(5);
+    let buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(5);
 
     assert(std.memory.initialized_count<u8>(&buffer) == 0);
     assert(std.memory.capacity<u8>(&buffer) == 5);
@@ -58,8 +58,6 @@ trusted func main() -> Result<unit, std.memory.MemoryLayoutError>
 
     assert(panicked, "raw buffer unwind panic was not caught");
     assert(core.atomic.load<usize, 1>(&CLEANUP_ORDER) == 321, "raw buffer unwind cleanup order is invalid");
-
-    return Ok(unit);
 }
 
 trusted internal func destroy_probes() -> unit
@@ -69,11 +67,7 @@ trusted internal func destroy_probes() -> unit
 
 trusted internal func probe_buffer() -> std.memory.RawBuffer<CleanupProbe>
 {
-    let mut buffer: std.memory.RawBuffer<CleanupProbe> = match std.memory.RawBuffer<CleanupProbe>.with_capacity(3)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { panic("raw buffer cleanup probe layout is unavailable"); }
-    };
+    let mut buffer: std.memory.RawBuffer<CleanupProbe> = std.memory.RawBuffer<CleanupProbe>.with_capacity(3);
 
     internal std.memory.initialize_spare<CleanupProbe>(
         &mut buffer,

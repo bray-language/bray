@@ -61,25 +61,24 @@ internal struct HashTable<Item>
         };
     }
 
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        let bucket_count: usize = try hash_table_bucket_count(capacity);
-        let tags = try hash_table_empty_tags(bucket_count / HASH_TABLE_GROUP_BUCKETS);
-        let buckets = try std.memory.RawBuffer<HashedItem<Item>>.with_capacity(bucket_count);
+        let bucket_count: usize = hash_table_bucket_count(capacity);
+        let tags = hash_table_empty_tags(bucket_count / HASH_TABLE_GROUP_BUCKETS);
+        let buckets = std.memory.RawBuffer<HashedItem<Item>>.with_capacity(bucket_count);
 
-        return Ok(
+        return
+        {
+            storage =
             {
-                storage =
+                slots = buckets,
+                occupancy =
                 {
-                    slots = buckets,
-                    occupancy =
-                    {
-                        groups = tags,
-                    },
+                    groups = tags,
                 },
-                count = 0,
-            }
-        );
+            },
+            count = 0,
+        };
     }
 }
 
@@ -101,11 +100,11 @@ internal func hash_table_bucket_capacity(pos bucket_count: usize) -> usize
     return bucket_count - bucket_count / 4;
 }
 
-internal func hash_table_bucket_count(pos capacity: usize) -> Result<usize, std.memory.MemoryLayoutError>
+internal func hash_table_bucket_count(pos capacity: usize) -> usize
 {
     if capacity == 0
     {
-        return Ok(0);
+        return 0;
     }
 
     let maximum: usize = internal std.memory.SIZE_LIMIT;
@@ -113,29 +112,24 @@ internal func hash_table_bucket_count(pos capacity: usize) -> Result<usize, std.
 
     while hash_table_bucket_capacity(bucket_count) < capacity
     {
-        if bucket_count > maximum / 2
-        {
-            return Error(std.memory.MemoryLayoutError.SizeOverflow);
-        }
+        assert(bucket_count <= maximum / 2, "no allocation can hold this many elements");
 
         bucket_count *= 2;
     }
 
-    return Ok(bucket_count);
+    return bucket_count;
 }
 
-trusted internal func hash_table_empty_tags(
-    pos group_count: usize
-) -> Result<std.memory.RawBuffer<u64>, std.memory.MemoryLayoutError>
+trusted internal func hash_table_empty_tags(pos group_count: usize) -> std.memory.RawBuffer<u64>
 {
-    let mut tags: std.memory.RawBuffer<u64> = try std.memory.RawBuffer<u64>.with_capacity(group_count);
+    let mut tags: std.memory.RawBuffer<u64> = std.memory.RawBuffer<u64>.with_capacity(group_count);
 
     for _ in 0..group_count
     {
         internal std.memory.initialize_spare<u64>(&mut tags, 0);
     }
 
-    return Ok(tags);
+    return tags;
 }
 
 internal func hash_table_length<Item>(pos table: &HashTable<Item>) -> usize
@@ -475,52 +469,39 @@ trusted internal func hash_table_reserve_slot<Item>(
     pos table: &mut HashTable<Item>,
     slot: HashTableSlot,
     hash: usize
-) -> Result<usize, std.memory.MemoryLayoutError>
+) -> usize
 {
     if table.count < hash_table_capacity<Item>(&table.*)
     {
-        return Ok(slot.index);
+        return slot.index;
     }
 
-    try hash_table_reserve<Item>(&mut table.*, additional = 1);
+    hash_table_reserve<Item>(&mut table.*, additional = 1);
 
-    return Ok(hash_table_available<Item>(&table.*, hash = hash));
+    return hash_table_available<Item>(&table.*, hash = hash);
 }
 
-trusted internal func hash_table_reserve<Item>(
-    pos table: &mut HashTable<Item>,
-    additional: usize
-) -> Result<unit, std.memory.MemoryLayoutError>
+trusted internal func hash_table_reserve<Item>(pos table: &mut HashTable<Item>, additional: usize)
 {
-    let maximum: usize = internal std.memory.SIZE_LIMIT;
-
-    if additional > maximum || table.count > maximum - additional
-    {
-        return Error(std.memory.MemoryLayoutError.SizeOverflow);
-    }
+    internal std.memory.require_room(table.count, additional = additional);
 
     let required: usize = table.count + additional;
 
     if required <= hash_table_capacity<Item>(&table.*)
     {
-        return Ok(unit);
+        return;
     }
 
-    let bucket_count: usize = try hash_table_bucket_count(required);
+    let bucket_count: usize = hash_table_bucket_count(required);
 
-    try hash_table_reallocate<Item>(&mut table.*, bucket_count = bucket_count);
-
-    return Ok(unit);
+    hash_table_reallocate<Item>(&mut table.*, bucket_count = bucket_count);
 }
 
-trusted internal func hash_table_reallocate<Item>(
-    pos table: &mut HashTable<Item>,
-    bucket_count: usize
-) -> Result<unit, std.memory.MemoryLayoutError>
+trusted internal func hash_table_reallocate<Item>(pos table: &mut HashTable<Item>, bucket_count: usize)
     uses(manual_alloc)
 {
     let requested_capacity: usize = hash_table_bucket_capacity(bucket_count);
-    let mut replacement: HashTable<Item> = try HashTable<Item>.with_capacity(requested_capacity);
+    let mut replacement: HashTable<Item> = HashTable<Item>.with_capacity(requested_capacity);
 
     let mut next: usize? = hash_table_next<Item>(&table.*, from = 0);
 
@@ -544,8 +525,6 @@ trusted internal func hash_table_reallocate<Item>(
         destination = &mut table.storage.slots,
         source = replacement.storage.slots,
     );
-
-    return Ok(unit);
 }
 
 trusted internal func hash_table_remove_at<Item>(pos table: &mut HashTable<Item>, index: usize) -> Item

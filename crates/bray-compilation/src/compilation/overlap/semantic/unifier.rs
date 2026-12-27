@@ -13,6 +13,8 @@ pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
     parameters: BTreeSet<GenericParameterSymbolId>,
     type_bindings: BTreeMap<GenericTypeParameterSymbolId, TypeId>,
     constant_bindings: BTreeMap<GenericConstParameterSymbolId, ConstantTermId>,
+    /// What the members of open types stand for, in the order in which that was found.
+    member_bindings: Vec<(TypeId, TypeId)>,
     pub(super) values: &'values SemanticValueStore,
 }
 
@@ -26,8 +28,23 @@ impl<'values> SemanticUnifier<'values> {
             parameters: left.iter().chain(right).copied().collect(),
             type_bindings: BTreeMap::new(),
             constant_bindings: BTreeMap::new(),
+            member_bindings: Vec::new(),
             values,
         }
+    }
+
+    /// Returns whether two types can be equal in addition to everything that was found before. Every generic parameter
+    /// that they name can stand for any type or constant.
+    pub(in crate::compilation::overlap) fn types_may_be_equal(&mut self, left: TypeId, right: TypeId) -> bool {
+        self.parameters.extend(named_parameters(
+            [
+                SemanticReference::Type(left),
+                SemanticReference::Type(right),
+            ],
+            self.values,
+        ));
+
+        self.types_may_overlap(left, right)
     }
 
     pub(in crate::compilation::overlap) fn types_may_overlap(&mut self, left: TypeId, right: TypeId) -> bool {
@@ -67,8 +84,11 @@ impl<'values> SemanticUnifier<'values> {
 
                 self.substitutions_may_overlap(*left_substitution, *right_substitution)
             }
-            // A member of an open type can be any type.
-            (TypeData::TypeValuedMemberProjection { .. }, _) | (_, TypeData::TypeValuedMemberProjection { .. }) => true,
+            // A trait's own `Self` can be any type.
+            (TypeData::ContextualSelf(_), _) | (_, TypeData::ContextualSelf(_)) => true,
+            // A member of an open type can be any type, but only one.
+            (TypeData::TypeValuedMemberProjection { .. }, _) => self.bind_member(left, right),
+            (_, TypeData::TypeValuedMemberProjection { .. }) => self.bind_member(right, left),
             (TypeData::Tuple(left), TypeData::Tuple(right)) => self.type_lists_may_overlap(left, right),
             (
                 TypeData::Array { element: left_element, length: left_length },
@@ -116,13 +136,65 @@ impl<'values> SemanticUnifier<'values> {
         parameter: GenericTypeParameterSymbolId,
         value: TypeId,
     ) -> bool {
-        if self.contains_parameter(SemanticReference::Type(value), parameter.into()) {
+        if self.contains(value, |ty| *self.values.type_data(ty) == TypeData::TypeParameter(parameter)) {
             return false;
         }
 
         self.type_bindings.insert(parameter, value);
 
         true
+    }
+
+    fn bind_member(&mut self, member: TypeId, value: TypeId) -> bool {
+        if self.contains(value, |ty| self.is_same_type(ty, member)) {
+            return false;
+        }
+
+        self.member_bindings.push((member, value));
+
+        true
+    }
+
+    /// Whether two types are known to be equal whatever the open parameters stand for. Of the types that contain others,
+    /// only borrows and members are compared by what they contain.
+    fn is_same_type(&self, mut left: TypeId, mut right: TypeId) -> bool {
+        let mut visited = BTreeSet::new();
+
+        loop {
+            left = self.followed_parameter(left);
+            right = self.followed_parameter(right);
+
+            if left == right {
+                return true;
+            }
+
+            // A parameter can stand for a member of itself, which leads back to the same types.
+            if !visited.insert((left, right)) {
+                return false;
+            }
+
+            (left, right) = match (self.values.type_data(left), self.values.type_data(right)) {
+                (
+                    TypeData::Borrow { kind: left_kind, target: left_target },
+                    TypeData::Borrow { kind: right_kind, target: right_target },
+                ) if left_kind == right_kind => (*left_target, *right_target),
+                (
+                    TypeData::TypeValuedMemberProjection {
+                        subject: left_subject,
+                        application: left_application,
+                        member: left_member,
+                    },
+                    TypeData::TypeValuedMemberProjection {
+                        subject: right_subject,
+                        application: right_application,
+                        member: right_member,
+                    },
+                ) if left_member == right_member && left_application == right_application => {
+                    (*left_subject, *right_subject)
+                }
+                _ => return false,
+            };
+        }
     }
 
     /// Returns the substitution of a declaration's parameters that the unification found. A parameter stands for
@@ -147,10 +219,32 @@ impl<'values> SemanticUnifier<'values> {
         self.values.intern_generic_substitution(data)
     }
 
-    /// Returns the type that a type stands for: the end of its bindings when it is a parameter, or else itself.
+    /// Returns the type that a type stands for: the end of its bindings when it is a parameter or a member of an open
+    /// type, or else itself.
     ///
-    /// Only the end of a chain gets a binding, so parameters never stand for each other in a circle.
-    pub(super) fn followed_type(&self, mut ty: TypeId) -> TypeId {
+    /// Only the end of a chain gets a binding, so types never stand for each other in a circle.
+    pub(super) fn followed_type(&self, ty: TypeId) -> TypeId {
+        let mut ty = self.followed_parameter(ty);
+
+        while let Some(bound) = self.bound_member(ty) {
+            ty = self.followed_parameter(bound);
+        }
+
+        ty
+    }
+
+    fn bound_member(&self, ty: TypeId) -> Option<TypeId> {
+        if !matches!(self.values.type_data(ty), TypeData::TypeValuedMemberProjection { .. }) {
+            return None;
+        }
+
+        self.member_bindings
+            .iter()
+            .find(|(member, _)| self.is_same_type(*member, ty))
+            .map(|(_, bound)| *bound)
+    }
+
+    fn followed_parameter(&self, mut ty: TypeId) -> TypeId {
         while let Some(bound) = self
             .header_type_parameter(ty)
             .and_then(|parameter| self.type_bindings.get(&parameter))

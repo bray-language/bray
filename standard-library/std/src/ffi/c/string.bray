@@ -8,7 +8,6 @@ union StringError
     InteriorNul;
     MissingTerminator;
     InvalidEncoding;
-    Allocation;
 }
 
 @copy
@@ -81,19 +80,9 @@ struct OwnedNarrowString
             return Error(StringError.InteriorNul);
         }
 
-        let created: Result<std.bytes.Buffer, std.memory.MemoryLayoutError> = std.bytes.Buffer.from_slice(bytes);
+        let mut storage: std.bytes.Buffer = std.bytes.Buffer.from_slice(bytes);
 
-        let mut storage: std.bytes.Buffer = match consume created
-        {
-            case Ok(buffer) { yield buffer; }
-            case Error(_) { return Error(StringError.Allocation); }
-        };
-
-        match storage.push(b"\0"[0])
-        {
-            case Ok(_) {}
-            case Error(_) { return Error(StringError.Allocation); }
-        }
+        storage.push(b"\0"[0]);
 
         return Ok(
             {

@@ -32,8 +32,7 @@ struct BorrowedWideString
 
     /// Interprets the target-width wide units and copies them into owned Bray text.
     ///
-    /// Returns `StringError.InvalidEncoding` for an invalid UTF-16 surrogate sequence or UTF-32 scalar value. Returns
-    /// `StringError.Allocation` when the Bray string cannot be allocated.
+    /// Returns `StringError.InvalidEncoding` for an invalid UTF-16 surrogate sequence or UTF-32 scalar value.
     trusted func to_string() -> Result<string, StringError>
     {
         return decode_wide_string(&self);
@@ -70,8 +69,7 @@ struct OwnedWideString
 
     /// Encodes Bray text as an owned NUL-terminated target C wide string.
     ///
-    /// Returns `StringError.InteriorNul` when the text contains NUL and `StringError.Allocation` when the owned string
-    /// cannot be allocated.
+    /// Returns `StringError.InteriorNul` when the text contains NUL.
     trusted construct from_string(pos value: &string) -> Result<Self, StringError>
     {
         return encode_wide_string(value);
@@ -86,30 +84,14 @@ struct OwnedWideString
 
         let count: usize = units.length();
 
-        let created: Result<std.collection.List<WideChar>, std.memory.MemoryLayoutError> = std.collection.List<
-            WideChar
-        >.with_capacity(count);
-
-        let mut storage: std.collection.List<WideChar> = match consume created
-        {
-            case Ok(list) { yield list; }
-            case Error(_) { return Error(StringError.Allocation); }
-        };
+        let mut storage: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(count + 1);
 
         for code_unit in units.*
         {
-            match storage.push(code_unit.*)
-            {
-                case Ok(_) {}
-                case Error(_) { return Error(StringError.Allocation); }
-            }
+            storage.push(code_unit.*);
         }
 
-        match storage.push(wide_char_exact(0))
-        {
-            case Ok(_) {}
-            case Error(_) { return Error(StringError.Allocation); }
-        }
+        storage.push(wide_char_exact(0));
 
         return Ok(
             {
@@ -159,11 +141,7 @@ trusted internal func append_wide_decoded_scalar(
 
     let encoding: std.character.Utf8Encoding = character.encode_utf8();
 
-    match bytes.append(encoding.as_slice())
-    {
-        case Ok(_) {}
-        case Error(_) { return Error(StringError.Allocation); }
-    }
+    bytes.append(encoding.as_slice());
 
     return Ok(unit);
 }

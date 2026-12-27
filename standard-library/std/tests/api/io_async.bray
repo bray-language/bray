@@ -178,7 +178,7 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
 
     let sink: AsyncCountingWriter = AsyncCountingWriter(limit = 16);
 
-    let mut buffered: std.io.BufferedWriter<AsyncCountingWriter> = try std.io.BufferedWriter<AsyncCountingWriter>(
+    let mut buffered: std.io.BufferedWriter<AsyncCountingWriter> = std.io.BufferedWriter<AsyncCountingWriter>(
         sink,
         capacity = 4
     );
@@ -195,7 +195,7 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
 
     let source: AsyncCountingReader = AsyncCountingReader(remaining = 8, limit = 8);
 
-    let mut reader: std.io.BufferedReader<AsyncCountingReader> = try std.io.BufferedReader<AsyncCountingReader>(
+    let mut reader: std.io.BufferedReader<AsyncCountingReader> = std.io.BufferedReader<AsyncCountingReader>(
         source,
         capacity = 4
     );
@@ -218,7 +218,7 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
         fail_flush = true,
     };
 
-    let mut recovering: std.io.BufferedWriter<AsyncRecoveringWriter> = try std.io.BufferedWriter<AsyncRecoveringWriter>(
+    let mut recovering: std.io.BufferedWriter<AsyncRecoveringWriter> = std.io.BufferedWriter<AsyncRecoveringWriter>(
         recovering_sink,
         capacity = 4
     );

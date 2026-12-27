@@ -11,26 +11,17 @@ struct BufferedReader<Source>
     internal mut start: usize;
     internal mut length: usize;
 
-    construct(pos source: Source, capacity: usize) -> Result<Self, IoError>
+    construct(pos source: Source, capacity: usize) -> Self
         requires(capacity > 0)
     {
-        if capacity == 0
-        {
-            return Error(io_error(kind = InvalidInput, native_code = 0, transferred = 0));
-        }
-
-        let storage: std.bytes.Buffer = try allocate_fixed_buffer(capacity = capacity);
-
-        let reader: BufferedReader<Source> =
+        return
         {
             source = source,
-            storage = storage,
+            storage = zeroed_buffer(capacity),
             capacity = capacity,
             start = 0,
             length = 0,
         };
-
-        return Ok(reader);
     }
 }
 
@@ -42,30 +33,21 @@ struct BufferedWriter<Sink>
     /// Whether the writer holds no staged bytes, so that its end can't return an error.
     predicate drained(writer: &BufferedWriter<Sink>) = StagedBytes.empty(bytes = &writer.staging);
 
-    construct(pos sink: Sink, capacity: usize) -> Result<Self, IoError>
+    construct(pos sink: Sink, capacity: usize) -> Self
         requires(capacity > 0)
-        ensures(result matches Error(_) | Ok({ staging = { length = 0, .. }, .. }))
+        ensures(result matches { staging = { length = 0, .. }, .. })
     {
-        if capacity == 0
-        {
-            return Error(io_error(kind = InvalidInput, native_code = 0, transferred = 0));
-        }
-
-        let storage: std.bytes.Buffer = try allocate_fixed_buffer(capacity = capacity);
-
-        let writer: BufferedWriter<Sink> =
+        return
         {
             sink = sink,
             staging = StagedBytes
             {
-                storage = storage,
+                storage = zeroed_buffer(capacity),
                 capacity = capacity,
                 start = 0,
                 length = 0,
             },
         };
-
-        return Ok(writer);
     }
 }
 
@@ -96,31 +78,13 @@ struct StagedBytes
     }
 }
 
-internal func buffer_allocation_error() -> IoError
+internal func zeroed_buffer(pos length: usize) -> std.bytes.Buffer
 {
-    return io_error(kind = Exhausted, native_code = 0, transferred = 0);
-}
+    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(length);
 
-internal func allocate_fixed_buffer(capacity: usize) -> Result<std.bytes.Buffer, IoError>
-{
-    let created: Result<std.bytes.Buffer, std.memory.MemoryLayoutError> = std.bytes.Buffer.with_capacity(capacity);
+    buffer.resize(new_length = length);
 
-    match consume created
-    {
-        case Ok(buffer)
-        {
-            let mut buffer: std.bytes.Buffer = buffer;
-
-            let resized: Result<unit, std.memory.MemoryLayoutError> = buffer.resize(new_length = capacity);
-
-            match consume resized
-            {
-                case Ok(_) { return Ok(buffer); }
-                case Error(_) { return Error(buffer_allocation_error()); }
-            }
-        }
-        case Error(_) { return Error(buffer_allocation_error()); }
-    }
+    return buffer;
 }
 
 internal func transferred_error(pos error: IoError, transferred: usize) -> IoError
