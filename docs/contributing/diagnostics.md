@@ -131,7 +131,8 @@ Applicability describes confidence that applying the edit preserves intent:
 - `Manual` provides guidance that tooling must not apply
 
 Text and JSON output preserve every suggestion. The language server offers structurally valid applicable suggestions as
-quick fixes and respects the diagnostic context and requested code-action kinds supplied by the client.
+quick fixes and respects the diagnostic context and requested code-action kinds supplied by the client. Each edit
+names the version of the open document it was made for, so an editor can refuse one that is out of date.
 
 ## Producer tests
 

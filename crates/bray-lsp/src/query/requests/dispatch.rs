@@ -13,6 +13,7 @@ pub(crate) enum Query {
     CodeActions {
         range: Range,
         context: CodeActionContext,
+        versioned_edits: bool,
     },
     Completion(Position),
     CompletionResolve(Box<CompletionItem>),
@@ -45,9 +46,14 @@ pub(crate) fn execute(
     cancellation: &CancellationToken,
 ) -> Result<serde_json::Value, QueryError> {
     let result = match query {
-        Query::CodeActions { range, context } => {
-            serde_json::to_value(code_actions(document, range, &context, renderer, cancellation)?)
-        }
+        Query::CodeActions { range, context, versioned_edits } => serde_json::to_value(code_actions(
+            document,
+            range,
+            &context,
+            versioned_edits,
+            renderer,
+            cancellation,
+        )?),
         Query::Completion(position) => serde_json::to_value(completion(document, position, cancellation)?),
         Query::CompletionResolve(item) => serde_json::to_value(resolve_completion(document, *item)),
         Query::Definition(position) => serde_json::to_value(definition(document, position, cancellation)?),
@@ -101,6 +107,7 @@ mod tests {
                 }],
                 only: Some(vec!["quickfix".to_owned()]),
             },
+            true,
             DiagnosticRenderer::english(),
             &cancellation,
         )
@@ -108,7 +115,7 @@ mod tests {
 
         assert_eq!(actions.len(), 1);
 
-        assert_eq!(actions[0].edit.changes["file:///test.bray"][0].new_text, "_ = ");
+        assert_eq!(new_texts(&actions[0].edit), ["_ = "]);
 
         let fixed = self::document("module app; func main() { _ = 1; }");
 
@@ -132,7 +139,7 @@ mod tests {
     use super::{completion, definition, document_symbols, hover, references, resolve_completion, signature_help};
     use crate::model::Position;
     use crate::query::semantic::diagnostics;
-    use crate::test_support::{apply, document, document_after, feature_document, open_change};
+    use crate::test_support::{apply, document, document_after, feature_document, new_texts, open_change};
     use crate::workspace::{DocumentSnapshot, Workspace};
 
     #[test]

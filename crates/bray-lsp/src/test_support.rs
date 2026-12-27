@@ -9,6 +9,7 @@ use bray_symbols::{PackageIdentity, ProductIdentity, ProductKind};
 use bray_target::BuildTarget;
 use tempfile::TempDir;
 
+use crate::model::WorkspaceEdit;
 use crate::workspace::{CompilationRevision, DocumentSnapshot, Workspace, WorkspaceChange};
 
 pub(crate) struct ProjectFixture {
@@ -162,6 +163,19 @@ pub(crate) fn apply(workspace: &mut Workspace, changes: Vec<WorkspaceChange>) ->
     assert!(applied.errors.is_empty(), "the changes should apply: {:?}", applied.errors);
 
     applied.documents
+}
+
+/// Returns the new texts of an edit that names the versions of its documents.
+pub(crate) fn new_texts(edit: &WorkspaceEdit) -> Vec<&str> {
+    let WorkspaceEdit::DocumentChanges(documents) = edit else {
+        panic!("the edit should name the versions of its documents: {edit:?}");
+    };
+
+    documents
+        .iter()
+        .flat_map(|document| &document.edits)
+        .map(|edit| edit.new_text.as_str())
+        .collect()
 }
 
 /// A document with a function, a call and comments.
