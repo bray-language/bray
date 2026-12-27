@@ -4,6 +4,7 @@ mod compiler_known;
 mod control_flow;
 mod iteration;
 mod lifecycle;
+mod patterns;
 mod propagation;
 mod publication;
 mod requirements;
