@@ -7,15 +7,22 @@ use bray_symbols::{
 
 use super::semantic::SemanticUnifier;
 
-/// Returns how one call can match both callables. Each item has the substitution of either callable for one way to
-/// write the call.
-pub(in crate::compilation) fn callable_selection_overlaps(
+/// One way to write a call that matches the parameters of two callables.
+pub(in crate::compilation) struct CallableOverlap<'values> {
+    /// What the generic parameters of either callable stand for.
+    pub(in crate::compilation) substitutions: [GenericSubstitutionId; 2],
+    /// What is known about the generic parameters of both callables together.
+    pub(in crate::compilation) unifier: SemanticUnifier<'values>,
+}
+
+/// Returns how one call can match both callables.
+pub(in crate::compilation) fn callable_selection_overlaps<'values>(
     left: &CallableSignature,
     left_generic: &GenericDeclarationTemplate,
     right: &CallableSignature,
     right_generic: &GenericDeclarationTemplate,
-    values: &SemanticValueStore,
-) -> Result<Vec<[GenericSubstitutionId; 2]>, SemanticValueStoreError> {
+    values: &'values SemanticValueStore,
+) -> Result<Vec<CallableOverlap<'values>>, SemanticValueStoreError> {
     let left_parameters = selection_parameters(left, values);
     let right_parameters = selection_parameters(right, values);
     let max_positional = positional_prefix_len(left_parameters).min(positional_prefix_len(right_parameters));
@@ -33,10 +40,13 @@ pub(in crate::compilation) fn callable_selection_overlaps(
         if receivers_overlap
             && call_shape_may_overlap(left_parameters, right_parameters, positional_count, &mut unifier)
         {
-            overlaps.push([
-                unifier.substitution(left_generic)?,
-                unifier.substitution(right_generic)?,
-            ]);
+            overlaps.push(CallableOverlap {
+                substitutions: [
+                    unifier.substitution(left_generic)?,
+                    unifier.substitution(right_generic)?,
+                ],
+                unifier,
+            });
         }
     }
 

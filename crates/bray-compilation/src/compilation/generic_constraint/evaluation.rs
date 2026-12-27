@@ -15,7 +15,7 @@ use bray_symbols::{
 
 use super::super::Compilation;
 use super::super::checker::{CompilationCheckerContext, checker_result};
-use super::super::overlap::implementation_may_satisfy;
+use super::super::overlap::{implementation_may_satisfy, types_may_be_equal};
 use super::super::substitution::identity_substitution;
 
 use super::context::type_template_context;
@@ -40,19 +40,16 @@ impl Compilation {
     ///
     /// A constraint about an open parameter can fail without being false for every type that the parameter stands for.
     /// So a trait constraint counts once it names only concrete types, a type condition once it holds for no choice of
-    /// the open parameters, and a predicate once it reads only known arguments. Any other constraint counts once the
-    /// whole substitution is concrete.
+    /// the open parameters, a type equality once no choice of them makes the types equal, and a predicate once it reads
+    /// only known arguments.
     pub(in crate::compilation) fn generic_declaration_disproven(
         &self,
         template: &GenericDeclarationTemplate,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let concrete = values.substitution_is_concrete(substitution);
-
         for substitution in self.element_substitutions(template.owner().symbol(), substitution)? {
-            if self.generic_constraint_disproven(template, substitution, concrete, cancellation)? {
+            if self.generic_constraint_disproven(template, substitution, cancellation)? {
                 return Ok(true);
             }
         }
@@ -84,6 +81,24 @@ impl Compilation {
         }
 
         Ok(false)
+    }
+
+    /// Returns the types that the constraints of a generic declaration state as equal under a substitution.
+    pub(in crate::compilation) fn stated_type_equalities(
+        &self,
+        template: &GenericDeclarationTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(TypeId, TypeId)>, FactQueryError> {
+        let mut equalities = Vec::new();
+
+        for constraint in template.constraints() {
+            if let Some(equality) = self.substituted_type_equality(constraint, substitution, cancellation)? {
+                equalities.extend(*equality.value());
+            }
+        }
+
+        Ok(equalities)
     }
 
     /// Returns the subject and the trait of a trait constraint under a substitution, or nothing for another constraint.
@@ -121,12 +136,18 @@ impl Compilation {
         &self,
         template: &GenericDeclarationTemplate,
         substitution: GenericSubstitutionId,
-        concrete: bool,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let values = self.semantic_value_store()?;
 
         for constraint in template.constraints() {
+            if let Some(equality) = self.substituted_type_equality(constraint, substitution, cancellation)? {
+                match *equality.value() {
+                    Some((left, right)) if !types_may_be_equal(values, left, right) => return Ok(true),
+                    _ => continue,
+                }
+            }
+
             let trait_constraint = self.substituted_trait_constraint(constraint, substitution, cancellation)?;
 
             let outcome = match trait_constraint {
@@ -145,7 +166,7 @@ impl Compilation {
                     )?
                 }
                 // The evaluation of these constraints decides what holds for no choice of the open parameters.
-                _ if concrete || is_predicate_or_condition(constraint) => {
+                _ if is_predicate_or_condition(constraint) => {
                     self.evaluate_constraint_once(template.owner(), constraint, substitution, cancellation)?
                 }
                 _ => continue,
@@ -191,11 +212,11 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
         match constraint {
-            GenericConstraintTemplate::Resolved(constraint) => match constraint.kind() {
+            GenericConstraintTemplate::Resolved(resolved) => match resolved.kind() {
                 bray_symbols::CheckedConstraintKind::Predicate(predicate) => self
                     .evaluate_imported_predicate_constraint(
                         owner,
-                        constraint.ordinal(),
+                        resolved.ordinal(),
                         predicate.condition(),
                         substitution,
                         cancellation,
@@ -220,30 +241,8 @@ impl Compilation {
                         DiagnosticBag::new(),
                     )
                 }
-                bray_symbols::CheckedConstraintKind::TypeEquality { left, right } => {
-                    let values = self.semantic_value_store()?;
-
-                    let left = values
-                        .substitute_type(left, substitution)
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    let right = values
-                        .substitute_type(right, substitution)
-                        .map_err(FactQueryError::SemanticValueStore)?;
-
-                    let left = self.normalize_constraint_type(left, cancellation)?;
-                    let right = self.normalize_constraint_type(right, cancellation)?;
-
-                    let diagnostics = DiagnosticBag::merged_all([left.diagnostics(), right.diagnostics()]);
-
-                    Ok(DiagnosticResult::new(
-                        if left.value() == right.value() {
-                            ProofOutcome::Proven
-                        } else {
-                            ProofOutcome::Disproven
-                        },
-                        diagnostics,
-                    ))
+                bray_symbols::CheckedConstraintKind::TypeEquality { .. } => {
+                    self.evaluate_type_equality(constraint, substitution, cancellation)
                 }
                 bray_symbols::CheckedConstraintKind::Condition { condition, subject } => {
                     let subject = self
@@ -257,8 +256,8 @@ impl Compilation {
             GenericConstraintTemplate::TraitSatisfaction { unit, subject, application, .. } => {
                 self.evaluate_trait_satisfaction_constraint(*unit, subject, application, substitution, cancellation)
             }
-            GenericConstraintTemplate::TypeEquality { left, right, .. } => {
-                self.evaluate_type_equality_constraint(left, right, substitution, cancellation)
+            GenericConstraintTemplate::TypeEquality { .. } => {
+                self.evaluate_type_equality(constraint, substitution, cancellation)
             }
             GenericConstraintTemplate::Condition { condition, subject, .. } => {
                 let resolved = self.resolve_constraint_templates(
@@ -281,44 +280,77 @@ impl Compilation {
         }
     }
 
-    fn evaluate_type_equality_constraint(
+    fn evaluate_type_equality(
         &self,
-        left: &TypeExpressionTemplate,
-        right: &TypeExpressionTemplate,
+        constraint: &GenericConstraintTemplate,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ProofOutcome>, FactQueryError> {
-        let resolved = self.resolve_constraint_templates(
-            left.constant_expressions().into_iter().chain(right.constant_expressions()),
-            cancellation,
-            |values, constants| {
-                Ok((
-                    resolve_constraint_type(values, left, constants, substitution)?,
-                    resolve_constraint_type(values, right, constants, substitution)?,
-                ))
-            },
-        )?;
+        let equality = self
+            .substituted_type_equality(constraint, substitution, cancellation)?
+            .expect("a type equality states two types");
 
-        let (resolved, mut diagnostics) = resolved.into_parts();
+        Ok(equality.map(|types| match types {
+            Some((left, right)) if left == right => ProofOutcome::Proven,
+            Some(_) => ProofOutcome::Disproven,
+            None => ProofOutcome::Recovered,
+        }))
+    }
+
+    /// Returns the two types of a type equality under a substitution, or nothing for another constraint. The types are
+    /// absent when an error in one of them was reported.
+    fn substituted_type_equality(
+        &self,
+        constraint: &GenericConstraintTemplate,
+        substitution: GenericSubstitutionId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<DiagnosticResult<Option<(TypeId, TypeId)>>>, FactQueryError> {
+        let resolved = match constraint {
+            GenericConstraintTemplate::TypeEquality { left, right, .. } => self.resolve_constraint_templates(
+                left.constant_expressions().into_iter().chain(right.constant_expressions()),
+                cancellation,
+                |values, constants| {
+                    Ok((
+                        resolve_constraint_type(values, left, constants, substitution)?,
+                        resolve_constraint_type(values, right, constants, substitution)?,
+                    ))
+                },
+            )?,
+            GenericConstraintTemplate::Resolved(constraint) => {
+                let bray_symbols::CheckedConstraintKind::TypeEquality { left, right } = constraint.kind() else {
+                    return Ok(None);
+                };
+
+                let values = self.semantic_value_store()?;
+
+                let left = values
+                    .substitute_type(left, substitution)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                let right = values
+                    .substitute_type(right, substitution)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                DiagnosticResult::new(Some((left, right)), DiagnosticBag::new())
+            }
+            _ => return Ok(None),
+        };
+
+        let (resolved, diagnostics) = resolved.into_parts();
 
         let Some((left, right)) = resolved else {
-            return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
+            return Ok(Some(DiagnosticResult::new(None, diagnostics)));
         };
 
         let left = self.normalize_constraint_type(left, cancellation)?;
         let right = self.normalize_constraint_type(right, cancellation)?;
 
-        diagnostics = diagnostics.merged(left.diagnostics());
-        diagnostics = diagnostics.merged(right.diagnostics());
+        let diagnostics = diagnostics.merged(left.diagnostics()).merged(right.diagnostics());
 
-        Ok(DiagnosticResult::new(
-            if left.value() == right.value() {
-                ProofOutcome::Proven
-            } else {
-                ProofOutcome::Disproven
-            },
+        Ok(Some(DiagnosticResult::new(
+            Some((*left.value(), *right.value())),
             diagnostics,
-        ))
+        )))
     }
 
     /// Decides a type condition that a declaration requires of its generic arguments. A caller whose own arguments are

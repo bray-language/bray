@@ -215,8 +215,8 @@ impl Compilation {
         Ok(diagnostics)
     }
 
-    /// Returns whether one call can match both arms: their parameters fit the same arguments, and the `with(...)`
-    /// clause of neither arm is disproven for them.
+    /// Returns whether one call can match both arms: their parameters fit the same arguments, the `with(...)` clause of
+    /// neither arm is disproven for them, and the types that both clauses state as equal can be equal together.
     fn callable_arms_conflict(
         &self,
         [left, right]: [&CallableArm; 2],
@@ -231,13 +231,22 @@ impl Compilation {
         )
         .map_err(FactQueryError::SemanticValueStore)?;
 
-        for [left_substitution, right_substitution] in overlaps {
-            let disproven = self.generic_declaration_excluded(left.generic.value(), left_substitution, cancellation)?
-                || self.generic_declaration_excluded(right.generic.value(), right_substitution, cancellation)?;
+        'overlaps: for mut overlap in overlaps {
+            let arms = [left, right].map(|arm| arm.generic.value());
 
-            if !disproven {
-                return Ok(true);
+            for (generic, substitution) in arms.into_iter().zip(overlap.substitutions) {
+                if self.generic_declaration_excluded(generic, substitution, cancellation)? {
+                    continue 'overlaps;
+                }
+
+                for (left, right) in self.stated_type_equalities(generic, substitution, cancellation)? {
+                    if !overlap.unifier.types_may_be_equal(left, right) {
+                        continue 'overlaps;
+                    }
+                }
             }
+
+            return Ok(true);
         }
 
         Ok(false)

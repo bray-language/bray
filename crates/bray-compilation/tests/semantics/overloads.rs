@@ -711,3 +711,126 @@ fn arms_check_constraints_with_every_known_parameter() {
     assert_eq!(implementations("i32"), []);
     assert_eq!(implementations("u8"), [DiagnosticKind::CheckingOverlappingImplementation; 2]);
 }
+
+#[test]
+fn arms_differ_by_type_equalities_that_never_hold_together() {
+    let conflicts =
+        ["first", "second"].map(|arm| (DiagnosticKind::CheckingConflictingCallableOverloadSignature, arm.to_owned()));
+
+    for (first, second, conflict) in [
+        // No type is a borrow of itself, so a source gives either values or borrows of them.
+        (
+            "<T, I>(pos to: &T, pos from: I) with(I: Source, I(Source).Item == T)",
+            "<T, I>(pos to: &T, pos from: I) with(I: Source, I(Source).Item == &T)",
+            false,
+        ),
+        (
+            "<T, I>(pos to: &T, pos from: &I) with(&I: Source, (&I)(Source).Item == T)",
+            "<T, I>(pos to: &T, pos from: I) with(I: Source, I(Source).Item == &T)",
+            false,
+        ),
+        // Of these two arms, only the second one has a constraint, which never holds for `&[T]`.
+        (
+            "<T>(pos to: &T, pos from: &[T])",
+            "<T, I>(pos to: &T, pos from: I) with(I: Source, I(Source).Item == T)",
+            false,
+        ),
+        (
+            "<T>(pos to: &T, pos from: &[T])",
+            "<T, I>(pos to: &T, pos from: I) with(I: Source, I(Source).Item == &T)",
+            true,
+        ),
+        ("<T>(pos value: T) with(T == i32)", "<T>(pos value: T) with(T == u8)", false),
+        ("<T>(pos value: T) with(T == i32)", "<T>(pos value: T) with(T == i32)", true),
+        ("<T>(pos value: T) with(T == i32)", "<T>(pos value: T)", true),
+        // The members can be different ones, or the sources can.
+        (
+            "<T, I>(pos to: &T, pos from: I) with(I: Source, I(Source).Item == T)",
+            "<T, I>(pos to: &T, pos from: I) with(I: Source, I(Source).Other == &T)",
+            true,
+        ),
+        (
+            "<T, I, J>(pos to: &T, pos a: I, pos b: J) with(I: Source, J: Source, I(Source).Item == T)",
+            "<T, I, J>(pos to: &T, pos a: I, pos b: J) with(I: Source, J: Source, J(Source).Item == &T)",
+            true,
+        ),
+        // A type can be a borrow of a member of itself.
+        (
+            "<T>(pos value: T) with(T: Source, T == &T(Source).Item)",
+            "<T>(pos value: T) with(T: Source)",
+            true,
+        ),
+        (
+            "<T, U>(pos a: T, pos b: U) with(T: Source, U: Source, T == T(Source).Item)",
+            "<T, U>(pos a: T, pos b: U) with(T: Source, U: Source, U == U(Source).Item, T(Source).Item == U)",
+            true,
+        ),
+    ] {
+        let source = format!(
+            "module app;
+            trait Source {{ type Item; type Other; }}
+            impl SliceSource = &[E](Source) {{ type Item = &E; type Other = bool; }}
+            func first{first};
+            func second{second};
+            overload both = {{ first, second }}"
+        );
+
+        let expected = if conflict { conflicts.to_vec() } else { Vec::new() };
+
+        assert_eq!(source_errors(&source), expected, "{source}");
+    }
+}
+
+#[test]
+fn methods_differ_by_type_equalities_about_the_parameter_of_their_type() {
+    for (first, second, conflict) in [
+        ("with(T == i32)", "with(T == u8)", false),
+        ("with(T == i32)", "", true),
+        ("with(T == i32)", "with(T == i32)", true),
+    ] {
+        let source = format!(
+            "module app;
+            struct Bag<T> {{
+                value: T;
+                func first(pos other: i32) {first} {{}}
+                func second(pos other: i32) {second} {{}}
+                overload both = {{ first, second }}
+            }}"
+        );
+
+        let expected = if conflict {
+            ["first", "second"]
+                .map(|arm| (DiagnosticKind::CheckingConflictingCallableOverloadSignature, arm.to_owned()))
+                .to_vec()
+        } else {
+            Vec::new()
+        };
+
+        assert_eq!(source_errors(&source), expected, "{source}");
+    }
+}
+
+#[test]
+fn a_call_selects_the_arm_whose_type_equality_holds() {
+    assert_eq!(
+        source_errors(
+            "module app;
+            func put_value<T, I>(pos to: &mut T, pos from: I) -> bool
+                with(I: Iterable, I(Iterable).Element == T, I(Iterable).Cursor: IndependentIterator, disposable<I(Iterable).Cursor>(), disposable<T>())
+            { for value in move from { to.* = value; } return true; }
+            func put_copy<T, I>(pos to: &mut T, pos from: I) -> i32
+                with(T: Copyable, I: Iterable, I(Iterable).Element == &T, disposable<I(Iterable).Cursor>())
+            { for value in move from { to.* = value.*; } return 1; }
+            overload put = { put_value, put_copy }
+            func main() {
+                let mut number: i32 = 0;
+                let numbers: [i32; 3] = [1, 2, 3];
+                let moved: bool = put(&mut number, [1, 2, 3]);
+                let ranged: bool = put(&mut number, 0..3);
+                let copied: i32 = put(&mut number, &numbers);
+                let sliced: i32 = put(&mut number, &numbers[0..2]);
+            }"
+        ),
+        []
+    );
+}
