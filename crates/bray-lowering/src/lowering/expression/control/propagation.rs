@@ -7,7 +7,7 @@ use bray_ir::{
     MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPatternPredicate,
     MirSourceAnchor, MirTerminatorKind,
 };
-use bray_symbols::{TypeData, TypeId, UnionPayloadFieldSymbolId, UnionVariantSymbolId};
+use bray_symbols::{TypeData, TypeId};
 
 use super::super::super::LoweringError;
 use super::super::super::block::LoweredExpression;
@@ -147,20 +147,19 @@ impl Lowerer<'_> {
         operand_type: TypeId,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let (boundary, result_type, error_conversion) = match self.selected_propagation(id) {
-            &SelectedPropagation::Infallible { success } => {
-                return self.lower_infallible_propagation(id, expression, operand_id, operand_type, success, current);
-            }
+        let selected = match self.selected_propagation(id) {
+            SelectedPropagation::Infallible { .. } => None,
             SelectedPropagation::Result { boundary, result_type, error_conversion, .. } => {
                 // MIR owns the selected conversion independently of the checked selection table.
-                (*boundary, *result_type, error_conversion.clone())
+                Some((*boundary, *result_type, error_conversion.clone()))
             }
             SelectedPropagation::Nullable { .. } | SelectedPropagation::CurrentRun { .. } => {
                 panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
             }
         };
 
-        let target = self.propagation_target(boundary, result_type);
+        let propagation = selected
+            .map(|(boundary, result_type, conversion)| (self.propagation_target(boundary, result_type), conversion));
 
         let operand = self.lower_expression(operand_id, current)?;
 
@@ -179,54 +178,20 @@ impl Lowerer<'_> {
 
         let (success, value, error, error_value) = self.branch_result_value(current, &source, operand, operand_type)?;
 
+        let Some((target, conversion)) = propagation else {
+            self.builder.set_terminator(error, Self::retained_source(&source), MirTerminatorKind::Unreachable);
+
+            return Ok(LoweredExpression::continuing(success, Some(value), source));
+        };
+
         let (error, error_value) =
-            self.convert_operand(id, error, Self::retained_source(&source), error_value, &error_conversion)?;
+            self.convert_operand(id, error, Self::retained_source(&source), error_value, &conversion)?;
 
         let propagated = self.construct_result(error, &source, target.result_type, false, error_value)?;
 
         self.finish_propagation(id, error, &source, target, propagated)?;
 
         Ok(LoweredExpression::continuing(success, Some(value), source))
-    }
-
-    fn lower_infallible_propagation(
-        &mut self,
-        id: BoundExpressionId,
-        expression: &BoundStructuredExpression,
-        operand_id: BoundExpressionId,
-        operand_type: TypeId,
-        (variant, field): (UnionVariantSymbolId, UnionPayloadFieldSymbolId),
-        current: MirBlockId,
-    ) -> Result<LoweredExpression, LoweringError> {
-        let [value_type, _] = self.named_type_arguments(operand_type)[..] else {
-            panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id);
-        };
-
-        let operand = self.lower_expression(operand_id, current)?;
-
-        let Some(current) = operand.block else {
-            return Ok(operand);
-        };
-
-        let Some(operand) = operand.value else {
-            panic!(
-                "lowering contract violation: MissingOperationResult {value:?}",
-                value = operand_id
-            );
-        };
-
-        let source = self.source(expression.origin());
-
-        let value = self.project_pattern_value(
-            id,
-            current,
-            &source,
-            operand,
-            PatternProjection::ActiveUnionPayloadField { variant, field },
-            value_type,
-        )?;
-
-        Ok(LoweredExpression::continuing(current, Some(value), source))
     }
 
     pub(in crate::lowering) fn branch_result_value(
