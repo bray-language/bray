@@ -362,10 +362,9 @@ version or perform runtime downloads.
 ```bray
 using std.time;
 
-let date = try std.time.Date(year = 2026, month = 8, day = 30);
-let time = try std.time.TimeOfDay(14, 45, 0, nanosecond = 125000000);
-let local = std.time.LocalDateTime(date, time);
-let timestamp = try std.time.Timestamp(seconds = 0);
+let day = std.time.Date(2026, 8, 30);
+let time = std.time.TimeOfDay(14, 45, 0, nanosecond = 125000000);
+let start = std.time.Timestamp(0);
 let parsed = try std.time.Timestamp.parse(&"2026-08-30T14:45:00.125Z");
 ```
 
@@ -374,7 +373,10 @@ nanosecond parameters remove redundant arity variants. Their `parse` constructor
 parsing visible at call sites.
 
 Durations and timestamps have nanosecond precision. Timestamp identity is relative to the Unix epoch and independent of
-its calendar or timezone interpretation. Named zones expose their name and database version, not a process-local handle.
+its calendar or timezone interpretation. A timestamp before the epoch has negative seconds, and its nanoseconds still
+count forward from them. Named zones expose their name and database version, not a process-local handle. Dates have the
+years from -32767 through 32767, where year 0 precedes year 1.
+
 Civil time-of-day seconds fields range from 0 through 59. Civil time constructors and text parsers reject leap-second
 spellings such as `23:59:60` rather than normalizing them.
 
@@ -385,19 +387,22 @@ let ordinary = std.time.TimeOfDay(23, 59, 59);
 let invalid = std.time.TimeOfDay(23, 59, 60);
 ```
 
-Both calls are accepted source. `ordinary` contains `Result.Ok`, while `invalid` contains `Result.Error` because its
-seconds field is outside the civil-time range. The invalid field is a typed construction failure, not a panic or a
-rejection for an unsupported target. [Construction](lifecycle/construction.md) distinguishes a returned error from a
-constructed value.
+Both calls are accepted source. `ordinary` holds a time, while `invalid` is `none` because its seconds field is outside
+the civil-time range. An invalid field gives `none`. It does not panic, and it does not reject the program.
 
-Parsing consumes the complete input unless an explicitly named prefix parser is used. `TimeError.InvalidFormat` reports
-the first invalid byte offset. Formatting patterns are validated Bray values, and localized names belong to separate
-locale services.
+A duration or timestamp whose nanosecond argument is a whole second or more is a violated precondition instead, because
+the seconds argument expresses every whole second.
 
-Clock resolution is explicit target information. Arithmetic detects overflow and does not silently wrap. Reading either
-clock is an I/O effect and can return a typed failure when the selected service cannot provide a valid reading.
+Parsing consumes the complete input unless an explicitly named prefix parser is used. `ParseError` has the byte offset
+where the text stops being valid. For a field with a value that is not allowed, that is the start of the field. RFC 3339
+has only the years from 0 through 9999 and offsets of whole minutes, so writing any other timestamp in that form gives
+`none`. Formatting patterns are validated Bray values, and localized names belong to separate locale services.
 
-A blocking wait blocks its thread. An async wait suspends its task.
+Clock resolution is explicit target information. Arithmetic gives `none` for a result that its type cannot hold and does
+not silently wrap. Reading either clock is an I/O effect and can return a typed failure when the selected service cannot
+provide a valid reading.
+
+A blocking wait blocks its thread. An async wait suspends its task. A wait for a negative duration ends at once.
 
 ## Entropy and random generation
 

@@ -1,0 +1,245 @@
+module bray.standard_library_tests.time_calendar;
+
+using std.collection;
+using std.hash;
+using std.testing;
+using std.time;
+using std.time.DateHashable;
+using bray.standard_library_tests.failure_text;
+
+func date(pos year: i32, pos month: u32, pos day: u32) -> std.time.Date
+{
+    return std.testing.assert_present<std.time.Date>(std.time.Date(year, month, day));
+}
+
+func timestamp(pos text: string) -> std.time.Timestamp
+{
+    return std.testing.assert_ok<std.time.Timestamp, std.time.ParseError>(std.time.Timestamp.parse(&text));
+}
+
+func parsed_date(pos text: string) -> std.time.Date
+{
+    return std.testing.assert_ok<std.time.Date, std.time.ParseError>(std.time.Date.parse(&text));
+}
+
+@test
+func dates_exist_only_on_the_calendar()
+{
+    assert(date(2000, 2, 29).day() == 29);
+    assert(std.time.Date(1900, 2, 29) matches none);
+    assert(std.time.Date(2023, 2, 29) matches none);
+    assert(std.time.Date(2024, 4, 31) matches none);
+    assert(std.time.Date(2024, 0, 1) matches none);
+    assert(std.time.Date(2024, 13, 1) matches none);
+    assert(std.time.Date(2024, 1, 0) matches none);
+    assert(std.time.Date(32768, 1, 1) matches none);
+    assert(std.time.Date(-32768, 1, 1) matches none);
+    assert(date(-32767, 1, 1).year() == -32767);
+}
+
+@test
+func periods_move_months_before_days()
+{
+    let january: std.time.Date = date(2024, 1, 31);
+    let month: std.time.CalendarPeriod = std.time.CalendarPeriod(months = 1);
+    let clamp: std.time.DateAdjustment = std.time.DateAdjustment.Clamp;
+
+    assert(january.add(month) matches none);
+    assert(january.add(month, adjustment = clamp) == date(2024, 2, 29));
+    assert(january.add(std.time.CalendarPeriod(months = 1, days = 1), adjustment = clamp) == date(2024, 3, 1));
+    assert(january.add(std.time.CalendarPeriod(months = -11), adjustment = clamp) == date(2023, 2, 28));
+    assert(january.add(std.time.CalendarPeriod(years = -2024, days = -31)) == date(-1, 12, 31));
+    assert(date(32767, 12, 31).add(std.time.CalendarPeriod(days = 1)) matches none);
+    assert(date(-32767, 1, 1).add(std.time.CalendarPeriod(days = -1)) matches none);
+    assert(january.add(std.time.CalendarPeriod(years = i32_maximum(), months = i32_maximum())) matches none);
+}
+
+func i32_maximum() -> i32
+{
+    return 2147483647;
+}
+
+@test
+func timestamps_count_seconds_in_every_year()
+{
+    assert(timestamp("0000-01-01T00:00:00Z").seconds() == -62167219200);
+    assert(timestamp("0001-01-01T00:00:00Z").seconds() == -62135596800);
+    assert(timestamp("1677-09-21T00:12:43Z").seconds() == -9223372037);
+    assert(timestamp("1678-01-01T00:00:00Z").seconds() == -9214560000);
+    assert(timestamp("1969-12-31T23:59:59Z").seconds() == -1);
+    assert(timestamp("2000-02-29T00:00:00Z").seconds() == 951782400);
+    assert(timestamp("2262-04-11T23:47:17Z").seconds() == 9223372037);
+    assert(timestamp("2263-01-01T00:00:00Z").seconds() == 9246182400);
+    assert(timestamp("9999-12-31T23:59:59Z").seconds() == 253402300799);
+}
+
+@test
+func timestamps_before_1970_count_nanoseconds_forward()
+{
+    let early: std.time.Timestamp = timestamp("1969-12-31T23:59:58.25Z");
+
+    assert(early.seconds() == -2);
+    assert(early.nanoseconds() == 250000000);
+    assert(early.to_rfc3339() == "1969-12-31T23:59:58.25Z");
+    assert(early < std.time.Timestamp(-1));
+
+    assert(early.checked_add(std.time.Duration(1, nanoseconds = 750000000)) == std.time.Timestamp(0));
+    assert(std.time.Timestamp(0).checked_subtract(std.time.Duration(1, nanoseconds = 750000000)) == early);
+    assert(early.duration_since(std.time.Timestamp(0)) == std.time.Duration(-2, nanoseconds = 250000000));
+}
+
+@test
+func rfc_3339_has_no_text_for_some_timestamps()
+{
+    let last: std.time.Timestamp = timestamp("9999-12-31T23:59:59Z");
+    let first: std.time.Timestamp = timestamp("0000-01-01T00:00:00Z");
+    let east: std.time.UtcOffset = std.testing.assert_present<std.time.UtcOffset>(std.time.UtcOffset(seconds = 19800));
+    let west: std.time.UtcOffset = std.testing.assert_present<std.time.UtcOffset>(std.time.UtcOffset(seconds = -60));
+    let uneven: std.time.UtcOffset = std.testing.assert_present<std.time.UtcOffset>(std.time.UtcOffset(seconds = 1));
+
+    assert(last.to_rfc3339(west) == "9999-12-31T23:58:59-00:01");
+    assert(last.to_rfc3339(east) matches none);
+    assert(first.to_rfc3339(east) == "0000-01-01T05:30:00+05:30");
+    assert(first.to_rfc3339(west) matches none);
+    assert(first.to_rfc3339(uneven) matches none);
+    assert(std.time.Timestamp(9223372036854775807).to_rfc3339(east) matches none);
+    assert(std.time.Timestamp(-9223372036854775807).to_rfc3339(west) matches none);
+}
+
+@test
+func local_times_convert_at_an_offset() -> Result<unit, std.time.ParseError>
+{
+    let local: std.time.LocalDateTime = try std.time.LocalDateTime.parse(&"2024-02-29T12:34:56.125");
+    let offset: std.time.UtcOffset = std.testing.assert_present<std.time.UtcOffset>(std.time.UtcOffset(seconds = 19800));
+    let moment: std.time.Timestamp = local.at_offset(offset);
+
+    assert(moment.seconds() == 1709190296);
+    assert(moment.nanoseconds() == 125000000);
+    assert(moment.local_at(offset) == local);
+    assert(moment.to_rfc3339(offset) == "2024-02-29T12:34:56.125+05:30");
+    assert(std.time.UtcOffset(seconds = 86400) matches none);
+
+    return Ok(unit);
+}
+
+@test
+func dates_and_times_round_trip_through_text()
+{
+    for text in [
+        "2024-02-29",
+        "0000-01-01",
+        "0001-01-01",
+        "9999-12-31",
+        "+010000-01-02",
+        "+032767-12-31",
+        "-0001-12-31",
+        "-9999-01-01",
+        "-010000-01-01",
+        "-032767-01-01",
+    ]
+    {
+        assert(parsed_date(text).to_iso8601() == text);
+    }
+
+    for text in ["00:00:00", "23:59:59.999999999", "12:34:56.125", "12:34:56.000000001"]
+    {
+        let time: Result<std.time.TimeOfDay, std.time.ParseError> = std.time.TimeOfDay.parse(&text);
+
+        assert(std.testing.assert_ok<std.time.TimeOfDay, std.time.ParseError>(time).to_iso8601() == text);
+    }
+}
+
+@test
+func parsing_reports_the_first_wrong_byte()
+{
+    for (text, offset) in [
+        ("", 0 as usize),
+        ("2024", 4),
+        ("2024-2-29", 6),
+        ("2024-13-01", 5),
+        ("2023-02-29", 8),
+        ("2024-02-29 ", 10),
+        ("+2024-02-29", 5),
+        ("+009999-01-01", 0),
+        ("+032768-01-01", 0),
+        ("-0000-01-01", 0),
+    ]
+    {
+        let error: std.time.ParseError = std.testing.assert_error<std.time.Date, std.time.ParseError>(
+            std.time.Date.parse(&text)
+        );
+
+        assert(error.offset() == offset);
+    }
+
+    for (text, offset) in [
+        ("2024-02-29T12:34:56", 19 as usize),
+        ("2024-02-29t12:34:56Z", 10),
+        ("2024-02-29T24:00:00Z", 11),
+        ("2024-02-29T23:59:60Z", 17),
+        ("2024-02-29T12:34:56.Z", 20),
+        ("2024-02-29T12:34:56.1234567890Z", 29),
+        ("2024-02-29T12:34:56+24:00", 20),
+        ("2024-02-29T12:34:56+01:00Z", 25),
+        ("+010000-01-01T00:00:00Z", 0),
+        ("-0001-01-01T00:00:00Z", 0),
+    ]
+    {
+        let error: std.time.ParseError = std.testing.assert_error<std.time.Timestamp, std.time.ParseError>(
+            std.time.Timestamp.parse(&text)
+        );
+
+        assert(error.offset() == offset);
+    }
+}
+
+@test
+func duration_arithmetic_carries_and_reports_overflow()
+{
+    let half: std.time.Duration = std.time.Duration(0, nanoseconds = 500000000);
+    let longest: std.time.Duration = std.time.Duration(9223372036854775807, nanoseconds = 999999999);
+    let back: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
+
+    assert(half.checked_add(half) == std.time.Duration(1));
+    assert(std.time.Duration(0).checked_subtract(half) == back);
+    assert(back < std.time.Duration(0));
+    assert(longest.checked_add(std.time.Duration(0, nanoseconds = 1)) matches none);
+    assert(longest.checked_add(std.time.Duration(-1)) == std.time.Duration(9223372036854775806, nanoseconds = 999999999));
+    assert(std.time.Duration(-9223372036854775807).checked_subtract(std.time.Duration(1)) matches ?_);
+    assert(std.time.Duration(-9223372036854775807).checked_subtract(std.time.Duration(2)) matches none);
+}
+
+@test
+func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let early: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
+    let long: std.time.Duration = std.time.Duration(90, nanoseconds = 1);
+    let far: std.time.Timestamp = std.time.Timestamp(9223372036854775807, nanoseconds = 5);
+    let party: std.time.Date = date(2026, 8, 30);
+    let trip: std.time.CalendarPeriod = std.time.CalendarPeriod(years = 1, months = -2, days = 3);
+    let nothing: std.time.CalendarPeriod = std.time.CalendarPeriod();
+    let error: std.time.ParseError = std.testing.assert_error<std.time.Date, std.time.ParseError>(
+        std.time.Date.parse(&"2024")
+    );
+
+    try internal assert_text<std.time.Duration>(&early, "-0.5s");
+    try internal assert_text<std.time.Duration>(&long, "90.000000001s");
+    try internal assert_text<std.time.Timestamp>(&far, "+292277026596-12-04T15:30:07.000000005Z");
+    try internal assert_text<std.time.Date>(&party, "  2026-08-30", width = 12);
+    try internal assert_text<std.time.CalendarPeriod>(&trip, "P1Y-2M3D");
+    try internal assert_text<std.time.CalendarPeriod>(&nothing, "P0D");
+    try internal assert_text<std.time.ParseError>(&error, "no date or time from byte 4");
+
+    return Ok(unit);
+}
+
+@test
+func dates_are_map_keys()
+{
+    let mut events: std.collection.HashMap<std.time.Date, i32> = std.collection.HashMap<std.time.Date, i32>();
+
+    _ = events.insert(date(2026, 8, 30), 1);
+
+    assert(events.contains(&date(2026, 8, 30)));
+    assert(!events.contains(&date(2026, 8, 31)));
+}

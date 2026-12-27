@@ -108,8 +108,8 @@ internal func decode_platform_metadata(pos value: PlatformFileMetadata) -> Resul
 
     if value.present == 1
     {
-        modified = internal std.time.timestamp_from_parts(
-            seconds = value.modified_seconds,
+        modified = std.time.Timestamp(
+            value.modified_seconds,
             nanoseconds = value.modified_nanoseconds
         );
     }

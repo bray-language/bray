@@ -1,0 +1,199 @@
+trusted module std.time;
+
+using std.format;
+using std.hash;
+using std.io;
+using std.memory;
+using std.numeric;
+using internal std.platform;
+
+/// A moment, counted from 1970-01-01T00:00:00Z without leap seconds.
+///
+/// The nanoseconds always count forward from the seconds, also before 1970.
+@copy
+struct Timestamp
+{
+    internal whole_seconds: i64;
+    internal subsecond: u32;
+
+    /// Creates a timestamp from the seconds since the start of 1970 and a part of a second.
+    const construct(pos seconds: i64, nanoseconds: u32 = 0) -> Self
+        requires(assert(nanoseconds < NANOSECONDS_PER_SECOND, "the nanoseconds are less than a second"))
+    {
+        return
+        {
+            whole_seconds = seconds,
+            subsecond = nanoseconds,
+        };
+    }
+
+    /// Reads the wall clock, which can go back when the system changes its time.
+    construct now() -> Result<Self, ClockError>
+    {
+        return wall_clock_reading();
+    }
+
+    /// Reads an RFC 3339 timestamp, such as `2026-08-30T14:45:00.125Z`.
+    construct parse(pos text: &string) -> Result<Self, ParseError>
+    {
+        let mut reader: TemporalReader = TemporalReader(text);
+        let local: LocalDateTime = try reader.read_local(has_long_years = false);
+        let offset: UtcOffset = try reader.read_offset();
+
+        try reader.finish();
+
+        return Ok(local.at_offset(offset));
+    }
+
+    func seconds() -> i64
+        executes(pure, total)
+    {
+        return self.whole_seconds;
+    }
+
+    func nanoseconds() -> u32
+        executes(pure, total)
+    {
+        return self.subsecond;
+    }
+
+    /// Writes the timestamp in RFC 3339 at an offset.
+    ///
+    /// RFC 3339 has years from 0 to 9999 and offsets in whole minutes. Returns none when it can't express the
+    /// timestamp at the offset.
+    func to_rfc3339(pos offset: UtcOffset = UtcOffset.utc()) -> string?
+    {
+        if offset.seconds() % 60 != 0
+        {
+            return none;
+        }
+
+        if let ?local = self.local_at(offset)
+        {
+            if local.date().year() < 0 || local.date().year() > LAST_SHORT_YEAR
+            {
+                return none;
+            }
+
+            let mut text: TemporalText = TemporalText();
+
+            text.append_local(local);
+            text.append_offset(offset);
+
+            return text.to_string();
+        }
+
+        return none;
+    }
+
+    /// Returns the date and time that clocks at an offset show, or none when its year is outside the range of `Date`.
+    func local_at(pos offset: UtcOffset) -> LocalDateTime?
+    {
+        if let ?shifted = std.numeric.checked_add<i64>(self.whole_seconds, offset.seconds() as i64)
+        {
+            return local_from_seconds(shifted, nanosecond = self.subsecond);
+        }
+
+        return none;
+    }
+
+    /// Returns the timestamp a duration later, or none when a timestamp can't hold it.
+    func checked_add(pos duration: Duration) -> Timestamp?
+    {
+        if let ?(seconds, nanoseconds) = moved_forward(self.whole_seconds, nanoseconds = self.subsecond, by = duration)
+        {
+            return Timestamp(seconds, nanoseconds = nanoseconds);
+        }
+
+        return none;
+    }
+
+    /// Returns the timestamp a duration earlier, or none when a timestamp can't hold it.
+    func checked_subtract(pos duration: Duration) -> Timestamp?
+    {
+        if let ?(seconds, nanoseconds) = moved_back(self.whole_seconds, nanoseconds = self.subsecond, by = duration)
+        {
+            return Timestamp(seconds, nanoseconds = nanoseconds);
+        }
+
+        return none;
+    }
+
+    /// Returns the time from another timestamp to this one, which is negative when the other is later. Returns none
+    /// when a duration can't hold it.
+    func duration_since(pos earlier: Timestamp) -> Duration?
+    {
+        return Duration(self.whole_seconds, nanoseconds = self.subsecond).checked_subtract(
+            Duration(earlier.whole_seconds, nanoseconds = earlier.subsecond)
+        );
+    }
+}
+
+impl TimestampEquatable = Timestamp(Equatable<Timestamp>)
+{
+    func equals(pos rhs: &Timestamp) -> bool
+    {
+        return self.whole_seconds == rhs.whole_seconds && self.subsecond == rhs.subsecond;
+    }
+}
+
+impl TimestampComparable = Timestamp(Comparable<Timestamp>)
+{
+    func compare(pos rhs: &Timestamp) -> Ordering
+    {
+        return self.whole_seconds.compare(&rhs.whole_seconds).then(self.subsecond.compare(&rhs.subsecond));
+    }
+}
+
+impl TimestampHashable = Timestamp(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.whole_seconds(std.hash.Hashable<Sink>).contribute(sink);
+        self.subsecond(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+// Prints the time in UTC, with as many digits as the year needs.
+impl TimestampFormat = Timestamp(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let mut text: TemporalText = TemporalText();
+
+        let day: i64 = floor_divide<SECONDS_PER_DAY>(self.whole_seconds);
+        let (year, month, day_of_month) = calendar_day(day);
+
+        text.append_calendar_day(year, month = month, day = day_of_month);
+        text.append_byte(b"T"[0]);
+        text.append_time(time_from_seconds(self.whole_seconds - day * SECONDS_PER_DAY, nanosecond = self.subsecond));
+        text.append_offset(UtcOffset.utc());
+
+        return text.write<Destination>(destination, options = options);
+    }
+}
+
+trusted internal func wall_clock_reading() -> Result<Timestamp, ClockError>
+{
+    let mut seconds: i64 = 0;
+    let mut nanoseconds: u32 = 0;
+
+    let status: std.platform.PlatformStatus = trusted internal std.platform.clock_wall_now(
+        seconds = std.memory.address_of_mut<i64>(&mut seconds),
+        nanoseconds = std.memory.address_of_mut<u32>(&mut nanoseconds),
+    );
+
+    try checked_clock_status(status);
+
+    if nanoseconds >= NANOSECONDS_PER_SECOND
+    {
+        return Error(ClockError.Platform(internal std.io.invalid_transfer_error()));
+    }
+
+    return Ok(Timestamp(seconds, nanoseconds = nanoseconds));
+}

@@ -1,25 +1,6 @@
 {
   "provider": {
-    "source_files_sha256": "26ee59e54af2dd0aa2adc3928dbe0dba9c68826b42ca85c5563bf5b3e30257fc",
-    "shared_sources": [
-      "include/bray_temporal.h",
-      "include/date/ios.h",
-      "src/provider.h"
-    ],
-    "capability_partitions": [
-      {
-        "capability": "civil_date",
-        "translation_unit": "src/civil.cpp"
-      },
-      {
-        "capability": "parse_format",
-        "translation_unit": "src/text.cpp"
-      },
-      {
-        "capability": "named_timezone",
-        "translation_unit": "src/timezone.cpp"
-      }
-    ]
+    "source_files_sha256": "4c9e48299beeac1f1f55ce9bb2a038de6c8c173a2cce87a308c6dc891cfc7b9c"
   },
   "date": {
     "version": "3.0.4",

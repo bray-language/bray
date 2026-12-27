@@ -1,5 +1,6 @@
 trusted module std.io;
 
+@copy
 union IoErrorKind
 {
     Unsupported;
@@ -42,9 +43,18 @@ internal func error_kind_tag(pos kind: &IoErrorKind) -> u8
     };
 }
 
+@copy
 struct IoError
 {
     kind: IoErrorKind;
     platform_code: i64?;
     transferred: usize;
+}
+
+impl IoErrorEquatable = IoError(Equatable<IoError>)
+{
+    func equals(pos rhs: &IoError) -> bool
+    {
+        return self.kind == rhs.kind && self.platform_code == rhs.platform_code && self.transferred == rhs.transferred;
+    }
 }

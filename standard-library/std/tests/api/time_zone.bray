@@ -1,0 +1,112 @@
+module bray.standard_library_tests.time_zone;
+
+using std.format;
+using std.testing;
+using std.time;
+using bray.standard_library_tests.failure_text;
+
+func zone(pos name: string) -> std.time.TimeZone
+{
+    return std.testing.assert_ok<std.time.TimeZone, std.time.TimeZoneError>(std.time.TimeZone.load(&name));
+}
+
+func at(pos zone: std.time.TimeZone, pos text: string) -> std.time.ZonedDateTime
+{
+    let timestamp: std.time.Timestamp = std.testing.assert_ok<std.time.Timestamp, std.time.ParseError>(
+        std.time.Timestamp.parse(&text)
+    );
+
+    return std.testing.assert_present<std.time.ZonedDateTime>(zone.at(timestamp));
+}
+
+func local(pos text: string) -> std.time.LocalDateTime
+{
+    return std.testing.assert_ok<std.time.LocalDateTime, std.time.ParseError>(std.time.LocalDateTime.parse(&text));
+}
+
+@test
+func zones_follow_their_rules_in_every_year()
+{
+    let eastern: std.time.TimeZone = zone("US/Eastern");
+    let summer: std.time.ZonedDateTime = at(eastern, "2024-07-01T12:00:00Z");
+    let winter: std.time.ZonedDateTime = at(eastern, "2040-01-01T12:00:00Z");
+    let distant: std.time.ZonedDateTime = at(eastern, "9999-07-01T12:00:00.5Z");
+    let ancient: std.time.ZonedDateTime = at(eastern, "0001-07-01T12:00:00Z");
+
+    assert(eastern.name() == "America/New_York");
+    assert(eastern == zone("America/New_York"));
+    assert(eastern.database_version() == "2026c");
+    assert(summer.offset().seconds() == -14400);
+    assert(summer.is_daylight_saving());
+    assert(summer.abbreviation() == "EDT");
+    assert(summer.local() == local("2024-07-01T08:00:00"));
+    assert(winter.offset().seconds() == -18000);
+    assert(!winter.is_daylight_saving());
+    assert(distant.local() == local("9999-07-01T08:00:00.5"));
+    assert(ancient.abbreviation() == "LMT");
+    assert(ancient.offset().seconds() == -17762);
+    assert(eastern.at(std.time.Timestamp(9223372036854775807)) matches none);
+}
+
+@test
+func local_times_can_repeat_or_be_skipped()
+{
+    let eastern: std.time.TimeZone = zone("America/New_York");
+
+    if let LocalTimeResolution.Ambiguous(earlier, later) = eastern.resolve(local("2024-11-03T01:30:00.25"))
+    {
+        assert(earlier.timestamp() == std.time.Timestamp(1730611800, nanoseconds = 250000000));
+        assert(later.timestamp() == std.time.Timestamp(1730615400, nanoseconds = 250000000));
+        assert(earlier.offset().seconds() == -14400);
+        assert(later.offset().seconds() == -18000);
+    }
+    else
+    {
+        panic("the clocks show this time twice");
+    }
+
+    if let LocalTimeResolution.Nonexistent(before, after) = eastern.resolve(local("2024-03-10T02:30:00.25"))
+    {
+        assert(before.timestamp() == std.time.Timestamp(1710053999, nanoseconds = 999999999));
+        assert(after.timestamp() == std.time.Timestamp(1710054000));
+    }
+    else
+    {
+        panic("the clocks skip this time");
+    }
+
+    let summer: std.time.ZonedDateTime = at(eastern, "2024-07-01T12:00:00Z");
+
+    assert(eastern.resolve(summer.local()) == LocalTimeResolution.Unique(summer));
+
+    assert(
+        summer.add(std.time.CalendarPeriod(months = 6)) ==
+            LocalTimeResolution.Unique(at(eastern, "2025-01-01T13:00:00Z"))
+    );
+
+    assert(eastern.resolve(local("-032767-01-01T00:00:00")) matches LocalTimeResolution.Unique(_));
+    assert(eastern.resolve(local("+032767-12-31T23:59:59")) matches LocalTimeResolution.Unique(_));
+}
+
+@test
+func an_unknown_zone_is_reported() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let error: std.time.TimeZoneError = std.testing.assert_error<std.time.TimeZone, std.time.TimeZoneError>(
+        std.time.TimeZone.load(&"Bray/Unknown")
+    );
+
+    assert(error == std.time.TimeZoneError.Unknown);
+
+    return internal assert_text<std.time.TimeZoneError>(&error, "no time zone has this name");
+}
+
+@test
+func zoned_times_print_their_zone() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let amsterdam: std.time.TimeZone = zone("Europe/Amsterdam");
+    let party: std.time.ZonedDateTime = at(amsterdam, "2026-08-30T14:45:00Z");
+
+    try internal assert_text<std.time.TimeZone>(&amsterdam, "Europe/Brussels");
+
+    return internal assert_text<std.time.ZonedDateTime>(&party, "2026-08-30T16:45:00+02:00[Europe/Brussels]");
+}

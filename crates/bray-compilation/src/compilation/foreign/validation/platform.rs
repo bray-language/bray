@@ -12,7 +12,7 @@ use super::check::CallableBoundarySurface;
 use super::shape::{
     AbiField, c_struct_matches, raw_pointer_target, raw_pointer_targets, resolve_template_type, type_has_representation,
 };
-use super::temporal::{DATE_TIME_FIELDS, OBSERVATION_FIELDS, RESOLUTION_FIELDS, VALUE_FIELDS};
+use super::temporal::{OBSERVATION_FIELDS, RESOLUTION_FIELDS};
 use crate::compilation::{ForeignDataKind, ForeignIntegerWidth, ForeignQueryContext, ForeignQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -139,12 +139,8 @@ const fn diagnostic_platform_abi_type(
         PlatformAbiType::FileMetadataPointer => Diagnostic::FileMetadataPointer,
         PlatformAbiType::ChildRequest => Diagnostic::ChildRequest,
         PlatformAbiType::ExitStatusPointer => Diagnostic::ExitStatusPointer,
-        PlatformAbiType::TemporalDateTime => Diagnostic::TemporalDateTime,
-        PlatformAbiType::TemporalDateTimePointer => Diagnostic::TemporalDateTimePointer,
         PlatformAbiType::TemporalObservationPointer => Diagnostic::TemporalObservationPointer,
         PlatformAbiType::TemporalResolutionPointer => Diagnostic::TemporalResolutionPointer,
-        PlatformAbiType::TemporalValue => Diagnostic::TemporalValue,
-        PlatformAbiType::TemporalValuePointer => Diagnostic::TemporalValuePointer,
         PlatformAbiType::Status => Diagnostic::Status,
     }
 }
@@ -250,23 +246,11 @@ fn platform_abi_type_matches(
 
             c_struct_matches(compilation, status, EXIT_STATUS_FIELDS, cancellation, diagnostics)
         }
-        bray_runtime_interface::PlatformAbiType::TemporalDateTime => {
-            c_struct_matches(compilation, ty, DATE_TIME_FIELDS, cancellation, diagnostics)
-        }
-        bray_runtime_interface::PlatformAbiType::TemporalDateTimePointer => {
-            pointer_struct_matches(compilation, ty, DATE_TIME_FIELDS, cancellation, diagnostics)
-        }
         bray_runtime_interface::PlatformAbiType::TemporalObservationPointer => {
             pointer_struct_matches(compilation, ty, OBSERVATION_FIELDS, cancellation, diagnostics)
         }
         bray_runtime_interface::PlatformAbiType::TemporalResolutionPointer => {
             pointer_struct_matches(compilation, ty, RESOLUTION_FIELDS, cancellation, diagnostics)
-        }
-        bray_runtime_interface::PlatformAbiType::TemporalValue => {
-            c_struct_matches(compilation, ty, VALUE_FIELDS, cancellation, diagnostics)
-        }
-        bray_runtime_interface::PlatformAbiType::TemporalValuePointer => {
-            pointer_struct_matches(compilation, ty, VALUE_FIELDS, cancellation, diagnostics)
         }
         bray_runtime_interface::PlatformAbiType::Status => {
             platform_status_matches(compilation, ty, cancellation, diagnostics)

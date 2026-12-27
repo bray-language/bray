@@ -1,0 +1,314 @@
+trusted module std.time;
+
+using std.format;
+using std.hash;
+using std.numeric;
+
+/// The last year that dates have. The first one is its negative.
+internal const LAST_YEAR: i32 = 32767;
+
+/// The last year that ISO 8601 writes with four digits.
+internal const LAST_SHORT_YEAR: i32 = 9999;
+
+/// The days from 0000-03-01 to 1970-01-01.
+internal const DAYS_BEFORE_EPOCH: i64 = 719_468;
+
+/// The days of 400 years, after which the calendar repeats.
+internal const DAYS_PER_CYCLE: i64 = 146_097;
+
+/// What to do when a month has no day with the number of the original date.
+@copy
+union DateAdjustment
+{
+    /// Give no date.
+    Reject;
+
+    /// Use the last day of the month.
+    Clamp;
+}
+
+impl DateAdjustmentEquatable = DateAdjustment(Equatable<DateAdjustment>)
+{
+    func equals(pos rhs: &DateAdjustment) -> bool
+    {
+        return (self matches DateAdjustment.Clamp) == (rhs matches DateAdjustment.Clamp);
+    }
+}
+
+/// A day of the Gregorian calendar, which also counts for the time before its introduction.
+///
+/// The years go from -32767 to 32767. Year 0 is the year before year 1.
+@copy
+struct Date
+{
+    internal calendar_year: i32;
+    internal month_of_year: u8;
+    internal day_of_month: u8;
+
+    /// Creates a date, or returns none when the calendar has no such day.
+    const construct(pos year: i32, pos month: u32, pos day: u32) -> Self?
+    {
+        if year < -LAST_YEAR || year > LAST_YEAR || month < 1 || month > 12 || day < 1 || day > days_in_month(year, month)
+        {
+            return none;
+        }
+
+        return
+        {
+            calendar_year = year,
+            month_of_year = std.numeric.truncate_to<u8>(month),
+            day_of_month = std.numeric.truncate_to<u8>(day),
+        };
+    }
+
+    /// Reads an ISO 8601 date, such as `2026-08-30`. A year above 9999 has a sign and six digits.
+    construct parse(pos text: &string) -> Result<Self, ParseError>
+    {
+        let mut reader: TemporalReader = TemporalReader(text);
+        let date: Date = try reader.read_date(has_long_years = true);
+
+        try reader.finish();
+
+        return Ok(date);
+    }
+
+    func year() -> i32
+        executes(pure, total)
+    {
+        return self.calendar_year;
+    }
+
+    func month() -> u32
+        executes(pure, total)
+    {
+        return self.month_of_year as u32;
+    }
+
+    func day() -> u32
+        executes(pure, total)
+    {
+        return self.day_of_month as u32;
+    }
+
+    /// Adds the years and months, and then the days. Returns none when there is no such date.
+    func add(pos period: CalendarPeriod, adjustment: DateAdjustment = DateAdjustment.Reject) -> Date?
+    {
+        let months: i64 = (self.calendar_year as i64 + period.years() as i64) * 12 + self.month_of_year as i64 - 1 +
+            period.months() as i64;
+        let year: i64 = floor_divide<12>(months);
+
+        if year < -(LAST_YEAR as i64) || year > LAST_YEAR as i64
+        {
+            return none;
+        }
+
+        let month: u32 = std.numeric.truncate_to<u32>(months - year * 12) + 1;
+        let last_day: u32 = days_in_month(std.numeric.truncate_to<i32>(year), month);
+        let mut day: u32 = self.day();
+
+        if day > last_day
+        {
+            if adjustment == DateAdjustment.Reject
+            {
+                return none;
+            }
+
+            day = last_day;
+        }
+
+        return date_from_day(day_number(year, month = month, day = day) + period.days() as i64);
+    }
+
+    /// Writes the date in ISO 8601, such as `2026-08-30`. A year above 9999 has a sign and six digits.
+    func to_iso8601() -> string
+    {
+        let mut text: TemporalText = TemporalText();
+
+        text.append_date(self);
+
+        return text.to_string();
+    }
+}
+
+impl DateEquatable = Date(Equatable<Date>)
+{
+    func equals(pos rhs: &Date) -> bool
+    {
+        return self.calendar_year == rhs.calendar_year && self.month_of_year == rhs.month_of_year &&
+            self.day_of_month == rhs.day_of_month;
+    }
+}
+
+impl DateComparable = Date(Comparable<Date>)
+{
+    func compare(pos rhs: &Date) -> Ordering
+    {
+        return self.calendar_year.compare(&rhs.calendar_year).then(self.month_of_year.compare(&rhs.month_of_year)).then(
+            self.day_of_month.compare(&rhs.day_of_month)
+        );
+    }
+}
+
+impl DateHashable = Date(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.calendar_year(std.hash.Hashable<Sink>).contribute(sink);
+        self.month_of_year(std.hash.Hashable<Sink>).contribute(sink);
+        self.day_of_month(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl DateFormat = Date(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let mut text: TemporalText = TemporalText();
+
+        text.append_date(self);
+
+        return text.write<Destination>(destination, options = options);
+    }
+}
+
+/// Years, months and days, which can be negative. How long they take depends on the date they are added to.
+@copy
+struct CalendarPeriod
+{
+    internal year_count: i32;
+    internal month_count: i32;
+    internal day_count: i32;
+
+    const construct(years: i32 = 0, months: i32 = 0, days: i32 = 0) -> Self
+    {
+        return
+        {
+            year_count = years,
+            month_count = months,
+            day_count = days,
+        };
+    }
+
+    func years() -> i32
+        executes(pure, total)
+    {
+        return self.year_count;
+    }
+
+    func months() -> i32
+        executes(pure, total)
+    {
+        return self.month_count;
+    }
+
+    func days() -> i32
+        executes(pure, total)
+    {
+        return self.day_count;
+    }
+}
+
+impl CalendarPeriodEquatable = CalendarPeriod(Equatable<CalendarPeriod>)
+{
+    func equals(pos rhs: &CalendarPeriod) -> bool
+    {
+        return self.year_count == rhs.year_count && self.month_count == rhs.month_count && self.day_count == rhs.day_count;
+    }
+}
+
+impl CalendarPeriodHashable = CalendarPeriod(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.year_count(std.hash.Hashable<Sink>).contribute(sink);
+        self.month_count(std.hash.Hashable<Sink>).contribute(sink);
+        self.day_count(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl CalendarPeriodFormat = CalendarPeriod(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let mut text: TemporalText = TemporalText();
+
+        text.append_byte(b"P"[0]);
+        text.append_period_part(self.year_count, suffix = b"Y"[0]);
+        text.append_period_part(self.month_count, suffix = b"M"[0]);
+
+        // A period needs at least one part.
+        if self.day_count != 0 || self.year_count == 0 && self.month_count == 0
+        {
+            text.append_signed_number(self.day_count as i64);
+            text.append_byte(b"D"[0]);
+        }
+
+        return text.write<Destination>(destination, options = options);
+    }
+}
+
+internal const func days_in_month(pos year: i32, pos month: u32) -> u32
+{
+    if month == 2
+    {
+        return if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) { yield 29; } else { yield 28; };
+    }
+
+    return if month == 4 || month == 6 || month == 9 || month == 11 { yield 30; } else { yield 31; };
+}
+
+/// Returns the days from 1970-01-01 to a date.
+internal func day_number(pos year: i64, month: u32, day: u32) -> i64
+{
+    // The year starts in March here, so a leap day is its last day.
+    let march_year: i64 = if month <= 2 { yield year - 1; } else { yield year; };
+    let march_month: i64 = (month as i64 + 9) % 12;
+    let cycle: i64 = floor_divide<400>(march_year);
+    let year_of_cycle: i64 = march_year - cycle * 400;
+    let day_of_year: i64 = (153 * march_month + 2) / 5 + day as i64 - 1;
+    let day_of_cycle: i64 = year_of_cycle * 365 + year_of_cycle / 4 - year_of_cycle / 100 + day_of_year;
+
+    return cycle * DAYS_PER_CYCLE + day_of_cycle - DAYS_BEFORE_EPOCH;
+}
+
+/// Returns the year, month and day that are a number of days after 1970-01-01. The year can be outside the range of
+/// `Date`.
+internal func calendar_day(pos number: i64) -> (i64, u32, u32)
+{
+    let shifted: i64 = number + DAYS_BEFORE_EPOCH;
+    let cycle: i64 = floor_divide<DAYS_PER_CYCLE>(shifted);
+    let day_of_cycle: i64 = shifted - cycle * DAYS_PER_CYCLE;
+
+    // Leaves out the leap days before this day, so each year has 365 days.
+    let year_of_cycle: i64 =
+        (day_of_cycle - day_of_cycle / 1460 + day_of_cycle / 36524 - day_of_cycle / 146096) / 365;
+    let day_of_year: i64 = day_of_cycle - (365 * year_of_cycle + year_of_cycle / 4 - year_of_cycle / 100);
+    let march_month: i64 = (5 * day_of_year + 2) / 153;
+    let day: i64 = day_of_year - (153 * march_month + 2) / 5 + 1;
+    let month: i64 = if march_month < 10 { yield march_month + 3; } else { yield march_month - 9; };
+    let year: i64 = cycle * 400 + year_of_cycle + if month <= 2 { yield 1; } else { yield 0; };
+
+    return (year, std.numeric.truncate_to<u32>(month), std.numeric.truncate_to<u32>(day));
+}
+
+internal func date_from_day(pos number: i64) -> Date?
+{
+    let (year, month, day) = calendar_day(number);
+
+    if year < -(LAST_YEAR as i64) || year > LAST_YEAR as i64
+    {
+        return none;
+    }
+
+    return Date(std.numeric.truncate_to<i32>(year), month, day);
+}

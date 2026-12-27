@@ -694,8 +694,8 @@ trusted internal func unix_metadata(pos storage: &[u64]) -> Result<FileMetadata,
         return Error(internal std.io.invalid_transfer_error());
     }
 
-    let timestamp: std.time.Timestamp = internal std.time.timestamp_from_parts(
-        seconds = seconds,
+    let timestamp: std.time.Timestamp = std.time.Timestamp(
+        seconds,
         nanoseconds = std.numeric.truncate_to<u32>(nanoseconds),
     );
 

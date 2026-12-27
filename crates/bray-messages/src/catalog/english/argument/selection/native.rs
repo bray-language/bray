@@ -200,12 +200,8 @@ const fn format_english_platform_abi_type(ty: bray_diagnostics::DiagnosticPlatfo
         Type::FileMetadataPointer => "a file metadata output pointer",
         Type::ChildRequest => "a child process request value",
         Type::ExitStatusPointer => "a child exit-status output pointer",
-        Type::TemporalDateTime => "a date-time value",
-        Type::TemporalDateTimePointer => "a date-time pointer",
         Type::TemporalObservationPointer => "a timezone observation pointer",
         Type::TemporalResolutionPointer => "a local-time resolution pointer",
-        Type::TemporalValue => "a temporal value",
-        Type::TemporalValuePointer => "a temporal value pointer",
         Type::Status => "a platform status value",
     }
 }

@@ -12,16 +12,10 @@ use sha2::{Digest, Sha256};
 const DATE_DIGEST: &str = "63373dc7f9e9802a7a9d2b6705e86674034f9716d7aa07f9d7d00d3fbf1ead00";
 const TZDATA_DIGEST: &str = "9109885cd793b03fa905cc5e737498c393d590102359e893b8f3b3c5b6f9102a";
 
-const PROVIDER_SHARED_FILES: &[&str] = &[
+const PROVIDER_FILES: &[&str] = &[
     "include/bray_temporal.h",
     "include/date/ios.h",
-    "src/provider.h",
-];
-
-const PROVIDER_PARTITIONS: &[(&str, &str)] = &[
-    ("civil_date", "src/civil.cpp"),
-    ("parse_format", "src/text.cpp"),
-    ("named_timezone", "src/timezone.cpp"),
+    "src/timezone.cpp",
 ];
 
 const DATE_FILES: &[&str] = &[
@@ -66,7 +60,12 @@ fn build_temporal(manifest: &Path) {
 
     verify_files(&date, DATE_FILES, DATE_DIGEST, "date provider");
     verify_files(&tzdata, TZDATA_FILES, TZDATA_DIGEST, "timezone database");
-    verify_provider(&provider, &provenance.provider);
+    verify_files(
+        &provider,
+        PROVIDER_FILES,
+        &provenance.provider.source_files_sha256,
+        "temporal provider",
+    );
 
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_else(|| panic!("Cargo must provide OUT_DIR")));
 
@@ -81,7 +80,6 @@ fn build_temporal(manifest: &Path) {
         .std("c++17")
         .include(date.join("include"))
         .include(provider.join("include"))
-        .include(provider.join("src"))
         .include(&out)
         .define("AUTO_DOWNLOAD", "0")
         .define("HAS_REMOTE_API", "0")
@@ -101,10 +99,7 @@ fn build_temporal(manifest: &Path) {
 
     native.objects(date_objects);
 
-    for partition in &provenance.provider.capability_partitions {
-        native.file(provider.join(&partition.translation_unit));
-    }
-
+    native.file(provider.join("src/timezone.cpp"));
     native.compile("bray_temporal_provider");
 
     if env::var("CARGO_CFG_TARGET_OS").is_ok_and(|target| target == "windows") {
@@ -127,14 +122,6 @@ struct TemporalProvenance {
 #[derive(Deserialize)]
 struct ProviderProvenance {
     source_files_sha256: String,
-    shared_sources: Vec<String>,
-    capability_partitions: Vec<ProviderPartition>,
-}
-
-#[derive(Deserialize)]
-struct ProviderPartition {
-    capability: String,
-    translation_unit: String,
 }
 
 fn read_provenance(path: &Path) -> TemporalProvenance {
@@ -143,41 +130,6 @@ fn read_provenance(path: &Path) -> TemporalProvenance {
 
     serde_json::from_slice(&bytes)
         .unwrap_or_else(|error| panic!("could not decode temporal provenance {}: {error}", path.display()))
-}
-
-fn verify_provider(root: &Path, provenance: &ProviderProvenance) {
-    assert_eq!(
-        provenance.shared_sources, PROVIDER_SHARED_FILES,
-        "temporal provider shared-source provenance is not canonical"
-    );
-
-    assert_eq!(
-        provenance.capability_partitions.len(),
-        PROVIDER_PARTITIONS.len(),
-        "temporal provider partition provenance is incomplete"
-    );
-
-    for (actual, expected) in provenance.capability_partitions.iter().zip(PROVIDER_PARTITIONS) {
-        assert_eq!(
-            (actual.capability.as_str(), actual.translation_unit.as_str()),
-            *expected,
-            "temporal provider partition provenance is not canonical"
-        );
-    }
-
-    let files = provenance
-        .shared_sources
-        .iter()
-        .chain(
-            provenance
-                .capability_partitions
-                .iter()
-                .map(|partition| &partition.translation_unit),
-        )
-        .map(String::as_str)
-        .collect::<Vec<_>>();
-
-    verify_files(root, &files, &provenance.source_files_sha256, "temporal provider");
 }
 
 fn configure_discardable_sections(native: &mut cc::Build) {

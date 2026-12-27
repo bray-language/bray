@@ -40,9 +40,8 @@ integration tests with:
 cargo xtask standard-library test
 ```
 
-Use one or more `--part` options to run only the needed phases. Available parts are `unicode`, `provider-retention`,
-`interoperability`, `api`, and `outcomes`. Omitting `--part` runs every phase. For example, run only the public API
-tests with:
+Use one or more `--part` options to run only the needed phases. Available parts are `unicode`, `interoperability`, `api`,
+and `outcomes`. Omitting `--part` runs every phase. For example, run only the public API tests with:
 
 ```text
 cargo xtask standard-library test --part api

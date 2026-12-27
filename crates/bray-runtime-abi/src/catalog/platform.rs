@@ -275,16 +275,6 @@ macro_rules! platform_role_catalog {
                 PLATFORM_ENTROPY_FILL_SYMBOL = "bray_platform_entropy_fill",
                 Core, [PointerU8, U64, PointerU64] -> Status, bootstrap: ()
             }
-            TimeDateValidate {
-                "Validates one proleptic Gregorian date.", 0x0701, "platform.time.date_validate",
-                PLATFORM_TIME_DATE_VALIDATE_SYMBOL = "bray_platform_time_date_validate",
-                Temporal, [I32, U32, U32, PointerU32] -> Status, bootstrap: ()
-            }
-            TimeDateAdd {
-                "Applies a checked calendar period to one date.", 0x0702, "platform.time.date_add",
-                PLATFORM_TIME_DATE_ADD_SYMBOL = "bray_platform_time_date_add",
-                Temporal, [TemporalDateTime, I32, I32, I32, U32, TemporalDateTimePointer, PointerU32] -> Status, bootstrap: ()
-            }
             TimeZoneLoad {
                 "Loads one named timezone from the pinned database.", 0x0710, "platform.time.zone_load",
                 PLATFORM_TIME_ZONE_LOAD_SYMBOL = "bray_platform_time_zone_load",
@@ -295,40 +285,20 @@ macro_rules! platform_role_catalog {
                 PLATFORM_TIME_ZONE_LOCAL_SYMBOL = "bray_platform_time_zone_local",
                 Temporal, [PointerU64, PointerU32] -> Status, bootstrap: ()
             }
-            TimeZoneRetain {
-                "Retains one immutable timezone owner.", 0x0712, "platform.time.zone_retain",
-                PLATFORM_TIME_ZONE_RETAIN_SYMBOL = "bray_platform_time_zone_retain",
-                Temporal, [U64] -> Status, bootstrap: ()
-            }
-            TimeZoneClose {
-                "Releases one immutable timezone owner.", 0x0713, "platform.time.zone_close",
-                PLATFORM_TIME_ZONE_CLOSE_SYMBOL = "bray_platform_time_zone_close",
-                Temporal, [U64] -> Status, bootstrap: ()
-            }
             TimeZoneName {
                 "Copies one timezone's canonical IANA name.", 0x0714, "platform.time.zone_name",
                 PLATFORM_TIME_ZONE_NAME_SYMBOL = "bray_platform_time_zone_name",
                 Temporal, [U64, PointerU8, U64, PointerU64, PointerU32] -> Status, bootstrap: ()
             }
             TimeObserve {
-                "Observes one timestamp through a named zone or fixed offset.", 0x0720, "platform.time.observe",
+                "Observes one timestamp through a named zone.", 0x0720, "platform.time.observe",
                 PLATFORM_TIME_OBSERVE_SYMBOL = "bray_platform_time_observe",
-                Temporal, [U64, I32, I64, U32, TemporalObservationPointer, PointerU8, U64, PointerU64, PointerU32] -> Status, bootstrap: ()
+                Temporal, [U64, I64, TemporalObservationPointer, PointerU8, U64, PointerU64, PointerU32] -> Status, bootstrap: ()
             }
             TimeResolve {
-                "Resolves one local date-time through a named zone or fixed offset.", 0x0721, "platform.time.resolve",
+                "Resolves one local date-time through a named zone.", 0x0721, "platform.time.resolve",
                 PLATFORM_TIME_RESOLVE_SYMBOL = "bray_platform_time_resolve",
-                Temporal, [U64, I32, TemporalDateTime, TemporalResolutionPointer, PointerU32] -> Status, bootstrap: ()
-            }
-            TimeParse {
-                "Parses one strict standard temporal representation.", 0x0730, "platform.time.parse",
-                PLATFORM_TIME_PARSE_SYMBOL = "bray_platform_time_parse",
-                Temporal, [U32, NativeText, TemporalValuePointer, PointerU64, PointerU32] -> Status, bootstrap: ()
-            }
-            TimeFormat {
-                "Formats one strict standard temporal representation.", 0x0731, "platform.time.format",
-                PLATFORM_TIME_FORMAT_SYMBOL = "bray_platform_time_format",
-                Temporal, [U32, TemporalValue, PointerU8, U64, PointerU64, PointerU32] -> Status, bootstrap: ()
+                Temporal, [U64, I64, TemporalResolutionPointer, PointerU32] -> Status, bootstrap: ()
             }
             DynamicLibraryOpenPath {
                 "Opens one dynamic library from an explicit path.", 0x0801, "platform.dynamic_library.open_path",
