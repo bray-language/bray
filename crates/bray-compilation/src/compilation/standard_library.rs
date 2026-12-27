@@ -1,6 +1,12 @@
-use bray_compiler_known::{COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryScopeId};
+use std::sync::LazyLock;
+
+use bray_compiler_known::{
+    COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationKey,
+    RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeId,
+};
 use bray_symbols::{
     AnySymbolId, ModuleOwnerId, ModulePathKey, PackageSymbolId, RecognizedStandardLibraryDeclarations, SymbolGraph,
+    SymbolKey,
 };
 
 use bray_binder::BindingQueryContext;
@@ -9,6 +15,22 @@ use bray_checker::ImplementationHookResolution;
 use super::Compilation;
 use super::binder::{CompilationBindingContext, binding_query_error};
 use crate::fact::{CancellationToken, FactQueryError};
+
+type RecognizedDeclaration = LazyLock<&'static RecognizedStandardLibraryDeclarationDescriptor>;
+
+/// The type that owns the storage of a growing sequence.
+pub(super) static RAW_BUFFER: RecognizedDeclaration = LazyLock::new(|| catalog_declaration("StandardRawBuffer"));
+
+/// The type that owns storage whose slots may each hold a value.
+static SLOT_BUFFER: RecognizedDeclaration = LazyLock::new(|| catalog_declaration("StandardSlotBuffer"));
+
+fn catalog_declaration(key: &str) -> &'static RecognizedStandardLibraryDeclarationDescriptor {
+    let key = RecognizedStandardLibraryDeclarationKey::try_new(key).expect("recognized declaration key is valid");
+
+    COMPILER_KNOWN_CATALOG
+        .recognized_standard_library_declaration_by_key(&key)
+        .expect("recognized declaration is present")
+}
 
 /// Imported standard-library declarations recognized for every target and for the selected one.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -58,7 +80,7 @@ impl Compilation {
     ) -> Result<Option<bray_symbols::TypeId>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
 
-        if !recognized_declaration(&context, definition.into_any(), "StandardRawBuffer")? {
+        if !recognized_declaration(&context, definition.into_any(), &RAW_BUFFER)? {
             return Ok(None);
         }
 
@@ -82,31 +104,16 @@ impl Compilation {
     ) -> Result<bool, FactQueryError> {
         let context = self.binding_context(cancellation)?;
 
-        recognized_declaration(&context, definition.into_any(), "StandardSlotBuffer")
+        recognized_declaration(&context, definition.into_any(), &SLOT_BUFFER)
     }
 }
 
+/// Returns whether a symbol is one recognized declaration of the standard library.
 pub(super) fn recognized_declaration(
     context: &CompilationBindingContext<'_>,
     symbol: AnySymbolId,
-    key: &str,
+    descriptor: &RecognizedStandardLibraryDeclarationDescriptor,
 ) -> Result<bool, FactQueryError> {
-    let key = bray_compiler_known::RecognizedStandardLibraryDeclarationKey::try_new(key)
-        .expect("recognized declaration key is valid");
-
-    let descriptor = COMPILER_KNOWN_CATALOG
-        .recognized_standard_library_declaration_by_key(&key)
-        .expect("recognized declaration is present");
-
-    let bray_compiler_known::RecognizedStandardLibraryDeclarationOwner::Scope(scope) = descriptor.owner() else {
-        unreachable!("recognized declaration belongs directly to its standard-library scope");
-    };
-
-    let path = COMPILER_KNOWN_CATALOG
-        .recognized_standard_library_scope(scope)
-        .expect("recognized owner has a scope")
-        .path();
-
     let Some(symbol_key) = context.symbol_key(symbol).map_err(binding_query_error)? else {
         return Ok(false);
     };
@@ -119,7 +126,7 @@ pub(super) fn recognized_declaration(
                     .map_err(binding_query_error)?
                     .map(bray_symbols::SymbolName::as_str)
                     == descriptor.identity().name()
-                && matches!(owner.data(), bray_symbols::SymbolKeyData::Module { owner: bray_symbols::SymbolRootKey::Package(package), path: module } if package.as_str() == bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY && module.segments().eq(path.segments()))
+                && is_recognized_scope(owner, descriptor)
         }
         bray_symbols::SymbolKeyData::External(key) => {
             if key.package_identity().as_str() != bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY {
@@ -134,6 +141,25 @@ pub(super) fn recognized_declaration(
         }
         _ => false,
     })
+}
+
+/// Returns whether a source module is the scope in which the standard library declares a recognized declaration.
+fn is_recognized_scope(owner: &SymbolKey, descriptor: &RecognizedStandardLibraryDeclarationDescriptor) -> bool {
+    let RecognizedStandardLibraryDeclarationOwner::Scope(scope) = descriptor.owner() else {
+        unreachable!("recognized declaration belongs directly to its standard-library scope");
+    };
+
+    let path = COMPILER_KNOWN_CATALOG
+        .recognized_standard_library_scope(scope)
+        .expect("recognized owner has a scope")
+        .path();
+
+    matches!(
+        owner.data(),
+        bray_symbols::SymbolKeyData::Module { owner: bray_symbols::SymbolRootKey::Package(package), path: module }
+            if package.as_str() == bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY
+                && module.segments().eq(path.segments())
+    )
 }
 
 pub(super) fn source_standard_library_scope_owner(
