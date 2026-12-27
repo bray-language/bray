@@ -700,7 +700,7 @@ fn trusted_evidence_makes_a_value_a_part_after_cleanup_writes_a_field() {
 fn a_finalizer_that_waits_unless_a_part_is_disposable_waits_for_a_part_that_can_fail() {
     let body = |part: &str| {
         format!(
-            "struct Fails {{ finalize() -> Result<unit, i32> {{ return .ok(unit); }} }}
+            "struct Fails {{ finalize() -> Result<unit, i32> {{ return .Ok(unit); }} }}
             struct Part<T> {{ value: T; async finalize() when(disposable<T>()) {{ executes(pure, total) }} {{}} }}
             trusted func vouch(pos value: &Part<{part}>)
                 ensures(trusted core.memory.finished<Part<{part}>>(value = value))

@@ -969,7 +969,39 @@ fn a_borrowed_operand_does_not_become_nullable() {
         "func f() { see(&none); }",
         "func f(pos chosen: bool) { see(&if chosen { yield 3; } else { yield none; }); }",
         "func f(pos chosen: bool) { see(&if chosen { yield 3; } else { yield 4; }); }",
+        // Each value becomes nullable before the borrow of the result.
+        "func f(pos chosen: bool, value: i32) { see(&if chosen { yield value; } else { yield none; }); }",
+        "func f(pos value: i32) { see(&{ yield value; }); see(&loop { break value; }); }",
+        "func f(pos value: i32) { see(&match value { case 3 { yield value; } case _ { yield none; } }); }",
     ] {
         assert_eq!(mismatches(body), [], "{body}");
+    }
+}
+
+#[test]
+fn a_variant_that_the_expected_type_lacks_is_an_error() {
+    let errors = |body: &str| source_errors(&format!("module app; union Signal {{ Held(value: i32); }} {body}"));
+
+    for (ty, kind) in [
+        (": Signal", DiagnosticKind::CheckingUnknownUnionVariant),
+        (": Signal?", DiagnosticKind::CheckingUnknownUnionVariant),
+        (": i32", DiagnosticKind::BindingUnresolvedName),
+    ] {
+        for variant in [".Missing", "Missing"] {
+            for arguments in ["(3)", ""] {
+                let body = format!("func f() {{ let signal{ty} = {variant}{arguments}; }}");
+
+                assert_eq!(errors(&body), [(kind, variant.to_owned())], "{body}");
+            }
+        }
+    }
+
+    for (construction, kind, reported) in [
+        (".Held(3)", DiagnosticKind::CheckingCannotInferExpressionType, ".Held(3)"),
+        ("Held(3)", DiagnosticKind::BindingUnresolvedName, "Held"),
+    ] {
+        let body = format!("func f() {{ let signal = {construction}; }}");
+
+        assert_eq!(errors(&body), [(kind, reported.to_owned())], "{body}");
     }
 }

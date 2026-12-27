@@ -14,6 +14,7 @@ use super::super::super::binder::CompilationBindingContext;
 use super::super::model::SemanticResolution;
 use super::super::query::{construction_operands, operation_contract_failure};
 use super::super::trait_view::is_unresolved;
+use super::union::ContextualVariant;
 use crate::compilation::operation::OperationSubject;
 use crate::compilation::substitution::{named_type, open_named_type};
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
@@ -38,11 +39,11 @@ impl Compilation {
         let Some(result_type) =
             self.construction_result_type(binding_context, unit, semantics, key.expression(), diagnostics)?
         else {
-            if let Some(variant) = self.unqualified_variant_reference(unit, key.expression()) {
-                diagnostics.add(super::union::unqualified_variant_diagnostic(
-                    variant,
-                    DiagnosticKind::BindingUnresolvedName,
-                ));
+            // The missing type is what is wrong with a leading dot.
+            if let Some(variant) = ContextualVariant::of(unit.view(), key.expression())
+                && !variant.has_leading_dot()
+            {
+                diagnostics.add(variant.diagnostic(DiagnosticKind::BindingUnresolvedName));
             }
 
             return Ok(None);
@@ -102,20 +103,13 @@ impl Compilation {
                 result_type,
                 diagnostics,
             )?,
-            BoundExpression::LeadingDotVariant(variant) => self.leading_dot_variant_candidate(
-                binding_context,
-                (unit.view(), key.expression()),
-                result_type,
-                variant.selector(),
-                diagnostics,
-            )?,
-            BoundExpression::UnqualifiedVariant(variant) => self.unqualified_variant_candidate(
-                binding_context,
-                (unit.view(), key.expression()),
-                result_type,
-                variant,
-                diagnostics,
-            )?,
+            BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => self
+                .contextual_variant_candidate(
+                    binding_context,
+                    (unit.view(), key.expression()),
+                    result_type,
+                    diagnostics,
+                )?,
             BoundExpression::MemberAccess(_) => self.union_variant_construction_candidate(
                 binding_context,
                 unit,
@@ -149,7 +143,12 @@ impl Compilation {
             }
         };
 
-        if candidate.is_none() && matches!(expression, BoundExpression::UnqualifiedVariant(_)) {
+        if candidate.is_none()
+            && matches!(
+                expression,
+                BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_)
+            )
+        {
             return Ok(Some(SemanticResolution::new(key.expression(), result_type, [], None)));
         }
 
