@@ -23,7 +23,7 @@ async func first<T, const N: usize>(pos computations: [Future<T>; N]) -> RunResu
         {
             let announcement: Announcement =
             {
-                sender = trusted sender.duplicate(),
+                sender = sender.duplicate(),
                 index = index
             };
 
@@ -62,7 +62,7 @@ internal struct Announcement
 
     destruct()
     {
-        _ = trusted self.sender.try_send(self.index);
+        _ = self.sender.try_send(self.index);
     }
 }
 
@@ -79,7 +79,7 @@ internal async func decide<T, const N: usize>(
     pos mut receiver: std.channel.Receiver<usize>,
 ) -> RunResult<T>
 {
-    let winner: usize = match await trusted receiver.receive()
+    let winner: usize = match await receiver.receive()
     {
         case Received(index) { yield index; }
         case Closed { panic("the computations of a race ended without an announcement"); }

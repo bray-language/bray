@@ -16,7 +16,7 @@ async func send_later(pos sender: std.channel.Sender<i32>)
     await std.task.yield_now();
     await std.task.yield_now();
 
-    match consume await trusted endpoint.send(7)
+    match consume await endpoint.send(7)
     {
         case Ok(_) {}
         case Error(_) { panic("the finalizer dropped its receiver"); }
@@ -39,7 +39,7 @@ struct Session
                 let sending = send_later(sender).start();
 
                 // The wait of the channel reaches a checkpoint of its own.
-                match consume await trusted receiver.receive()
+                match consume await receiver.receive()
                 {
                     case .Received(value) { assert(value == 7, "the channel lost its value"); }
                     case _ { panic("the channel closed too early"); }

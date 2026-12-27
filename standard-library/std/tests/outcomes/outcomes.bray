@@ -605,7 +605,7 @@ func channel_close_finishes_each_panicking_element_once()
     for value in 0..value_count
     {
         std.testing.assert_ok<unit, std.channel.TrySendError<PanickingBufferElement>>(
-            trusted sender.try_send(
+            sender.try_send(
                 PanickingBufferElement
                 {
                     value = value
@@ -616,7 +616,7 @@ func channel_close_finishes_each_panicking_element_once()
 
     let caught: Result<unit, PanicReport> = catch
     {
-        trusted receiver.close();
+        receiver.close();
 
         yield unit;
     };
@@ -624,7 +624,7 @@ func channel_close_finishes_each_panicking_element_once()
     _ = std.testing.assert_error<unit, PanicReport>(caught);
 
     assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 3);
-    trusted sender.close();
+    sender.close();
     assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 3);
     panic("channel cleanup progress checked");
 }
