@@ -26,6 +26,8 @@ pub enum RuntimeAbiType {
     PanicReport,
     /// Address of a panic report slot consumed or updated by the callee.
     PanicReportPointer,
+    /// Address of the outcome of a call. The callee can fill it and keeps no copy of the address.
+    OutcomePointer,
     /// Terminal run state and payload.
     RunOutcome,
     /// Task allocation status and task handle.
