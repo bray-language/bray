@@ -396,8 +396,8 @@ Keep these fixtures independent of standard-library I/O so the compiler-to-proce
 target standard library is available.
 
 The determinism check runs `bray test` on the multi-unit package in `xtask/fixtures/native-determinism/` through Tack
-with one, two, and four compiler workers and test jobs, twice each from a clean output directory. Its unused imports
-produce warnings in several units. The check requires identical test reports, including their build diagnostics, and
+with one, two, and four compiler workers and test jobs, twice each from a clean output directory. Each round also builds
+the shared library of the package. The unused imports of the package produce warnings in several units. The check requires identical test reports, including their build diagnostics, and
 identical emitted files apart from measured durations and the storage index's use times, so diagnostics, artifacts, and
 test output cannot depend on thread scheduling.
 
