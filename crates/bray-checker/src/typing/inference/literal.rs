@@ -256,30 +256,31 @@ impl AdaptableLiterals {
     where
         C: CheckerRequestContext + ?Sized,
     {
+        // The default type of a literal gives way when a call that chose its candidate by that type expects another.
         for literal in &self.complex {
-            let evidence = inference.evidence(literal.result);
+            let evidence = inference.sourced_evidence(literal.result);
 
-            let expected = evidence.or_else(|| {
-                inference
-                    .unique_matching_expectation(literal.result, |ty| complex_component_type(request, ty).is_some())
-                    .map(|expected| expected.ty)
-            });
+            let expected = inference
+                .unique_matching_expectation(literal.result, |ty| complex_component_type(request, ty).is_some())
+                .map(|expected| expected.ty);
 
-            if let Some(expected) = expected
-                && let Some(component) = complex_component_type(request, expected)
+            let ty = match evidence {
+                Some(evidence) if evidence.site != TypeSite::Expression(literal.expression) => Some(evidence.ty),
+                evidence => expected.or(evidence.map(|evidence| evidence.ty)),
+            };
+
+            if let Some(ty) = ty
+                && let Some(component) = complex_component_type(request, ty)
             {
-                if evidence.is_none() {
-                    inference.add_evidence(literal.result, expected, literal.expression);
-                }
+                inference.derive_evidence(literal.result, ty, literal.expression);
 
                 for variable in literal.components {
-                    inference.add_evidence(variable, component, literal.expression);
+                    inference.derive_evidence(variable, component, literal.expression);
                 }
             }
         }
 
         for literal in &self.simple {
-            // The default type of a literal gives way when a call that chose its candidate by that type expects another.
             let has_other_type = inference
                 .sourced_evidence(literal.variable)
                 .is_some_and(|evidence| evidence.site != TypeSite::Expression(literal.expression));

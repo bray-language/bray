@@ -94,7 +94,7 @@ where
             types,
             prepared_call,
             &prepared.member_targets,
-            session.is_final(),
+            session.is_final(prepared_call.expression),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
             SessionProgress::Cancelled => return Ok(SessionProgress::Cancelled),
@@ -112,7 +112,7 @@ where
             prepared_call,
             &prepared.member_targets,
             candidates,
-            session.is_final(),
+            session.is_final(prepared_call.expression),
         );
 
         match outcome {

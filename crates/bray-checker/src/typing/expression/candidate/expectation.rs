@@ -10,7 +10,7 @@ use crate::{
 };
 
 use super::converge::call_selection_request;
-use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
+use super::materialize::{dependency_progress, materialize_call_candidates};
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::stated::stated_arguments;
 
@@ -142,7 +142,7 @@ where
             types,
             prepared_call,
             &prepared.member_targets,
-            session.is_final(),
+            session.is_final(prepared_call.expression),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
             SessionProgress::Cancelled => return Ok(SessionProgress::Cancelled),
@@ -160,17 +160,12 @@ where
             );
         };
 
-        // While a candidate is left out, only the candidates that accept the arguments say what they expect. One with other
-        // parameters is never selected, so it says nothing about them.
-        if !materialized.is_incomplete {
-            let is_overloaded = candidates.len() + materialized.unfit.len() > 1;
-
-            let fitting = candidates
-                .iter()
-                .filter(|candidate| takes_arguments(request, candidate, call.arguments(), is_overloaded))
-                .map(|candidate| (candidate, false));
-
-            add_parameter_expectations(request, fitting, call.arguments(), session);
+        // The only candidate says what it expects of an argument that doesn't fit, so that the error is about the argument.
+        if let [candidate] = candidates.as_ref()
+            && materialized.unfit.is_empty()
+            && !materialized.is_incomplete
+        {
+            add_parameter_expectations(request, [(candidate, false)].into_iter(), call.arguments(), session);
         }
 
         let Some(candidates) = viable_candidates(request, types, prepared_call, &prepared.member_targets, candidates)?
@@ -179,7 +174,7 @@ where
         };
 
         // A candidate that waits can still be selected until types are final, so nothing is decided without it.
-        let waiting = if session.is_final() {
+        let waiting = if session.is_final(prepared_call.expression) {
             &[]
         } else {
             materialized.undecided.as_slice()
@@ -196,7 +191,7 @@ where
 
         add_parameter_expectations(request, viable.chain(waiting), call.arguments(), session);
 
-        if candidates.is_empty() && !session.is_final() {
+        if candidates.is_empty() && !session.is_final(prepared_call.expression) {
             let stated = stated_arguments(request, types, prepared_call.expression, &materialized.undecided)?;
 
             for (argument, expected) in stated {

@@ -22,7 +22,9 @@ pub(crate) use cardinality::{array_generator_diagnostic, iteration_problem, sour
 pub(crate) use check::check_expression_types;
 pub(crate) use check::diagnostic_type;
 pub(crate) use check::finish_expression_types_with_deferred;
-pub(crate) use constraints::{contained_type, makes_present_value};
+pub(crate) use constraints::{
+    contained_type, is_contextual_variant, makes_present_value, named_without_arguments, qualified_variant_union,
+};
 pub use input::{ExpressionTypeEvidence, ExpressionTypeExpectation, ExpressionTypeInput};
 pub use literal::numeric_literal_types;
 pub(crate) use literal::{

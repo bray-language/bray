@@ -18,7 +18,7 @@ use super::context::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
 use super::literal::{contextual_numeric_kind, is_literal_operation};
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
-use super::values::{behind_trust, directly_given_values, element_values, part_values};
+use super::values::{behind_trust, directly_given_values, element_values, given_values, part_values};
 use super::variables::NodeVariables;
 
 pub(super) fn add_intrinsic_constraints(
@@ -515,8 +515,10 @@ pub(super) fn add_expectations<C>(
             let adapts = |value: &BoundExpressionId| {
                 expects_nullable
                     || expects_view(request, expectation.expected())
-                    || !element_values(request.view(), *value).is_empty()
-                    || contextual_numeric_kind(request, *value).is_some()
+                    || given_values(request.view(), *value).into_iter().any(|value| {
+                        !element_values(request.view(), value).is_empty()
+                            || contextual_numeric_kind(request, value).is_some()
+                    })
             };
 
             if !values.iter().any(adapts) {
@@ -638,7 +640,7 @@ pub(super) fn add_expectations<C>(
     }
 }
 
-fn is_contextual_variant<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+pub(crate) fn is_contextual_variant<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -653,7 +655,7 @@ where
 }
 
 /// Returns the union of a variant that an expression names or constructs through the name of the union alone.
-fn qualified_variant_union<C>(
+pub(crate) fn qualified_variant_union<C>(
     request: CheckerUnitView<'_, C>,
     expression: &BoundExpression,
 ) -> Option<bray_symbols::UnionSymbolId>
@@ -688,7 +690,10 @@ where
 }
 
 /// Returns the declaration that an expression names without generic arguments.
-fn named_without_arguments<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Option<AnySymbolId>
+pub(crate) fn named_without_arguments<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> Option<AnySymbolId>
 where
     C: CheckerRequestContext + ?Sized,
 {

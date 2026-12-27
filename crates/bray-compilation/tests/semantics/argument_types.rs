@@ -266,3 +266,144 @@ fn an_argument_with_an_error_blames_no_candidate() {
         assert_eq!(errors.len(), 1, "{body}: {errors:?}");
     }
 }
+
+#[test]
+fn a_borrow_forgets_the_view_of_a_candidate_that_is_ruled_out_later() {
+    let declarations = "
+        func alike<T>(pos value: &Holder, pos other: T) -> i32 with(disposable<T>()) { return 1; }
+        func named(pos value: &view Named, pos other: bool) -> i32 { return 1; }
+        overload choose = { alike, named }
+    ";
+
+    assert_eq!(errors(declarations, "let result = choose(&holder, Holder { number = 1 });"), []);
+}
+
+/// `true` never goes to an `i32`, so only the other candidate says what the literals are.
+#[test]
+fn a_generic_candidate_that_a_typed_argument_rules_out_decides_nothing() {
+    let declarations = "
+        func by_value(pos flag: bool, pos value: u8) -> i32 { return 1; }
+        func by_borrow(pos flag: bool, pos value: &u8) -> i32 { return 1; }
+        func other<T>(pos number: i32, pos value: T) -> i32 with(disposable<T>()) { return 1; }
+        func another<T>(pos number: i32, pos value: T) -> i32 with(disposable<T>()) { return 1; }
+        overload choose = { by_value, other }
+        overload choose_borrow = { by_borrow, another }
+    ";
+
+    for call in [
+        "choose(true, { yield { yield 1; }; })",
+        "choose(true, 1 + { yield 1; })",
+        "choose_borrow(true, &{ yield 1; })",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+
+    assert_eq!(
+        errors(declarations, "let result = choose(small, 1);"),
+        [DiagnosticKind::CheckingIncompatibleCandidate]
+    );
+}
+
+#[test]
+fn a_call_waits_until_the_calls_in_its_arguments_are_selected() {
+    let declarations = "
+        struct Mark<T> { value: T; }
+
+        func seen<T>(pos value: &T) -> i32 { return 1; }
+        func byte(pos value: u8?) -> u8 { return 1; }
+        func marked(pos value: Mark<i32>) -> i64 { return 1; }
+        overload take = { seen, byte, marked }
+
+        func every<T>(pos value: T, pos other: i32) -> i32 with(disposable<T>()) { return 1; }
+        func flagged(pos value: bool, pos other: i64) -> i32 { return 1; }
+        overload choose = { every, flagged }
+    ";
+
+    for call in [
+        "choose(take(none), 1)",
+        "choose(take({ value = 1 }), 1)",
+        "choose({ yield take(none); }, 1)",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
+
+/// The candidates have several types for the argument, so its literals have their default types when one is selected.
+#[test]
+fn every_literal_gives_up_its_default_type_for_the_selected_candidate() {
+    for (parameter, argument) in [
+        ("c64", "1.5 + 2.0i"),
+        ("c64?", "1.5 + 2.0i"),
+        ("(c64, u8)", "(1.5 + 2.0i, 1)"),
+        ("r32", "{ yield { yield 1.5; }; }"),
+        ("r32", "if flag { yield { yield 1.5; }; } else { yield 2.5; }"),
+        ("&r32", "&{ yield 1.5; }"),
+    ] {
+        let declarations = format!(
+            "func narrow(pos value: {parameter}) -> i32 {{ return 1; }} \
+             func whole<T>(pos value: T) -> i32 with(disposable<T>(), integer<T>()) {{ return 1; }} \
+             overload choose = {{ narrow, whole }}"
+        );
+
+        let errors = errors(&declarations, &format!("let result = choose({argument});"));
+
+        assert_eq!(errors, [], "{parameter}: {argument}");
+    }
+}
+
+#[test]
+fn the_first_argument_decides_a_generic_parameter_although_its_type_is_found_later() {
+    let declarations = "
+        func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }
+        func wrapped(pos value: i32) -> i32? { return value; }
+    ";
+
+    for call in [
+        "both(wrapped(number), number)",
+        "both((wrapped(number), 1), (number, 1))",
+        "both({ yield wrapped(number); }, number)",
+        "both(1, small)",
+        "both(none, wrapped(number))",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
+
+#[test]
+fn a_construction_without_generic_arguments_rules_out_other_types() {
+    let declarations = "
+        struct Mark<T> { value: T; }
+        union Slot<T> { Full(pos value: T); Empty; }
+
+        func marked(pos value: Mark<u8>, pos other: i32) -> i32 { return 1; }
+        func filled(pos value: Slot<u8>, pos other: i32) -> i32 { return 1; }
+        func alike<T>(pos value: T, pos other: T) -> i32 with(disposable<T>()) { return 1; }
+        overload choose = { marked, filled, alike }
+    ";
+
+    for call in [
+        "choose(Mark { value = 1 }, 1)",
+        "choose(Slot.Full(1), 1)",
+        "choose(Slot.Empty, 1)",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
+
+#[test]
+fn a_borrow_of_a_construction_or_of_a_choice_takes_the_type_of_its_place() {
+    let declarations = "
+        func number_of(pos value: &i64) -> i32 { return 1; }
+        func pair_of(pos value: &Pair) -> i32 { return 1; }
+        func color_of(pos value: &Color) -> i32 { return 1; }
+        overload choose = { number_of, pair_of, color_of }
+    ";
+
+    for call in [
+        "choose(&{ left = 1, right = 2 })",
+        "choose(&.Red)",
+        "choose(&if flag { yield 1; } else { yield 2; })",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}

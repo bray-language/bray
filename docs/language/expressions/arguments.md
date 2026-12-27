@@ -98,10 +98,14 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
   or array type with as many elements, or its nullable type, and each element matches its element type.
 - The argument is a `box(...)` expression, the parameter type is a box type with the same storage policy, or its nullable
   type, and the contained expression matches the contained type.
-- The argument [borrows](borrow-expressions.md) a numeric literal, a tuple expression, an array expression or a
-  `box(...)` expression, the parameter type is a borrow of the same kind, or its nullable type, and the borrowed
-  expression matches the borrowed type. It doesn't match the nullable type of the borrowed type: `&1` matches `&u8` but
-  not `&(u8?)`.
+- The argument is a construction that leaves out the name of its type, and the parameter type is a type of that kind, or
+  its nullable type: a struct for `{ width = 1 }` and a union for `.Red`. The call then checks the fields or the variant.
+- The argument is a construction that leaves out the generic arguments of its type, such as `Pair { left = 1 }`, and the
+  parameter type is this type with generic arguments, or its nullable type.
+- The argument [borrows](borrow-expressions.md) a numeric literal, a tuple expression, an array expression, a
+  `box(...)` expression, a construction, or an expression that gets such a value from `yield` or `break`. The parameter
+  type is a borrow of the same kind, or its nullable type, and the borrowed expression matches the borrowed type. It
+  doesn't match the nullable type of the borrowed type: `&1` matches `&u8` but not `&(u8?)`.
 - The argument can form the [trait view](method-call-expressions.md#method-selection-and-call-checking) that the
   parameter type names.
 

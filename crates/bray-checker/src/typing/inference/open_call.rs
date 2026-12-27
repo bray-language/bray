@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundWalkEvent};
+use bray_bound_tree::{AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundWalkEvent};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -56,6 +56,45 @@ where
                     if let Some(outer) = calls.last_mut() {
                         outer.contains_selected_call |= is_selected || call.contains_selected_call;
                     }
+                }
+            }
+            BoundWalkEvent::Enter(_) | BoundWalkEvent::Exit(_) => {}
+        }
+    }
+
+    selected
+}
+
+/// Returns the calls that contain no open call. Nothing inside such a call gets a type from another call any more.
+pub(super) fn calls_without_open_call<C>(
+    request: CheckerUnitView<'_, C>,
+    root: AnyBoundNodeId,
+    open_calls: &BTreeSet<BoundExpressionId>,
+) -> Vec<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut calls: Vec<(BoundExpressionId, bool)> = Vec::new();
+    let mut selected = Vec::new();
+
+    for event in request.view().walk(root) {
+        match event {
+            BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression))
+                if matches!(request.view().expression(expression), Some(BoundExpression::Call(_))) =>
+            {
+                calls.push((expression, false));
+            }
+            BoundWalkEvent::Exit(AnyBoundNodeId::Expression(expression)) => {
+                let Some((call, contains_open)) = calls.pop_if(|(call, _)| *call == expression) else {
+                    continue;
+                };
+
+                if !contains_open {
+                    selected.push(call);
+                }
+
+                if let Some((_, outer_contains_open)) = calls.last_mut() {
+                    *outer_contains_open |= contains_open || open_calls.contains(&call);
                 }
             }
             BoundWalkEvent::Enter(_) | BoundWalkEvent::Exit(_) => {}

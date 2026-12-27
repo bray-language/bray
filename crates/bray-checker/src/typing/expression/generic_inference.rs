@@ -4,11 +4,14 @@ use bray_bound_tree::{BoundExpression, BoundExpressionId, CheckedExpressionTypes
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionId,
-    InferredChoices, SatisfiedConstraint, TypeData, TypeId,
+    InferredChoices, SatisfiedConstraint, SemanticReference, TypeData, TypeId,
 };
 
 use crate::representation::representation_type;
-use crate::typing::inference::{has_type_by_itself, is_absence, is_never, makes_present_value, possible_values};
+use crate::typing::inference::{
+    contextual_numeric_kind, given_values, has_type_by_itself, is_absence, is_never, makes_present_value, part_values,
+    possible_values,
+};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 /// The generic arguments that the arguments of a call select.
@@ -154,6 +157,13 @@ where
             inferred.has_untyped |= actual_types.is_empty();
         }
 
+        // This argument can still decide the parameters that its own parameter names, so no later one does.
+        if actual_types.is_empty() && !is_final && awaits_type(request, types, argument) {
+            let named = request.semantic_values().named_parameters([SemanticReference::Type(parameter)]);
+
+            inferred.inference.awaited.extend(named);
+        }
+
         // The first argument that selects a generic argument decides it. The check of the call compares the others.
         let is_single = actual_types.len() == 1;
 
@@ -210,6 +220,25 @@ where
         .collect();
 
     Some(arguments)
+}
+
+/// Whether an argument or a part of it still gets a type that doesn't come from its place.
+fn awaits_type<C>(request: CheckerUnitView<'_, C>, types: &CheckedExpressionTypes, argument: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    given_values(request.view(), argument).into_iter().any(|value| {
+        let parts = part_values(request.view(), value);
+
+        if parts.is_empty() {
+            types.given_value(value).is_none_or(|ty| ty.is_recovered())
+                && has_type_by_itself(request.view(), value)
+                && contextual_numeric_kind(request, value).is_none()
+                && !types.takes_callable_type(value)
+        } else {
+            parts.into_iter().any(|part| awaits_type(request, types, part))
+        }
+    })
 }
 
 /// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it
@@ -269,6 +298,8 @@ where
     request: CheckerUnitView<'request, C>,
     inferable: BTreeSet<GenericParameterSymbolId>,
     arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
+    /// The parameters that an earlier argument can still decide.
+    awaited: BTreeSet<GenericParameterSymbolId>,
     choices: InferredChoices,
 }
 
@@ -281,6 +312,7 @@ where
             request,
             inferable,
             arguments: BTreeMap::new(),
+            awaited: BTreeSet::new(),
             choices: InferredChoices::default(),
         }
     }
@@ -443,6 +475,7 @@ where
     fn record(&mut self, parameter: GenericParameterSymbolId, argument: GenericArgument) -> bool {
         match self.arguments.get(&parameter) {
             Some(current) => *current == argument,
+            None if self.awaited.contains(&parameter) => true,
             None => {
                 self.arguments.insert(parameter, argument);
 

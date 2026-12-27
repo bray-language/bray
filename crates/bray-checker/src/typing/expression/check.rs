@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, CheckedExpressionTypes, CheckedLiteralValues, CheckedPatterns,
-    CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, SelectedOperation,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, CheckedLiteralValues,
+    CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, SelectedOperation,
     SemanticSelection, SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
@@ -266,7 +266,7 @@ where
     }
 }
 
-/// Whether the types that a construction or a conversion was selected for are still the types of its expressions.
+/// Whether the types that a construction, a borrow or a conversion was selected for are still the types of its expressions.
 fn fits_types<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
@@ -285,6 +285,11 @@ where
             ),
             selection,
         ) => selection.result_type() == types.expression(entry.expression()).map(|ty| ty.ty()),
+        (Some(BoundExpression::Structured(structured)), selection)
+            if structured.kind() == BoundStructuredExpressionKind::Borrow =>
+        {
+            selection.result_type() == types.expression(entry.expression()).map(|ty| ty.ty())
+        }
         (
             Some(BoundExpression::Conversion(source)),
             SemanticSelection::Operation(SelectedOperation::Conversion(conversion)),

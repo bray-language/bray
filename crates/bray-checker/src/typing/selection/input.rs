@@ -9,13 +9,14 @@ use bray_symbols::{NamedTypeSymbolId, SemanticValueStore, TypeData, TypeId};
 use super::operation::callable_shapes_match;
 use crate::representation::{is_scalar, type_representation};
 use crate::typing::inference::{
-    array_length, contained_type, contextual_numeric_kind, element_values, empty_braces_accept_type, is_absence,
-    is_never, numeric_literal_rejects_type, numeric_literals_accept_type, possible_values,
+    array_length, contained_type, contextual_numeric_kind, element_values, empty_braces_accept_type, given_values,
+    is_absence, is_contextual_variant, is_never, named_without_arguments, numeric_literal_rejects_type,
+    numeric_literals_accept_type, possible_values, qualified_variant_union,
 };
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// How an argument or a construction input fits the type of its place.
-pub(super) enum InputMatch {
+pub(crate) enum InputMatch {
     Accepted(SelectedConversion),
     /// The place doesn't accept a value of this type that the input can have.
     Rejected(TypeId),
@@ -29,7 +30,7 @@ pub(super) enum InputMatch {
 ///
 /// With `is_overload`, a literal without a type of its own already rules out a type that can't hold it. With `is_final`, a
 /// value without a type never gets one, so the type of the input is enough.
-pub(super) fn match_input<C>(
+pub(crate) fn match_input<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
@@ -114,8 +115,8 @@ where
         )
 }
 
-/// Whether a value is a construction that leaves out the name of its type, such as `{ x = 1 }` or `.red`, and a type is
-/// no struct or no union with that form.
+/// Whether a value is a construction that leaves out its type or the generic arguments of it, such as `{ x = 1 }`, `.red`
+/// or `List { x = 1 }`, and it can't construct a value of a type.
 fn construction_rejects_type<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId, expected: TypeId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
@@ -128,18 +129,22 @@ where
         _ => None,
     };
 
-    let source = match request.view().expression(value) {
-        Some(BoundExpression::Call(call)) => request.view().expression(call.callee()),
-        source => source,
+    let Some(source) = request.view().expression(value) else {
+        return false;
     };
 
     match source {
-        Some(BoundExpression::StructConstruction(construction)) if construction.head().is_none() => {
-            !matches!(definition, Some(NamedTypeSymbolId::Struct(_)))
-                || type_representation(request, expected).is_some_and(is_scalar)
-        }
-        Some(BoundExpression::LeadingDotVariant(_)) => !matches!(definition, Some(NamedTypeSymbolId::Union(_))),
-        _ => false,
+        BoundExpression::StructConstruction(construction) => match construction.head() {
+            Some(head) => named_without_arguments(request, head)
+                .is_some_and(|named| definition.map(|definition| definition.into_any()) != Some(named)),
+            None => {
+                !matches!(definition, Some(NamedTypeSymbolId::Struct(_)))
+                    || type_representation(request, expected).is_some_and(is_scalar)
+            }
+        },
+        _ if is_contextual_variant(request, value) => !matches!(definition, Some(NamedTypeSymbolId::Union(_))),
+        source => qualified_variant_union(request, source)
+            .is_some_and(|union| definition != Some(&NamedTypeSymbolId::Union(union))),
     }
 }
 
@@ -265,9 +270,17 @@ fn takes_type_from_place<C>(request: CheckerUnitView<'_, C>, expression: BoundEx
 where
     C: CheckerRequestContext + ?Sized,
 {
-    matches!(request.view().expression(expression), Some(BoundExpression::BoxConstruction(_)))
-        || contextual_numeric_kind(request, expression).is_some()
-        || !element_values(request.view(), expression).is_empty()
+    given_values(request.view(), expression).into_iter().any(|value| {
+        let is_construction = match request.view().expression(value) {
+            Some(BoundExpression::BoxConstruction(_) | BoundExpression::StructConstruction(_)) => true,
+            Some(source) => is_contextual_variant(request, value) || qualified_variant_union(request, source).is_some(),
+            None => false,
+        };
+
+        is_construction
+            || contextual_numeric_kind(request, value).is_some()
+            || !element_values(request.view(), value).is_empty()
+    })
 }
 
 fn accepting_conversion<C>(

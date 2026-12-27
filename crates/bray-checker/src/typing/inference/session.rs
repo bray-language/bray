@@ -21,7 +21,7 @@ use super::constraints::{
 use super::context::{SourcedType, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
 use super::literal::AdaptableLiterals;
-use super::open_call::innermost_open_call_contents;
+use super::open_call::{calls_without_open_call, innermost_open_call_contents};
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
 use super::values::given_values;
@@ -279,9 +279,9 @@ where
         self.inference.revision()
     }
 
-    /// Whether an expression that has no type by now never gets one.
-    pub(crate) const fn is_final(&self) -> bool {
-        self.inference.is_final()
+    /// Whether the arguments of a call never get a type that they don't have by now.
+    pub(crate) fn is_final(&self, call: BoundExpressionId) -> bool {
+        self.inference.is_final(call)
     }
 
     pub(crate) fn expressions(&self) -> &[BoundExpressionId] {
@@ -336,8 +336,14 @@ where
         }
 
         if defaults.is_empty() {
-            if open_calls.is_empty() || !self.inference.make_final() {
+            open_calls.retain(|call| !self.inference.is_final(*call));
+
+            if open_calls.is_empty() {
                 self.apply_own_argument_types();
+            } else {
+                let calls = calls_without_open_call(self.request, self.request.outermost_node(), &open_calls);
+
+                self.inference.make_final(calls);
             }
 
             return;
