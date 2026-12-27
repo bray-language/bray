@@ -3,7 +3,7 @@ use bray_bound_tree::{
     BoundPatternReferenceExpression, BoundStructuredExpressionKind, BoundUnqualifiedVariantExpression,
     BoundUnresolvedReferenceExpression,
 };
-use bray_symbols::{LocalScopeId, SymbolName};
+use bray_symbols::{LocalScopeId, MemberLookupResult, SymbolName};
 use bray_syntax::{
     AccessExpressionSyntax, ArrayExpressionSyntax, AwaitExpressionSyntax, ConditionalExpressionSyntax,
     ForExpressionSyntax, GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
@@ -18,7 +18,7 @@ use super::core::UnresolvedNameBinding;
 use super::support::{ReferenceResolution, classify_reference_result, structured_kind};
 use crate::BindingQueryContext;
 use crate::binder::Binder;
-use crate::lookup::{NameAccess, ResolvedValueName};
+use crate::lookup::{NameAccess, NameLookupResult, ResolvedName, ResolvedValueName};
 
 impl ExpressionBinder {
     pub(crate) fn bind_type_expression_value<C>(
@@ -44,7 +44,7 @@ impl ExpressionBinder {
         if let Some(root) = path.identifier_tokens().next()
             && matches!(
                 binder.lookup_reference_identifier(context, path.source(), root.clone())?,
-                bray_symbols::MemberLookupResult::NotFound
+                MemberLookupResult::NotFound
             )
             && binder.report_runtime_value(path.source(), &root)
         {
@@ -101,7 +101,7 @@ impl ExpressionBinder {
             .filter_map(|token| token.text(syntax.source().text()))
             .collect::<Vec<_>>();
 
-        let lookup = bray_symbols::MemberLookupResult::Found(crate::lookup::ResolvedName::Surface(namespace));
+        let lookup = MemberLookupResult::Found(ResolvedName::Surface(namespace));
 
         if crate::lookup::lookup_dependency_declared(
             binder.binding_context().symbols(),
@@ -113,13 +113,13 @@ impl ExpressionBinder {
             return true;
         }
 
-        let reference = crate::lookup::NameReference::new(components.join("."), syntax.source(), syntax.range());
+        let reference = crate::lookup::NameReference::new(syntax.source(), syntax.range());
 
         binder.add_diagnostic(
             crate::lookup::lookup_diagnostic(
                 &reference,
                 bray_diagnostics::DiagnosticNameKind::Module,
-                &bray_symbols::MemberLookupResult::<crate::lookup::ResolvedName>::UndeclaredDependency,
+                &MemberLookupResult::<crate::lookup::ResolvedName>::UndeclaredDependency,
             )
             .expect("undeclared dependency produces a diagnostic"),
         );
@@ -369,27 +369,29 @@ impl ExpressionBinder {
 
         let context = self.path_context_for(scope, access);
 
-        let route = if let Some(token) = root_token.as_ref() {
-            let root = binder.lookup_reference_identifier(context, syntax.source(), token.clone())?;
+        let root = match root_token {
+            // The token shares its text with the syntax tree.
+            Some(token) => Some((
+                binder.lookup_reference_identifier(context, syntax.source(), token.clone())?,
+                token,
+            )),
+            None => None,
+        };
 
-            if matches!(root, bray_symbols::MemberLookupResult::NotFound) {
+        let route = match root {
+            Some((MemberLookupResult::NotFound, _)) => {
                 binder.lookup_module_route(context, syntax.source(), route_tokens.iter().cloned())?
-            } else {
-                None
             }
-        } else {
-            None
+            _ => None,
         };
 
         let mut lookup_access = route.as_ref().map_or(access, |(_, _, access)| *access);
         let route_length = route.as_ref().map(|(_, length, _)| *length);
 
-        let mut current = match (route, root_token) {
+        let mut current = match (route, root) {
             _ if let Some(input) = old_input => input,
             (Some((lookup, _, _)), _) => match lookup.result {
-                bray_symbols::MemberLookupResult::Found(crate::lookup::ResolvedName::Surface(
-                    bray_symbols::AnySymbolId::Module(module),
-                )) => {
+                MemberLookupResult::Found(ResolvedName::Surface(bray_symbols::AnySymbolId::Module(module))) => {
                     let origin = binder.source_origin(syntax);
 
                     self.push_resolved_reference(
@@ -400,7 +402,7 @@ impl ExpressionBinder {
                         access,
                     )?
                 }
-                bray_symbols::MemberLookupResult::Found(actual) => {
+                MemberLookupResult::Found(actual) => {
                     panic!("module route resolved a non-module reference: {actual:?}");
                 }
                 result => {
@@ -417,7 +419,7 @@ impl ExpressionBinder {
                     self.push_error(binder, Some(syntax))?
                 }
             },
-            (None, Some(token)) => self.bind_root_reference(binder, scope, syntax, token, access)?,
+            (None, Some((found, token))) => self.bind_root_reference(binder, scope, syntax, token, found, access)?,
             (None, None) => match syntax.access_expressions().next() {
                 Some(nested) => {
                     let nested_access = if syntax.internal_token().is_some() {
@@ -539,6 +541,7 @@ impl ExpressionBinder {
         scope: LocalScopeId,
         syntax: &AccessExpressionSyntax,
         token: bray_syntax::SyntaxToken,
+        found: NameLookupResult<ResolvedName>,
         access: NameAccess,
     ) -> BindingResult<BoundExpressionId, C::UpstreamError>
     where
@@ -550,8 +553,6 @@ impl ExpressionBinder {
         // missing member name, belongs to the member access that follows.
         let is_recovered = token.is_missing();
 
-        let context = self.path_context_for(scope, access);
-
         let contextual_pattern = match name.as_ref() {
             Some(name) => binder.contextual_pattern_binding(scope, name.as_str())?,
             None => None,
@@ -562,10 +563,7 @@ impl ExpressionBinder {
                 return self.push_error(binder, Some(syntax));
             };
 
-            let resolution =
-                classify_reference_result(binder.lookup_reference_identifier(context, syntax.source(), token)?);
-
-            return match resolution {
+            return match classify_reference_result(found) {
                 ReferenceResolution::Unresolved(kind, candidates) => self.push(
                     binder,
                     BoundExpression::PatternReference(BoundPatternReferenceExpression::new(
@@ -586,21 +584,21 @@ impl ExpressionBinder {
             };
         }
 
-        let result = binder.bind_contextual_variant_identifier(context, syntax.source(), token.clone())?;
+        match &found {
+            MemberLookupResult::Found(_) => {}
+            MemberLookupResult::NotFound => {
+                if binder.report_runtime_value(syntax.source(), &token) {
+                    return self.push_error(binder, Some(syntax));
+                }
 
-        if matches!(result, bray_symbols::MemberLookupResult::NotFound) {
-            if binder.report_runtime_value(syntax.source(), &token) {
-                return self.push_error(binder, Some(syntax));
+                if self.unresolved_names == UnresolvedNameBinding::Diagnostic {
+                    binder.report_reference_identifier(syntax.source(), token, &found);
+                }
             }
-
-            if self.unresolved_names == UnresolvedNameBinding::Diagnostic {
-                binder.bind_reference_identifier(context, syntax.source(), token)?;
-            }
+            _ => binder.report_reference_identifier(syntax.source(), token, &found),
         }
 
-        let resolution = classify_reference_result(result);
-
-        match resolution {
+        match classify_reference_result(found) {
             ReferenceResolution::Resolved(target) => {
                 let origin = binder.source_origin(syntax);
 

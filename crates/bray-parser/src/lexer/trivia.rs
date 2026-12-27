@@ -1,4 +1,6 @@
+use std::iter::Chain;
 use std::num::NonZeroU32;
+use std::{option, vec};
 
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
@@ -14,14 +16,47 @@ pub(super) enum TriviaPosition {
     Trailing,
 }
 
+/// The trivia on one side of a token.
+///
+/// Most tokens have at most one trivia on a side, so that needs no allocation.
+#[derive(Default)]
+pub(super) struct ScannedTrivia {
+    first: Option<SyntaxTrivia>,
+    others: Vec<SyntaxTrivia>,
+}
+
+impl ScannedTrivia {
+    /// Returns where the last trivia ends, if there is one.
+    pub(super) fn end(&self) -> Option<TextSize> {
+        self.others.last().copied().or(self.first).map(SyntaxTrivia::end)
+    }
+
+    fn push(&mut self, trivia: SyntaxTrivia) {
+        if self.first.is_none() {
+            self.first = Some(trivia);
+        } else {
+            self.others.push(trivia);
+        }
+    }
+}
+
+impl IntoIterator for ScannedTrivia {
+    type Item = SyntaxTrivia;
+    type IntoIter = Chain<option::IntoIter<SyntaxTrivia>, vec::IntoIter<SyntaxTrivia>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.first.into_iter().chain(self.others)
+    }
+}
+
 /// Scans the whitespace and comments from `start` and adds what is wrong with them to `diagnostics`.
 pub(super) fn scan_trivia(
     snapshot: &SourceSnapshot,
     start: TextSize,
     position: TriviaPosition,
     diagnostics: &mut DiagnosticBag,
-) -> Vec<SyntaxTrivia> {
-    let mut trivia = Vec::new();
+) -> ScannedTrivia {
+    let mut trivia = ScannedTrivia::default();
     let mut cursor = start;
 
     while let Some(item) = scan_trivia_at(snapshot, cursor, position, diagnostics) {

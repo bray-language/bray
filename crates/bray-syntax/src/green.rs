@@ -38,38 +38,50 @@ impl GreenNode {
         assert!(kind.is_node(), "green node kind must be a node");
 
         let mut children = children.into_iter().collect::<Vec<_>>().into_boxed_slice();
-        let full_width = full_width_for_children(&children);
+        let mut full_width = TextSize::ZERO;
+        let mut contains_recovery = false;
+        let mut node_count = 1_u32;
+        let mut leading_trivia_width = TextSize::ZERO;
+        let mut trailing_trivia_width = TextSize::ZERO;
 
         for child in &mut children {
-            if let GreenElement::Node(node) = child
-                && node.contains_recovery()
-                && is_body(kind, node)
-            {
-                *node = node.with_contained_recovery();
+            match child {
+                GreenElement::Token(token) => contains_recovery |= token.presence.is_missing(),
+                GreenElement::Node(node) => {
+                    if node.contains_recovery() && is_body(kind, node) {
+                        *node = node.with_contained_recovery();
+                    }
+
+                    contains_recovery |= node.is_recovered();
+
+                    node_count = node_count
+                        .checked_add(node.node_count())
+                        .expect("a source has fewer nodes than a node count can hold");
+                }
             }
+
+            let width = child.full_width();
+
+            // A child without width, such as a missing token, doesn't move the text of its node.
+            if width == TextSize::ZERO {
+                continue;
+            }
+
+            if full_width == TextSize::ZERO {
+                leading_trivia_width = child.leading_trivia_width();
+            }
+
+            trailing_trivia_width = child.trailing_trivia_width();
+            full_width = checked_add(full_width, width, "green node width");
         }
-
-        let contains_recovery = contains_recovery(&children);
-
-        let node_count = children.iter().fold(1_u32, |count, child| match child {
-            GreenElement::Token(_) => count,
-            GreenElement::Node(node) => count
-                .checked_add(node.node_count())
-                .expect("a source has fewer nodes than a node count can hold"),
-        });
-
-        // A child without width, such as a missing token, doesn't move the text of its node.
-        let has_width = |child: &&GreenElement| child.full_width() != TextSize::ZERO;
-        let first = children.iter().find(has_width);
-        let last = children.iter().rfind(has_width);
 
         Self {
             data: Arc::new(GreenNodeData {
                 kind,
                 full_width,
                 contains_recovery,
-                leading_trivia_width: first.map_or(TextSize::ZERO, GreenElement::leading_trivia_width),
-                trailing_trivia_width: last.map_or(TextSize::ZERO, GreenElement::trailing_trivia_width),
+                leading_trivia_width,
+                trailing_trivia_width,
                 node_count,
                 children,
             }),
@@ -216,13 +228,6 @@ pub(crate) fn hidden_token(children: &[GreenElement]) -> Option<GreenElement> {
         leading_trivia: first.leading_trivia.clone(),
         trailing_trivia: last.trailing_trivia.clone(),
     }))
-}
-
-fn contains_recovery(children: &[GreenElement]) -> bool {
-    children.iter().any(|child| match child {
-        GreenElement::Token(token) => token.presence.is_missing(),
-        GreenElement::Node(node) => node.kind() == SyntaxKind::SkippedSyntax || node.contains_recovery(),
-    })
 }
 
 impl Drop for GreenNodeData {

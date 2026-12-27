@@ -20,7 +20,7 @@ use bray_syntax::StructDeclarationSyntax;
 use super::super::Compilation;
 use super::super::binder::{self, CompilationBindingContext};
 use super::super::checker::checker_query_error;
-use super::super::standard_library::recognized_declaration;
+use super::super::standard_library::{RAW_BUFFER, recognized_declaration};
 use super::super::substitution::{named_type, open_named_type};
 use super::support::{integer_role, symbol_span};
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
@@ -349,7 +349,7 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             .binding_context(self.cancellation)
             .map_err(checker_query_error)?;
 
-        if recognized_declaration(&context, subject.into_any(), "StandardRawBuffer").map_err(checker_query_error)? {
+        if recognized_declaration(&context, subject.into_any(), &RAW_BUFFER).map_err(checker_query_error)? {
             return Ok(StoredParts::Arguments { held: true });
         }
 

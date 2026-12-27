@@ -21,7 +21,7 @@ use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
-use super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate};
+use super::model::{SemanticResolution, TraitOperation, TraitOperationCandidate, candidates_for_literal};
 use super::query::{expression_type, operation_contract_failure, symbol_contract_failure, unit_contract_failure};
 use super::signature::operation_callable_type;
 
@@ -102,11 +102,11 @@ impl Compilation {
             );
         }
 
-        let present = self.present_right_operand(binding_context, &context, unit, role, subject, arguments)?;
-        let trait_arguments = present.as_ref().map_or(arguments, std::slice::from_ref);
+        let mut candidate_for = |arguments: &[TypeId]| {
+            let present = self.present_right_operand(binding_context, &context, unit, role, subject, arguments)?;
+            let trait_arguments = present.as_ref().map_or(arguments, std::slice::from_ref);
 
-        let candidate = self
-            .trait_operation_candidate_data(
+            self.trait_operation_candidate_data(
                 binding_context,
                 unit.key(),
                 role,
@@ -117,8 +117,29 @@ impl Compilation {
                 TraitOperation::Operator(operator),
                 cancellation,
                 diagnostics,
-            )?
-            .map(TraitOperationCandidate::into_candidate);
+            )
+        };
+
+        let semantic_context = bray_checker::semantic_unit_context(binding_context.symbols(), unit);
+        let request = bray_checker::CheckerUnitView::new(unit, &semantic_context, &context);
+
+        // A number gives a literal its own type, and so does a nullable number. Only other types leave a choice.
+        let compared = match binding_context.semantic_values().type_data(subject) {
+            TypeData::Nullable(contained) => *contained,
+            _ => subject,
+        };
+
+        let literal = operands
+            .get(1)
+            .copied()
+            .filter(|_| !built_in(compared))
+            .map(|operand| (operand, bray_checker::numeric_literal_types(request, operand)))
+            .filter(|(_, types)| !types.is_empty());
+
+        let candidates = match &literal {
+            Some((_, types)) => candidates_for_literal(types, |ty| candidate_for(&[ty]))?,
+            None => candidate_for(arguments)?.into_iter().collect(),
+        };
 
         // Without an implementation, operands that all have the operator apply it directly. An operand that never
         // returns fits any other.
@@ -128,7 +149,7 @@ impl Compilation {
                 == Some(bray_compiler_known::RepresentationRole::Never)
         };
 
-        if candidate.is_none()
+        if candidates.is_empty()
             && std::iter::once(subject)
                 .chain(arguments.iter().copied())
                 .all(|operand| never(operand) || built_in(operand))
@@ -142,7 +163,7 @@ impl Compilation {
             unit,
             types,
             operands.iter().copied(),
-            candidate,
+            candidates.into_iter().map(TraitOperationCandidate::into_candidate),
             cancellation,
             diagnostics,
         )?;
@@ -151,8 +172,23 @@ impl Compilation {
             return Ok(None);
         };
 
+        let target = match resolution.selection() {
+            Some(bray_bound_tree::SemanticSelection::Operation(SelectedOperation::Operator { target, .. })) => *target,
+            _ => panic!("an operator expression must select an operator: {resolution:?}"),
+        };
+
+        let mut expectations = Vec::new();
+
+        if let Some((operand, _)) = literal {
+            let right = target
+                .custom_right_operand(binding_context.semantic_values())
+                .expect("the operator of a type without a built-in one comes from an implementation");
+
+            expectations.push((operand, right));
+        }
+
         let BoundExpression::Assignment(_) = expression else {
-            return Ok(Some(resolution));
+            return Ok(Some(resolution.with_expectations(expectations)));
         };
 
         let [destination, _] = operands else {
@@ -170,17 +206,10 @@ impl Compilation {
 
         let operation_type = resolution.result_type().expect("selected operator determines its result type");
 
-        let Some(bray_bound_tree::SemanticSelection::Operation(SelectedOperation::Operator { target, .. })) =
-            resolution.selection()
-        else {
-            return Err(operation_contract_failure(
-                key,
-                SemanticQueryViolation::Unsupported(SemanticDataKind::OperationSelection),
-            ));
-        };
+        expectations.push((*destination, operation_type));
 
         let selection = SelectedOperation::CompoundAssignment(SelectedCompoundAssignment::new(
-            *target,
+            target,
             operation_type,
             assignment_type,
         ));
@@ -188,7 +217,7 @@ impl Compilation {
         Ok(Some(SemanticResolution::new(
             key.expression(),
             assignment_type,
-            [(*destination, operation_type)],
+            expectations,
             Some(selection),
         )))
     }

@@ -402,61 +402,29 @@ where
         })
     }
 
-    pub(crate) fn bind_reference_identifier(
-        &mut self,
-        context: PathBindingContext,
-        source: &SourceSnapshot,
-        token: SyntaxToken,
-    ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
-        let (reference, result) = self.reference_identifier_lookup(context, source, token)?;
-
-        if let Some(reference) = reference {
-            report_lookup_result(self, &reference, DiagnosticNameKind::Value, &result);
-        }
-
-        Ok(result)
-    }
-
-    pub(crate) fn bind_contextual_variant_identifier(
-        &mut self,
-        context: PathBindingContext,
-        source: &SourceSnapshot,
-        token: SyntaxToken,
-    ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
-        let (reference, result) = self.reference_identifier_lookup(context, source, token)?;
-
-        if !matches!(result, MemberLookupResult::NotFound)
-            && let Some(reference) = reference
-        {
-            report_lookup_result(self, &reference, DiagnosticNameKind::Value, &result);
-        }
-
-        Ok(result)
-    }
-
     pub(crate) fn lookup_reference_identifier(
         &self,
         context: PathBindingContext,
         source: &SourceSnapshot,
         token: SyntaxToken,
     ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
-        self.reference_identifier_lookup(context, source, token)
-            .map(|(_, result)| result)
-    }
-
-    fn reference_identifier_lookup(
-        &self,
-        context: PathBindingContext,
-        source: &SourceSnapshot,
-        token: SyntaxToken,
-    ) -> BindingQueryResult<(Option<NameReference>, NameLookupResult<ResolvedName>), C::UpstreamError> {
         let Some(reference) = token_reference(source, token) else {
-            return Ok((None, malformed_lookup()));
+            return Ok(malformed_lookup());
         };
 
-        let result = self.lookup_reference_name(context, &reference)?;
+        self.lookup_reference_name(context, &reference)
+    }
 
-        Ok((Some(reference), result))
+    /// Reports what `lookup_reference_identifier` found for a token, unless it is a declaration.
+    pub(crate) fn report_reference_identifier(
+        &mut self,
+        source: &SourceSnapshot,
+        token: SyntaxToken,
+        result: &NameLookupResult<ResolvedName>,
+    ) {
+        if let Some(reference) = token_reference(source, token) {
+            report_lookup_result(self, &reference, DiagnosticNameKind::Value, result);
+        }
     }
 
     #[cfg(test)]

@@ -97,7 +97,7 @@ where
             Some(declaration)
         };
 
-        let reference = NameReference::new(name.as_str(), source, token.range());
+        let reference = NameReference::new(source, token.range());
 
         self.add_diagnostic(runtime_value_diagnostic(&reference, declaration));
 

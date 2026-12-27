@@ -325,6 +325,7 @@ where
             let purpose = self.operator_operand_purpose(id, *destination);
 
             self.plan_invocation_input((*destination).into(), *destination, purpose)?;
+            self.consume_expression_value(id.into(), self.value_consumer_phase(id), *destination, purpose);
 
             if let Some(SemanticSelection::Operation(SelectedOperation::CompoundAssignment(operator))) =
                 self.selections.expression(id)
@@ -413,7 +414,7 @@ where
         if matches!(
             transfer.kind(),
             BoundControlTransferKind::Yield | BoundControlTransferKind::Break
-        ) && let Some(target) = transfer.target().and_then(|anchor| self.transfer_targets.get(&anchor)).copied()
+        ) && let Some(target) = transfer.target().and_then(|anchor| self.transfer_target(anchor))
             && let Some(destination) = self.builder().value_slot(target)
         {
             let result = self.expression_type(target);

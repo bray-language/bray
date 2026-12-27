@@ -301,7 +301,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         };
 
         let OperatorTarget::BuiltIn(operator) = selected.target() else {
-            panic!("admitted compound assignment retains its scalar operator");
+            let call = self.operator_call(selected.target(), vec![left, right], selected.value_type())?;
+
+            return Ok(self.push_node(call, selected.value_type()));
         };
 
         let operation =

@@ -6,6 +6,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{GenericArgument, TypeData, TypeId};
 
 use crate::representation::{representation_union_type, type_representation};
+use crate::typing::selection::representation_supports_operator;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 use super::super::box_view::{expect_of_join, expects_view, view_box};
@@ -616,8 +617,12 @@ fn propagate_assignment<C>(
     let expected_data = request.semantic_values().type_data(expected);
     let expected = ExpectedType::of_place(expected);
 
-    if assignment.operator().binary_operator().is_some() {
-        if actual.is_none() {
+    if let Some(operator) = assignment.operator().binary_operator() {
+        // An implementation of the operator can take a right operand of another type.
+        let is_built_in = type_representation(request, expected.ty)
+            .is_some_and(|role| representation_supports_operator(role, operator, false));
+
+        if actual.is_none() && is_built_in {
             add_operand_expectation(request, Some(*value), Some(expected), variables, inference);
         }
 

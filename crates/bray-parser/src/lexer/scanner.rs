@@ -31,7 +31,7 @@ pub(super) fn scan_token_at(
     }
 
     let leading_trivia = scan_trivia(snapshot, start, TriviaPosition::Leading, diagnostics);
-    let token_start = leading_trivia.last().map_or(start, |last| last.end());
+    let token_start = leading_trivia.end().unwrap_or(start);
 
     if token_start == snapshot.text_len() {
         return SyntaxToken::end_of_file(token_start).with_leading_trivia(leading_trivia);
@@ -41,7 +41,7 @@ pub(super) fn scan_token_at(
     let trailing_trivia = scan_trivia(snapshot, token.end(), TriviaPosition::Trailing, diagnostics);
 
     // The trivia that ends the source belongs to the end-of-file token.
-    if trailing_trivia.last().is_some_and(|last| last.end() == snapshot.text_len()) {
+    if trailing_trivia.end() == Some(snapshot.text_len()) {
         return token;
     }
 
