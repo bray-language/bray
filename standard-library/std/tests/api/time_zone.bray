@@ -83,9 +83,31 @@ func local_times_can_repeat_or_be_skipped()
         summer.add(std.time.CalendarPeriod(months = 6)) ==
             LocalTimeResolution.Unique(at(eastern, "2025-01-01T13:00:00Z"))
     );
+}
 
-    assert(eastern.resolve(local("-032767-01-01T00:00:00")) matches LocalTimeResolution.Unique(_));
-    assert(eastern.resolve(local("+032767-12-31T23:59:59")) matches LocalTimeResolution.Unique(_));
+func offset_at(pos zone: std.time.TimeZone, pos text: string) -> i32
+{
+    if let LocalTimeResolution.Unique(moment) = zone.resolve(local(text))
+    {
+        assert(moment.local() == local(text));
+
+        return moment.offset().seconds();
+    }
+
+    panic("the clocks show this time once");
+}
+
+@test
+func zones_know_the_whole_calendar()
+{
+    let eastern: std.time.TimeZone = zone("America/New_York");
+    let brussels: std.time.TimeZone = zone("Europe/Brussels");
+
+    assert(offset_at(eastern, "-032767-01-01T00:00:00") == -17762);
+    assert(offset_at(brussels, "-032767-01-01T00:00:10") == 1050);
+    assert(offset_at(eastern, "+032767-07-01T12:00:00") == -14400);
+    assert(offset_at(eastern, "+032767-12-31T23:59:59") == -18000);
+    assert(offset_at(brussels, "+032767-12-31T23:59:59") == 3600);
 }
 
 @test

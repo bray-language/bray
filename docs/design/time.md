@@ -34,6 +34,9 @@ The provider answers only questions about a zone: its name, the rule at a moment
 questions and answers are whole seconds, because timezone rules never change within a second. Bray adds the nanoseconds
 and derives the civil fields.
 
+The libraries give right answers only near the years that people use. The provider therefore asks about a year far in the
+past or the future through one that has the same calendar and the same rules, a multiple of 400 years away.
+
 Demanded provider code and timezone data link from toolchain-supplied static support. Products require no separately
 installed provider DLL, C++ runtime package, or timezone database.
 
