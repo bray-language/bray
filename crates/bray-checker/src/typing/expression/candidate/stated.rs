@@ -281,8 +281,10 @@ where
             .filter(|ty| !ty.is_recovered() && !is_never(self.request, *ty));
 
         if let Some(actual) = actual {
-            let is_present = matches!(self.request.semantic_values().type_data(expected),
-                TypeData::Nullable(contained) if *contained == actual.ty());
+            let is_present = match self.request.semantic_values().type_data(expected) {
+                TypeData::Nullable(contained) => *contained == actual.ty(),
+                _ => false,
+            };
 
             return if actual.ty() == expected || is_present {
                 Fit::Fits
@@ -475,17 +477,19 @@ where
 {
     use BoundStructuredExpressionKind as Kind;
 
-    let is_container = matches!(request.view().expression(expression), Some(BoundExpression::Structured(structured))
-    if matches!(
-        structured.kind(),
-        Kind::Absence
-            | Kind::Array
-            | Kind::ArrayGenerator
-            | Kind::Borrow
-            | Kind::Range
-            | Kind::RepeatedArray
-            | Kind::Tuple
-    ));
+    let is_container = match request.view().expression(expression) {
+        Some(BoundExpression::Structured(structured)) => matches!(
+            structured.kind(),
+            Kind::Absence
+                | Kind::Array
+                | Kind::ArrayGenerator
+                | Kind::Borrow
+                | Kind::Range
+                | Kind::RepeatedArray
+                | Kind::Tuple
+        ),
+        _ => false,
+    };
 
     is_container || contextual_numeric_kind(request, expression).is_some()
 }
