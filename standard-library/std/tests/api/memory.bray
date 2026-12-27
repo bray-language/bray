@@ -43,10 +43,12 @@ func amortized_growth_stops_doubling_at_the_size_limit()
 }
 
 @test
-trusted func layouts_and_raw_buffers() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func layouts_and_raw_buffers()
     uses(raw_memory)
 {
-    let layout: std.memory.MemoryLayout = try std.memory.layout_of<u32>(count = 3);
+    let layout: std.memory.MemoryLayout = std.testing.assert_ok<std.memory.MemoryLayout, std.memory.MemoryLayoutError>(
+        std.memory.layout_of<u32>(count = 3)
+    );
 
     assert(std.memory.size_of<u32>() == 4);
     assert(std.memory.align_of<u32>() > 0);
@@ -59,7 +61,7 @@ trusted func layouts_and_raw_buffers() -> Result<unit, std.memory.MemoryLayoutEr
 
     assert(std.memory.is_null<u32>(null_pointer));
 
-    let mut buffer: std.memory.RawBuffer<u32> = try std.memory.RawBuffer<u32>.with_capacity(2);
+    let mut buffer: std.memory.RawBuffer<u32> = std.memory.RawBuffer<u32>.with_capacity(2);
 
     internal std.memory.initialize_spare<u32>(&mut buffer, 10);
     internal std.memory.initialize_spare<u32>(&mut buffer, 20);
@@ -76,8 +78,6 @@ trusted func layouts_and_raw_buffers() -> Result<unit, std.memory.MemoryLayoutEr
     mutable[1] = 30;
 
     assert(trusted std.memory.read<u32>(std.memory.address_of<u32>(&mutable[1])) == 30);
-
-    return Ok(unit);
 }
 
 /// A value that needs more alignment than a C library gives every allocation.
@@ -87,13 +87,10 @@ struct WideValue
     number: usize;
 }
 
-trusted func append_wide_value(
-    pos buffer: &mut std.memory.RawBuffer<WideValue>,
-    pos number: usize,
-) -> Result<unit, std.memory.MemoryLayoutError>
+trusted func append_wide_value(pos buffer: &mut std.memory.RawBuffer<WideValue>, pos number: usize)
     uses(intrinsic)
 {
-    try internal std.memory.reserve_raw_buffer<WideValue>(
+    internal std.memory.reserve_raw_buffer<WideValue>(
         &mut buffer.*,
         additional = 1,
         growth = internal std.memory.CapacityGrowth.Exact,
@@ -110,12 +107,10 @@ trusted func append_wide_value(
             number = number
         },
     );
-
-    return Ok(unit);
 }
 
 @test
-trusted func growth_keeps_a_large_alignment_and_the_values() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func growth_keeps_a_large_alignment_and_the_values()
     uses(raw_memory)
 {
     let mut left: std.memory.RawBuffer<WideValue> = std.memory.RawBuffer<WideValue>();
@@ -125,8 +120,8 @@ trusted func growth_keeps_a_large_alignment_and_the_values() -> Result<unit, std
     // Each buffer is in the way of the other, so they have to move.
     for number in 0..count
     {
-        try append_wide_value(&mut left, number);
-        try append_wide_value(&mut right, count + number);
+        append_wide_value(&mut left, number);
+        append_wide_value(&mut right, count + number);
     }
 
     let left_values: &[WideValue] = trusted std.memory.initialized_slice<WideValue>(&left);
@@ -137,15 +132,13 @@ trusted func growth_keeps_a_large_alignment_and_the_values() -> Result<unit, std
         assert(left_values[index].number == index);
         assert(right_values[index].number == count + index);
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func refused_growth_keeps_the_buffer() -> Result<unit, std.memory.MemoryLayoutError>
+trusted func refused_growth_keeps_the_buffer()
     uses(raw_memory)
 {
-    let mut buffer: std.memory.RawBuffer<u8> = try std.memory.RawBuffer<u8>.with_capacity(2);
+    let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(2);
 
     internal std.memory.initialize_spare<u8>(&mut buffer, 10);
     internal std.memory.initialize_spare<u8>(&mut buffer, 20);
@@ -153,7 +146,7 @@ trusted func refused_growth_keeps_the_buffer() -> Result<unit, std.memory.Memory
     // No supported system has this much memory.
     let additional: usize = internal std.memory.SIZE_LIMIT / 2;
 
-    assert(!(internal std.memory.try_reserve_bytes(&mut buffer, additional = additional)));
+    assert(internal std.memory.try_reserve_bytes(&mut buffer, additional = additional) matches none);
     assert(std.memory.capacity<u8>(&buffer) == 2);
 
     let values: &[u8] = trusted std.memory.initialized_slice<u8>(&buffer);
@@ -161,8 +154,6 @@ trusted func refused_growth_keeps_the_buffer() -> Result<unit, std.memory.Memory
     assert(values.length() == 2);
     assert(values[0] == 10);
     assert(values[1] == 20);
-
-    return Ok(unit);
 }
 
 @test

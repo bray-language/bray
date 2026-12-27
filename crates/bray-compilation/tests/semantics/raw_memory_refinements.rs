@@ -330,10 +330,10 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
 
             return total;
         }
-        trusted func grow(pos tree: &mut Tree, capacity: usize) -> Result<unit, std.memory.MemoryLayoutError>
+        trusted func grow(pos tree: &mut Tree, capacity: usize)
             uses(manual_alloc, raw_memory)
         {
-            let mut replacement: std.memory.RawBuffer<usize> = try std.memory.RawBuffer<usize>.with_capacity(
+            let mut replacement: std.memory.RawBuffer<usize> = std.memory.RawBuffer<usize>.with_capacity(
                 capacity
             );
 
@@ -357,8 +357,6 @@ fn a_buffer_in_an_input_keeps_its_requirement_through_a_loop_that_changes_anothe
             }
 
             trusted std.memory.raw_buffer_replace<usize>(destination = &mut tree.nodes, source = replacement);
-
-            return Ok(unit);
         }
         "#;
 
@@ -440,11 +438,7 @@ fn a_buffer_keeps_its_requirement_when_a_call_sets_how_much_is_initialized() {
         using std.memory;
         trusted func filled(capacity: usize) -> usize uses(raw_memory, unchecked_init)
         {
-            let mut storage: std.memory.RawBuffer<u8> = match std.memory.RawBuffer<u8>.with_capacity(capacity)
-            {
-                case Ok(value) { yield value; }
-                case Error(_) { return 0; }
-            };
+            let mut storage: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
 
             let initialized: usize = internal std.memory.fill_spare_bytes(
                 &mut storage,
@@ -483,11 +477,7 @@ fn a_buffer_keeps_its_requirement_when_a_call_writes_its_elements_through_a_valu
         }
         trusted func reset(capacity: usize) -> std.memory.RawBuffer<u32> uses(raw_memory)
         {
-            let mut entries: std.memory.RawBuffer<u32> = match std.memory.RawBuffer<u32>.with_capacity(capacity)
-            {
-                case Ok(value) { yield value; }
-                case Error(_) { panic("no memory"); }
-            };
+            let mut entries: std.memory.RawBuffer<u32> = std.memory.RawBuffer<u32>.with_capacity(capacity);
 
             let mut holder: Holder = { values = trusted std.memory.initialized_slice_mut<u32>(&mut entries) };
 
@@ -521,14 +511,7 @@ fn a_buffer_that_a_loop_fills_keeps_its_requirement_when_a_call_writes_its_eleme
         struct Table { entries: std.memory.RawBuffer<u32>; }
         trusted func table(count: usize, sorted: bool) -> Table uses(raw_memory)
         {
-            let created: Result<std.memory.RawBuffer<u32>, std.memory.MemoryLayoutError> =
-                std.memory.RawBuffer<u32>.with_capacity(count);
-
-            let mut entries: std.memory.RawBuffer<u32> = match consume created
-            {
-                case Ok(value) { yield value; }
-                case Error(_) { panic("no memory"); }
-            };
+            let mut entries: std.memory.RawBuffer<u32> = std.memory.RawBuffer<u32>.with_capacity(count);
 
             let mut index: usize = 0;
 

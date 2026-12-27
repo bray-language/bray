@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.host;
 
-using std.numeric;
 using core.target;
 using core.atomic;
 using std.memory;

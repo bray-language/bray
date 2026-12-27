@@ -59,8 +59,8 @@ func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, s
 {
     let identity: std.thread.Id = std.thread.current_id();
     let number: u64 = internal identity.value;
-    let mut from_identity: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
-    let mut from_number: std.format.ByteSink = try std.format.ByteSink(capacity = 0);
+    let mut from_identity: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+    let mut from_number: std.format.ByteSink = std.format.ByteSink(capacity = 0);
 
     try std.format.Argument<std.thread.Id>(&identity).write_to<std.format.ByteSink>(&mut from_identity);
     try std.format.Argument<u64>(&number).write_to<std.format.ByteSink>(&mut from_number);
@@ -69,7 +69,7 @@ func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, s
 
     let mut names: std.collection.HashMap<std.thread.Id, i32> = std.collection.HashMap<std.thread.Id, i32>();
 
-    _ = try names.insert(identity, 7);
+    _ = names.insert(identity, 7);
 
     assert(names.contains_key(&identity));
 

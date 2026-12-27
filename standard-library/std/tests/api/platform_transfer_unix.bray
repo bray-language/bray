@@ -2,7 +2,6 @@
 trusted module bray.standard_library_tests.platform_transfer_unix;
 
 using std.memory;
-using std.numeric;
 using internal std.memory;
 using internal std.platform;
 using std.io;

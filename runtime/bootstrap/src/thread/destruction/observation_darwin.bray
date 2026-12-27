@@ -6,7 +6,6 @@ using core.memory;
 using core.target;
 using std.memory;
 using std.memory.function;
-using std.numeric;
 using internal std.os.unix;
 using internal std.platform;
 using internal std.thread;

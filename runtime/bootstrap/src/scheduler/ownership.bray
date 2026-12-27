@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 using core.atomic;
 using core.target;
 using internal std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.host;
 
 internal const func optional_reference(pos owner: &(Reference?)) -> &Reference

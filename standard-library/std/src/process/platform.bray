@@ -72,15 +72,6 @@ internal func child_result(pos result: Result<unit, std.io.IoError>, kind: Child
     }
 }
 
-internal func allocation_child_error(kind: ChildErrorKind) -> ChildError
-{
-    return
-    {
-        kind = kind,
-        io = internal std.io.io_error(kind = Exhausted, native_code = 0, transferred = 0),
-    };
-}
-
 internal func invalid_child_error(kind: ChildErrorKind) -> ChildError
 {
     return

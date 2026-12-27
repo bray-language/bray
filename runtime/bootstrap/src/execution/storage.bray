@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using std.sync;
-using std.numeric;
 using internal std.sync.spin_lock;
 using internal std.sync.once;
 using internal std.memory;

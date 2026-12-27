@@ -3,7 +3,6 @@ module bray.standard_library_tests.string_operations;
 using std.string;
 using std.string.ScalarCursorIterator;
 using std.bytes;
-using std.iteration;
 using std.testing;
 
 func generically_equal<T>(pos left: T, pos right: T) -> bool
@@ -102,17 +101,17 @@ func surrounded(pos sequence: &[u8], before: usize, after: usize) -> std.bytes.B
 
     for _ in 0..before
     {
-        assert(result.push(97) matches Ok(_));
+        result.push(97);
     }
 
     for byte in sequence.*
     {
-        assert(result.push(byte.*) matches Ok(_));
+        result.push(byte.*);
     }
 
     for _ in 0..after
     {
-        assert(result.push(98) matches Ok(_));
+        result.push(98);
     }
 
     return result;

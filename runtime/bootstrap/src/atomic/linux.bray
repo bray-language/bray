@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.atomic;
 
 using core.memory;
-using std.numeric;
 using std.os.linux;
 
 @abi(c)

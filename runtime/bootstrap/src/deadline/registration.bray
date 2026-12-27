@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.deadline;
 
 using core.target;
-using std.numeric;
 using internal std.memory;
 using internal bray.runtime.bootstrap.heap;
 

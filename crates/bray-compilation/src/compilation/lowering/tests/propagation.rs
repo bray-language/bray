@@ -74,17 +74,19 @@ struct Probe
     bytes: std.bytes.Buffer;
 }
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main(pos stopped: Result<unit, i32>) -> Result<unit, i32>
 {
     {
         let bytes: [u8; 1] = [7];
         let mut values: std.collection.Deque<Probe> = std.collection.Deque<Probe>();
 
-        try values.push_back(
+        values.push_back(
             {
-                bytes = try std.bytes.Buffer.from_slice(&bytes[..]),
+                bytes = std.bytes.Buffer.from_slice(&bytes[..]),
             }
         );
+
+        try stopped;
     }
 
     return Ok(unit);

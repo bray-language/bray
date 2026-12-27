@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted module bray.runtime.bootstrap.tests.worker;
 
-using std.numeric;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.entry;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.execution;

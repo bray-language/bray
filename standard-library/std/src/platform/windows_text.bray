@@ -13,25 +13,16 @@ internal struct AlignedWindowsText
     storage: std.memory.RawBuffer<u16>?;
 }
 
-trusted internal func zeroed_windows_text(pos units: usize) -> Result<std.memory.RawBuffer<u16>, PlatformStatus>
+trusted internal func zeroed_windows_text(pos units: usize) -> std.memory.RawBuffer<u16>
 {
-    if units > usize.MAX >> 1
-    {
-        return Error(exhausted_status());
-    }
-
-    let mut buffer: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>.with_capacity(units)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(exhausted_status()); }
-    };
+    let mut buffer: std.memory.RawBuffer<u16> = std.memory.RawBuffer<u16>.with_capacity(units);
 
     for _ in 0..units
     {
         internal std.memory.initialize_spare<u16>(&mut buffer, 0);
     }
 
-    return Ok(buffer);
+    return buffer;
 }
 
 trusted internal func owned_windows_text(
@@ -55,16 +46,7 @@ trusted internal func owned_windows_text(
         yield 0;
     };
 
-    if units > (usize.MAX >> 1) - extra
-    {
-        return Error(exhausted_status());
-    }
-
-    let mut storage: std.memory.RawBuffer<u16> = match std.memory.RawBuffer<u16>.with_capacity(units + extra)
-    {
-        case Ok(buffer) { yield buffer; }
-        case Error(_) { return Error(exhausted_status()); }
-    };
+    let mut storage: std.memory.RawBuffer<u16> = std.memory.RawBuffer<u16>.with_capacity(units + extra);
 
     let mut index: usize = 0;
 

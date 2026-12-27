@@ -114,20 +114,9 @@ trusted internal func platform_child_spawn(
         }
     };
 
-    let mut actions: std.memory.RawBuffer<u64> = match std.memory.RawBuffer<u64>.with_capacity(
+    let mut actions: std.memory.RawBuffer<u64> = std.memory.RawBuffer<u64>.with_capacity(
         std.os.unix.SPAWN_FILE_ACTION_WORDS
-    )
-    {
-        case Ok(value) { yield value; }
-        case Error(_)
-        {
-            internal release_descriptors(input);
-            internal release_descriptors(output);
-            internal release_descriptors(error);
-
-            return internal std.platform.exhausted_status();
-        }
-    };
+    );
 
     let actions_pointer: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(std.memory.pointer<u64>(&actions));
     let initialized: i32 = std.os.unix.initialize_spawn_actions(actions_pointer);

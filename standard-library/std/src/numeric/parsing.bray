@@ -56,10 +56,6 @@ impl ParseErrorFormat = ParseError(std.format.Format<Destination>)
     }
 }
 
-internal const PLUS_SIGN: u8 = 43;
-
-internal const MINUS_SIGN: u8 = 45;
-
 /// Reads digits, which can follow a `+`, or a `-` if the type has negative numbers. Each step counts in `T`, so it
 /// notices at once when `T` can't hold the number.
 internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseError>
@@ -67,8 +63,8 @@ internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseE
 {
     let bytes: &[u8] = text.as_bytes();
     let count: usize = bytes.length();
-    let is_negative: bool = count > 0 && bytes[0] == MINUS_SIGN && is_signed<T>();
-    let has_sign: bool = is_negative || count > 0 && bytes[0] == PLUS_SIGN;
+    let is_negative: bool = count > 0 && bytes[0] == b"-"[0] && is_signed<T>();
+    let has_sign: bool = is_negative || count > 0 && bytes[0] == b"+"[0];
     let start: usize = if has_sign { yield 1; } else { yield 0; };
 
     if start == count
@@ -128,19 +124,19 @@ internal func is_signed<T>() -> bool
 /// Returns the value of an ASCII digit or letter, where a letter in either case counts on from 10.
 internal func digit_value(pos byte: u8) -> u8?
 {
-    if byte >= 48 && byte <= 57
+    if byte >= b"0"[0] && byte <= b"9"[0]
     {
-        return byte - 48;
+        return byte - b"0"[0];
     }
 
-    if byte >= 65 && byte <= 90
+    if byte >= b"A"[0] && byte <= b"Z"[0]
     {
-        return byte - 65 + 10;
+        return byte - b"A"[0] + 10;
     }
 
-    if byte >= 97 && byte <= 122
+    if byte >= b"a"[0] && byte <= b"z"[0]
     {
-        return byte - 97 + 10;
+        return byte - b"a"[0] + 10;
     }
 
     return none;

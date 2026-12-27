@@ -2,7 +2,6 @@
 trusted module bray.standard_library_tests.platform_transfer_windows;
 
 using std.io;
-using std.numeric;
 using std.io.IoErrorKindEquatable;
 using internal std.io.checked_transfer;
 using std.memory;

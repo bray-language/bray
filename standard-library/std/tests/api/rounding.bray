@@ -1,7 +1,6 @@
 module bray.standard_library_tests.rounding;
 
 using std.numeric;
-using std.testing;
 
 /// The result of every rule for one number, in the order of the rules.
 func integers_of(pos value: r64) -> [i32; 5]

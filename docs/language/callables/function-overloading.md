@@ -67,6 +67,17 @@ An overload declaration is rejected when a call could match two of its arms. Two
 still allowed when a static constraint of one of them never holds for these arguments. An arm for a `T` with
 `with(integer<T>())` and an arm for a structure around `T` are such a pair.
 
+Two arms are also allowed when they state type equalities that never hold together. No type is a borrow of itself, so
+these arms take different sources:
+
+```bray
+func append_values<T, I>(pos to: &mut List<T>, pos values: I)
+    with(I: Iterable, I(Iterable).Element == T);
+
+func append_copies<T, I>(pos to: &mut List<T>, pos values: I)
+    with(T: Copyable, I: Iterable, I(Iterable).Element == &T);
+```
+
 In this comparison, an expression with a constant parameter counts as equal to any value of its type. So arms for
 `Two<N, N>` and `Two<N, N + 1>` are rejected.
 

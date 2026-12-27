@@ -1,7 +1,5 @@
 internal module std.sync.tickets;
 
-using std.numeric;
-
 const MASK: u32 = u16.MAX as u32;
 
 const SHIFT: u32 = 16;

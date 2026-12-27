@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.host;
 
 using internal bray.runtime.bootstrap.event;
-using std.numeric;
 using core.target;
 using core.memory;
 using std.memory;

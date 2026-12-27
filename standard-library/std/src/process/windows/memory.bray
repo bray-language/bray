@@ -2,7 +2,6 @@
 trusted module std.process;
 
 using std.memory;
-using std.numeric;
 using internal std.platform;
 
 trusted internal func windows_text_pointer(pos buffer: &std.memory.RawBuffer<u16>) -> DataPointer<u16>

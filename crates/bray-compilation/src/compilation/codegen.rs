@@ -523,10 +523,6 @@ mod tests {
             &self.capabilities
         }
 
-        fn validate_target(&self, _target: &bray_codegen::CodegenTarget) -> Result<(), CodegenFailure> {
-            Ok(())
-        }
-
         fn generate(&self, request: CodegenRequest<'_>) -> CodegenOutcome {
             self.invocations.fetch_add(1, Ordering::SeqCst);
 

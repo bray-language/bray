@@ -8,39 +8,35 @@ using core.atomic;
 using std.task;
 
 @test
-func imported_buffer_is_destroyed() -> Result<unit, std.memory.MemoryLayoutError>
+func imported_buffer_is_destroyed()
 {
-    let mut buffer: std.bytes.Buffer = try std.bytes.Buffer.with_capacity(2);
+    let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(2);
 
-    try buffer.push(b"A"[0]);
-    try buffer.push(b"B"[0]);
+    buffer.push(b"A"[0]);
+    buffer.push(b"B"[0]);
 
     assert(buffer.length() == 2);
-
-    return Ok(unit);
 }
 
 @test
-func imported_format_sinks_are_destroyed() -> Result<unit, std.memory.MemoryLayoutError>
+func imported_format_sinks_are_destroyed()
 {
-    let sink: std.format.ByteSink = try std.format.ByteSink(capacity = 2);
-    let mut text: std.format.TextSink = try std.format.TextSink(capacity = 2);
+    let sink: std.format.ByteSink = std.format.ByteSink(capacity = 2);
+    let mut text: std.format.TextSink = std.format.TextSink(capacity = 2);
     let text_bytes: &mut std.format.ByteSink = text.as_byte_sink_mut();
 
     assert(sink.as_bytes().is_empty());
-
-    return Ok(unit);
 }
 
 @test
 func imported_buffered_streams_are_destroyed() -> Result<unit, std.io.IoError>
 {
-    let input: std.io.BufferedReader<std.io.StandardInput> = try std.io.BufferedReader<std.io.StandardInput>(
+    let input: std.io.BufferedReader<std.io.StandardInput> = std.io.BufferedReader<std.io.StandardInput>(
         std.io.standard_input(),
         capacity = 8,
     );
 
-    let output: std.io.BufferedWriter<std.io.StandardOutput> = try std.io.BufferedWriter<std.io.StandardOutput>(
+    let output: std.io.BufferedWriter<std.io.StandardOutput> = std.io.BufferedWriter<std.io.StandardOutput>(
         std.io.standard_output(),
         capacity = 8,
     );
@@ -99,11 +95,11 @@ struct BufferElement
 }
 
 @test
-trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<unit, std.memory.MemoryLayoutError>
+trusted async func borrowed_buffer_release_can_repeat_and_refill()
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>.with_capacity(2);
+    let mut buffer: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(2);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
@@ -117,7 +113,7 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
-    let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>.with_capacity(2);
+    let mut replacement: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(2);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut replacement,
@@ -134,17 +130,14 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill() -> Result<uni
     assert(std.memory.initialized_count<BufferElement>(&buffer) == 0);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 12);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 12);
-
-    return Ok(unit);
 }
 
 @test
-trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure(
-) -> Result<unit, std.memory.MemoryLayoutError>
+trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
-    let mut buffer: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<BufferElement>.with_capacity(4);
+    let mut buffer: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(4);
 
     trusted internal std.memory.raw_buffer_push<BufferElement>(
         &mut buffer,
@@ -191,25 +184,18 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure(
     assert(std.memory.initialized_count<BufferElement>(&buffer) == 0);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 321);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 321);
-
-    return Ok(unit);
 }
 
 @test
-trusted async func buffer_replacement_installs_new_contents_before_cleanup_failure(
-) -> Result<unit, std.memory.MemoryLayoutError>
+trusted async func buffer_replacement_installs_new_contents_before_cleanup_failure()
     uses(manual_alloc, raw_memory, unchecked_init)
 {
     let counts = cleanup_counts();
 
     {
-        let mut destination: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<
-            BufferElement
-        >.with_capacity(1);
+        let mut destination: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(1);
 
-        let mut replacement: std.memory.RawBuffer<BufferElement> = try std.memory.RawBuffer<
-            BufferElement
-        >.with_capacity(1);
+        let mut replacement: std.memory.RawBuffer<BufferElement> = std.memory.RawBuffer<BufferElement>.with_capacity(1);
 
         trusted internal std.memory.raw_buffer_push<BufferElement>(
             &mut destination,
@@ -250,8 +236,6 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
 
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 12);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 12);
-
-    return Ok(unit);
 }
 
 struct ScopeOwner

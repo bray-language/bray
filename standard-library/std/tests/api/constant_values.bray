@@ -4,7 +4,6 @@ using std.format;
 using std.fs;
 using std.random;
 using std.sync;
-using std.testing;
 using std.time;
 
 const DELAY: Result<std.time.Duration, std.time.ClockError> = std.time.Duration(1, nanoseconds = 5);

@@ -4,7 +4,6 @@ trusted internal module bray.runtime.bootstrap.task;
 using core.atomic;
 using core.memory;
 using core.target;
-using std.numeric;
 
 internal const CANCELLATION_REQUESTED: usize = 1;
 

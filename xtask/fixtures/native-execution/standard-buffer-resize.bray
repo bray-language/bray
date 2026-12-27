@@ -2,15 +2,15 @@ trusted module std.bytes;
 
 using std.memory;
 
-func main() -> Result<unit, std.memory.MemoryLayoutError>
+func main()
 {
     let first: u8 = 1;
     let second: u8 = 2;
     let third: u8 = 3;
     let bytes: bytes<3> = [first, second, third];
-    let mut buffer: Buffer = try Buffer.from_slice(&bytes[..]);
+    let mut buffer: Buffer = Buffer.from_slice(&bytes[..]);
 
-    try buffer.resize(new_length = 5, fill = 9);
+    buffer.resize(new_length = 5, fill = 9);
 
     let values: &[u8] = buffer.as_slice();
 
@@ -20,6 +20,4 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
     assert(values[2] == 3);
     assert(values[3] == 9);
     assert(values[4] == 9);
-
-    return Ok(unit);
 }

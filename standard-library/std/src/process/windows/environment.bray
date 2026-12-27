@@ -14,11 +14,7 @@ trusted internal func windows_environment(
 {
     let count: usize = entries.length();
 
-    let mut ordered: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>.with_capacity(count)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(internal std.platform.exhausted_status()); }
-    };
+    let mut ordered: std.memory.RawBuffer<usize> = std.memory.RawBuffer<usize>.with_capacity(count);
 
     let mut total: usize = if count == 0
     {
@@ -36,27 +32,17 @@ trusted internal func windows_environment(
         let entry: PlatformEnvironmentEntry = entries[index];
         let key_units: usize = try internal windows_text_units(entry.key, allow_empty = false, allow_equals = false);
         let value_units: usize = try internal windows_text_units(entry.value, allow_empty = true, allow_equals = true);
-        let units: usize = key_units + value_units + 2;
 
-        if total > (usize.MAX >> 1) - units || key_total > (usize.MAX >> 1) - key_units
-        {
-            return Error(internal std.platform.exhausted_status());
-        }
-
-        total += units;
+        total += key_units + value_units + 2;
         key_total += key_units;
 
         internal std.memory.initialize_spare<usize>(&mut ordered, index);
     }
 
-    let mut keys: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(key_total);
+    let mut keys: std.memory.RawBuffer<u16> = internal std.platform.zeroed_windows_text(key_total);
     let key_units: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut keys);
 
-    let mut offsets: std.memory.RawBuffer<usize> = match std.memory.RawBuffer<usize>.with_capacity(count)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return Error(internal std.platform.exhausted_status()); }
-    };
+    let mut offsets: std.memory.RawBuffer<usize> = std.memory.RawBuffer<usize>.with_capacity(count);
 
     let mut key_offset: usize = 0;
 
@@ -83,7 +69,7 @@ trusted internal func windows_environment(
 
     order.sort_unstable();
 
-    let mut storage: std.memory.RawBuffer<u16> = try internal std.platform.zeroed_windows_text(total);
+    let mut storage: std.memory.RawBuffer<u16> = internal std.platform.zeroed_windows_text(total);
     let destination: &mut [u16] = trusted std.memory.initialized_slice_mut<u16>(&mut storage);
     let values: &[usize] = trusted std.memory.initialized_slice<usize>(&ordered);
     let mut offset: usize = 0;

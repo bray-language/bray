@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap;
 
 using internal bray.runtime.bootstrap.domain;
-using std.numeric;
 using core.target;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.storage;

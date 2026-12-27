@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.provider;
 using internal bray.runtime.bootstrap.pool;
 using internal bray.runtime.bootstrap.host;
