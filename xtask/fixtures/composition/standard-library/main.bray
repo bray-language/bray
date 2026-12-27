@@ -1,9 +1,30 @@
 module composition.standard_library;
 
+using composition.api;
+using std.simd;
 using std.testing;
 
 @test
 func run()
 {
     assert(std.testing.assert_ok<i32, unit>(Ok(42)) == 42);
+    vectors_pass_between_products();
+}
+
+func vectors_pass_between_products()
+{
+    let mut valid: [bool; 16] = [true; 16];
+
+    valid[3] = false;
+
+    let left: composition.api.Samples =
+    {
+        values = std.simd.Simd<i32, 16>([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
+        valid = std.simd.SimdMask<16>(valid),
+    };
+
+    let sum = composition.api.add_samples(left, std.simd.Simd<i32, 16>.splat(100));
+
+    assert(sum.valid.all());
+    assert(sum.values.to_array() == [101, 102, 103, 100, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116]);
 }

@@ -148,6 +148,8 @@ pub enum MirOperationKind {
         /// Right input.
         right: MirOperand,
     },
+    /// Apply one operation to the elements of arrays.
+    Elements(crate::MirElements),
     /// Construct a tuple, fixed-array, or range value.
     Aggregate(MirAggregate),
     /// Construct a declared or compiler-known value.

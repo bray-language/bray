@@ -1,0 +1,20 @@
+module api;
+
+using std.simd;
+using std.simd.SimdAdd;
+
+@copy
+struct Samples
+{
+    values: std.simd.Simd<i32, 16>;
+    valid: std.simd.SimdMask<16>;
+}
+
+func add_samples(pos left: Samples, pos right: std.simd.Simd<i32, 16>) -> Samples
+{
+    return
+    {
+        values = left.valid.select(when_true = left.values + right, when_false = right),
+        valid = right.equal_elements(right),
+    };
+}

@@ -568,18 +568,17 @@ impl TypeInferenceContext {
                 continue;
             }
 
+            let is_borrowed = self.nodes[index].is_borrowed;
             let expectations = std::mem::take(&mut self.nodes[index].expectations);
 
             // A value that fits its place doesn't need the type of another value, which the place checks as well.
             let ignores_values = !compares_values
                 || expectations.iter().any(|expectation| {
-                    expectation.origin == ExpectationOrigin::Place && self.accepts(expectation.ty, actual.ty)
+                    expectation.origin == ExpectationOrigin::Place && self.fits(expectation.ty, actual.ty, is_borrowed)
                 });
 
             for expectation in &expectations {
-                if ignores_values && expectation.is_of_value()
-                    || self.compatibility(expectation.ty, actual.ty) != TypeCompatibility::Incompatible
-                {
+                if ignores_values && expectation.is_of_value() || self.fits(expectation.ty, actual.ty, is_borrowed) {
                     continue;
                 }
 
@@ -757,6 +756,12 @@ impl TypeInferenceContext {
     /// Whether a value of type `actual` can go where `expected` is expected.
     pub(super) fn accepts(&self, expected: TypeId, actual: TypeId) -> bool {
         self.compatibility(expected, actual) != TypeCompatibility::Incompatible
+    }
+
+    /// Whether an expression of type `actual` can go where `expected` is expected. A borrow reads the storage of its
+    /// operand as the expected type, so a `T` there can't become a `T?`.
+    fn fits(&self, expected: TypeId, actual: TypeId, is_borrowed: bool) -> bool {
+        self.accepts(expected, actual) && !(is_borrowed && self.implicit_compatibilities.contains(&(expected, actual)))
     }
 
     fn compatibility(&self, expected: TypeId, actual: TypeId) -> TypeCompatibility {

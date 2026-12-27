@@ -170,6 +170,11 @@ impl MirOperationKind {
                     visit_operand(operand, &mut visit);
                 }
             }
+            Self::Elements(elements) => {
+                for operand in elements.operands() {
+                    visit_operand(operand, &mut visit);
+                }
+            }
             Self::Text(operation) => {
                 for operand in operation.operands() {
                     visit_operand(operand, &mut visit);
@@ -396,6 +401,7 @@ pub fn for_each_operation_storage(operation: &MirOperationKind, mut visit: impl 
         | MirOperationKind::Binary { .. }
         | MirOperationKind::Convert { .. }
         | MirOperationKind::NumericConversion { .. }
+        | MirOperationKind::Elements(_)
         | MirOperationKind::Aggregate(_)
         | MirOperationKind::Construct(_)
         | MirOperationKind::NullableQuery(_)

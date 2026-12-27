@@ -109,108 +109,116 @@ impl Compilation {
     fn candidate_constraints_are_established_under(
         &self,
         candidate: &ImplementationCandidate,
-        substitution: bray_symbols::GenericSubstitutionId,
+        substitution: GenericSubstitutionId,
         evidence: ConstraintEvidence<'_>,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let values = self.semantic_value_store()?;
-
         for constraint in candidate.constraints() {
-            let (subject, application) = match constraint {
-                GenericConstraintTemplate::Resolved(constraint) => match constraint.kind() {
-                    CheckedConstraintKind::TraitSatisfaction { subject, application } => {
-                        let subject = values
-                            .substitute_type(subject, substitution)
-                            .map_err(FactQueryError::SemanticValueStore)?;
-
-                        let application = values
-                            .substitute_trait_application(application, substitution)
-                            .map_err(FactQueryError::SemanticValueStore)?;
-
-                        (subject, application)
-                    }
-                    CheckedConstraintKind::Predicate(predicate) => {
-                        if !evidence.declares_predicate(self, predicate, substitution)? {
-                            return Ok(false);
-                        }
-
-                        continue;
-                    }
-                    CheckedConstraintKind::TypeEquality { left, right } => {
-                        if !declares_equality(values, evidence, (left, right), substitution)? {
-                            return Ok(false);
-                        }
-
-                        continue;
-                    }
-                    CheckedConstraintKind::Condition { condition, subject } => {
-                        if !self.declares_condition(evidence, (condition, subject), substitution, cancellation)? {
-                            return Ok(false);
-                        }
-
-                        continue;
-                    }
-                },
-                GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
-                    let resolved =
-                        self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
-
-                    let Some(resolved) = resolved.value() else {
-                        return Ok(false);
-                    };
-
-                    *resolved
-                }
-                GenericConstraintTemplate::Source { ordinal, .. } => {
-                    let declared =
-                        match self.source_constraint_predicate(candidate, *ordinal, evidence, cancellation)? {
-                            Some(predicate) => evidence.declares_predicate(self, predicate, substitution)?,
-                            None => false,
-                        };
-
-                    if !declared {
-                        return Ok(false);
-                    }
-
-                    continue;
-                }
-                GenericConstraintTemplate::TypeEquality {
-                    left: TypeExpressionTemplate::Resolved(left),
-                    right: TypeExpressionTemplate::Resolved(right),
-                    ..
-                } => {
-                    if !declares_equality(values, evidence, (*left, *right), substitution)? {
-                        return Ok(false);
-                    }
-
-                    continue;
-                }
-                GenericConstraintTemplate::Condition {
-                    condition,
-                    subject: TypeExpressionTemplate::Resolved(subject),
-                    ..
-                } => {
-                    if !self.declares_condition(evidence, (*condition, *subject), substitution, cancellation)? {
-                        return Ok(false);
-                    }
-
-                    continue;
-                }
-                GenericConstraintTemplate::TypeEquality { .. } | GenericConstraintTemplate::Condition { .. } => {
-                    return Ok(false);
-                }
-            };
-
-            if !evidence
-                .declared
-                .contains(&CheckedConstraintKind::TraitSatisfaction { subject, application })
-                && !self.evidence_selects_implementation(candidate, subject, application, evidence, cancellation)?
+            if !self.evidence_establishes_constraint(candidate, constraint, substitution, evidence, cancellation)?
+                && !self.constraint_holds_alone(constraint, substitution, evidence, cancellation)?
             {
                 return Ok(false);
             }
         }
 
         Ok(true)
+    }
+
+    /// Whether a constraint holds without the declared constraints. A search that has none decides that for all
+    /// constraints of a candidate together.
+    fn constraint_holds_alone(
+        &self,
+        constraint: &GenericConstraintTemplate,
+        substitution: GenericSubstitutionId,
+        evidence: ConstraintEvidence<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        if evidence.declared.is_empty() {
+            return Ok(false);
+        }
+
+        let owner = self.semantic_value_store()?.generic_substitution_data(substitution).owner();
+
+        match self.evaluate_constraint_once(owner, constraint, substitution, cancellation) {
+            Ok(outcome) => Ok(*outcome.value() == ProofOutcome::Proven),
+            Err(FactQueryError::Cycle(_)) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Whether the declared constraints show one that a candidate requires.
+    fn evidence_establishes_constraint(
+        &self,
+        candidate: &ImplementationCandidate,
+        constraint: &GenericConstraintTemplate,
+        substitution: GenericSubstitutionId,
+        evidence: ConstraintEvidence<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+
+        let (subject, application) = match constraint {
+            GenericConstraintTemplate::Resolved(constraint) => match constraint.kind() {
+                CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                    let subject = values
+                        .substitute_type(subject, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    let application = values
+                        .substitute_trait_application(application, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?;
+
+                    (subject, application)
+                }
+                CheckedConstraintKind::Predicate(predicate) => {
+                    return evidence.declares_predicate(self, predicate, substitution);
+                }
+                CheckedConstraintKind::TypeEquality { left, right } => {
+                    return declares_equality(values, evidence, (left, right), substitution);
+                }
+                CheckedConstraintKind::Condition { condition, subject } => {
+                    return self.declares_condition(evidence, (condition, subject), substitution, cancellation);
+                }
+            },
+            GenericConstraintTemplate::TraitSatisfaction { subject, application, .. } => {
+                let resolved =
+                    self.resolve_trait_satisfaction_constraint(subject, application, substitution, cancellation)?;
+
+                let Some(resolved) = resolved.value() else {
+                    return Ok(false);
+                };
+
+                *resolved
+            }
+            GenericConstraintTemplate::Source { ordinal, .. } => {
+                return match self.source_constraint_predicate(candidate, *ordinal, evidence, cancellation)? {
+                    Some(predicate) => evidence.declares_predicate(self, predicate, substitution),
+                    None => Ok(false),
+                };
+            }
+            GenericConstraintTemplate::TypeEquality {
+                left: TypeExpressionTemplate::Resolved(left),
+                right: TypeExpressionTemplate::Resolved(right),
+                ..
+            } => {
+                return declares_equality(values, evidence, (*left, *right), substitution);
+            }
+            GenericConstraintTemplate::Condition {
+                condition,
+                subject: TypeExpressionTemplate::Resolved(subject),
+                ..
+            } => {
+                return self.declares_condition(evidence, (*condition, *subject), substitution, cancellation);
+            }
+            GenericConstraintTemplate::TypeEquality { .. } | GenericConstraintTemplate::Condition { .. } => {
+                return Ok(false);
+            }
+        };
+
+        Ok(evidence
+            .declared
+            .contains(&CheckedConstraintKind::TraitSatisfaction { subject, application })
+            || self.evidence_selects_implementation(candidate, subject, application, evidence, cancellation)?)
     }
 
     /// Whether the type conditions that the declared constraints state show the one that a candidate requires.

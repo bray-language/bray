@@ -185,7 +185,7 @@ impl ImplementationHeaderIndex {
         Self { buckets, positions }
     }
 
-    pub(super) fn compatible_headers(
+    pub(in crate::compilation) fn compatible_headers(
         &self,
         subject: TypeId,
         trait_definition: TraitSymbolId,

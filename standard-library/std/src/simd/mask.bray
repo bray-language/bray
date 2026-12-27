@@ -1,0 +1,68 @@
+module std.simd;
+
+/// Holds `N` Boolean values, one for each element of a comparison.
+@copy
+@layout(transparent)
+struct SimdMask<const N: usize>
+    with(is_vector_length(N))
+{
+    internal elements: [bool; N];
+
+    /// Takes the elements of an array in order.
+    const construct(pos elements: [bool; N]) -> Self
+        executes(pure, total)
+    {
+        return
+        {
+            elements = elements,
+        };
+    }
+
+    /// Puts the same value in every element.
+    const construct splat(pos value: bool) -> Self
+        executes(pure, total)
+    {
+        return
+        {
+            elements = [value; N],
+        };
+    }
+}
+
+impl SimdMask<N>
+{
+    /// Returns the elements in order.
+    const func to_array() -> [bool; N]
+        executes(pure, total)
+    {
+        return self.elements;
+    }
+
+    /// Tests whether an element is true.
+    const func any() -> bool
+        executes(pure, total)
+    {
+        return mask_any<N>(self.elements);
+    }
+
+    /// Tests whether every element is true.
+    const func all() -> bool
+        executes(pure, total)
+    {
+        return mask_all<N>(self.elements);
+    }
+
+    /// Returns a number whose bit `i` is set when element `i` is true.
+    const func bits() -> u64
+        executes(pure, total)
+    {
+        return mask_bits<N>(self.elements);
+    }
+
+    /// Takes each element from `when_true` where the mask is true, and from `when_false` elsewhere.
+    const func select<T>(when_true: Simd<T, N>, when_false: Simd<T, N>) -> Simd<T, N>
+        with(T: Copyable, vector_element<T>())
+    {
+        return Simd<T, N>(elements_select<T, N>(self.elements, when_true.elements, when_false.elements));
+    }
+}

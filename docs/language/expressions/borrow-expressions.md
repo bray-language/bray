@@ -37,6 +37,11 @@ The operand names the storage that is borrowed. For `node: box[Heap] Node`, `&no
 borrows the stored `Node`. For `counter: &mut Counter`, `&counter.*` is a shared reborrow of the `Counter` and
 `&mut counter.*` is a mutable reborrow.
 
+When a borrow of `U` is expected, the operand must have the type `U` itself.
+[Value type acceptance](expression-context.md#value-type-acceptance) constructs a present nullable value from a value of
+type `T`, but the storage of a `T` is not the storage of a `T?`. `&count` with `count: i32` is therefore rejected where
+`&i32?` is expected. A local of type `i32?` that is initialized with `count` can be borrowed instead.
+
 [Borrow rules](../ownership-and-borrowing/borrow-rules.md) define borrow compatibility, storage requirements, and
 exclusivity.
 

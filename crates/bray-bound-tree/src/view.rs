@@ -81,6 +81,20 @@ impl<'unit> BoundUnitView<'unit> {
             )
     }
 
+    /// Returns the integer literal under a prefix `-`, which together spell one value.
+    pub fn negated_integer_literal(self, id: BoundExpressionId) -> Option<crate::BoundLiteralExpression> {
+        let BoundExpression::Unary(unary) = self.expression(id).filter(|_| self.is_negated_literal(id))? else {
+            return None;
+        };
+
+        match self.expression(unary.operands()[0]) {
+            Some(BoundExpression::Literal(literal)) if literal.kind() == crate::BoundLiteralKind::Integer => {
+                Some(*literal)
+            }
+            _ => None,
+        }
+    }
+
     /// Returns the real and imaginary literal operands of a complex literal expression.
     ///
     /// The real literal may have a leading minus. Addition or subtraction supplies the

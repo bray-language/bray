@@ -107,6 +107,11 @@ pub(super) fn remap_operation(operation: &mut MirOperationKind, mappings: &impl 
                 operand.remap_local_ids(mappings);
             }
         }
+        MirOperationKind::Elements(elements) => {
+            for operand in Arc::make_mut(&mut elements.operands) {
+                operand.remap_local_ids(mappings);
+            }
+        }
         MirOperationKind::Text(operation) => {
             for operand in Arc::make_mut(&mut operation.operands) {
                 operand.remap_local_ids(mappings);

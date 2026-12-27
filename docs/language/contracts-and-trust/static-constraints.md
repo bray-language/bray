@@ -71,6 +71,7 @@ A type condition states what is true of a type. It follows from the type, and no
 | `disposable<T>()` | A value of type `T` can end anywhere. Its end is synchronous and returns no error. |
 | `atomic<T>()` | The target can read, write and replace a value of type `T` in one atomic step. |
 | `integer<T>()` | `T` is an integer type. |
+| `vector_element<T>()` | `T` is a number that a vector register holds several of. |
 
 The conditions are ambient predicates that are valid in static constraint context. They have no package path and
 need no `using`.
@@ -147,6 +148,11 @@ Threads can also share a value of a transferable type.
 
 The [signed, unsigned and machine-sized integer types](../types/scalar-types.md) satisfy `integer<T>()`. A structure
 around an integer doesn't. The condition gives generic code no operators, because those come from traits.
+
+### Vector elements
+
+The integer types of 8, 16, 32 and 64 bits, `isize`, `usize`, `r32` and `r64` satisfy `vector_element<T>()` on every
+target. A structure around one of them doesn't.
 
 ## Navigation
 

@@ -8,6 +8,7 @@ mod control;
 mod core;
 mod edge;
 mod effect;
+mod elements;
 mod forwarding;
 mod memory;
 mod merge;

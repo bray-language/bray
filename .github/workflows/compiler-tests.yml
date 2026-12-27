@@ -17,6 +17,13 @@ on:
       - 'docs/language/lexical-grammar.ebnf'
   schedule:
     - cron: '23 1 * * *'
+  # The macOS workflow calls this one.
+  workflow_call:
+    inputs:
+      image:
+        description: The runner image.
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       image:

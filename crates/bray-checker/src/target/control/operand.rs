@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedLiteralValues, CheckedSemanticSelections,
     InlineAssemblyConstraint, InlineAssemblyOperand, InlineAssemblyOperandKind as Kind, MAX_INLINE_ASSEMBLY_OPERANDS,
@@ -10,21 +12,28 @@ use bray_diagnostics::{
 use bray_symbols::{CallableExecution, ConstantValueId, ConstantValueKind, TypeData, TypeId};
 use bray_target::TargetControlSupport;
 
-use super::contract::{ConstraintRejection, RegisterTypeMismatch, check_register_type, parse_constraint};
+use super::contract::{
+    ConstraintRejection, RegisterTypeMismatch, check_register_type, check_vector_register_type, parse_constraint,
+};
 use super::operation::{LiteralText, Rejection};
 use crate::diagnostic::expression_span;
-use crate::{CheckerRequestContext, CheckerSource, CheckerUnitView};
+use crate::representation::transparent_storage;
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerSource, CheckerUnitView};
 
 pub(super) type CheckedAssemblyOperands = ([Option<InlineAssemblyOperand>; MAX_INLINE_ASSEMBLY_OPERANDS], u8);
 
 /// The structural type arguments of one assembly call with the arguments that carry them.
-pub(super) struct AssemblyGroups {
+pub(super) struct AssemblyGroups<'vectors> {
     /// The call, which carries the output type.
     pub(super) call: BoundExpressionId,
     pub(super) inputs: (TypeId, BoundExpressionId),
     pub(super) outputs: Option<TypeId>,
     pub(super) labels: Option<(TypeId, BoundExpressionId)>,
+    pub(super) vectors: &'vectors VectorOperands,
 }
+
+/// The type and the number of the elements of each operand that is an array in storage.
+pub(super) type VectorOperands = BTreeMap<TypeId, (RepresentationRole, usize)>;
 
 /// The next unused element of each group, in constraint order.
 #[derive(Default)]
@@ -42,7 +51,7 @@ pub(super) fn checked_operands<C>(
     control: TargetControlSupport,
     constraints: &LiteralText<'_>,
     ranges: &[(usize, usize)],
-    groups: AssemblyGroups,
+    groups: AssemblyGroups<'_>,
     selections: &CheckedSemanticSelections,
 ) -> Result<CheckedAssemblyOperands, Rejection>
 where
@@ -128,7 +137,7 @@ where
             return Err(Rejection::Recovered);
         }
 
-        check_operand_type(request, parsed, ty, source, pointer_width)?;
+        check_operand_type(request, parsed, ty, source, pointer_width, groups.vectors)?;
 
         // Only input operands have an element in the inputs tuple, and `element` found it.
         let input_expression = input
@@ -280,6 +289,7 @@ fn check_operand_type<C>(
     ty: TypeId,
     source: CheckerSource<'_>,
     pointer_width: u16,
+    vectors: &VectorOperands,
 ) -> Result<(), Rejection>
 where
     C: CheckerRequestContext + ?Sized,
@@ -304,7 +314,14 @@ where
         }
         Kind::Label => check_label_type(request, ty).map_err(|problem| constraint_problem(source, problem)),
         Kind::Input | Kind::Output | Kind::LateOutput | Kind::InOut | Kind::EarlyInOut => {
-            check_register_type(representation, constraint.class(), pointer_width).map_err(|mismatch| {
+            let checked = match vectors.get(&ty) {
+                Some(&(element, count)) => {
+                    check_vector_register_type(element, count, constraint.class(), pointer_width)
+                }
+                None => check_register_type(representation, constraint.class(), pointer_width),
+            };
+
+            checked.map_err(|mismatch| {
                 constraint_problem(source, |constraint| match mismatch {
                     RegisterTypeMismatch::NoRepresentation => Problem::RegisterTypeNoRepresentation { constraint },
                     RegisterTypeMismatch::NotScalar => Problem::RegisterTypeNotScalar { constraint },
@@ -322,11 +339,44 @@ where
                         width: u64::from(width),
                         limit: u64::from(limit),
                     },
+                    RegisterTypeMismatch::VectorInScalarClass => Problem::RegisterVectorInScalarClass { constraint },
+                    RegisterTypeMismatch::VectorWidth { width, register } => {
+                        Problem::RegisterVectorWidth { constraint, width, register: u64::from(register) }
+                    }
                 })
             })
         }
         Kind::Immediate | Kind::Symbol | Kind::Memory => Ok(()),
     }
+}
+
+/// Returns the elements of each operand that is an array in storage. A transparent structure has the storage of its
+/// field.
+pub(super) fn vector_operands<C>(
+    request: CheckerUnitView<'_, C>,
+    groups: &[TypeId],
+) -> Result<VectorOperands, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
+    let mut vectors = VectorOperands::new();
+
+    for ty in groups.iter().filter_map(|group| tuple_elements(request, *group)).flatten() {
+        let storage = transparent_storage(request.context(), ty)?;
+
+        let TypeData::Array { element, .. } = values.type_data(storage) else {
+            continue;
+        };
+
+        let element = crate::representation::type_representation(request, *element);
+
+        if let Some(vector) = element.zip(crate::constant::known_array_length(values, storage)) {
+            vectors.insert(ty, vector);
+        }
+    }
+
+    Ok(vectors)
 }
 
 /// Reads the literal integer of an immediate operand, written in place in the inputs tuple.

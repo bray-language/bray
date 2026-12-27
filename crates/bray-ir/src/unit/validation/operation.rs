@@ -130,6 +130,11 @@ pub(super) fn validate_operation(
             validate_operand(unit, left, block, Some(id))?;
             validate_operand(unit, right, block, Some(id))?;
         }
+        MirOperationKind::Elements(elements) => {
+            for operand in elements.operands() {
+                validate_operand(unit, operand, block, Some(id))?;
+            }
+        }
         MirOperationKind::PatternProjection { subject, .. } => {
             validate_operand(unit, subject, block, Some(id))?;
         }
@@ -227,6 +232,7 @@ fn allows_operation(block_kind: MirBlockKind, kind: &MirOperationKind) -> bool {
         | MirOperationKind::TraitViewMethod { .. }
         | MirOperationKind::Unary { .. }
         | MirOperationKind::Binary { .. }
+        | MirOperationKind::Elements(_)
         | MirOperationKind::PatternProjection { .. }
         | MirOperationKind::Aggregate(_)
         | MirOperationKind::Construct(_)
@@ -257,6 +263,7 @@ fn validate_operation_result(
             | MirOperationKind::TraitViewMethod { .. }
             | MirOperationKind::Unary { .. }
             | MirOperationKind::Binary { .. }
+            | MirOperationKind::Elements(_)
             | MirOperationKind::PatternProjection { .. }
             | MirOperationKind::Aggregate(_)
             | MirOperationKind::Construct(_)

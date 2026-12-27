@@ -200,7 +200,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 function.as_global_value().as_pointer_value().into()
             } else if let Some(input) = descriptor.runtime_input() {
-                self.structural_operand(input_value, input_type, input)?
+                let value = self.structural_operand(input_value, input_type, input)?;
+
+                self.register_value(value, descriptor.ty())?
             } else {
                 continue;
             };
@@ -240,11 +242,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let function_type = match outputs.as_slice() {
             [] => self.types.context().void_type().fn_type(&parameter_types, false),
-            [output] => self.types.map(output.ty())?.fn_type(&parameter_types, false),
+            [output] => self.register_type(output.ty())?.fn_type(&parameter_types, false),
             outputs => {
                 let fields = outputs
                     .iter()
-                    .map(|output| self.types.map(output.ty()))
+                    .map(|output| self.register_type(output.ty()))
                     .collect::<Result<Vec<_>, _>>()?;
 
                 self.types
@@ -350,7 +352,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let mut result = self.zeroed_value(output_type, "assembly.result")?;
 
-        for (ordinal, _) in outputs.iter().enumerate() {
+        for (ordinal, output) in outputs.iter().enumerate() {
             let value = if outputs.len() == 1 {
                 raw
             } else {
@@ -363,6 +365,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     )?,
                 )?
             };
+
+            let value = self.value_from_register(value, output.ty())?;
 
             result = self.insert_aggregate_field(result, &fields, ordinal, value)?;
         }

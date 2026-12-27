@@ -1,12 +1,13 @@
 use bray_binder::SymbolQueryProvider;
 use bray_checker::CheckerUnitView;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, GenericArgument, GenericConstraintObligationKey, GenericDeclarationTemplateQuery, GenericOwnerId,
+    AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstantTermId, GenericArgument,
+    GenericConstraintObligationKey, GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId,
     GenericSubstitutionId, ImplementationSymbolId, InherentTypeMemberSymbolId, ProofOutcome, SemanticValueStore,
     SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeExpressionTemplatePart, TypeId,
 };
@@ -194,8 +195,8 @@ impl Compilation {
                 Err(error) => return Err(error),
             };
 
-            if unmet && !failed.contains(&applied) {
-                failed.push(applied);
+            if unmet && !failed.iter().any(|(application, _)| *application == applied) {
+                failed.push((applied, concrete.then_some(obligation)));
             }
         }
 
@@ -205,19 +206,88 @@ impl Compilation {
 
         let checker = self.checker_context(cancellation)?;
 
-        for application in failed {
+        for (application, obligation) in failed {
+            let constraint = match obligation {
+                Some(obligation) => self.unmet_constraint_name(obligation, cancellation)?,
+                None => None,
+            };
+
+            let name = constraint.map(|name| {
+                DiagnosticNote::new(DiagnosticNoteKind::NameUnmetTypeConstraint)
+                    .with_arg(DiagnosticArg::referenced_name(name))
+            });
+
+            let error = Diagnostic::new(DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied, SeverityKind::Error)
+                .with_arg(DiagnosticArg::actual_type(
+                    bray_checker::diagnostic_type(&checker, application).map_err(FactQueryError::from)?,
+                ))
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeConstraint, span));
+
             diagnostics.add(
-                Diagnostic::new(DiagnosticKind::CheckingGenericTypeConstraintUnsatisfied, SeverityKind::Error)
-                    .with_arg(DiagnosticArg::actual_type(
-                        bray_checker::diagnostic_type(&checker, application).map_err(FactQueryError::from)?,
-                    ))
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsatisfiedTypeConstraint, span))
+                name.into_iter()
+                    .fold(error, Diagnostic::with_note)
                     .with_note(DiagnosticNote::new(DiagnosticNoteKind::MeetTypeConstraints)),
             );
         }
 
         Ok(())
+    }
+
+    /// Returns the name of the first constraint that some known arguments don't meet, if a single declaration states it.
+    fn unmet_constraint_name(
+        &self,
+        obligation: GenericConstraintObligationKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<DiagnosticName>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let constraints = context
+            .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(obligation.owner()))
+            .map_err(binding_query_error)?;
+
+        for constraint in constraints.value().constraints() {
+            let constraint = constraint.kind();
+            let applied = self.applied_condition(constraint, obligation.substitution(), cancellation)?;
+
+            if self.closed_condition_outcome(applied, cancellation)? != ProofOutcome::Disproven {
+                continue;
+            }
+
+            let values = self.semantic_value_store()?;
+
+            let declaration = match constraint {
+                CheckedConstraintKind::Condition { condition, .. } => return Ok(Some(DiagnosticName::of(&condition))),
+                CheckedConstraintKind::TraitSatisfaction { application, .. } => {
+                    Some(values.trait_application_data(application).definition().into())
+                }
+                CheckedConstraintKind::Predicate(predicate) => predicate
+                    .condition()
+                    .and_then(|condition| called_declaration(values, condition)),
+                CheckedConstraintKind::TypeEquality { .. } => None,
+            };
+
+            let Some(declaration) = declaration else {
+                return Ok(None);
+            };
+
+            return Ok(context
+                .member_name(declaration)
+                .map_err(binding_query_error)?
+                .map(DiagnosticName::of));
+        }
+
+        Ok(None)
+    }
+}
+
+/// Returns the function or the predicate that a condition calls, if it is one call.
+fn called_declaration(values: &SemanticValueStore, condition: ConstantTermId) -> Option<AnySymbolId> {
+    match values.constant_term_data(condition) {
+        ConstantTermData::Typed { term, .. } => called_declaration(values, *term),
+        ConstantTermData::Call { callable, .. } => Some(values.callable_instance_data(*callable).definition().symbol()),
+        ConstantTermData::PredicateCall { predicate, .. } => Some(predicate.definition().into_any()),
+        _ => None,
     }
 }
 

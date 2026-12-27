@@ -1,11 +1,12 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundUnqualifiedVariantExpression,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundNodeOrigin, BoundReferenceTarget, BoundUnitView,
     ConstructionInputId, ConstructionTarget,
 };
 use bray_checker::{ConstructionInputSurface, OperationCandidate};
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    SeverityKind,
 };
 use bray_symbols::DefaultValueProvider;
 use bray_symbols::{
@@ -28,8 +29,56 @@ enum ContextualVariantTarget {
     },
 }
 
+/// A variant whose union only the expected type names, as in `.Some(1)` and `Some(1)`.
+pub(super) struct ContextualVariant<'unit> {
+    name: &'unit SymbolName,
+    origin: BoundNodeOrigin,
+    has_leading_dot: bool,
+}
+
+impl<'unit> ContextualVariant<'unit> {
+    /// Returns the variant that an expression names itself or calls.
+    pub(super) fn of(view: BoundUnitView<'unit>, expression: BoundExpressionId) -> Option<Self> {
+        match view.expression(expression)? {
+            BoundExpression::LeadingDotVariant(variant) => match variant.selector()? {
+                BoundMemberSelector::Name(name) => Some(Self {
+                    name,
+                    origin: variant.origin(),
+                    has_leading_dot: true,
+                }),
+                BoundMemberSelector::TupleElement(_) | BoundMemberSelector::Target => None,
+            },
+            BoundExpression::UnqualifiedVariant(variant) => Some(Self {
+                name: variant.name(),
+                origin: variant.origin(),
+                has_leading_dot: false,
+            }),
+            BoundExpression::Call(call)
+                if !matches!(view.expression(call.callee()), Some(BoundExpression::Call(_))) =>
+            {
+                Self::of(view, call.callee())
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether the name can only be a variant. Without the dot, it can be a declaration that doesn't exist.
+    pub(super) const fn has_leading_dot(&self) -> bool {
+        self.has_leading_dot
+    }
+
+    pub(super) fn diagnostic(&self, kind: DiagnosticKind) -> Diagnostic {
+        let span = self.origin.source_anchor().span();
+
+        Diagnostic::new(kind, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+            .with_arg(DiagnosticArg::referenced_name(DiagnosticName::of(self.name)))
+    }
+}
+
 impl Compilation {
-    pub(super) fn leading_dot_variant_candidate(
+    fn qualified_variant_candidate(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         site: (bray_bound_tree::BoundUnitView<'_>, BoundExpressionId),
@@ -50,30 +99,30 @@ impl Compilation {
         self.union_variant_candidate(binding_context, site, variant, result_type, substitution, diagnostics)
     }
 
-    pub(super) fn unqualified_variant_candidate(
+    /// Returns the variant of the expected union that `.Name` or `Name` selects.
+    pub(super) fn contextual_variant_candidate(
         &self,
         binding_context: &CompilationBindingContext<'_>,
-        site: (bray_bound_tree::BoundUnitView<'_>, BoundExpressionId),
+        site: (BoundUnitView<'_>, BoundExpressionId),
         result_type: TypeId,
-        variant: &BoundUnqualifiedVariantExpression,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<OperationCandidate>, FactQueryError> {
-        let target = self.contextual_variant_target(binding_context, result_type, variant.name())?;
+        // The parser reports a leading dot without a name.
+        let Some(variant) = ContextualVariant::of(site.0, site.1) else {
+            return Ok(None);
+        };
 
-        match target {
+        match self.contextual_variant_target(binding_context, result_type, variant.name)? {
             ContextualVariantTarget::Found { variant: target, substitution } => {
                 self.union_variant_candidate(binding_context, site, target, result_type, substitution, diagnostics)
             }
             ContextualVariantTarget::ExpectedTypeIsNotUnion => {
-                diagnostics.add(unqualified_variant_diagnostic(variant, DiagnosticKind::BindingUnresolvedName));
+                diagnostics.add(variant.diagnostic(DiagnosticKind::BindingUnresolvedName));
 
                 Ok(None)
             }
             ContextualVariantTarget::Missing => {
-                diagnostics.add(unqualified_variant_diagnostic(
-                    variant,
-                    DiagnosticKind::CheckingUnknownUnionVariant,
-                ));
+                diagnostics.add(variant.diagnostic(DiagnosticKind::CheckingUnknownUnionVariant));
 
                 Ok(None)
             }
@@ -89,15 +138,6 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<OperationCandidate>, FactQueryError> {
         let variant = match unit.view().expression(callee) {
-            Some(BoundExpression::LeadingDotVariant(variant)) => {
-                return self.leading_dot_variant_candidate(
-                    binding_context,
-                    (unit.view(), callee),
-                    result_type,
-                    variant.selector(),
-                    diagnostics,
-                );
-            }
             Some(BoundExpression::Name(name)) => {
                 let BoundReferenceTarget::Surface(AnySymbolId::UnionVariant(variant)) = name.target() else {
                     return Ok(None);
@@ -105,17 +145,16 @@ impl Compilation {
 
                 variant
             }
-            Some(BoundExpression::UnqualifiedVariant(variant)) => {
-                return self.unqualified_variant_candidate(
+            Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_)) => {
+                return self.contextual_variant_candidate(
                     binding_context,
                     (unit.view(), callee),
                     result_type,
-                    variant,
                     diagnostics,
                 );
             }
             Some(BoundExpression::MemberAccess(member)) => {
-                return self.leading_dot_variant_candidate(
+                return self.qualified_variant_candidate(
                     binding_context,
                     (unit.view(), callee),
                     result_type,
@@ -155,21 +194,6 @@ impl Compilation {
             *substitution,
             diagnostics,
         )
-    }
-
-    pub(super) fn unqualified_variant_reference<'unit>(
-        &self,
-        unit: &'unit bray_bound_tree::BoundUnit,
-        expression: BoundExpressionId,
-    ) -> Option<&'unit BoundUnqualifiedVariantExpression> {
-        match unit.view().expression(expression) {
-            Some(BoundExpression::UnqualifiedVariant(variant)) => Some(variant),
-            Some(BoundExpression::Call(call)) => match unit.view().expression(call.callee()) {
-                Some(BoundExpression::UnqualifiedVariant(variant)) => Some(variant),
-                _ => None,
-            },
-            _ => None,
-        }
     }
 
     fn contextual_variant_target(
@@ -302,21 +326,6 @@ impl Compilation {
             presence == RuntimeDefaultPresence::Recovered,
         )))
     }
-}
-
-pub(super) fn unqualified_variant_diagnostic(
-    variant: &BoundUnqualifiedVariantExpression,
-    kind: DiagnosticKind,
-) -> Diagnostic {
-    let anchor = variant.origin().source_anchor();
-    let span = anchor.span();
-
-    Diagnostic::new(kind, SeverityKind::Error)
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
-            &variant.name(),
-        )))
 }
 
 #[cfg(test)]

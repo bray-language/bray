@@ -15,6 +15,7 @@ recognized/character.braydef
 recognized/run.braydef
 recognized/testing.braydef
 recognized/ffi.braydef
+recognized/simd.braydef
 ambient/capabilities.braydef
 ambient/sequence.braydef
 ambient/nullable.braydef

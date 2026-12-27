@@ -16,8 +16,8 @@ use super::selection::{
 };
 use super::source::inspection_source_anchor;
 use super::text::{
-    aggregate_kind, binary_operator, borrow_kind, cleanup_phase, compact_id, pattern_operation, store_kind,
-    unary_operator,
+    aggregate_kind, binary_operator, borrow_kind, cleanup_phase, compact_id, element_operation, pattern_operation,
+    store_kind, unary_operator,
 };
 use crate::inspection::{InspectionSymbolIdentity, InspectionType};
 
@@ -246,6 +246,15 @@ fn operation_parts(
             parts.operand("right", right, context)?;
 
             "binary"
+        }
+        MirOperationKind::Elements(elements) => {
+            parts.attribute("operation", element_operation(elements.operation()));
+
+            for (index, operand) in elements.operands().iter().enumerate() {
+                parts.operand(format!("operand[{index}]"), operand, context)?;
+            }
+
+            "elements"
         }
         MirOperationKind::Aggregate(aggregate) => {
             parts.attribute("aggregate_kind", aggregate_kind(aggregate.kind()));

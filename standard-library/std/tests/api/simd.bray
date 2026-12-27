@@ -1,0 +1,307 @@
+module bray.standard_library_tests.simd;
+
+using std.numeric;
+using std.simd;
+using std.simd.SimdAdd;
+using std.simd.SimdBitAnd;
+using std.simd.SimdBitNot;
+using std.simd.SimdBitOr;
+using std.simd.SimdBitXor;
+using std.simd.SimdConvert;
+using std.simd.SimdElementIndex;
+using std.simd.SimdEquatable;
+using std.simd.SimdI16Negate;
+using std.simd.SimdMaskBitAnd;
+using std.simd.SimdMaskBitNot;
+using std.simd.SimdMaskBitOr;
+using std.simd.SimdMaskBitXor;
+using std.simd.SimdMaskEquatable;
+using std.simd.SimdMultiply;
+using std.simd.SimdR32Negate;
+using std.simd.SimdR64Divide;
+using std.simd.SimdShiftLeft;
+using std.simd.SimdShiftRight;
+using std.simd.SimdSubtract;
+
+/// Runs integer operations on eight elements and mixes their results into one value.
+const func integer_digest(pos left: [i16; 8], pos right: [i16; 8]) -> u64
+{
+    let first = std.simd.Simd<i16, 8>(left);
+    let second = std.simd.Simd<i16, 8>(right);
+    let mut digest: u64 = first.less_elements(second).bits();
+
+    digest = digest << 8 | first.less_or_equal_elements(second).bits();
+    digest = digest << 8 | first.equal_elements(second).bits();
+    digest = digest << 8 | first.minimum_elements(second).equal_elements(first).bits();
+    digest = digest << 8 | first.maximum_elements(second).equal_elements(first).bits();
+
+    let mixed = first.interleave_low(second).reinterpret<u64, 2>().to_array();
+
+    return digest ^ mixed[0] ^ (mixed[1] >> 7);
+}
+
+const LEFT: [i16; 8] = [1, -2, 3, -32768, 32767, 6, 7, 0];
+
+const RIGHT: [i16; 8] = [1, 2, -3, 32767, -32768, 60, 5, 0];
+
+const INTEGER_DIGEST: u64 = integer_digest(LEFT, RIGHT);
+
+@test
+func constant_and_run_time_operations_agree()
+{
+    let mut left: [i16; 8] = LEFT;
+    let mut right: [i16; 8] = RIGHT;
+
+    assert(integer_digest(left, right) == INTEGER_DIGEST);
+
+    left[2] = right[2];
+    right[0] = 9;
+
+    assert(integer_digest(left, right) != INTEGER_DIGEST);
+}
+
+/// Loads and stores slices, and moves and converts the elements.
+const func moved_elements(pos values: [u8; 6]) -> [i32; 6]
+{
+    let mut result: [u8; 6] = [0; 6];
+    let start = std.simd.Simd<u8, 4>.load(&values[0..4]);
+    let end = std.simd.Simd<u8, 2>.load_or(&values[5..6], fill = 9);
+
+    let positions: [u8; 4] = [3, 2, 1, 0];
+
+    if !std.simd.Simd<u8, 4>.positions_fit(positions)
+    {
+        return [0; 6];
+    }
+
+    start.with_element(8, index = 1).rearrange(positions).store(&mut result[0..4]);
+    end.store(&mut result[4..6]);
+
+    let converted = std.simd.Simd<u8, 4>.load(&result[2..6]) as std.simd.Simd<i32, 4>;
+    let last = converted.to_array();
+
+    return [result[0] as i32, result[1] as i32, last[0], last[1], last[2], last[3]];
+}
+
+const VALUES: [u8; 6] = [1, 2, 3, 4, 5, 6];
+
+const MOVED: [i32; 6] = moved_elements(VALUES);
+
+@test
+func slices_and_positions_agree_in_constants_and_at_run_time()
+{
+    let mut values: [u8; 6] = VALUES;
+
+    assert(MOVED == [4, 3, 8, 1, 6, 9]);
+    assert(moved_elements(values) == MOVED);
+
+    values[5] = 7;
+
+    assert(moved_elements(values) == [4, 3, 8, 1, 7, 9]);
+}
+
+@test
+func vectors_are_created_and_read()
+{
+    let values: [u8; 5] = [1, 2, 3, 4, 5];
+    let loaded = std.simd.Simd<u8, 4>.load(&values[1..5]);
+
+    assert(loaded.to_array() == [2, 3, 4, 5]);
+    assert(loaded[values.length() - 2] == 5);
+    assert(loaded.with_element(9, index = 0).to_array() == [9, 3, 4, 5]);
+    assert(std.simd.Simd<u8, 4>.load_or(&values[3..5], fill = 7).to_array() == [4, 5, 7, 7]);
+    assert(std.simd.Simd<u8, 4>.load_or(&values[..], fill = 7).to_array() == [1, 2, 3, 4]);
+    assert(std.simd.Simd<u8, 4>.load_or(&values[0..0], fill = 7).to_array() == [7, 7, 7, 7]);
+
+    let mut destination: [u8; 5] = [0; 5];
+
+    loaded.store(&mut destination[..]);
+
+    assert(destination == [2, 3, 4, 5, 0]);
+}
+
+@test
+func operators_work_on_each_pair_of_integers()
+{
+    let left = std.simd.Simd<i16, 4>([1, -2, 300, 4]);
+    let right = std.simd.Simd<i16, 4>([10, 20, 30, -40]);
+
+    assert((left + right).to_array() == [11, 18, 330, -36]);
+    assert((left - right).to_array() == [-9, -22, 270, 44]);
+    assert((left * right).to_array() == [10, -40, 9000, -160]);
+    assert((left & right).to_array() == [0, 20, 12, 0]);
+    assert((left | right).to_array() == [11, -2, 318, -36]);
+    assert((left ^ right).to_array() == [11, -22, 306, -36]);
+    assert((left << 2).to_array() == [4, -8, 1200, 16]);
+    assert((left >> 1).to_array() == [0, -1, 150, 2]);
+    assert((~left).to_array() == [-2, 1, -301, -5]);
+    assert((-left).to_array() == [-1, 2, -300, -4]);
+}
+
+@test
+func real_operators_follow_scalar_rules()
+{
+    let left = std.simd.Simd<r64, 2>([1.5, -8.0]);
+    let right = std.simd.Simd<r64, 2>([0.5, 2.0]);
+
+    assert((left / right).to_array() == [3.0, -4.0]);
+    assert((left - right).to_array() == [1.0, -10.0]);
+    assert(left.sum() == -6.5);
+
+    let zero: r32 = 0.0;
+    let invalid = zero / zero;
+    let values = std.simd.Simd<r32, 4>([invalid, -0.0, 1.0, 2.0]);
+    let others = std.simd.Simd<r32, 4>([invalid, 0.0, 1.0, 3.0]);
+
+    assert(values.equal_elements(others).to_array() == [false, true, true, false]);
+    assert(values.less_elements(others).to_array() == [false, false, false, true]);
+    assert(values.less_or_equal_elements(others).to_array() == [false, true, true, true]);
+    assert(values != values);
+    assert((-others).to_array()[3] == -3.0);
+}
+
+@test
+func real_sums_add_the_upper_half_to_the_lower_half()
+{
+    // Another order loses the small values.
+    let values = std.simd.Simd<r32, 4>([100000000.0, 3.0, -100000000.0, 4.0]);
+
+    assert(values.sum() == 7.0);
+}
+
+@test
+func integer_results_are_tested_before_they_are_used()
+{
+    let large = std.simd.Simd<i8, 4>([100, 0, 0, 0]);
+
+    assert(!large.add_fits(&large));
+    assert(large.subtract_fits(&large));
+    assert(!large.multiply_fits(&large));
+    assert(large.negate_fits());
+    assert(!std.simd.Simd<i8, 4>.splat(-128).negate_fits());
+    assert(large.shift_fits(&7));
+    assert(!large.shift_fits(&8));
+    assert(!large.shift_fits(&-1));
+    assert(large.sum_fits());
+    assert(!std.simd.Simd<i8, 4>.splat(64).sum_fits());
+    assert(std.simd.Simd<i8, 4>.splat(64).wrapping_sum() == 0);
+    assert(large.minimum() == 0);
+    assert(large.maximum() == 100);
+    assert(std.simd.Simd<u8, 4>([200, 1, 2, 3]).maximum() == 200);
+}
+
+@test
+func numeric_policies_accept_vectors_and_integers()
+{
+    let left = std.simd.Simd<i32, 4>([2147483647, -2147483648, 100000, -100000]);
+    let right = std.simd.Simd<i32, 4>([1, -1, 100000, 100000]);
+
+    assert(std.numeric.wrapping_add(left, right).to_array() == [-2147483648, 2147483647, 200000, 0]);
+    assert(std.numeric.wrapping_subtract(right, left).to_array() == [-2147483646, 2147483647, 0, 200000]);
+    assert(std.numeric.wrapping_multiply(left, right).to_array()[2] == 1410065408);
+    assert(std.numeric.saturating_add(left, right).to_array() == [2147483647, -2147483648, 200000, 0]);
+    assert(std.numeric.saturating_subtract(right, left).to_array() == [-2147483646, 2147483647, 0, 200000]);
+
+    assert(
+        std.numeric.saturating_multiply(left, right).to_array() == [2147483647, 2147483647, 2147483647, -2147483648]
+    );
+
+    assert(
+        std.numeric.saturating_subtract(std.simd.Simd<u8, 2>([1, 9]), std.simd.Simd<u8, 2>([2, 4])).to_array() == [0, 5]
+    );
+
+    assert(std.numeric.wrapping_add<u8>(250, 10) == 4);
+}
+
+@test
+func masks_answer_for_all_elements()
+{
+    let mask = std.simd.SimdMask<4>([true, false, false, true]);
+    let empty = std.simd.SimdMask<4>.splat(false);
+
+    assert(mask.any() && !mask.all());
+    assert(!empty.any() && (~empty).all());
+    assert(mask.bits() == 9);
+    assert(std.simd.SimdMask<64>.splat(true).bits() == std.numeric.U64_MAX);
+    assert((mask & empty) == empty);
+    assert((mask | empty) == mask);
+    assert((mask ^ mask) == empty);
+
+    let chosen = mask.select(
+        when_true = std.simd.Simd<u16, 4>.splat(1),
+        when_false = std.simd.Simd<u16, 4>([5, 6, 7, 8]),
+    );
+
+    assert(chosen.to_array() == [1, 6, 7, 1]);
+}
+
+@test
+func elements_move_to_other_positions()
+{
+    let values = std.simd.Simd<i32, 4>([10, 20, 30, 40]);
+    let others = std.simd.Simd<i32, 4>([1, 2, 3, 4]);
+    let mut positions: [u8; 4] = [3, 3, 0, 1];
+
+    assert(values.rearrange([3, 2, 1, 0]).to_array() == [40, 30, 20, 10]);
+    assert(values.rearrange(positions).to_array() == [40, 40, 10, 20]);
+
+    positions[0] = 2;
+
+    assert(values.rearrange(positions).to_array() == [30, 40, 10, 20]);
+    assert(values.interleave_low(others).to_array() == [10, 1, 20, 2]);
+    assert(values.interleave_high(others).to_array() == [30, 3, 40, 4]);
+
+    // The positions can come from another vector.
+    let digits = std.simd.Simd<u8, 4>([0x13, 0x20, 0x31, 0x02]);
+
+    let mut low: u8 = 15;
+
+    assert(values.rearrange((digits & std.simd.Simd<u8, 4>.splat(low)).to_array()).to_array() == [40, 10, 20, 30]);
+
+    low = 255;
+
+    let outside: Result<std.simd.Simd<i32, 4>, PanicReport> = catch
+    {
+        yield values.rearrange((digits & std.simd.Simd<u8, 4>.splat(low)).to_array());
+    };
+
+    assert(outside matches Error(_));
+}
+
+@test
+func elements_change_their_type()
+{
+    let values = std.simd.Simd<i16, 4>([-1, 256, 511, 7]);
+
+    assert((values as std.simd.Simd<i64, 4>).to_array() == [-1, 256, 511, 7]);
+    assert((values as std.simd.Simd<r32, 4>).to_array() == [-1.0, 256.0, 511.0, 7.0]);
+    assert(values.truncate_to<u8>().to_array() == [255, 0, 255, 7]);
+
+    let reals = std.simd.Simd<r64, 2>([-1.75, 2.5]);
+
+    assert(reals.in_truncation_domain<i8>() && !reals.in_truncation_domain<u8>());
+    assert(reals.truncate_to<i8>().to_array() == [-1, 2]);
+
+    let words = std.simd.Simd<u8, 16>([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128]).reinterpret<u64, 2>();
+
+    assert(words.to_array() == [513, 9223372036854775808]);
+}
+
+@test
+func vectors_wider_than_a_register_work()
+{
+    let mut values: [u32; 64] = [0; 64];
+
+    let count: usize = values.length();
+
+    for index in 0..count
+    {
+        values[index] = std.numeric.truncate_to<u32>(index);
+    }
+
+    let vector = std.simd.Simd<u32, 64>(values);
+
+    assert(vector.sum() == 2016);
+    assert((vector + vector)[count - 1] == 126);
+    assert(vector.equal_elements(std.simd.Simd<u32, 64>.splat(40)).bits() == 1099511627776);
+}
