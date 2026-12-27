@@ -1,7 +1,7 @@
 use bray_source::TextRange;
 use bray_syntax::{
     BlockExpressionSyntax, ConditionalExpressionSyntax, ExpressionSyntax, SourceSyntaxNode, SourceUnitSyntax,
-    SyntaxKind, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_source_unit,
+    SyntaxKind, SyntaxText, SyntaxWalkControl, SyntaxWalkEvent, syntax_node_view, walk_source_unit,
 };
 
 pub(super) fn simplify_nested_conditionals(source_unit: &SourceUnitSyntax) -> Option<String> {
@@ -39,7 +39,6 @@ pub(super) fn simplify_nested_conditionals(source_unit: &SourceUnitSyntax) -> Op
 }
 
 fn conditional_replacement(outer: &ConditionalExpressionSyntax) -> Option<String> {
-    let source = outer.source();
     let mut conditions = Vec::new();
 
     push_condition(outer, &mut conditions)?;
@@ -54,9 +53,7 @@ fn conditional_replacement(outer: &ConditionalExpressionSyntax) -> Option<String
         match sole_nested_conditional(&block) {
             Some(nested) => conditional = nested,
             None => {
-                let block = source.text_slice(block.full_range())?.trim();
-
-                return Some(format!("if {} {block}", conditions.join(" && ")));
+                return Some(format!("if {} {}", conditions.join(" && "), block.full_text().trim()));
             }
         }
     }
@@ -73,7 +70,7 @@ fn push_condition(conditional: &ConditionalExpressionSyntax, conditions: &mut Ve
         return None;
     }
 
-    conditions.push(conditional.source().text_slice(condition.full_range())?.trim().to_owned());
+    conditions.push(condition.full_text().trim().to_owned());
 
     Some(())
 }

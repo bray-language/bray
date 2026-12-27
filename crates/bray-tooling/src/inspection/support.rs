@@ -163,11 +163,8 @@ pub(crate) struct InspectionTrivia {
 }
 
 impl InspectionTrivia {
-    fn from_trivia(snapshot: &SourceSnapshot, trivia: &SyntaxTrivia) -> Self {
-        let text = trivia
-            .text(snapshot.text())
-            .expect("lexed trivia must reference its source text");
-
+    fn from_trivia(snapshot: &SourceSnapshot, trivia: SyntaxTrivia<'_>) -> Self {
+        let text = trivia.text();
         let location = location_for_range(snapshot, trivia.range()).expect("lexed trivia must have a source location");
 
         Self {
@@ -180,11 +177,11 @@ impl InspectionTrivia {
     }
 }
 
-pub(crate) fn trivia_entries(
+pub(crate) fn trivia_entries<'token>(
     snapshot: &SourceSnapshot,
-    trivia: impl Iterator<Item = SyntaxTrivia>,
+    trivia: impl Iterator<Item = SyntaxTrivia<'token>>,
 ) -> Vec<InspectionTrivia> {
-    trivia.map(|trivia| InspectionTrivia::from_trivia(snapshot, &trivia)).collect()
+    trivia.map(|trivia| InspectionTrivia::from_trivia(snapshot, trivia)).collect()
 }
 
 pub(crate) fn trivia_summary(leading: &[InspectionTrivia], trailing: &[InspectionTrivia]) -> String {

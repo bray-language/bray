@@ -127,7 +127,7 @@ macro_rules! define_pattern_binder {
             for entry in syntax.$entries() {
                 let nested = entry.$entry_children().collect::<Vec<_>>();
 
-                let name = entry.identifier_token().and_then(|token| symbol_name(entry.source(), &token));
+                let name = entry.identifier_token().and_then(|token| symbol_name(&token));
 
                 let mut nested_pattern = None;
                 let mut shorthand_binding = None;
@@ -261,11 +261,7 @@ where
             return Ok(None);
         }
 
-        let Some(text) = token.text(syntax.source().text()) else {
-            return Ok(None);
-        };
-
-        let Some(name) = SymbolName::try_new(text) else {
+        let Some(name) = SymbolName::try_new(token.shared_text()) else {
             return Ok(None);
         };
 

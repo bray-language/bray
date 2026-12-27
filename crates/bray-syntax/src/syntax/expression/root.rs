@@ -211,7 +211,7 @@ impl ExpressionSyntaxBuilder {
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{keyword, snapshot as test_snapshot, token};
+    use crate::test_support::{SPACE, keyword, snapshot as test_snapshot, source_token};
     use crate::{ExpressionSyntax, PrimaryExpressionSyntax, SyntaxKind, SyntaxText};
 
     #[test]
@@ -220,7 +220,7 @@ mod tests {
 
         let mut left = PrimaryExpressionSyntax::builder(snapshot.clone(), TextSize::new(0));
 
-        left.push_token(keyword(SyntaxKind::IdentifierToken, 0, 4, true));
+        left.push_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 0, 4).with_trailing_trivia([SPACE]));
 
         let mut left_expression = ExpressionSyntax::builder(snapshot.clone(), TextSize::new(0));
 
@@ -228,7 +228,7 @@ mod tests {
 
         let mut right = PrimaryExpressionSyntax::builder(snapshot.clone(), TextSize::new(7));
 
-        right.push_token(token(SyntaxKind::IdentifierToken, 7, 12));
+        right.push_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 7, 12));
 
         let mut right_expression = ExpressionSyntax::builder(snapshot.clone(), TextSize::new(7));
 

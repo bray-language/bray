@@ -3,7 +3,7 @@ use bray_bound_tree::{
     BoundUnresolvedReferenceKind, IterationSourceMode,
 };
 use bray_symbols::MemberLookupResult;
-use bray_syntax::{SourceSyntaxNode, SyntaxKind};
+use bray_syntax::{SyntaxKind, SyntaxToken};
 
 use crate::binding::name::symbol_name;
 use crate::lookup::ResolvedName;
@@ -88,16 +88,18 @@ pub(super) fn structured_kind(kind: SyntaxKind) -> Option<BoundStructuredExpress
 
 pub(super) fn member_selector(operation: &bray_syntax::MemberAccessOperationSyntax) -> Option<BoundMemberSelector> {
     if let Some(token) = operation.identifier_token() {
-        return symbol_name(operation.source(), &token).map(BoundMemberSelector::Name);
+        return symbol_name(&token).map(BoundMemberSelector::Name);
     }
 
     let token = operation.tuple_element_index_token().filter(|token| !token.is_missing())?;
-    let text = token.text(operation.source().text())?;
 
+    Some(BoundMemberSelector::TupleElement(tuple_element_index(&token)))
+}
+
+/// Returns the position that a tuple element index names.
+pub(in crate::binding) fn tuple_element_index(token: &SyntaxToken) -> u32 {
     // No tuple has so many elements that a position doesn't fit, so the largest one is outside of every tuple too.
-    let index = text.trim_start_matches('.').parse().unwrap_or(u32::MAX);
-
-    Some(BoundMemberSelector::TupleElement(index))
+    token.text().trim_start_matches('.').parse().unwrap_or(u32::MAX)
 }
 
 pub(super) fn reference_target(target: ResolvedName) -> BoundReferenceTarget {

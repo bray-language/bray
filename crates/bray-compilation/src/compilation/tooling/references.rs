@@ -512,11 +512,9 @@ fn clause_paths(root: &SourceUnitSyntax) -> Vec<AccessExpressionSyntax> {
                     && let Some(path) = node.cast::<AccessExpressionSyntax>()
                     && let Some(root) = path.identifier_token()
                 {
-                    let root = root.text(path.source().text());
-
                     let is_input = parameters.last().is_some_and(|(_, list)| {
                         list.parameters()
-                            .any(|parameter| parameter.identifier_token().text(parameter.source().text()) == root)
+                            .any(|parameter| parameter.identifier_token().text() == root.text())
                     });
 
                     if !is_input {

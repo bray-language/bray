@@ -1,10 +1,11 @@
 use std::slice;
 
-use bray_source::{TextRange, TextSize};
+use bray_source::TextSize;
 
-use crate::green::{GreenElement, GreenNode, GreenToken, checked_add, hidden_token};
+use crate::green::{GreenElement, GreenNode, checked_add, hidden_token};
 use crate::layout::is_body;
 use crate::node::GreenSyntaxNode;
+use crate::token::GreenToken;
 use crate::{SourceSyntaxNode, SourceUnitSyntax, SyntaxKind};
 
 impl SourceUnitSyntax {
@@ -139,7 +140,6 @@ fn hidden_body(body: &GreenNode) -> GreenNode {
 
 #[derive(Clone, Copy)]
 struct Body<'syntax> {
-    text: &'syntax str,
     offset: TextSize,
     node: &'syntax GreenNode,
 }
@@ -156,7 +156,7 @@ impl<'syntax> Bodies<'syntax> {
             for child in parent.children() {
                 if let GreenElement::Node(node) = child {
                     if is_body(parent.kind(), node) {
-                        bodies.push(Body { text: source_unit.source().text(), offset, node });
+                        bodies.push(Body { offset, node });
                     } else if node.kind() != SyntaxKind::BlockItem {
                         pending.push((node, offset));
                     }
@@ -184,13 +184,11 @@ fn has_same_contents(mut left: Contents<'_>, mut right: Contents<'_>) -> bool {
 
 /// The nodes and tokens of a tree in source order.
 struct Contents<'syntax> {
-    text: &'syntax str,
-    offset: TextSize,
     pending: Vec<(SyntaxKind, slice::Iter<'syntax, GreenElement>)>,
     /// Whether trivia between declarations counts.
     is_exact: bool,
-    /// The end of the last token, none before the first one and behind a hidden body.
-    last_end: Option<TextSize>,
+    /// The trivia after the last token, none before the first token and behind a hidden body.
+    last_trivia: Option<&'syntax str>,
     /// The number of open nodes that hold both the last token and the next one.
     shared_depth: usize,
 }
@@ -203,56 +201,47 @@ enum Content<'syntax> {
         is_missing: bool,
         /// An end of file without trivia has no extent, so nodes do not reach up to it.
         is_empty: bool,
-        text: Option<&'syntax str>,
-        /// The trivia between the last token and this one.
-        trivia: Option<&'syntax str>,
+        text: &'syntax str,
+        /// The trivia after the last token and before this one.
+        trivia: Option<(&'syntax str, &'syntax str)>,
     },
     End,
 }
 
 impl<'syntax> Contents<'syntax> {
     fn of_unit(source_unit: &'syntax SourceUnitSyntax) -> Self {
-        Self::new(source_unit.source().text(), TextSize::ZERO, source_unit.green_node(), false)
+        Self::new(source_unit.green_node(), false)
     }
 
     fn of_body(body: Body<'syntax>) -> Self {
-        Self::new(body.text, body.offset, body.node, true)
+        Self::new(body.node, true)
     }
 
-    fn new(text: &'syntax str, offset: TextSize, root: &'syntax GreenNode, is_exact: bool) -> Self {
+    fn new(root: &'syntax GreenNode, is_exact: bool) -> Self {
         Self {
-            text,
-            offset,
             pending: vec![(root.kind(), root.children().iter())],
             is_exact,
-            last_end: None,
+            last_trivia: None,
             shared_depth: 1,
         }
     }
 
-    fn token(&mut self, token: &GreenToken) -> Content<'syntax> {
-        let start = checked_add(self.offset, token.leading_trivia_width(), "compared token start");
-        let end = checked_add(start, token.width(), "compared token end");
+    fn token(&mut self, token: &'syntax GreenToken) -> Content<'syntax> {
         let is_hidden = token.kind() == SyntaxKind::HiddenBodyToken;
-
-        let slice = |start, end| {
-            TextRange::new(start, end)
-                .slice_str(self.text)
-                .expect("a token covers text of its source")
-        };
-
         let trivia_counts = !is_hidden && (self.is_exact || !holds_declarations(self.pending[self.shared_depth - 1].0));
 
         let content = Content::Token {
             kind: token.kind(),
             is_missing: token.presence().is_missing(),
             is_empty: token.full_width() == TextSize::ZERO,
-            text: (!is_hidden).then(|| slice(start, end)),
-            trivia: self.last_end.filter(|_| trivia_counts).map(|last_end| slice(last_end, start)),
+            text: token.text(),
+            trivia: self
+                .last_trivia
+                .filter(|_| trivia_counts)
+                .map(|last_trivia| (last_trivia, token.leading_trivia().text())),
         };
 
-        self.offset = checked_add(self.offset, token.full_width(), "compared token full end");
-        self.last_end = (!is_hidden).then_some(end);
+        self.last_trivia = (!is_hidden).then(|| token.trailing_trivia().text());
         self.shared_depth = self.pending.len();
 
         content

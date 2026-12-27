@@ -4,8 +4,8 @@ use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, Declaration
 use bray_source::SourceId;
 use bray_syntax::{
     AccessExpressionSyntax, ExpressionSyntax, GenericArgumentListSyntax, GenericArgumentSyntax,
-    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax, SourceSyntaxNode,
-    SyntaxCast, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax,
+    InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax, SyntaxCast,
+    SyntaxToken, SyntaxTree, SyntaxWalkControl, SyntaxWalkEvent, TypeExpressionSyntax,
     UnnamedTraitImplementationDeclarationSyntax, walk_syntax_node,
 };
 
@@ -398,9 +398,8 @@ impl<'lookup> ParameterCollector<'lookup> {
             if let Some(access) = AccessExpressionSyntax::cast_from(node)
                 && !call_starts.contains(&access.full_range().end())
                 && let Some(identifier) = access.identifier_token()
-                && let Some(text) = identifier.text(access.source().text())
             {
-                self.collect_name(text, SyntaxAnchor::from_node(&access), ParameterKind::Const);
+                self.collect_name(identifier.text(), SyntaxAnchor::from_node(&access), ParameterKind::Const);
             }
 
             SyntaxWalkControl::Continue
@@ -411,7 +410,7 @@ impl<'lookup> ParameterCollector<'lookup> {
     fn applied_declaration(&self, expression: &ExpressionSyntax) -> Option<AnySymbolId> {
         let applied = expression.expressions().next()?.primary_expression()?.access_expression()?;
 
-        self.resolve_text(applied.identifier_token()?.text(applied.source().text())?)
+        self.resolve_text(applied.identifier_token()?.text())
     }
 
     fn collect_paths(&mut self, syntax: &impl bray_syntax::SyntaxWalkRoot, kind: ParameterKind) {
@@ -429,11 +428,11 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 
     fn collect_path(&mut self, path: &PathSyntax, kind: ParameterKind) {
-        let Some(text) = path_text(path) else {
+        let Some(name) = path_name(path) else {
             return;
         };
 
-        self.collect_name(text, SyntaxAnchor::from_node(path), kind);
+        self.collect_name(name.text(), SyntaxAnchor::from_node(path), kind);
     }
 
     fn collect_name(&mut self, text: &str, source: SyntaxAnchor, kind: ParameterKind) {
@@ -458,7 +457,7 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 
     fn resolve_path(&self, path: &PathSyntax) -> Option<AnySymbolId> {
-        self.resolve_text(path_text(path)?)
+        self.resolve_text(path_name(path)?.text())
     }
 
     fn resolve_text(&self, name: &str) -> Option<AnySymbolId> {
@@ -473,7 +472,7 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 }
 
-fn path_text(path: &PathSyntax) -> Option<&str> {
+fn path_name(path: &PathSyntax) -> Option<SyntaxToken> {
     let mut identifiers = path.identifier_tokens();
     let identifier = identifiers.next()?;
 
@@ -481,7 +480,7 @@ fn path_text(path: &PathSyntax) -> Option<&str> {
         return None;
     }
 
-    identifier.text(path.source().text())
+    Some(identifier)
 }
 
 #[cfg(test)]

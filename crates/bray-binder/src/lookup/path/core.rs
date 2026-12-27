@@ -764,7 +764,7 @@ mod tests {
     use crate::binder::Binder;
     use crate::lookup::binding::NameLookupResult;
     use crate::lookup::category::{ResolvedName, ResolvedTypeName, ResolvedValueName};
-    use crate::lookup::test_support::{path, source_module, text_range};
+    use crate::lookup::test_support::{path, source_module, token};
     use crate::query::test_support::TestFixture as QueryFixture;
     use crate::unit::test_support::{builder, fixture, push_binding};
 
@@ -1546,15 +1546,15 @@ mod tests {
 
         let mut builder = PathSyntax::builder(snapshot);
 
-        builder.push_identifier_token(SyntaxToken::new(SyntaxKind::IdentifierToken, text_range(0, 3)));
+        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 0, "app"));
 
-        builder.push_dot_token(SyntaxToken::new(SyntaxKind::DotToken, text_range(3, 4)));
+        builder.push_dot_token(token(SyntaxKind::DotToken, 3, "."));
 
         builder.push_identifier_token(SyntaxToken::missing(SyntaxKind::IdentifierToken, TextSize::new(4)));
 
-        builder.push_dot_token(SyntaxToken::new(SyntaxKind::DotToken, text_range(4, 5)));
+        builder.push_dot_token(token(SyntaxKind::DotToken, 4, "."));
 
-        builder.push_identifier_token(SyntaxToken::new(SyntaxKind::IdentifierToken, text_range(5, 10)));
+        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 5, "Point"));
 
         builder.build()
     }

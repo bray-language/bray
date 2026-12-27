@@ -342,7 +342,7 @@ fn is_primary_expression_token(kind: SyntaxKind) -> bool {
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{snapshot as test_snapshot, token, token_expression};
+    use crate::test_support::{snapshot as test_snapshot, source_token, token, token_expression};
     use crate::{
         AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax, ExpressionSyntax, MemberAccessOperationSyntax,
         PrimaryExpressionSyntax, SyntaxKind, SyntaxText,
@@ -359,12 +359,12 @@ mod tests {
         let mut argument = ArgumentSyntax::builder(snapshot.clone(), TextSize::new(12));
         let mut primary = PrimaryExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
         let mut call = crate::CallOperationSyntax::builder(snapshot.clone(), TextSize::new(11));
-        let mut expression = ExpressionSyntax::builder(snapshot, TextSize::ZERO);
+        let mut expression = ExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        access.push_identifier_token(token(SyntaxKind::IdentifierToken, 0, 6));
+        access.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 0, 6));
 
         member.push_dot_token(token(SyntaxKind::DotToken, 6, 7));
-        member.push_identifier_token(token(SyntaxKind::IdentifierToken, 7, 11));
+        member.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 7, 11));
         access.push_member_access_operation(member.build());
 
         argument.push_expression(token_expression(

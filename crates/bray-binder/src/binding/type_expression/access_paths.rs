@@ -10,7 +10,7 @@ use bray_syntax::{
     AccessExpressionSyntax, BorrowsClauseSyntax, CallOperationSyntax, DependencyEntrySyntax,
     ElementIndexOperationSyntax, EnsuresClauseSyntax, ExpressionSyntax, GenericArgumentListSyntax,
     MemberAccessOperationSyntax, ParameterListSyntax, RequiresClauseSyntax, SliceIndexOperationSyntax,
-    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxWalkControl, TargetSelectionOperationSyntax,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxToken, SyntaxWalkControl, TargetSelectionOperationSyntax,
     WritesClauseSyntax, walk_direct_child_nodes,
 };
 
@@ -284,10 +284,10 @@ fn bind_isolation(
     let mut complete = true;
 
     for argument in call.argument_list().arguments() {
-        let name = argument.identifier_token().and_then(|token| token.text(source.text()));
+        let name = argument.identifier_token();
         let path = argument_path(&argument.expression());
 
-        let (slot, is_from) = match name {
+        let (slot, is_from) = match name.as_ref().map(SyntaxToken::text) {
             Some("storage") if storage.is_none() => (&mut storage, false),
             Some("from") if from.is_none() => (&mut from, true),
             _ => {
@@ -371,15 +371,15 @@ fn bind_entry(
         ClauseRoot::Known(AccessPathRoot::Receiver)
     } else {
         // The parser reports a path without a root.
-        let name = path.identifier_token()?.text(source.text());
+        let name = path.identifier_token()?;
 
         let position = parameters
             .parameters()
-            .position(|parameter| parameter.identifier_token().text(parameter.source().text()) == name);
+            .position(|parameter| parameter.identifier_token().text() == name.text());
 
         match position {
             Some(position) => ClauseRoot::Known(AccessPathRoot::Parameter(ordinal(position))),
-            None if external_is_supported && name == Some("external") => ClauseRoot::Known(AccessPathRoot::External),
+            None if external_is_supported && name.text() == "external" => ClauseRoot::Known(AccessPathRoot::External),
             None => ClauseRoot::Named(NamedPath::new(source, access_path_tokens(&path), access)),
         }
     };
@@ -460,12 +460,10 @@ fn clause_steps(
 ) -> Result<Box<[ClauseStep]>, Unbound> {
     let source = path.source();
 
-    let name = |token: bray_syntax::SyntaxToken| {
-        Some(ClauseName {
-            name: token.text(source.text())?.to_owned(),
-            span: source.span(token.range()),
-            spelling: DiagnosticSnippet::from_source(source, token.range()),
-        })
+    let name = |token: SyntaxToken| ClauseName {
+        name: token.text().to_owned(),
+        span: source.span(token.range()),
+        spelling: DiagnosticSnippet::from_source(source, token.range()),
     };
 
     let mut bound = |expression: &ExpressionSyntax| clause_bound(expression, has_receiver, parameters, diagnostics);
@@ -475,18 +473,16 @@ fn clause_steps(
     walk_direct_child_nodes(path, |child| {
         let step = if let Some(member) = child.cast::<MemberAccessOperationSyntax>() {
             match (member.identifier_token(), member.tuple_element_index_token()) {
-                (Some(token), _) => name(token).map(ClauseStep::Field).ok_or(Unbound::NoForm),
-                (None, Some(token)) => token
-                    .text(source.text())
-                    .and_then(|text| text.parse().ok())
-                    .map(ClauseStep::TupleElement)
-                    .ok_or(Unbound::NoForm),
-                (None, None) => Err(member
+                (Some(token), _) => Ok(ClauseStep::Field(name(token))),
+                (None, Some(token)) if !token.is_missing() => Ok(ClauseStep::TupleElement(
+                    crate::binding::expression::tuple_element_index(&token),
+                )),
+                (None, _) => Err(member
                     .self_token()
                     .map_or(Unbound::NoForm, |token| Unbound::SelfMember(source.span(token.range())))),
             }
         } else if let Some(target) = child.cast::<TargetSelectionOperationSyntax>() {
-            name(target.dot_star_token()).map(ClauseStep::Target).ok_or(Unbound::NoForm)
+            Ok(ClauseStep::Target(name(target.dot_star_token())))
         } else if let Some(element) = child.cast::<ElementIndexOperationSyntax>() {
             bound(&element.expression()).map(ClauseStep::Element)
         } else if let Some(slice) = child.cast::<SliceIndexOperationSyntax>() {

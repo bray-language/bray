@@ -3,7 +3,7 @@ use bray_syntax::{
     DestructorMemberDeclarationSyntax, ExportDeclarationSyntax, FinalizerMemberDeclarationSyntax,
     FunctionDeclarationSyntax, ImplementationOverloadDeclarationSyntax, ImplementationTypeMemberBindingSyntax,
     InherentImplementationDeclarationSyntax, NamedTraitImplementationDeclarationSyntax, PathSyntax,
-    PredicateDeclarationSyntax, ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax, SourceSyntaxNode,
+    PredicateDeclarationSyntax, ScopeEnterMemberDeclarationSyntax, ScopeExitMemberDeclarationSyntax,
     StaticDeclarationSyntax, StructDeclarationSyntax, StructFieldDeclarationSyntax, SyntaxKind, SyntaxNodeView,
     SyntaxToken, TraitCallableMemberDeclarationSyntax, TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax,
     TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax,
@@ -70,47 +70,47 @@ pub(super) fn declaration_name(view: SyntaxNodeView<'_>, declaration_kind: Decla
         DeclarationKind::Constant => {
             let declaration = cast_node::<ConstantDeclarationSyntax>(view, "constant declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::Static => {
             let declaration = cast_node::<StaticDeclarationSyntax>(view, "static declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::Function => {
             let declaration = cast_node::<FunctionDeclarationSyntax>(view, "function declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::Predicate => {
             let declaration = cast_node::<PredicateDeclarationSyntax>(view, "predicate declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::CallableContract => {
             let declaration = cast_node::<CallableContractDeclarationSyntax>(view, "callable contract declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::Struct => {
             let declaration = cast_node::<StructDeclarationSyntax>(view, "struct declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::Union => {
             let declaration = cast_node::<UnionDeclarationSyntax>(view, "union declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::Trait => {
             let declaration = cast_node::<TraitDeclarationSyntax>(view, "trait declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::CallableOverload => {
             let declaration = cast_node::<CallableOverloadDeclarationSyntax>(view, "callable overload declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::ImplementationOverload => {
             let declaration =
@@ -142,40 +142,40 @@ pub(super) fn declaration_name(view: SyntaxNodeView<'_>, declaration_kind: Decla
             let declaration =
                 cast_node::<NamedTraitImplementationDeclarationSyntax>(view, "named trait implementation declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::StructField => {
             let declaration = cast_node::<StructFieldDeclarationSyntax>(view, "struct field declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::UnionVariant => {
             let declaration = cast_node::<UnionVariantDeclarationSyntax>(view, "union variant declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::TraitConstantMember => {
             let declaration =
                 cast_node::<TraitConstantMemberDeclarationSyntax>(view, "trait constant member declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::TraitTypeMember => {
             let declaration = cast_node::<TraitTypeMemberDeclarationSyntax>(view, "trait type member declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::TraitPredicateMember => {
             let declaration =
                 cast_node::<TraitPredicateMemberDeclarationSyntax>(view, "trait predicate member declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::TraitCallableMember => {
             let declaration =
                 cast_node::<TraitCallableMemberDeclarationSyntax>(view, "trait callable member declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::TraitFinalizerRequirement => {
             let declaration = cast_node::<TraitFinalizerRequirementDeclarationSyntax>(
@@ -213,13 +213,13 @@ pub(super) fn declaration_name(view: SyntaxNodeView<'_>, declaration_kind: Decla
             let declaration =
                 cast_node::<ImplementationTypeMemberBindingSyntax>(view, "implementation type member binding");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::TypeConstructorMember => {
             let declaration =
                 cast_node::<TypeConstructorMemberDeclarationSyntax>(view, "type constructor member declaration");
 
-            optional_identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            optional_identifier_declaration_name(declaration.identifier_token())
                 .or_else(|| keyword_declaration_name(declaration.construct_keyword()))
         }
         DeclarationKind::FinalizerMember => {
@@ -246,7 +246,7 @@ pub(super) fn declaration_name(view: SyntaxNodeView<'_>, declaration_kind: Decla
             let declaration =
                 cast_node::<TypeCallableMemberDeclarationSyntax>(view, "type callable member declaration");
 
-            identifier_declaration_name(view.source().text(), declaration.identifier_token())
+            identifier_declaration_name(declaration.identifier_token())
         }
         DeclarationKind::Module
         | DeclarationKind::GenericTypeParameter
@@ -267,12 +267,12 @@ fn path_declaration_name(path: &PathSyntax) -> Option<DeclarationName> {
     }
 }
 
-pub(super) fn identifier_declaration_name(source_text: &str, token: SyntaxToken) -> Option<DeclarationName> {
-    token_text(source_text, token).map(DeclarationName::Identifier)
+pub(super) fn identifier_declaration_name(token: SyntaxToken) -> Option<DeclarationName> {
+    token_text(token).map(DeclarationName::Identifier)
 }
 
-fn optional_identifier_declaration_name(source_text: &str, token: Option<SyntaxToken>) -> Option<DeclarationName> {
-    token.and_then(|token| identifier_declaration_name(source_text, token))
+fn optional_identifier_declaration_name(token: Option<SyntaxToken>) -> Option<DeclarationName> {
+    token.and_then(identifier_declaration_name)
 }
 
 fn keyword_declaration_name(token: SyntaxToken) -> Option<DeclarationName> {
@@ -320,19 +320,9 @@ fn subject_path(subject: &TypeExpressionSyntax) -> Option<PathSyntax> {
 }
 
 pub(super) fn path_from_syntax(path: &PathSyntax) -> ModulePath {
-    path_from_identifier_tokens(path.source().text(), path.identifier_tokens())
+    ModulePath::new(path.identifier_tokens().filter_map(token_text))
 }
 
-fn path_from_identifier_tokens(source_text: &str, tokens: impl IntoIterator<Item = SyntaxToken>) -> ModulePath {
-    ModulePath::new(tokens.into_iter().filter_map(|token| token_text(source_text, token)))
-}
-
-fn token_text(source_text: &str, token: SyntaxToken) -> Option<String> {
-    let text = token.text(source_text)?;
-
-    if text.is_empty() {
-        return None;
-    }
-
-    Some(text.to_owned())
+fn token_text(token: SyntaxToken) -> Option<String> {
+    (!token.text().is_empty()).then(|| token.text().to_owned())
 }

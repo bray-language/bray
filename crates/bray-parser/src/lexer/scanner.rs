@@ -1,14 +1,14 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start};
+use bray_syntax::{SharedTexts, SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start};
 
 use super::diagnostic;
 use super::literal::{
     scan_character_literal, scan_numeric_literal, scan_string_literal, scan_tuple_element_index_token,
 };
 use super::text::{
-    first_character, make_scalar_token, make_token, offset_after_character, text_size_from_usize, text_size_to_usize,
-    token_text,
+    ScannedItem, first_character, make_scalar_token, make_token, offset_after_character, text_size_from_usize,
+    text_size_to_usize, token_text,
 };
 use super::trivia::{TriviaPosition, scan_trivia};
 
@@ -20,10 +20,13 @@ pub(super) enum LexerScanMode {
 }
 
 /// Scans the token at `start` with its trivia and adds what is wrong with its text to `diagnostics`.
+///
+/// The token shares its text through `texts`.
 pub(super) fn scan_token_at(
     snapshot: &SourceSnapshot,
     start: TextSize,
     mode: LexerScanMode,
+    texts: &mut SharedTexts,
     diagnostics: &mut DiagnosticBag,
 ) -> SyntaxToken {
     if snapshot.text_len() < start {
@@ -34,18 +37,22 @@ pub(super) fn scan_token_at(
     let token_start = leading_trivia.end().unwrap_or(start);
 
     if token_start == snapshot.text_len() {
-        return SyntaxToken::end_of_file(token_start).with_leading_trivia(leading_trivia);
+        return SyntaxToken::end_of_file(token_start).with_leading_trivia(leading_trivia.texts(snapshot));
     }
 
-    let token = scan_token_core(snapshot, token_start, mode, diagnostics).with_leading_trivia(leading_trivia);
-    let trailing_trivia = scan_trivia(snapshot, token.end(), TriviaPosition::Trailing, diagnostics);
+    let ScannedItem { kind, range } = scan_token_core(snapshot, token_start, mode, diagnostics);
+
+    let token = SyntaxToken::new(kind, token_start, token_text(snapshot, range), texts)
+        .with_leading_trivia(leading_trivia.texts(snapshot));
+
+    let trailing_trivia = scan_trivia(snapshot, range.end(), TriviaPosition::Trailing, diagnostics);
 
     // The trivia that ends the source belongs to the end-of-file token.
     if trailing_trivia.end() == Some(snapshot.text_len()) {
         return token;
     }
 
-    token.with_trailing_trivia(trailing_trivia)
+    token.with_trailing_trivia(trailing_trivia.texts(snapshot))
 }
 
 fn scan_token_core(
@@ -53,7 +60,7 @@ fn scan_token_core(
     start: TextSize,
     mode: LexerScanMode,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     match mode {
         LexerScanMode::Normal => scan_normal_token(snapshot, start, diagnostics),
         LexerScanMode::TypePunctuation => match first_character(snapshot, start) {
@@ -65,10 +72,10 @@ fn scan_token_core(
     }
 }
 
-fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize, diagnostics: &mut DiagnosticBag) -> SyntaxToken {
+fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize, diagnostics: &mut DiagnosticBag) -> ScannedItem {
     let character = match first_character(snapshot, start) {
         Some(character) => character,
-        None => return SyntaxToken::end_of_file(start),
+        None => return make_token(SyntaxKind::EndOfFileToken, start, start),
     };
 
     if is_identifier_start(character) {
@@ -116,10 +123,10 @@ fn scan_tuple_element_index_or_normal(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let character = match first_character(snapshot, start) {
         Some(character) => character,
-        None => return SyntaxToken::end_of_file(start),
+        None => return make_token(SyntaxKind::EndOfFileToken, start, start),
     };
 
     if character.is_ascii_digit() {
@@ -133,7 +140,7 @@ fn scan_identifier_or_keyword(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     match identifier_like_end(snapshot, start) {
         IdentifierScanEnd::Valid(end) => {
             let text = token_text(snapshot, TextRange::new(start, end));
@@ -149,7 +156,7 @@ fn scan_underscore_or_invalid_identifier(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let end = offset_after_character(start, '_');
 
     match first_character(snapshot, end) {
@@ -167,7 +174,7 @@ fn scan_operator_or_punctuation_token(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let end = operator_cluster_end(snapshot, start);
     let run = token_text(snapshot, TextRange::new(start, end));
 
@@ -195,7 +202,7 @@ fn scan_invalid_identifier_like_token(
     start: TextSize,
     end: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let range = TextRange::new(start, end);
     let token = make_token(SyntaxKind::InvalidToken, start, end);
 
@@ -211,14 +218,14 @@ fn scan_invalid_scalar_token(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let character = match first_character(snapshot, start) {
         Some(character) => character,
-        None => return SyntaxToken::end_of_file(start),
+        None => return make_token(SyntaxKind::EndOfFileToken, start, start),
     };
 
     let token = make_scalar_token(SyntaxKind::InvalidToken, start, character);
-    let range = token.range();
+    let range = token.range;
 
     diagnostics.add(match character {
         '\u{feff}' => diagnostic::misplaced_bom(snapshot, range),

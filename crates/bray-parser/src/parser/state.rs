@@ -300,10 +300,6 @@ impl Parser {
         self.cursor.expect(kind)
     }
 
-    pub(super) fn token_text(&self, token: &SyntaxToken) -> Option<&str> {
-        token.text(self.snapshot.text())
-    }
-
     pub(super) fn skip_until(&mut self, recovery_set: crate::cursor::RecoverySet<'_>) -> Vec<SyntaxToken> {
         self.cursor.skip_until(recovery_set)
     }

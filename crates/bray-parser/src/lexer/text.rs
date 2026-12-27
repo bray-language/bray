@@ -1,11 +1,18 @@
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SyntaxKind, SyntaxToken};
+use bray_syntax::SyntaxKind;
 
-pub(super) fn make_token(kind: SyntaxKind, start: TextSize, end: TextSize) -> SyntaxToken {
-    SyntaxToken::new(kind, TextRange::new(start, end))
+/// What the scanner found: a token without its trivia, or one trivia.
+#[derive(Clone, Copy)]
+pub(super) struct ScannedItem {
+    pub(super) kind: SyntaxKind,
+    pub(super) range: TextRange,
 }
 
-pub(super) fn make_scalar_token(kind: SyntaxKind, start: TextSize, character: char) -> SyntaxToken {
+pub(super) fn make_token(kind: SyntaxKind, start: TextSize, end: TextSize) -> ScannedItem {
+    ScannedItem { kind, range: TextRange::new(start, end) }
+}
+
+pub(super) fn make_scalar_token(kind: SyntaxKind, start: TextSize, character: char) -> ScannedItem {
     make_token(kind, start, offset_after_character(start, character))
 }
 

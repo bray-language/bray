@@ -26,7 +26,5 @@ pub(super) fn bare_directive_argument_name(compilation: &Compilation, anchor: Sy
         return None;
     }
 
-    identifier
-        .text(compilation.anchor_source(anchor).text())
-        .and_then(SymbolName::try_new)
+    SymbolName::try_new(identifier.shared_text())
 }

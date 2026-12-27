@@ -1,15 +1,13 @@
 use bray_declarations::{DeclarationId, SyntaxAnchor, discover_source_unit_declarations};
-use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize, TextSizeOverflow,
-};
+use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextSize, TextSizeOverflow};
 use bray_symbols::{
     LocalScopeBoundary, LocalSymbolRegionId, LocalSymbolRegionKey, LocalSymbolRegionRole, LocalSymbolSnapshotBuilder,
     ModulePathKey, PackageIdentity, SemanticValueStore, SymbolKey, SymbolKind, SymbolRootKey, SynthesizedSymbolKey,
     TypeData,
 };
 use bray_syntax::{
-    ModuleDirectivesSyntax, ModuleModifiersSyntax, PathSyntax, SourceUnitModuleDeclarationSyntax, SourceUnitSyntax,
-    SyntaxKind, SyntaxToken, SyntaxTrivia,
+    ModuleDirectivesSyntax, ModuleModifiersSyntax, PathSyntax, SharedTexts, SourceUnitModuleDeclarationSyntax,
+    SourceUnitSyntax, SyntaxKind, SyntaxToken,
 };
 
 use crate::{
@@ -157,7 +155,7 @@ fn source_unit(snapshot: SourceSnapshot) -> SourceUnitSyntax {
     let mut source_unit = SourceUnitSyntax::builder(snapshot.clone());
 
     source_unit.push_source_unit_module_declaration(module_declaration(snapshot));
-    source_unit.push_token(token(SyntaxKind::EndOfFileToken, 15, 15));
+    source_unit.push_token(SyntaxToken::end_of_file(TextSize::new(15)));
 
     source_unit.build()
 }
@@ -169,22 +167,22 @@ fn module_declaration(snapshot: SourceSnapshot) -> SourceUnitModuleDeclarationSy
 
     declaration.push_module_modifiers(ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
-    declaration.push_module_keyword(token(SyntaxKind::ModuleKeyword, 0, 6).with_trailing_trivia([
-        SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
-    ]));
+    declaration.push_module_keyword(
+        token(SyntaxKind::ModuleKeyword, 0, "module").with_trailing_trivia([(SyntaxKind::WhitespaceTrivia, " ")]),
+    );
 
     let mut path = PathSyntax::builder(snapshot);
 
-    path.push_identifier_token(token(SyntaxKind::IdentifierToken, 7, 14));
+    path.push_identifier_token(token(SyntaxKind::IdentifierToken, 7, "example"));
 
     declaration.push_module_path(path.build());
-    declaration.push_semicolon_token(token(SyntaxKind::SemicolonToken, 14, 15));
+    declaration.push_semicolon_token(token(SyntaxKind::SemicolonToken, 14, ";"));
 
     declaration.build()
 }
 
-fn token(kind: SyntaxKind, start: u32, end: u32) -> SyntaxToken {
-    SyntaxToken::new(kind, TextRange::new(TextSize::new(start), TextSize::new(end)))
+fn token(kind: SyntaxKind, start: u32, text: &str) -> SyntaxToken {
+    SyntaxToken::new(kind, TextSize::new(start), text, &mut SharedTexts::default())
 }
 
 fn test_source() -> Result<SourceSnapshot, TextSizeOverflow> {

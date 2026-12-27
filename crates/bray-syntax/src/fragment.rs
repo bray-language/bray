@@ -1,8 +1,7 @@
-use bray_source::{
-    SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextRange, TextSize, TextSizeOverflow,
-};
+use bray_source::{SourceId, SourceIdentity, SourceOrigin, SourceSnapshot, SourceVersion, TextSize, TextSizeOverflow};
 
 use crate::green::{GreenElement, GreenNode};
+use crate::token::SharedTexts;
 use crate::{SyntaxCast, SyntaxKind, SyntaxNodeView, SyntaxToken};
 
 /// One validated source-order event in a preparsed Bray syntax fragment.
@@ -42,6 +41,8 @@ impl PreparsedSyntaxFragment {
         let mut stack = Vec::<PendingNode>::new();
         let mut root = None;
 
+        let mut texts = SharedTexts::default();
+
         for event in events {
             match event {
                 PreparsedSyntaxEvent::EnterNode(kind) => {
@@ -64,10 +65,7 @@ impl PreparsedSyntaxFragment {
 
                     text.push_str(token_text);
 
-                    let end = text_size(text.len())?;
-                    let token = SyntaxToken::new(kind, TextRange::new(start, end));
-
-                    node.children.push(token.into());
+                    node.children.push(SyntaxToken::new(kind, start, token_text, &mut texts).into());
                 }
                 PreparsedSyntaxEvent::ExitNode(kind) => {
                     let Some(node) = stack.pop() else {

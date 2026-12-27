@@ -19,3 +19,4 @@ pub(crate) use core::ExpressionBinder;
 pub(in crate::binding) use literal::literal_kind;
 pub(crate) use old::EntryScope;
 pub(in crate::binding) use old::self_member;
+pub(in crate::binding) use support::tuple_element_index;

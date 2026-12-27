@@ -762,9 +762,9 @@ mod tests {
 
     use super::{CompilationUnitSyntax, SourceUnitSyntax};
     use crate::test_support::{
-        callable_body_block_expression, func_keyword, func_keyword_with_trailing_space, identifier_path,
+        SPACE, callable_body_block_expression, func_keyword, func_keyword_with_trailing_space, identifier_path,
         identifier_path_with_trailing_space, implementation_body, implementation_subject, keyword,
-        snapshot as test_snapshot, token, trait_application, typed_identifier,
+        snapshot as test_snapshot, source_token, token, trait_application, typed_identifier,
     };
     use crate::{
         AbsenceExpressionSyntax, AccessExpressionSyntax, ArgumentListSyntax, ArgumentSyntax, ArrayExpressionSyntax,
@@ -791,10 +791,10 @@ mod tests {
         PanicExpressionSyntax, ParameterListSyntax, ParameterModifiersSyntax, ParameterSyntax, PathSyntax,
         PredicateDeclarationSyntax, PrimaryExpressionSyntax, ResultPropagationExpressionSyntax, ReturnExpressionSyntax,
         ScopeEnterMemberDeclarationSyntax, ScopeEnterMemberModifiersSyntax, ScopeExitMemberDeclarationSyntax,
-        SequencedExpressionSyntax, SliceIndexOperationSyntax, SourceSyntaxNode, SourceUnitModuleDeclarationSyntax,
+        SequencedExpressionSyntax, SliceIndexOperationSyntax, SourceUnitModuleDeclarationSyntax,
         StructConstructionBodySyntax, StructDeclarationSyntax, StructFieldInitializerSyntax,
-        SyncLifecycleMemberModifiersSyntax, SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, SyntaxTrivia,
-        TraitApplicationSyntax, TraitBodySyntax, TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax,
+        SyncLifecycleMemberModifiersSyntax, SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, TraitApplicationSyntax,
+        TraitBodySyntax, TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax,
         TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax, TraitModifiersSyntax,
         TraitPredicateMemberDeclarationSyntax, TraitPredicateMemberModifiersSyntax,
         TraitScopeEnterRequirementDeclarationSyntax, TraitScopeExitRequirementDeclarationSyntax,
@@ -854,19 +854,16 @@ mod tests {
     #[test]
     fn source_units_reconstruct_exact_source_text_from_tokens() {
         let snapshot = test_snapshot("syntax-test", "  func// tail");
-        let leading = SyntaxTrivia::whitespace(TextRange::new(TextSize::ZERO, TextSize::new(2)));
 
-        let trailing = SyntaxTrivia::line_comment(TextRange::new(TextSize::new(6), TextSize::new(13)));
-
-        let token = SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::new(2), TextSize::new(6)))
-            .with_leading_trivia([leading])
-            .with_trailing_trivia([trailing]);
+        let token = token(SyntaxKind::FuncKeyword, 2, 6)
+            .with_leading_trivia([(SyntaxKind::WhitespaceTrivia, "  ")])
+            .with_trailing_trivia([(SyntaxKind::LineCommentTrivia, "// tail")]);
 
         let source_unit = SourceUnitSyntax::builder(snapshot)
             .tokens([token, SyntaxToken::end_of_file(TextSize::new(13))])
             .build();
 
-        assert_eq!(source_unit.full_text_from(source_unit.source().text()), "  func// tail");
+        assert_eq!(source_unit.full_text(), "  func// tail");
 
         let compilation_unit = CompilationUnitSyntax::builder().source_units([source_unit]).build();
 
@@ -899,12 +896,9 @@ mod tests {
 
         let func = func_keyword_with_trailing_space();
 
-        let skipped_token =
-            SyntaxToken::invalid(TextRange::new(TextSize::new(5), TextSize::new(6))).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
-            ]);
+        let skipped_token = source_token(&snapshot, SyntaxKind::InvalidToken, 5, 6).with_trailing_trivia([SPACE]);
 
-        let main = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(7), TextSize::new(11)));
+        let main = source_token(&snapshot, SyntaxKind::IdentifierToken, 7, 11);
 
         let eof = SyntaxToken::end_of_file(TextSize::new(11));
         let mut builder = SourceUnitSyntax::builder(snapshot);
@@ -943,19 +937,13 @@ mod tests {
         let snapshot = test_snapshot("syntax-test", "a,b");
 
         let first = IdentifierListItemSyntax::builder(snapshot.clone())
-            .identifier_token(SyntaxToken::new(
-                SyntaxKind::IdentifierToken,
-                TextRange::new(TextSize::ZERO, TextSize::new(1)),
-            ))
+            .identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 0, 1))
             .build();
 
-        let comma = SyntaxToken::new(SyntaxKind::CommaToken, TextRange::new(TextSize::new(1), TextSize::new(2)));
+        let comma = token(SyntaxKind::CommaToken, 1, 2);
 
         let second = IdentifierListItemSyntax::builder(snapshot.clone())
-            .identifier_token(SyntaxToken::new(
-                SyntaxKind::IdentifierToken,
-                TextRange::new(TextSize::new(2), TextSize::new(3)),
-            ))
+            .identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 2, 3))
             .build();
 
         let list = IdentifierListSyntax::builder(snapshot.clone(), TextSize::ZERO)
@@ -1381,10 +1369,7 @@ mod tests {
         builder.push_module_keyword(module_keyword());
         builder.push_module_path(identifier_path(snapshot.clone(), 7, 11));
 
-        builder.push_semicolon_token(SyntaxToken::new(
-            SyntaxKind::SemicolonToken,
-            TextRange::new(TextSize::new(11), TextSize::new(12)),
-        ));
+        builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 11, 12));
 
         builder.build()
     }
@@ -1412,28 +1397,12 @@ mod tests {
     fn using_declaration(snapshot: SourceSnapshot, start: u32) -> UsingDeclarationSyntax {
         let mut builder = UsingDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
-        builder.push_using_keyword(
-            SyntaxToken::new(
-                SyntaxKind::UsingKeyword,
-                TextRange::new(TextSize::new(start), TextSize::new(start + 5)),
-            )
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(start + 5),
-                TextSize::new(start + 6),
-            ))]),
-        );
+        builder.push_using_keyword(token(SyntaxKind::UsingKeyword, start, start + 5).with_trailing_trivia([SPACE]));
 
         builder.push_path(identifier_path(snapshot, start + 6, start + 10));
 
         builder.push_semicolon_token(
-            SyntaxToken::new(
-                SyntaxKind::SemicolonToken,
-                TextRange::new(TextSize::new(start + 10), TextSize::new(start + 11)),
-            )
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(start + 11),
-                TextSize::new(start + 12),
-            ))]),
+            token(SyntaxKind::SemicolonToken, start + 10, start + 11).with_trailing_trivia([SPACE]),
         );
 
         builder.build()
@@ -1442,23 +1411,11 @@ mod tests {
     fn export_declaration(snapshot: SourceSnapshot, start: u32) -> ExportDeclarationSyntax {
         let mut builder = ExportDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
-        builder.push_export_keyword(
-            SyntaxToken::new(
-                SyntaxKind::ExportKeyword,
-                TextRange::new(TextSize::new(start), TextSize::new(start + 6)),
-            )
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(start + 6),
-                TextSize::new(start + 7),
-            ))]),
-        );
+        builder.push_export_keyword(token(SyntaxKind::ExportKeyword, start, start + 6).with_trailing_trivia([SPACE]));
 
         builder.push_path(identifier_path(snapshot, start + 7, start + 10));
 
-        builder.push_semicolon_token(SyntaxToken::new(
-            SyntaxKind::SemicolonToken,
-            TextRange::new(TextSize::new(start + 10), TextSize::new(start + 11)),
-        ));
+        builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, start + 10, start + 11));
 
         builder.build()
     }
@@ -1467,12 +1424,19 @@ mod tests {
         let typed_source = snapshot.clone();
         let mut builder = ConstantDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        builder.push_constant_modifiers(ConstantModifiersSyntax::builder(snapshot, TextSize::ZERO).build());
+        builder.push_constant_modifiers(ConstantModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
         builder.push_const_keyword(keyword(SyntaxKind::ConstKeyword, 0, 5, true));
         builder.push_typed_identifier(typed_identifier(typed_source, 6, 12, 14, 17, true));
         builder.push_equals_token(keyword(SyntaxKind::EqualsToken, 18, 19, true));
-        builder.push_skipped_tokens([token(SyntaxKind::DecimalIntegerLiteralToken, 20, 22)]);
+
+        builder.push_skipped_tokens([source_token(
+            &snapshot,
+            SyntaxKind::DecimalIntegerLiteralToken,
+            20,
+            22,
+        )]);
+
         builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 22, 23));
 
         builder.build()
@@ -1487,10 +1451,7 @@ mod tests {
 
         builder.push_func_keyword(func_keyword_with_trailing_space());
 
-        builder.push_identifier_token(SyntaxToken::new(
-            SyntaxKind::IdentifierToken,
-            TextRange::new(TextSize::new(5), TextSize::new(9)),
-        ));
+        builder.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 5, 9));
 
         builder.push_parameter_list(parameter_list(snapshot.clone()));
 
@@ -1504,20 +1465,10 @@ mod tests {
 
         builder.push_trait_modifiers(TraitModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
-        builder.push_trait_keyword(
-            SyntaxToken::new(SyntaxKind::TraitKeyword, TextRange::new(TextSize::ZERO, TextSize::new(5)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                    TextSize::new(5),
-                    TextSize::new(6),
-                ))]),
-        );
+        builder.push_trait_keyword(token(SyntaxKind::TraitKeyword, 0, 5).with_trailing_trivia([SPACE]));
 
         builder.push_identifier_token(
-            SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(6), TextSize::new(13)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                    TextSize::new(13),
-                    TextSize::new(14),
-                ))]),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 6, 13).with_trailing_trivia([SPACE]),
         );
 
         builder.push_trait_body(trait_body(snapshot));
@@ -1570,7 +1521,9 @@ mod tests {
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, start, start + 4, true));
 
-        builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, start + 5, start + 12, true));
+        builder.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, start + 5, start + 12).with_trailing_trivia([SPACE]),
+        );
 
         builder.push_equals_token(keyword(SyntaxKind::EqualsToken, start + 13, start + 14, true));
 
@@ -1589,21 +1542,9 @@ mod tests {
     fn parameter_list(snapshot: SourceSnapshot) -> ParameterListSyntax {
         let mut builder = ParameterListSyntax::builder(snapshot, TextSize::new(9));
 
-        builder.push_open_paren_token(SyntaxToken::new(
-            SyntaxKind::OpenParenToken,
-            TextRange::new(TextSize::new(9), TextSize::new(10)),
-        ));
+        builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 9, 10));
 
-        builder.push_close_paren_token(
-            SyntaxToken::new(
-                SyntaxKind::CloseParenToken,
-                TextRange::new(TextSize::new(10), TextSize::new(11)),
-            )
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(11),
-                TextSize::new(12),
-            ))]),
-        );
+        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 10, 11).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -1611,15 +1552,9 @@ mod tests {
     fn trait_body(snapshot: SourceSnapshot) -> TraitBodySyntax {
         let mut builder = TraitBodySyntax::builder(snapshot, TextSize::new(14));
 
-        builder.push_open_brace_token(SyntaxToken::new(
-            SyntaxKind::OpenBraceToken,
-            TextRange::new(TextSize::new(14), TextSize::new(15)),
-        ));
+        builder.push_open_brace_token(token(SyntaxKind::OpenBraceToken, 14, 15));
 
-        builder.push_close_brace_token(SyntaxToken::new(
-            SyntaxKind::CloseBraceToken,
-            TextRange::new(TextSize::new(15), TextSize::new(16)),
-        ));
+        builder.push_close_brace_token(token(SyntaxKind::CloseBraceToken, 15, 16));
 
         builder.build()
     }
@@ -1629,28 +1564,15 @@ mod tests {
     }
 
     fn module_keyword_at(start: u32) -> SyntaxToken {
-        SyntaxToken::new(
-            SyntaxKind::ModuleKeyword,
-            TextRange::new(TextSize::new(start), TextSize::new(start + 6)),
-        )
-        .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-            TextSize::new(start + 6),
-            TextSize::new(start + 7),
-        ))])
+        token(SyntaxKind::ModuleKeyword, start, start + 6).with_trailing_trivia([SPACE])
     }
 
     fn module_body_at(snapshot: SourceSnapshot, start: u32) -> ModuleBodySyntax {
         let mut builder = ModuleBodySyntax::builder(snapshot, TextSize::new(start));
 
-        builder.push_open_brace_token(SyntaxToken::new(
-            SyntaxKind::OpenBraceToken,
-            TextRange::new(TextSize::new(start), TextSize::new(start + 1)),
-        ));
+        builder.push_open_brace_token(token(SyntaxKind::OpenBraceToken, start, start + 1));
 
-        builder.push_close_brace_token(SyntaxToken::new(
-            SyntaxKind::CloseBraceToken,
-            TextRange::new(TextSize::new(start + 1), TextSize::new(start + 2)),
-        ));
+        builder.push_close_brace_token(token(SyntaxKind::CloseBraceToken, start + 1, start + 2));
 
         builder.build()
     }

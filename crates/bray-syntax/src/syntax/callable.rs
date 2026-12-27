@@ -310,15 +310,16 @@ define_source_syntax_node! {
 #[cfg(test)]
 mod tests {
     use crate::SeparatedSyntaxNode;
-    use bray_source::{SourceSnapshot, TextRange, TextSize};
+    use bray_source::{SourceSnapshot, TextSize};
 
     use crate::test_support::{
-        block_expression, identifier_type_expression, keyword, snapshot as test_snapshot, token, typed_identifier,
+        SPACE, block_expression, identifier_type_expression, keyword, snapshot as test_snapshot, source_token, token,
+        typed_identifier,
     };
     use crate::{
         AbiDirectiveSyntax, CallableBodyBlockExpressionSyntax, CallableDirectivesSyntax, CallableModifiersSyntax,
         CallableResultClauseSyntax, DirectiveArgumentListSyntax, ParameterListSyntax, ParameterModifiersSyntax,
-        ParameterSyntax, SyntaxKind, SyntaxText, SyntaxToken, SyntaxTrivia,
+        ParameterSyntax, SyntaxKind, SyntaxText, SyntaxToken,
     };
 
     #[test]
@@ -333,7 +334,7 @@ mod tests {
         let mut abi = AbiDirectiveSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         abi.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
-        abi.push_name_token(token(SyntaxKind::IdentifierToken, 1, 4));
+        abi.push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 4));
         abi.push_directive_argument_list(arguments.build());
 
         let mut directives = CallableDirectivesSyntax::builder(snapshot.clone(), TextSize::ZERO);
@@ -364,9 +365,7 @@ mod tests {
         let first = parameter(snapshot.clone(), 0, true);
         let second = parameter(snapshot.clone(), 20, false);
 
-        let comma = token(SyntaxKind::CommaToken, 18, 19).with_trailing_trivia([SyntaxTrivia::whitespace(
-            TextRange::new(TextSize::new(19), TextSize::new(20)),
-        )]);
+        let comma = token(SyntaxKind::CommaToken, 18, 19).with_trailing_trivia([SPACE]);
 
         let mut builder = ParameterListSyntax::builder(snapshot, TextSize::ZERO);
 
@@ -391,9 +390,7 @@ mod tests {
 
         let mut result_builder = CallableResultClauseSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        result_builder.push_arrow_token(token(SyntaxKind::ArrowToken, 0, 2).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(2), TextSize::new(3))),
-        ]));
+        result_builder.push_arrow_token(token(SyntaxKind::ArrowToken, 0, 2).with_trailing_trivia([SPACE]));
 
         result_builder.push_type_expression(identifier_type_expression(snapshot.clone(), 3, 6));
 
@@ -413,20 +410,18 @@ mod tests {
     }
 
     fn parameter(snapshot: SourceSnapshot, start: u32, has_default: bool) -> ParameterSyntax {
-        let builder_source = snapshot.clone();
+        let source = snapshot.clone();
 
         let mut builder = ParameterSyntax::builder(snapshot.clone(), TextSize::new(start));
         let mut modifiers = ParameterModifiersSyntax::builder(snapshot, TextSize::new(start));
 
         if has_default {
-            modifiers.push_pos_token(token(SyntaxKind::PosKeyword, start, start + 3).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(start + 3), TextSize::new(start + 4))),
-            ]));
+            modifiers.push_pos_token(token(SyntaxKind::PosKeyword, start, start + 3).with_trailing_trivia([SPACE]));
 
             builder.push_parameter_modifiers(modifiers.build());
 
             builder.push_typed_identifier(typed_identifier(
-                builder_source.clone(),
+                source.clone(),
                 start + 4,
                 start + 9,
                 start + 11,
@@ -434,11 +429,12 @@ mod tests {
                 true,
             ));
 
-            builder.push_equals_token(token(SyntaxKind::EqualsToken, start + 15, start + 16).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(start + 16), TextSize::new(start + 17))),
-            ]));
+            builder.push_equals_token(
+                token(SyntaxKind::EqualsToken, start + 15, start + 16).with_trailing_trivia([SPACE]),
+            );
 
-            builder.push_skipped_tokens([token(
+            builder.push_skipped_tokens([source_token(
+                &source,
                 SyntaxKind::DecimalIntegerLiteralToken,
                 start + 17,
                 start + 18,
@@ -446,14 +442,7 @@ mod tests {
         } else {
             builder.push_parameter_modifiers(modifiers.build());
 
-            builder.push_typed_identifier(typed_identifier(
-                builder_source,
-                start,
-                start + 4,
-                start + 6,
-                start + 10,
-                false,
-            ));
+            builder.push_typed_identifier(typed_identifier(source, start, start + 4, start + 6, start + 10, false));
         }
 
         builder.build()

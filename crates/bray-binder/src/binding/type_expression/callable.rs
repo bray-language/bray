@@ -9,7 +9,7 @@ use bray_symbols::{
 };
 use bray_syntax::{
     CallableDirectivesSyntax, CallableModifiersSyntax, LambdaExpressionSyntax, ParameterListSyntax, ParameterSyntax,
-    SourceSyntaxNode, TypeExpressionSyntax,
+    TypeExpressionSyntax,
 };
 
 use super::contract::CallableTypeQualifiers;
@@ -413,7 +413,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &mut self,
         syntax: &ParameterSyntax,
     ) -> BindingQueryResult<CallableParameterTypeTemplate, Upstream> {
-        let name = token_text(syntax.source(), &syntax.identifier_token())
+        let name = token_text(&syntax.identifier_token())
             .and_then(CallableParameterName::try_new)
             .ok_or(BindingQueryError::Binding(BindingError::SyntaxContract(
                 SyntaxAnchor::from_node(syntax),

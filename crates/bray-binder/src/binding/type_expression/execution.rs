@@ -10,11 +10,7 @@ pub fn callable_execution_properties(root: SyntaxNodeView<'_>) -> Vec<ExecutionP
     walk_direct_child_nodes(&root, |child| {
         if let Some(clause) = child.cast::<ExecutesClauseSyntax>() {
             for property in clause.properties() {
-                if let Some(name) = property.identifier_token().text(child.source().text())
-                    && let Some(property) = ExecutionProperty::from_name(name)
-                {
-                    properties.push(property);
-                }
+                properties.extend(ExecutionProperty::from_name(property.identifier_token().text()));
             }
         }
 

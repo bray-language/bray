@@ -322,7 +322,8 @@ mod tests {
         GenericTypeParameterSyntax, TypeFormArgumentListSyntax, TypeFormArgumentSyntax,
     };
     use crate::test_support::{
-        identifier_type_expression, keyword, snapshot as test_snapshot, token, token_expression, typed_identifier,
+        identifier_type_expression, keyword, snapshot as test_snapshot, source_token, token, token_expression,
+        typed_identifier,
     };
     use crate::{SyntaxKind, SyntaxText};
 
@@ -332,7 +333,7 @@ mod tests {
 
         let mut type_parameter = GenericTypeParameterSyntax::builder(snapshot.clone(), TextSize::new(1));
 
-        type_parameter.push_identifier_token(token(SyntaxKind::IdentifierToken, 1, 2));
+        type_parameter.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 2));
 
         let mut const_parameter = GenericConstParameterSyntax::builder(snapshot.clone(), TextSize::new(4));
 

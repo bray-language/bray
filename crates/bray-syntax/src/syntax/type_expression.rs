@@ -318,10 +318,12 @@ impl TypeExpressionSyntax {
 #[cfg(test)]
 mod tests {
     use crate::SeparatedSyntaxNode;
-    use bray_source::{TextRange, TextSize};
+    use bray_source::TextSize;
 
-    use crate::test_support::{identifier_path, keyword, snapshot as test_snapshot, token, trait_application};
-    use crate::{PathSyntax, SyntaxKind, SyntaxText, SyntaxTrivia, TypeExpressionSyntax};
+    use crate::test_support::{
+        SPACE, identifier_path, keyword, snapshot as test_snapshot, source_token, token, trait_application,
+    };
+    use crate::{PathSyntax, SyntaxKind, SyntaxText, TypeExpressionSyntax};
 
     #[test]
     fn type_expressions_store_path_children() {
@@ -330,9 +332,9 @@ mod tests {
         let mut path = PathSyntax::builder(snapshot.clone());
         let mut builder = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        path.push_identifier_token(token(SyntaxKind::IdentifierToken, 0, 4));
+        path.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 0, 4));
         path.push_dot_token(token(SyntaxKind::DotToken, 4, 5));
-        path.push_identifier_token(token(SyntaxKind::IdentifierToken, 5, 8));
+        path.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 5, 8));
         builder.push_path(path.build());
 
         let expression = builder.build();
@@ -370,11 +372,11 @@ mod tests {
         let mut builder = TypeExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         first.push_path(identifier_path(snapshot.clone(), 1, 2));
-        second.push_path(identifier_path(snapshot, 4, 5));
+        second.push_path(identifier_path(snapshot.clone(), 4, 5));
 
         second.push_skipped_tokens([
             token(SyntaxKind::LessToken, 5, 6),
-            token(SyntaxKind::IdentifierToken, 6, 7),
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 6, 7),
             token(SyntaxKind::GreaterToken, 7, 8),
         ]);
 
@@ -408,12 +410,7 @@ mod tests {
 
         result_type.push_path(identifier_path(snapshot, 10, 15));
 
-        result.push_arrow_token(
-            token(SyntaxKind::ArrowToken, 7, 9).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(9),
-                TextSize::new(10),
-            ))]),
-        );
+        result.push_arrow_token(token(SyntaxKind::ArrowToken, 7, 9).with_trailing_trivia([SPACE]));
 
         result.push_type_expression(result_type.build());
 
@@ -443,10 +440,10 @@ mod tests {
 
         qualified.push_type_expression(nullable.build());
         qualified.push_open_paren_token(token(SyntaxKind::OpenParenToken, 6, 7));
-        qualified.push_trait_application(trait_application(snapshot, 7, 14));
+        qualified.push_trait_application(trait_application(snapshot.clone(), 7, 14));
         qualified.push_close_paren_token(token(SyntaxKind::CloseParenToken, 14, 15));
         qualified.push_dot_token(token(SyntaxKind::DotToken, 15, 16));
-        qualified.push_identifier_token(token(SyntaxKind::IdentifierToken, 16, 22));
+        qualified.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 16, 22));
 
         let expression = qualified.build();
         let nested_expressions = expression.type_expressions().collect::<Vec<_>>();

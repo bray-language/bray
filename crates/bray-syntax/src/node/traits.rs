@@ -1,9 +1,6 @@
-use std::fmt::{self, Write};
-
 use bray_source::{SourceSnapshot, TextRange, TextSize};
 
 use crate::green::GreenNode;
-use crate::text::text_from_writer;
 use crate::{SyntaxKind, SyntaxToken, SyntaxTokenView};
 
 /// Common contract implemented by typed syntax tree nodes.
@@ -33,18 +30,6 @@ pub trait SyntaxNode: Send + Sync {
 pub trait SourceSyntaxNode: SyntaxNode {
     /// Returns the immutable source snapshot this node was parsed from.
     fn source(&self) -> &SourceSnapshot;
-
-    /// Appends this node's exact source text using the owning source text.
-    ///
-    /// Panics when `source_text` does not contain the node's element ranges.
-    fn write_full_text_from(&self, source_text: &str, writer: &mut dyn Write) -> fmt::Result;
-
-    /// Returns this node's exact source text using the owning source text.
-    ///
-    /// Panics when `source_text` does not contain the node's element ranges.
-    fn full_text_from(&self, source_text: &str) -> String {
-        text_from_writer(|writer| self.write_full_text_from(source_text, writer))
-    }
 }
 
 /// A syntax node whose immediate children are separated by punctuation.
@@ -110,10 +95,6 @@ where
 {
     fn source(&self) -> &SourceSnapshot {
         GreenSourceSyntaxNode::source(self)
-    }
-
-    fn write_full_text_from(&self, source_text: &str, writer: &mut dyn Write) -> fmt::Result {
-        self.green_node().write_source_text(source_text, self.start(), writer)
     }
 }
 

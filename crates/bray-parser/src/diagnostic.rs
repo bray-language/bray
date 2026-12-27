@@ -143,7 +143,7 @@ fn insertion_suggestion(expected: SyntaxKind, span: SourceSpan) -> Option<Diagno
 mod tests {
     use bray_diagnostics::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind};
     use bray_source::{TextRange, TextSize};
-    use bray_syntax::{SyntaxKind, SyntaxToken};
+    use bray_syntax::{SharedTexts, SyntaxKind, SyntaxToken};
     use bray_testing::test_source_snapshot as snapshot;
 
     use super::{
@@ -154,7 +154,7 @@ mod tests {
     fn unexpected_condition_operator_does_not_suggest_inserting_before_it() {
         let snapshot = snapshot("||");
 
-        let token = SyntaxToken::new(SyntaxKind::PipePipeToken, TextRange::new(TextSize::ZERO, TextSize::new(2)));
+        let token = token(SyntaxKind::PipePipeToken, 0, "||");
 
         let diagnostic = super::expected_operator(&snapshot, SyntaxKind::AmpersandAmpersandToken, &token);
 
@@ -184,7 +184,7 @@ mod tests {
     fn expected_token_diagnostic_uses_an_insertion_point_span() {
         let snapshot = snapshot("main");
 
-        let token = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::ZERO, TextSize::new(4)));
+        let token = token(SyntaxKind::IdentifierToken, 0, "main");
 
         let diagnostic = expected_token(&snapshot, SyntaxKind::FuncKeyword, &token);
 
@@ -251,7 +251,7 @@ mod tests {
     fn non_fixed_expected_syntax_is_actionable_without_an_insertion() {
         let snapshot = snapshot("value");
 
-        let token = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::ZERO, TextSize::new(5)));
+        let token = token(SyntaxKind::IdentifierToken, 0, "value");
 
         let expected = expected_token(&snapshot, SyntaxKind::Expression, &token);
 
@@ -269,9 +269,9 @@ mod tests {
     fn invalid_directive_targets_cover_the_directive_name() {
         let snapshot = snapshot("@link");
 
-        let marker = SyntaxToken::new(SyntaxKind::AtToken, TextRange::new(TextSize::ZERO, TextSize::new(1)));
+        let marker = token(SyntaxKind::AtToken, 0, "@");
 
-        let name = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(1), TextSize::new(5)));
+        let name = token(SyntaxKind::IdentifierToken, 1, "main");
 
         let diagnostic = invalid_directive_target(&snapshot, &marker, &name, SyntaxKind::LinkDirective);
 
@@ -292,7 +292,7 @@ mod tests {
     fn expected_expression_diagnostic_covers_the_actual_token() {
         let snapshot = snapshot("@value");
 
-        let token = SyntaxToken::new(SyntaxKind::AtToken, TextRange::new(TextSize::ZERO, TextSize::new(1)));
+        let token = token(SyntaxKind::AtToken, 0, "@");
 
         let diagnostic = expected_expression(&snapshot, &token);
 
@@ -323,7 +323,7 @@ mod tests {
     fn nesting_limit_diagnostic_keeps_the_limit_typed() {
         let snapshot = snapshot("(");
 
-        let token = SyntaxToken::new(SyntaxKind::OpenParenToken, TextRange::new(TextSize::ZERO, TextSize::new(1)));
+        let token = token(SyntaxKind::OpenParenToken, 0, "(");
 
         let diagnostic = nesting_limit_exceeded(&snapshot, &token, 128);
 
@@ -344,5 +344,9 @@ mod tests {
                 TextRange::new(TextSize::ZERO, TextSize::new(1))
             ))
         );
+    }
+
+    fn token(kind: SyntaxKind, start: u32, text: &str) -> SyntaxToken {
+        SyntaxToken::new(kind, TextSize::new(start), text, &mut SharedTexts::default())
     }
 }

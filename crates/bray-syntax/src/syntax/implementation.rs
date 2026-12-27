@@ -380,8 +380,8 @@ mod tests {
     use bray_source::TextSize;
 
     use crate::test_support::{
-        identifier_type_expression, implementation_body, implementation_subject, implementation_type_member_binding,
-        keyword, snapshot as test_snapshot, token, trait_application,
+        SPACE, identifier_type_expression, implementation_body, implementation_subject,
+        implementation_type_member_binding, keyword, snapshot as test_snapshot, source_token, token, trait_application,
     };
     use crate::{
         GenericArgumentListSyntax, GenericArgumentSyntax, ImplementationBodySyntax, ImplementationSubjectSyntax,
@@ -437,7 +437,11 @@ mod tests {
         let mut builder = NamedTraitImplementationDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_impl_keyword(keyword(SyntaxKind::ImplKeyword, 0, 4, true));
-        builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 5, 12, true));
+
+        builder.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 5, 12).with_trailing_trivia([SPACE]),
+        );
+
         builder.push_equals_token(keyword(SyntaxKind::EqualsToken, 13, 14, true));
 
         builder.push_implementation_subject(implementation_subject(snapshot.clone(), 15, 20, false));

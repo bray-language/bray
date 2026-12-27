@@ -50,7 +50,7 @@ define_source_syntax_node! {
 mod tests {
     use bray_source::{SourceSnapshot, TextSize};
 
-    use crate::test_support::{directive_argument, keyword, snapshot as test_snapshot, token};
+    use crate::test_support::{SPACE, directive_argument, keyword, snapshot as test_snapshot, source_token, token};
     use crate::{
         CopyDirectiveSyntax, DirectiveArgumentListSyntax, LayoutDirectiveSyntax, StructBodySyntax,
         StructDeclarationSyntax, SyntaxKind, SyntaxText, TypeDirectivesSyntax, TypeModifiersSyntax, UnionBodySyntax,
@@ -66,7 +66,11 @@ mod tests {
         builder.push_type_directives(copy_type_directives(snapshot.clone()));
         builder.push_type_modifiers(public_type_modifiers(snapshot.clone(), 6));
         builder.push_struct_keyword(keyword(SyntaxKind::StructKeyword, 13, 19, true));
-        builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 20, 25, true));
+
+        builder.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 20, 25).with_trailing_trivia([SPACE]),
+        );
+
         builder.push_struct_body(struct_body(snapshot, 26));
 
         let declaration = builder.build();
@@ -100,7 +104,10 @@ mod tests {
         builder.push_type_modifiers(TypeModifiersSyntax::builder(snapshot.clone(), TextSize::new(11)).build());
 
         builder.push_union_keyword(keyword(SyntaxKind::UnionKeyword, 11, 16, true));
-        builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 17, 22, true));
+
+        builder.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 17, 22).with_trailing_trivia([SPACE]),
+        );
 
         builder.push_union_body(union_body(snapshot, 23));
 
@@ -129,10 +136,12 @@ mod tests {
     }
 
     fn copy_directive(snapshot: SourceSnapshot) -> CopyDirectiveSyntax {
-        let mut builder = CopyDirectiveSyntax::builder(snapshot, TextSize::ZERO);
+        let mut builder = CopyDirectiveSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
-        builder.push_name_token(keyword(SyntaxKind::IdentifierToken, 1, 5, true));
+
+        builder
+            .push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 5).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -141,7 +150,7 @@ mod tests {
         let mut builder = LayoutDirectiveSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
-        builder.push_name_token(token(SyntaxKind::IdentifierToken, 1, 7));
+        builder.push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 7));
         builder.push_directive_argument_list(layout_argument_list(snapshot));
 
         builder.build()

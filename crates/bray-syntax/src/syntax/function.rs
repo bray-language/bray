@@ -334,12 +334,14 @@ impl FunctionDeclarationSyntax {
 
 #[cfg(test)]
 mod tests {
-    use bray_source::{SourceSnapshot, TextRange, TextSize};
+    use bray_source::{SourceSnapshot, TextSize};
 
-    use crate::test_support::{callable_body_block_expression, directive_argument, snapshot as test_snapshot, token};
+    use crate::test_support::{
+        SPACE, callable_body_block_expression, directive_argument, snapshot as test_snapshot, source_token, token,
+    };
     use crate::{
         DirectiveArgumentListSyntax, EntrypointDirectiveSyntax, FunctionDeclarationSyntax, FunctionDirectivesSyntax,
-        FunctionModifiersSyntax, LinkDirectiveSyntax, ParameterListSyntax, SyntaxKind, SyntaxText, SyntaxTrivia,
+        FunctionModifiersSyntax, LinkDirectiveSyntax, ParameterListSyntax, SyntaxKind, SyntaxText,
     };
 
     #[test]
@@ -351,11 +353,9 @@ mod tests {
 
         builder.push_function_modifiers(function_modifiers(snapshot.clone()));
 
-        builder.push_func_keyword(token(SyntaxKind::FuncKeyword, 7, 11).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(11), TextSize::new(12))),
-        ]));
+        builder.push_func_keyword(token(SyntaxKind::FuncKeyword, 7, 11).with_trailing_trivia([SPACE]));
 
-        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 12, 16));
+        builder.push_identifier_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 12, 16));
         builder.push_parameter_list(parameter_list(snapshot.clone()));
 
         builder.push_callable_body_block_expression(callable_body_block_expression(snapshot, 19, false));
@@ -390,13 +390,13 @@ mod tests {
         arguments.push_close_paren_token(token(SyntaxKind::CloseParenToken, 9, 10));
 
         link.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
-        link.push_name_token(token(SyntaxKind::IdentifierToken, 1, 5));
+        link.push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 1, 5));
         link.push_directive_argument_list(arguments.build());
 
-        let mut entrypoint = EntrypointDirectiveSyntax::builder(snapshot, TextSize::new(10));
+        let mut entrypoint = EntrypointDirectiveSyntax::builder(snapshot.clone(), TextSize::new(10));
 
         entrypoint.push_directive_marker_token(token(SyntaxKind::AtToken, 10, 11));
-        entrypoint.push_name_token(token(SyntaxKind::IdentifierToken, 11, 21));
+        entrypoint.push_name_token(source_token(&snapshot, SyntaxKind::IdentifierToken, 11, 21));
 
         directives.push_link_directive(link.build());
         directives.push_entrypoint_directive(entrypoint.build());
@@ -440,9 +440,7 @@ mod tests {
     fn function_modifiers(snapshot: SourceSnapshot) -> FunctionModifiersSyntax {
         let mut builder = FunctionModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_visibility_token(token(SyntaxKind::PublicKeyword, 0, 6).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
-        ]));
+        builder.push_visibility_token(token(SyntaxKind::PublicKeyword, 0, 6).with_trailing_trivia([SPACE]));
 
         builder.build()
     }
@@ -452,9 +450,7 @@ mod tests {
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 16, 17));
 
-        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 17, 18).with_trailing_trivia([
-            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(18), TextSize::new(19))),
-        ]));
+        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 17, 18).with_trailing_trivia([SPACE]));
 
         builder.build()
     }

@@ -67,7 +67,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return self.error_type_template();
         };
 
-        let Some(name) = token_text(syntax.source(), &token) else {
+        let Some(name) = token_text(&token) else {
             return self.error_type_template();
         };
 

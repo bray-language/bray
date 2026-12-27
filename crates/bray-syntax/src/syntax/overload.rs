@@ -291,13 +291,13 @@ define_source_syntax_node! {
 #[cfg(test)]
 mod tests {
     use crate::SeparatedSyntaxNode;
-    use bray_source::{SourceSnapshot, TextRange, TextSize};
+    use bray_source::{SourceSnapshot, TextSize};
 
-    use crate::test_support::{identifier_path, snapshot as test_snapshot, token};
+    use crate::test_support::{SPACE, identifier_path, snapshot as test_snapshot, source_token, token};
     use crate::{
         CallableOverloadDeclarationSyntax, ImplementationOverloadDeclarationSyntax,
         ImplementationOverloadSubjectSyntax, OverloadArmListSyntax, OverloadArmSyntax, OverloadModifiersSyntax,
-        SyntaxKind, SyntaxText, SyntaxTrivia, TypeExpressionSyntax,
+        SyntaxKind, SyntaxText, TypeExpressionSyntax,
     };
 
     #[test]
@@ -308,7 +308,11 @@ mod tests {
 
         builder.push_overload_modifiers(overload_modifiers(snapshot.clone()));
         builder.push_overload_keyword(keyword(SyntaxKind::OverloadKeyword, 7, 15, true));
-        builder.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 16, 20, true));
+
+        builder.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 16, 20).with_trailing_trivia([SPACE]),
+        );
+
         builder.push_equals_token(keyword(SyntaxKind::EqualsToken, 21, 22, true));
         builder.push_overload_arm_list(overload_arm_list(snapshot, 23));
 
@@ -429,10 +433,7 @@ mod tests {
         let token = token(kind, start, end);
 
         if has_trailing_space {
-            return token.with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(end),
-                TextSize::new(end + 1),
-            ))]);
+            return token.with_trailing_trivia([SPACE]);
         }
 
         token

@@ -140,9 +140,7 @@ impl SyntaxInspectionElement {
     }
 
     fn token(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Self {
-        let text = token
-            .text(snapshot.text())
-            .expect("retained syntax.rs relationships must provide TokenText");
+        let text = token.text();
 
         let location =
             location_for_range(snapshot, token.range()).expect("retained syntax token must have a source location");

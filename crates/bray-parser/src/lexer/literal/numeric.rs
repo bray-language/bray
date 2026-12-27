@@ -1,17 +1,17 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SyntaxKind, SyntaxToken};
+use bray_syntax::SyntaxKind;
 
 use super::super::diagnostic;
 use super::super::text::{
-    first_character, make_token, offset_after_character, text_size_from_usize, text_size_to_usize,
+    ScannedItem, first_character, make_token, offset_after_character, text_size_from_usize, text_size_to_usize,
 };
 
 pub(in crate::lexer) fn scan_numeric_literal(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
 
@@ -54,7 +54,7 @@ pub(in crate::lexer) fn scan_tuple_element_index_token(
     snapshot: &SourceSnapshot,
     start: TextSize,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let bytes = snapshot.bytes();
     let start_index = text_size_to_usize(start);
     let end_index = decimal_digits_end(bytes, start_index);
@@ -231,7 +231,7 @@ fn make_invalid_numeric_token(
     start: TextSize,
     error: NumericLiteralError,
     diagnostics: &mut DiagnosticBag,
-) -> SyntaxToken {
+) -> ScannedItem {
     let end = invalid_numeric_like_end(snapshot, start);
     let range = TextRange::new(start, end);
     let token = make_token(SyntaxKind::InvalidToken, start, end);

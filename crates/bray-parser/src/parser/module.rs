@@ -866,7 +866,7 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(source_declaration.module_path().full_text(), "net");
 
-        assert_eq!(production_function.identifier_token().text(source), Some("parse_packet"));
+        assert_eq!(production_function.identifier_token().text(), "parse_packet");
 
         assert_eq!(test_module.module_path().full_text(), "net.tests ");
         assert_eq!(test_module.module_directives().test_directives().count(), 1);
@@ -898,7 +898,7 @@ mod tests {
             panic!("expected one skipped-syntax node: {skipped:?}");
         };
 
-        assert_eq!(before.identifier_token().text(source), Some("before"));
+        assert_eq!(before.identifier_token().text(), "before");
         assert_eq!(block.module_path().full_text(), "extra ");
         assert_eq!(after.full_text(), "func after() {}");
         assert_eq!(source_unit.full_text(), source);

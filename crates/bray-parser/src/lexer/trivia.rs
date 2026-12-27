@@ -1,13 +1,11 @@
-use std::iter::Chain;
 use std::num::NonZeroU32;
-use std::{option, vec};
 
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SyntaxKind, SyntaxTrivia};
+use bray_syntax::SyntaxKind;
 
 use super::diagnostic;
-use super::text::{character_len_at, text_size_from_usize, text_size_to_usize};
+use super::text::{ScannedItem, character_len_at, text_size_from_usize, text_size_to_usize, token_text};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum TriviaPosition {
@@ -21,31 +19,30 @@ pub(super) enum TriviaPosition {
 /// Most tokens have at most one trivia on a side, so that needs no allocation.
 #[derive(Default)]
 pub(super) struct ScannedTrivia {
-    first: Option<SyntaxTrivia>,
-    others: Vec<SyntaxTrivia>,
+    first: Option<ScannedItem>,
+    others: Vec<ScannedItem>,
 }
 
 impl ScannedTrivia {
     /// Returns where the last trivia ends, if there is one.
     pub(super) fn end(&self) -> Option<TextSize> {
-        self.others.last().copied().or(self.first).map(SyntaxTrivia::end)
+        self.others.last().copied().or(self.first).map(|trivia| trivia.range.end())
     }
 
-    fn push(&mut self, trivia: SyntaxTrivia) {
+    fn push(&mut self, trivia: ScannedItem) {
         if self.first.is_none() {
             self.first = Some(trivia);
         } else {
             self.others.push(trivia);
         }
     }
-}
 
-impl IntoIterator for ScannedTrivia {
-    type Item = SyntaxTrivia;
-    type IntoIter = Chain<option::IntoIter<SyntaxTrivia>, vec::IntoIter<SyntaxTrivia>>;
-
-    fn into_iter(self) -> Self::IntoIter {
-        self.first.into_iter().chain(self.others)
+    /// Returns the kind and the text of each trivia.
+    pub(super) fn texts(self, snapshot: &SourceSnapshot) -> impl Iterator<Item = (SyntaxKind, &str)> {
+        self.first
+            .into_iter()
+            .chain(self.others)
+            .map(|trivia| (trivia.kind, token_text(snapshot, trivia.range)))
     }
 }
 
@@ -60,7 +57,7 @@ pub(super) fn scan_trivia(
     let mut cursor = start;
 
     while let Some(item) = scan_trivia_at(snapshot, cursor, position, diagnostics) {
-        cursor = item.trivia.end();
+        cursor = item.trivia.range.end();
         trivia.push(item.trivia);
 
         if position == TriviaPosition::Trailing && item.contains_line_break {
@@ -72,7 +69,7 @@ pub(super) fn scan_trivia(
 }
 
 struct TriviaItem {
-    trivia: SyntaxTrivia,
+    trivia: ScannedItem,
     contains_line_break: bool,
 }
 
@@ -224,7 +221,7 @@ fn scan_block_comment_trivia(
 
 fn make_trivia_item(kind: SyntaxKind, start: TextSize, end: TextSize, contains_line_break: bool) -> TriviaItem {
     TriviaItem {
-        trivia: SyntaxTrivia::new(kind, TextRange::new(start, end)),
+        trivia: ScannedItem { kind, range: TextRange::new(start, end) },
         contains_line_break,
     }
 }

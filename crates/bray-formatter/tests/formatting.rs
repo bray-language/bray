@@ -3074,15 +3074,7 @@ fn syntax_tokens(source: &str) -> Vec<(bray_syntax::SyntaxKind, String)> {
         .source_unit()
         .tokens()
         .filter(|token| token.is_present())
-        .map(|token| {
-            (
-                token.kind(),
-                token
-                    .text(source)
-                    .expect("parsed token must be covered by its source")
-                    .to_owned(),
-            )
-        })
+        .map(|token| (token.kind(), token.text().to_owned()))
         .collect()
 }
 

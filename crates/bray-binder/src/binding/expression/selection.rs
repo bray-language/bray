@@ -25,7 +25,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let selector = symbol_name(syntax.source(), &syntax.identifier_token()).map(BoundMemberSelector::Name);
+        let selector = symbol_name(&syntax.identifier_token()).map(BoundMemberSelector::Name);
 
         let expression =
             BoundLeadingDotVariantExpression::new(binder.source_origin(syntax), selector, None, syntax.is_recovered());

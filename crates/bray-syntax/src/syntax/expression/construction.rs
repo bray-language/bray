@@ -103,7 +103,7 @@ impl crate::node::GreenSeparatedSyntaxNode for StructConstructionBodySyntax {}
 mod tests {
     use bray_source::TextSize;
 
-    use crate::test_support::{keyword, snapshot as test_snapshot, token, token_expression};
+    use crate::test_support::{SPACE, keyword, snapshot as test_snapshot, source_token, token, token_expression};
     use crate::{StructConstructionBodySyntax, StructFieldInitializerSyntax, SyntaxKind, SyntaxText};
 
     #[test]
@@ -113,9 +113,12 @@ mod tests {
 
         let mut initializer = StructFieldInitializerSyntax::builder(snapshot.clone(), TextSize::new(2));
 
-        let mut body = StructConstructionBodySyntax::builder(snapshot, TextSize::ZERO);
+        let mut body = StructConstructionBodySyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        initializer.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 2, 3, true));
+        initializer.push_identifier_token(
+            source_token(&snapshot, SyntaxKind::IdentifierToken, 2, 3).with_trailing_trivia([SPACE]),
+        );
+
         initializer.push_equals_token(keyword(SyntaxKind::EqualsToken, 4, 5, true));
 
         initializer.push_expression(token_expression(

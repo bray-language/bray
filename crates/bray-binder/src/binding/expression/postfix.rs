@@ -7,7 +7,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_symbols::LocalScopeId;
 use bray_syntax::{
     ArgumentListSyntax, CallOperationSyntax, ConversionOperationSyntax, ExpressionSyntax, GenericArgumentListSyntax,
-    SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes,
+    SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes,
 };
 
 use super::super::BindingResult;
@@ -205,9 +205,7 @@ impl ExpressionBinder {
         for argument in syntax.arguments() {
             let expression = self.bind_expression(binder, scope, Some(&argument.expression()))?;
 
-            let name = argument
-                .identifier_token()
-                .and_then(|token| symbol_name(argument.source(), &token));
+            let name = argument.identifier_token().and_then(|token| symbol_name(&token));
 
             arguments.push(BoundArgument::new(expression, name, argument.is_recovered()));
         }
