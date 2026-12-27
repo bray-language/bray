@@ -136,7 +136,6 @@ impl Compilation {
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let template = declared
-            .result()
             .value()
             .callable_type()
             .expect("anonymous callable retains its checked callable type");
@@ -320,8 +319,8 @@ impl Compilation {
         let key = Self::callable_clause_key(owner, clause);
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-        if declared.result().diagnostics().has_errors() {
-            return Ok(DiagnosticResult::new(None, declared.result().diagnostics().clone()));
+        if declared.diagnostics().has_errors() {
+            return Ok(DiagnosticResult::new(None, declared.diagnostics().clone()));
         }
 
         let references = self.execution_unit_inputs(&key, cancellation)?;
@@ -331,7 +330,6 @@ impl Compilation {
             .enumerate()
             .map(|(ordinal, reference)| {
                 let template = declared
-                    .result()
                     .value()
                     .evidence()
                     .iter()

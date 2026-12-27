@@ -145,11 +145,7 @@ where
 
     let value = bind(&mut binder, path).map_err(binding_error)?;
 
-    let output = binder.finish();
-
-    let (_, diagnostics, _) = output.into_parts();
-
-    Ok(DiagnosticResult::new(value, diagnostics))
+    Ok(DiagnosticResult::new(value, binder.finish().into_diagnostics()))
 }
 
 fn binding_error<Upstream>(error: BindingError<Upstream>) -> BindingQueryError<Upstream> {

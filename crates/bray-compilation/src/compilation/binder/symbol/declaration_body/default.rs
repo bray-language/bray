@@ -175,14 +175,14 @@ fn checked_runtime_default(
                 .body_behavior_with_cancellation(key, context.cancellation())
                 .map_err(super::super::binding::binder_error)?;
 
-            let behavior = runtime_default_behavior(context, checked.result, body_behavior.result().value())?;
+            let behavior = runtime_default_behavior(context, checked.result, body_behavior.value())?;
 
             let syntax_diagnostics = syntax_diagnostics(context, expression.syntax());
 
             let diagnostics = DiagnosticBag::merged_all([
                 template_diagnostics,
                 &checked.diagnostics,
-                body_behavior.result().diagnostics(),
+                body_behavior.diagnostics(),
                 &syntax_diagnostics,
             ]);
 

@@ -165,7 +165,9 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) checked_body_behaviors: UnitQueryCache<CheckedBodyBehavior>,
     pub(in crate::compilation) unit_checks: UnitQueryCache<bool>,
     pub(in crate::compilation) lowered_units: UnitQueryCache<Option<bray_lowering::LoweredUnit>>,
-    pub(in crate::compilation) source_outputs: crate::compilation::source_output::SourceOutputs,
+    /// Only native code generation and the publication of an interface fill these. A check uses the results of its queries.
+    pub(in crate::compilation) source_outputs:
+        FactCellMap<BoundUnitKey, Arc<crate::compilation::source_output::SourceOutputUnit>>,
     pub(in crate::compilation) codegen: Option<CodegenConfiguration>,
     pub(in crate::compilation) codegen_artifacts:
         FactCellMap<crate::fact::CodegenArtifactQueryKey, Arc<CodegenOutcome>>,

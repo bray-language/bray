@@ -343,7 +343,7 @@ impl Compilation {
         let terms = BodyTerms::new(&body, &facts, constants, &loans, &conditions);
 
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let context = semantic_unit_context(self.symbol_graph()?, bound.result().value());
+        let context = semantic_unit_context(self.symbol_graph()?, bound.value());
 
         let checked = check(&BodyAnalysis {
             context: &context,
@@ -451,7 +451,7 @@ impl Compilation {
 
         let ends = PartEnds {
             parts: &|ty| self.cleanup_parts(ty),
-            needs_cleanup: &|ty| match cleanup.result().value().cleanup_type(ty) {
+            needs_cleanup: &|ty| match cleanup.value().cleanup_type(ty) {
                 Some(shape) => shape.cleanup() != AsyncStorageCleanupRequirement::None,
                 None => may_need_cleanup(constants, known, ty),
             },
@@ -568,12 +568,7 @@ impl Compilation {
             let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
             let unproven = self.check_unit(key, cancellation, |request| {
-                unproven_requirement_diagnostics(
-                    request,
-                    expressions.result().value().selections(),
-                    &requirements,
-                    compile_time,
-                )
+                unproven_requirement_diagnostics(request, expressions.value().selections(), &requirements, compile_time)
             })?;
 
             errors = errors.merged(&unproven);
@@ -585,7 +580,7 @@ impl Compilation {
             let unproven = self.check_unit(key, cancellation, |request| {
                 Ok(unproven_isolation_diagnostics(
                     request,
-                    expressions.result().value().selections(),
+                    expressions.value().selections(),
                     &isolations,
                 ))
             })?;
@@ -658,7 +653,7 @@ impl Compilation {
                     .map_err(FactQueryError::MirCapacity)?;
 
             let checked = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
-            let planned = self.prune_lowered_cleanup(planned, checked.result().value(), cancellation)?;
+            let planned = self.prune_lowered_cleanup(planned, checked.value(), cancellation)?;
 
             missing = self
                 .analyze_body(planned, &calls, key, BodyScope::default(), cancellation, |analysis| {
@@ -674,7 +669,7 @@ impl Compilation {
         }
 
         let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
-        let result = expressions.result().value().types().callable_result_type();
+        let result = expressions.value().types().callable_result_type();
 
         self.check_unit(key, cancellation, |request| {
             missing_proof_diagnostics(request, &missing, result)
@@ -690,8 +685,8 @@ impl Compilation {
     ) -> Result<T, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
         let context = self.checker_context_for(key, cancellation)?;
-        let semantic = semantic_unit_context(context.symbols(), bound.result().value());
-        let request = CheckerUnitView::new(bound.result().value(), &semantic, &context);
+        let semantic = semantic_unit_context(context.symbols(), bound.value());
+        let request = CheckerUnitView::new(bound.value(), &semantic, &context);
 
         Ok(check(request)?)
     }

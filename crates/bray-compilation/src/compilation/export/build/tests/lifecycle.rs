@@ -745,7 +745,6 @@ pub(super) fn static_initializer_evaluation(
         .unwrap_or_else(|error| panic!("static semantics must publish: {error:?}"));
 
     let (expression, reference) = semantics
-        .result()
         .value()
         .selections()
         .entries()
@@ -761,7 +760,6 @@ pub(super) fn static_initializer_evaluation(
         .unwrap_or_else(|| panic!("{function} must select a closed static instance"));
 
     let result_type = semantics
-        .result()
         .value()
         .types()
         .expression(expression)

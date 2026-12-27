@@ -58,4 +58,4 @@ pub(crate) use runtime::{
 pub(crate) use stack::continue_on_new_stack;
 pub(crate) use symbol::SymbolQueryCache;
 pub(crate) use task::FactTaskIdentity;
-pub(crate) use unit::{BoundUnitIdentityMap, PublishedUnitResult, UnitQueryCache};
+pub(crate) use unit::{BoundUnitIdentityMap, UnitQueryCache};

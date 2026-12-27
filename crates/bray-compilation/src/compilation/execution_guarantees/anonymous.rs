@@ -12,7 +12,7 @@ impl Compilation {
         if owner.has_local_inputs() {
             let bound = self.bound_unit_with_cancellation(owner.clone(), cancellation)?;
 
-            return Ok(local_unit_inputs(bound.result().value()));
+            return Ok(local_unit_inputs(bound.value()));
         }
 
         if owner.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
@@ -34,12 +34,11 @@ impl Compilation {
 
         let bound = self.bound_unit_with_cancellation(owner.clone(), cancellation)?;
 
-        let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.result().value().root() else {
+        let BoundUnitRoot::AnonymousCallable { callable, .. } = bound.value().root() else {
             panic!("anonymous contract owner retains its own callable root");
         };
 
         Ok(bound
-            .result()
             .value()
             .local_symbols()
             .anonymous_callable(callable)

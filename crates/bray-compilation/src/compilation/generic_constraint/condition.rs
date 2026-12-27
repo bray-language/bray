@@ -89,7 +89,7 @@ impl Compilation {
         // What is wrong with the declarations around a unit is reported where they are written.
         if let Some(key) = &known.unit {
             let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-            let unit = bray_checker::semantic_unit_context(self.symbol_graph()?, bound.result().value());
+            let unit = bray_checker::semantic_unit_context(self.symbol_graph()?, bound.value());
             let checker = self.checker_context_for(key, cancellation)?;
 
             conditions.extend(bray_checker::active_constraint_evidence(

@@ -1,7 +1,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use bray_binder::BinderDependency;
 use bray_bound_tree::BoundUnitKey;
 use bray_diagnostics::DiagnosticResult;
 
@@ -11,26 +10,8 @@ use super::super::{CancellationToken, CompilationFactKey, FactCellMap, FactQuery
 use super::super::FactCellTestObserver;
 
 #[derive(Debug)]
-pub(crate) struct PublishedUnitResult<T> {
-    result: Arc<DiagnosticResult<T>>,
-    #[cfg(test)]
-    dependencies: Box<[BinderDependency]>,
-}
-
-impl<T> PublishedUnitResult<T> {
-    pub(crate) const fn result(&self) -> &Arc<DiagnosticResult<T>> {
-        &self.result
-    }
-
-    #[cfg(test)]
-    pub(crate) fn dependencies(&self) -> &[BinderDependency] {
-        &self.dependencies
-    }
-}
-
-#[derive(Debug)]
 pub(crate) struct UnitQueryCache<T> {
-    cells: FactCellMap<BoundUnitKey, Arc<PublishedUnitResult<T>>>,
+    cells: FactCellMap<BoundUnitKey, Arc<DiagnosticResult<T>>>,
 }
 
 impl<T> UnitQueryCache<T>
@@ -56,8 +37,8 @@ where
         cancellation: &CancellationToken,
         semantic_key: CompilationFactKey,
         unit_key: BoundUnitKey,
-        compute: impl FnOnce() -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError> + Send,
-    ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError> {
+        compute: impl FnOnce() -> Result<DiagnosticResult<T>, FactQueryError> + Send,
+    ) -> Result<Arc<DiagnosticResult<T>>, FactQueryError> {
         let priority = runtime.current_priority()?.unwrap_or(QueryPriority::Normal);
 
         self.get_or_compute_with_priority(runtime, cancellation, priority, semantic_key, unit_key, |_| compute())
@@ -70,9 +51,8 @@ where
         priority: QueryPriority,
         semantic_key: CompilationFactKey,
         unit_key: BoundUnitKey,
-        compute: impl FnOnce(&CancellationToken) -> Result<(DiagnosticResult<T>, Box<[BinderDependency]>), FactQueryError>
-        + Send,
-    ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError> {
+        compute: impl FnOnce(&CancellationToken) -> Result<DiagnosticResult<T>, FactQueryError> + Send,
+    ) -> Result<Arc<DiagnosticResult<T>>, FactQueryError> {
         if semantic_key.bound_unit_key() != Some(&unit_key) {
             panic!(
                 "query runtime InvalidUnitQueryKey contract failed: fact={:?}, unit={:?}",
@@ -93,25 +73,15 @@ where
             cancellation,
             priority,
             |shared_cancellation| {
-                let computation = compute(shared_cancellation)?;
+                let result = compute(shared_cancellation)?;
 
-                crate::profile::record_query_diagnostic_collection(profile, computation.0.diagnostics().len());
+                crate::profile::record_query_diagnostic_collection(profile, result.diagnostics().len());
 
-                #[cfg(test)]
-                let (result, dependencies) = computation;
-
-                #[cfg(not(test))]
-                let (result, _) = computation;
-
-                Ok(Arc::new(PublishedUnitResult {
-                    result: Arc::new(result),
-                    #[cfg(test)]
-                    dependencies,
-                }))
+                Ok(Arc::new(result))
             },
         )?;
 
-        crate::profile::record_query_result_reference::<PublishedUnitResult<T>>(profile);
+        crate::profile::record_query_result_reference::<DiagnosticResult<T>>(profile);
 
         // Publication must outlive the short-lived map and cell borrows returned by this query.
         Ok(Arc::clone(published))
@@ -143,7 +113,6 @@ where
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use bray_binder::BinderDependency;
     use bray_diagnostics::DiagnosticResult;
 
     use super::UnitQueryCache;
@@ -172,8 +141,7 @@ mod tests {
         });
 
         assert!(std::sync::Arc::ptr_eq(&first, &second));
-        assert_eq!(first.result().value(), &11);
-        assert!(first.dependencies().is_empty());
+        assert_eq!(first.value(), &11);
         assert_eq!(computations.load(Ordering::SeqCst), 1);
     }
 
@@ -234,15 +202,15 @@ mod tests {
         runtime: &FactRuntime,
         cancellation: &CancellationToken,
         key: bray_bound_tree::BoundUnitKey,
-        compute: impl FnOnce() -> Result<(DiagnosticResult<u32>, Box<[BinderDependency]>), FactQueryError> + Send,
-    ) -> std::sync::Arc<super::PublishedUnitResult<u32>> {
+        compute: impl FnOnce() -> Result<DiagnosticResult<u32>, FactQueryError> + Send,
+    ) -> std::sync::Arc<DiagnosticResult<u32>> {
         match cache.get_or_compute(runtime, cancellation, CompilationFactKey::BoundUnit(key.clone()), key, compute) {
             Ok(value) => value,
             Err(error) => panic!("unit query result must publish: {error:?}"),
         }
     }
 
-    fn computation(value: u32) -> Result<(DiagnosticResult<u32>, Box<[BinderDependency]>), FactQueryError> {
-        Ok((DiagnosticResult::without_diagnostics(value), Box::new([])))
+    fn computation(value: u32) -> Result<DiagnosticResult<u32>, FactQueryError> {
+        Ok(DiagnosticResult::without_diagnostics(value))
     }
 }

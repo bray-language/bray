@@ -1,7 +1,7 @@
 use hashbrown::HashMap;
 use std::collections::BTreeSet;
 use std::hash::Hash;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use bray_base::ContentHashBuilder;
 
@@ -14,7 +14,7 @@ use super::{CompilationFactKey, FactCell, FactQueryError, SynchronizationCompone
 #[derive(Debug)]
 pub(crate) struct FactCellMap<K, V> {
     // Keys contain the names and owners of what they identify, so comparing two of them takes long.
-    cells: Mutex<HashMap<K, Arc<FactCell<V>>, ContentHashBuilder>>,
+    cells: Mutex<HashMap<K, FactCell<V>, ContentHashBuilder>>,
 }
 
 impl<K, V> FactCellMap<K, V>
@@ -25,7 +25,8 @@ where
         Self { cells: Mutex::new(HashMap::default()) }
     }
 
-    pub(crate) fn cell(&self, key: K) -> Arc<FactCell<V>> {
+    /// Returns the cell of a key, which shares its storage with the one in the map.
+    pub(crate) fn cell(&self, key: K) -> FactCell<V> {
         let mut cells = self.cells.lock().unwrap_or_else(|_| {
             panic!(
                 "query runtime SynchronizationPoisoned contract failed: component={:?}",
@@ -33,7 +34,7 @@ where
             )
         });
 
-        Arc::clone(cells.entry(key).or_insert_with(|| Arc::new(FactCell::new())))
+        cells.entry(key).or_default().clone()
     }
 
     /// Returns the map of the next snapshot, which shares the storage of the facts that are still valid.
@@ -59,7 +60,7 @@ where
 
                 reusable.contains(&semantic_key) && cell.is_ready_for(&semantic_key)
             })
-            .map(|(key, cell)| (key.clone(), Arc::clone(cell)))
+            .map(|(key, cell)| (key.clone(), cell.clone()))
             .collect();
 
         Self { cells: Mutex::new(retained) }
@@ -76,6 +77,19 @@ where
             .unwrap_or_else(|_| panic!("fact cache map must remain available"));
 
         cells.keys().cloned().collect()
+    }
+
+    /// Returns the result for a key if it and its dependency record are available without computing it.
+    pub(crate) fn published(&self, key: &K, semantic_key: &CompilationFactKey) -> Option<V>
+    where
+        V: Clone,
+    {
+        let cells = self
+            .cells
+            .lock()
+            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
+
+        cells.get(key)?.get_if_published(semantic_key).cloned()
     }
 
     /// Returns whether the result for a key is available without computing it. It can become available at any time, so
@@ -108,7 +122,7 @@ where
             .cloned();
 
         match (left, right) {
-            (Some(left), Some(right)) => Arc::ptr_eq(&left, &right),
+            (Some(left), Some(right)) => left.shares_storage_with(&right),
             _ => false,
         }
     }

@@ -92,7 +92,7 @@ impl Compilation {
 
         let behavior = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
 
-        for call in behavior.result().value().calls() {
+        for call in behavior.value().calls() {
             match call.target() {
                 BoundCallableTarget::Declaration(instance) => {
                     declaration(instance.definition().callable_symbol().into_any(), &mut targets);
@@ -114,7 +114,7 @@ impl Compilation {
 
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
-        for entry in semantics.result().value().selections().entries() {
+        for entry in semantics.value().selections().entries() {
             // A trait's predicate depends on what it means for the type that it is named on, where the type tells it.
             if let Some(predicate) = entry.selection().predicate()
                 && let Some(body) = self.predicate_body(predicate, &[], cancellation)?

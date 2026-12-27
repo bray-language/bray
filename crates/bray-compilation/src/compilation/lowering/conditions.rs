@@ -89,7 +89,7 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
         Ok(self
-            .check_lowered_body(mir, key, storage.result().value(), cancellation, |_, _| Ok(()))?
+            .check_lowered_body(mir, key, storage.value(), cancellation, |_, _| Ok(()))?
             .err()
             .unwrap_or_default())
     }
@@ -109,7 +109,7 @@ impl Compilation {
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
 
         // Code that waits for generic arguments is a term too, but only names what runs.
-        let runs_code = match term.result().value() {
+        let runs_code = match term.value() {
             Some(term) => matches!(
                 self.semantic_value_store()?.constant_term_data(*term),
                 ConstantTermData::Code(_)
@@ -117,7 +117,7 @@ impl Compilation {
             None => true,
         };
 
-        Ok(!term.result().diagnostics().has_errors() && (runs_code || self.uses_owner(key, cancellation)?))
+        Ok(!term.diagnostics().has_errors() && (runs_code || self.uses_owner(key, cancellation)?))
     }
 
     /// Whether a condition does more than read its inputs and compare numbers, so the flow checker could reject it.
@@ -130,14 +130,14 @@ impl Compilation {
         let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
-        let reads_payload = storage.result().value().accesses().iter().any(|access| {
+        let reads_payload = storage.value().accesses().iter().any(|access| {
             access
                 .projections()
                 .iter()
                 .any(|projection| matches!(projection, StorageProjection::ActiveUnionPayloadField { .. }))
         });
 
-        let selections = expressions.result().value().selections();
+        let selections = expressions.value().selections();
 
         let observes = |(id, expression): (BoundExpressionId, &BoundExpression)| {
             let is_structured = match expression {
@@ -172,7 +172,7 @@ impl Compilation {
                 }
         };
 
-        Ok(reads_payload || !bound.result().value().tree().expressions().all(observes))
+        Ok(reads_payload || !bound.value().tree().expressions().all(observes))
     }
 
     /// Returns what holds where a clause of a contract is read: the requirements, the guards of the `when` groups around
@@ -338,8 +338,7 @@ impl Compilation {
         let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
         let entries = self.contract_clause_entries(unit, cancellation)?;
 
-        let conditions =
-            callable_clause_conditions(&context, entries.result().value(), boolean).map_err(binding_query_error)?;
+        let conditions = callable_clause_conditions(&context, entries.value(), boolean).map_err(binding_query_error)?;
 
         Ok(conditions
             .into_iter()

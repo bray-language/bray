@@ -611,7 +611,7 @@ impl Compilation {
                 if let Some(key) = self.callable_body_key(callable.definition())? {
                     let body = self.constant_body_template(key.clone(), cancellation)?;
 
-                    return Ok((template_result(body.result()), Some(key.source().span())));
+                    return Ok((template_result(&body), Some(key.source().span())));
                 }
 
                 let address = binding
@@ -639,7 +639,7 @@ impl Compilation {
                 return self.imported_constant_code(ImportedConstantCodeAddress::body(address), cancellation);
             }
             bray_checker::ConstantCallTarget::Code(code) => match self.constant_code_unit(code) {
-                Some(unit) => template_result(self.constant_body_template(unit, cancellation)?.result()),
+                Some(unit) => template_result(&*self.constant_body_template(unit, cancellation)?),
                 None => {
                     let address = imported_code(&binding, code, InterfaceConstantCode::Nested(code.ordinal))?;
 

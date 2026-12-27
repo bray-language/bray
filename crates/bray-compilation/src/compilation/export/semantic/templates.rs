@@ -115,9 +115,9 @@ pub(super) fn checked_constraint_expression(
         .map_err(super::super::fact_query_export_error)?;
 
     let diagnostics = DiagnosticBag::merged_all([
-        bound.result().diagnostics(),
-        semantics.result().diagnostics(),
-        patterns.result().diagnostics(),
+        bound.diagnostics(),
+        semantics.diagnostics(),
+        patterns.diagnostics(),
     ]);
 
     if diagnostics.has_errors() {
@@ -125,18 +125,12 @@ pub(super) fn checked_constraint_expression(
     }
 
     let root = bound
-        .result()
         .value()
         .declaration_expression(expression.syntax())
         .ok_or_else(|| incomplete(expression.owner()))?;
 
     let (references, reference_diagnostics) = compilation
-        .symbolic_references(
-            bound.result().value(),
-            semantics.result().value().selections(),
-            root,
-            cancellation,
-        )
+        .symbolic_references(bound.value(), semantics.value().selections(), root, cancellation)
         .map_err(super::super::fact_query_export_error)?;
 
     if reference_diagnostics.has_errors() {
@@ -145,17 +139,17 @@ pub(super) fn checked_constraint_expression(
 
     let context = CompilationCheckerContext::new(
         compilation
-            .binding_context_for(bound.result().value().key(), cancellation)
+            .binding_context_for(bound.value().key(), cancellation)
             .map_err(super::super::fact_query_export_error)?,
     );
 
-    let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
+    let semantic_context = semantic_unit_context(context.symbols(), bound.value());
 
-    let request = CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+    let request = CheckerUnitView::new(bound.value(), &semantic_context, &context);
 
     let resolver = crate::compilation::constant::CompilationConstantCallResolver::new(compilation, cancellation);
 
-    let input = ConstantTermInput::for_expression(semantics.result().value(), root, references, &resolver);
+    let input = ConstantTermInput::for_expression(semantics.value(), root, references, &resolver);
 
     let checked = checker_result(DefaultConstantChecker.check_constant_term(request, &input))
         .map_err(super::super::fact_query_export_error)?;
@@ -169,7 +163,6 @@ pub(super) fn checked_constraint_expression(
     };
 
     let ty = semantics
-        .result()
         .value()
         .types()
         .expression(root)

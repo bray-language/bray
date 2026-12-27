@@ -32,47 +32,38 @@ impl Compilation {
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
         let diagnostics = DiagnosticBag::merged_all([
-            bound.result().diagnostics(),
-            semantics.result().diagnostics(),
-            patterns.result().diagnostics(),
+            bound.diagnostics(),
+            semantics.diagnostics(),
+            patterns.diagnostics(),
         ]);
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
         }
 
-        let root = bound
-            .result()
-            .value()
-            .declaration_expression(expression.syntax())
-            .ok_or_else(|| {
-                let syntax = expression.syntax();
+        let root = bound.value().declaration_expression(expression.syntax()).ok_or_else(|| {
+            let syntax = expression.syntax();
 
-                SemanticQueryFailure::located_contract(
-                    SemanticQueryContext::Unit(key.clone()),
-                    SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-                    syntax.span(),
-                )
-            })?;
+            SemanticQueryFailure::located_contract(
+                SemanticQueryContext::Unit(key.clone()),
+                SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
+                syntax.span(),
+            )
+        })?;
 
-        let (references, reference_diagnostics) = self.symbolic_references(
-            bound.result().value(),
-            semantics.result().value().selections(),
-            root,
-            cancellation,
-        )?;
+        let (references, reference_diagnostics) =
+            self.symbolic_references(bound.value(), semantics.value().selections(), root, cancellation)?;
 
-        let context =
-            CompilationCheckerContext::new(self.binding_context_for(bound.result().value().key(), cancellation)?);
+        let context = CompilationCheckerContext::new(self.binding_context_for(bound.value().key(), cancellation)?);
 
-        let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
+        let semantic_context = semantic_unit_context(context.symbols(), bound.value());
 
-        let request = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+        let request = bray_checker::CheckerUnitView::new(bound.value(), &semantic_context, &context);
 
         let resolver = super::super::constant::CompilationConstantCallResolver::new(self, cancellation)
             .with_substitution(substitution);
 
-        let input = ConstantTermInput::for_expression(semantics.result().value(), root, references, &resolver);
+        let input = ConstantTermInput::for_expression(semantics.value(), root, references, &resolver);
 
         let condition = checker_result(DefaultConstantChecker.check_constant_term(request, &input))?;
         let span = expression.syntax();

@@ -56,9 +56,9 @@ impl Compilation {
             // Published query keys share the Arc-backed unit identity.
             let evaluated = self.embedded_constant_evaluation(key.clone(), cancellation)?;
 
-            *diagnostics = diagnostics.merged(evaluated.result().diagnostics());
+            *diagnostics = diagnostics.merged(evaluated.diagnostics());
 
-            Ok(ConstantReferenceResolution::Evaluated(evaluated.result().value().clone()))
+            Ok(ConstantReferenceResolution::Evaluated(evaluated.value().clone()))
         });
 
         match resolved {

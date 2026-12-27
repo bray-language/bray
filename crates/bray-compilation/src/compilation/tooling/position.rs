@@ -142,7 +142,6 @@ impl Compilation {
 
         // The checker knows the type of a nested pattern even when the binder did not.
         let ty = checked
-            .result()
             .value()
             .pattern(id)
             .map_or(bound_pattern.input_type(), |entry| entry.input_type());
@@ -194,7 +193,6 @@ impl Compilation {
         // without a type.
         let checked = callee.and_then(|callee| {
             semantics
-                .result()
                 .value()
                 .types()
                 .expression(callee)

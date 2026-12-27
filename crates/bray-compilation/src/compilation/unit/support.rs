@@ -1,7 +1,6 @@
 use bray_binder::{
-    BindingQueryContext, BoundUnitBindingError, BoundUnitComputation, bind_anonymous_callable, bind_callable_body,
-    bind_constant_template, bind_constraint, bind_embedded_constant, bind_predicate_definition, bind_runtime_default,
-    bind_target_gate,
+    BindingQueryContext, BoundUnitBindingError, bind_anonymous_callable, bind_callable_body, bind_constant_template,
+    bind_constraint, bind_embedded_constant, bind_predicate_definition, bind_runtime_default, bind_target_gate,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
@@ -23,7 +22,7 @@ pub(super) fn bind_unit(
     binding_context: &CompilationBindingContext<'_>,
     unit: bray_bound_tree::BoundUnitId,
     key: BoundUnitKey,
-) -> Result<BoundUnitComputation, BoundUnitBindingError<FactQueryError>> {
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<FactQueryError>> {
     if key.has_local_inputs() {
         return crate::compilation::binder::bind_clause_unit(binding_context, unit, key);
     }

@@ -1,18 +1,18 @@
-use bray_bound_tree::{BoundCallableBody, BoundNodeOrigin, BoundUnitId, BoundUnitKey, BoundUnitRoot};
+use bray_bound_tree::{BoundCallableBody, BoundNodeOrigin, BoundUnit, BoundUnitId, BoundUnitKey, BoundUnitRoot};
+use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{CallableExecution, CallableSignatureQuery};
 use bray_syntax::{CallableBodyBlockExpressionSyntax, LambdaExpressionSyntax};
 
 use super::BoundUnitBindingError;
 use super::support::{anchored_descendant, error_type, map_binding_error, missing_syntax, push_callable_inputs};
-use crate::publication::assemble_bound_unit;
-use crate::{BindingQueryContext, BoundUnitComputation, SymbolQueryProvider};
+use crate::{BindingQueryContext, SymbolQueryProvider};
 
 /// Binds one declared callable body into its completed semantic unit.
 pub fn bind_callable_body<C>(
     binding_context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-) -> Result<BoundUnitComputation, BoundUnitBindingError<C::UpstreamError>>
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
@@ -52,10 +52,7 @@ where
 
     let output = binder.finish();
 
-    Ok(assemble_bound_unit(
-        output,
-        BoundUnitRoot::CallableBody { execution, body: root },
-    ))
+    Ok(output.into_bound_unit(BoundUnitRoot::CallableBody { execution, body: root }))
 }
 
 /// Binds one independently analyzed anonymous callable.
@@ -63,7 +60,7 @@ pub fn bind_anonymous_callable<C>(
     binding_context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-) -> Result<BoundUnitComputation, BoundUnitBindingError<C::UpstreamError>>
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<C::UpstreamError>>
 where
     C: BindingQueryContext + ?Sized,
 {
@@ -116,10 +113,7 @@ where
 
     let output = binder.finish();
 
-    Ok(assemble_bound_unit(
-        output,
-        BoundUnitRoot::AnonymousCallable { callable, execution, body: root },
-    ))
+    Ok(output.into_bound_unit(BoundUnitRoot::AnonymousCallable { callable, execution, body: root }))
 }
 
 #[cfg(test)]
@@ -149,12 +143,12 @@ mod tests {
             Err(error) => panic!("source callable body must bind: {error:?}"),
         };
 
-        let entry = bray_checker::semantic_unit_context(binding_context.symbols(), computation.result().value());
+        let entry = bray_checker::semantic_unit_context(binding_context.symbols(), computation.value());
 
-        assert_eq!(computation.result().value().unit(), bray_bound_tree::BoundUnitId::new(40));
+        assert_eq!(computation.value().unit(), bray_bound_tree::BoundUnitId::new(40));
 
         assert_eq!(entry.kind(), bray_bound_tree::BoundUnitKind::CallableBody);
-        assert_eq!(entry.key(), computation.result().value().key());
+        assert_eq!(entry.key(), computation.value().key());
     }
 
     #[test]
@@ -187,6 +181,6 @@ mod tests {
             "}\n",
         ));
 
-        bray_checker::semantic_unit_context(foreign.context().symbols(), computation.result().value());
+        bray_checker::semantic_unit_context(foreign.context().symbols(), computation.value());
     }
 }

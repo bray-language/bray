@@ -6,8 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_binder::{BindingError, BindingQueryContext, BindingQueryError, BoundUnitBindingError, BoundUnitComputation};
-use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
+use bray_binder::{BindingError, BindingQueryContext, BindingQueryError, BoundUnitBindingError};
+use bray_bound_tree::{BoundExpression, BoundReferenceTarget, BoundUnit, BoundUnitKey, BoundUnitKind};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
@@ -290,7 +290,7 @@ fn reads_no_entry_state(context: &CompilationBindingContext<'_>, guard: BoundUni
             .bound_unit_with_cancellation(key, context.cancellation())
             .map_err(binder_error)?;
 
-        let unit = bound.result().value();
+        let unit = bound.value();
 
         // The arguments of a predicate are part of the guard, so its parameters are no inputs of their own.
         let inputs = match unit.key().kind() {
@@ -394,7 +394,7 @@ pub(in crate::compilation) fn bind_declared_clause_unit(
     context: &CompilationBindingContext<'_>,
     unit: bray_bound_tree::BoundUnitId,
     key: BoundUnitKey,
-) -> Result<BoundUnitComputation, BoundUnitBindingError<FactQueryError>> {
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<FactQueryError>> {
     let errors = type_guard_errors(context, &key)
         .map_err(binding_query_error)
         .map_err(BoundUnitBindingError::Upstream)?;
@@ -410,12 +410,10 @@ pub(in crate::compilation) fn bind_declared_clause_unit(
 
 /// Adds the errors of a unit's surroundings to those of the unit.
 pub(in crate::compilation::binder::symbol) fn with_errors(
-    bound: BoundUnitComputation,
+    bound: DiagnosticResult<BoundUnit>,
     errors: &DiagnosticBag,
-) -> BoundUnitComputation {
-    let (result, dependencies) = bound.into_parts();
+) -> DiagnosticResult<BoundUnit> {
+    let (bound, diagnostics) = bound.into_parts();
 
-    let (bound, diagnostics) = result.into_parts();
-
-    BoundUnitComputation::new(DiagnosticResult::new(bound, diagnostics.merged(errors)), dependencies)
+    DiagnosticResult::new(bound, diagnostics.merged(errors))
 }

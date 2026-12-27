@@ -329,14 +329,13 @@ impl Compilation {
         let declared_types = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
         let template = declared_types
-            .result()
             .value()
             .callable_type()
             .expect("anonymous unit owns its callable type");
 
         let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
 
-        diagnostics.add_range(declared_types.result().diagnostics().iter().cloned());
+        diagnostics.add_range(declared_types.diagnostics().iter().cloned());
         diagnostics.add_range(constants.diagnostics().iter().cloned());
 
         if diagnostics.has_errors() {
@@ -358,13 +357,13 @@ impl Compilation {
         for anchor in anchors {
             let clause = self.contract_clause_entries(Self::callable_clause_key(key, anchor), cancellation)?;
 
-            diagnostics.add_range(clause.result().diagnostics().iter().cloned());
+            diagnostics.add_range(clause.diagnostics().iter().cloned());
 
             if diagnostics.has_errors() {
                 return Ok(DiagnosticResult::new(None, diagnostics));
             }
 
-            let clause = clause.result().value();
+            let clause = clause.value();
 
             // Each check evaluates the condition over only the parameters it reads, in order,
             // and then the result.

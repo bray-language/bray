@@ -246,7 +246,6 @@ impl Compilation {
 
         for key in keys {
             let entries = self.contract_clause_entries(key, cancellation)?;
-            let entries = entries.result();
 
             diagnostics.add_range(entries.diagnostics().iter().cloned());
 

@@ -147,7 +147,7 @@ fn bind_callable_contracts(
                 .body_behavior_with_cancellation(key.clone(), context.cancellation())
                 .map_err(super::super::binding::binder_error)?;
 
-            diagnostics = diagnostics.merged(behavior.result().diagnostics());
+            diagnostics = diagnostics.merged(behavior.diagnostics());
 
             Some(behavior)
         }
@@ -156,7 +156,7 @@ fn bind_callable_contracts(
 
     let static_dependencies = body_behavior
         .as_ref()
-        .map_or(&[][..], |body| body.result().value().static_dependencies());
+        .map_or(&[][..], |body| body.value().static_dependencies());
 
     let (invocation_behavior, deferred_execution_behavior) = callable_phase_behaviors(
         execution,

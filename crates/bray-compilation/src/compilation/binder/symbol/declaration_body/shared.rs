@@ -92,11 +92,8 @@ pub(in crate::compilation) fn checked_source_expression(
         .bound_unit_with_cancellation(key.clone(), context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let BoundUnitRoot::Expression(root) = bound.result().value().root() else {
-        panic!(
-            "checked expression unit {key:?} has unexpected root {:?}",
-            bound.result().value().root()
-        );
+    let BoundUnitRoot::Expression(root) = bound.value().root() else {
+        panic!("checked expression unit {key:?} has unexpected root {:?}", bound.value().root());
     };
 
     let semantics = compilation
@@ -107,14 +104,14 @@ pub(in crate::compilation) fn checked_source_expression(
         .storage_plan_with_cancellation(key.clone(), context.cancellation)
         .map_err(super::super::binding::binder_error)?;
 
-    let result = semantics.result().value().types().expression(root).ok_or_else(|| {
+    let result = semantics.value().types().expression(root).ok_or_else(|| {
         binding_contract(
             crate::compilation::SemanticQueryContext::Expression { unit: key.clone(), expression: root },
             crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Type),
         )
     })?;
 
-    let expression = bound.result().value().view().expression(root).ok_or_else(|| {
+    let expression = bound.value().view().expression(root).ok_or_else(|| {
         binding_contract(
             crate::compilation::SemanticQueryContext::Unit(key.clone()),
             crate::compilation::SemanticQueryViolation::MissingBoundNode(root.into()),
@@ -122,9 +119,9 @@ pub(in crate::compilation) fn checked_source_expression(
     })?;
 
     let diagnostics = DiagnosticBag::merged_all([
-        bound.result().diagnostics(),
-        semantics.result().diagnostics(),
-        storage.result().diagnostics(),
+        bound.diagnostics(),
+        semantics.diagnostics(),
+        storage.diagnostics(),
     ]);
 
     Ok(CheckedSourceExpression {
@@ -152,7 +149,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let entries = clause.result().value();
+    let entries = clause.value();
     let mut predicates = Vec::new();
     let mut execution_requirements = Vec::new();
 
@@ -171,9 +168,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
                 .with_assertion(entry.message),
         );
 
-        if let Some(requirement) =
-            execution_requirement(semantics.result().value().selections().expression(entry.expression))
-        {
+        if let Some(requirement) = execution_requirement(semantics.value().selections().expression(entry.expression)) {
             execution_requirements.push(requirement);
         }
     }
@@ -181,7 +176,7 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
     Ok(CheckedSourcePredicateSequence {
         predicates,
         execution_requirements,
-        diagnostics: clause.result().diagnostics().clone(),
+        diagnostics: clause.diagnostics().clone(),
     })
 }
 

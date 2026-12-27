@@ -444,8 +444,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .compilation()
             .constant_body_template(body.clone(), self.context.cancellation())?;
 
-        let Some(super::SourceTemplate { template: body, .. }) = body.result().value() else {
-            self.diagnostics.add_range(body.result().diagnostics().clone());
+        let Some(super::SourceTemplate { template: body, .. }) = body.value() else {
+            self.diagnostics.add_range(body.diagnostics().clone());
 
             return Ok(CheckedTemplateOperation::Unreachable);
         };
