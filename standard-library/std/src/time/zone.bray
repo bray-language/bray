@@ -169,8 +169,8 @@ struct ZonedDateTime
 
     /// Returns the flag that the timezone database has for the clock rule.
     ///
-    /// Most zones set it in summer, but `Europe/Dublin` sets it in winter, when clocks there go back from standard time.
-    /// Use `offset` to know how far clocks are from UTC.
+    /// Most zones set it in summer, but `Europe/Dublin` sets it in winter, when clocks there go back from standard
+    /// time. Use `offset` to know how far clocks are from UTC.
     func is_daylight_saving() -> bool
         executes(pure, total)
     {
