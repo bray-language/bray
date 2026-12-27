@@ -1,0 +1,42 @@
+//! The types that an implementation without a trait can add members to.
+
+use bray_diagnostics::DiagnosticKind;
+
+use crate::support::fixtures::assert_source_errors;
+
+#[test]
+fn an_unknown_name_is_no_subject_without_a_trait() {
+    assert_source_errors(
+        "module app; struct Point {} impl Pont { func length() -> u32 { return 1; } }",
+        &[(DiagnosticKind::BindingUnresolvedName, "Pont")],
+        "a misspelled type",
+    );
+
+    assert_source_errors(
+        "module app; trait Shown { func show(); } impl T(Shown) { func show() {} }",
+        &[],
+        "a parameter as the subject of a trait",
+    );
+}
+
+#[test]
+fn a_package_adds_members_only_to_its_own_types() {
+    for (subject, errors) in [
+        ("Point", &[][..]),
+        ("Pair<T>", &[]),
+        ("string", &[(DiagnosticKind::CheckingForeignInherentImplementation, "string")]),
+        ("u8", &[(DiagnosticKind::CheckingForeignInherentImplementation, "u8")]),
+        (
+            "Result<T, E>",
+            &[(DiagnosticKind::CheckingForeignInherentImplementation, "Result<T, E>")],
+        ),
+    ] {
+        assert_source_errors(
+            &format!(
+                "module app; struct Point {{}} struct Pair<T> {{ value: T; }} impl {subject} {{ static func one() -> u32 {{ return 1; }} }}"
+            ),
+            errors,
+            subject,
+        );
+    }
+}

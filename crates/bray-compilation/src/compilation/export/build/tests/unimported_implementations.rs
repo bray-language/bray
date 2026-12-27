@@ -211,3 +211,22 @@ fn a_parameter_of_an_imported_implementation_needs_an_argument() {
         []
     );
 }
+
+#[test]
+fn a_package_adds_no_members_to_a_type_of_another_package() {
+    let provider = compilation(API);
+
+    let consumer = execution_consumer(
+        &provider,
+        "module app;
+        using example.package.api;
+        impl example.package.api.Widget { func length() -> i32 { return 1; } }
+        impl WidgetLimits = example.package.api.Widget(Limits) { func most() -> i32 { return 1; } }
+        trait Limits { func most() -> i32; }",
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        consumer.check_diagnostics(),
+        DiagnosticKind::CheckingForeignInherentImplementation,
+    );
+}

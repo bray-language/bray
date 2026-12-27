@@ -1,6 +1,10 @@
 use crate::compilation::binder::BindingQueryResult;
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryProvider};
-use bray_diagnostics::DiagnosticResult;
+use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticKind, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet,
+};
 use bray_symbols::{
     AnySymbolId, CallableConstness, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId,
     ConstantDeclaredTypeQuery, ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId,
@@ -8,11 +12,12 @@ use bray_symbols::{
     ImplementationSubjectTemplate, ImplementationSymbolId, ImplementedTraitApplicationQuery,
     InherentTypeMemberValueQuery, RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
     SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
+    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, TypeData, TypeExpressionTemplate,
+    UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
-    ImplementationSubjectSyntax, ImplementationTypeMemberBindingSyntax, StaticDeclarationSyntax,
+    ImplementationSubjectSyntax, ImplementationTypeMemberBindingSyntax, SourceSyntaxNode, StaticDeclarationSyntax,
     StructFieldDeclarationSyntax, SyntaxKind, SyntaxWalkControl, TraitApplicationSyntax,
     TraitConstantMemberDeclarationSyntax, TypeExpressionSyntax, UnionPayloadFieldSyntax, walk_direct_child_nodes,
 };
@@ -24,6 +29,7 @@ use super::clause_path::{ClauseInputs, resolve_access_clauses, resolve_group_cla
 use super::environment::type_binder;
 use super::surface::{declaration_callable_surface, declaration_child, declaration_syntax};
 use crate::compilation::binder::symbol_query_contract_binding_error as query_contract;
+use crate::compilation::diagnostics::labeled_source_diagnostic;
 use crate::compilation::trait_refinement::restated_access_clauses;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::SymbolQueryCache;
@@ -429,10 +435,63 @@ impl CompilationSymbolQueryEvaluator<ImplementationSubjectQuery> for Compilation
         }
 
         let syntax = declaration_child::<ImplementationSubjectSyntax>(context, symbol)?;
-        let result = type_binder(context, symbol)?.bind_implementation_subject(&syntax)?;
+        let mut result = type_binder(context, symbol)?.bind_implementation_subject(&syntax)?;
+
+        if let ImplementationSymbolId::Inherent(_) = request.owner()
+            && let Some(problem) = inherent_subject_problem(context, &syntax, result.value())?
+        {
+            let (subject, mut diagnostics) = result.into_parts();
+
+            diagnostics.add(problem);
+            result = DiagnosticResult::new(subject, diagnostics);
+        }
 
         Ok(result.map(ImplementationSubjectTemplate::new))
     }
+}
+
+/// Reports an implementation without a trait whose subject is no type, or a type that this package doesn't own.
+fn inherent_subject_problem(
+    context: &CompilationBindingContext<'_>,
+    syntax: &ImplementationSubjectSyntax,
+    subject: &TypeExpressionTemplate,
+) -> BindingQueryResult<Option<Diagnostic>> {
+    let definition = match subject {
+        TypeExpressionTemplate::Named { definition, .. } => *definition,
+        TypeExpressionTemplate::Resolved(ty) | TypeExpressionTemplate::InherentTypeMember { ty, .. } => {
+            match context.semantic_values().type_data(*ty) {
+                TypeData::Named { definition, .. } => *definition,
+                // An unknown name in a header becomes a parameter, which only an implementation of a trait can apply to.
+                TypeData::TypeParameter(_) => {
+                    return Ok(Some(subject_diagnostic(syntax, DiagnosticKind::BindingUnresolvedName)));
+                }
+                _ => return Ok(None),
+            }
+        }
+        _ => return Ok(None),
+    };
+
+    let definition = definition.into_any();
+    let is_imported = context.imported_semantic_address(definition)?.is_some();
+
+    // The language lets its standard library add members to built-in types.
+    let is_owned = !is_imported
+        && (context.symbols().declaration_syntax_anchor(definition).is_some()
+            || context.compilation().package_source_authority().is_standard_library());
+
+    Ok((!is_owned).then(|| {
+        subject_diagnostic(syntax, DiagnosticKind::CheckingForeignInherentImplementation)
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::AddBehaviorOutsideType))
+    }))
+}
+
+fn subject_diagnostic(syntax: &ImplementationSubjectSyntax, kind: DiagnosticKind) -> Diagnostic {
+    labeled_source_diagnostic(SyntaxAnchor::from_node(syntax), kind, DiagnosticLabelKind::NameReference).with_arg(
+        DiagnosticArg::spelling(
+            DiagnosticArgName::ReferencedName,
+            DiagnosticSnippet::from_source(syntax.source(), syntax.range()),
+        ),
+    )
 }
 
 impl CompilationSymbolQueryEvaluator<ImplementedTraitApplicationQuery> for CompilationSymbolSemantics {
