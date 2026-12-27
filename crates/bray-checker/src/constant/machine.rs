@@ -114,6 +114,28 @@ pub fn fold_machine_integer_truncate(
     normalize_integer(ConstantValueKind::Integer(operand.clone()), target, target_width)
 }
 
+/// Returns an integer where the target type holds it, and otherwise the nearest limit of that type.
+pub(super) fn fold_machine_integer_saturate(
+    operand: &IntegerConstant,
+    target: IntegerRepresentation,
+    target_width: NonZeroU16,
+) -> ConstantValueKind {
+    let bits = u32::from(width(target, target_width));
+
+    let (minimum, maximum) = match target {
+        IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned => {
+            let limit = BigInt::from(1_u8) << (bits - 1);
+
+            (-&limit, limit - 1)
+        }
+        IntegerRepresentation::Unsigned(_) | IntegerRepresentation::TargetUnsigned => {
+            (BigInt::ZERO, (BigInt::from(1_u8) << bits) - 1)
+        }
+    };
+
+    ConstantValueKind::Integer(from_big_integer(to_big_integer(operand).clamp(minimum, maximum)))
+}
+
 /// Counts, rotates or reverses the two's complement bits of typed machine integers.
 pub(super) fn fold_machine_integer_bits(
     hook: ImplementationHook,

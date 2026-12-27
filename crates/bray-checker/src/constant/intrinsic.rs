@@ -540,16 +540,37 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
     }
 
     let value = match (hook, arguments) {
-        // A policy that branches isn't a `const` function.
+        (ImplementationHook::NumericSaturate, [argument]) => {
+            let argument = values.constant_value_data(values.observed_constant_value(*argument));
+
+            let target = context
+                .available_compiler_known_symbols()
+                .type_representation(values, result_type)
+                .and_then(|target| target.integer_representation())
+                .expect("checked saturation has an integer target");
+
+            let pointer_width = budget.pointer_width_bits(context);
+
+            let kind = match argument.kind() {
+                ConstantValueKind::Integer(value) => {
+                    super::machine::fold_machine_integer_saturate(value, target, pointer_width)
+                }
+                ConstantValueKind::Real(value) => super::floating::saturate_real(*value, target, pointer_width),
+                kind => panic!("checked saturation has an integer or a real source, actual: {kind:?}"),
+            };
+
+            values.intern_constant_value(ConstantValueData::new(result_type, kind))?
+        }
+        // The other policies that branch aren't `const` functions.
         (hook, _) if hook.branches() => return Ok(None),
-        (ImplementationHook::NumericTruncationSupported, []) => {
-            let supported = bray_symbols::NumericTruncation::for_instance(
+        (hook, []) if hook.is_numeric_support_query() => {
+            let supported = bray_symbols::NumericTruncation::is_supported(
                 values,
                 context.available_compiler_known_symbols(),
                 callable,
+                hook,
                 budget.pointer_width_bits(context).get(),
-            )
-            .is_some();
+            );
 
             values.intern_constant_value(ConstantValueData::new(result_type, ConstantValueKind::Boolean(supported)))?
         }
@@ -583,6 +604,20 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
             );
 
             values.intern_constant_value(ConstantValueData::new(result_type, value))?
+        }
+        (ImplementationHook::NumericSaturationDomain, [argument]) => {
+            let argument = values.constant_value_data(values.observed_constant_value(*argument));
+
+            // Only NaN isn't equal to itself.
+            let valid = match argument.kind() {
+                ConstantValueKind::Real(value) => {
+                    super::floating::fold_real_binary(bray_bound_tree::BoundOperator::Equal, *value, *value)
+                        .expect("every real number compares with itself")
+                }
+                _ => ConstantValueKind::Boolean(true),
+            };
+
+            values.intern_constant_value(ConstantValueData::new(result_type, valid))?
         }
         (ImplementationHook::NumericTruncationDomain, [argument]) => {
             let plan = bray_symbols::NumericTruncation::for_instance(

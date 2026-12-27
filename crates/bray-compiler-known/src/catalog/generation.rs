@@ -844,6 +844,8 @@ mod tests {
             "StandardSaturatingMultiply",
             "StandardSaturatingSubtract",
             "StandardSaturateTo",
+            "StandardSaturationDomain",
+            "StandardSaturationSupported",
             "StandardScalarCursor",
             "StandardScalarCursorIterator",
             "StandardScalarCursorIteratorNext",

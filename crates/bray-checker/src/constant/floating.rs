@@ -275,19 +275,44 @@ pub(super) fn truncate_real(
     target: bray_compiler_known::IntegerRepresentation,
     pointer_width: std::num::NonZeroU16,
 ) -> Result<ConstantValueKind, ConstantOperationError> {
+    let (status, integer) = convert_to_integer(value, target, pointer_width);
+
+    if status.contains(Status::INVALID_OP) {
+        return Err(ConstantOperationError::NotRepresentable);
+    }
+
+    Ok(integer)
+}
+
+/// Converts a real number other than NaN toward zero, or returns the nearest limit of the integer type.
+pub(super) fn saturate_real(
+    value: RealConstantBits,
+    target: bray_compiler_known::IntegerRepresentation,
+    pointer_width: std::num::NonZeroU16,
+) -> ConstantValueKind {
+    convert_to_integer(value, target, pointer_width).1
+}
+
+/// Converts a real number toward zero. The status is invalid when the integer type can't hold the result, which is then
+/// the nearest limit of the type.
+fn convert_to_integer(
+    value: RealConstantBits,
+    target: bray_compiler_known::IntegerRepresentation,
+    pointer_width: std::num::NonZeroU16,
+) -> (Status, ConstantValueKind) {
     match value {
-        RealConstantBits::Binary16(bits) => truncate_float::<Half>(u128::from(bits), target, pointer_width),
-        RealConstantBits::Binary32(bits) => truncate_float::<Single>(u128::from(bits), target, pointer_width),
-        RealConstantBits::Binary64(bits) => truncate_float::<Double>(u128::from(bits), target, pointer_width),
-        RealConstantBits::Binary128(bits) => truncate_float::<Quad>(u128::from_be_bytes(bits), target, pointer_width),
+        RealConstantBits::Binary16(bits) => float_to_integer::<Half>(u128::from(bits), target, pointer_width),
+        RealConstantBits::Binary32(bits) => float_to_integer::<Single>(u128::from(bits), target, pointer_width),
+        RealConstantBits::Binary64(bits) => float_to_integer::<Double>(u128::from(bits), target, pointer_width),
+        RealConstantBits::Binary128(bits) => float_to_integer::<Quad>(u128::from_be_bytes(bits), target, pointer_width),
     }
 }
 
-fn truncate_float<F: Float>(
+fn float_to_integer<F: Float>(
     bits: u128,
     target: bray_compiler_known::IntegerRepresentation,
     pointer_width: std::num::NonZeroU16,
-) -> Result<ConstantValueKind, ConstantOperationError> {
+) -> (Status, ConstantValueKind) {
     use bray_compiler_known::IntegerRepresentation;
 
     let (width, signed) = match target {
@@ -309,11 +334,7 @@ fn truncate_float<F: Float>(
         (converted.status, num_bigint::BigInt::from(converted.value))
     };
 
-    if status.contains(Status::INVALID_OP) {
-        return Err(ConstantOperationError::NotRepresentable);
-    }
-
-    Ok(ConstantValueKind::Integer(super::integer::from_big_integer(integer)))
+    (status, ConstantValueKind::Integer(super::integer::from_big_integer(integer)))
 }
 
 fn encode_real(role: RepresentationRole, bits: u128) -> Result<RealConstantBits, ConstantOperationError> {

@@ -1107,6 +1107,13 @@ fn equal_floating_point_numbers_can_still_differ() {
         ("r64", "!(left <= 1.0)", "true", "left > 1.0", false),
         ("r64", "true", "true", "left == left", false),
         ("r64", "true", "true", "left <= left", false),
+        // A comparison that holds rules out NaN on both sides.
+        ("r64", "left < 300.0", "true", "left == left", true),
+        ("r64", "left <= right", "true", "right == right && left <= left", true),
+        ("r64", "left == right", "true", "left == left", true),
+        ("r64", "left == left", "true", "left <= left", true),
+        ("r64", "left != right", "true", "left == left", false),
+        ("r64", "!(left < right)", "true", "left == left", false),
         // Both zeros are equal, but their powers can have opposite signs.
         (
             "r64",
