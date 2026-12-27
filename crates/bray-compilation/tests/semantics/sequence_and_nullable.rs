@@ -299,3 +299,28 @@ fn a_present_element_waits_as_a_nullable_value_for_a_later_call() {
 
     assert_eq!(errors, []);
 }
+
+/// The default of a field runs like a call, so an earlier element waits in storage.
+#[test]
+fn an_element_waits_for_a_later_construction_with_a_default_field() {
+    let errors = source_errors(
+        r#"
+            module app;
+
+            struct Options { size: i32 = 1; }
+            struct Named { options: Options; size: i32 = 2; }
+
+            func elements(pos number: i32) -> i32
+            {
+                let pair = (Options {}, Options {});
+                let array = [Options { size = number + 1 }, Options {}];
+                let named = Named { options = Options {} };
+                let nested = (number + 1, (named, Named { options = Options {} }));
+
+                return pair.0.size + array[1].size + nested.0;
+            }
+        "#,
+    );
+
+    assert_eq!(errors, []);
+}

@@ -1,6 +1,6 @@
 use bray_bound_tree::{
     BoundCallResult, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
-    CheckedMemoryOperation, CheckedMemoryOperationKind, SelectedCall, SemanticSelection,
+    CheckedMemoryOperation, CheckedMemoryOperationKind, SelectedCall, SelectedConstructionInput, SemanticSelection,
 };
 use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageKind, MirStoreKind};
@@ -58,11 +58,22 @@ impl Lowerer<'_> {
                         || matches!(operation, bray_bound_tree::SelectedOperation::Member(member)
                             if matches!(member.member(), bray_symbols::AnySymbolId::UnionVariant(_)));
 
+                    // The default of a field that is left out runs like a call.
+                    let evaluates_defaults = matches!(
+                        operation,
+                        bray_bound_tree::SelectedOperation::Construction(construction)
+                            if construction
+                                .inputs()
+                                .iter()
+                                .any(|input| matches!(input, SelectedConstructionInput::Default { .. }))
+                    );
+
                     // Admission can split the block even when packing the value cannot panic.
                     operation.may_propagate_synchronous_panic(
                         bound,
                         self.input.unit().key().kind().uses_machine_arithmetic(),
-                    ) || constructs && self.requires_outgoing_admission(self.expression_type(expression))
+                    ) || evaluates_defaults
+                        || constructs && self.requires_outgoing_admission(self.expression_type(expression))
                 }
                 Some(SemanticSelection::Iteration(selection)) => !matches!(
                     self.input
