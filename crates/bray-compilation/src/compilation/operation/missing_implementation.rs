@@ -1,5 +1,6 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{BoundExpressionId, BoundUnit};
+use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
@@ -11,7 +12,7 @@ use bray_symbols::{
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
 use super::model::OperationSite;
-use super::trait_view::expression_span;
+use super::trait_view::{expression_span, is_unresolved};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::ConstraintEvidence;
@@ -51,6 +52,61 @@ impl Compilation {
         )?;
 
         Ok(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)))
+    }
+
+    /// Says why a loop can't go through its source. `missing` is the trait that no implementation gives to a type that the
+    /// loop needs it for, and `source_type` is the type of the source.
+    pub(in crate::compilation) fn missing_iteration_diagnostic(
+        &self,
+        site: &OperationSite<'_, '_>,
+        (subject, application): (TypeId, TraitApplicationId),
+        source_type: TypeId,
+    ) -> Result<Diagnostic, FactQueryError> {
+        let values = site.binding_context.semantic_values();
+
+        let is_borrow_of =
+            |ty, source| matches!(*values.type_data(ty), TypeData::Borrow { target, .. } if target == source);
+
+        // The loop borrows the borrow, and only a borrow of the value behind it could be `Iterable`.
+        if is_borrow_of(subject, source_type) && matches!(values.type_data(source_type), TypeData::Borrow { .. }) {
+            let diagnostic = self.unusable_view_diagnostic(
+                site,
+                source_type,
+                application,
+                DiagnosticKind::CheckingMissingViewImplementation,
+            )?;
+
+            return Ok(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::IterateOverBorrowedValue)));
+        }
+
+        self.missing_implementation_diagnostic(site, &[subject], application)
+    }
+
+    /// Names an implementation of a dependency that would give an operation to its first operand, when there is one. The
+    /// trait of the operation has one of the argument lists.
+    pub(super) fn unimported_operation_diagnostic<'types>(
+        &self,
+        site: &OperationSite<'_, '_>,
+        role: CompilerKnownOperationRole,
+        subject: TypeId,
+        arguments: impl IntoIterator<Item = &'types [TypeId]>,
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        if is_unresolved(site.binding_context.semantic_values(), subject) {
+            return Ok(None);
+        }
+
+        for arguments in arguments {
+            let (_, requirement) =
+                self.operation_requirement(site.binding_context, site.unit.key(), role, subject, arguments)?;
+
+            let needed = NeededTrait::Application(requirement.trait_application());
+
+            if let Some(diagnostic) = self.unimported_implementation_diagnostic(site, &[subject], needed)? {
+                return Ok(Some(diagnostic));
+            }
+        }
+
+        Ok(None)
     }
 
     /// Says that a type implements the trait that `refinement` refines, but doesn't promise what the refinement states.
