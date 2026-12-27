@@ -225,3 +225,31 @@ fn a_short_loop_whose_body_ends_in_several_places_has_no_rounds() {
     // Each round reads its own element.
     assert!(ir.matches("= load i64, ptr %").count() >= 4, "{ir}");
 }
+
+#[test]
+#[ignore = "tier:native"]
+fn a_loop_over_borrowed_elements_does_not_check_them_for_null() {
+    let ir = library_ir(
+        "
+        module app;
+
+        public func combined(pos numbers: &(&[u64]), pos counts: func(pos number: u64) -> bool) -> u64
+        {
+            let mut cursor = numbers.*.iterate();
+            let mut combination: u64 = 0;
+
+            while let ?number = cursor.next()
+            {
+                if counts(number.*) { combination = combination ^ number.*; }
+            }
+
+            return combination;
+        }
+        ",
+        OptimizationLevel::Full,
+    );
+
+    // A null element would mean that the cursor is exhausted, but its position already tells that.
+    assert!(ir.contains("xor i64"), "{ir}");
+    assert!(!ir.contains("ptr null") && !ir.contains(", null"), "{ir}");
+}
