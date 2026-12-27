@@ -19,13 +19,12 @@ struct Deque<T>
     }
 
     /// Creates an empty deque with room for `capacity` elements.
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
-        return Ok(
-            {
-                storage = try internal std.collection.ring.allocate<T>(capacity = capacity),
-            }
-        );
+        return
+        {
+            storage = internal std.collection.ring.allocate<T>(capacity = capacity),
+        };
     }
 
     const func length() -> usize
@@ -86,56 +85,50 @@ struct Deque<T>
         return borrow_deque_element_mut<T>(&mut self, logical_index = index);
     }
 
-    trusted mut func reserve(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve(additional: usize)
     {
-        return reserve_deque<T>(
+        reserve_deque<T>(
             &mut self,
             additional = additional,
             growth = internal std.memory.CapacityGrowth.Amortized
         );
     }
 
-    trusted mut func reserve_exact(additional: usize) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func reserve_exact(additional: usize)
     {
-        return reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Exact);
+        reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Exact);
     }
 
-    trusted mut func shrink_to_fit() -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func shrink_to_fit()
     {
         if self.storage.occupancy.count == self.capacity()
         {
-            return Ok(unit);
+            return;
         }
 
         let new_capacity: usize = self.storage.occupancy.count;
 
-        try internal std.collection.ring.reallocate<T>(&mut self.storage, new_capacity = new_capacity);
-
-        return Ok(unit);
+        internal std.collection.ring.reallocate<T>(&mut self.storage, new_capacity = new_capacity);
     }
 
-    trusted mut func push_front(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func push_front(pos value: T)
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            try reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
+            reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_front<T>(&mut self.storage, value);
-
-        return Ok(unit);
     }
 
-    trusted mut func push_back(pos value: T) -> Result<unit, std.memory.MemoryLayoutError>
+    trusted mut func push_back(pos value: T)
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
-            try reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
+            reserve_deque<T>(&mut self, additional = 1, growth = internal std.memory.CapacityGrowth.Amortized);
         }
 
         internal std.collection.ring.store_back<T>(&mut self.storage, value);
-
-        return Ok(unit);
     }
 
     trusted mut func pop_front() -> T?
@@ -209,20 +202,17 @@ trusted internal func reserve_deque<T>(
     pos deque: &mut Deque<T>,
     additional: usize,
     growth: std.memory.CapacityGrowth
-) -> Result<unit, std.memory.MemoryLayoutError>
+)
 {
     let previous: usize = deque.capacity();
     let count: usize = deque.length();
 
     if additional <= previous - count
     {
-        return Ok(unit);
+        return;
     }
 
-    if additional > internal std.memory.SIZE_LIMIT || count > internal std.memory.SIZE_LIMIT - additional
-    {
-        return Error(std.memory.MemoryLayoutError.SizeOverflow);
-    }
+    internal std.memory.require_room(count, additional = additional);
 
     let new_capacity: usize = internal std.memory.growth_capacity(
         count,
@@ -232,7 +222,7 @@ trusted internal func reserve_deque<T>(
         smallest = internal std.memory.smallest_growth<T>(),
     );
 
-    return internal std.collection.ring.reallocate<T>(&mut deque.storage, new_capacity = new_capacity);
+    internal std.collection.ring.reallocate<T>(&mut deque.storage, new_capacity = new_capacity);
 }
 
 impl DequeElementIndex = Deque<T>(ElementIndex<usize>)

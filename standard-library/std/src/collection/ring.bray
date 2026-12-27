@@ -94,9 +94,9 @@ internal func index_after(index: usize, storage_capacity: usize) -> usize
 /// Allocates memory for a ring without values.
 trusted internal func allocate<T>(
     capacity: usize,
-) -> Result<std.memory.SlotBuffer<T, Ring>, std.memory.MemoryLayoutError>
+) -> std.memory.SlotBuffer<T, Ring>
 {
-    return Ok(from_slots<T>(try std.memory.RawBuffer<T>.with_capacity(capacity)));
+    return from_slots<T>(std.memory.RawBuffer<T>.with_capacity(capacity));
 }
 
 /// Takes a ring with its memory out of `storage`, which gets one without values or memory.
@@ -217,10 +217,10 @@ trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T,
 trusted internal func reallocate<T>(
     pos storage: &mut std.memory.SlotBuffer<T, Ring>,
     new_capacity: usize,
-) -> Result<unit, std.memory.MemoryLayoutError>
+)
     uses(manual_alloc)
 {
-    let mut replacement: std.memory.RawBuffer<T> = try std.memory.RawBuffer<T>.with_capacity(new_capacity);
+    let mut replacement: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(new_capacity);
     let head: usize = storage.occupancy.head;
     let count: usize = storage.occupancy.count;
     let contiguous: usize = std.order.minimum<usize>(count, storage.slots.capacity - head);
@@ -244,6 +244,4 @@ trusted internal func reallocate<T>(
     storage.occupancy.head = 0;
 
     trusted internal std.memory.raw_buffer_replace<T>(destination = &mut storage.slots, source = replacement);
-
-    return Ok(unit);
 }

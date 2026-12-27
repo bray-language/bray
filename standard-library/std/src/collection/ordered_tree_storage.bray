@@ -8,12 +8,9 @@ using std.order;
 trusted internal func ordered_tree_reserve<Item>(
     pos tree: &mut OrderedTree<Item>,
     additional: usize
-) -> Result<unit, std.memory.MemoryLayoutError>
+)
 {
-    if additional > internal std.memory.SIZE_LIMIT || tree.count > internal std.memory.SIZE_LIMIT - additional
-    {
-        return Error(std.memory.MemoryLayoutError.SizeOverflow);
-    }
+    internal std.memory.require_room(tree.count, additional = additional);
 
     let required: usize = ordered_tree_required_nodes(tree.count + additional);
 
@@ -21,16 +18,16 @@ trusted internal func ordered_tree_reserve<Item>(
 
     if required <= used
     {
-        return Ok(unit);
+        return;
     }
 
-    return ordered_tree_reserve_nodes<Item>(&mut tree.*, additional = required - used);
+    ordered_tree_reserve_nodes<Item>(&mut tree.*, additional = required - used);
 }
 
 trusted internal func ordered_tree_reserve_nodes<Item>(
     pos tree: &mut OrderedTree<Item>,
     additional: usize
-) -> Result<unit, std.memory.MemoryLayoutError>
+)
     uses(manual_alloc)
 {
     let used: usize = tree.used;
@@ -38,13 +35,10 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
 
     if additional <= previous - used
     {
-        return Ok(unit);
+        return;
     }
 
-    if additional > internal std.memory.SIZE_LIMIT || used > internal std.memory.SIZE_LIMIT - additional
-    {
-        return Error(std.memory.MemoryLayoutError.SizeOverflow);
-    }
+    internal std.memory.require_room(used, additional = additional);
 
     // Many collections stay so small that one node is enough.
     let growth: std.memory.CapacityGrowth = if previous == 0
@@ -63,20 +57,16 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
         growth = growth,
     );
 
-    if replacement > ORDERED_TREE_NODE_LIMIT || replacement > internal std.memory.SIZE_LIMIT /
-        ORDERED_TREE_NODE_CAPACITY
-    {
-        return Error(std.memory.MemoryLayoutError.SizeOverflow);
-    }
+    ordered_tree_require_nodes(replacement);
 
     // The capacity follows from the nodes. When their allocation fails, larger item storage changes nothing.
-    let mut items: std.memory.RawBuffer<Item> = try std.memory.RawBuffer<Item>.with_capacity(
+    let mut items: std.memory.RawBuffer<Item> = std.memory.RawBuffer<Item>.with_capacity(
         replacement * ORDERED_TREE_NODE_CAPACITY,
     );
 
     let initialized_nodes: usize = std.memory.initialized_count<OrderedTreeNode>(&tree.storage.occupancy.nodes);
 
-    try internal std.memory.reserve_raw_buffer<OrderedTreeNode>(
+    internal std.memory.reserve_raw_buffer<OrderedTreeNode>(
         &mut tree.storage.occupancy.nodes,
         additional = replacement - initialized_nodes,
         growth = internal std.memory.CapacityGrowth.Exact,
@@ -91,8 +81,6 @@ trusted internal func ordered_tree_reserve_nodes<Item>(
     );
 
     trusted internal std.memory.raw_buffer_replace<Item>(destination = &mut tree.storage.slots, source = items);
-
-    return Ok(unit);
 }
 
 /// Takes a reserved node into use.

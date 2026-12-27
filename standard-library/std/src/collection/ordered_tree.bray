@@ -112,32 +112,27 @@ internal struct OrderedTree<Item>
         };
     }
 
-    trusted construct with_capacity(pos capacity: usize) -> Result<Self, std.memory.MemoryLayoutError>
+    trusted construct with_capacity(pos capacity: usize) -> Self
     {
         let node_capacity: usize = ordered_tree_required_nodes(capacity);
 
-        if node_capacity > ORDERED_TREE_NODE_LIMIT || node_capacity > internal std.memory.SIZE_LIMIT /
-            ORDERED_TREE_NODE_CAPACITY
-        {
-            return Error(std.memory.MemoryLayoutError.SizeOverflow);
-        }
+        ordered_tree_require_nodes(node_capacity);
 
-        return Ok(
+        return
+        {
+            storage =
             {
-                storage =
+                slots = std.memory.RawBuffer<Item>.with_capacity(node_capacity * ORDERED_TREE_NODE_CAPACITY),
+                occupancy =
                 {
-                    slots = try std.memory.RawBuffer<Item>.with_capacity(node_capacity * ORDERED_TREE_NODE_CAPACITY),
-                    occupancy =
-                    {
-                        nodes = try std.memory.RawBuffer<OrderedTreeNode>.with_capacity(node_capacity),
-                    },
+                    nodes = std.memory.RawBuffer<OrderedTreeNode>.with_capacity(node_capacity),
                 },
-                root = none,
-                free = none,
-                used = 0,
-                count = 0,
-            }
-        );
+            },
+            root = none,
+            free = none,
+            used = 0,
+            count = 0,
+        };
     }
 }
 
