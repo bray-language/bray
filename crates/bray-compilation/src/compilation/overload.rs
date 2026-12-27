@@ -1077,7 +1077,7 @@ func select()
         let diagnostics = compilation.check_diagnostics();
 
         assert_eq!(
-            diagnostic_kinds(&diagnostics),
+            diagnostic_kinds(diagnostics),
             [DiagnosticKind::CheckingIncompatibleCandidate],
             "{diagnostics:#?}"
         );
