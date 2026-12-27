@@ -8,12 +8,11 @@ use bray_bound_tree::{
     StorageIdentityId, StoragePlan, StorageScope,
 };
 use bray_ir::{MirOperand, MirTargetContract, MirUnitBuilder, MirUnitKind};
-use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore};
+use bray_symbols::{AvailableCompilerKnownSymbols, SemanticValueStore, TypeId};
 
 use crate::result::CompileTimeUnit;
 
 use super::requirements::{InvokedDeclarations, RestatedMembers, TraitMemberCall};
-use super::storage::temporary_storage_indices;
 
 /// The owners that each scope ends, in declaration order, each with its root access and the cleanup phases its type needs.
 pub(crate) type ScopeOwners = BTreeMap<StorageScope, Arc<[(StorageIdentityId, StorageAccessId, AsyncCleanupPhases)]>>;
@@ -31,8 +30,7 @@ pub struct LoweringInput<'unit> {
     patterns: &'unit CheckedPatterns,
     literal_values: &'unit CheckedLiteralValues,
     memory: &'unit CheckedMemoryOperations,
-    pub(super) storage: &'unit StoragePlan,
-    pub(super) temporary_storage: Arc<[(BoundExpressionId, StorageIdentityId)]>,
+    storage: &'unit StoragePlan,
     cleanup: &'unit CheckedStorageCleanup,
     selections: &'unit CheckedSemanticSelections,
     symbols: &'unit AvailableCompilerKnownSymbols,
@@ -144,7 +142,6 @@ impl<'unit> LoweringInput<'unit> {
             literal_values,
             memory,
             storage,
-            temporary_storage: temporary_storage_indices(storage),
             cleanup,
             selections,
             symbols,
@@ -266,6 +263,13 @@ impl<'unit> LoweringInput<'unit> {
 
     pub(crate) fn cleanup_type(&self, ty: bray_symbols::TypeId) -> Option<&bray_bound_tree::StorageCleanupType> {
         self.cleanup.cleanup_type(ty)
+    }
+
+    /// Returns the slot that holds the value of an expression, when it stores the given type.
+    pub(crate) fn temporary_storage(&self, expression: BoundExpressionId, ty: TypeId) -> Option<StorageIdentityId> {
+        self.storage
+            .value_slot(expression)
+            .filter(|identity| self.storage.storage_type(*identity) == Some(ty))
     }
 
     /// Returns whether a scope of this unit ends the value of a storage identity.
@@ -558,24 +562,19 @@ mod tests {
         let mut identities = Vec::new();
 
         for (index, ty) in [first_type, second_type, second_type].into_iter().enumerate() {
-            let identity = storage
-                .push_identity(if index == 2 {
+            let identity = storage.push_identity(
+                if index == 2 {
                     StorageIdentity::Evaluated(expression)
                 } else {
                     StorageIdentity::Temporary(expression)
-                })
-                .expect("fixture identity must fit its identity space");
-
-            storage
-                .set_identity_type(identity, ty)
-                .expect("fixture `set_identity_type` call must succeed");
+                },
+                Some(ty),
+            );
 
             identities.push(identity);
         }
 
-        storage
-            .set_value_slot(expression, identities[2])
-            .expect("fixture declares one actual evaluated result independently of source temporaries");
+        storage.set_value_slot(expression, identities[2]);
 
         analysis.storage = storage.finish();
 
@@ -584,11 +583,6 @@ mod tests {
         assert_eq!(input.temporary_storage(expression, first_type), None);
 
         assert_eq!(input.temporary_storage(expression, second_type), Some(identities[2]));
-
-        assert!(std::sync::Arc::ptr_eq(
-            &input.temporary_storage,
-            &input.clone().temporary_storage
-        ));
     }
 
     #[test]
@@ -616,24 +610,18 @@ mod tests {
 
         let mut storage = StoragePlanBuilder::new(unit.unit(), kind);
 
-        let identity = storage
-            .push_identity(StorageIdentity::Temporary(first))
-            .expect("fixture identity must fit its identity space");
+        let identity = storage.push_identity(StorageIdentity::Temporary(first), None);
 
         let mut accesses = Vec::new();
 
         for _ in 0..2 {
-            accesses.push(
-                storage
-                    .push_access(StorageAccess::new(
-                        StorageAccessRoot::Storage(identity),
-                        [],
-                        ty,
-                        unit.key().source(),
-                        false,
-                    ))
-                    .expect("fixture access must fit its identity space"),
-            );
+            accesses.push(storage.push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(identity),
+                [],
+                ty,
+                unit.key().source(),
+                false,
+            )));
         }
 
         let plans = [
@@ -643,22 +631,18 @@ mod tests {
         ];
 
         for (expression, purpose, access) in plans {
-            storage
-                .plan_access(expression.into(), expression, purpose, access)
-                .expect("fixture `plan_access` call must succeed");
+            storage.plan_access(expression.into(), expression, purpose, access);
         }
 
-        storage
-            .plan_occurrence_access(
-                bray_bound_tree::BoundExecutionSite::CallInput {
-                    expression: first,
-                    ordinal: bray_symbols::SymbolOrdinal::new(0),
-                },
-                first,
-                StorageAccessPurpose::ValueTransfer,
-                accesses[1],
-            )
-            .expect("fixture invocation access must retain its distinct occurrence");
+        storage.plan_occurrence_access(
+            bray_bound_tree::BoundExecutionSite::CallInput {
+                expression: first,
+                ordinal: bray_symbols::SymbolOrdinal::new(0),
+            },
+            first,
+            StorageAccessPurpose::ValueTransfer,
+            accesses[1],
+        );
 
         analysis.storage = storage.finish();
 

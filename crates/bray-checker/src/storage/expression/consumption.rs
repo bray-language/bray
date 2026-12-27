@@ -41,9 +41,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         // A projected place does not own its receiver's descriptor. Only the
         // operand's produced output is transferred by this consumer.
         if let Some(root) = value {
-            self.builder_mut()
-                .consume_value(occurrence, phase, StoragePath::root(root))
-                .expect("evaluated operand consumption names its registered output slot");
+            self.builder_mut().consume_value(occurrence, phase, StoragePath::root(root));
         }
     }
 

@@ -17,6 +17,9 @@ bray-diagnostics = { path = "../bray-diagnostics" }
 bray-source = { path = "../bray-source" }
 bray-symbols = { path = "../bray-symbols" }
 bray-syntax = { path = "../bray-syntax" }
+# Its hasher is faster than the standard one for the small ids that the maps use as keys, and `inline-more` keeps their
+# hot lookups inlined.
+hashbrown = { version = "0.17.1", default-features = false, features = ["default-hasher", "inline-more"] }
 
 [dev-dependencies]
 bray-symbols = { path = "../bray-symbols", features = ["test-support"] }

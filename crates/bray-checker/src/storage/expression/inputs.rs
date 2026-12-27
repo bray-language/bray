@@ -57,7 +57,7 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 }
             }
 
-            self.plan_input_storage(expression, ordinal, input.ty(self.request.semantic_values()))?;
+            self.plan_input_storage(expression, ordinal, input.ty(self.request.semantic_values()));
 
             if let Some(source) = input.expression() {
                 let purpose = match input {
@@ -80,11 +80,11 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         expression: BoundExpressionId,
         ordinal: bray_symbols::SymbolOrdinal,
         ty: bray_symbols::TypeId,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
+    ) {
         let binding = bray_bound_tree::StorageBindingTarget::InvocationInput { expression, ordinal };
 
         let identity = self
-            .bind_identity(binding, StorageIdentity::InvocationInput { expression, ordinal }, Some(ty))?
+            .bind_identity(binding, StorageIdentity::InvocationInput { expression, ordinal }, Some(ty))
             .expect("each selected input is planned once");
 
         let source = self
@@ -95,36 +95,31 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             .origin()
             .source_anchor();
 
-        let access = self
-            .builder_mut()
-            .push_access(bray_bound_tree::StorageAccess::new(
-                bray_bound_tree::StorageAccessRoot::Storage(identity),
-                [],
-                ty,
-                source,
-                false,
-            ))
-            .expect("planned input access belongs to its call unit");
+        let access = self.builder_mut().push_access(bray_bound_tree::StorageAccess::new(
+            bray_bound_tree::StorageAccessRoot::Storage(identity),
+            [],
+            ty,
+            source,
+            false,
+        ));
 
-        self.builder_mut()
-            .plan_occurrence_access(
-                bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal },
-                expression,
-                StorageAccessPurpose::Initialize,
-                access,
-            )
-            .expect("planned input initialization has its exact invocation occurrence");
+        self.builder_mut().plan_occurrence_access(
+            bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal },
+            expression,
+            StorageAccessPurpose::Initialize,
+            access,
+        );
 
-        self.builder_mut()
-            .plan_occurrence_access(expression.into(), expression, StorageAccessPurpose::ValueTransfer, access)
-            .expect("selected callee consumes its exact staged input");
+        self.builder_mut().plan_occurrence_access(
+            expression.into(),
+            expression,
+            StorageAccessPurpose::ValueTransfer,
+            access,
+        );
 
         let phase = self.value_consumer_phase(expression);
 
         self.builder_mut()
-            .consume_value(expression.into(), phase, bray_bound_tree::StoragePath::root(identity))
-            .expect("callee admission consumes its actual private input handle");
-
-        Ok(())
+            .consume_value(expression.into(), phase, bray_bound_tree::StoragePath::root(identity));
     }
 }

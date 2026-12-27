@@ -2,7 +2,7 @@ use super::contracts::{
     PlannedBorrowCapability, StorageAccessPlan, StorageAlternative, StorageBinding, StorageBindingTarget,
 };
 use super::resolve::resolve_accesses;
-use crate::storage::builder::StoragePlanBuilder;
+use crate::storage::builder::{StoragePlanBuilder, value_slot};
 use crate::{
     AnyBoundNodeId, BorrowCapabilityId, BoundUnitId, BoundUnitKind, StorageAccess, StorageAccessId,
     StorageAccessPurpose, StorageAlternativeId, StorageIdentity, StorageIdentityId, StoragePath, StorageProjection,
@@ -21,9 +21,11 @@ pub struct StoragePlan {
     identities: Arc<[StorageIdentity]>,
     static_slots: BTreeMap<Arc<StaticReferenceSelection>, StorageIdentityId>,
     temporaries: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
-    value_slots: BTreeMap<crate::BoundExpressionId, StorageIdentityId>,
+    /// The value slot of each expression, by the position of the expression.
+    value_slots: Box<[Option<StorageIdentityId>]>,
     value_consumptions: Box<[ValueConsumption]>,
-    identity_types: BTreeMap<StorageIdentityId, TypeId>,
+    /// The type of each identity, by the position of the identity.
+    identity_types: Box<[Option<TypeId>]>,
     copyable_types: BTreeSet<TypeId>,
     owned_borrows: BTreeMap<(TypeId, BorrowKind), crate::StorageProtocolCall>,
     pub(super) raw_places: BTreeMap<(TypeId, crate::RawPlaceAccess), (bray_symbols::CallableInstanceData, TypeId)>,
@@ -170,9 +172,9 @@ impl StoragePlan {
             identities: identities.into(),
             static_slots,
             temporaries,
-            value_slots,
+            value_slots: value_slots.into(),
             value_consumptions: value_consumptions.into_iter().collect(),
-            identity_types,
+            identity_types: identity_types.into(),
             owned_borrows,
             raw_places,
             accesses: accesses.into(),
@@ -267,17 +269,12 @@ impl StoragePlan {
 
     /// Returns the actual materialized result slot, independently of its source access.
     pub fn value_slot(&self, expression: crate::BoundExpressionId) -> Option<StorageIdentityId> {
-        self.value_slots.get(&expression).copied()
-    }
-
-    /// Enumerates checked expression outputs without scanning storage identities.
-    pub fn value_slots(&self) -> impl Iterator<Item = (crate::BoundExpressionId, StorageIdentityId)> + '_ {
-        self.value_slots.iter().map(|(expression, identity)| (*expression, *identity))
+        value_slot(self.unit, &self.value_slots, expression)
     }
 
     /// Returns the checked type stored by one persistent storage origin, when recorded.
     pub fn identity_type(&self, identity: StorageIdentityId) -> Option<TypeId> {
-        self.identity_types.get(&identity).copied()
+        *self.entry(identity.unit(), identity.storage_index(), &self.identity_types)?
     }
 
     /// Returns the selected policy call for this owned type and borrow kind.
@@ -614,24 +611,21 @@ mod tests {
         let source = crate::BoundExpressionId::from_slot(unit, 1);
         let mut builder = crate::StoragePlanBuilder::new(unit, crate::BoundUnitKind::CallableBody);
 
-        let input = builder
-            .push_identity(StorageIdentity::InvocationInput {
+        let input = builder.push_identity(
+            StorageIdentity::InvocationInput {
                 expression: call,
                 ordinal: bray_symbols::SymbolOrdinal::new(0),
-            })
-            .expect("fixture input has its own storage");
+            },
+            None,
+        );
 
-        let source = builder
-            .push_identity(StorageIdentity::InvocationResult(source.into()))
-            .expect("fixture source has its own storage");
+        let source = builder.push_identity(StorageIdentity::InvocationResult(source.into()), None);
 
         let input = crate::StoragePath::root(input);
         let source = crate::StoragePath::root(source);
 
         for path in [&input, &source] {
-            builder
-                .consume_value(call.into(), Admission, path.clone())
-                .expect("fixture consumes its produced operands");
+            builder.consume_value(call.into(), Admission, path.clone());
         }
 
         let plan = builder.finish();
@@ -654,27 +648,21 @@ mod tests {
         let pattern = crate::BoundPatternId::from_slot(unit, 0);
         let mut builder = crate::StoragePlanBuilder::new(unit, crate::BoundUnitKind::CallableBody);
 
-        let identity = builder
-            .push_identity(crate::StorageIdentity::Temporary(expressions[0]))
-            .expect("fixture identity must fit its identity space");
+        let identity = builder.push_identity(crate::StorageIdentity::Temporary(expressions[0]), None);
 
-        let access = builder
-            .push_access(crate::StorageAccess::new(
-                crate::StorageAccessRoot::Storage(identity),
-                [],
-                crate::test_support::error_type(),
-                crate::test_support::source_anchor(),
-                false,
-            ))
-            .expect("fixture access must fit its identity space");
+        let access = builder.push_access(crate::StorageAccess::new(
+            crate::StorageAccessRoot::Storage(identity),
+            [],
+            crate::test_support::error_type(),
+            crate::test_support::source_anchor(),
+            false,
+        ));
 
         let targets =
             [pattern, crate::BoundPatternId::from_slot(unit, 1)].map(crate::StorageBindingTarget::PatternSubject);
 
         for target in targets.into_iter().rev() {
-            builder
-                .bind(target, crate::StorageBinding::Access(access))
-                .expect("fixture `bind` call must succeed");
+            builder.bind(target, crate::StorageBinding::Access(access));
         }
 
         for (node, expression, purpose) in [
@@ -684,9 +672,7 @@ mod tests {
             (expressions[2].into(), expressions[2], crate::StorageAccessPurpose::Copy),
             (expressions[1].into(), expressions[0], crate::StorageAccessPurpose::Move),
         ] {
-            builder
-                .plan_access(node, expression, purpose, access)
-                .expect("fixture `plan_access` call must succeed");
+            builder.plan_access(node, expression, purpose, access);
         }
 
         let plan = builder.finish();
@@ -734,45 +720,35 @@ mod tests {
         let pattern = crate::BoundPatternId::from_slot(unit, 0);
         let mut builder = crate::StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
-        let fresh = builder
-            .push_identity(StorageIdentity::Temporary(produced))
-            .expect("produced value has storage");
+        let fresh = builder.push_identity(StorageIdentity::Temporary(produced), None);
 
-        let stored = builder
-            .push_identity(StorageIdentity::Temporary(existing))
-            .expect("existing value has storage");
+        let stored = builder.push_identity(StorageIdentity::Temporary(existing), None);
 
-        builder.set_value_slot(produced, fresh).expect("producer owns its slot");
+        builder.set_value_slot(produced, fresh);
 
         for (root, purpose) in [
             (fresh, StorageAccessPurpose::ValueTransfer),
             (fresh, StorageAccessPurpose::Copy),
             (stored, StorageAccessPurpose::ValueTransfer),
         ] {
-            let access = builder
-                .push_access(StorageAccess::new(
-                    StorageAccessRoot::Storage(root),
-                    [StorageProjection::TupleElement(SymbolOrdinal::new(0))],
-                    crate::test_support::error_type(),
-                    crate::test_support::source_anchor(),
-                    false,
-                ))
-                .expect("component has storage access");
+            let access = builder.push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(root),
+                [StorageProjection::TupleElement(SymbolOrdinal::new(0))],
+                crate::test_support::error_type(),
+                crate::test_support::source_anchor(),
+                false,
+            ));
 
-            builder
-                .plan_access(pattern.into(), produced, purpose, access)
-                .expect("component transfer has a plan");
+            builder.plan_access(pattern.into(), produced, purpose, access);
         }
 
         let consumer = crate::BoundExecutionSite::Node(pattern.into());
 
-        builder
-            .consume_value(
-                consumer,
-                crate::StorageValueConsumptionPhase::Completion,
-                crate::StoragePath::root(fresh),
-            )
-            .expect("consumer retires the produced source after publication");
+        builder.consume_value(
+            consumer,
+            crate::StorageValueConsumptionPhase::Completion,
+            crate::StoragePath::root(fresh),
+        );
 
         let storage = builder.finish();
         let plans = storage.node_plans(pattern.into()).collect::<Vec<_>>();
@@ -840,16 +816,12 @@ mod tests {
 
         let mut builder = crate::StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
-        let root = builder
-            .push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(unit, 1)))
-            .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
+        let root = builder.push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(unit, 1)), None);
 
         assert_eq!(root, StorageIdentityId::from_storage_slot(unit, 0));
 
         for access in [first, second, nested] {
-            builder
-                .push_access(access)
-                .unwrap_or_else(|error| panic!("test storage access must build: {error:?}"));
+            builder.push_access(access);
         }
 
         let plan = builder.finish();
@@ -891,69 +863,53 @@ mod tests {
         let ty = crate::test_support::error_type();
         let mut builder = crate::StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
-        let owner = builder
-            .push_identity(StorageIdentity::Temporary(expression))
-            .expect("fixture identity must fit its identity space");
+        let owner = builder.push_identity(StorageIdentity::Temporary(expression), None);
 
-        let retained = builder
-            .push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(unit, 1)))
-            .expect("fixture identity must fit its identity space");
+        let retained = builder.push_identity(StorageIdentity::Temporary(BoundExpressionId::from_slot(unit, 1)), None);
 
-        let owner_access = builder
-            .push_access(StorageAccess::new(StorageAccessRoot::Storage(owner), [], ty, source, false))
-            .expect("fixture access must fit its identity space");
+        let owner_access =
+            builder.push_access(StorageAccess::new(StorageAccessRoot::Storage(owner), [], ty, source, false));
 
-        let capability = builder
-            .push_borrow_capability(crate::PlannedBorrowCapability::new(
-                crate::BorrowCapabilityOrigin::Operation((expression).into()),
-                bray_symbols::BorrowKind::Mutable,
-                owner_access,
-                None,
-                source,
-                false,
-            ))
-            .expect("fixture borrow capability must fit its identity space");
+        let capability = builder.push_borrow_capability(crate::PlannedBorrowCapability::new(
+            crate::BorrowCapabilityOrigin::Operation((expression).into()),
+            bray_symbols::BorrowKind::Mutable,
+            owner_access,
+            None,
+            source,
+            false,
+        ));
 
         let root = StorageAccessRoot::BorrowedStorage { capability, storage: retained };
 
-        let retained_root = builder
-            .push_access(StorageAccess::new(root, [], ty, source, false))
-            .expect("fixture access must fit its identity space");
+        let retained_root = builder.push_access(StorageAccess::new(root, [], ty, source, false));
 
-        let first = builder
-            .push_access(StorageAccess::new(
-                root,
-                [StorageProjection::TupleElement(SymbolOrdinal::new(0))],
-                ty,
-                source,
-                false,
-            ))
-            .expect("fixture access must fit its identity space");
+        let first = builder.push_access(StorageAccess::new(
+            root,
+            [StorageProjection::TupleElement(SymbolOrdinal::new(0))],
+            ty,
+            source,
+            false,
+        ));
 
-        let second = builder
-            .push_access(StorageAccess::new(
-                root,
-                [StorageProjection::TupleElement(SymbolOrdinal::new(1))],
-                ty,
-                source,
-                false,
-            ))
-            .expect("fixture access must fit its identity space");
+        let second = builder.push_access(StorageAccess::new(
+            root,
+            [StorageProjection::TupleElement(SymbolOrdinal::new(1))],
+            ty,
+            source,
+            false,
+        ));
 
-        let child = builder
-            .push_borrow_capability(crate::PlannedBorrowCapability::new(
-                crate::BorrowCapabilityOrigin::Operation((BoundExpressionId::from_slot(unit, 2)).into()),
-                bray_symbols::BorrowKind::Shared,
-                first,
-                Some(capability),
-                source,
-                false,
-            ))
-            .expect("fixture borrow capability must fit its identity space");
+        let child = builder.push_borrow_capability(crate::PlannedBorrowCapability::new(
+            crate::BorrowCapabilityOrigin::Operation((BoundExpressionId::from_slot(unit, 2)).into()),
+            bray_symbols::BorrowKind::Shared,
+            first,
+            Some(capability),
+            source,
+            false,
+        ));
 
-        let child_access = builder
-            .push_access(StorageAccess::new(StorageAccessRoot::Borrow(child), [], ty, source, false))
-            .expect("fixture access must fit its identity space");
+        let child_access =
+            builder.push_access(StorageAccess::new(StorageAccessRoot::Borrow(child), [], ty, source, false));
 
         let plan = builder.finish();
 
@@ -1016,15 +972,11 @@ mod tests {
             )),
             StorageIdentity::Result(crate::AnyBoundNodeId::Expression(BoundExpressionId::from_slot(unit, 0))),
         ] {
-            builder
-                .push_identity(identity)
-                .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
+            builder.push_identity(identity, None);
         }
 
         for access in [parameter, result] {
-            builder
-                .push_access(access)
-                .unwrap_or_else(|error| panic!("test storage access must build: {error:?}"));
+            builder.push_access(access);
         }
 
         let plan = builder.finish();

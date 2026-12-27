@@ -141,9 +141,7 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
             };
 
             match call {
-                Some(call) => self.builder_mut().set_owned_borrow(owner, kind, call).unwrap_or_else(|error| {
-                    panic!("The storage-plan builder rejected one exact relationship. in plan_owned_borrows: {error:?}")
-                }),
+                Some(call) => self.builder_mut().set_owned_borrow(owner, kind, call),
                 None => complete = false,
             }
         }

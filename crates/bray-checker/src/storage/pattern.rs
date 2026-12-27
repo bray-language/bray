@@ -68,7 +68,7 @@ where
                     checked.is_recovered(),
                 )?;
 
-                self.record_pattern_purpose(id, subject_expression, StorageAccessPurpose::Projection, access)?;
+                self.record_pattern_purpose(id, subject_expression, StorageAccessPurpose::Projection, access);
 
                 access
             }
@@ -76,10 +76,7 @@ where
         };
 
         self.builder_mut()
-            .bind(StorageBindingTarget::PatternSubject(id), StorageBinding::Access(access))
-            .unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in plan_pattern: {error:?}")
-            });
+            .bind(StorageBindingTarget::PatternSubject(id), StorageBinding::Access(access));
 
         if pattern.kind() == BoundPatternKind::Discard {
             if checked.operation() == PatternOperation::Consume {
@@ -88,7 +85,7 @@ where
                     id,
                     checked.input_type(),
                     checked.is_recovered(),
-                )?;
+                );
             }
 
             self.record_pattern_purpose(
@@ -96,7 +93,7 @@ where
                 subject_expression,
                 pattern_operation_purpose(pattern.mode(), checked.operation()),
                 access,
-            )?;
+            );
 
             if matches!(checked.operation(), PatternOperation::Consume | PatternOperation::Copy) {
                 self.consume_pattern_value(id, value_path.as_ref());
@@ -105,7 +102,7 @@ where
 
         if checked.target().is_none() {
             for binding in pattern.bindings() {
-                self.bind_pattern_local(*binding, id, subject_expression, access, value_path.as_ref())?;
+                self.bind_pattern_local(*binding, id, subject_expression, access, value_path.as_ref());
             }
         }
 
@@ -134,14 +131,14 @@ where
                     let access =
                         self.project_pattern_access(id, access, projection, checked.ty(), checked.is_recovered())?;
 
-                    self.record_pattern_purpose(id, subject_expression, StorageAccessPurpose::Projection, access)?;
+                    self.record_pattern_purpose(id, subject_expression, StorageAccessPurpose::Projection, access);
 
                     access
                 }
                 None => access,
             };
 
-            self.bind_pattern_local(binding, id, subject_expression, access, entry_path.as_ref())?;
+            self.bind_pattern_local(binding, id, subject_expression, access, entry_path.as_ref());
         }
 
         if let Some(target) = checked
@@ -173,7 +170,7 @@ where
         subject_expression: BoundExpressionId,
         access: StorageAccessId,
         value_path: Option<&StoragePath>,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
+    ) {
         let checked = self
             .patterns
             .binding_type(binding).unwrap_or_else(|| panic!("bind_pattern_local requires checked pattern binding type, binding: {binding:?}, pattern: {pattern:?}, subject_expression: {subject_expression:?}, access: {access:?}"));
@@ -187,7 +184,7 @@ where
         } else {
             let binding = match checked.operation() {
                 PatternOperation::Consume | PatternOperation::Copy | PatternOperation::Recovered => {
-                    self.bind_owned_pattern_storage(target, pattern, checked.ty(), checked.is_recovered())?;
+                    self.bind_owned_pattern_storage(target, pattern, checked.ty(), checked.is_recovered());
 
                     if self.type_is_borrow(checked.ty())
                         && self
@@ -209,19 +206,17 @@ where
                     access,
                     bray_symbols::BorrowKind::Shared,
                     self.expression_type(subject_expression).ty(),
-                )?)),
+                ))),
                 PatternOperation::MutableBorrow => Some(StorageBinding::Access(self.borrow_access(
                     subject_expression,
                     access,
                     bray_symbols::BorrowKind::Mutable,
                     self.expression_type(subject_expression).ty(),
-                )?)),
+                ))),
             };
 
             if let Some(binding) = binding {
-                self.builder_mut().bind(target, binding).unwrap_or_else(|error| {
-                    panic!("The storage-plan builder rejected one exact relationship. in bind_pattern_local: {error:?}")
-                });
+                self.builder_mut().bind(target, binding);
             }
         }
 
@@ -234,24 +229,20 @@ where
 
         let purpose = pattern_operation_purpose(mode, checked.operation());
 
-        self.record_pattern_purpose(pattern, subject_expression, purpose, access)?;
+        self.record_pattern_purpose(pattern, subject_expression, purpose, access);
 
         if matches!(checked.operation(), PatternOperation::Consume | PatternOperation::Copy) {
             self.consume_pattern_value(pattern, value_path);
         }
-
-        Ok(())
     }
 
     fn consume_pattern_value(&mut self, pattern: BoundPatternId, value: Option<&StoragePath>) {
         if let Some(value) = value {
-            self.builder_mut()
-                .consume_value(
-                    bray_bound_tree::AnyBoundNodeId::Pattern(pattern).into(),
-                    StorageValueConsumptionPhase::Completion,
-                    value.clone(),
-                )
-                .expect("pattern consumption selects its actual evaluated subject component");
+            self.builder_mut().consume_value(
+                bray_bound_tree::AnyBoundNodeId::Pattern(pattern).into(),
+                StorageValueConsumptionPhase::Completion,
+                value.clone(),
+            );
         }
     }
 
@@ -261,11 +252,11 @@ where
         pattern: BoundPatternId,
         ty: bray_symbols::TypeId,
         is_recovered: bool,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
-        let identity = self.bind_identity(target, StorageIdentity::LocalOwned(pattern.into()), Some(ty))?;
+    ) {
+        let identity = self.bind_identity(target, StorageIdentity::LocalOwned(pattern.into()), Some(ty));
 
         let Some(identity) = identity else {
-            return Ok(());
+            return;
         };
 
         let pattern = self.request.view().pattern(pattern).unwrap_or_else(|| missing_node(pattern));
@@ -278,11 +269,7 @@ where
             pattern.is_recovered() || is_recovered,
         );
 
-        self.builder_mut().push_access(access).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in bind_owned_pattern_storage: {error:?}")
-        });
-
-        Ok(())
+        self.builder_mut().push_access(access);
     }
 
     fn type_is_borrow(&self, ty: bray_symbols::TypeId) -> bool {
@@ -305,7 +292,7 @@ where
                     pattern,
                     checked.ty(),
                     checked.is_recovered(),
-                )?;
+                );
 
                 continue;
             }
@@ -358,15 +345,13 @@ where
                 .binding_type(binding).unwrap_or_else(|| panic!("finalize_alternative_bindings requires checked pattern binding type, pattern_id: {pattern_id:?}, binding: {binding:?}"))
                 .ty();
 
-            let alternative = self
-                .builder_mut()
-                .push_alternative(pattern_id, accesses).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in finalize_alternative_bindings: {error:?}"));
+            let alternative = self.builder_mut().push_alternative(pattern_id, accesses);
 
             let identity = self.bind_identity(
                 StorageBindingTarget::Local(binding),
                 StorageIdentity::Alternative { pattern: pattern_id, alternative },
                 Some(ty),
-            )?;
+            );
 
             if let Some(identity) = identity {
                 let access = StorageAccess::new(
@@ -377,8 +362,7 @@ where
                     pattern.is_recovered(),
                 );
 
-                self.builder_mut()
-                    .push_access(access).unwrap_or_else(|error| panic!("The storage-plan builder rejected one exact relationship. in finalize_alternative_bindings: {error:?}"));
+                self.builder_mut().push_access(access);
             }
         }
 
@@ -434,7 +418,9 @@ where
             | BoundPatternMode::MatchConsume => StorageAccessPurpose::Read,
         };
 
-        self.record_pattern_purpose(pattern, subject_expression, purpose, access)
+        self.record_pattern_purpose(pattern, subject_expression, purpose, access);
+
+        Ok(())
     }
 
     fn record_pattern_purpose(
@@ -443,16 +429,10 @@ where
         expression: BoundExpressionId,
         purpose: StorageAccessPurpose,
         access: StorageAccessId,
-    ) -> Result<(), PlanError<C::UpstreamError>> {
-        let purpose = self.materialization_purpose(expression, purpose, access)?;
+    ) {
+        let purpose = self.materialization_purpose(expression, purpose, access);
 
-        self.builder_mut()
-            .plan_access(pattern.into(), expression, purpose, access)
-            .unwrap_or_else(|error| {
-                panic!("record_pattern_purpose must satisfy its checked construction contract: {error:?}")
-            });
-
-        Ok(())
+        self.builder_mut().plan_access(pattern.into(), expression, purpose, access);
     }
 
     fn project_pattern_access(
@@ -489,9 +469,7 @@ where
             pattern.is_recovered() || is_recovered,
         );
 
-        Ok(self.builder_mut().push_access(access).unwrap_or_else(|error| {
-            panic!("project_pattern_access must satisfy its checked construction contract: {error:?}")
-        }))
+        Ok(self.builder_mut().push_access(access))
     }
 }
 
