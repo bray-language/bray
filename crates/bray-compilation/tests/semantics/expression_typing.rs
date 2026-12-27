@@ -936,3 +936,40 @@ fn a_constant_holds_the_lowest_value_of_its_type() {
         );
     }
 }
+
+#[test]
+fn a_borrowed_operand_does_not_become_nullable() {
+    let mismatches = |body: &str| {
+        source_errors(&format!(
+            "module app; struct Point {{ x: i32; }}
+            func see(pos value: &i32?) {{}} func see_point(pos value: &Point?) {{}} func fill(pos value: &mut i64?) {{}}
+            {body}"
+        ))
+    };
+
+    for (body, operand) in [
+        ("func f(pos value: i32) { see(&value); }", "value"),
+        ("func f(pos value: i32) { let held: &i32? = &value; }", "value"),
+        ("func f(pos value: &i32) -> &i32? { return &value.*; }", "value.*"),
+        ("func f(pos values: &mut [i64]) { fill(&mut values[0]); }", "values[0]"),
+        ("func f() { see(&3); }", "3"),
+        ("func f() { see_point(&Point { x = 3 }); }", "{ x = 3 }"),
+    ] {
+        let found = mismatches(body);
+
+        assert!(
+            found.contains(&(DiagnosticKind::CheckingIncompatibleExpressionType, operand.to_owned())),
+            "{body}: {found:?}"
+        );
+    }
+
+    for body in [
+        "func f(pos value: i32?) { see(&value); }",
+        "func f(pos values: &mut [i64?]) { fill(&mut values[0]); }",
+        "func f() { see(&none); }",
+        "func f(pos chosen: bool) { see(&if chosen { yield 3; } else { yield none; }); }",
+        "func f(pos chosen: bool) { see(&if chosen { yield 3; } else { yield 4; }); }",
+    ] {
+        assert_eq!(mismatches(body), [], "{body}");
+    }
+}

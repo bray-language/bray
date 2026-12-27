@@ -476,7 +476,10 @@ pub(super) fn add_expectations<C>(
             // A value can become the present state of `T?`, but not of a `T??` that holds it two levels deep.
             let is_nested = matches!(request.semantic_values().type_data(*contained), TypeData::Nullable(_));
 
-            if !is_nested && (names_callable || makes_present_value(request, expectation.expression())) {
+            // A borrow reads the storage of its operand as a `T?`, which a `T` alone doesn't have.
+            let can_become_present = !is_nested && !inference.is_borrowed(variable);
+
+            if can_become_present && (names_callable || makes_present_value(request, expectation.expression())) {
                 pending.push(ExpressionTypeExpectation::expecting(
                     expectation.expression(),
                     expectation.expected().part(*contained),
