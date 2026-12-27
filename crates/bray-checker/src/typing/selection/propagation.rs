@@ -29,7 +29,7 @@ pub(crate) fn select_propagations<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let expressions = || types.entries().iter().map(|entry| entry.expression());
+    let expressions = || types.entries().map(|entry| entry.expression());
 
     // Only a propagation needs the regions around it, and most checks have none.
     if !expressions().any(|expression| propagation(request, expression).is_some()) {

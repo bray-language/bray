@@ -63,7 +63,7 @@ impl CheckedLiteralValues {
             return Err(CheckedLiteralValueTableBuildError::DuplicateExpression(pair[0].expression()));
         }
 
-        for expression in types.entries().iter().map(|entry| entry.expression()) {
+        for expression in types.entries().map(|entry| entry.expression()) {
             if !matches!(unit.view().expression(expression), Some(BoundExpression::Literal(_))) {
                 continue;
             }

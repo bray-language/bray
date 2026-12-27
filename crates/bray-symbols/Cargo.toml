@@ -18,6 +18,8 @@ bray-source = { path = "../bray-source" }
 bray-symbols-derive = { path = "../bray-symbols-derive" }
 bray-syntax = { path = "../bray-syntax" }
 bray-target = { path = "../bray-target" }
+# The hasher of `hashbrown`. Without `std`, each new map takes its seed from one global that all threads write.
+foldhash = { version = "0.2", default-features = false, features = ["std"] }
 # The interning index hashes by the content digest each value ID already carries. The hasher for other maps is faster
 # than the standard one for their small ids, and `inline-more` keeps hot lookups inlined.
 hashbrown = { version = "0.17.1", default-features = false, features = ["default-hasher", "inline-more"] }

@@ -112,7 +112,7 @@ impl SemanticSyntaxIndex {
 
             let mut entry = anchors.get(&(node.full_range(), node.kind(), node.is_recovered())).copied();
 
-            if is_clause(node.kind()) {
+            if node.kind().is_contract_clause() {
                 // A clause stands directly below what it belongs to, or in the groups there.
                 let owner = parents
                     .iter()
@@ -188,14 +188,6 @@ impl SemanticSyntaxIndex {
     pub(super) fn surface_expression(&self, anchor: SyntaxAnchor) -> Option<SyntaxAnchor> {
         self.entries.get(&anchor)?.surface_expression
     }
-}
-
-/// Returns whether a node of this kind is a [`ClauseSource`].
-pub(super) const fn is_clause(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
-        SyntaxKind::RequiresClause | SyntaxKind::EnsuresClause | SyntaxKind::WhenClause
-    )
 }
 
 #[derive(Default)]

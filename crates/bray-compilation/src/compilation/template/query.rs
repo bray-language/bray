@@ -64,7 +64,7 @@ impl Compilation {
 
         // Code that uses a declaration with an error can have a type that nobody knows. The declaration has the report.
         // The name that a call or a path starts with can do without a type of its own.
-        if checked.types().entries().iter().any(|entry| {
+        if checked.types().entries().any(|entry| {
             entry.result().is_recovered()
                 && !view.is_callee(entry.expression())
                 && !view.is_compile_time_qualifier(entry.expression(), Some(checked.selections()))
