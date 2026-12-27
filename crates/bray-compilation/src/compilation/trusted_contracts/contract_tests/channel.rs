@@ -83,17 +83,6 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
         {
             let receiver: std.channel.Receiver<u32> = { owner = owner, messages = messages };
         }
-        func sender_without_kind(pos owner: std.channel.owner.Owner<u32>)
-        {
-            let sender: std.channel.Sender<u32> = { owner = owner };
-        }
-        func receiver_without_kind(
-            pos owner: std.channel.owner.Owner<u32>,
-            messages: core.memory.SharedOwner<std.channel.ChannelCore<u32>>
-        )
-        {
-            let receiver: std.channel.Receiver<u32> = { owner = owner, messages = messages };
-        }
         func expose_protocol(pos sender: &std.channel.Sender<u32>)
         {
             let shared = internal std.channel.channel_core<u32>(&sender.owner);
