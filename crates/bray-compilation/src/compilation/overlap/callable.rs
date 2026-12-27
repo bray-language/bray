@@ -18,12 +18,15 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
         let values = self.semantic_value_store()?;
+
         let [left, right] = callables.map(|(signature, _)| signature);
+
         let parameters = [left, right].map(|signature| selection_parameters(signature, values));
         let max_positional = parameters.map(positional_prefix_len).into_iter().min().unwrap_or(0);
 
         for positional_count in 0..=max_positional {
             let [left_generic, right_generic] = callables.map(|(_, generic)| generic.parameters());
+
             let mut unifier = SemanticUnifier::new(left_generic, right_generic, values);
 
             let receivers_overlap = match (left.receiver(), right.receiver()) {

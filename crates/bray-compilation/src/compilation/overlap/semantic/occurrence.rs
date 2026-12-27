@@ -1,6 +1,8 @@
 use std::collections::BTreeSet;
 
-use bray_symbols::{ConstantTermData, GenericParameterSymbolId, SemanticReference, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{
+    ConstantTermData, GenericParameterSymbolId, SemanticReference, SemanticValueStore, TypeData, TypeId,
+};
 
 use super::SemanticUnifier;
 

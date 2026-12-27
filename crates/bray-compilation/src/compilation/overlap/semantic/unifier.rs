@@ -37,7 +37,10 @@ impl<'values> SemanticUnifier<'values> {
     /// that they name can stand for any type or constant.
     pub(in crate::compilation::overlap) fn types_may_be_equal(&mut self, left: TypeId, right: TypeId) -> bool {
         self.parameters.extend(named_parameters(
-            [SemanticReference::Type(left), SemanticReference::Type(right)],
+            [
+                SemanticReference::Type(left),
+                SemanticReference::Type(right),
+            ],
             self.values,
         ));
 

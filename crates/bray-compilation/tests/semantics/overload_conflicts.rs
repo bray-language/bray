@@ -289,7 +289,11 @@ fn arms_differ_by_type_equalities_that_never_hold_together() {
         // The bodies don't decide how a parameter of any type ends.
         errors.retain(|(kind, _)| *kind != DiagnosticKind::CheckingUnresolvedFinalization);
 
-        let expected = if conflict { conflicts.to_vec() } else { Vec::new() };
+        let expected = if conflict {
+            conflicts.to_vec()
+        } else {
+            Vec::new()
+        };
 
         assert_eq!(errors, expected, "{source}");
     }

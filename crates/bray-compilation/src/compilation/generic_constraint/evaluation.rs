@@ -22,6 +22,9 @@ use super::context::type_template_context;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
+/// The two types that a type equality states as equal, or nothing when an error in one of them was reported.
+type EqualTypes = DiagnosticResult<Option<(TypeId, TypeId)>>;
+
 impl Compilation {
     /// Returns whether some arguments can satisfy the constraints of a generic declaration.
     pub(in crate::compilation) fn generic_declaration_may_be_satisfied(
@@ -297,14 +300,13 @@ impl Compilation {
         }))
     }
 
-    /// Returns the two types of a type equality under a substitution, or nothing for another constraint. The types are
-    /// absent when an error in one of them was reported.
+    /// Returns the two types of a type equality under a substitution, or nothing for another constraint.
     fn substituted_type_equality(
         &self,
         constraint: &GenericConstraintTemplate,
         substitution: GenericSubstitutionId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<DiagnosticResult<Option<(TypeId, TypeId)>>>, FactQueryError> {
+    ) -> Result<Option<EqualTypes>, FactQueryError> {
         let resolved = match constraint {
             GenericConstraintTemplate::TypeEquality { left, right, .. } => self.resolve_constraint_templates(
                 left.constant_expressions().into_iter().chain(right.constant_expressions()),
@@ -347,10 +349,7 @@ impl Compilation {
 
         let diagnostics = diagnostics.merged(left.diagnostics()).merged(right.diagnostics());
 
-        Ok(Some(DiagnosticResult::new(
-            Some((*left.value(), *right.value())),
-            diagnostics,
-        )))
+        Ok(Some(DiagnosticResult::new(Some((*left.value(), *right.value())), diagnostics)))
     }
 
     /// Decides a type condition that a declaration requires of its generic arguments. A caller whose own arguments are
