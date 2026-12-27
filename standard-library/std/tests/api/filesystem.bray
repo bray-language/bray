@@ -376,14 +376,7 @@ func entry_name_equals(pos candidate: &std.fs.DirectoryEntry?, pos expected: str
 {
     match candidate
     {
-        case ?entry
-        {
-            match consume entry.path.to_string()
-            {
-                case ?actual { return actual == expected; }
-                case none { return false; }
-            }
-        }
+        case ?entry { return entry.path == test_path(expected); }
         case none { return false; }
     }
 }

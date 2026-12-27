@@ -123,19 +123,18 @@ func paths_and_native_text_compare_by_native_units()
 @test
 trusted func paths_keep_parts_that_are_not_unicode()
 {
-    // Unix: an `a`, a wrong byte, the start of a character that is cut off, and a `b`.
-    // Windows: an `a`, the second half of a pair, the first half of another pair, and a `b`.
-    let unix: bytes<5> = [97, 255, 226, 130, 98];
-
-    let windows: bytes<8> = [97, 0, 0, 220, 0, 216, 98, 0];
+    // Unix: a `λ`, a wrong byte, a `b`, and the start of a character that is cut off.
+    // Windows: a `λ`, the second half of a pair, the whole pair of a crab, and the first half of a pair.
+    let unix: bytes<6> = [206, 187, 255, 98, 226, 130];
+    let windows: bytes<10> = [187, 3, 0, 220, 62, 216, 128, 221, 0, 216];
 
     let (bytes, expected): (&[u8], string) = if target.identity.SYSTEM == "windows"
     {
-        yield (&windows[..], "a\u{FFFD}\u{FFFD}b");
+        yield (&windows[..], "λ\u{FFFD}🦀\u{FFFD}");
     }
     else
     {
-        yield (&unix[..], "a\u{FFFD}\u{FFFD}\u{FFFD}b");
+        yield (&unix[..], "λ\u{FFFD}b\u{FFFD}\u{FFFD}");
     };
 
     let native: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(

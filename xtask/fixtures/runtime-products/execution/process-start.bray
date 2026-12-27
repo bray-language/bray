@@ -148,7 +148,7 @@ trusted func check_child(pos mode: &string, pos expected: &string)
 {
     if mode == "directory-first"
     {
-        assert(text(std.process.current_directory().as_native()) == expected, "the child is elsewhere");
+        assert(std.process.current_directory() == path(expected.*), "the child is elsewhere");
         assert(trusted change_process_state() == 1);
         assert(start_value() == "start", "the child got a changed environment");
 
@@ -157,7 +157,7 @@ trusted func check_child(pos mode: &string, pos expected: &string)
 
     assert(start_value() == "start", "the child got a changed environment");
     assert(trusted change_process_state() == 1);
-    assert(text(std.process.current_directory().as_native()) == expected, "the child is elsewhere");
+    assert(std.process.current_directory() == path(expected.*), "the child is elsewhere");
 }
 
 // The program starts although it can't open its directory. Only the operations that need the directory fail.
@@ -196,7 +196,7 @@ trusted func main()
 
     let start: std.path.Path = std.process.current_directory();
 
-    assert(text(start.as_native()) != "/", "the directory is not the one of the start");
+    assert(start != path("/"), "the directory is not the one of the start");
     relative_paths_use_the_start_directory(&start);
 
     let relative: std.path.Path = path(text(&program));
