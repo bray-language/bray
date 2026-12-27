@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit};
@@ -34,27 +35,8 @@ pub(super) struct LoanConflicts {
     /// The loans that are still active when control leaves the scope of the storage that they borrow, or after a call got
     /// the value in it.
     pub(super) outliving: BTreeSet<LoanId>,
-    /// Which storage and values the body may still read, when something in the body needed to know.
-    live: Option<BackwardResults<LivenessState>>,
-}
-
-impl LoanConflicts {
-    /// Returns whether something that may hold a loan can still be used after a block starts.
-    pub(super) fn is_in_use_at_start(
-        &self,
-        loans: &Loans<'_>,
-        held: &ForwardResults<LoanState>,
-        loan: LoanId,
-        block: MirBlockId,
-    ) -> bool {
-        let live = self
-            .live
-            .as_ref()
-            .expect("a body with a conflict knows what it may still read")
-            .entry(block);
-
-        held.entry(block).holders(loans, loan).iter().any(|holder| live.is_live(holder))
-    }
+    /// Which storage and values the body may still read. Most bodies never need it.
+    pub(super) live: OnceCell<BackwardResults<LivenessState>>,
 }
 
 /// Something that a loan forbids if it is active at a point.
@@ -122,7 +104,7 @@ pub(super) fn loan_conflicts(
 
     // A loop that borrows its own storage would report both the end of the storage and the write that starts it again.
     conflicts.accesses.retain(|access| !conflicts.outliving.contains(&access.loan));
-    conflicts.live = Some(live);
+    conflicts.live = OnceCell::from(live);
 
     conflicts
 }
