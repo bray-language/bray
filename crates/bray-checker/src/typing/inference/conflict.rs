@@ -81,7 +81,7 @@ where
 }
 
 /// Reports each value that does not have the type that it needs, except where a value belongs to a `deferred`
-/// expression.
+/// expression. A conversion has the type that is written after `as`, also when its operand has an error.
 pub(super) fn conflict_diagnostics<C>(
     request: CheckerUnitView<'_, C>,
     conflicts: TypeConflicts,
@@ -92,7 +92,10 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let is_deferred = |value: SourcedType| match value.site {
-        TypeSite::Expression(expression) => deferred.contains(&expression),
+        TypeSite::Expression(expression) => {
+            deferred.contains(&expression)
+                && !matches!(request.view().expression(expression), Some(BoundExpression::Conversion(_)))
+        }
         TypeSite::BlockEnd(_) => false,
     };
 
