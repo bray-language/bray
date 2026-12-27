@@ -2,8 +2,7 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{
     AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundPatternId, BoundPatternTarget, BoundUnit, BoundUnitKey,
-    BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, CheckedSemanticSelections,
-    walk_bound_unit_view,
+    CheckedExpressionTypes, CheckedSemanticSelections,
 };
 use bray_checker::{
     CheckerUnitView, ConstantChecker, ConstantForm, ConstantReferenceResolution, ConstantTermInput,
@@ -17,7 +16,6 @@ use bray_symbols::{
 use super::Compilation;
 use super::checker::CompilationCheckerContext;
 use super::constant::{CompilationConstantCallResolver, CompilationConstantTemplateResolver};
-use crate::compilation::{SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -29,7 +27,7 @@ impl Compilation {
         input: PatternCheckInput,
         cancellation: &CancellationToken,
     ) -> Result<(PatternCheckInput, DiagnosticBag), FactQueryError> {
-        let sites = collect_constant_sites(request)?;
+        let sites = collect_constant_sites(request);
         let mut constants = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
 
@@ -175,59 +173,29 @@ struct ConstantPatternSites {
     guards: BTreeSet<BoundExpressionId>,
 }
 
-fn collect_constant_sites(
-    request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
-) -> Result<ConstantPatternSites, FactQueryError> {
+fn collect_constant_sites(request: CheckerUnitView<'_, CompilationCheckerContext<'_>>) -> ConstantPatternSites {
     let mut patterns = Vec::new();
     let mut guards = BTreeSet::new();
-    let mut missing_node = None;
 
-    let outcome = walk_bound_unit_view(request.view(), request.unit().root(), |event| {
-        let BoundWalkEvent::Enter(node) = event else {
-            return BoundWalkControl::Continue;
-        };
-
+    for node in request.view().nodes(request.unit().root()) {
         match node {
-            AnyBoundNodeId::Pattern(pattern) => {
-                let Some(bound) = request.view().pattern(pattern) else {
-                    missing_node = Some(AnyBoundNodeId::Pattern(pattern));
+            AnyBoundNodeId::Pattern(id) => {
+                let pattern = request.view().pattern(id).expect("a visited pattern is committed");
 
-                    return BoundWalkControl::Stop;
-                };
-
-                if let Some(target) = bound.target()
+                if let Some(target) = pattern.target()
                     && target.is_constant()
                 {
-                    patterns.push((pattern, target));
+                    patterns.push((id, target));
                 }
             }
-            AnyBoundNodeId::Expression(expression) => {
-                let Some(BoundExpression::Match(matched)) = request.view().expression(expression) else {
-                    return BoundWalkControl::Continue;
-                };
-
-                guards.extend(matched.arms().iter().filter_map(|arm| arm.guard()));
+            AnyBoundNodeId::Expression(id) => {
+                if let Some(BoundExpression::Match(matched)) = request.view().expression(id) {
+                    guards.extend(matched.arms().iter().filter_map(|arm| arm.guard()));
+                }
             }
             AnyBoundNodeId::Block(_) | AnyBoundNodeId::CallableBody(_) => {}
         }
-
-        BoundWalkControl::Continue
-    });
-
-    match outcome {
-        BoundWalkOutcome::Completed => Ok(ConstantPatternSites { patterns, guards }),
-        BoundWalkOutcome::MissingNode(node) => Err(SemanticQueryFailure::contract(
-            SemanticQueryContext::Unit(request.unit().key().clone()),
-            SemanticQueryViolation::MissingBoundNode(node),
-        )
-        .into()),
-        BoundWalkOutcome::Stopped => Err(SemanticQueryFailure::contract(
-            SemanticQueryContext::Unit(request.unit().key().clone()),
-            missing_node.map_or(
-                SemanticQueryViolation::UnexpectedWalkOutcome(BoundWalkOutcome::Stopped),
-                SemanticQueryViolation::MissingBoundNode,
-            ),
-        )
-        .into()),
     }
+
+    ConstantPatternSites { patterns, guards }
 }

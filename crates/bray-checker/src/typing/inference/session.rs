@@ -2,9 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     AnyBoundNodeId, BoundBlockId, BoundExpression, BoundExpressionId, BoundReferenceTarget,
-    BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes,
-    ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus, SelectedOperation, SemanticSelection,
-    walk_bound_unit_view,
+    BoundStructuredExpressionKind, CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult,
+    ExpressionTypeStatus, SelectedOperation, SemanticSelection,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -503,34 +502,22 @@ where
     let mut non_value_expressions = BTreeSet::new();
     let mut blocks = BTreeSet::new();
 
-    let outcome = walk_bound_unit_view(request.view(), request.outermost_node(), |event| {
-        if let BoundWalkEvent::Enter(node) = event {
-            match node {
-                AnyBoundNodeId::Expression(id) => {
-                    expressions.insert(id);
+    for node in request.view().nodes(request.outermost_node()) {
+        match node {
+            AnyBoundNodeId::Expression(id) => {
+                expressions.insert(id);
 
-                    if let Some(bray_bound_tree::BoundExpression::StructConstruction(construction)) =
-                        request.view().expression(id)
-                        && let Some(head) = construction.head()
-                    {
-                        non_value_expressions.insert(head);
-                    }
+                if let Some(bray_bound_tree::BoundExpression::StructConstruction(construction)) =
+                    request.view().expression(id)
+                    && let Some(head) = construction.head()
+                {
+                    non_value_expressions.insert(head);
                 }
-                AnyBoundNodeId::Block(id) => {
-                    blocks.insert(id);
-                }
-                AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_) => {}
             }
-        }
-
-        BoundWalkControl::Continue
-    });
-
-    match outcome {
-        BoundWalkOutcome::Completed => {}
-        BoundWalkOutcome::Stopped => unreachable!("the walk visits every node"),
-        BoundWalkOutcome::MissingNode(node) => {
-            panic!("bound node {:?} must belong to the committed tree and checked inputs", node);
+            AnyBoundNodeId::Block(id) => {
+                blocks.insert(id);
+            }
+            AnyBoundNodeId::Pattern(_) | AnyBoundNodeId::CallableBody(_) => {}
         }
     }
 

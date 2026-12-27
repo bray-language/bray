@@ -168,6 +168,7 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
             collect_operands_types(memory.operands(), types);
             collect_memory_types(memory.kind(), types);
         }
+        MirOperationKind::Elements(elements) => collect_operands_types(elements.operands(), types),
         MirOperationKind::Text(text) => {
             collect_operands_types(text.operands(), types);
             types.extend(text.operand_types());

@@ -71,12 +71,16 @@ The nightly run also covers `ubuntu-24.04-arm` and `windows-11-arm` with the sam
 check one before the merge, start the `Compiler tests` workflow for the branch and select the `image`. A pull request
 that affects ARM and didn't run there names ARM as not executed.
 
-No scheduled CI job runs on macOS, because GitHub often has no free Mac and then cancels the job. Start the workflow
-with the image `macos-15` instead when a change affects macOS. That run also builds the smoke programs, the standard
-library tests and the operating-system binding probe for Intel Macs and runs them with Rosetta. It runs no other test
-for Intel. The performance corpus doesn't run on macOS. Without such a run, CI checks the Bray source of the standard
-library and the runtime for macOS, but not the source of their tests, it runs no program there, and it lints no Rust
-code under a macOS-only `cfg`. Then name macOS as not executed.
+The `macOS tests` workflow runs the same jobs on `macos-15` every night, except the performance corpus. GitHub often has
+no free Mac and then cancels a job with the message that no runner acquired it. That says nothing about the code, so
+rerun the cancelled jobs. The workflow is separate from the other nightly run, so that such a job can't make that one
+fail. A run on macOS also builds the smoke programs, the standard library tests and the operating-system binding probe
+for Intel Macs and runs them with Rosetta. It runs no other test for Intel.
+
+Pull request CI has no macOS job. It checks the Bray source of the standard library and the runtime for macOS, but not
+the source of their tests, it runs no program there, and it lints no Rust code under a macOS-only `cfg`. When a change
+affects macOS, start the `Compiler tests` workflow with the image `macos-15` before the merge. Otherwise name macOS as
+not executed.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:

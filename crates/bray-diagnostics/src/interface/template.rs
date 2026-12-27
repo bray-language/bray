@@ -64,6 +64,7 @@ define_executable_template_fields! {
     UnaryOperator => "unary_operator";
     BinaryOperator => "binary_operator";
     AggregateKind => "aggregate_kind";
+    ElementOperation => "element_operation";
     NumericConversionKind => "numeric_conversion_kind";
     ConstructionTarget => "construction_target";
     ConstructionInput => "construction_input";

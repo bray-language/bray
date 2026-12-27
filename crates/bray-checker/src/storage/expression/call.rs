@@ -112,6 +112,18 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         self.plan_receiver_input(occurrence, expression, purpose, None)
     }
 
+    /// Plans an operand of an operator or a selector of an index. An operation that borrows it borrows the operand's
+    /// own value, which can be a borrow itself.
+    pub(super) fn plan_operand_input(
+        &mut self,
+        operand: BoundExpressionId,
+        purpose: StorageAccessPurpose,
+    ) -> Result<bray_bound_tree::StorageAccessId, PlanError<C::UpstreamError>> {
+        let subject = self.expression_type(operand).ty();
+
+        self.plan_receiver_input(operand.into(), operand, purpose, Some(subject))
+    }
+
     /// Plans an input that a call receives as its receiver or indexing subject. When the subject's type is given, the
     /// input reaches it through the borrows and boxes that the expression holds, as implicit projection does. That type
     /// can be a borrow itself, which the call then borrows.

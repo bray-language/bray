@@ -245,7 +245,7 @@ impl Compilation {
         };
 
         for (header, substitution) in headers.into_iter().zip(substitutions) {
-            if self.generic_declaration_disproven(header.generic(), substitution, cancellation)? {
+            if self.generic_declaration_excluded(header.generic(), substitution, cancellation)? {
                 return Ok(false);
             }
         }
@@ -859,6 +859,20 @@ mod tests {
     }
 
     #[test]
+    fn a_type_can_state_a_constraint_that_no_implementation_satisfies_yet() {
+        let compilation = compilation(
+            "module app;
+            trait Marked {}
+            trait Shown {}
+            struct Holder<S> with(S: Marked) { value: S; }
+            struct Buffer<T> { value: T; }
+            impl HolderShown = Holder<Buffer<T>>(Shown) with(Buffer<T>: Marked) {}",
+        );
+
+        assert!(diagnostic_kinds(compilation.semantic_diagnostics()).is_empty());
+    }
+
+    #[test]
     fn a_constrained_implementation_overlaps_only_where_its_constraints_hold() {
         // `Buffer<T>` can be `Buffer<Bytes>` only, because only `Bytes` is `Marked`.
         let surface = format!(
@@ -890,6 +904,68 @@ mod tests {
                     .contains(&DiagnosticKind::CheckingOverlappingImplementation),
                 overlaps,
                 "{implementation}"
+            );
+        }
+
+        // `Buffer<T>` for any `T` stays disjoint from the rule for a marked type while no `Buffer` is `Marked`.
+        let rule = r#"
+            trait Shown {}
+            impl MarkedShown = T(Shown) with(T: Marked) {}
+            impl BufferShown = Buffer<T>(Shown) {}
+        "#;
+
+        for (implementation, overlaps) in [
+            ("", false),
+            ("impl PairMarked = Pair<T, Bytes>(Marked) {}", false),
+            ("impl BufferMarked = Buffer<Bytes>(Marked) {}", true),
+            ("trait Other {} impl EveryMarked = T(Marked) with(T: Other) {}", true),
+            ("impl BorrowMarked = &T(Marked) {}", false),
+        ] {
+            let compilation = compilation(&format!("{surface}{rule}{implementation}"));
+
+            assert_eq!(
+                diagnostic_kinds(compilation.semantic_diagnostics())
+                    .contains(&DiagnosticKind::CheckingOverlappingImplementation),
+                overlaps,
+                "{implementation}"
+            );
+        }
+
+        // The arguments of the trait count too, and so does the form of a type without a name.
+        for (constraint, head, implementation, overlaps) in [
+            ("&T: Marked", "&[U; 2]", "", false),
+            ("&T: Marked", "&[U; 2]", "impl ArrayMarked = &[u8; N](Marked) {}", true),
+            ("&T: Marked", "&[U; 2]", "impl ArrayMarked = &[u8; 3](Marked) {}", false),
+            (
+                "T: Reader<T>",
+                "Pair<U, U>",
+                "impl PairReader = Pair<U, U>(Reader<U>) {}",
+                false,
+            ),
+            (
+                "T: Reader<T>",
+                "Pair<U, U>",
+                "impl PairReader = Pair<U, V>(Reader<Pair<V, U>>) {}",
+                true,
+            ),
+            // Each package can implement the trait for types of its own.
+            ("T: Marked", "U", "", true),
+            ("T: Copyable", "Pair<U, U>", "", true),
+        ] {
+            let subject = constraint.split(':').next().unwrap_or_default();
+
+            let compilation = compilation(&format!(
+                "{surface} trait Shown {{}}
+                impl ConstrainedShown = {subject}(Shown) with({constraint}) {{}}
+                impl HeadShown = {head}(Shown) {{}}
+                {implementation}"
+            ));
+
+            assert_eq!(
+                diagnostic_kinds(compilation.semantic_diagnostics())
+                    .contains(&DiagnosticKind::CheckingOverlappingImplementation),
+                overlaps,
+                "{constraint} {head} {implementation}"
             );
         }
 

@@ -183,3 +183,124 @@ func strings_compare_by_code_point_through_their_trait_bound()
     assert(same_values<string>("bray", "bray"));
     assert(!same_values<string>("bray", "brew"));
 }
+
+struct Point
+{
+    x: i32;
+    y: i32;
+}
+
+impl PointEquatable = Point(Equatable<Point>)
+{
+    func equals(pos rhs: &Point) -> bool
+    {
+        return self.x == rhs.x && self.y == rhs.y;
+    }
+}
+
+struct Distances
+{
+    from: Point;
+}
+
+// The selector of the index is a borrow itself.
+impl DistancesElementIndex = Distances(ElementIndex<&Point>)
+{
+    type Output = Point;
+
+    func index(pos selector: &&Point) -> &Point
+    {
+        assert(selector.*.x == 3);
+
+        return &self.from;
+    }
+}
+
+func same_points(pos left: &Point, pos right: &Point) -> bool
+{
+    return left == right && !(left != right);
+}
+
+func same_changeable_points(pos left: &mut Point, pos right: &mut Point) -> bool
+{
+    return left == right;
+}
+
+func same_nested(pos left: &&Point, pos right: &&Point) -> bool
+{
+    return left == right && left.* == right.* && left.*.* == right.*.*;
+}
+
+func same_borrowed<Value>(pos left: &Value, pos right: &Value) -> bool
+    with(Value: Equatable<Value>)
+{
+    return left == right;
+}
+
+func ordered_pairs(pos left: &(i32, i32), pos right: &(i32, i32)) -> bool
+{
+    return left < right;
+}
+
+@test
+func operators_compare_the_values_that_borrows_reach()
+{
+    let mut first = Point
+    {
+        x = 1,
+        y = 2
+    };
+
+    let mut second = Point
+    {
+        x = 1,
+        y = 2
+    };
+
+    let other = Point
+    {
+        x = 1,
+        y = 3
+    };
+
+    assert(same_points(&first, &second));
+    assert(!same_points(&first, &other));
+    assert(same_borrowed(&first, &second));
+    assert(!same_borrowed(&first, &other));
+    assert(same_changeable_points(&mut first, &mut second));
+    assert((&first) == (&second));
+
+    let left = &first;
+    let right = &other;
+
+    assert(left != right);
+    assert(same_nested(&left, &left));
+    assert(!same_nested(&left, &right));
+    assert(same_borrowed(&(1, true), &(1, true)));
+    assert(!same_borrowed(&(1, true), &(1, false)));
+    assert(ordered_pairs(&(1, 2), &(1, 3)));
+    assert(!ordered_pairs(&(1, 3), &(1, 2)));
+}
+
+@test
+func an_index_can_select_with_a_borrow()
+{
+    let distances = Distances
+    {
+        from = Point
+        {
+            x = 5,
+            y = 7
+        }
+    };
+
+    let point = Point
+    {
+        x = 3,
+        y = 4
+    };
+
+    let selector = &point;
+
+    assert(distances[selector].y == 7);
+}

@@ -243,6 +243,7 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
                     | MirOperationKind::Binary { .. }
                     | MirOperationKind::Aggregate(_)
                     | MirOperationKind::Construct(_)
+                    | MirOperationKind::Elements(_)
                     | MirOperationKind::NumericConversion { .. }
                     | MirOperationKind::SuppressReport { .. }
                     | MirOperationKind::ReportPanic { .. }

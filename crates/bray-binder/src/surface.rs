@@ -181,7 +181,6 @@ fn binding_error<Upstream>(error: BindingError<Upstream>) -> BindingQueryError<U
         | BindingError::CompilerKnownHeapStoragePolicyUnavailable
         | BindingError::ImportedPackageUnavailable(_)
         | BindingError::ImportedPathUnavailable { .. }
-        | BindingError::BoundWalkStopped(_)
         | BindingError::CallableSignature(_)
         | BindingError::GenericSubstitution(_)) => BindingQueryError::Binding(error),
     }

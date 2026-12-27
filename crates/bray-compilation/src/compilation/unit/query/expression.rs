@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, BoundWalkControl,
-    BoundWalkEvent, BoundWalkOutcome, CheckedExpressionSemantics, CheckedSemanticSelections, SelectedIterationSource,
-    SelectedOperation, SemanticSelection, walk_bound_unit_view,
+    BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, CheckedExpressionSemantics,
+    CheckedSemanticSelections, SelectedIterationSource, SelectedOperation, SemanticSelection,
 };
 use bray_checker::{
     CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker,
@@ -13,7 +12,6 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{ConstantTermId, TypeId};
 
 use super::super::reference::is_member_callable_value;
-use super::super::support::unit_walk_failure;
 use crate::compilation::Compilation;
 use crate::compilation::binder::CompilationBindingContext;
 use crate::compilation::checker::{CompilationCheckerContext, checker_result};
@@ -129,7 +127,7 @@ impl ExpressionCheck<'_, '_> {
         variables: &VariableTypes,
         known: &SelectedOperations,
     ) -> Result<(DiagnosticResult<CheckedExpressionSemantics>, SelectedOperations), FactQueryError> {
-        let sites = self.sites(request)?;
+        let sites = self.sites(request);
         let mut selected = sites.select(known);
 
         // Resolve contextual element types before concrete extents make provisional literal defaults look like fixed
@@ -332,20 +330,11 @@ impl ExpressionCheck<'_, '_> {
         Ok((sources, diagnostics))
     }
 
-    fn sites(
-        &self,
-        request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
-    ) -> Result<ExpressionSites, FactQueryError> {
+    fn sites(&self, request: CheckerUnitView<'_, CompilationCheckerContext<'_>>) -> ExpressionSites {
         let unit = request.unit();
         let mut sites = ExpressionSites::default();
 
-        let outcome = walk_bound_unit_view(unit.view(), request.outermost_node(), |event| {
-            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event else {
-                return BoundWalkControl::Continue;
-            };
-
-            let expression = unit.view().expression(id).expect("a visited expression is committed");
-
+        for (id, expression) in unit.view().expressions_in(request.outermost_node()) {
             sites.all.push(id);
 
             if is_operation(self.binding_context, unit, id, expression) {
@@ -353,7 +342,7 @@ impl ExpressionCheck<'_, '_> {
             }
 
             if self.is_declared_contract {
-                return BoundWalkControl::Continue;
+                continue;
             }
 
             if expression.iteration_source().is_some() {
@@ -366,15 +355,9 @@ impl ExpressionCheck<'_, '_> {
             {
                 sites.repetitions.push((id, *count));
             }
-
-            BoundWalkControl::Continue
-        });
-
-        if outcome != BoundWalkOutcome::Completed {
-            return Err(unit_walk_failure(unit.key(), outcome));
         }
 
-        Ok(sites)
+        sites
     }
 }
 

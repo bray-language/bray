@@ -584,10 +584,9 @@ mod tests {
 
     use bray_binder::{BindingQueryContext, BindingQueryError, bind_expression_candidates};
     use bray_bound_tree::{
-        AnyBoundNodeId, BoundBlock, BoundBlockItem, BoundCallExpression, BoundCallableBody, BoundExpression,
-        BoundExpressionId, BoundNameExpression, BoundNodeOrigin, BoundReferenceTarget, BoundTreeBuilder, BoundUnit,
-        BoundUnitRoot, BoundWalkControl, BoundWalkEvent, DeclaredValueTypeTerm, SelectionKind,
-        testing::push_expression, walk_bound_unit_view,
+        BoundBlock, BoundBlockItem, BoundCallExpression, BoundCallableBody, BoundExpression, BoundExpressionId,
+        BoundNameExpression, BoundNodeOrigin, BoundReferenceTarget, BoundTreeBuilder, BoundUnit, BoundUnitRoot,
+        DeclaredValueTypeTerm, SelectionKind, testing::push_expression,
     };
     use bray_bound_tree::{CallableCandidateTemplate, CallableCandidateTemplates, ExpressionCandidateSet};
     use bray_diagnostics::DiagnosticKind;
@@ -1104,15 +1103,7 @@ mod tests {
     fn candidate_expressions(unit: &BoundUnit) -> Vec<BoundExpressionId> {
         let mut expressions = Vec::new();
 
-        let outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
-            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-                return BoundWalkControl::Continue;
-            };
-
-            let Some(bound) = unit.view().expression(expression) else {
-                return BoundWalkControl::Stop;
-            };
-
+        for (expression, bound) in unit.view().expressions_in(unit.root()) {
             if matches!(
                 bound,
                 BoundExpression::Call(_)
@@ -1130,11 +1121,7 @@ mod tests {
             ) {
                 expressions.push(expression);
             }
-
-            BoundWalkControl::Continue
-        });
-
-        assert_eq!(outcome, bray_bound_tree::BoundWalkOutcome::Completed);
+        }
 
         expressions
     }

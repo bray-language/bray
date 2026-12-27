@@ -1491,6 +1491,10 @@ Two generic implementations are disjoint only in these cases:
   term. Closed const arguments unify only when their values are exactly equal.
 - After unification, a `with(...)` entry of one implementation has no open parameters left and doesn't hold in the
   coherence domain. A trait entry doesn't hold when no participating implementation satisfies it.
+- After unification, a trait entry of one implementation still has open parameters, but the head of no participating
+  implementation unifies with it. This doesn't apply when the subject of the entry is itself an open term, because each
+  package can implement the trait for its own types. It also doesn't apply to a trait that a type can have without an
+  implementation.
 
 Other `with(...)` entries don't make implementations disjoint, even when they can't all hold together. That is why the
 `Cloneable` and `Copyable` arms in the [overload family example](#trait-implementation-overload-families) overlap.
@@ -1517,6 +1521,22 @@ impl LinesReader = Buffer<Lines>(Reader<Lines>)
 `MarkedReader` and `LinesReader` are disjoint. Unification sets `T` to `Lines`, and no participating implementation
 gives `Lines(Marked)`. An implementation `Buffer<Bytes>(Reader<Lines>)` would overlap `MarkedReader`, because `Bytes`
 implements `Marked`.
+
+A type with parameters of its own is disjoint from such a rule in the same way:
+
+```bray
+impl MarkedPrintable = T(Printable)
+    with(T: Marked)
+{
+}
+
+impl BufferPrintable = Buffer<T>(Printable)
+{
+}
+```
+
+These implementations are disjoint while no participating implementation gives a `Buffer` the trait `Marked`. An
+implementation `Buffer<Bytes>(Marked)` makes them overlap, and so does `T(Marked)`, whatever its `with(...)` clause says.
 
 Adding an implementation in another coherence domain can make two existing implementations overlap there, because it
 can satisfy a `with(...)` entry that nothing satisfied before. That domain reports the overlap.

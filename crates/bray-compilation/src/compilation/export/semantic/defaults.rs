@@ -1,22 +1,16 @@
 use std::collections::BTreeSet;
 
-use bray_binder::SymbolQueryProvider;
 use bray_package_interface::{
     InterfaceCheckedTemplate, InterfaceDeclarationTemplate, InterfaceTargetPropertyDependency,
 };
-use bray_symbols::{
-    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId, StaticStorageDuration,
-    SymbolQueryRequest, TargetDependency, TargetPropertyDependency,
-};
+use bray_symbols::{AnySymbolId, StaticStorageDuration, TargetDependency, TargetPropertyDependency};
 use bray_target::TargetPropertyKind;
 
 use super::super::PackageInterfaceExportError;
 use crate::compilation::Compilation;
-use crate::compilation::binder::CompilationBindingContext;
 
 use super::context::SemanticExporter;
 use super::declarations::ExportedDeclarations;
-use super::templates::incomplete;
 
 pub(super) fn target_dependencies(
     compilation: &Compilation,
@@ -97,25 +91,6 @@ pub(super) fn target_dependencies(
     dependencies.dedup();
 
     Ok(dependencies)
-}
-
-pub(super) fn generic_parameters(
-    binder: &CompilationBindingContext<'_>,
-    symbol: AnySymbolId,
-) -> Result<Vec<GenericParameterSymbolId>, PackageInterfaceExportError> {
-    let Some(owner) = GenericOwnerId::try_new(symbol) else {
-        return Ok(Vec::new());
-    };
-
-    let generic = binder
-        .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
-        .map_err(super::super::binding_query_export_error)?;
-
-    if generic.diagnostics().has_errors() {
-        return Err(incomplete(symbol));
-    }
-
-    Ok(generic.value().parameters().to_vec())
 }
 
 pub(super) fn push_declaration_template(

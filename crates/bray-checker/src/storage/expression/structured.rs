@@ -278,7 +278,7 @@ where
                 _ => StorageAccessPurpose::Read,
             };
 
-            self.plan_invocation_input((*selector).into(), *selector, purpose)?;
+            self.plan_operand_input(*selector, purpose)?;
             self.consume_expression_value(id.into(), phase, *selector, purpose);
         }
 

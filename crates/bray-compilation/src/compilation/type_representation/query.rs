@@ -12,8 +12,8 @@ use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind
 use bray_symbols::{
     ConstantExpressionExpectedType, ConstantExpressionOccurrence, ConstantExpressionOccurrenceKey,
     DeclarationExpressionTemplate, DeclaredTypeRepresentation, GenericParameterSymbolId, IntegerConstant,
-    NamedTypeSymbolId, StructFieldTypeQuery, StructSymbolId, SymbolProvider, SymbolQueryRequest, TypeData,
-    TypeExpressionTemplate, TypeId, UnionPayloadFieldTypeQuery,
+    NamedTypeSymbolId, StructFieldTypeQuery, StructSymbolId, SymbolProvider, SymbolQueryRequest,
+    TypeAssociatedLifecycleSlot, TypeData, TypeExpressionTemplate, TypeId, UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::StructDeclarationSyntax;
 
@@ -88,6 +88,13 @@ impl Compilation {
         diagnostics.add_range(surface.diagnostics().iter().cloned());
         diagnostics.add_range(directives.diagnostics().iter().cloned());
 
+        // A constructor only makes a value. It has no effect on a copy or on the end of the value.
+        let has_lifecycle = surface
+            .value()
+            .lifecycle_members()
+            .iter()
+            .any(|member| member.slot() != TypeAssociatedLifecycleSlot::PrimaryConstructor);
+
         let definition = match subject {
             NamedTypeSymbolId::Struct(id) => {
                 let record =
@@ -116,7 +123,7 @@ impl Compilation {
                     fields,
                     directives.value().clone(),
                     has_body,
-                    !surface.value().lifecycle_members().is_empty(),
+                    has_lifecycle,
                     !surface.value().generic().parameters().is_empty(),
                     record.is_recovered(),
                 )
@@ -139,7 +146,7 @@ impl Compilation {
                     span,
                     variants,
                     directives.value().clone(),
-                    !surface.value().lifecycle_members().is_empty(),
+                    has_lifecycle,
                     !surface.value().generic().parameters().is_empty(),
                     record.is_recovered(),
                 )
@@ -874,6 +881,30 @@ struct Buffer
         ));
 
         assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidCopyContract);
+    }
+
+    #[test]
+    fn a_constructor_leaves_a_type_copyable() {
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "\n",
+            "@copy\n",
+            "struct Meters\n",
+            "{\n",
+            "    value: i32;\n",
+            "\n",
+            "    construct(pos value: i32) -> Self\n",
+            "    {\n",
+            "        return { value = value };\n",
+            "    }\n",
+            "}\n",
+        ));
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 
     #[test]

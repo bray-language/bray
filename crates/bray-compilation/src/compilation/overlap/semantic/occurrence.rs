@@ -1,11 +1,46 @@
 use std::collections::BTreeSet;
 
-use bray_symbols::{ConstantTermData, GenericParameterSymbolId, SemanticReference, TypeData};
+use bray_symbols::{ConstantTermData, GenericParameterSymbolId, SemanticReference, SemanticValueStore, TypeData};
 
 use super::SemanticUnifier;
 
+/// Returns the generic parameters that some types and constants name.
+pub(in crate::compilation::overlap) fn named_parameters(
+    roots: impl IntoIterator<Item = SemanticReference>,
+    values: &SemanticValueStore,
+) -> Vec<GenericParameterSymbolId> {
+    let mut pending = Vec::from_iter(roots);
+    let mut visited = BTreeSet::new();
+    let mut parameters = BTreeSet::new();
+
+    while let Some(reference) = pending.pop() {
+        if !visited.insert(reference.clone()) {
+            continue;
+        }
+
+        match &reference {
+            SemanticReference::Type(ty) => {
+                if let TypeData::TypeParameter(parameter) = values.type_data(*ty) {
+                    parameters.insert(GenericParameterSymbolId::Type(*parameter));
+                }
+            }
+            SemanticReference::ConstantTerm(term) => {
+                if let ConstantTermData::Parameter(parameter) = values.constant_term_data(*term) {
+                    parameters.insert(GenericParameterSymbolId::Const(*parameter));
+                }
+            }
+            _ => {}
+        }
+
+        values.written_references(reference, |reference| pending.push(reference));
+    }
+
+    parameters.into_iter().collect()
+}
+
 impl SemanticUnifier<'_> {
-    /// Returns whether binding the parameter to this type or constant would make the binding contain itself.
+    /// Returns whether binding the parameter to this type or constant would make the binding contain itself, also
+    /// through the bindings of other type parameters.
     pub(super) fn contains_parameter(&self, root: SemanticReference, parameter: GenericParameterSymbolId) -> bool {
         let mut pending = vec![root];
         let mut visited = BTreeSet::new();
@@ -28,7 +63,16 @@ impl SemanticUnifier<'_> {
                 }
                 // A constant can mention a type parameter without containing a value of that type.
                 (SemanticReference::ConstantTerm(_), GenericParameterSymbolId::Type(_)) => {}
-                _ => self.values.written_references(reference, |reference| pending.push(reference)),
+                // A member of an open type can be any type, so also one that makes a binding of that type to itself true.
+                (SemanticReference::Type(ty), GenericParameterSymbolId::Type(_))
+                    if matches!(self.values.type_data(*ty), TypeData::TypeValuedMemberProjection { .. }) => {}
+                _ => {
+                    if let SemanticReference::Type(ty) = reference {
+                        pending.push(SemanticReference::Type(self.followed_type(ty)));
+                    }
+
+                    self.values.written_references(reference, |reference| pending.push(reference));
+                }
             }
         }
 

@@ -1,9 +1,6 @@
 //! The structure of predicate expressions.
 
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, BoundWalkControl, BoundWalkEvent,
-    walk_bound_unit_view,
-};
+use bray_bound_tree::{AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, SeverityKind,
@@ -20,24 +17,32 @@ pub fn predicate_block_diagnostics<C: CheckerRequestContext + ?Sized>(
     let mut diagnostics = DiagnosticBag::new();
     let unit = request.unit();
 
-    let _outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
-        let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(id)) = event else {
-            return BoundWalkControl::Continue;
+    let mut nodes = unit.view().nodes(unit.root());
+
+    while let Some(node) = nodes.next() {
+        let AnyBoundNodeId::Expression(id) = node else {
+            continue;
         };
 
         let kind = match unit.view().expression(id).expect("a walked expression belongs to its unit") {
-            BoundExpression::Generator(_) => return BoundWalkControl::SkipChildren,
+            BoundExpression::Generator(_) => {
+                nodes.skip_children();
+
+                continue;
+            }
             BoundExpression::Structured(expression)
                 if matches!(
                     expression.kind(),
                     BoundStructuredExpressionKind::ArrayGenerator | BoundStructuredExpressionKind::GeneralGenerator
                 ) =>
             {
-                return BoundWalkControl::SkipChildren;
+                nodes.skip_children();
+
+                continue;
             }
             BoundExpression::Block(_) => SyntaxKind::BlockExpression,
             BoundExpression::Match(_) => SyntaxKind::MatchExpression,
-            _ => return BoundWalkControl::Continue,
+            _ => continue,
         };
 
         let span = expression_span(request, id);
@@ -51,8 +56,8 @@ pub fn predicate_block_diagnostics<C: CheckerRequestContext + ?Sized>(
         );
 
         // One report says enough about everything inside.
-        BoundWalkControl::SkipChildren
-    });
+        nodes.skip_children();
+    }
 
     diagnostics
 }

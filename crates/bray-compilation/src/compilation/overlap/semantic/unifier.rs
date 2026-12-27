@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
-    CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument, GenericArgumentTemplate,
-    GenericConstParameterSymbolId, GenericDeclarationTemplate, GenericParameterSymbolId, GenericSubstitutionData,
+    CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument, GenericConstParameterSymbolId,
+    GenericDeclarationTemplate, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
     GenericSubstitutionId, GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore,
-    SemanticValueStoreError, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
+    SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
+
+use super::named_parameters;
 
 pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
     parameters: BTreeSet<GenericParameterSymbolId>,
@@ -29,23 +31,18 @@ impl<'values> SemanticUnifier<'values> {
     }
 
     pub(in crate::compilation::overlap) fn types_may_overlap(&mut self, left: TypeId, right: TypeId) -> bool {
+        let left = self.followed_type(left);
+        let right = self.followed_type(right);
+
         if left == right {
             return true;
         }
 
         if let Some(parameter) = self.header_type_parameter(left) {
-            if let Some(bound) = self.type_bindings.get(&parameter).copied() {
-                return self.types_may_overlap(bound, right);
-            }
-
             return self.bind_type_parameter(parameter, right);
         }
 
         if let Some(parameter) = self.header_type_parameter(right) {
-            if let Some(bound) = self.type_bindings.get(&parameter).copied() {
-                return self.types_may_overlap(left, bound);
-            }
-
             return self.bind_type_parameter(parameter, left);
         }
 
@@ -114,163 +111,6 @@ impl<'values> SemanticUnifier<'values> {
         }
     }
 
-    pub(in crate::compilation::overlap) fn type_templates_may_overlap(
-        &mut self,
-        left: &TypeExpressionTemplate,
-        right: &TypeExpressionTemplate,
-    ) -> bool {
-        match (left, right) {
-            (TypeExpressionTemplate::Resolved(left), TypeExpressionTemplate::Resolved(right)) => {
-                self.types_may_overlap(*left, *right)
-            }
-            (
-                TypeExpressionTemplate::Named {
-                    definition: left_definition,
-                    arguments: left_arguments,
-                    ..
-                },
-                TypeExpressionTemplate::Named {
-                    definition: right_definition,
-                    arguments: right_arguments,
-                    ..
-                },
-            ) => {
-                if left_definition != right_definition || left_arguments.len() != right_arguments.len() {
-                    return false;
-                }
-
-                for (left, right) in left_arguments.iter().zip(right_arguments.iter()) {
-                    match (left, right) {
-                        (GenericArgumentTemplate::Resolved(left), GenericArgumentTemplate::Resolved(right))
-                            if left != right =>
-                        {
-                            return false;
-                        }
-                        (
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(left)),
-                            GenericArgumentTemplate::Type(right),
-                        ) if !self.type_templates_may_overlap(&TypeExpressionTemplate::Resolved(*left), right) => {
-                            return false;
-                        }
-                        (
-                            GenericArgumentTemplate::Type(left),
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(right)),
-                        ) if !self.type_templates_may_overlap(left, &TypeExpressionTemplate::Resolved(*right)) => {
-                            return false;
-                        }
-                        (GenericArgumentTemplate::Type(left), GenericArgumentTemplate::Type(right))
-                            if !self.type_templates_may_overlap(left, right) =>
-                        {
-                            return false;
-                        }
-                        (GenericArgumentTemplate::Type(_), GenericArgumentTemplate::Constant(_))
-                        | (GenericArgumentTemplate::Constant(_), GenericArgumentTemplate::Type(_))
-                        | (
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(_)),
-                            GenericArgumentTemplate::Constant(_),
-                        )
-                        | (
-                            GenericArgumentTemplate::Constant(_),
-                            GenericArgumentTemplate::Resolved(GenericArgument::Type(_)),
-                        )
-                        | (
-                            GenericArgumentTemplate::Resolved(GenericArgument::Constant(_)),
-                            GenericArgumentTemplate::Type(_),
-                        )
-                        | (
-                            GenericArgumentTemplate::Type(_),
-                            GenericArgumentTemplate::Resolved(GenericArgument::Constant(_)),
-                        ) => return false,
-                        _ => {}
-                    }
-                }
-
-                true
-            }
-            (
-                TypeExpressionTemplate::TypeValuedMemberProjection {
-                    subject: left_subject,
-                    application: left_application,
-                    member: left_member,
-                },
-                TypeExpressionTemplate::TypeValuedMemberProjection {
-                    subject: right_subject,
-                    application: right_application,
-                    member: right_member,
-                },
-            ) => {
-                if left_member != right_member || left_application.definition() != right_application.definition() {
-                    return false;
-                }
-
-                self.type_templates_may_overlap(left_subject, right_subject)
-            }
-            (TypeExpressionTemplate::Tuple(left), TypeExpressionTemplate::Tuple(right)) => {
-                if left.len() != right.len() {
-                    return false;
-                }
-
-                for (left, right) in left.iter().zip(right.iter()) {
-                    if !self.type_templates_may_overlap(left, right) {
-                        return false;
-                    }
-                }
-
-                true
-            }
-            (
-                TypeExpressionTemplate::Array { element: left, .. },
-                TypeExpressionTemplate::Array { element: right, .. },
-            )
-            | (TypeExpressionTemplate::Slice(left), TypeExpressionTemplate::Slice(right))
-            | (TypeExpressionTemplate::Nullable(left), TypeExpressionTemplate::Nullable(right)) => {
-                self.type_templates_may_overlap(left, right)
-            }
-            (
-                TypeExpressionTemplate::Borrow { kind: left_kind, target: left_target },
-                TypeExpressionTemplate::Borrow { kind: right_kind, target: right_target },
-            ) => {
-                if left_kind != right_kind {
-                    return false;
-                }
-
-                self.type_templates_may_overlap(left_target, right_target)
-            }
-            (TypeExpressionTemplate::TraitView(left), TypeExpressionTemplate::TraitView(right)) => {
-                left.definition() == right.definition()
-            }
-            (
-                TypeExpressionTemplate::OwnedIndirection { storage: left_storage, target: left_target },
-                TypeExpressionTemplate::OwnedIndirection { storage: right_storage, target: right_target },
-            ) => {
-                if !self.type_templates_may_overlap(left_storage, right_storage) {
-                    return false;
-                }
-
-                self.type_templates_may_overlap(left_target, right_target)
-            }
-            (TypeExpressionTemplate::Callable(left), TypeExpressionTemplate::Callable(right)) => {
-                if left.parameters().len() != right.parameters().len() || left.is_variadic() != right.is_variadic() {
-                    return false;
-                }
-
-                for (left, right) in left.parameters().iter().zip(right.parameters()) {
-                    if left.name() != right.name()
-                        || left.position() != right.position()
-                        || left.mode() != right.mode()
-                        || !self.type_templates_may_overlap(left.ty(), right.ty())
-                    {
-                        return false;
-                    }
-                }
-
-                self.type_templates_may_overlap(left.result(), right.result())
-            }
-            (TypeExpressionTemplate::Resolved(_), _) | (_, TypeExpressionTemplate::Resolved(_)) => true,
-            _ => false,
-        }
-    }
-
     pub(in crate::compilation::overlap) fn bind_type_parameter(
         &mut self,
         parameter: GenericTypeParameterSymbolId,
@@ -286,22 +126,16 @@ impl<'values> SemanticUnifier<'values> {
     }
 
     /// Returns the substitution of a declaration's parameters that the unification found. A parameter stands for
-    /// itself when the unification left it open or bound it to a type that still names parameters.
+    /// itself when the unification left it open or bound it to a constant that still names parameters.
     pub(in crate::compilation::overlap) fn substitution(
         &self,
         generic: &GenericDeclarationTemplate,
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
+        let mut resolved = BTreeMap::new();
         let mut arguments = Vec::with_capacity(generic.parameters().len());
 
         for parameter in generic.parameters() {
-            let bound = match *parameter {
-                GenericParameterSymbolId::Type(parameter) => self.resolved_type(parameter).map(GenericArgument::Type),
-                GenericParameterSymbolId::Const(parameter) => {
-                    self.resolved_constant(parameter).map(GenericArgument::Constant)
-                }
-            };
-
-            arguments.push(match bound {
+            arguments.push(match self.resolved_argument(*parameter, generic.owner(), &mut resolved)? {
                 Some(argument) => argument,
                 None => self.values.intern_generic_parameter_argument(*parameter)?,
             });
@@ -313,32 +147,98 @@ impl<'values> SemanticUnifier<'values> {
         self.values.intern_generic_substitution(data)
     }
 
-    fn resolved_type(&self, mut parameter: GenericTypeParameterSymbolId) -> Option<TypeId> {
-        loop {
-            let bound = self.type_bindings.get(&parameter).copied()?;
-
-            match self.header_type_parameter(bound) {
-                Some(next) => parameter = next,
-                None => return self.values.type_is_concrete(bound).then_some(bound),
-            }
+    /// Returns the type that a type stands for: the end of its bindings when it is a parameter, or else itself.
+    ///
+    /// Only the end of a chain gets a binding, so parameters never stand for each other in a circle.
+    pub(super) fn followed_type(&self, mut ty: TypeId) -> TypeId {
+        while let Some(bound) = self
+            .header_type_parameter(ty)
+            .and_then(|parameter| self.type_bindings.get(&parameter))
+        {
+            ty = *bound;
         }
+
+        ty
     }
 
-    fn resolved_constant(&self, mut parameter: GenericConstParameterSymbolId) -> Option<ConstantTermId> {
-        loop {
-            let bound = self.constant_bindings.get(&parameter).copied()?;
+    /// Returns the constant that a constant stands for, as `followed_type` does for a type.
+    fn followed_constant(&self, mut term: ConstantTermId) -> ConstantTermId {
+        while let Some(bound) = self
+            .header_const_parameter(term)
+            .and_then(|parameter| self.constant_bindings.get(&parameter))
+        {
+            term = *bound;
+        }
 
-            match self.header_const_parameter(bound) {
-                Some(next) => parameter = next,
-                None => {
-                    let open = self
-                        .parameters
-                        .iter()
-                        .any(|parameter| self.contains_parameter(SemanticReference::ConstantTerm(bound), *parameter));
+        term
+    }
 
-                    return (!open).then_some(bound);
-                }
+    /// Returns the argument that a parameter stands for, with the known parameters inside it replaced, or nothing when
+    /// the parameter stays open. `resolved` keeps the result of each parameter.
+    fn resolved_argument(
+        &self,
+        parameter: GenericParameterSymbolId,
+        owner: GenericOwnerId,
+        resolved: &mut BTreeMap<GenericParameterSymbolId, Option<GenericArgument>>,
+    ) -> Result<Option<GenericArgument>, SemanticValueStoreError> {
+        if let Some(argument) = resolved.get(&parameter) {
+            return Ok(*argument);
+        }
+
+        // A parameter that a member inside its own binding names stays open there.
+        resolved.insert(parameter, None);
+
+        let Some(bound) = self.bound_argument(parameter) else {
+            return Ok(None);
+        };
+
+        let mut parameters = Vec::new();
+        let mut arguments = Vec::new();
+
+        for named in named_parameters([argument_reference(bound)], self.values) {
+            if let Some(argument) = self.resolved_argument(named, owner, resolved)? {
+                parameters.push(named);
+                arguments.push(argument);
             }
+        }
+
+        let known = GenericSubstitutionData::try_new(owner, parameters, arguments)
+            .expect("a resolved parameter has an argument of its kind");
+
+        let known = self.values.intern_generic_substitution(known)?;
+
+        let argument = match bound {
+            GenericArgument::Type(ty) => GenericArgument::Type(self.values.substitute_type(ty, known)?),
+            GenericArgument::Constant(term) => {
+                GenericArgument::Constant(self.values.substitute_constant_term(term, known)?)
+            }
+        };
+
+        let open = match argument {
+            GenericArgument::Type(ty) => self.header_type_parameter(ty).is_some(),
+            GenericArgument::Constant(_) => named_parameters([argument_reference(argument)], self.values)
+                .iter()
+                .any(|parameter| self.parameters.contains(parameter)),
+        };
+
+        let argument = (!open).then_some(argument);
+
+        resolved.insert(parameter, argument);
+
+        Ok(argument)
+    }
+
+    /// Returns the end of a parameter's bindings, or nothing when it has none.
+    fn bound_argument(&self, parameter: GenericParameterSymbolId) -> Option<GenericArgument> {
+        match parameter {
+            GenericParameterSymbolId::Type(parameter) => self
+                .type_bindings
+                .get(&parameter)
+                .map(|bound| GenericArgument::Type(self.followed_type(*bound))),
+            GenericParameterSymbolId::Const(parameter) => self
+                .constant_bindings
+                .get(&parameter)
+                .map(|bound| GenericArgument::Constant(self.followed_constant(*bound))),
         }
     }
 
@@ -416,24 +316,24 @@ impl<'values> SemanticUnifier<'values> {
     }
 
     fn constants_may_overlap(&mut self, left: ConstantTermId, right: ConstantTermId) -> bool {
+        let left = self.followed_constant(left);
+        let right = self.followed_constant(right);
+
         if left == right {
             return true;
         }
 
+        // An expression of the parameter itself, such as `N / 2`, can have the value of the parameter.
         if let Some(parameter) = self.header_const_parameter(left) {
-            if let Some(bound) = self.constant_bindings.get(&parameter).copied() {
-                return self.constants_may_overlap(bound, right);
-            }
+            self.constant_bindings.insert(parameter, right);
 
-            return self.bind_const_parameter(parameter, right);
+            return true;
         }
 
         if let Some(parameter) = self.header_const_parameter(right) {
-            if let Some(bound) = self.constant_bindings.get(&parameter).copied() {
-                return self.constants_may_overlap(left, bound);
-            }
+            self.constant_bindings.insert(parameter, left);
 
-            return self.bind_const_parameter(parameter, left);
+            return true;
         }
 
         let left_integer = self.values.constant_term_integer(left);
@@ -451,16 +351,6 @@ impl<'values> SemanticUnifier<'values> {
                 _ => true,
             },
         }
-    }
-
-    fn bind_const_parameter(&mut self, parameter: GenericConstParameterSymbolId, value: ConstantTermId) -> bool {
-        if self.contains_parameter(SemanticReference::ConstantTerm(value), parameter.into()) {
-            return false;
-        }
-
-        self.constant_bindings.insert(parameter, value);
-
-        true
     }
 
     fn header_const_parameter(&self, term: ConstantTermId) -> Option<GenericConstParameterSymbolId> {
@@ -506,5 +396,12 @@ impl<'values> SemanticUnifier<'values> {
         }
 
         self.types_may_overlap(left.ty(), right.ty())
+    }
+}
+
+fn argument_reference(argument: GenericArgument) -> SemanticReference {
+    match argument {
+        GenericArgument::Type(ty) => SemanticReference::Type(ty),
+        GenericArgument::Constant(term) => SemanticReference::ConstantTerm(term),
     }
 }

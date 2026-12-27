@@ -27,8 +27,8 @@ use crate::{
 };
 
 use super::fixtures::{
-    MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export, memory_library_compilation,
-    standard_library_compilation, standard_library_compilation_with_options,
+    INTEGER_POLICY_NAMES, MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
+    memory_library_compilation, standard_library_compilation, standard_library_compilation_with_options,
 };
 
 #[test]
@@ -1075,6 +1075,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
     let sources = [
         include_str!("../../../../../../../standard-library/std/src/memory/slot_buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/collection/hash_table.bray"),
+        INTEGER_POLICY_NAMES,
     ];
 
     let compilation = memory_library_compilation(sources.into_iter().chain([r#"
@@ -2803,6 +2804,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let provider = standard_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
+        INTEGER_POLICY_NAMES,
         r#"
             trusted module std.memory;
 

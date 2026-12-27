@@ -187,6 +187,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             MirOperationKind::Call(call) => self.translate_call(id, call)?,
             MirOperationKind::Memory(memory) => self.translate_memory(id, operation, memory)?,
+            MirOperationKind::Elements(elements) => {
+                Some(self.translate_elements(elements, self.operation_result_type(operation))?)
+            }
             MirOperationKind::Text(text) => self.translate_text(id, text)?,
             MirOperationKind::PatternProjection { subject, projection, operation: pattern_operation } => {
                 let result = self.operation_result_type(operation);

@@ -1,0 +1,218 @@
+module std.simd;
+
+/// Adds each pair of elements, wrapping integers to the element's bit width.
+extern internal const func elements_add<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Subtracts each pair of elements, wrapping integers to the element's bit width.
+extern internal const func elements_subtract<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Multiplies each pair of elements, wrapping integers to the element's bit width.
+extern internal const func elements_multiply<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Divides each pair of real elements.
+extern internal const func elements_divide<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Applies bitwise conjunction to each pair of elements.
+extern internal const func elements_bit_and<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Applies bitwise disjunction to each pair of elements.
+extern internal const func elements_bit_or<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Applies bitwise exclusive disjunction to each pair of elements.
+extern internal const func elements_bit_xor<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Shifts each element left by a count modulo its bit width.
+extern internal const func elements_shift_left<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Shifts each element right by a count modulo its bit width.
+extern internal const func elements_shift_right<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Takes the smaller element of each pair of integers.
+extern internal const func elements_minimum<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Takes the larger element of each pair of integers.
+extern internal const func elements_maximum<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Adds each pair of integers, limiting the result to the integer type.
+extern internal const func elements_saturating_add<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Subtracts each pair of integers, limiting the result to the integer type.
+extern internal const func elements_saturating_subtract<T, const N: usize>(
+    pos left: [T; N],
+    pos right: [T; N]
+) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Multiplies each pair of integers, limiting the result to the integer type.
+extern internal const func elements_saturating_multiply<T, const N: usize>(
+    pos left: [T; N],
+    pos right: [T; N]
+) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Alternates the elements of the lower halves of two arrays.
+extern internal const func elements_interleave_low<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Alternates the elements of the upper halves of two arrays.
+extern internal const func elements_interleave_high<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Tests each pair of integer elements for a sum outside the element type.
+extern internal const func elements_add_overflows<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [bool; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Tests each pair of integer elements for a difference outside the element type.
+extern internal const func elements_subtract_overflows<T, const N: usize>(
+    pos left: [T; N],
+    pos right: [T; N]
+) -> [bool; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Tests each pair of integer elements for a product outside the element type.
+extern internal const func elements_multiply_overflows<T, const N: usize>(
+    pos left: [T; N],
+    pos right: [T; N]
+) -> [bool; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Compares each pair of elements for equality.
+extern internal const func elements_equal<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [bool; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Tests whether each left element is less than the right one.
+extern internal const func elements_less<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [bool; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Tests whether each left element is at most the right one.
+extern internal const func elements_less_or_equal<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [bool; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Negates each element, wrapping integers to the element's bit width.
+extern internal const func elements_negate<T, const N: usize>(pos values: [T; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Complements the bits of each element.
+extern internal const func elements_bit_not<T, const N: usize>(pos values: [T; N]) -> [T; N]
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Applies bitwise conjunction to each pair of elements.
+extern internal const func mask_and<const N: usize>(pos left: [bool; N], pos right: [bool; N]) -> [bool; N]
+    executes(pure, total);
+
+/// Applies bitwise disjunction to each pair of elements.
+extern internal const func mask_or<const N: usize>(pos left: [bool; N], pos right: [bool; N]) -> [bool; N]
+    executes(pure, total);
+
+/// Applies bitwise exclusive disjunction to each pair of elements.
+extern internal const func mask_xor<const N: usize>(pos left: [bool; N], pos right: [bool; N]) -> [bool; N]
+    executes(pure, total);
+
+/// Complements the bits of each element.
+extern internal const func mask_not<const N: usize>(pos mask: [bool; N]) -> [bool; N]
+    executes(pure, total);
+
+/// Takes each element from one of two arrays.
+extern internal const func elements_select<T, const N: usize>(
+    pos mask: [bool; N],
+    pos when_true: [T; N],
+    pos when_false: [T; N]
+) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Tests whether an element is true.
+extern internal const func mask_any<const N: usize>(pos mask: [bool; N]) -> bool
+    executes(pure, total);
+
+/// Tests whether every element is true.
+extern internal const func mask_all<const N: usize>(pos mask: [bool; N]) -> bool
+    executes(pure, total);
+
+/// Collects one bit for each element.
+extern internal const func mask_bits<const N: usize>(pos mask: [bool; N]) -> u64
+    executes(pure, total);
+
+/// Takes each element from a position that another array gives. Positions past the last one start over at the first.
+extern internal const func elements_permute<T, const N: usize>(pos values: [T; N], pos positions: [u8; N]) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Converts each element as a numeric truncation does.
+extern internal const func elements_convert<Target, T, const N: usize>(pos values: [T; N]) -> [Target; N]
+    with(vector_element<T>(), vector_element<Target>())
+    executes(pure, total);
+
+/// Reads the bytes of an array as elements of another type.
+extern internal const func elements_reinterpret<Target, const M: usize, T, const N: usize>(
+    pos values: [T; N]
+) -> [Target; M]
+    with(vector_element<T>(), vector_element<Target>())
+    executes(pure, total);
+
+/// Adds the elements in pairs, wrapping integers to the element's bit width.
+extern internal const func elements_sum<T, const N: usize>(pos values: [T; N]) -> T
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Tests whether an addition of the pairwise sum is outside the element type.
+extern internal const func elements_sum_overflows<T, const N: usize>(pos values: [T; N]) -> bool
+    with(vector_element<T>())
+    executes(pure, total);
+
+/// Takes the smallest integer element.
+extern internal const func elements_smallest<T, const N: usize>(pos values: [T; N]) -> T
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Takes the largest integer element.
+extern internal const func elements_largest<T, const N: usize>(pos values: [T; N]) -> T
+    with(vector_element<T>(), integer<T>())
+    executes(pure, total);
+
+/// Copies the first elements of a slice.
+extern internal const func elements_load<T, const N: usize>(pos values: &[T]) -> [T; N]
+    with(vector_element<T>())
+    requires(values.length() >= N)
+    executes(pure, total);
+
+/// Copies one value to every element.
+extern internal const func elements_splat<T, const N: usize>(pos value: &T) -> [T; N]
+    with(vector_element<T>())
+    executes(pure, total);

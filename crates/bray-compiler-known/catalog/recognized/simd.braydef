@@ -1,0 +1,526 @@
+catalog recognized_standard_library revision 1;
+
+scope StandardSimd at std.simd {
+    declaration StandardElementsAdd {
+        identity name elements_add;
+        implementation ElementsAdd;
+
+        surface {
+            extern internal const func elements_add<T, const N: usize>(pos left: [T; N], pos right: [T; N]) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSubtract {
+        identity name elements_subtract;
+        implementation ElementsSubtract;
+
+        surface {
+            extern internal const func elements_subtract<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMultiply {
+        identity name elements_multiply;
+        implementation ElementsMultiply;
+
+        surface {
+            extern internal const func elements_multiply<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsDivide {
+        identity name elements_divide;
+        implementation ElementsDivide;
+
+        surface {
+            extern internal const func elements_divide<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsBitAnd {
+        identity name elements_bit_and;
+        implementation ElementsBitAnd;
+
+        surface {
+            extern internal const func elements_bit_and<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsBitOr {
+        identity name elements_bit_or;
+        implementation ElementsBitOr;
+
+        surface {
+            extern internal const func elements_bit_or<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsBitXor {
+        identity name elements_bit_xor;
+        implementation ElementsBitXor;
+
+        surface {
+            extern internal const func elements_bit_xor<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsShiftLeft {
+        identity name elements_shift_left;
+        implementation ElementsShiftLeft;
+
+        surface {
+            extern internal const func elements_shift_left<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsShiftRight {
+        identity name elements_shift_right;
+        implementation ElementsShiftRight;
+
+        surface {
+            extern internal const func elements_shift_right<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMinimum {
+        identity name elements_minimum;
+        implementation ElementsMinimum;
+
+        surface {
+            extern internal const func elements_minimum<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMaximum {
+        identity name elements_maximum;
+        implementation ElementsMaximum;
+
+        surface {
+            extern internal const func elements_maximum<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSaturatingAdd {
+        identity name elements_saturating_add;
+        implementation ElementsSaturatingAdd;
+
+        surface {
+            extern internal const func elements_saturating_add<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSaturatingSubtract {
+        identity name elements_saturating_subtract;
+        implementation ElementsSaturatingSubtract;
+
+        surface {
+            extern internal const func elements_saturating_subtract<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSaturatingMultiply {
+        identity name elements_saturating_multiply;
+        implementation ElementsSaturatingMultiply;
+
+        surface {
+            extern internal const func elements_saturating_multiply<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsInterleaveLow {
+        identity name elements_interleave_low;
+        implementation ElementsInterleaveLow;
+
+        surface {
+            extern internal const func elements_interleave_low<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsInterleaveHigh {
+        identity name elements_interleave_high;
+        implementation ElementsInterleaveHigh;
+
+        surface {
+            extern internal const func elements_interleave_high<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsAddOverflows {
+        identity name elements_add_overflows;
+        implementation ElementsAddOverflows;
+
+        surface {
+            extern internal const func elements_add_overflows<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [bool; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSubtractOverflows {
+        identity name elements_subtract_overflows;
+        implementation ElementsSubtractOverflows;
+
+        surface {
+            extern internal const func elements_subtract_overflows<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [bool; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMultiplyOverflows {
+        identity name elements_multiply_overflows;
+        implementation ElementsMultiplyOverflows;
+
+        surface {
+            extern internal const func elements_multiply_overflows<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [bool; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsEqual {
+        identity name elements_equal;
+        implementation ElementsEqual;
+
+        surface {
+            extern internal const func elements_equal<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [bool; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsLessThan {
+        identity name elements_less;
+        implementation ElementsLessThan;
+
+        surface {
+            extern internal const func elements_less<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [bool; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsLessThanOrEqual {
+        identity name elements_less_or_equal;
+        implementation ElementsLessThanOrEqual;
+
+        surface {
+            extern internal const func elements_less_or_equal<T, const N: usize>(
+                pos left: [T; N],
+                pos right: [T; N],
+            ) -> [bool; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsNegate {
+        identity name elements_negate;
+        implementation ElementsNegate;
+
+        surface {
+            extern internal const func elements_negate<T, const N: usize>(pos values: [T; N]) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsBitNot {
+        identity name elements_bit_not;
+        implementation ElementsBitNot;
+
+        surface {
+            extern internal const func elements_bit_not<T, const N: usize>(pos values: [T; N]) -> [T; N]
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMaskBitAnd {
+        identity name mask_and;
+        implementation ElementsBitAnd;
+
+        surface {
+            extern internal const func mask_and<const N: usize>(
+                pos left: [bool; N],
+                pos right: [bool; N],
+            ) -> [bool; N]
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMaskBitOr {
+        identity name mask_or;
+        implementation ElementsBitOr;
+
+        surface {
+            extern internal const func mask_or<const N: usize>(pos left: [bool; N], pos right: [bool; N]) -> [bool; N]
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMaskBitXor {
+        identity name mask_xor;
+        implementation ElementsBitXor;
+
+        surface {
+            extern internal const func mask_xor<const N: usize>(
+                pos left: [bool; N],
+                pos right: [bool; N],
+            ) -> [bool; N]
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsMaskBitNot {
+        identity name mask_not;
+        implementation ElementsBitNot;
+
+        surface {
+            extern internal const func mask_not<const N: usize>(pos mask: [bool; N]) -> [bool; N]
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSelect {
+        identity name elements_select;
+        implementation ElementsSelect;
+
+        surface {
+            extern internal const func elements_select<T, const N: usize>(
+                pos mask: [bool; N],
+                pos when_true: [T; N],
+                pos when_false: [T; N],
+            ) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsAny {
+        identity name mask_any;
+        implementation ElementsAny;
+
+        surface {
+            extern internal const func mask_any<const N: usize>(pos mask: [bool; N]) -> bool
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsAll {
+        identity name mask_all;
+        implementation ElementsAll;
+
+        surface {
+            extern internal const func mask_all<const N: usize>(pos mask: [bool; N]) -> bool
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsBits {
+        identity name mask_bits;
+        implementation ElementsBits;
+
+        surface {
+            extern internal const func mask_bits<const N: usize>(pos mask: [bool; N]) -> u64
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsPermute {
+        identity name elements_permute;
+        implementation ElementsPermute;
+
+        surface {
+            extern internal const func elements_permute<T, const N: usize>(
+                pos values: [T; N],
+                pos positions: [u8; N],
+            ) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsConvert {
+        identity name elements_convert;
+        implementation ElementsConvert;
+
+        surface {
+            extern internal const func elements_convert<Target, T, const N: usize>(pos values: [T; N]) -> [Target; N]
+                with(vector_element<T>(), vector_element<Target>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsReinterpret {
+        identity name elements_reinterpret;
+        implementation ElementsReinterpret;
+
+        surface {
+            extern internal const func elements_reinterpret<Target, const M: usize, T, const N: usize>(
+                pos values: [T; N],
+            ) -> [Target; M]
+                with(vector_element<T>(), vector_element<Target>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSum {
+        identity name elements_sum;
+        implementation ElementsSum;
+
+        surface {
+            extern internal const func elements_sum<T, const N: usize>(pos values: [T; N]) -> T
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSumOverflows {
+        identity name elements_sum_overflows;
+        implementation ElementsSumOverflows;
+
+        surface {
+            extern internal const func elements_sum_overflows<T, const N: usize>(pos values: [T; N]) -> bool
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSmallest {
+        identity name elements_smallest;
+        implementation ElementsSmallest;
+
+        surface {
+            extern internal const func elements_smallest<T, const N: usize>(pos values: [T; N]) -> T
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsLargest {
+        identity name elements_largest;
+        implementation ElementsLargest;
+
+        surface {
+            extern internal const func elements_largest<T, const N: usize>(pos values: [T; N]) -> T
+                with(vector_element<T>(), integer<T>())
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsLoad {
+        identity name elements_load;
+        implementation ElementsLoad;
+
+        surface {
+            extern internal const func elements_load<T, const N: usize>(pos values: &[T]) -> [T; N]
+                with(vector_element<T>())
+                requires(values.length() >= N)
+                executes(pure, total);
+        }
+    }
+
+    declaration StandardElementsSplat {
+        identity name elements_splat;
+        implementation ElementsSplat;
+
+        surface {
+            extern internal const func elements_splat<T, const N: usize>(pos value: &T) -> [T; N]
+                with(vector_element<T>())
+                executes(pure, total);
+        }
+    }
+}

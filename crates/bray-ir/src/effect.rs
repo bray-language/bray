@@ -152,6 +152,7 @@ impl MirOperationKind {
             | Self::TraitViewMethod { .. }
             | Self::Unary { .. }
             | Self::Binary { .. }
+            | Self::Elements(_)
             | Self::Aggregate(_)
             | Self::Construct(_)
             | Self::Convert { .. }

@@ -101,8 +101,7 @@ pub use template::{
     CheckedTemplateTemporary, CheckedTemplateTemporaryId,
 };
 pub use tree::{
-    BoundTree, BoundTreeBuildError, BoundTreeBuilder, BoundTreeCheckpoint, BoundWalkControl, BoundWalkEvent,
-    BoundWalkOutcome, walk_bound_unit_view,
+    BoundNodes, BoundTree, BoundTreeBuildError, BoundTreeBuilder, BoundTreeCheckpoint, BoundWalk, BoundWalkEvent,
 };
 pub use typing::{CheckedExpressionTypes, ExpressionTypeEntry, ExpressionTypeResult, ExpressionTypeStatus};
 pub use unit::{BoundUnitId, BoundUnitIdentity, BoundUnitKey, BoundUnitKeyData, BoundUnitKind};
