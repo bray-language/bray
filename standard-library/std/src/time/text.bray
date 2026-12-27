@@ -36,12 +36,12 @@ impl ParseErrorFormat = ParseError(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: TemporalText = TemporalText();
-
-        text.append("no date or time from byte ".as_bytes());
-        text.append_number(self.position as u64, width = 1);
-
-        return text.write<Destination>(destination, options = options);
+        return internal std.format.write_failure<Destination>(
+            destination,
+            "no date or time",
+            offset = self.position,
+            options = options,
+        );
     }
 }
 

@@ -228,7 +228,7 @@ func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
     try internal assert_text<std.time.Date>(&party, "  2026-08-30", width = 12);
     try internal assert_text<std.time.CalendarPeriod>(&trip, "P1Y-2M3D");
     try internal assert_text<std.time.CalendarPeriod>(&nothing, "P0D");
-    try internal assert_text<std.time.ParseError>(&error, "no date or time from byte 4");
+    try internal assert_text<std.time.ParseError>(&error, "no date or time at byte 4");
 
     return Ok(unit);
 }
