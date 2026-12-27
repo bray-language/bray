@@ -23,9 +23,7 @@ use super::state::Compilation;
 use crate::compilation::{
     SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory,
 };
-use crate::fact::{
-    BatchCompletionError, BatchWork, CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult,
-};
+use crate::fact::{BatchCompletionError, BatchWork, CancellationToken, CompilationFactKey, FactQueryError};
 
 /// What one body contributes to the behavior of the bodies that reach it.
 struct BodyBehaviorBuilder {
@@ -40,7 +38,7 @@ enum ReachedBody {
     /// The bodies that run as part of a body without a finished behavior.
     Open(Vec<BoundUnitKey>),
     /// The behavior of the body, which covers everything that it runs.
-    Finished(Arc<PublishedUnitResult<CheckedBodyBehavior>>),
+    Finished(Arc<DiagnosticResult<CheckedBodyBehavior>>),
 }
 
 impl BodyBehaviorBuilder {
@@ -64,16 +62,14 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
     ) -> Result<Arc<DiagnosticResult<CheckedBodyBehavior>>, FactQueryError> {
-        let published = self.body_behavior_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(Arc::clone(published.result()))
+        self.body_behavior_with_cancellation(key, &self.state.cancellation)
     }
 
     pub(in crate::compilation) fn body_behavior_with_cancellation(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<CheckedBodyBehavior>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<CheckedBodyBehavior>>, FactQueryError> {
         self.unit_query(
             &self.state.checked_body_behaviors,
             CompilationFactKey::CheckedBodyBehavior(key.clone()),
@@ -82,7 +78,7 @@ impl Compilation {
             |cancellation| {
                 let (behavior, diagnostics) = self.compute_reachable_body_behavior(&key, cancellation)?;
 
-                Ok((DiagnosticResult::new(behavior, diagnostics), Box::new([])))
+                Ok(DiagnosticResult::new(behavior, diagnostics))
             },
         )
     }
@@ -123,17 +119,17 @@ impl Compilation {
                 }
 
                 let required = self.body_behavior_with_cancellation(required, cancellation)?;
-                let behavior = required.result().value();
+                let behavior = required.value();
 
                 is_recovered |= behavior.is_recovered();
                 static_dependencies.extend(behavior.static_dependencies());
 
                 // The bags share their contents.
-                diagnostics.push(required.result().diagnostics().clone());
+                diagnostics.push(required.diagnostics().clone());
             }
         }
 
-        let behavior = CheckedBodyBehavior::new(root_bound.result().value().unit(), root.kind(), is_recovered)
+        let behavior = CheckedBodyBehavior::new(root_bound.value().unit(), root.kind(), is_recovered)
             .with_static_dependencies(static_dependencies)
             .with_group(group);
 
@@ -188,7 +184,7 @@ impl Compilation {
         // A finished body of the same group hides the bodies behind it, but knows the group.
         let finished = bodies.iter().find_map(|(_, body)| match body {
             ReachedBody::Finished(finished) => {
-                let group = finished.result().value().group();
+                let group = finished.value().group();
 
                 group.binary_search(root).is_ok().then(|| Arc::clone(group))
             }
@@ -224,7 +220,7 @@ impl Compilation {
     ) -> Result<BodyBehaviorBuilder, FactQueryError> {
         // The query owns its key, which shares its contents.
         let contributions = self.selected_body_behavior_with_cancellation(key.clone(), cancellation)?;
-        let behavior = contributions.result().value();
+        let behavior = contributions.value();
         let mut builder = BodyBehaviorBuilder::new(behavior);
 
         for call in behavior.calls() {

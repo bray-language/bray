@@ -375,7 +375,6 @@ fn directive_string_argument(
 
     let key = compilation.embedded_constant_key(&occurrence, cancellation)?;
     let value = compilation.embedded_constant_evaluation(key, cancellation)?;
-    let value = value.result();
 
     diagnostics.add_range(value.diagnostics().iter().cloned());
 

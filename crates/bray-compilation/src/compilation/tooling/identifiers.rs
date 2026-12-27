@@ -1,5 +1,4 @@
 use hashbrown::HashMap;
-use std::sync::Arc;
 
 use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, BoundUnitKey};
 use bray_declarations::{DeclarationId, DeclarationRecord, DeclarationTable, SyntaxAnchor};
@@ -187,8 +186,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<UnitContainers, FactQueryError> {
         // The result and the query request share the Arc-backed unit identity.
-        let published = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let bound = Arc::clone(published.result());
+        let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
         Ok(UnitContainers {
             expressions: expression_containers(bound.value()),

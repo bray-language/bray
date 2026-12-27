@@ -34,7 +34,7 @@ use crate::compilation::binder::{
     binding_query_error, contract_target_inputs, imported_call_facts, imported_target_inputs,
 };
 use crate::compilation::trait_refinement::applied_refined_trait_application;
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// The lowered body of a `const` function, of a default value or of a static's initializer, with what those who get its
 /// result know about it.
@@ -60,7 +60,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<VisibleBody>>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<Option<VisibleBody>>>, FactQueryError> {
         self.unit_query(
             &self.state.visible_bodies,
             CompilationFactKey::VisibleBody(key.clone()),
@@ -69,12 +69,12 @@ impl Compilation {
             |cancellation| {
                 let (mir, diagnostics) = match self.unchecked_mir(key, cancellation)? {
                     Ok(lowered) => lowered,
-                    Err(diagnostics) => return Ok((DiagnosticResult::new(None, diagnostics), Box::new([]))),
+                    Err(diagnostics) => return Ok(DiagnosticResult::new(None, diagnostics)),
                 };
 
                 let body = self.visible_body(mir, key, cancellation)?;
 
-                Ok((DiagnosticResult::new(Some(body), diagnostics), Box::new([])))
+                Ok(DiagnosticResult::new(Some(body), diagnostics))
             },
         )
     }
@@ -97,7 +97,7 @@ impl Compilation {
         &self,
         symbol: AnySymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<Arc<PublishedUnitResult<Option<VisibleBody>>>>, FactQueryError> {
+    ) -> Result<Option<Arc<DiagnosticResult<Option<VisibleBody>>>>, FactQueryError> {
         let key = match symbol {
             AnySymbolId::Static(declaration) => self.static_initializer_key(declaration)?,
             _ => match CallableDefinitionId::try_new(symbol) {
@@ -190,7 +190,7 @@ impl Compilation {
         let body = self.declared_visible_body(declaration, cancellation)?;
 
         Ok(body
-            .and_then(|body| body.result().value().as_ref().map(|body| body.targets.clone()))
+            .and_then(|body| body.value().as_ref().map(|body| body.targets.clone()))
             .unwrap_or_default())
     }
 
@@ -208,7 +208,7 @@ impl Compilation {
 
         let body = self.declared_visible_body(symbol, cancellation)?;
 
-        Ok(body.and_then(|body| body.result().value().as_ref().map(|body| body.facts.clone())))
+        Ok(body.and_then(|body| body.value().as_ref().map(|body| body.facts.clone())))
     }
 
     /// Finds what callers know about a body. What it says about the `const` functions and the constants that it uses only

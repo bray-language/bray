@@ -306,12 +306,7 @@ impl Compilation {
             let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
             let storage = self.storage_plan_with_cancellation(key, cancellation)?;
 
-            let operations = self.trusted_operations(
-                unit.result().value(),
-                semantics.result().value(),
-                storage.result().value(),
-                cancellation,
-            )?;
+            let operations = self.trusted_operations(unit.value(), semantics.value(), storage.value(), cancellation)?;
 
             for (capability, sources) in used_capabilities(&operations) {
                 used.entry(capability).or_default().extend(sources);

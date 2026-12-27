@@ -345,7 +345,7 @@ impl Compilation {
         let named = if let Some(key) = self.predicate_definition_key(definition)? {
             let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
-            super::execution_guarantees::selected_predicates(semantics.result().value())
+            super::execution_guarantees::selected_predicates(semantics.value())
         } else {
             let state = self.predicate_definition_with_cancellation(definition, cancellation)?;
 

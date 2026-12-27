@@ -169,7 +169,6 @@ impl Compilation {
             let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
             let nested = bound
-                .result()
                 .value()
                 .nested_units()
                 .iter()
@@ -177,7 +176,7 @@ impl Compilation {
                 .min_by(|left, right| compare_syntax_ranges(left.source(), right.source()));
 
             let Some(nested) = nested else {
-                return Ok(Some((key, Arc::clone(bound.result()))));
+                return Ok(Some((key, bound)));
             };
 
             // The next request owns the selected Arc-backed nested identity.
@@ -208,7 +207,7 @@ impl Compilation {
 
                 let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
-                match semantics.result().value().selections().expression(expression) {
+                match semantics.value().selections().expression(expression) {
                     Some(SemanticSelection::Reference(target)) => Some(*target),
                     _ => None,
                 }

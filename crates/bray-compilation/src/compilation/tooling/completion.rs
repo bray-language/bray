@@ -165,7 +165,6 @@ impl Compilation {
             let patterns = self.patterns_with_cancellation(key, cancellation)?;
 
             Ok(patterns
-                .result()
                 .value()
                 .binding_types()
                 .iter()
@@ -214,7 +213,7 @@ impl Compilation {
                 let binding_context = self.binding_context_for(&key, cancellation)?;
                 let semantics = self.expression_semantics_with_cancellation(key, cancellation)?;
 
-                self.member_access_candidates(&binding_context, bound.value(), expression, semantics.result().value())?
+                self.member_access_candidates(&binding_context, bound.value(), expression, semantics.value())?
             } else if access.module_path
                 && let Some((module, name_access)) = module_path_receiver(bound.value(), &access)
             {

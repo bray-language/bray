@@ -1,8 +1,8 @@
 //! The clauses whose inputs are local symbols of their own unit: those of a callable type or a lambda, which read its
 //! parameters, and the requirements of a type or a trait, which read `self`.
 
-use bray_binder::{BindingQueryContext, BindingQueryError, BoundUnitBindingError, BoundUnitComputation};
-use bray_bound_tree::{BoundUnitId, BoundUnitKey};
+use bray_binder::{BindingQueryContext, BindingQueryError, BoundUnitBindingError};
+use bray_bound_tree::{BoundUnit, BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{SelfTypeContext, SymbolName, TypeData, TypeId};
@@ -63,7 +63,7 @@ pub(in crate::compilation) fn bind_clause_unit(
     context: &CompilationBindingContext<'_>,
     unit: BoundUnitId,
     key: BoundUnitKey,
-) -> Result<BoundUnitComputation, BoundUnitBindingError<FactQueryError>> {
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<FactQueryError>> {
     if !key.is_type_requirement() {
         return bind_callable_clause_unit(context, unit, key);
     }
@@ -82,21 +82,19 @@ pub(in crate::compilation) fn bind_type_requirement(
     unit: BoundUnitId,
     key: BoundUnitKey,
     clause: &RequiresClauseSyntax,
-) -> Result<BoundUnitComputation, BoundUnitBindingError<FactQueryError>> {
+) -> Result<DiagnosticResult<BoundUnit>, BoundUnitBindingError<FactQueryError>> {
     let subject = required_type(context, &key)
         .map_err(binding_query_error)
         .map_err(BoundUnitBindingError::Upstream)?;
 
     let name = SymbolName::try_new("self").expect("`self` is a name");
 
-    let (bound, _) = bray_binder::bind_callable_type_clause(
+    bray_binder::bind_callable_type_clause(
         context,
         unit,
         key,
         &[(name, subject, SyntaxAnchor::from_node(clause))],
         None,
         clause.expressions().collect(),
-    )?;
-
-    Ok(bound)
+    )
 }

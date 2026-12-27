@@ -784,7 +784,7 @@ mod tests {
         assert!(saw_mutable_borrow);
         assert!(saw_with_pattern);
 
-        assert_eq!(result.dependencies().len(), 1);
+        assert_eq!(result.nested_units().len(), 1);
     }
 
     #[test]

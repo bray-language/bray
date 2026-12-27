@@ -6,14 +6,14 @@ use bray_checker::{BodyBehaviorCollector, CheckerUnitView, DefaultBodyBehaviorCo
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use crate::compilation::{Compilation, checker::checker_result};
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
     pub(in crate::compilation) fn selected_body_behavior_with_cancellation(
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<BodyBehaviorContributions>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<BodyBehaviorContributions>>, FactQueryError> {
         self.unit_query(
             &self.state.selected_body_behavior,
             CompilationFactKey::SelectedBodyBehavior(key.clone()),
@@ -25,23 +25,19 @@ impl Compilation {
                 let expressions = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
                 let context = self.checker_context_for(&key, cancellation)?;
-                let semantic = semantic_unit_context(context.symbols(), bound.result().value());
-                let request = CheckerUnitView::new(bound.result().value(), &semantic, &context);
+                let semantic = semantic_unit_context(context.symbols(), bound.value());
+                let request = CheckerUnitView::new(bound.value(), &semantic, &context);
 
                 let result = checker_result(
-                    DefaultBodyBehaviorCollector
-                        .collect_selected_behavior(request, expressions.result().value().selections()),
+                    DefaultBodyBehaviorCollector.collect_selected_behavior(request, expressions.value().selections()),
                 )?;
 
                 let (behavior, diagnostics) = result.into_parts();
 
-                let diagnostics = DiagnosticBag::merged_all([
-                    bound.result().diagnostics(),
-                    expressions.result().diagnostics(),
-                    &diagnostics,
-                ]);
+                let diagnostics =
+                    DiagnosticBag::merged_all([bound.diagnostics(), expressions.diagnostics(), &diagnostics]);
 
-                Ok((DiagnosticResult::new(behavior, diagnostics), Box::new([])))
+                Ok(DiagnosticResult::new(behavior, diagnostics))
             },
         )
     }

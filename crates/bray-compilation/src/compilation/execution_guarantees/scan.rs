@@ -180,7 +180,7 @@ impl Compilation {
             } else {
                 let unit = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-                pending.extend(unit.result().value().nested_units().iter().rev().cloned());
+                pending.extend(unit.value().nested_units().iter().rev().cloned());
             }
 
             if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {

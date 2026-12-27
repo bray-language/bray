@@ -166,12 +166,12 @@ impl Compilation {
     ) -> Result<TypeId, FactQueryError> {
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
 
-        let BoundUnitRoot::Expression(root) = bound.result().value().root() else {
+        let BoundUnitRoot::Expression(root) = bound.value().root() else {
             panic!("an initializer is one expression: {key:?}");
         };
 
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
-        let declared = declared.result().value();
+        let declared = declared.value();
 
         let receiver = declared
             .constraints()
@@ -199,7 +199,6 @@ impl Compilation {
         let semantics = self.expression_semantics_with_cancellation(key.clone(), cancellation)?;
 
         Ok(semantics
-            .result()
             .value()
             .types()
             .expression(root)

@@ -80,7 +80,7 @@ impl Compilation {
     ) -> Result<DiagnosticResult<Option<SelectedIterationSource>>, FactQueryError> {
         let semantics = self.expression_semantics_with_cancellation(key.unit().clone(), cancellation)?;
 
-        let selected = semantics.result().value().selections().entries().iter().find_map(|entry| {
+        let selected = semantics.value().selections().entries().iter().find_map(|entry| {
             if entry.expression() == key.expression()
                 && let bray_bound_tree::SemanticSelection::Iteration(selection) = entry.selection()
             {
@@ -90,7 +90,7 @@ impl Compilation {
             None
         });
 
-        Ok(DiagnosticResult::new(selected, semantics.result().diagnostics().clone()))
+        Ok(DiagnosticResult::new(selected, semantics.diagnostics().clone()))
     }
 
     pub(in crate::compilation) fn select_iteration_source(

@@ -175,18 +175,14 @@ fn static_initializer_behavior(
             .body_behavior_with_cancellation(key.clone(), context.cancellation())
             .map_err(super::super::binding::binder_error)?;
 
-        *diagnostics = DiagnosticBag::merged_all([
-            diagnostics,
-            &checked.diagnostics,
-            behavior.result().diagnostics(),
-        ]);
+        *diagnostics = DiagnosticBag::merged_all([diagnostics, &checked.diagnostics, behavior.diagnostics()]);
 
         let semantics = context
             .compilation()
             .expression_semantics_with_cancellation(key.clone(), context.cancellation())
             .map_err(super::super::binding::binder_error)?;
 
-        if semantics.result().value().selections().entries().iter().any(|entry| {
+        if semantics.value().selections().entries().iter().any(|entry| {
             matches!(
                 entry.selection(),
                 SemanticSelection::StaticReference(reference)
@@ -201,7 +197,7 @@ fn static_initializer_behavior(
             ));
         }
 
-        let dependencies = behavior.result().value().static_dependencies();
+        let dependencies = behavior.value().static_dependencies();
 
         diagnostics.add_range(validate_static_dependency_duration(
             context,
@@ -768,7 +764,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("initializer semantics must publish: {error:?}"));
 
         let instances = semantics
-            .result()
             .value()
             .selections()
             .entries()
@@ -810,7 +805,6 @@ mod tests {
             .unwrap_or_else(|error| panic!("callable semantics must publish: {error:?}"));
 
         let instances = semantics
-            .result()
             .value()
             .selections()
             .entries()

@@ -78,7 +78,6 @@ impl Compilation {
 
                 // What a reference leads to belongs to another variable, so finding it reads the reference.
                 if semantics
-                    .result()
                     .value()
                     .types()
                     .expression(destination)
@@ -95,7 +94,6 @@ impl Compilation {
                 self.named_value(unit, destination, cancellation)?
                 && self
                     .patterns_with_cancellation(unit.key().clone(), cancellation)?
-                    .result()
                     .value()
                     .binding_type(binding)
                     .is_some_and(|binding| {
@@ -132,7 +130,7 @@ impl Compilation {
             Some(BoundExpression::PatternReference(_)) => {
                 let semantics = self.expression_semantics_with_cancellation(unit.key().clone(), cancellation)?;
 
-                match semantics.result().value().selections().expression(id) {
+                match semantics.value().selections().expression(id) {
                     Some(SemanticSelection::Reference(target)) => Some(target.declared()),
                     _ => None,
                 }
@@ -167,7 +165,7 @@ impl Compilation {
 
             let patterns = self.patterns_with_cancellation(unit.key().clone(), cancellation)?;
 
-            let Some(ty) = patterns.result().value().binding_type(binding.id()) else {
+            let Some(ty) = patterns.value().binding_type(binding.id()) else {
                 continue;
             };
 

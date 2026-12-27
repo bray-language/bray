@@ -208,7 +208,7 @@ impl Compilation {
     ) -> Result<(), FactQueryError> {
         let values = self.semantic_value_store()?;
         let bound = self.bound_unit_with_cancellation(key.clone(), cancellation)?;
-        let context = semantic_unit_context(self.symbol_graph()?, bound.result().value());
+        let context = semantic_unit_context(self.symbol_graph()?, bound.value());
         let mut traits = self.requiring_traits(&context, cancellation)?;
 
         let types = mir

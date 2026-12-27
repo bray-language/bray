@@ -11,9 +11,9 @@ use bray_syntax::{
 
 use super::BindingResult;
 use super::name::{is_bytes_type_path, name_is_available, symbol_name};
+use crate::BindingQueryContext;
 use crate::binder::{Binder, ControlTarget, ControlTargetKind, PatternBindingMode};
 use crate::lookup::PathBindingContext;
-use crate::{BinderDependency, BindingQueryContext};
 
 pub(crate) trait BlockBindingOperations<C>
 where
@@ -202,7 +202,7 @@ where
         let anchor = SyntaxAnchor::from_node(syntax);
         let initializer = self.unit().key().block_constant(anchor);
 
-        self.record_dependency(BinderDependency::Unit(initializer));
+        self.add_nested_unit(initializer);
 
         let token = syntax.identifier_token();
         let context = operations.path_context(self, scope)?;

@@ -26,7 +26,7 @@ use crate::compilation::checker::checker_result;
 use crate::compilation::constant::call::CompilationConstantCallResolver;
 use crate::compilation::generic_constraint::selected_callables;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl Compilation {
     /// Returns the semantic definition state of one constant declaration.
@@ -69,9 +69,7 @@ impl Compilation {
             )
         })?;
 
-        let published = self.symbolic_constant_term_with_cancellation(key, &self.state.cancellation)?;
-
-        Ok(Arc::clone(published.result()))
+        self.symbolic_constant_term_with_cancellation(key, &self.state.cancellation)
     }
 
     pub(in crate::compilation) fn compute_constant_definition(
@@ -156,19 +154,19 @@ impl Compilation {
         let term = self.symbolic_constant_term_with_cancellation(key.clone(), cancellation)?;
         let ty = self.initializer_type(&key, cancellation)?;
 
-        let mut diagnostics = term.result().diagnostics().clone();
+        let mut diagnostics = term.diagnostics().clone();
 
         // Building the template checks the code of an initializer that no term expresses.
-        if term.result().value().is_none() && !diagnostics.has_errors() {
+        if term.value().is_none() && !diagnostics.has_errors() {
             let template = self.constant_body_template(key, cancellation)?;
 
-            diagnostics = diagnostics.merged(template.result().diagnostics());
+            diagnostics = diagnostics.merged(template.diagnostics());
         }
 
         let state = if diagnostics.has_errors() {
             ConstantDefinitionState::Error(ErrorConstantDefinition::new(ty))
         } else {
-            ConstantDefinitionState::Defined(ConstantDefinition::new(ty, *term.result().value()))
+            ConstantDefinitionState::Defined(ConstantDefinition::new(ty, *term.value()))
         };
 
         Ok(DiagnosticResult::new(state, diagnostics))
@@ -270,7 +268,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<ConstantTermId>>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<Option<ConstantTermId>>>, FactQueryError> {
         if !matches!(key.kind(), BoundUnitKind::ConstantTemplate | BoundUnitKind::EmbeddedConstant) {
             return Err(SemanticQueryFailure::contract(
                 SemanticQueryContext::Unit(key),
@@ -292,16 +290,16 @@ impl Compilation {
                 let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
                 let (references, reference_diagnostics) = self.symbolic_references(
-                    bound.result().value(),
-                    semantics.result().value().selections(),
-                    bound.result().value().root(),
+                    bound.value(),
+                    semantics.value().selections(),
+                    bound.value().root(),
                     cancellation,
                 )?;
 
                 let diagnostics = DiagnosticBag::merged_all([
-                    bound.result().diagnostics(),
-                    semantics.result().diagnostics(),
-                    patterns.result().diagnostics(),
+                    bound.diagnostics(),
+                    semantics.diagnostics(),
+                    patterns.diagnostics(),
                     &reference_diagnostics,
                 ]);
 
@@ -313,7 +311,7 @@ impl Compilation {
                         .intern_constant_term(ConstantTermData::Value(self.error_constant(ty)?.value()))
                         .map_err(FactQueryError::SemanticValueStore)?;
 
-                    Ok((DiagnosticResult::new(Some(term), diagnostics), Box::default()))
+                    Ok(DiagnosticResult::new(Some(term), diagnostics))
                 };
 
                 // Evaluating an expression with an error would only report that error again in other words.
@@ -323,16 +321,15 @@ impl Compilation {
 
                 let context = self.checker_context_for(&key, cancellation)?;
 
-                let semantic_context = semantic_unit_context(context.symbols(), bound.result().value());
+                let semantic_context = semantic_unit_context(context.symbols(), bound.value());
 
                 let resolver = CompilationConstantCallResolver::new(self, cancellation);
                 let terms = references.iter().map(|(_, term)| *term).collect::<Vec<_>>();
 
-                let input =
-                    ConstantTermInput::new(semantics.result().value().types(), semantics.result().value().selections())
-                        .with_result_type(self.initializer_type(&key, cancellation)?)
-                        .with_references(references)
-                        .with_call_resolver(&resolver);
+                let input = ConstantTermInput::new(semantics.value().types(), semantics.value().selections())
+                    .with_result_type(self.initializer_type(&key, cancellation)?)
+                    .with_references(references)
+                    .with_call_resolver(&resolver);
 
                 let input = if key.is_static_initializer() {
                     input
@@ -340,7 +337,7 @@ impl Compilation {
                     input.for_definition()
                 };
 
-                let unit = bray_checker::CheckerUnitView::new(bound.result().value(), &semantic_context, &context);
+                let unit = bray_checker::CheckerUnitView::new(bound.value(), &semantic_context, &context);
 
                 let checked = checker_result(DefaultConstantChecker.check_constant_term(unit, &input))?;
 
@@ -352,12 +349,7 @@ impl Compilation {
                     ConstantForm::Term(term) => Some(term),
                     ConstantForm::Code(_)
                         if key.kind() == BoundUnitKind::EmbeddedConstant
-                            && self.depends_on_arguments(
-                                bound.result().value(),
-                                semantics.result().value(),
-                                &terms,
-                                cancellation,
-                            )? =>
+                            && self.depends_on_arguments(bound.value(), semantics.value(), &terms, cancellation)? =>
                     {
                         let code = ConstantTermData::Code(self.constant_code(&key, cancellation)?);
 
@@ -370,7 +362,7 @@ impl Compilation {
                     ConstantForm::Code(_) => None,
                 };
 
-                Ok((DiagnosticResult::new(term, diagnostics), Box::default()))
+                Ok(DiagnosticResult::new(term, diagnostics))
             },
         )
     }

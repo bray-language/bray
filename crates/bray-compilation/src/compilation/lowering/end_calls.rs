@@ -61,7 +61,7 @@ impl Compilation {
     ) -> Result<BTreeMap<TypeId, EndChanges>, FactQueryError> {
         let mut changes = BTreeMap::new();
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
-        let checked = cleanup.result().value();
+        let checked = cleanup.value();
 
         let captured = mir.operations().iter().flat_map(|operation| match operation.kind() {
             MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => call.arguments(),

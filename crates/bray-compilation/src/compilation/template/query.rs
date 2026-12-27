@@ -25,12 +25,7 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        self.resolve_template_input_types(
-            &mut inputs,
-            declared.result().value().evidence(),
-            &mut diagnostics,
-            cancellation,
-        )?;
+        self.resolve_template_input_types(&mut inputs, declared.value().evidence(), &mut diagnostics, cancellation)?;
 
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
@@ -38,11 +33,11 @@ impl Compilation {
         let execution = self.declared_unit_execution_requirements(&key, cancellation)?;
 
         for bag in [
-            bound.result().diagnostics(),
-            semantics.result().diagnostics(),
-            declared.result().diagnostics(),
-            patterns.result().diagnostics(),
-            body.result().diagnostics(),
+            bound.diagnostics(),
+            semantics.diagnostics(),
+            declared.diagnostics(),
+            patterns.diagnostics(),
+            body.diagnostics(),
             execution.diagnostics(),
         ] {
             diagnostics.add_range(bag.clone());
@@ -52,15 +47,15 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        let checked = semantics.result().value();
+        let checked = semantics.value();
 
-        if body.result().value().is_recovered() {
-            self.report_incomplete_initializer(bound.result().value(), &mut diagnostics);
+        if body.value().is_recovered() {
+            self.report_incomplete_initializer(bound.value(), &mut diagnostics);
 
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        let view = bound.result().value().view();
+        let view = bound.value().view();
 
         // Code that uses a declaration with an error can have a type that nobody knows. The declaration has the report.
         // The name that a call or a path starts with can do without a type of its own.
@@ -72,7 +67,7 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        let behavior = body.result().value();
+        let behavior = body.value();
 
         // The flow checker holds these to constant evaluation.
         let constant_eligible = match key.kind() {
@@ -96,11 +91,11 @@ impl Compilation {
 
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
 
-        diagnostics.add_range(storage.result().diagnostics().clone());
+        diagnostics.add_range(storage.diagnostics().clone());
 
         // Code that runs calls a lambda through the lambda's own template, which has these errors.
         if !kind.runs_code() {
-            self.add_constant_lambda_errors(bound.result().value(), &mut diagnostics, cancellation)?;
+            self.add_constant_lambda_errors(bound.value(), &mut diagnostics, cancellation)?;
         }
 
         if diagnostics.has_errors() {
@@ -116,7 +111,7 @@ impl Compilation {
                     diagnostics.add_range(check.diagnostics().iter().cloned());
 
                     if !check.value() && !diagnostics.has_errors() {
-                        self.report_incomplete_initializer(bound.result().value(), &mut diagnostics);
+                        self.report_incomplete_initializer(bound.value(), &mut diagnostics);
 
                         return Ok(DiagnosticResult::new(None, diagnostics));
                     }
@@ -151,12 +146,12 @@ impl Compilation {
             &context,
             SourceTemplateRequest {
                 kind,
-                unit: bound.result().value(),
-                patterns: patterns.result().value(),
+                unit: bound.value(),
+                patterns: patterns.value(),
                 types: checked.types(),
                 selections: checked.selections(),
                 literals: checked.literals(),
-                storage: storage.result().value(),
+                storage: storage.value(),
                 expression,
                 declared_type,
                 inputs,
@@ -218,7 +213,7 @@ impl Compilation {
 
             let nested = self.bound_unit_with_cancellation(key, cancellation)?;
 
-            pending.extend(nested.result().value().nested_units().iter().cloned());
+            pending.extend(nested.value().nested_units().iter().cloned());
         }
 
         Ok(())

@@ -118,7 +118,7 @@ impl Compilation {
             true
         } else if key.kind() == BoundUnitKind::RuntimeDefault {
             let body = self.visible_body_with_cancellation(key, cancellation)?;
-            let body = body.result().value().as_ref();
+            let body = body.value().as_ref();
 
             body.is_some_and(|body| body.facts().keeps_apart_from_capacity(ExecutionProperty::Total))
         } else {

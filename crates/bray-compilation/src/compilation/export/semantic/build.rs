@@ -205,11 +205,9 @@ fn constant_callable_bodies(
             }
         };
 
-        let Some(template) = checked.result().value() else {
-            return Err(
-                super::super::error::source_diagnostic_export_error(checked.result().diagnostics())
-                    .expect("missing checked constant body retains its source diagnostics"),
-            );
+        let Some(template) = checked.value() else {
+            return Err(super::super::error::source_diagnostic_export_error(checked.diagnostics())
+                .expect("missing checked constant body retains its source diagnostics"));
         };
 
         bodies.push(exported_code(export, symbol, InterfaceConstantCode::Body, &template.template)?);

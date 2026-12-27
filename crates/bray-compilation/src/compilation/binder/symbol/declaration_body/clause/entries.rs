@@ -11,7 +11,7 @@ use bray_syntax::{ExpressionSyntax, RequiresClauseSyntax, SyntaxNodeView};
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{BindingQueryResult, CompilationBindingContext};
-use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, PublishedUnitResult};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 /// The normalized entries of one contract clause, over the inputs of the clause's unit.
 #[derive(Debug, Hash)]
@@ -54,13 +54,13 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<ContractClauseEntries>>, FactQueryError> {
+    ) -> Result<Arc<DiagnosticResult<ContractClauseEntries>>, FactQueryError> {
         self.unit_query(
             &self.state.contract_clause_entries,
             CompilationFactKey::ContractClauseEntries(key.clone()),
             key.clone(),
             cancellation,
-            |cancellation| Ok((self.normalized_contract_clause(&key, cancellation)?, Box::new([]))),
+            |cancellation| self.normalized_contract_clause(&key, cancellation),
         )
     }
 
@@ -84,8 +84,6 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let patterns = self.patterns_with_cancellation(key.clone(), cancellation)?;
 
-        let (bound, semantics) = (bound.result(), semantics.result());
-
         let (bray_bound_tree::BoundUnitRoot::ExpressionSequence(_) | bray_bound_tree::BoundUnitRoot::Expression(_)) =
             bound.value().root()
         else {
@@ -95,7 +93,7 @@ impl Compilation {
         let mut diagnostics = DiagnosticBag::merged_all([
             bound.diagnostics(),
             semantics.diagnostics(),
-            storage.result().diagnostics(),
+            storage.diagnostics(),
         ]);
 
         let inputs = self.execution_unit_inputs(key, cancellation)?;
@@ -120,7 +118,7 @@ impl Compilation {
 
             None
         } else {
-            Some(storage.result().value())
+            Some(storage.value())
         };
 
         // The clause of a callable type binds the guards of its `when` groups first.
@@ -137,7 +135,7 @@ impl Compilation {
         let normalized = bray_checker::predicate_conditions_with_inputs(
             bound.value(),
             semantics.value(),
-            patterns.result().value(),
+            patterns.value(),
             self.semantic_value_store()?,
             self.available_compiler_known_symbols(),
             &constants,
@@ -338,7 +336,7 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
     .map_err(crate::compilation::unit::map_binding_error)
     .map_err(super::super::super::binding::binder_error)?;
 
-    let bound = computation.result().value();
+    let bound = computation.value();
     let declared = crate::compilation::binder::bind_declared_value_type_templates(context, bound)?;
 
     let ((semantics, patterns), mut diagnostics) =
@@ -391,10 +389,7 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         })
         .collect::<BindingQueryResult<Vec<_>>>()?;
 
-    Ok(DiagnosticResult::new(
-        predicates,
-        diagnostics.merged(computation.result().diagnostics()),
-    ))
+    Ok(DiagnosticResult::new(predicates, diagnostics.merged(computation.diagnostics())))
 }
 
 /// Names the inputs that a clause owns, so that its conditions read them as they were when the clause applies.

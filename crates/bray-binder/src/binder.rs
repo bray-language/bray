@@ -1,14 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockId, BoundExpressionId, BoundPatternId, BoundReferenceTarget, BoundUnitKey, BoundUnitView,
+    AnyBoundNodeId, BoundBlockId, BoundExpressionId, BoundPatternId, BoundReferenceTarget, BoundUnit, BoundUnitKey,
+    BoundUnitRoot, BoundUnitView,
 };
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{Diagnostic, DiagnosticBag};
-use bray_symbols::{
-    AnySymbolId, ConstantSymbolId, LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId, SymbolName, SymbolQueryKind,
-    TypeData, TypeId,
-};
+use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticResult};
+use bray_symbols::{LocalBindingSymbolId, LocalScopeBoundary, LocalScopeId, SymbolName, TypeData, TypeId};
 
 use crate::BindingQueryContext;
 use crate::unit::{
@@ -56,22 +54,6 @@ impl ControlTarget {
     }
 }
 
-/// A semantic dependency observation that can invalidate one bound unit.
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub enum BinderDependency {
-    /// One exact symbol-owned semantic query.
-    Symbol {
-        /// The exact symbol whose query was observed.
-        symbol: AnySymbolId,
-        /// The category of the observed symbol query.
-        kind: SymbolQueryKind,
-    },
-    /// One target property represented by its compiler-known constant.
-    Target(ConstantSymbolId),
-    /// One nested or otherwise required checked semantic unit.
-    Unit(BoundUnitKey),
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct BinderCheckpoint {
     unit: BoundUnitLocalCheckpoint,
@@ -79,7 +61,7 @@ pub(crate) struct BinderCheckpoint {
     control_targets: Box<[ControlTarget]>,
     known_value_type_log: usize,
     contextual_pattern_bindings: usize,
-    dependency_log: usize,
+    nested_units: usize,
 }
 
 /// Mutable state owned exclusively by one binding operation.
@@ -92,8 +74,7 @@ pub(crate) struct Binder<'binding_context, C: BindingQueryContext + ?Sized> {
     known_value_types: BTreeMap<BoundReferenceTarget, TypeId>,
     known_value_type_log: Vec<(BoundReferenceTarget, Option<TypeId>)>,
     contextual_pattern_bindings: Vec<(LocalScopeId, SymbolName, LocalBindingSymbolId, BoundPatternId)>,
-    dependencies: BTreeSet<BinderDependency>,
-    dependency_log: Vec<BinderDependency>,
+    nested_units: Vec<BoundUnitKey>,
 }
 
 impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context, C> {
@@ -106,8 +87,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
             known_value_types: BTreeMap::new(),
             known_value_type_log: Vec::new(),
             contextual_pattern_bindings: Vec::new(),
-            dependencies: BTreeSet::new(),
-            dependency_log: Vec::new(),
+            nested_units: Vec::new(),
         }
     }
 
@@ -240,11 +220,8 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         self.diagnostics.push(diagnostic);
     }
 
-    pub(crate) fn record_dependency(&mut self, dependency: BinderDependency) {
-        // The set defines publication order while the log lets failed transactions undo inserts.
-        if self.dependencies.insert(dependency.clone()) {
-            self.dependency_log.push(dependency);
-        }
+    pub(crate) fn add_nested_unit(&mut self, unit: BoundUnitKey) {
+        self.nested_units.push(unit);
     }
 
     pub(crate) fn checkpoint(&self) -> BinderCheckpoint {
@@ -254,7 +231,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
             control_targets: self.control_targets.clone().into_boxed_slice(),
             known_value_type_log: self.known_value_type_log.len(),
             contextual_pattern_bindings: self.contextual_pattern_bindings.len(),
-            dependency_log: self.dependency_log.len(),
+            nested_units: self.nested_units.len(),
         }
     }
 
@@ -262,7 +239,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         if checkpoint.diagnostics > self.diagnostics.len()
             || checkpoint.known_value_type_log > self.known_value_type_log.len()
             || checkpoint.contextual_pattern_bindings > self.contextual_pattern_bindings.len()
-            || checkpoint.dependency_log > self.dependency_log.len()
+            || checkpoint.nested_units > self.nested_units.len()
         {
             return false;
         }
@@ -288,9 +265,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         self.contextual_pattern_bindings
             .truncate(checkpoint.contextual_pattern_bindings);
 
-        for dependency in self.dependency_log.drain(checkpoint.dependency_log..) {
-            self.dependencies.remove(&dependency);
-        }
+        self.nested_units.truncate(checkpoint.nested_units);
 
         true
     }
@@ -299,13 +274,15 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
         *checkpoint.control_targets == self.control_targets
     }
 
-    pub(crate) fn finish(self) -> BinderOutput {
+    pub(crate) fn finish(mut self) -> BinderOutput {
         let unit = self.unit.finish();
         let diagnostics = DiagnosticBag::from(self.diagnostics);
 
-        let dependencies = self.dependencies.into_iter().collect::<Vec<_>>().into_boxed_slice();
+        // An expression can be bound more than once.
+        self.nested_units.sort_unstable();
+        self.nested_units.dedup();
 
-        BinderOutput { unit, diagnostics, dependencies }
+        BinderOutput { unit, diagnostics, nested_units: self.nested_units }
     }
 }
 
@@ -314,7 +291,7 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
 pub(crate) struct BinderOutput {
     unit: BoundUnitConstructionResult,
     diagnostics: DiagnosticBag,
-    dependencies: Box<[BinderDependency]>,
+    nested_units: Vec<BoundUnitKey>,
 }
 
 impl BinderOutput {
@@ -329,12 +306,20 @@ impl BinderOutput {
     }
 
     #[cfg(test)]
-    pub(crate) const fn dependencies(&self) -> &[BinderDependency] {
-        &self.dependencies
+    pub(crate) fn nested_units(&self) -> &[BoundUnitKey] {
+        &self.nested_units
     }
 
-    pub(crate) fn into_parts(self) -> (BoundUnitConstructionResult, DiagnosticBag, Box<[BinderDependency]>) {
-        (self.unit, self.diagnostics, self.dependencies)
+    pub(crate) fn into_diagnostics(self) -> DiagnosticBag {
+        self.diagnostics
+    }
+
+    pub(crate) fn into_bound_unit(self, root: BoundUnitRoot) -> DiagnosticResult<BoundUnit> {
+        let (key, tree, local_symbols, _) = self.unit.into_parts();
+
+        let unit = BoundUnit::new(key, tree, local_symbols, self.nested_units, root);
+
+        DiagnosticResult::new(unit, self.diagnostics)
     }
 }
 
@@ -342,9 +327,9 @@ impl BinderOutput {
 mod tests {
     use bray_bound_tree::BoundReferenceTarget;
     use bray_diagnostics::{Diagnostic, DiagnosticKind, SeverityKind};
-    use bray_symbols::{AnyLocalSymbolId, LocalSymbolRegionId, SemanticValueStore, SymbolQueryKind, TypeData};
+    use bray_symbols::{AnyLocalSymbolId, LocalSymbolRegionId, SemanticValueStore, TypeData};
 
-    use super::{Binder, BinderDependency, ControlTarget, ControlTargetKind};
+    use super::{Binder, ControlTarget, ControlTargetKind};
     use crate::BindingQueryContext;
     use crate::query::test_support::{TestContext, TestFixture as QueryFixture};
     use crate::unit::test_support::{builder, fixture, push_binding};
@@ -405,7 +390,10 @@ mod tests {
         binder.push_control_target(ControlTarget::new(ControlTargetKind::Loop, unit_fixture.first));
 
         binder.add_diagnostic(diagnostic());
-        binder.record_dependency(BinderDependency::Target(query_fixture.constant));
+
+        let nested = binder.unit().key().block_constant(unit_fixture.first);
+
+        binder.add_nested_unit(nested);
 
         assert!(binder.rollback(checkpoint));
 
@@ -420,7 +408,7 @@ mod tests {
         let result = binder.finish();
 
         assert!(result.diagnostics().is_empty());
-        assert!(result.dependencies().is_empty());
+        assert!(result.nested_units().is_empty());
 
         let Some(scope) = result.unit().local_symbols().scope(root) else {
             panic!("root scope must be published");
@@ -453,7 +441,7 @@ mod tests {
     }
 
     #[test]
-    fn observed_dependencies_are_deduplicated_sorted_and_rolled_back_with_failed_work() {
+    fn nested_units_are_deduplicated_sorted_and_rolled_back_with_failed_work() {
         let query_fixture = QueryFixture::new();
         let binding_context = query_fixture.context();
 
@@ -462,32 +450,27 @@ mod tests {
 
         let mut binder = Binder::new(&binding_context, unit);
 
-        let symbol = query_fixture.constant.into();
+        let first = binder.unit().key().block_constant(unit_fixture.first);
+        let second = binder.unit().key().block_constant(unit_fixture.second);
+        let abandoned = binder.unit().key().block_constant(unit_fixture.foreign);
+        let mut expected = [first.clone(), second.clone()];
 
-        let symbol_dependency = BinderDependency::Symbol {
-            symbol,
-            kind: SymbolQueryKind::ConstantDeclaredType,
-        };
+        expected.sort_unstable();
 
-        let target_dependency = BinderDependency::Target(query_fixture.constant);
-
-        let candidate_dependency = BinderDependency::Symbol { symbol, kind: SymbolQueryKind::ConstantDefinition };
-
-        binder.record_dependency(target_dependency.clone());
-        binder.record_dependency(symbol_dependency.clone());
-        binder.record_dependency(target_dependency.clone());
+        binder.add_nested_unit(second.clone());
+        binder.add_nested_unit(first);
+        binder.add_nested_unit(second);
 
         let checkpoint = binder.checkpoint();
 
         binder.add_diagnostic(diagnostic());
-        binder.record_dependency(candidate_dependency.clone());
+        binder.add_nested_unit(abandoned);
 
         assert!(binder.rollback(checkpoint));
 
         let result = binder.finish();
 
-        assert_eq!(result.dependencies(), &[symbol_dependency, target_dependency]);
-
+        assert_eq!(result.nested_units(), expected);
         assert!(result.diagnostics().is_empty());
     }
 

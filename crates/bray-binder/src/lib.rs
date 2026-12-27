@@ -6,13 +6,10 @@ mod binder;
 mod binding;
 mod entry;
 mod lookup;
-mod publication;
 mod query;
-mod result;
 mod surface;
 mod unit;
 
-pub use binder::BinderDependency;
 pub use binding::{
     AccessPathClauses, BindingError, CallableTypeQualifiers, ClauseBound, ClauseName, ClausePath, ClauseRoot,
     ClauseStep, TypeExpressionBinder, TypeExpressionImports, TypeExpressionScope, TypeParameterBinding,
@@ -36,6 +33,5 @@ pub use query::{
     BindingQueryContext, BindingQueryError, BindingQueryResult, BindingSymbolQueryEvaluator, InherentTypeMemberLookup,
     SymbolQueryErrorProvider, SymbolQueryProvider,
 };
-pub use result::BoundUnitComputation;
 pub use surface::{BoundTrustedCapability, PredicateClauseBindingContext, bind_trusted_capability_clause};
 pub use unit::BoundUnitConstructionError;

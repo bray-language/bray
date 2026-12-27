@@ -189,14 +189,14 @@ impl Compilation {
                     BoundExpression::Name(reference) => Some(reference.target().declared()),
                     BoundExpression::PatternReference(_) => expressions
                         .as_ref()
-                        .and_then(|expressions| expressions.result().value().selections().expression(expression_id))
+                        .and_then(|expressions| expressions.value().selections().expression(expression_id))
                         .and_then(|selection| match selection {
                             SemanticSelection::Reference(target) => Some(*target),
                             _ => None,
                         }),
                     BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => expressions
                         .as_ref()
-                        .and_then(|expressions| expressions.result().value().selections().expression(expression_id))
+                        .and_then(|expressions| expressions.value().selections().expression(expression_id))
                         .and_then(|selection| match selection {
                             SemanticSelection::CallableReference(reference) => {
                                 Some(BoundReferenceTarget::Surface(reference.callable().definition().symbol()))
@@ -214,7 +214,7 @@ impl Compilation {
 
                 if let Some(selection) = expressions
                     .as_ref()
-                    .and_then(|expressions| expressions.result().value().selections().expression(expression_id))
+                    .and_then(|expressions| expressions.value().selections().expression(expression_id))
                 {
                     index_selection_references(&mut references, reference, selection);
                 }
@@ -231,7 +231,7 @@ impl Compilation {
                 // Pattern publication retains its Arc-backed unit key independently of this index.
                 let patterns = self.patterns_with_cancellation(unit.key().clone(), cancellation)?;
 
-                let checked = patterns.result().value();
+                let checked = patterns.value();
 
                 let targets = checked.patterns().iter().filter_map(|pattern| match pattern.target() {
                     Some(bray_bound_tree::BoundPatternTarget::Surface(target)) => Some((pattern.pattern(), target)),
