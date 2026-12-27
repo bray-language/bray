@@ -263,9 +263,10 @@ where
 
                 match selected {
                     Some(selected) if selected != ty => self.normalize_type(selected)?,
-                    Some(_) | None => {
-                        self.rebuilt(ty, TypeData::TypeValuedMemberProjection { subject, application, member: *member })?
-                    }
+                    Some(_) | None => self.rebuilt(
+                        ty,
+                        TypeData::TypeValuedMemberProjection { subject, application, member: *member },
+                    )?,
                 }
             }
             TypeData::Tuple(elements) => {
@@ -542,7 +543,12 @@ where
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        if data.bindings().iter().map(|binding| binding.argument()).eq(arguments.iter().copied()) {
+        if data
+            .bindings()
+            .iter()
+            .map(|binding| binding.argument())
+            .eq(arguments.iter().copied())
+        {
             return Ok(substitution);
         }
 
