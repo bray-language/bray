@@ -18,6 +18,8 @@ trait OrderedSequence
     mut func swap_indices(pos left: usize, pos right: usize) -> unit;
 
     /// Finds the first element equal to the supplied value.
+    ///
+    /// `std.bytes.find` is faster for a byte in a slice of bytes.
     func find(pos value: &Element) -> usize?
     {
         let count: usize = self.order_length();

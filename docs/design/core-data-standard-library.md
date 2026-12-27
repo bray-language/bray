@@ -9,7 +9,7 @@ library declaration compiler-known.
 | Module                        | Responsibility                                       |
 |-------------------------------|------------------------------------------------------|
 | `std.string`, `std.character` | Text observation, conversion, and Unicode operations |
-| `std.bytes`                   | Byte storage and encoding support                    |
+| `std.bytes`                   | Byte storage, search, and encoding support           |
 | `std.iteration`               | Lazy adapters and traversal algorithms               |
 | `std.collection`              | Owning containers and their borrowed views           |
 | `std.format`                  | Typed formatting requests and sinks                  |

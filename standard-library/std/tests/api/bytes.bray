@@ -302,3 +302,67 @@ func full_byte_buffer_push_relocates_before_initializing_spare_storage() -> Resu
 
     return Ok(unit);
 }
+
+const TEXT: bytes<20> = b"0123456789abcdefghij";
+
+const FOUND: usize? = std.bytes.find(&TEXT[..], b"h"[0]);
+
+const MISSING: usize? = std.bytes.find(&TEXT[..], b"z"[0]);
+
+@test
+func a_byte_is_found_where_the_search_of_ordered_elements_finds_it()
+{
+    let mut source: [u8; 70] = [1; 70];
+
+    for length in 0..source.length() + 1
+    {
+        assert(std.bytes.find(&source[0..length], 7) matches none);
+
+        for position in 0..length
+        {
+            // The byte after the slice must not count, and neither must a later equal byte.
+            let previous: u8 = source[length - 1];
+
+            source[length - 1] = 7;
+            source[position] = 7;
+
+            let slice: &[u8] = &source[0..length];
+
+            let expected: usize? = position;
+
+            assert(slice.find(&7) == expected);
+            assert(std.bytes.find(slice, 7) == expected);
+
+            source[length - 1] = previous;
+            source[position] = 1;
+        }
+
+        for start in 0..length
+        {
+            // A search can start at every alignment.
+            source[length - 1] = 7;
+
+            let expected: usize? = length - 1 - start;
+
+            assert(std.bytes.find(&source[start..length], 7) == expected);
+
+            source[length - 1] = 1;
+        }
+
+        if length < source.length()
+        {
+            source[length] = 7;
+
+            assert(std.bytes.find(&source[0..length], 7) matches none);
+
+            source[length] = 1;
+        }
+    }
+}
+
+@test
+func a_byte_can_be_found_at_compile_time()
+{
+    assert(FOUND == 17);
+    assert(MISSING matches none);
+}

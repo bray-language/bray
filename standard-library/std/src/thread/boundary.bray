@@ -53,21 +53,6 @@ trusted internal func thread_storage_control_pointer<T>(
     return std.memory.address_of<ThreadControl>(control);
 }
 
-internal func thread_name_contains_nul(pos name: &string) -> bool
-{
-    let bytes: &[u8] = name.as_bytes();
-
-    for byte in bytes.*
-    {
-        if byte.* == 0
-        {
-            return true;
-        }
-    }
-
-    return false;
-}
-
 /// Moves a value out of memory that `std.memory.allocate_value` made, and releases that memory.
 trusted internal func take_transferred_value<T>(pos pointer: DataPointer<T>) -> T
     uses(raw_memory)

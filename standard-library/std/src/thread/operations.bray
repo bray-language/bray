@@ -7,6 +7,7 @@ using core.memory;
 using internal std.platform;
 using std.task;
 using std.atomic;
+using std.bytes;
 using std.memory;
 using internal std.memory;
 using std.memory.function;
@@ -239,7 +240,7 @@ func is_main() -> bool
 
 func set_current_name(pos name: &string) -> Result<unit, ThreadNameError>
 {
-    if internal thread_name_contains_nul(name)
+    if std.bytes.find(name.as_bytes(), 0) matches ?_
     {
         return Error(ThreadNameError.Invalid);
     }
