@@ -26,7 +26,9 @@ impl ConditionNode {
 
         self.hash.cmp(&other.hash)
     }
+}
 
+impl ExecutionConditionKind {
     /// Compare exact root fields in declaration order, delegating recursive identity to the caller.
     pub(super) fn cmp_parts(
         &self,
@@ -35,7 +37,7 @@ impl ConditionNode {
     ) -> Ordering {
         use ExecutionConditionKind as C;
 
-        match (&self.kind, &other.kind) {
+        match (self, other) {
             (C::Boolean(a), C::Boolean(b)) => a.cmp(b),
             (C::Variant(a), C::Variant(b)) => a.cmp(b),
             (C::Literal(a), C::Literal(b)) => a.cmp(b),
@@ -181,8 +183,7 @@ impl ConditionNode {
                 | C::Entry { .. },
                 _,
             ) => self
-                .kind
-                .partial_cmp(&other.kind)
+                .partial_cmp(other)
                 .expect("execution condition variants retain their declaration order"),
         }
     }
@@ -223,7 +224,7 @@ fn compare_structure(left: &ConditionNode, right: &ConditionNode, pairs: &mut Co
 
     let mut descended = false;
 
-    let result = left.cmp_parts(right, &mut |left, right| {
+    let result = left.kind.cmp_parts(&right.kind, &mut |left, right| {
         descended = true;
 
         compare_structure(&left.0, &right.0, pairs)

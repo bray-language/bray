@@ -237,7 +237,7 @@ impl super::ExecutionConditionKind {
     }
 
     pub(super) fn root_hash(&self) -> Option<u64> {
-        let mut hash = std::hash::DefaultHasher::new();
+        let mut hash = bray_base::ContentHasher::default();
 
         match self {
             K::Input(name) => (0_u8, &name.root).hash(&mut hash),
@@ -254,7 +254,7 @@ impl super::ExecutionConditionKind {
 
     /// Identifies the called function. Calls with equal arguments have equal results.
     pub(super) fn call_hash(&self) -> Option<u64> {
-        let mut hash = std::hash::DefaultHasher::new();
+        let mut hash = bray_base::ContentHasher::default();
 
         match self {
             K::Predicate(predicate, ..) => (6_u8, predicate).hash(&mut hash),
@@ -282,7 +282,7 @@ impl super::ExecutionConditionKind {
             return None;
         }
 
-        let mut hash = std::hash::DefaultHasher::new();
+        let mut hash = bray_base::ContentHasher::default();
 
         (10_u8, value).hash(&mut hash);
 
