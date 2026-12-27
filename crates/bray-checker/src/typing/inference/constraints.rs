@@ -504,8 +504,13 @@ pub(super) fn add_expectations<C>(
             let source = behind_trust(request.view(), expectation.expression());
             let mut values = directly_given_values(request.view(), source);
 
+            // The borrowed result of a join has the expected nullable type once each value becomes one.
+            let expects_nullable = inference.is_borrowed(variable) && matches!(data, TypeData::Nullable(_));
+
             let adapts = |value: &BoundExpressionId| {
-                expects_view(request, expectation.expected()) || !element_values(request.view(), *value).is_empty()
+                expects_nullable
+                    || expects_view(request, expectation.expected())
+                    || !element_values(request.view(), *value).is_empty()
             };
 
             if !values.iter().any(adapts) {
