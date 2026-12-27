@@ -44,7 +44,7 @@ where
 }
 
 /// Returns the kind of number that an expression of numeric literals forms, which its context gives a type.
-pub(super) fn contextual_numeric_kind<C>(
+pub(crate) fn contextual_numeric_kind<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
 ) -> Option<NumericRepresentationKind>

@@ -1,5 +1,6 @@
 mod contents;
 mod core;
+mod parameters;
 mod table;
 
 #[cfg(test)]

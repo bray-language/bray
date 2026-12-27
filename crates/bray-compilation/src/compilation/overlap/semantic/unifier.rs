@@ -7,8 +7,6 @@ use bray_symbols::{
     SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
 
-use super::named_parameters;
-
 pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
     parameters: BTreeSet<GenericParameterSymbolId>,
     type_bindings: BTreeMap<GenericTypeParameterSymbolId, TypeId>,
@@ -36,13 +34,10 @@ impl<'values> SemanticUnifier<'values> {
     /// Returns whether two types can be equal in addition to everything that was found before. Every generic parameter
     /// that they name can stand for any type or constant.
     pub(in crate::compilation::overlap) fn types_may_be_equal(&mut self, left: TypeId, right: TypeId) -> bool {
-        self.parameters.extend(named_parameters(
-            [
-                SemanticReference::Type(left),
-                SemanticReference::Type(right),
-            ],
-            self.values,
-        ));
+        self.parameters.extend(self.values.named_parameters([
+            SemanticReference::Type(left),
+            SemanticReference::Type(right),
+        ]));
 
         self.types_may_overlap(left, right)
     }
@@ -289,7 +284,7 @@ impl<'values> SemanticUnifier<'values> {
         let mut parameters = Vec::new();
         let mut arguments = Vec::new();
 
-        for named in named_parameters([argument_reference(bound)], self.values) {
+        for named in self.values.named_parameters([argument_reference(bound)]) {
             if let Some(argument) = self.resolved_argument(named, owner, resolved)? {
                 parameters.push(named);
                 arguments.push(argument);
@@ -310,7 +305,9 @@ impl<'values> SemanticUnifier<'values> {
 
         let open = match argument {
             GenericArgument::Type(ty) => self.header_type_parameter(ty).is_some(),
-            GenericArgument::Constant(_) => named_parameters([argument_reference(argument)], self.values)
+            GenericArgument::Constant(_) => self
+                .values
+                .named_parameters([argument_reference(argument)])
                 .iter()
                 .any(|parameter| self.parameters.contains(parameter)),
         };

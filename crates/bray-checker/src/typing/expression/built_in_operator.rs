@@ -6,7 +6,7 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{TypeData, TypeId};
 
 use crate::representation::{representation_type, type_representation};
-use crate::typing::inference::ExpressionTypeSession;
+use crate::typing::inference::{ExpressionTypeSession, contextual_numeric_kind, given_values};
 use crate::typing::selection::representation_supports_operator;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -451,11 +451,20 @@ fn add_operand_expectation<C>(
     C: CheckerRequestContext + ?Sized,
 {
     // A comparison reads through a borrow. Every other operator needs the value itself.
-    if operator.is_comparison()
-        && let Some(actual) = session.expression_type(expression).filter(|result| !result.is_recovered())
-        && observed_type(request, actual.ty()) == expected
-    {
-        return;
+    if operator.is_comparison() {
+        let actual = session.expression_type(expression).filter(|result| !result.is_recovered());
+
+        let takes_expected = match actual {
+            Some(actual) => observed_type(request, actual.ty()) != expected,
+            // Another expression, such as a call, can still turn out to give a borrow.
+            None => given_values(request.view(), expression)
+                .into_iter()
+                .any(|value| contextual_numeric_kind(request, value).is_some()),
+        };
+
+        if !takes_expected {
+            return;
+        }
     }
 
     session.add_expectation(expression, expected)

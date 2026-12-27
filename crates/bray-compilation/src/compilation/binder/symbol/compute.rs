@@ -4,17 +4,17 @@ use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CallableConstness, CallableContractTypeQuery, CallableSignatureQuery, CallableSymbolId,
     ConstantDeclaredTypeQuery, ExactSymbolId, GenericConstParameterDeclaredTypeQuery, GenericConstParameterSymbolId,
-    ImplementationCoherenceKey, ImplementationCoherenceQuery, ImplementationSubjectQuery,
-    ImplementationSubjectTemplate, ImplementationSymbolId, ImplementedTraitApplicationQuery,
-    InherentTypeMemberValueQuery, RefinedTraitApplicationQuery, StaticDeclaredTypeQuery, StructFieldTypeQuery,
-    SymbolOrigin, SymbolQueryContract, SymbolQueryRequest, TraitConstantFulfillmentDeclaredTypeQuery,
-    TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery, UnionPayloadFieldTypeQuery,
+    ImplementationCoherenceKey, ImplementationCoherenceQuery, ImplementationSubjectQuery, ImplementationSymbolId,
+    ImplementedTraitApplicationQuery, InherentTypeMemberValueQuery, RefinedTraitApplicationQuery,
+    StaticDeclaredTypeQuery, StructFieldTypeQuery, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    TraitConstantFulfillmentDeclaredTypeQuery, TraitConstantMemberDeclaredTypeQuery, TraitTypeFulfillmentValueQuery,
+    UnionPayloadFieldTypeQuery,
 };
 use bray_syntax::{
     CallableContractDeclarationSyntax, ConstantDeclarationSyntax, GenericConstParameterSyntax,
-    ImplementationSubjectSyntax, ImplementationTypeMemberBindingSyntax, StaticDeclarationSyntax,
-    StructFieldDeclarationSyntax, SyntaxKind, SyntaxWalkControl, TraitApplicationSyntax,
-    TraitConstantMemberDeclarationSyntax, TypeExpressionSyntax, UnionPayloadFieldSyntax, walk_direct_child_nodes,
+    ImplementationTypeMemberBindingSyntax, StaticDeclarationSyntax, StructFieldDeclarationSyntax, SyntaxKind,
+    SyntaxWalkControl, TraitApplicationSyntax, TraitConstantMemberDeclarationSyntax, TypeExpressionSyntax,
+    UnionPayloadFieldSyntax, walk_direct_child_nodes,
 };
 
 use super::super::context::CompilationBindingContext;
@@ -402,37 +402,6 @@ where
     let syntax = declaration_syntax::<ImplementationTypeMemberBindingSyntax>(context, symbol)?;
 
     type_binder(context, symbol)?.bind_type_expression(&syntax.type_expression())
-}
-
-impl CompilationSymbolQueryEvaluator<ImplementationSubjectQuery> for CompilationSymbolSemantics {
-    fn cache(&self) -> &SymbolQueryCache<ImplementationSubjectQuery> {
-        &self.implementation_subjects
-    }
-
-    fn bind(
-        &self,
-        context: &CompilationBindingContext<'_>,
-        request: SymbolQueryRequest<ImplementationSubjectQuery>,
-    ) -> BindingQueryResult<
-        bray_diagnostics::DiagnosticResult<<ImplementationSubjectQuery as bray_symbols::SymbolQueryContract>::Value>,
-    > {
-        let symbol = request.symbol();
-
-        if let Some(address) = context.imported_semantic_address(symbol)? {
-            let imported = super::imported::imported_implementation(context, address)?;
-
-            return Ok(imported.map(|implementation| {
-                ImplementationSubjectTemplate::new(bray_symbols::TypeExpressionTemplate::Resolved(
-                    implementation.subject().ty(),
-                ))
-            }));
-        }
-
-        let syntax = declaration_child::<ImplementationSubjectSyntax>(context, symbol)?;
-        let result = type_binder(context, symbol)?.bind_implementation_subject(&syntax)?;
-
-        Ok(result.map(ImplementationSubjectTemplate::new))
-    }
 }
 
 impl CompilationSymbolQueryEvaluator<ImplementedTraitApplicationQuery> for CompilationSymbolSemantics {

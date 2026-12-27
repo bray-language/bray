@@ -812,6 +812,10 @@ impl DiagnosticKind {
             Self::CheckingInvalidConstructorResult => {
                 Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
             }
+            Self::CheckingForeignInherentImplementation => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::AddBehaviorOutsideType),
+            ),
             Self::CheckingUndecidedGenericArgument => Self::quality_source(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::WriteGenericArguments),

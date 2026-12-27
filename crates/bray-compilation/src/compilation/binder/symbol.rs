@@ -9,6 +9,7 @@ mod contract;
 mod declaration_body;
 mod directive;
 mod environment;
+mod implementation_subject;
 mod imported;
 mod initializer;
 mod module_surface;
