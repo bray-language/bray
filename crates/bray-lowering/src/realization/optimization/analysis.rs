@@ -36,7 +36,8 @@ pub(super) struct BlockState {
     queued: bool,
 }
 
-/// Folds scalar constants and branches in one concrete instance body and removes dead scalar work.
+/// Folds scalar constants and branches in one concrete instance body, removes dead scalar work and skips blocks that
+/// only continue elsewhere.
 /// Returns the unit unchanged when nothing simplifies.
 pub fn simplify_concrete_mir<C: ConcreteMirContext>(
     context: &C,
@@ -72,6 +73,8 @@ pub fn simplify_concrete_mir<C: ConcreteMirContext>(
     let aliases = analysis.local_value_aliases()?;
     let omitted = analysis.dead_scalar_operations(&terminators, &aliases);
 
+    analysis.skip_passing_blocks(&mut terminators, &omitted);
+
     if terminators.is_empty() && omitted.is_empty() {
         return Ok(unit.clone());
     }
@@ -98,7 +101,7 @@ pub(super) struct ScalarAnalysis<'a, C: ConcreteMirContext> {
     /// The locals that the body initializes once with a scalar and only reads after, by the value that they keep.
     fixed: BTreeMap<MirStorageId, MirOperand>,
     pub(super) blocks: Vec<BlockState>,
-    users: Vec<Vec<MirBlockId>>,
+    pub(super) users: Vec<Vec<MirBlockId>>,
     pending: VecDeque<MirBlockId>,
     allow_unknown_edges: bool,
 }

@@ -9,7 +9,7 @@ use super::support::mappings::realize_codegen_mappings;
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::{CodegenOptions, CodegenPartitionPolicy, CodegenSpecialization, partition_codegen_units};
-use bray_ir::{MirBinaryOperator, MirOperationKind};
+use bray_ir::{MirBinaryOperator, MirOperationKind, MirTerminatorKind};
 use bray_symbols::{ConstantTermData, ConstantValueKind, GenericArgument, ProductKind};
 use std::collections::BTreeSet;
 
@@ -1035,6 +1035,81 @@ fn unknown_join_and_loop_values_keep_reachable_calls() {
     for instance in basic.graph().instances() {
         assert_eq!(instance.mir().validate(), Ok(()), "{:?}", instance.key());
     }
+}
+
+#[test]
+fn an_edge_skips_the_blocks_that_only_continue_elsewhere() {
+    let (_, compilation) = codegen_compilation(source_request_with_runtime(
+        &[concat!(
+            "module app;\n",
+            "func is_first(pos index: usize, pos ordering: Ordering) -> bool\n",
+            "{\n",
+            "    return match index\n",
+            "    {\n",
+            "        case 0 { yield ordering matches Less; }\n",
+            "        case 1 { yield ordering matches Equal; }\n",
+            "        case _ { yield false; }\n",
+            "    };\n",
+            "}\n",
+            "func main() { let _: bool = is_first(1, Equal); }\n",
+        )],
+        CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
+    ));
+
+    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+
+    let passing = |options| {
+        let reachability = product_codegen_reachability(&compilation, options)
+            .expect("fixture product must resolve code-generation reachability");
+
+        let bodies = reachability.graph().instances().iter().map(|instance| instance.mir());
+
+        bodies
+            .flat_map(|body| body.blocks())
+            .filter(|block| {
+                block.operations().is_empty() && matches!(block.terminator().kind(), MirTerminatorKind::Goto(_))
+            })
+            .count()
+    };
+
+    assert!(passing(CodegenOptions::default()) > 0);
+    assert_eq!(passing(crate::BuildConfiguration::Development.codegen_options()), 0);
+}
+
+#[test]
+fn only_a_comparison_of_reals_checks_whether_its_operands_are_equal() {
+    let equalities = |ty: &str, value: &str| {
+        let source = format!(
+            "module app;\nfunc order(pos left: {ty}, pos right: {ty}) {{ let _ = left.compare(&right); }}\n\
+             func main() {{ order({value}, {value}); }}\n"
+        );
+
+        let (_, compilation) = codegen_compilation(source_request_with_runtime(
+            &[source.as_str()],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
+        ));
+
+        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+
+        let graph = compilation.codegen_graph_for_test().expect("the program must reach code generation");
+
+        let operators = graph
+            .instances()
+            .iter()
+            .flat_map(|instance| instance.mir().operations())
+            .filter_map(|operation| match operation.kind() {
+                MirOperationKind::Binary { operator, .. } => Some(*operator),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        assert!(operators.contains(&MirBinaryOperator::LessThan), "{operators:?}");
+
+        operators.iter().filter(|operator| **operator == MirBinaryOperator::Equal).count()
+    };
+
+    assert_eq!(equalities("u32", "1"), 0);
+    assert_eq!(equalities("r64", "1.0"), 1);
 }
 
 #[test]
