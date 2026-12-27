@@ -44,6 +44,9 @@ impl PlacesOrderedSequence = Places<T>(std.order.OrderedSequence)
 // Swapping two elements above this many bytes costs more than a wrong guess of the processor.
 const LARGE_ELEMENT_SIZE: usize = 96;
 
+// Searching the place of each element takes less time than merging one by one if one part has this many times as many.
+const SEARCH_RATIO: usize = 16;
+
 /// Sorts a slice without preserving the relative order of equal elements.
 internal func sort_unstable<T>(pos values: &mut [T])
     with(T: TotalOrder<T>)
@@ -122,7 +125,11 @@ trusted internal func sort_stable<T>(pos values: &mut [T])
 
     sort_part<T>(&mut places, spare, start = start, end = count, steps = steps);
 
-    if start > 0
+    if count - start <= start / SEARCH_RATIO
+    {
+        merge_few<T>(&mut places, spare, middle = start);
+    }
+    else if start > 0
     {
         merge<T>(&mut places, spare, middle = start);
     }
@@ -287,6 +294,71 @@ trusted internal func merge<T>(pos places: &mut Places<T>, pos spare: DataPointe
 
     copy_place<T>(places.first, left, spare, merged, count = middle - left);
     copy_place<T>(spare, 0, places.first, 0, count = right);
+}
+
+/// Merges the sorted neighbors in front of `middle` and behind it when there are few elements behind it.
+///
+/// Every element stays in its place until the last comparison, as in `split_at`.
+trusted internal func merge_few<T>(pos places: &mut Places<T>, pos spare: DataPointer<T>, middle: usize)
+    with(T: TotalOrder<T>)
+{
+    let count: usize = places.count;
+
+    // The elements in front of the first one that moves stay where they are.
+    let mut first: usize = 0;
+
+    let mut left: usize = 0;
+    let mut filled: usize = 0;
+
+    for right in middle..count
+    {
+        let end: usize = place_behind<T>(&places.*, right, start = left, end = middle);
+
+        if right == middle
+        {
+            first = end;
+        }
+        else
+        {
+            copy_place<T>(places.first, left, spare, filled, count = end - left);
+            filled += end - left;
+        }
+
+        copy_place<T>(places.first, right, spare, filled, count = 1);
+        filled += 1;
+        left = end;
+    }
+
+    copy_place<T>(places.first, left, spare, filled, count = middle - left);
+    copy_place<T>(spare, 0, places.first, first, count = count - first);
+}
+
+/// Returns the index in the sorted range behind all elements that aren't greater than the one at `index`.
+internal func place_behind<T>(pos places: &Places<T>, pos index: usize, start: usize, end: usize) -> usize
+    with(T: TotalOrder<T>)
+{
+    let mut first: usize = start;
+    let mut left: usize = end - start;
+
+    while left > 0
+    {
+        let half: usize = left >> 1;
+        let is_less: bool = places.compare_indices(index, first + half) == Ordering.Less;
+
+        // The processor can't predict on which side the search continues, so no jump depends on it.
+        first += if is_less
+        {
+            yield 0;
+        }
+        else
+        {
+            yield left - half;
+        };
+
+        left = half;
+    }
+
+    return first;
 }
 
 trusted internal func spare_places<T>(pos spare: &std.memory.RawAllocation) -> DataPointer<T>
