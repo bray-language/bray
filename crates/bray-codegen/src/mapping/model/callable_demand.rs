@@ -120,6 +120,7 @@ fn operation_callable_instances(
         | MirOperationKind::Aggregate(_)
         | MirOperationKind::Construct(_)
         | MirOperationKind::Convert { .. }
+        | MirOperationKind::Elements(_)
         | MirOperationKind::NumericConversion { .. }
         | MirOperationKind::NullableQuery(_)
         | MirOperationKind::PatternProjection { .. }

@@ -1,7 +1,6 @@
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind,
-    BoundUnitView, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, CheckedExpressionTypes, ExpressionTypeResult,
-    walk_bound_unit_view,
+    BoundControlTransferKind, BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnitView,
+    CheckedExpressionTypes, ExpressionTypeResult,
 };
 use bray_compiler_known::RepresentationRole;
 
@@ -139,28 +138,18 @@ fn transferred_values(view: BoundUnitView<'_>, expression: BoundExpressionId) ->
         .map(|origin| origin.source_anchor())
         .collect::<Vec<_>>();
 
-    let mut values = Vec::new();
+    view.expressions_in(expression)
+        .filter_map(|(_, inner)| {
+            let BoundExpression::ControlTransfer(transfer) = inner else {
+                return None;
+            };
 
-    let outcome = walk_bound_unit_view(view, expression, |event| {
-        if let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(inner)) = event
-            && let Some(BoundExpression::ControlTransfer(transfer)) = view.expression(inner)
-            && matches!(
+            let leads_here = matches!(
                 transfer.kind(),
                 BoundControlTransferKind::Yield | BoundControlTransferKind::Break
-            )
-            && transfer.target().is_some_and(|target| targets.contains(&target))
-        {
-            values.extend(transfer.operand());
-        }
+            ) && transfer.target().is_some_and(|target| targets.contains(&target));
 
-        BoundWalkControl::Continue
-    });
-
-    assert_eq!(
-        outcome,
-        BoundWalkOutcome::Completed,
-        "the expression {expression:?} must be committed"
-    );
-
-    values
+            leads_here.then(|| transfer.operand())?
+        })
+        .collect()
 }

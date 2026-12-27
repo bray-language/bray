@@ -31,11 +31,12 @@ where
     let mut budget = EvaluationBudget::from_limits(limits);
     let usage = ConstantEvaluationUsage::new(string_work(values, hook, arguments), 0, 0);
 
-    let charged = budget
+    let checked = budget
         .try_charge_usage(&usage)
-        .and_then(|()| budget.try_charge_elements(sequence::copied_elements(values, hook, arguments)));
+        .and_then(|()| budget.try_charge_elements(sequence::copied_elements(values, hook, arguments)))
+        .and_then(|()| super::elements::check_divisors(values, hook, arguments));
 
-    if let Err(problem) = charged {
+    if let Err(problem) = checked {
         return match problem.render(context, None, || Ok(result_type)) {
             Ok(diagnostic) => {
                 let mut diagnostics = DiagnosticBag::new();
@@ -534,6 +535,13 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
     result_type: TypeId,
 ) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
     let values = context.semantic_values();
+
+    // The length of an array can still be a literal without a width here, which isn't concrete.
+    if hook.is_element_operation() {
+        let target_width = budget.pointer_width_bits(context);
+
+        return super::elements::element_value(context, target_width, hook, arguments, result_type);
+    }
 
     if !values.substitution_is_concrete(callable.substitution()) {
         return Ok(None);

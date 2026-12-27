@@ -10,9 +10,11 @@ use bray_symbols::{
 };
 
 use crate::constant::diagnostic::ConstantDiagnostic;
-use crate::constant::integer::integer_to_usize;
+use crate::constant::integer::{fits_integer_representation, integer_to_usize};
 use crate::constant::limits::EvaluationBudget;
-use crate::constant::literal::{check_byte_string_literal, normalize_integer_literal, parse_literal};
+use crate::constant::literal::{
+    ConstantLiteralError, check_byte_string_literal, normalize_integer_literal, parse_literal,
+};
 use crate::diagnostic::{expression_category, expression_span};
 use crate::representation::type_representation;
 use crate::unit::assert_unit_inputs;
@@ -233,7 +235,12 @@ where
         }
 
         match bound {
-            BoundExpression::Literal(literal) => self.build_literal(expression, *literal, ty?),
+            BoundExpression::Literal(literal) => self.build_literal(expression, *literal, false, ty?),
+            BoundExpression::Unary(_)
+                if let Some(literal) = self.request.view().negated_integer_literal(expression) =>
+            {
+                self.build_literal(expression, literal, true, ty?)
+            }
             BoundExpression::Name(_) => self.reference_term(expression),
             BoundExpression::Unary(unary) => self.build_operator(expression, unary.operator(), unary.operands(), ty?),
             BoundExpression::Binary(binary) if self.request.view().complex_literal_components(expression).is_some() => {
@@ -275,10 +282,13 @@ where
         }
     }
 
+    /// Builds the term of a literal. `negated` includes the `-` before an integer literal, because the lowest value of
+    /// a signed type has no positive counterpart.
     pub(super) fn build_literal(
         &mut self,
         expression: BoundExpressionId,
         literal: bray_bound_tree::BoundLiteralExpression,
+        negated: bool,
         ty: TypeId,
     ) -> Result<ConstantTermId, TermFailure> {
         let source = self.request.source(literal.origin().source_anchor());
@@ -305,19 +315,32 @@ where
         let representation =
             type_representation(self.request, ty).ok_or_else(|| TermFailure::invalid_expression(expression))?;
 
-        if literal.kind() == bray_bound_tree::BoundLiteralKind::Integer {
-            let target_type = match representation.integer_representation() {
-                Some(IntegerRepresentation::TargetSigned) => Some(TargetSizedIntegerType::Isize),
-                Some(IntegerRepresentation::TargetUnsigned) => Some(TargetSizedIntegerType::Usize),
-                _ => None,
+        if literal.kind() == bray_bound_tree::BoundLiteralKind::Integer
+            && let Some(representation) = representation.integer_representation()
+        {
+            let value = normalize_integer_literal(spelling).map_err(|error| TermFailure::literal(expression, error))?;
+
+            let value = if negated {
+                value.negated()
+            } else {
+                value
+            };
+
+            let target_type = match representation {
+                IntegerRepresentation::TargetSigned => Some(TargetSizedIntegerType::Isize),
+                IntegerRepresentation::TargetUnsigned => Some(TargetSizedIntegerType::Usize),
+                IntegerRepresentation::Signed(_) | IntegerRepresentation::Unsigned(_) => None,
             };
 
             if let Some(target_type) = target_type {
-                let value =
-                    normalize_integer_literal(spelling).map_err(|error| TermFailure::literal(expression, error))?;
-
                 return Ok(self.intern_term(ConstantTermData::IntegerLiteral { ty: target_type, value }));
             }
+
+            if !fits_integer_representation(&value, representation, || self.pointer_width_bits()) {
+                return Err(TermFailure::literal(expression, ConstantLiteralError::NotRepresentable));
+            }
+
+            return Ok(self.intern_value_term(ty, ConstantValueKind::Integer(value)));
         }
 
         let kind = parse_literal(literal.kind(), spelling, representation, || self.pointer_width_bits())

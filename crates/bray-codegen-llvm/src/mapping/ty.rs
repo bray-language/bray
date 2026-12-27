@@ -173,6 +173,9 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
                 ordinary
                     && mapping.layout().is_some_and(|layout| {
                         layout.size() > u64::from(self.target_data.get_pointer_byte_size(None)) * 2
+                            || mapping.kind().has_long_array(&|ty| {
+                                self.mappings.ty(ty).expect("the parts of a mapped type have mappings")
+                            })
                     })
             }
             _ => false,

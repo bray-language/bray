@@ -118,9 +118,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<Vec<TypeId>>, FactQueryError> {
         let inputs = self.input_types(key, cancellation)?;
-        let mut search = ConditionSearch::new(self, &[], cancellation);
-
-        search.open_types_satisfy = true;
+        let search = ConditionSearch::for_some_arguments(self, cancellation);
 
         if !search.all_hold(TypeCondition::Transferable, &inputs)? {
             return Ok(None);
@@ -139,6 +137,16 @@ impl Compilation {
         }
 
         Ok(Some(needed))
+    }
+
+    /// Returns whether a type satisfies a condition for some choice of the generic parameters that it names.
+    pub(in crate::compilation) fn type_condition_may_hold(
+        &self,
+        condition: TypeCondition,
+        ty: TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        ConditionSearch::for_some_arguments(self, cancellation).holds(condition, ty)
     }
 
     /// Returns whether a value of `ty` can end on a successful exit, given what the enclosing declarations state: its end
@@ -185,10 +193,9 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        let mut search = ConditionSearch::new(self, &[], cancellation);
+        let mut search = ConditionSearch::for_some_arguments(self, cancellation);
 
         search.obstacles = EndObstacles::Waits;
-        search.open_types_satisfy = true;
 
         Ok(!search.holds(TypeCondition::Disposable, ty)?)
     }
@@ -370,6 +377,17 @@ impl<'compilation> ConditionSearch<'compilation> {
         }
     }
 
+    /// Searches with every open type satisfying what nothing states about it.
+    fn for_some_arguments(
+        compilation: &'compilation Compilation,
+        cancellation: &'compilation CancellationToken,
+    ) -> Self {
+        Self {
+            open_types_satisfy: true,
+            ..Self::new(compilation, &[], cancellation)
+        }
+    }
+
     fn holds(&self, condition: TypeCondition, ty: TypeId) -> Result<bool, FactQueryError> {
         self.all_hold(condition, &[ty])
     }
@@ -498,6 +516,10 @@ impl<'compilation> ConditionSearch<'compilation> {
             return Ok(holds_alone(role.is_some_and(|role| role.integer_representation().is_some())));
         }
 
+        if condition == TypeCondition::VectorElement {
+            return Ok(holds_alone(role.is_some_and(RepresentationRole::is_vector_element)));
+        }
+
         let declared = self
             .compilation
             .declared_type_representation_with_cancellation(definition, self.cancellation)?;
@@ -567,7 +589,7 @@ impl<'compilation> ConditionSearch<'compilation> {
             });
         }
 
-        if role.is_some_and(holds_plain_data) {
+        if role.is_some_and(RepresentationRole::holds_plain_data) {
             return Ok(holds_alone(true));
         }
 
@@ -765,19 +787,4 @@ impl<'compilation> ConditionSearch<'compilation> {
                 && (subject == ty || condition == TypeCondition::Transferable && values.unborrowed_type(subject) == ty)
         }))
     }
-}
-
-/// Whether values of a built-in type hold only plain data, or functions, whatever the condition is.
-fn holds_plain_data(role: RepresentationRole) -> bool {
-    role.numeric_kind().is_some()
-        || matches!(
-            role,
-            RepresentationRole::ScalarBool
-                | RepresentationRole::ScalarChar
-                | RepresentationRole::Unit
-                | RepresentationRole::Never
-                | RepresentationRole::String
-                | RepresentationRole::PanicReport
-                | RepresentationRole::FunctionPointer
-        )
 }

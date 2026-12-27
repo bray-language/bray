@@ -1,8 +1,5 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpression, BoundUnit, BoundUnitRoot, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    walk_bound_unit_view,
-};
+use bray_bound_tree::{BoundExpression, BoundUnit, BoundUnitRoot};
 use bray_checker::{NestedCallableEvidence, TypeNormalizer};
 use bray_diagnostics::DiagnosticBag;
 use bray_source::SourceSpan;
@@ -12,7 +9,7 @@ use bray_symbols::{
     SymbolQueryRequest,
 };
 
-use super::support::{unit_contract_failure, unit_walk_failure};
+use super::support::unit_contract_failure;
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::state::Compilation;
@@ -114,41 +111,14 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Vec<NestedCallableEvidence>, FactQueryError> {
         let mut evidence = Vec::new();
-        let mut failure = None;
 
-        let outcome = walk_bound_unit_view(bound.view(), bound.root(), |event| {
-            if let Err(error) = cancellation.check() {
-                failure = Some(error);
-
-                return BoundWalkControl::Stop;
-            }
-
-            let BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) = event else {
-                return BoundWalkControl::Continue;
-            };
-
-            let Some(expression_node) = bound.view().expression(expression) else {
-                failure = Some(unit_contract_failure(
-                    bound.key(),
-                    crate::compilation::SemanticQueryViolation::MissingBoundNode(expression.into()),
-                ));
-
-                return BoundWalkControl::Stop;
-            };
-
-            let BoundExpression::AnonymousCallable(callable) = expression_node else {
-                return BoundWalkControl::Continue;
+        for (expression, node) in bound.view().expressions_in(bound.root()) {
+            let BoundExpression::AnonymousCallable(callable) = node else {
+                continue;
             };
 
             // Each independently demandable nested query owns its cache key.
-            let nested_bound = match self.bound_unit_with_cancellation(callable.unit().clone(), cancellation) {
-                Ok(nested) => nested,
-                Err(error) => {
-                    failure = Some(error);
-
-                    return BoundWalkControl::Stop;
-                }
-            };
+            let nested_bound = self.bound_unit_with_cancellation(callable.unit().clone(), cancellation)?;
 
             let BoundUnitRoot::AnonymousCallable { callable: callable_symbol, .. } = nested_bound.value().root() else {
                 panic!(
@@ -158,39 +128,19 @@ impl Compilation {
                 );
             };
 
-            let nested =
-                match self.declared_value_type_templates_with_cancellation(callable.unit().clone(), cancellation) {
-                    Ok(nested) => nested,
-                    Err(error) => {
-                        failure = Some(error);
+            let nested = self.declared_value_type_templates_with_cancellation(callable.unit().clone(), cancellation)?;
 
-                        return BoundWalkControl::Stop;
-                    }
-                };
-
-            let Some(callable_type) = nested.value().callable_type() else {
-                failure = Some(unit_contract_failure(
+            let callable_type = nested.value().callable_type().ok_or_else(|| {
+                unit_contract_failure(
                     callable.unit(),
                     crate::compilation::SemanticQueryViolation::Missing(
                         crate::compilation::SemanticDataKind::CallableSignature,
                     ),
-                ));
-
-                return BoundWalkControl::Stop;
-            };
+                )
+            })?;
 
             // The outer expression query owns this template after the nested query handle drops.
             evidence.push(NestedCallableEvidence::new(expression, callable_symbol, callable_type.clone()));
-
-            BoundWalkControl::Continue
-        });
-
-        if let Some(error) = failure {
-            return Err(error);
-        }
-
-        if outcome != BoundWalkOutcome::Completed {
-            return Err(unit_walk_failure(bound.key(), outcome));
         }
 
         Ok(evidence)

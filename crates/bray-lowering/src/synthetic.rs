@@ -1,5 +1,6 @@
 mod comparison;
 mod context;
+mod elements;
 mod error;
 mod expansion;
 mod generator;

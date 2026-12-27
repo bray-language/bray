@@ -107,6 +107,7 @@ fn shielded_exits(
                 | MirOperationKind::SliceLength(_)
                 | MirOperationKind::Unary { .. }
                 | MirOperationKind::Binary { .. }
+                | MirOperationKind::Elements(_)
                 | MirOperationKind::Aggregate(_)
                 | MirOperationKind::Construct(_)
                 | MirOperationKind::NumericConversion { .. }

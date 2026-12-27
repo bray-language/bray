@@ -6,7 +6,7 @@ use bray_codegen::{
     CodegenTarget, CodegenTypeKind, CodegenTypeMapping, CodegenValueAttribute,
 };
 use bray_symbols::{CallableAbi, TypeId};
-use bray_target::{NativeTarget, ObjectFormat, TargetLayoutContract};
+use bray_target::{NativeTarget, ObjectFormat};
 
 use super::super::support::pointer_layout;
 use super::{arm64, sysv};
@@ -95,29 +95,18 @@ pub(super) fn direct_value(
         }));
     }
 
-    Ok((size <= pointer_layout(target).size().saturating_mul(2)).then(DirectValue::default))
+    let fits_registers = size <= pointer_layout(target).size().saturating_mul(2);
+
+    Ok((fits_registers && !kind.has_long_array(&|ty| &mappings[&ty])).then(DirectValue::default))
 }
 
 /// Returns the type whose ABI a value has. A transparent product has the ABI of its field.
 pub(super) fn transparent_storage(mut ty: TypeId, mappings: &BTreeMap<TypeId, CodegenTypeMapping>) -> TypeId {
-    loop {
-        let mapping = &mappings[&ty];
-
-        match mapping.kind() {
-            CodegenTypeKind::Aggregate(fields)
-                if mapping
-                    .layout()
-                    .is_some_and(|layout| layout.contract() == TargetLayoutContract::Transparent) =>
-            {
-                let [field] = fields.as_ref() else {
-                    panic!("a transparent product has one storage field, got {mapping:?}");
-                };
-
-                ty = field.ty();
-            }
-            _ => return ty,
-        }
+    while let Some(field) = mappings[&ty].transparent_field() {
+        ty = field;
     }
+
+    ty
 }
 
 pub(super) fn is_aggregate(kind: &CodegenTypeKind) -> bool {

@@ -158,6 +158,7 @@ fn buffer_destruction_emits_element_paths() {
     "#;
 
     let (backend, compilation) = codegen_compilation(memory_library_request(source));
+
     let archive = bray_testing::TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
     let runtime = super::support::runtime::runtime_artifact(&compilation, archive.path());
 

@@ -1056,7 +1056,11 @@ fn an_edge_skips_the_blocks_that_only_continue_elsewhere() {
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let passing = |options| {
         let reachability = product_codegen_reachability(&compilation, options)
@@ -1089,9 +1093,15 @@ fn only_a_comparison_of_reals_checks_whether_its_operands_are_equal() {
             CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
         ));
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
-        let graph = compilation.codegen_graph_for_test().expect("the program must reach code generation");
+        let graph = compilation
+            .codegen_graph_for_test()
+            .expect("the program must reach code generation");
 
         let operators = graph
             .instances()
@@ -1105,7 +1115,10 @@ fn only_a_comparison_of_reals_checks_whether_its_operands_are_equal() {
 
         assert!(operators.contains(&MirBinaryOperator::LessThan), "{operators:?}");
 
-        operators.iter().filter(|operator| **operator == MirBinaryOperator::Equal).count()
+        operators
+            .iter()
+            .filter(|operator| **operator == MirBinaryOperator::Equal)
+            .count()
     };
 
     assert_eq!(equalities("u32", "1"), 0);

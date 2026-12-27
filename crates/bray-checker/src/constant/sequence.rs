@@ -276,7 +276,7 @@ fn cursor_field<C: CheckerRequestContext + ?Sized>(context: &C, name: &str) -> S
         .expect("a built-in cursor has its catalog fields")
 }
 
-fn elements(values: &SemanticValueStore, sequence: ConstantValueId) -> Option<&[ConstantValueId]> {
+pub(super) fn elements(values: &SemanticValueStore, sequence: ConstantValueId) -> Option<&[ConstantValueId]> {
     match values.constant_value_data(values.observed_constant_value(sequence)).kind() {
         ConstantValueKind::Array(elements) => Some(elements),
         _ => None,

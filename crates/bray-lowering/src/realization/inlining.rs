@@ -337,7 +337,10 @@ impl<C: InliningContext> Inliner<'_, C> {
             && body.operations().iter().all(|operation| {
                 matches!(
                     operation.kind(),
-                    MirOperationKind::Store { .. } | MirOperationKind::Construct(_) | MirOperationKind::Aggregate(_)
+                    MirOperationKind::Store { .. }
+                        | MirOperationKind::Construct(_)
+                        | MirOperationKind::Aggregate(_)
+                        | MirOperationKind::Elements(_)
                 )
             });
 

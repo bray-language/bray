@@ -33,15 +33,31 @@ impl TestPart {
     }
 }
 
-pub(in crate::standard_library) fn test(parts: &[TestPart], profile_output: Option<&Path>) -> Result<(), BuildError> {
+pub(in crate::standard_library) fn test(
+    parts: &[TestPart],
+    target: Option<NativeTarget>,
+    profile_output: Option<&Path>,
+) -> Result<(), BuildError> {
     let root = xtask::workspace::root().map_err(BuildError::Workspace)?;
 
-    let target = NativeTarget::current()
+    let host = NativeTarget::current()
         .ok_or_else(|| BuildError::conformance("native", "the compiler host is not supported"))?;
+
+    let target = target.unwrap_or(host);
+
+    if !crate::native_toolchain::host_runs(host, target) {
+        return Err(BuildError::conformance(
+            "native",
+            format!("this host can't run programs for {}", target.as_str()),
+        ));
+    }
 
     println!("Native standard-library execution target: {}", target.as_str());
 
-    for unavailable in NativeTarget::ALL.into_iter().filter(|other| *other != target) {
+    for unavailable in NativeTarget::ALL
+        .into_iter()
+        .filter(|other| !crate::native_toolchain::host_runs(host, *other))
+    {
         println!(
             "  execution unavailable in this run for {}, requires a matching native host",
             unavailable.as_str()

@@ -11,7 +11,7 @@ use bray_symbols::{ConstantValueId, TypeId};
 use bray_target::{InlineAssemblyOptions, TargetControlSupport};
 
 use super::contract::{ClobberRejection, check_clobber, feature_name_valid};
-use super::operand::{AssemblyGroups, checked_operands};
+use super::operand::{AssemblyGroups, VectorOperands, checked_operands};
 use super::operation::{LiteralText, Rejection, literal_integer};
 use crate::diagnostic::expression_span;
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -29,6 +29,10 @@ struct AssemblyLiterals<'request> {
     options: ConstantValueId,
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the check joins the call, its typed inputs and the unit's checked tables"
+)]
 pub(super) fn checked_assembly<C>(
     request: CheckerUnitView<'_, C>,
     hook: ImplementationHook,
@@ -37,6 +41,7 @@ pub(super) fn checked_assembly<C>(
     arguments: &[BoundExpressionId],
     literals: &CheckedLiteralValues,
     selections: &CheckedSemanticSelections,
+    vectors: &VectorOperands,
 ) -> Result<CheckedMemoryOperationKind, Rejection>
 where
     C: CheckerRequestContext + ?Sized,
@@ -75,6 +80,7 @@ where
         inputs: (inputs, inputs_expression),
         outputs: output,
         labels: labels.zip(labels_expression),
+        vectors,
     };
 
     let (operands, operand_count) = checked_operands(

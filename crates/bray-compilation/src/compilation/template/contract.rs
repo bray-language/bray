@@ -11,14 +11,16 @@ use bray_package_interface::InterfaceConstantCode;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplate, CallableContractTemplateQuery, CallableDefinitionId, CallableSignatureQuery,
-    ConstantTermData, GenericArgument, GenericDeclarationTemplateQuery, GenericOwnerId, SymbolOrdinal,
-    SymbolQueryRequest,
+    ConstantTermData, GenericArgument, SymbolOrdinal, SymbolQueryRequest,
 };
 
 use super::{SourceTemplateInput, callable_template_inputs, generic_template_inputs, template_result};
 use crate::compilation::{
     Compilation,
-    binder::{CompilationBindingContext, binding_query_error, imported_declaration_template_at, own_entry_count},
+    binder::{
+        CompilationBindingContext, binding_query_error, imported_declaration_template_at, own_entry_count,
+        visible_generic_parameters,
+    },
     constant::imported_code,
     implementation::FulfilledMember,
 };
@@ -219,19 +221,7 @@ impl Compilation {
 
         predicate.into_parts().0.expect("checked contract entry retains its meaning");
 
-        let generic = if let Some(owner) = GenericOwnerId::try_new(owner) {
-            let generic = binding
-                .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
-                .map_err(binding_query_error)?;
-
-            if generic.diagnostics().has_errors() {
-                return Ok(DiagnosticResult::new(None, generic.diagnostics().clone()));
-            }
-
-            generic.value().parameters().to_vec()
-        } else {
-            Vec::new()
-        };
+        let generic = visible_generic_parameters(binding.symbols(), owner);
 
         let owner = binding
             .symbol_key(owner)

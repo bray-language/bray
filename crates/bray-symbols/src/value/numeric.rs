@@ -92,6 +92,13 @@ impl NumericDomain {
                     NumericTruncation::Lossless => None,
                 }
             }
+            ImplementationHook::NumericConversionLossless => {
+                let target = ScalarShape::for_role(target, pointer_width)?;
+
+                ScalarShape::for_role(source, pointer_width)?
+                    .converts_losslessly_to(target)
+                    .then_some(Self::All)
+            }
             ImplementationHook::NumericRoundingSupported | ImplementationHook::NumericRoundingDomain => {
                 match (source.numeric_kind()?, target.numeric_kind()?) {
                     (NumericRepresentationKind::Real, NumericRepresentationKind::Integer) => {

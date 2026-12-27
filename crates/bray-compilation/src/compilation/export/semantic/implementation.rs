@@ -15,11 +15,11 @@ use bray_symbols::{
 use super::super::PackageInterfaceExportError;
 use super::super::template::export_checked_source_template;
 use crate::compilation::Compilation;
-use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::binder::{CompilationBindingContext, visible_generic_parameters};
 
 use super::context::{CheckedConstantExpression, SemanticExporter};
 use super::declarations::ExportedDeclarations;
-use super::defaults::{generic_parameters, push_declaration_template};
+use super::defaults::push_declaration_template;
 use super::templates::incomplete;
 
 pub(super) fn implementation_semantics(
@@ -115,7 +115,7 @@ pub(super) fn export_constant_semantics(
 
         let expression = key.source();
 
-        let inputs = generic_template_inputs(compilation, generic_parameters(binder, symbol)?)
+        let inputs = generic_template_inputs(compilation, visible_generic_parameters(binder.symbols(), symbol))
             .map_err(super::super::fact_query_export_error)?;
 
         export_checked_source_template(compilation, export, key, kind, expression, inputs)?
@@ -165,7 +165,7 @@ pub(super) fn export_static_semantics(
 
     let expression = key.source();
 
-    let inputs = generic_template_inputs(compilation, generic_parameters(binder, symbol)?)
+    let inputs = generic_template_inputs(compilation, visible_generic_parameters(binder.symbols(), symbol))
         .map_err(super::super::fact_query_export_error)?;
 
     let checked = export_checked_source_template(compilation, export, key, kind, expression, inputs)?;

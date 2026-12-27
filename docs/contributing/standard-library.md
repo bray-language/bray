@@ -38,13 +38,16 @@ integration tests with:
 cargo xtask standard-library test
 ```
 
-Use one or more `--part` options to run only the needed phases. Available parts are `provider-retention`,
+Use one or more `--part` options to run only the needed phases. Available parts are `unicode`, `provider-retention`,
 `interoperability`, `api`, and `outcomes`. Omitting `--part` runs every phase. For example, run only the public API
 tests with:
 
 ```text
 cargo xtask standard-library test --part api
 ```
+
+The tests run for the host. On an ARM Mac with Rosetta, `--target x86_64-apple-darwin` runs them for
+[Intel Macs](llvm.md#build-programs-for-intel-macs).
 
 Native compiler workflows build and use optimized `bray` and `brayc` tools. To retain one bounded compiler trace for
 every build invocation under a distinct phase directory, run:

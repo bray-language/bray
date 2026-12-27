@@ -182,11 +182,8 @@ mod tests {
             bray_testing::test_mir_target(),
         );
 
-        let [passing, target] = [(); 2].map(|()| {
-            builder
-                .push_block(source.clone(), MirBlockKind::Ordinary)
-                .expect("block fits")
-        });
+        let [passing, target] =
+            [(); 2].map(|()| builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("block fits"));
 
         let parameter = builder
             .push_block_parameter(passing, source.clone(), ty)

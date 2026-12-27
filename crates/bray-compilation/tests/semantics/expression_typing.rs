@@ -947,3 +947,98 @@ fn a_borrow_of_a_value_with_the_wrong_type_has_one_error() {
         );
     }
 }
+
+#[test]
+fn a_constant_holds_the_lowest_value_of_its_type() {
+    let values = "module app; \
+        const LOWEST: i8 = -128; \
+        const SPACED: i16 = - 32_768; \
+        const LIST: [i64; 2] = [1, -9223372036854775808]; \
+        const PRESENT: i32? = -2147483648; \
+        const SIZED: isize = -9223372036854775808; \
+        const NEGATED: i8 = -(127); \
+        const func check(pos bytes: [u8; 3]) {} \
+        func test() { check([0; if LOWEST + 127 == -1 && LIST[1] < 0 && SIZED < -1 { yield 3; } else { yield 4; }]); }";
+
+    assert_eq!(super::support::fixtures::source_errors(values), []);
+
+    for (declaration, text) in [
+        ("const LOW: i8 = -129;", "129"),
+        ("const HIGH: i8 = 128;", "128"),
+    ] {
+        assert_eq!(
+            super::support::fixtures::source_errors(&format!("module app; {declaration}")),
+            [(DiagnosticKind::CheckingConstantLiteralNotRepresentable, text.to_owned())],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
+fn a_borrowed_operand_does_not_become_nullable() {
+    let mismatches = |body: &str| {
+        source_errors(&format!(
+            "module app; struct Point {{ x: i32; }}
+            func see(pos value: &i32?) {{}} func see_point(pos value: &Point?) {{}} func fill(pos value: &mut i64?) {{}}
+            {body}"
+        ))
+    };
+
+    for (body, operand) in [
+        ("func f(pos value: i32) { see(&value); }", "value"),
+        ("func f(pos value: i32) { let held: &i32? = &value; }", "value"),
+        ("func f(pos value: &i32) -> &i32? { return &value.*; }", "value.*"),
+        ("func f(pos values: &mut [i64]) { fill(&mut values[0]); }", "values[0]"),
+        ("func f() { see(&3); }", "3"),
+        ("func f() { see_point(&Point { x = 3 }); }", "{ x = 3 }"),
+    ] {
+        let found = mismatches(body);
+
+        assert!(
+            found.contains(&(DiagnosticKind::CheckingIncompatibleExpressionType, operand.to_owned())),
+            "{body}: {found:?}"
+        );
+    }
+
+    for body in [
+        "func f(pos value: i32?) { see(&value); }",
+        "func f(pos values: &mut [i64?]) { fill(&mut values[0]); }",
+        "func f() { see(&none); }",
+        "func f(pos chosen: bool) { see(&if chosen { yield 3; } else { yield none; }); }",
+        "func f(pos chosen: bool) { see(&if chosen { yield 3; } else { yield 4; }); }",
+        // Each value becomes nullable before the borrow of the result.
+        "func f(pos chosen: bool, value: i32) { see(&if chosen { yield value; } else { yield none; }); }",
+        "func f(pos value: i32) { see(&{ yield value; }); see(&loop { break value; }); }",
+        "func f(pos value: i32) { see(&match value { case 3 { yield value; } case _ { yield none; } }); }",
+    ] {
+        assert_eq!(mismatches(body), [], "{body}");
+    }
+}
+
+#[test]
+fn a_variant_that_the_expected_type_lacks_is_an_error() {
+    let errors = |body: &str| source_errors(&format!("module app; union Signal {{ Held(value: i32); }} {body}"));
+
+    for (ty, kind) in [
+        (": Signal", DiagnosticKind::CheckingUnknownUnionVariant),
+        (": Signal?", DiagnosticKind::CheckingUnknownUnionVariant),
+        (": i32", DiagnosticKind::BindingUnresolvedName),
+    ] {
+        for variant in [".Missing", "Missing"] {
+            for arguments in ["(3)", ""] {
+                let body = format!("func f() {{ let signal{ty} = {variant}{arguments}; }}");
+
+                assert_eq!(errors(&body), [(kind, variant.to_owned())], "{body}");
+            }
+        }
+    }
+
+    for (construction, kind, reported) in [
+        (".Held(3)", DiagnosticKind::CheckingCannotInferExpressionType, ".Held(3)"),
+        ("Held(3)", DiagnosticKind::BindingUnresolvedName, "Held"),
+    ] {
+        let body = format!("func f() {{ let signal = {construction}; }}");
+
+        assert_eq!(errors(&body), [(kind, reported.to_owned())], "{body}");
+    }
+}

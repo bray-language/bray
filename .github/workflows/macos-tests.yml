@@ -1,0 +1,16 @@
+name: macOS tests
+
+# Runs the compiler tests on macOS every night. GitHub often has no free Mac and then cancels a job, so this run is
+# separate from the nightly run on the other images and can't make that one fail.
+on:
+  schedule:
+    - cron: '53 4 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  compiler-tests:
+    uses: ./.github/workflows/compiler-tests.yml
+    with:
+      image: macos-15

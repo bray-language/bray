@@ -1,11 +1,11 @@
 use std::mem::Discriminant;
 
 use bray_symbols::{
-    GenericArgument, GenericParameterSymbolId, GenericSubstitutionId, NamedTypeSymbolId, SemanticValueStore,
-    SemanticValueStoreError, TypeData,
+    GenericArgument, GenericParameterSymbolId, GenericSubstitutionId, NamedTypeSymbolId, SemanticReference,
+    SemanticValueStore, SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
 
-use super::semantic::SemanticUnifier;
+use super::semantic::{SemanticUnifier, named_parameters};
 use crate::compilation::implementation::ImplementationHeader;
 
 /// The substitution of each header under which two implementation headers produce the same subject or coherence key.
@@ -67,6 +67,32 @@ pub(in crate::compilation) fn implementation_subjects_overlap(
     }
 
     substitutions(&unifier, left, right, values)
+}
+
+/// Whether an implementation satisfies a trait constraint for some choice of the parameters that the constraint names.
+pub(in crate::compilation) fn implementation_may_satisfy(
+    header: &ImplementationHeader,
+    subject: TypeId,
+    application: TraitApplicationId,
+    values: &SemanticValueStore,
+) -> bool {
+    let open = named_parameters(
+        [
+            SemanticReference::Type(subject),
+            SemanticReference::Substitution(values.trait_application_data(application).substitution()),
+        ],
+        values,
+    );
+
+    // The constraint can name parameters of this same implementation, and the two uses of one can differ.
+    if header.parameters().iter().any(|parameter| open.contains(parameter)) {
+        return true;
+    }
+
+    let mut unifier = SemanticUnifier::new(header.parameters(), &open, values);
+
+    unifier.types_may_overlap(header.subject(), subject)
+        && unifier.trait_applications_may_overlap(header.trait_application(), application)
 }
 
 fn substitutions(

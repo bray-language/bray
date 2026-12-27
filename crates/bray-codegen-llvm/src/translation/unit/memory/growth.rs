@@ -82,6 +82,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (original, llvm_type, value, fields) =
             self.load_owned_memory(storage, self.operand_type(storage), "memory.storage")?;
+
         let copy = self.allocate_temporary(llvm_type, "memory.storage.lent")?;
 
         llvm(self.builder.build_store(copy, value))?;

@@ -143,7 +143,7 @@ impl CatalogTokenSpelling {
 }
 
 #[cfg(any(test, feature = "generation"))]
-const SOURCES: [CatalogSource; 23] = [
+const SOURCES: [CatalogSource; 24] = [
     CatalogSource::new(
         CatalogSourceId::new(0),
         CatalogKind::CompilerKnown,
@@ -248,36 +248,42 @@ const SOURCES: [CatalogSource; 23] = [
     ),
     CatalogSource::new(
         CatalogSourceId::new(17),
+        CatalogKind::RecognizedStandardLibrary,
+        "catalog/recognized/simd.braydef",
+        include_str!("../../catalog/recognized/simd.braydef"),
+    ),
+    CatalogSource::new(
+        CatalogSourceId::new(18),
         CatalogKind::CompilerKnown,
         "catalog/ambient/capabilities.braydef",
         include_str!("../../catalog/ambient/capabilities.braydef"),
     ),
     CatalogSource::new(
-        CatalogSourceId::new(18),
+        CatalogSourceId::new(19),
         CatalogKind::CompilerKnown,
         "catalog/ambient/sequence.braydef",
         include_str!("../../catalog/ambient/sequence.braydef"),
     ),
     CatalogSource::new(
-        CatalogSourceId::new(19),
+        CatalogSourceId::new(20),
         CatalogKind::CompilerKnown,
         "catalog/ambient/nullable.braydef",
         include_str!("../../catalog/ambient/nullable.braydef"),
     ),
     CatalogSource::new(
-        CatalogSourceId::new(20),
+        CatalogSourceId::new(21),
         CatalogKind::CompilerKnown,
         "catalog/ambient/generator.braydef",
         include_str!("../../catalog/ambient/generator.braydef"),
     ),
     CatalogSource::new(
-        CatalogSourceId::new(21),
+        CatalogSourceId::new(22),
         CatalogKind::CompilerKnown,
         "catalog/ambient/folds.braydef",
         include_str!("../../catalog/ambient/folds.braydef"),
     ),
     CatalogSource::new(
-        CatalogSourceId::new(22),
+        CatalogSourceId::new(23),
         CatalogKind::CompilerKnown,
         "catalog/ambient/conditions.braydef",
         include_str!("../../catalog/ambient/conditions.braydef"),
@@ -313,7 +319,7 @@ mod tests {
             .map(|path| format!("catalog/{path}"))
             .collect::<Vec<_>>();
 
-        assert_eq!(sources.len(), 23);
+        assert_eq!(sources.len(), 24);
 
         assert_eq!(
             sources.iter().map(|source| source.relative_path()).collect::<Vec<_>>(),
@@ -336,7 +342,7 @@ mod tests {
                 .iter()
                 .filter(|source| source.kind() == CatalogKind::RecognizedStandardLibrary)
                 .count(),
-            7
+            8
         );
 
         for (index, source) in sources.iter().enumerate() {

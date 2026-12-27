@@ -1,8 +1,6 @@
 use std::collections::BTreeSet;
 
-use bray_bound_tree::{
-    AnyBoundNodeId, BoundExpressionId, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome, walk_bound_unit_view,
-};
+use bray_bound_tree::{AnyBoundNodeId, BoundExpressionId, BoundWalkEvent};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -30,7 +28,7 @@ where
     let mut calls: Vec<OpenCall> = Vec::new();
     let mut selected = BTreeSet::new();
 
-    let outcome = walk_bound_unit_view(request.view(), root, |event| {
+    for event in request.view().walk(root) {
         match event {
             BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
                 if let Some(call) = calls.last_mut() {
@@ -62,15 +60,7 @@ where
             }
             BoundWalkEvent::Enter(_) | BoundWalkEvent::Exit(_) => {}
         }
-
-        BoundWalkControl::Continue
-    });
-
-    match outcome {
-        BoundWalkOutcome::Completed => selected,
-        BoundWalkOutcome::Stopped => unreachable!("the walk visits every node"),
-        BoundWalkOutcome::MissingNode(node) => {
-            panic!("bound node {node:?} must belong to the committed tree and checked inputs")
-        }
     }
+
+    selected
 }

@@ -1,8 +1,8 @@
 //! Bound inspection report construction and rendering.
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundCallableBodyKind, BoundUnit, BoundWalkControl, BoundWalkEvent, BoundWalkOutcome,
-    CheckedExpressionTypes, CheckedSemanticSelections, StoragePlan, walk_bound_unit_view,
+    AnyBoundNodeId, BoundCallableBodyKind, BoundUnit, BoundWalkEvent, CheckedExpressionTypes,
+    CheckedSemanticSelections, StoragePlan,
 };
 use bray_compilation::{Compilation, FactQueryError};
 use bray_diagnostics::DiagnosticBag;
@@ -273,50 +273,29 @@ fn build_tree(
 ) -> Result<InspectionBoundNode, BoundInspectionRenderError> {
     let mut stack = Vec::<InspectionBoundNode>::new();
     let mut root = None;
-    let mut error = None;
 
-    let outcome = walk_bound_unit_view(unit.view(), unit.root(), |event| {
+    for event in unit.view().walk(unit.root()) {
         match event {
-            BoundWalkEvent::Enter(id) => {
-                match inspection_node(unit, id, types, selections, storage, symbols, semantic_values, sources) {
-                    Ok(node) => stack.push(node),
-                    Err(node_error) => {
-                        error = Some(node_error);
-
-                        return BoundWalkControl::Stop;
-                    }
-                }
-            }
+            BoundWalkEvent::Enter(id) => stack.push(inspection_node(
+                unit,
+                id,
+                types,
+                selections,
+                storage,
+                symbols,
+                semantic_values,
+                sources,
+            )?),
             BoundWalkEvent::Exit(_) => {
-                let node = stack.pop().expect("bound traversal must exit an entered node");
+                let node = stack.pop().expect("a walk leaves only nodes that it entered");
 
                 match stack.last_mut() {
                     Some(parent) => parent.children.push(node),
-                    None if root.is_none() => root = Some(node),
-                    None => panic!("bound traversal must produce exactly one root: unit={:?}", unit.key()),
+                    None => root = Some(node),
                 }
             }
         }
-
-        BoundWalkControl::Continue
-    });
-
-    if let Some(error) = error {
-        return Err(error);
     }
-
-    assert_eq!(
-        outcome,
-        BoundWalkOutcome::Completed,
-        "bound inspection traversal must complete: unit={:?}",
-        unit.key()
-    );
-
-    assert!(
-        stack.is_empty(),
-        "bound inspection traversal must exit every node: unit={:?}",
-        unit.key()
-    );
 
     Ok(root.expect("bound inspection traversal must produce its root"))
 }
