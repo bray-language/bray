@@ -78,9 +78,9 @@ trusted internal func native_thread_entry() -> FunctionPointer<std.os.windows.Be
 @abi(c)
 trusted internal func platform_thread_create(
     pos entry: FunctionPointer<std.os.windows.BeginThreadRoutine>,
-    pos context: DataPointer<u8>,
-    pos owner: DataPointer<u64>,
-    pos native_error: DataPointer<i64>,
+    context: DataPointer<u8>,
+    owner: DataPointer<u64>,
+    native_error: DataPointer<i64>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted core.memory.valid_write<u64>(pointer = owner, count = 1),
@@ -103,9 +103,9 @@ trusted internal func platform_thread_create(
 {
     let observed: (std.platform.PlatformStatus, u64, i64) = trusted internal prepare_thread_create(
         entry,
-        context,
-        owner,
-        native_error,
+        context = context,
+        owner = owner,
+        native_error = native_error,
     );
 
     if internal std.platform.successful_status(observed.0)
@@ -122,9 +122,9 @@ trusted internal func platform_thread_create(
 
 trusted internal func prepare_thread_create(
     pos entry: FunctionPointer<std.os.windows.BeginThreadRoutine>,
-    pos context: DataPointer<u8>,
-    pos owner: DataPointer<u64>,
-    pos native_error: DataPointer<i64>,
+    context: DataPointer<u8>,
+    owner: DataPointer<u64>,
+    native_error: DataPointer<i64>,
 ) -> (std.platform.PlatformStatus, u64, i64)
     requires(
         trusted core.memory.valid_write<u64>(pointer = owner, count = 1),
@@ -179,7 +179,7 @@ trusted internal func platform_thread_join(pos owner: u64) -> std.platform.Platf
     uses(foreign_call)
 {
     let handle: DataPointer<u8> = internal std.platform.handle_pointer(owner);
-    let waited: u32 = trusted std.os.windows.wait_for_single_object(handle, std.os.windows.INFINITE);
+    let waited: u32 = trusted std.os.windows.wait_for_single_object(handle, milliseconds = std.os.windows.INFINITE);
 
     if waited != std.os.windows.WAIT_OBJECT_0
     {
@@ -310,7 +310,7 @@ trusted internal func platform_thread_storage_store(
         return internal std.platform.invalid_input_status();
     }
 
-    if trusted std.os.windows.fls_set_value(std.numeric.truncate_to<u32>(key), value) == 0
+    if trusted std.os.windows.fls_set_value(std.numeric.truncate_to<u32>(key), value = value) == 0
     {
         return internal std.platform.windows_error_status();
     }

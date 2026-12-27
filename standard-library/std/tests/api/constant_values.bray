@@ -7,9 +7,9 @@ using std.sync;
 using std.testing;
 using std.time;
 
-const DELAY: Result<std.time.Duration, std.time.ClockError> = std.time.Duration(1, 5);
+const DELAY: Result<std.time.Duration, std.time.ClockError> = std.time.Duration(1, nanoseconds = 5);
 
-const LATE: Result<std.time.Duration, std.time.ClockError> = std.time.Duration(1, 1000000000);
+const LATE: Result<std.time.Duration, std.time.ClockError> = std.time.Duration(1, nanoseconds = 1000000000);
 
 const STAMP: Result<std.time.Timestamp, std.time.ClockError> = std.time.Timestamp(7);
 

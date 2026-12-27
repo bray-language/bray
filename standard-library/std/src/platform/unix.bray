@@ -542,7 +542,7 @@ trusted internal func terminated_byte_length(pos pointer: DataPointer<u8>, limit
             trusted core.memory.initialized_range_as<u8>(pointer = pointer, count = result + 1),
     )
 {
-    let length: usize = trusted std.os.unix.narrow_string_length(pointer, limit);
+    let length: usize = trusted std.os.unix.narrow_string_length(pointer, limit = limit);
 
     if length >= limit
     {

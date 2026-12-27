@@ -68,7 +68,7 @@ internal struct OrderedTreeNodes
     {
         _ = capacity;
 
-        return ordered_tree_previous_end(&self.nodes, position);
+        return ordered_tree_previous_end(&self.nodes, position = position);
     }
 
     mut func vacate(pos index: usize)
@@ -186,7 +186,7 @@ trusted internal func ordered_tree_node<Item>(pos tree: &OrderedTree<Item>, pos 
 /// Returns the end of the last item before the slot `position`, or zero when there is none.
 trusted internal func ordered_tree_previous_end(
     pos storage: &std.memory.RawBuffer<OrderedTreeNode>,
-    pos position: usize
+    position: usize
 ) -> usize
     executes(total)
     uses(raw_memory)
@@ -209,7 +209,7 @@ trusted internal func ordered_tree_previous_end(
 
         if end > nodes[node].first
         {
-            return ordered_tree_slot(node, end);
+            return ordered_tree_slot(node, position = end);
         }
     }
 
@@ -221,7 +221,7 @@ trusted internal func ordered_tree_previous_end(
         {
             if nodes[node].length > nodes[node].first
             {
-                return ordered_tree_slot(node, nodes[node].length);
+                return ordered_tree_slot(node, position = nodes[node].length);
             }
         }
     }
@@ -244,7 +244,7 @@ trusted internal func ordered_tree_shorten(pos storage: &mut std.memory.RawBuffe
 }
 
 /// Returns the index of the slot at a position of a node. The storage has a slot for each of them, so this can't wrap.
-internal func ordered_tree_slot(pos node: usize, pos position: usize) -> usize
+internal func ordered_tree_slot(pos node: usize, position: usize) -> usize
     executes(pure, total)
 {
     return std.numeric.wrapping_add<usize>(
@@ -257,7 +257,7 @@ trusted internal func ordered_tree_item<Item>(pos tree: &OrderedTree<Item>, plac
 {
     return internal std.memory.borrow_slot<Item>(
         &tree.storage.slots,
-        index = ordered_tree_slot(place.node, place.position),
+        index = ordered_tree_slot(place.node, position = place.position),
     );
 }
 
@@ -268,6 +268,6 @@ trusted internal func ordered_tree_item_mut<Item>(
 {
     return internal std.memory.borrow_slot_mut<Item>(
         &mut tree.storage.slots,
-        index = ordered_tree_slot(place.node, place.position)
+        index = ordered_tree_slot(place.node, position = place.position)
     );
 }

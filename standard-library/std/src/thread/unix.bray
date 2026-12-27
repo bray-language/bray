@@ -55,9 +55,9 @@ trusted internal func native_thread_entry() -> FunctionPointer<std.os.unix.Threa
 @abi(c)
 trusted internal func platform_thread_create(
     pos entry: FunctionPointer<std.os.unix.ThreadStartRoutine>,
-    pos context: DataPointer<u8>,
-    pos owner: DataPointer<u64>,
-    pos native_error: DataPointer<i64>,
+    context: DataPointer<u8>,
+    owner: DataPointer<u64>,
+    native_error: DataPointer<i64>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted core.memory.valid_write<u64>(pointer = owner, count = 1),
@@ -80,9 +80,9 @@ trusted internal func platform_thread_create(
 {
     let observed: (std.platform.PlatformStatus, u64, i64) = trusted internal prepare_thread_create(
         entry,
-        context,
-        owner,
-        native_error,
+        context = context,
+        owner = owner,
+        native_error = native_error,
     );
 
     if internal std.platform.successful_status(observed.0)
@@ -99,9 +99,9 @@ trusted internal func platform_thread_create(
 
 trusted internal func prepare_thread_create(
     pos entry: FunctionPointer<std.os.unix.ThreadStartRoutine>,
-    pos context: DataPointer<u8>,
-    pos owner: DataPointer<u64>,
-    pos native_error: DataPointer<i64>,
+    context: DataPointer<u8>,
+    owner: DataPointer<u64>,
+    native_error: DataPointer<i64>,
 ) -> (std.platform.PlatformStatus, u64, i64)
     requires(
         trusted core.memory.valid_write<u64>(pointer = owner, count = 1),
@@ -149,7 +149,7 @@ trusted internal func prepare_thread_create(
 @abi(c)
 trusted internal func platform_thread_join(pos owner: u64) -> std.platform.PlatformStatus
 {
-    let status: i32 = std.os.unix.pthread_join(owner, std.memory.null<DataPointer<u8>>());
+    let status: i32 = std.os.unix.pthread_join(owner, result = std.memory.null<DataPointer<u8>>());
 
     if status != 0
     {

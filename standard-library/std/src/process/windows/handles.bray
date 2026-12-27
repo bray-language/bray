@@ -95,7 +95,7 @@ trusted internal func windows_child_handles(
 
             if trusted std.os.windows.create_pipe(
                 std.memory.address_of_mut<DataPointer<u8>>(&mut read_pipe),
-                std.memory.address_of_mut<DataPointer<u8>>(&mut write_pipe),
+                write_pipe = std.memory.address_of_mut<DataPointer<u8>>(&mut write_pipe),
                 security = security,
                 size = 0,
             ) == 0

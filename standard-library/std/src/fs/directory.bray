@@ -84,7 +84,7 @@ trusted internal func acquire_directory(pos path: &std.path.Path) -> Result<Dire
 
     let status: std.platform.PlatformStatus = trusted platform_directory_open(
         platform_path(path),
-        std.memory.address_of_mut<u64>(&mut handle),
+        opened = std.memory.address_of_mut<u64>(&mut handle),
     );
 
     try checked_platform_status(status);
@@ -157,10 +157,10 @@ trusted internal func read_directory_entry(
     let status: std.platform.PlatformStatus = trusted platform_directory_next(
         handle,
         destination,
-        capacity as u64,
-        std.memory.address_of_mut<u64>(&mut length),
-        std.memory.address_of_mut<u32>(&mut present),
-        std.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata),
+        capacity = capacity as u64,
+        length = std.memory.address_of_mut<u64>(&mut length),
+        present = std.memory.address_of_mut<u32>(&mut present),
+        metadata = std.memory.address_of_mut<PlatformFileMetadata>(&mut result_metadata),
     );
 
     try checked_platform_status(status);
@@ -178,7 +178,7 @@ trusted internal func read_directory_entry(
 
 trusted internal func directory_entry_from_buffer(
     pos buffer: &[u8],
-    pos metadata: PlatformFileMetadata
+    metadata: PlatformFileMetadata
 ) -> Result<DirectoryEntry, std.io.IoError>
 {
     let path: std.path.Path = try trusted internal directory_entry_path(
@@ -208,7 +208,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
 
     if initial.0 == 1
     {
-        let entry: DirectoryEntry = try directory_entry_from_buffer(&inline_bytes[0..initial.1], initial.2);
+        let entry: DirectoryEntry = try directory_entry_from_buffer(&inline_bytes[0..initial.1], metadata = initial.2);
 
         return Ok(entry);
     }
@@ -240,7 +240,7 @@ trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?,
         if observed.0 == 1
         {
             let bytes: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
-            let entry: DirectoryEntry = try directory_entry_from_buffer(&bytes[0..observed.1], observed.2);
+            let entry: DirectoryEntry = try directory_entry_from_buffer(&bytes[0..observed.1], metadata = observed.2);
 
             return Ok(entry);
         }

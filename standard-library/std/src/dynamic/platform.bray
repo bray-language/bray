@@ -154,8 +154,8 @@ internal func system_library_value(pos identity: SystemLibrary) -> u32
 @abi(c)
 trusted internal func platform_dynamic_library_open_path(
     pos path: std.fs.PlatformPath,
-    pos policy: u32,
-    pos opened: DataPointer<u64>,
+    policy: u32,
+    opened: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
@@ -173,8 +173,8 @@ trusted internal func platform_dynamic_library_open_path(
 {
     let prepared: Result<u64, std.platform.PlatformStatus> = trusted internal prepare_dynamic_library_open_path(
         path,
-        policy,
-        opened,
+        policy = policy,
+        opened = opened,
     );
 
     match consume prepared
@@ -193,8 +193,8 @@ trusted internal func platform_dynamic_library_open_path(
 trusted internal func platform_dynamic_library_symbol(
     pos handle: u64,
     pos name: DataPointer<u8>,
-    pos length: u64,
-    pos address: DataPointer<DataPointer<u8>>,
+    length: u64,
+    address: DataPointer<DataPointer<u8>>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted library_handle_live(handle = handle),
@@ -212,7 +212,7 @@ trusted internal func platform_dynamic_library_symbol(
     uses(raw_memory, unchecked_init)
 {
     let prepared: Result<DataPointer<u8>, std.platform.PlatformStatus> =
-        trusted internal prepare_dynamic_library_symbol(handle, name, length, address);
+        trusted internal prepare_dynamic_library_symbol(handle, name, length = length, address = address);
 
     match consume prepared
     {
@@ -229,8 +229,8 @@ trusted internal func platform_dynamic_library_symbol(
 @abi(c)
 trusted internal func platform_dynamic_library_open_system(
     pos identity: u32,
-    pos policy: u32,
-    pos opened: DataPointer<u64>,
+    policy: u32,
+    opened: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
@@ -245,8 +245,8 @@ trusted internal func platform_dynamic_library_open_system(
 {
     let prepared: Result<u64, std.platform.PlatformStatus> = trusted internal prepare_dynamic_library_open_system(
         identity,
-        policy,
-        opened,
+        policy = policy,
+        opened = opened,
     );
 
     match consume prepared

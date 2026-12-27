@@ -28,12 +28,12 @@ internal struct SpawnStorage
 
 trusted internal func platform_child_spawn(
     pos executable: &[u8],
-    pos arguments: &[&[u8]],
-    pos environment: &[PlatformEnvironmentEntry],
-    pos child: &mut u64,
-    pos standard_input: &mut u64,
-    pos standard_output: &mut u64,
-    pos standard_error: &mut u64,
+    arguments: &[&[u8]],
+    environment: &[PlatformEnvironmentEntry],
+    child: &mut u64,
+    standard_input: &mut u64,
+    standard_output: &mut u64,
+    standard_error: &mut u64,
     working_directory: &[u8],
     standard_input_policy: u32,
     standard_output_policy: u32,
@@ -75,8 +75,8 @@ trusted internal func platform_child_spawn(
 
     let storage: SpawnStorage = match internal spawn_storage(
         executable,
-        arguments,
-        environment,
+        arguments = arguments,
+        environment = environment,
         program = program_span,
         working_directory_span = working_directory,
     )
@@ -190,7 +190,7 @@ trusted internal func platform_child_spawn(
     {
         _ = std.os.unix.signal(process, force = true);
         let mut ignored: i32 = 0;
-        _ = std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut ignored));
+        _ = std.os.unix.wait(process, status = std.memory.address_of_mut<i32>(&mut ignored));
 
         internal release_parent_descriptors(input);
         internal release_parent_descriptors(output);
@@ -227,8 +227,8 @@ trusted internal func platform_child_spawn(
 @abi(c)
 trusted internal func platform_child_wait(
     pos child: u64,
-    pos terminal: DataPointer<u32>,
-    pos status: DataPointer<PlatformExitStatus>,
+    terminal: DataPointer<u32>,
+    status: DataPointer<PlatformExitStatus>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted child_handle_live(handle = child),
@@ -241,8 +241,8 @@ trusted internal func platform_child_wait(
 {
     let prepared: Result<PlatformExitStatus, std.platform.PlatformStatus> = trusted internal prepare_child_wait(
         child,
-        terminal,
-        status,
+        terminal = terminal,
+        status = status,
     );
 
     match consume prepared
@@ -260,8 +260,8 @@ trusted internal func platform_child_wait(
 
 trusted internal func prepare_child_wait(
     pos child: u64,
-    pos terminal: DataPointer<u32>,
-    pos status: DataPointer<PlatformExitStatus>,
+    terminal: DataPointer<u32>,
+    status: DataPointer<PlatformExitStatus>,
 ) -> Result<PlatformExitStatus, std.platform.PlatformStatus>
     requires(
         trusted child_handle_live(handle = child),
@@ -287,7 +287,7 @@ trusted internal func prepare_child_wait(
 
     loop
     {
-        let waited: i32 = std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut native_status));
+        let waited: i32 = std.os.unix.wait(process, status = std.memory.address_of_mut<i32>(&mut native_status));
 
         if waited == process
         {
@@ -306,7 +306,7 @@ trusted internal func prepare_child_wait(
 }
 
 @abi(c)
-trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) -> std.platform.PlatformStatus
+trusted internal func platform_child_terminate(pos child: u64, mode: u32) -> std.platform.PlatformStatus
     requires(trusted child_handle_live(handle = child))
 {
     if mode > 1
@@ -331,7 +331,7 @@ trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) ->
 @abi(c)
 trusted internal func platform_child_reap(
     pos child: u64,
-    pos status: DataPointer<PlatformExitStatus>,
+    status: DataPointer<PlatformExitStatus>,
 ) -> std.platform.PlatformStatus
     requires(trusted child_handle_live(handle = child))
 {
@@ -364,7 +364,7 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
 
     loop
     {
-        let waited: i32 = std.os.unix.wait(process, std.memory.address_of_mut<i32>(&mut status));
+        let waited: i32 = std.os.unix.wait(process, status = std.memory.address_of_mut<i32>(&mut status));
 
         if waited == process
         {

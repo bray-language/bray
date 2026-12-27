@@ -13,8 +13,8 @@ using internal std.platform;
 
 trusted internal func prepare_dynamic_library_open_path(
     pos path: std.fs.PlatformPath,
-    pos policy: u32,
-    pos opened: DataPointer<u64>,
+    policy: u32,
+    opened: DataPointer<u64>,
 ) -> Result<u64, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
@@ -56,8 +56,8 @@ trusted internal func prepare_dynamic_library_open_path(
 
 trusted internal func prepare_dynamic_library_open_system(
     pos identity: u32,
-    pos policy: u32,
-    pos opened: DataPointer<u64>,
+    policy: u32,
+    opened: DataPointer<u64>,
 ) -> Result<u64, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_write<u64>(pointer = opened, count = 1),
@@ -109,8 +109,8 @@ trusted internal func load_windows_library(
 trusted internal func prepare_dynamic_library_symbol(
     pos handle: u64,
     pos name: DataPointer<u8>,
-    pos length: u64,
-    pos address: DataPointer<DataPointer<u8>>,
+    length: u64,
+    address: DataPointer<DataPointer<u8>>,
 ) -> Result<DataPointer<u8>, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = name, count = length as usize),

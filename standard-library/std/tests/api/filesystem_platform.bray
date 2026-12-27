@@ -137,10 +137,10 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
     let short: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_next(
         try internal std.fs.open_directory_handle(&directory),
         std.memory.address_of_mut<u8>(&mut tiny[0]),
-        1,
-        std.memory.address_of_mut<u64>(&mut length),
-        std.memory.address_of_mut<u32>(&mut present),
-        std.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
+        capacity = 1,
+        length = std.memory.address_of_mut<u64>(&mut length),
+        present = std.memory.address_of_mut<u32>(&mut present),
+        metadata = std.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
     );
 
     assert(short.category == 0 && present == 2 && length > 1);
@@ -150,10 +150,10 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
     let next: std.platform.PlatformStatus = trusted internal std.fs.platform_directory_next(
         try internal std.fs.open_directory_handle(&directory),
         internal std.memory.slice_pointer_mut<u8>(&mut name[..], count = 1024),
-        1024,
-        std.memory.address_of_mut<u64>(&mut length),
-        std.memory.address_of_mut<u32>(&mut present),
-        std.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
+        capacity = 1024,
+        length = std.memory.address_of_mut<u64>(&mut length),
+        present = std.memory.address_of_mut<u32>(&mut present),
+        metadata = std.memory.address_of_mut<std.fs.PlatformFileMetadata>(&mut value),
     );
 
     assert(next.category == 0 && present == 1 && length <= 1024);

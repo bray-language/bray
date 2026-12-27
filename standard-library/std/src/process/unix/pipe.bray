@@ -8,8 +8,8 @@ using internal std.platform;
 trusted internal func platform_process_pipe_read(
     pos handle: u64,
     pos destination: DataPointer<u8>,
-    pos length: u64,
-    pos transferred: DataPointer<u64>,
+    length: u64,
+    transferred: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted pipe_handle_live(handle = handle),
@@ -36,8 +36,8 @@ trusted internal func platform_process_pipe_read(
 trusted internal func platform_process_pipe_write(
     pos handle: u64,
     pos source: DataPointer<u8>,
-    pos length: u64,
-    pos transferred: DataPointer<u64>,
+    length: u64,
+    transferred: DataPointer<u64>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted pipe_handle_live(handle = handle),

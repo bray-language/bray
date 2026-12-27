@@ -8,8 +8,8 @@ using std.os.windows;
 
 trusted internal func prepare_entropy_fill(
     pos destination: DataPointer<u8>,
-    pos length: u64,
-    pos transferred: DataPointer<u64>,
+    length: u64,
+    transferred: DataPointer<u64>,
 ) -> Result<usize, PlatformStatus>
     requires(
         trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),

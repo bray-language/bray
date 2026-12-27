@@ -89,14 +89,14 @@ extern trusted func allocate_ordinary(pos bytes: usize) -> DataPointer<u8>
 @link(name = "c", kind = system)
 @symbol(name = "aligned_alloc")
 @abi(c)
-extern trusted func aligned_allocate(pos alignment: usize, pos bytes: usize) -> DataPointer<u8>
+extern trusted func aligned_allocate(alignment: usize, bytes: usize) -> DataPointer<u8>
     executes(total)
     uses(foreign_call);
 
 @link(name = "c", kind = system)
 @symbol(name = "realloc")
 @abi(c)
-extern trusted func resize(pos allocation: DataPointer<u8>, pos bytes: usize) -> DataPointer<u8>
+extern trusted func resize(pos allocation: DataPointer<u8>, bytes: usize) -> DataPointer<u8>
     executes(total)
     uses(foreign_call);
 

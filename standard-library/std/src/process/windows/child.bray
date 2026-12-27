@@ -26,12 +26,12 @@ internal struct WindowsSpawnStorage
 
 trusted internal func platform_child_spawn(
     pos executable: &[u8],
-    pos arguments: &[&[u8]],
-    pos environment: &[PlatformEnvironmentEntry],
-    pos child: &mut u64,
-    pos standard_input: &mut u64,
-    pos standard_output: &mut u64,
-    pos standard_error: &mut u64,
+    arguments: &[&[u8]],
+    environment: &[PlatformEnvironmentEntry],
+    child: &mut u64,
+    standard_input: &mut u64,
+    standard_output: &mut u64,
+    standard_error: &mut u64,
     working_directory: &[u8],
     standard_input_policy: u32,
     standard_output_policy: u32,
@@ -46,8 +46,8 @@ trusted internal func platform_child_spawn(
 
     let storage: WindowsSpawnStorage = match internal windows_spawn_storage(
         executable,
-        arguments,
-        environment,
+        arguments = arguments,
+        environment = environment,
         working_directory = working_directory,
     )
     {
@@ -241,7 +241,7 @@ trusted internal func platform_child_spawn(
 
     let created: i32 = trusted std.os.windows.create_process_w(
         internal windows_text_pointer(&storage.executable),
-        internal windows_text_pointer(&storage.command_line),
+        command_line = internal windows_text_pointer(&storage.command_line),
         process_security = std.memory.null<u8>(),
         thread_security = std.memory.null<u8>(),
         inherit_handles = 1,
@@ -317,8 +317,8 @@ trusted internal func platform_child_spawn(
 @abi(c)
 trusted internal func platform_child_wait(
     pos child: u64,
-    pos terminal: DataPointer<u32>,
-    pos status: DataPointer<PlatformExitStatus>,
+    terminal: DataPointer<u32>,
+    status: DataPointer<PlatformExitStatus>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted child_handle_live(handle = child),
@@ -329,7 +329,7 @@ trusted internal func platform_child_wait(
     )
     uses(raw_memory, unchecked_init)
 {
-    match consume trusted internal prepare_child_wait(child, terminal, status)
+    match consume trusted internal prepare_child_wait(child, terminal = terminal, status = status)
     {
         case Ok(value)
         {
@@ -345,8 +345,8 @@ trusted internal func platform_child_wait(
 // Waiting and querying the process cannot access or release the caller's output slots.
 trusted internal func prepare_child_wait(
     pos child: u64,
-    pos terminal: DataPointer<u32>,
-    pos status: DataPointer<PlatformExitStatus>,
+    terminal: DataPointer<u32>,
+    status: DataPointer<PlatformExitStatus>,
 ) -> Result<PlatformExitStatus, std.platform.PlatformStatus>
     requires(
         trusted child_handle_live(handle = child),
@@ -384,7 +384,10 @@ trusted internal func prepare_child_wait(
 
     let mut exit_code: u32 = std.os.windows.STILL_ACTIVE;
 
-    if trusted std.os.windows.get_exit_code_process(process, std.memory.address_of_mut<u32>(&mut exit_code)) == 0
+    if trusted std.os.windows.get_exit_code_process(
+        process,
+        exit_code = std.memory.address_of_mut<u32>(&mut exit_code)
+    ) == 0
     {
         return Error(internal std.platform.windows_error_status());
     }
@@ -404,7 +407,7 @@ trusted internal func prepare_child_wait(
 }
 
 @abi(c)
-trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) -> std.platform.PlatformStatus
+trusted internal func platform_child_terminate(pos child: u64, mode: u32) -> std.platform.PlatformStatus
     requires(trusted child_handle_live(handle = child))
     uses(foreign_call)
 {
@@ -427,7 +430,10 @@ trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) ->
 
     let mut exit_code: u32 = std.os.windows.STILL_ACTIVE;
 
-    if trusted std.os.windows.get_exit_code_process(process, std.memory.address_of_mut<u32>(&mut exit_code)) == 0
+    if trusted std.os.windows.get_exit_code_process(
+        process,
+        exit_code = std.memory.address_of_mut<u32>(&mut exit_code)
+    ) == 0
     {
         return internal std.platform.windows_error_status();
     }
@@ -448,7 +454,7 @@ trusted internal func platform_child_terminate(pos child: u64, pos mode: u32) ->
 @abi(c)
 trusted internal func platform_child_reap(
     pos child: u64,
-    pos status: DataPointer<PlatformExitStatus>,
+    status: DataPointer<PlatformExitStatus>,
 ) -> std.platform.PlatformStatus
     requires(trusted child_handle_live(handle = child))
 {
@@ -474,7 +480,10 @@ trusted internal func platform_child_dispose(pos child: u64) -> std.platform.Pla
 
     let mut exit_code: u32 = std.os.windows.STILL_ACTIVE;
 
-    if trusted std.os.windows.get_exit_code_process(process, std.memory.address_of_mut<u32>(&mut exit_code)) == 0
+    if trusted std.os.windows.get_exit_code_process(
+        process,
+        exit_code = std.memory.address_of_mut<u32>(&mut exit_code)
+    ) == 0
     {
         return internal std.platform.windows_error_status();
     }

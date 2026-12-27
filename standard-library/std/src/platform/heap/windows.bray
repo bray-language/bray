@@ -40,7 +40,7 @@ trusted internal func deallocate(pos allocation: DataPointer<u8>) -> unit
 @link(name = "ucrt", kind = system)
 @symbol(name = "_aligned_malloc")
 @abi(c)
-extern trusted func aligned_allocate(pos bytes: usize, pos alignment: usize) -> DataPointer<u8>
+extern trusted func aligned_allocate(bytes: usize, alignment: usize) -> DataPointer<u8>
     executes(total)
     uses(foreign_call);
 
@@ -49,8 +49,8 @@ extern trusted func aligned_allocate(pos bytes: usize, pos alignment: usize) -> 
 @abi(c)
 extern trusted func aligned_reallocate(
     pos allocation: DataPointer<u8>,
-    pos bytes: usize,
-    pos alignment: usize,
+    bytes: usize,
+    alignment: usize,
 ) -> DataPointer<u8>
     executes(total)
     uses(foreign_call);

@@ -154,7 +154,7 @@ callable ThreadStorageDestructor =
 @link(name = "c", kind = system)
 @symbol(name = "clock_gettime")
 @abi(c)
-extern trusted func clock_gettime(pos clock: i32, pos time: DataPointer<Timespec>) -> i32
+extern trusted func clock_gettime(pos clock: i32, time: DataPointer<Timespec>) -> i32
     uses(foreign_call);
 
 // Error state: returns minus one and sets ERRNO.
@@ -185,7 +185,7 @@ extern trusted func close_directory(pos directory: DataPointer<u8>) -> i32
 @link(name = "c", kind = system)
 @symbol(name = "mkdirat")
 @abi(c)
-extern trusted func create_directory_at(pos directory: i32, pos path: DataPointer<u8>, pos mode: u32) -> i32
+extern trusted func create_directory_at(pos directory: i32, path: DataPointer<u8>, mode: u32) -> i32
     uses(foreign_call);
 
 // Error state: returns minus one and sets the C runtime error state.
@@ -234,7 +234,7 @@ extern trusted func dlerror() -> DataPointer<u8>
 @link(name = "dl", kind = dynamic)
 @symbol(name = "dlopen")
 @abi(c)
-extern trusted func dlopen(pos path: DataPointer<u8>, pos mode: i32) -> DataPointer<u8>
+extern trusted func dlopen(pos path: DataPointer<u8>, mode: i32) -> DataPointer<u8>
     uses(foreign_call);
 
 // Error state: returns null and records dynamic loader state when lookup fails.
@@ -244,7 +244,7 @@ extern trusted func dlopen(pos path: DataPointer<u8>, pos mode: i32) -> DataPoin
 @link(name = "dl", kind = dynamic)
 @symbol(name = "dlsym")
 @abi(c)
-extern trusted func dlsym(pos handle: DataPointer<u8>, pos name: DataPointer<u8>) -> DataPointer<u8>
+extern trusted func dlsym(pos handle: DataPointer<u8>, name: DataPointer<u8>) -> DataPointer<u8>
     uses(foreign_call);
 
 // Ownership: the C runtime owns the current native thread storage.
@@ -288,7 +288,7 @@ extern trusted func fcntl(pos descriptor: i32, pos operation: i32, ...) -> i32
 @link(name = "c", kind = system)
 @symbol(name = "fstat")
 @abi(c)
-extern trusted func file_status(pos descriptor: i32, pos status: DataPointer<u8>) -> i32
+extern trusted func file_status(pos descriptor: i32, status: DataPointer<u8>) -> i32
     uses(foreign_call);
 
 // Error state: returns minus one and sets the C runtime error state.
@@ -300,9 +300,9 @@ extern trusted func file_status(pos descriptor: i32, pos status: DataPointer<u8>
 @abi(c)
 extern trusted func file_status_at(
     pos directory: i32,
-    pos path: DataPointer<u8>,
-    pos status: DataPointer<u8>,
-    pos flags: i32
+    path: DataPointer<u8>,
+    status: DataPointer<u8>,
+    flags: i32
 ) -> i32
     uses(foreign_call);
 
@@ -323,7 +323,7 @@ extern trusted func fsync(pos descriptor: i32) -> i32
 @link(name = "c", kind = system)
 @symbol(name = "getcwd")
 @abi(c)
-extern trusted func getcwd(pos destination: DataPointer<u8>, pos capacity: usize) -> DataPointer<u8>
+extern trusted func getcwd(pos destination: DataPointer<u8>, capacity: usize) -> DataPointer<u8>
     requires(capacity != 0, trusted core.memory.valid_write<u8>(pointer = destination, count = capacity))
     ensures(core.memory.is_null<u8>(result) || trusted core.memory.nul_terminated_read(pointer = result))
     uses(foreign_call);
@@ -345,7 +345,7 @@ extern trusted func getpid() -> i32
 @link(name = "c", kind = system)
 @symbol(name = "getrandom")
 @abi(c)
-extern trusted func getrandom(pos destination: DataPointer<u8>, pos length: usize, pos flags: u32) -> isize
+extern trusted func getrandom(pos destination: DataPointer<u8>, length: usize, flags: u32) -> isize
     uses(foreign_call);
 
 // Error state: returns minus one and sets the C runtime error state.
@@ -355,7 +355,7 @@ extern trusted func getrandom(pos destination: DataPointer<u8>, pos length: usiz
 @link(name = "c", kind = system)
 @symbol(name = "kill")
 @abi(c)
-extern trusted func kill(pos process: i32, pos signal: i32) -> i32
+extern trusted func kill(pos process: i32, signal: i32) -> i32
     uses(foreign_call);
 
 // Error state: returns minus one and sets the C runtime error state.
@@ -365,7 +365,7 @@ extern trusted func kill(pos process: i32, pos signal: i32) -> i32
 @link(name = "c", kind = system)
 @symbol(name = "lseek")
 @abi(c)
-extern trusted func lseek(pos descriptor: i32, pos offset: i64, pos origin: i32) -> i64
+extern trusted func lseek(pos descriptor: i32, offset: i64, origin: i32) -> i64
     uses(foreign_call);
 
 // Error state: returns minus one and sets the C runtime error state.
@@ -375,7 +375,7 @@ extern trusted func lseek(pos descriptor: i32, pos offset: i64, pos origin: i32)
 @link(name = "c", kind = system)
 @symbol(name = "nanosleep")
 @abi(c)
-extern trusted func nanosleep(pos duration: DataPointer<Timespec>, pos remaining: DataPointer<Timespec>) -> i32
+extern trusted func nanosleep(pos duration: DataPointer<Timespec>, remaining: DataPointer<Timespec>) -> i32
     uses(foreign_call);
 
 // Ownership: the caller retains the live, unchanged NUL-terminated text.
@@ -384,7 +384,7 @@ extern trusted func nanosleep(pos duration: DataPointer<Timespec>, pos remaining
 @link(name = "c", kind = system)
 @symbol(name = "strnlen")
 @abi(c)
-extern trusted func narrow_string_length(pos text: DataPointer<u8>, pos limit: usize) -> usize
+extern trusted func narrow_string_length(pos text: DataPointer<u8>, limit: usize) -> usize
     requires(trusted core.memory.nul_terminated_read(pointer = text))
     ensures(
         result <= limit,
@@ -425,11 +425,11 @@ extern trusted func open_at(pos directory: i32, pos path: DataPointer<u8>, pos f
 @abi(c)
 extern trusted func posix_spawn(
     pos process: DataPointer<i32>,
-    pos path: DataPointer<u8>,
-    pos actions: DataPointer<PosixSpawnFileActions>,
-    pos attributes: DataPointer<u8>,
-    pos arguments: DataPointer<DataPointer<u8>>,
-    pos environment: DataPointer<DataPointer<u8>>
+    path: DataPointer<u8>,
+    actions: DataPointer<PosixSpawnFileActions>,
+    attributes: DataPointer<u8>,
+    arguments: DataPointer<DataPointer<u8>>,
+    environment: DataPointer<DataPointer<u8>>
 ) -> i32
     uses(foreign_call);
 
@@ -442,9 +442,9 @@ extern trusted func posix_spawn(
 @abi(c)
 extern trusted func pthread_create(
     pos thread: DataPointer<u64>,
-    pos attributes: DataPointer<PThreadAttribute>,
-    pos entry: ThreadStartRoutine,
-    pos context: DataPointer<u8>
+    attributes: DataPointer<PThreadAttribute>,
+    entry: ThreadStartRoutine,
+    context: DataPointer<u8>
 ) -> i32
     requires(
         trusted core.memory.valid_write<u64>(pointer = thread, count = 1),
@@ -481,7 +481,7 @@ extern trusted func pthread_getspecific(pos key: u32) -> DataPointer<u8>
 @link(name = "pthread", kind = system)
 @symbol(name = "pthread_join")
 @abi(c)
-extern trusted func pthread_join(pos thread: u64, pos result: DataPointer<DataPointer<u8>>) -> i32
+extern trusted func pthread_join(pos thread: u64, result: DataPointer<DataPointer<u8>>) -> i32
     uses(foreign_call);
 
 // Error state: returns a POSIX error number.
@@ -491,7 +491,7 @@ extern trusted func pthread_join(pos thread: u64, pos result: DataPointer<DataPo
 @link(name = "pthread", kind = system)
 @symbol(name = "pthread_key_create")
 @abi(c)
-extern trusted func pthread_key_create(pos key: DataPointer<u32>, pos destructor: ThreadStorageDestructor) -> i32
+extern trusted func pthread_key_create(pos key: DataPointer<u32>, destructor: ThreadStorageDestructor) -> i32
     executes(total)
     uses(foreign_call);
 
@@ -521,7 +521,7 @@ extern trusted func pthread_self() -> u64
 @link(name = "pthread", kind = system)
 @symbol(name = "pthread_setname_np")
 @abi(c)
-extern trusted func pthread_setname_np(pos thread: u64, pos name: DataPointer<u8>) -> i32
+extern trusted func pthread_setname_np(pos thread: u64, name: DataPointer<u8>) -> i32
     uses(foreign_call);
 
 // Error state: returns a POSIX error number.
@@ -531,7 +531,7 @@ extern trusted func pthread_setname_np(pos thread: u64, pos name: DataPointer<u8
 @link(name = "pthread", kind = system)
 @symbol(name = "pthread_setspecific")
 @abi(c)
-extern trusted func pthread_setspecific(pos key: u32, pos value: DataPointer<u8>) -> i32
+extern trusted func pthread_setspecific(pos key: u32, value: DataPointer<u8>) -> i32
     executes(total)
     uses(foreign_call);
 
@@ -542,7 +542,7 @@ extern trusted func pthread_setspecific(pos key: u32, pos value: DataPointer<u8>
 @link(name = "c", kind = system)
 @symbol(name = "read")
 @abi(c)
-extern trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, pos length: usize) -> isize
+extern trusted func read(pos descriptor: i32, destination: DataPointer<u8>, length: usize) -> isize
     requires(length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length))
     ensures(
         result < 0 || std.numeric.truncate_to<usize>(result) <= length,
@@ -574,7 +574,7 @@ extern trusted func read_directory(pos directory: DataPointer<u8>) -> DataPointe
 @link(name = "c", kind = system)
 @symbol(name = "unlinkat")
 @abi(c)
-extern trusted func remove_path_at(pos directory: i32, pos path: DataPointer<u8>, pos flags: i32) -> i32
+extern trusted func remove_path_at(pos directory: i32, path: DataPointer<u8>, flags: i32) -> i32
     uses(foreign_call);
 
 // Error state: returns minus one and sets the C runtime error state.
@@ -586,9 +586,9 @@ extern trusted func remove_path_at(pos directory: i32, pos path: DataPointer<u8>
 @abi(c)
 extern trusted func rename_at(
     pos source_directory: i32,
-    pos source: DataPointer<u8>,
-    pos destination_directory: i32,
-    pos destination: DataPointer<u8>
+    source: DataPointer<u8>,
+    destination_directory: i32,
+    destination: DataPointer<u8>
 ) -> i32
     uses(foreign_call);
 
@@ -599,12 +599,7 @@ extern trusted func rename_at(
 @link(name = "c", kind = system)
 @symbol(name = "socketpair")
 @abi(c)
-extern trusted func socket_pair(
-    pos domain: i32,
-    pos kind: i32,
-    pos protocol: i32,
-    pos descriptors: DataPointer<i32>
-) -> i32
+extern trusted func socket_pair(pos domain: i32, kind: i32, protocol: i32, descriptors: DataPointer<i32>) -> i32
     requires(
         trusted core.memory.valid_write<i32>(pointer = descriptors, count = 2),
         trusted core.memory.aligned_for<i32>(pointer = descriptors),
@@ -626,7 +621,7 @@ extern trusted func socket_pair(
 @abi(c)
 extern trusted func spawn_actions_add_chdir(
     pos actions: DataPointer<PosixSpawnFileActions>,
-    pos path: DataPointer<u8>
+    path: DataPointer<u8>
 ) -> i32
     uses(foreign_call);
 
@@ -637,7 +632,7 @@ extern trusted func spawn_actions_add_chdir(
 @link(name = "c", kind = system)
 @symbol(name = "posix_spawn_file_actions_addclose")
 @abi(c)
-extern trusted func spawn_actions_add_close(pos actions: DataPointer<PosixSpawnFileActions>, pos descriptor: i32) -> i32
+extern trusted func spawn_actions_add_close(pos actions: DataPointer<PosixSpawnFileActions>, descriptor: i32) -> i32
     uses(foreign_call);
 
 // Error state: returns a C runtime error number directly.
@@ -649,8 +644,8 @@ extern trusted func spawn_actions_add_close(pos actions: DataPointer<PosixSpawnF
 @abi(c)
 extern trusted func spawn_actions_add_duplicate(
     pos actions: DataPointer<PosixSpawnFileActions>,
-    pos source: i32,
-    pos destination: i32
+    source: i32,
+    destination: i32
 ) -> i32
     uses(foreign_call);
 
@@ -661,10 +656,7 @@ extern trusted func spawn_actions_add_duplicate(
 @link(name = "c", kind = system)
 @symbol(name = "posix_spawn_file_actions_addfchdir_np")
 @abi(c)
-extern trusted func spawn_actions_add_fchdir(
-    pos actions: DataPointer<PosixSpawnFileActions>,
-    pos descriptor: i32
-) -> i32
+extern trusted func spawn_actions_add_fchdir(pos actions: DataPointer<PosixSpawnFileActions>, descriptor: i32) -> i32
     uses(foreign_call);
 
 // Error state: returns a C runtime error number directly.
@@ -704,7 +696,7 @@ extern trusted func syscall(pos number: isize, ...) -> isize
 @link(name = "c", kind = system)
 @symbol(name = "waitpid")
 @abi(c)
-extern trusted func wait_pid(pos process: i32, pos status: DataPointer<i32>, pos options: i32) -> i32
+extern trusted func wait_pid(pos process: i32, status: DataPointer<i32>, options: i32) -> i32
     uses(foreign_call);
 
 // Error state: returns minus one and sets the C runtime error state.
@@ -714,7 +706,7 @@ extern trusted func wait_pid(pos process: i32, pos status: DataPointer<i32>, pos
 @link(name = "c", kind = system)
 @symbol(name = "write")
 @abi(c)
-extern trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, pos length: usize) -> isize
+extern trusted func write(pos descriptor: i32, source: DataPointer<u8>, length: usize) -> isize
     requires(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length),
         length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length),

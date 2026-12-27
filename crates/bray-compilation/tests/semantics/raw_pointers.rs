@@ -192,8 +192,8 @@ trusted func copied(pos source: DataPointer<u32>)
     let mut destination: u32 = 1;
 
     trusted core.memory.copy_overlapping<u32>(
-        source,
-        core.memory.address_of_mut<u32>(&mut destination),
+        source = source,
+        destination = core.memory.address_of_mut<u32>(&mut destination),
         count = 1,
     );
     need(destination);

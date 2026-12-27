@@ -7,7 +7,7 @@ using internal std.platform;
 
 trusted internal func prepare_directory_open(
     pos path: PlatformPath,
-    pos opened: DataPointer<u64>
+    opened: DataPointer<u64>
 ) -> Result<u64, std.platform.PlatformStatus>
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
@@ -30,7 +30,7 @@ trusted internal func prepare_directory_open(
 @abi(c)
 trusted internal func platform_directory_open(
     pos path: PlatformPath,
-    pos opened: DataPointer<u64>
+    opened: DataPointer<u64>
 ) -> std.platform.PlatformStatus
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
@@ -41,7 +41,7 @@ trusted internal func platform_directory_open(
     ensures(trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize))
     uses(raw_memory, unchecked_init)
 {
-    match consume trusted prepare_directory_open(path, opened)
+    match consume trusted prepare_directory_open(path, opened = opened)
     {
         case Ok(handle)
         {
@@ -69,11 +69,11 @@ internal struct NativeDirectoryEntry
 // State 2 reports a sufficient capacity without advancing the traversal.
 trusted internal func prepare_directory_entry(
     pos handle: u64,
-    pos capacity: u64,
-    pos destination: DataPointer<u8>,
-    pos length: DataPointer<u64>,
-    pos present: DataPointer<u32>,
-    pos metadata: DataPointer<PlatformFileMetadata>,
+    capacity: u64,
+    destination: DataPointer<u8>,
+    length: DataPointer<u64>,
+    present: DataPointer<u32>,
+    metadata: DataPointer<PlatformFileMetadata>,
 ) -> Result<NativeDirectoryRead, std.platform.PlatformStatus>
     requires(
         trusted directory_handle_live(handle = handle),
@@ -102,7 +102,7 @@ trusted internal func prepare_directory_entry(
         return Ok(NativeDirectoryRead.NeedsBuffer(required));
     }
 
-    match consume trusted native_directory_next_handle(handle, destination, capacity as usize)
+    match consume trusted native_directory_next_handle(handle, destination, capacity = capacity as usize)
     {
         case Ok(entry)
         {
@@ -120,10 +120,10 @@ trusted internal func prepare_directory_entry(
 trusted internal func platform_directory_next(
     pos handle: u64,
     pos destination: DataPointer<u8>,
-    pos capacity: u64,
-    pos length: DataPointer<u64>,
-    pos present: DataPointer<u32>,
-    pos metadata: DataPointer<PlatformFileMetadata>,
+    capacity: u64,
+    length: DataPointer<u64>,
+    present: DataPointer<u32>,
+    metadata: DataPointer<PlatformFileMetadata>,
 ) -> std.platform.PlatformStatus
     requires(
         trusted directory_handle_live(handle = handle),
@@ -144,11 +144,11 @@ trusted internal func platform_directory_next(
 
     let result: NativeDirectoryRead = match consume trusted prepare_directory_entry(
         handle,
-        capacity,
-        destination,
-        length,
-        present,
-        metadata,
+        capacity = capacity,
+        destination = destination,
+        length = length,
+        present = present,
+        metadata = metadata,
     )
     {
         case Ok(value) { yield value; }

@@ -14,7 +14,7 @@ internal struct RealText
 
     func length() -> usize
     {
-        return integer_content_length(self.end - self.start, self.zeroes);
+        return integer_content_length(self.end - self.start, digits = self.zeroes);
     }
 }
 
@@ -40,7 +40,7 @@ internal func lesser(pos left: usize, pos right: usize) -> usize
 }
 
 /// Writes a marker and an exponent from `start` on and returns the end of the text.
-internal func render_real_exponent(pos storage: &mut [u8], pos start: usize, pos exponent: i32, pos marker: u8) -> usize
+internal func render_real_exponent(pos storage: &mut [u8], start: usize, exponent: i32, marker: u8) -> usize
 {
     let mut digits: usize = start + 1;
     let mut magnitude: i32 = exponent;
@@ -56,7 +56,7 @@ internal func render_real_exponent(pos storage: &mut [u8], pos start: usize, pos
 
     let end: usize = digits + real_exponent_digits(magnitude);
 
-    _ = render_decimal_digits(storage, end, std.numeric.truncate_to<u64>(magnitude));
+    _ = render_decimal_digits(storage, end = end, value = std.numeric.truncate_to<u64>(magnitude));
 
     return end;
 }
@@ -81,26 +81,26 @@ internal func real_exponent_digits(pos magnitude: i32) -> usize
 internal func decimal_real_text(pos storage: &mut [u8], pos value: &RealDecimal) -> RealText
 {
     let mut end: usize = REAL_TEXT_DIGITS_END - 8;
-    let mut start: usize = render_wide_decimal_digits(storage, end, value.coefficient);
+    let mut start: usize = render_wide_decimal_digits(storage, end = end, value = value.coefficient);
     let digits: usize = end - start;
     let exponent: i32 = value.exponent + std.numeric.truncate_to<i32>(digits) - 1;
 
     if value.exponent < 0 && exponent >= 0
     {
-        point_real_digits(storage, start, std.numeric.truncate_to<usize>(exponent) + 1);
+        point_real_digits(storage, start = start, count = std.numeric.truncate_to<usize>(exponent) + 1);
 
         start -= 1;
     }
-    else if real_scientific_length(digits, exponent) < real_plain_length(digits, value.exponent)
+    else if real_scientific_length(digits, exponent = exponent) < real_plain_length(digits, exponent = value.exponent)
     {
         if digits > 1
         {
-            point_real_digits(storage, start, 1);
+            point_real_digits(storage, start = start, count = 1);
 
             start -= 1;
         }
 
-        end = render_real_exponent(storage, end, exponent, b"e"[0]);
+        end = render_real_exponent(storage, start = end, exponent = exponent, marker = b"e"[0]);
     }
     else if value.exponent >= 0
     {
@@ -122,7 +122,7 @@ internal func decimal_real_text(pos storage: &mut [u8], pos value: &RealDecimal)
 }
 
 // Moves the first `count` digits by one position and puts a point after them.
-internal func point_real_digits(pos storage: &mut [u8], pos start: usize, pos count: usize)
+internal func point_real_digits(pos storage: &mut [u8], start: usize, count: usize)
 {
     for index in start..start + count
     {
@@ -132,7 +132,7 @@ internal func point_real_digits(pos storage: &mut [u8], pos start: usize, pos co
     storage[start + count - 1] = b"."[0];
 }
 
-internal func real_scientific_length(pos digits: usize, pos exponent: i32) -> usize
+internal func real_scientific_length(pos digits: usize, exponent: i32) -> usize
 {
     let mut length: usize = digits + 1;
 
@@ -150,7 +150,7 @@ internal func real_scientific_length(pos digits: usize, pos exponent: i32) -> us
 }
 
 // The length of a decimal without digits on both sides of the point.
-internal func real_plain_length(pos digits: usize, pos exponent: i32) -> usize
+internal func real_plain_length(pos digits: usize, exponent: i32) -> usize
 {
     if exponent < 0
     {
@@ -163,12 +163,16 @@ internal func real_plain_length(pos digits: usize, pos exponent: i32) -> usize
 /// Writes a number with a sign to storage that starts out with zero digits.
 internal func real_text<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos storage: &mut [u8],
-    pos bits: u128,
-    pos sign: u8?,
-    pos options: &Options,
+    bits: u128,
+    sign: u8?,
+    options: &Options,
 ) -> RealText
 {
-    let text: RealText = unsigned_real_text<FRACTION_BITS, EXPONENT_BITS, WORDS>(storage, bits, options);
+    let text: RealText = unsigned_real_text<FRACTION_BITS, EXPONENT_BITS, WORDS>(
+        storage,
+        bits = bits,
+        options = options
+    );
 
     if let ?character = sign
     {
@@ -188,8 +192,8 @@ internal func real_text<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, cons
 
 internal func unsigned_real_text<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos storage: &mut [u8],
-    pos bits: u128,
-    pos options: &Options,
+    bits: u128,
+    options: &Options,
 ) -> RealText
 {
     let one: u128 = 1;
@@ -199,7 +203,7 @@ internal func unsigned_real_text<const FRACTION_BITS: u32, const EXPONENT_BITS: 
 
     if exponent == maximum_exponent
     {
-        return special_real_text(storage, fraction != 0, options);
+        return special_real_text(storage, nan = fraction != 0, options = options);
     }
 
     let mut binary_exponent: i32 = std.numeric.truncate_to<i32>(exponent) - std.numeric.truncate_to<i32>(
@@ -223,12 +227,17 @@ internal func unsigned_real_text<const FRACTION_BITS: u32, const EXPONENT_BITS: 
 
     if !(options.radix matches Decimal)
     {
-        return radix_real_text(storage, significand, binary_exponent, options);
+        return radix_real_text(storage, significand = significand, exponent = binary_exponent, options = options);
     }
 
     if let ?precision = options.precision
     {
-        return fixed_real_text<WORDS>(storage, significand, binary_exponent, precision);
+        return fixed_real_text<WORDS>(
+            storage,
+            significand = significand,
+            exponent = binary_exponent,
+            precision = precision
+        );
     }
 
     if significand == 0
@@ -246,12 +255,16 @@ internal func unsigned_real_text<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     // The smallest normal and its subnormal predecessor have the same spacing.
     let closer: bool = fraction == 0 && exponent > 1;
 
-    let decimal: RealDecimal = shortest_real_decimal<FRACTION_BITS>(significand, binary_exponent, closer);
+    let decimal: RealDecimal = shortest_real_decimal<FRACTION_BITS>(
+        significand,
+        binary_exponent = binary_exponent,
+        closer = closer
+    );
 
     return decimal_real_text(storage, &decimal);
 }
 
-internal func special_real_text(pos storage: &mut [u8], pos nan: bool, pos options: &Options) -> RealText
+internal func special_real_text(pos storage: &mut [u8], nan: bool, options: &Options) -> RealText
 {
     let name: bytes<3> = if uppercase_digits(options)
     {
@@ -293,8 +306,8 @@ internal func special_real_text(pos storage: &mut [u8], pos nan: bool, pos optio
 /// Writes a text with its run of zeroes.
 internal func write_real_text<Destination>(
     pos destination: &mut Destination,
-    pos storage: &[u8],
-    pos text: &RealText,
+    storage: &[u8],
+    text: &RealText,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -302,7 +315,7 @@ internal func write_real_text<Destination>(
 
     if text.zeroes != 0
     {
-        try write_leading_zeroes<Destination>(&mut destination.*, text.zeroes);
+        try write_leading_zeroes<Destination>(&mut destination.*, count = text.zeroes);
     }
 
     if text.split != text.end
@@ -320,8 +333,8 @@ internal func real_bits_negative<const FRACTION_BITS: u32, const EXPONENT_BITS: 
 
 internal func write_real_bits<Destination, const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos destination: &mut Destination,
-    pos bits: u128,
-    pos options: &Options,
+    bits: u128,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -329,23 +342,23 @@ internal func write_real_bits<Destination, const FRACTION_BITS: u32, const EXPON
     {
         return write_stored_real<Destination, FRACTION_BITS, EXPONENT_BITS, WORDS, (WORDS * REAL_WORD_TEXT_CAPACITY)>(
             destination,
-            bits,
-            options
+            bits = bits,
+            options = options
         );
     }
 
     return write_stored_real<Destination, FRACTION_BITS, EXPONENT_BITS, WORDS, REAL_TEXT_CAPACITY>(
         destination,
-        bits,
-        options
+        bits = bits,
+        options = options
     );
 }
 
 /// Writes an `r128`.
 internal func write_wide_real_bits<Destination>(
     pos destination: &mut Destination,
-    pos bits: u128,
-    pos options: &Options,
+    bits: u128,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -353,12 +366,12 @@ internal func write_wide_real_bits<Destination>(
     {
         return write_stored_real<Destination, 112, 15, REAL_64_WORDS, (REAL_64_WORDS * REAL_WORD_TEXT_CAPACITY)>(
             destination,
-            bits,
-            options
+            bits = bits,
+            options = options
         );
     }
 
-    return write_real_bits<Destination, 112, 15, REAL_128_WORDS>(destination, bits, options);
+    return write_real_bits<Destination, 112, 15, REAL_128_WORDS>(destination, bits = bits, options = options);
 }
 
 /// Returns whether an `r128` is zero or from 2^-900 to 2^900, so that its text doesn't need the storage for the extreme
@@ -376,25 +389,31 @@ internal func write_stored_real<
     const EXPONENT_BITS: u32,
     const WORDS: usize,
     const CAPACITY: usize
->(pos destination: &mut Destination, pos bits: u128, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+>(pos destination: &mut Destination, bits: u128, options: &Options) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
     let mut storage: bytes<CAPACITY> = [b"0"[0]; CAPACITY];
     let sign: u8? = requested_sign(real_bits_negative<FRACTION_BITS, EXPONENT_BITS>(bits), options);
-    let text: RealText = real_text<FRACTION_BITS, EXPONENT_BITS, WORDS>(&mut storage[..], bits, sign, options);
+
+    let text: RealText = real_text<FRACTION_BITS, EXPONENT_BITS, WORDS>(
+        &mut storage[..],
+        bits = bits,
+        sign = sign,
+        options = options
+    );
 
     if text.zeroes == 0
     {
-        return write_aligned<Destination>(destination, &storage[text.start..text.end], options);
+        return write_aligned<Destination>(destination, &storage[text.start..text.end], options = options);
     }
 
     let length: usize = text.length();
-    let padding: usize = padding_count(options.width, length);
+    let padding: usize = padding_count(options.width, content_length = length);
     let left: usize = left_padding(padding, options);
 
     try destination.prepare(additional = maximum(length, options.width));
-    try write_padding<Destination>(&mut destination.*, left);
-    try write_real_text<Destination>(&mut destination.*, &storage[..], &text);
+    try write_padding<Destination>(&mut destination.*, count = left);
+    try write_real_text<Destination>(&mut destination.*, storage = &storage[..], text = &text);
 
-    return write_padding<Destination>(destination, padding - left);
+    return write_padding<Destination>(destination, count = padding - left);
 }

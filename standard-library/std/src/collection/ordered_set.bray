@@ -198,7 +198,7 @@ struct OrderedSet<Value>
     func range(pos start: Bound<Value>, pos end: Bound<Value>) -> OrderedSetRangeCursor<Value>
         with(Value: TotalOrder<Value>)
     {
-        let (first, past) = ordered_range<OrderedSetItem<Value>, Value>(&self.tree, start, end);
+        let (first, past) = ordered_range<OrderedSetItem<Value>, Value>(&self.tree, start = start, end = end);
 
         let left: usize = self.length();
 

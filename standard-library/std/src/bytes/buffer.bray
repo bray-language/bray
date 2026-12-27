@@ -47,7 +47,11 @@ struct Buffer
             growth = std.memory.CapacityGrowth.Exact,
         );
 
-        let initialized: usize = internal std.memory.copy_spare_bytes(&mut buffer.storage, bytes, count = byte_count);
+        let initialized: usize = internal std.memory.copy_spare_bytes(
+            &mut buffer.storage,
+            bytes = bytes,
+            count = byte_count
+        );
 
         trusted std.memory.set_initialized_count<u8>(buffer = &mut buffer.storage, count = initialized);
 
@@ -162,7 +166,11 @@ struct Buffer
             growth = internal std.memory.CapacityGrowth.Amortized,
         );
 
-        let initialized: usize = internal std.memory.copy_spare_bytes(&mut self.storage, bytes, count = byte_count);
+        let initialized: usize = internal std.memory.copy_spare_bytes(
+            &mut self.storage,
+            bytes = bytes,
+            count = byte_count
+        );
 
         trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
 

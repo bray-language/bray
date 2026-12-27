@@ -30,7 +30,7 @@ internal struct HashTableTags
     {
         _ = capacity;
 
-        return hash_table_previous_end(&self.groups, position);
+        return hash_table_previous_end(&self.groups, position = position);
     }
 
     mut func vacate(pos index: usize)
@@ -176,18 +176,18 @@ internal func hash_table_tag(pos hash: usize) -> u64
 }
 
 // Every group count is a power of two.
-internal func hash_table_group(pos hash: usize, pos group_count: usize) -> usize
+internal func hash_table_group(pos hash: usize, group_count: usize) -> usize
 {
     return hash >> 7 & group_count - 1;
 }
 
-internal func hash_table_next_group(pos group: usize, pos group_count: usize) -> usize
+internal func hash_table_next_group(pos group: usize, group_count: usize) -> usize
 {
     return std.numeric.wrapping_add<usize>(group, 1) & group_count - 1;
 }
 
 /// Counts the groups that a search passes on its way from `first` to `last`.
-internal func hash_table_group_distance(pos first: usize, pos last: usize, pos group_count: usize) -> usize
+internal func hash_table_group_distance(pos first: usize, last: usize, group_count: usize) -> usize
 {
     return std.numeric.wrapping_subtract<usize>(last, first) & group_count - 1;
 }
@@ -278,7 +278,7 @@ trusted internal func hash_table_next<Item>(pos table: &HashTable<Item>, from: u
 }
 
 /// Returns the end of the last bucket with an item before `position`, or zero when there is none.
-trusted internal func hash_table_previous_end(pos groups: &std.memory.RawBuffer<u64>, pos position: usize) -> usize
+trusted internal func hash_table_previous_end(pos groups: &std.memory.RawBuffer<u64>, position: usize) -> usize
     executes(total)
     uses(raw_memory)
 {
@@ -407,7 +407,7 @@ trusted internal func hash_table_find<Item, Key>(
     }
 
     let tag: u64 = hash_table_tag(hash);
-    let mut group: usize = hash_table_group(hash, tags.length());
+    let mut group: usize = hash_table_group(hash, group_count = tags.length());
 
     loop
     {
@@ -446,7 +446,7 @@ trusted internal func hash_table_find<Item, Key>(
             };
         }
 
-        group = hash_table_next_group(group, tags.length());
+        group = hash_table_next_group(group, group_count = tags.length());
     }
 }
 
@@ -455,7 +455,7 @@ trusted internal func hash_table_available<Item>(pos table: &HashTable<Item>, ha
     uses(raw_memory)
 {
     let tags: &[u64] = trusted std.memory.initialized_slice<u64>(&table.storage.occupancy.groups);
-    let mut group: usize = hash_table_group(hash, tags.length());
+    let mut group: usize = hash_table_group(hash, group_count = tags.length());
 
     loop
     {
@@ -466,7 +466,7 @@ trusted internal func hash_table_available<Item>(pos table: &HashTable<Item>, ha
             return hash_table_first(group, empty);
         }
 
-        group = hash_table_next_group(group, tags.length());
+        group = hash_table_next_group(group, group_count = tags.length());
     }
 }
 
@@ -594,11 +594,11 @@ trusted internal func hash_table_later_item<Item>(pos table: &HashTable<Item>, g
         return none;
     }
 
-    let mut current: usize = hash_table_next_group(group, tags.length());
+    let mut current: usize = hash_table_next_group(group, group_count = tags.length());
 
     loop
     {
-        let passed: usize = hash_table_group_distance(group, current, tags.length());
+        let passed: usize = hash_table_group_distance(group, last = current, group_count = tags.length());
         let mut occupied: u64 = tags[current] & HASH_TABLE_GROUP_OCCUPIED;
 
         while occupied != 0
@@ -610,9 +610,9 @@ trusted internal func hash_table_later_item<Item>(pos table: &HashTable<Item>, g
                 index = index,
             );
 
-            let first: usize = hash_table_group(entry.hash, tags.length());
+            let first: usize = hash_table_group(entry.hash, group_count = tags.length());
 
-            if hash_table_group_distance(first, current, tags.length()) >= passed
+            if hash_table_group_distance(first, last = current, group_count = tags.length()) >= passed
             {
                 return index;
             }
@@ -625,7 +625,7 @@ trusted internal func hash_table_later_item<Item>(pos table: &HashTable<Item>, g
             return none;
         }
 
-        current = hash_table_next_group(current, tags.length());
+        current = hash_table_next_group(current, group_count = tags.length());
     }
 }
 
