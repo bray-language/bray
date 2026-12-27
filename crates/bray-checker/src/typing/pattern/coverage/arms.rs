@@ -40,7 +40,7 @@ where
         + CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
         + ?Sized,
 {
-    pub(super) fn check_matches(&mut self) -> Result<(), CheckerQueryError<C::UpstreamError>> {
+    pub(in crate::typing::pattern) fn check_matches(&mut self) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let view = self.request.view();
 
         for (id, expression) in view.expressions_in(self.request.unit().root()) {
