@@ -384,7 +384,10 @@ fn arms_can_cover_a_case_together() {
             "case Error(Reason.Big | Reason.Odd) {} case Ok(1) {} case Ok(_) {}",
         ),
         ("&Result<i32, Reason>", "case Ok(_) {} case Error(.Big) {} case Error(.Odd) {}"),
-        ("Reason??", "case none {} case ?none {} case ??Reason.Big {} case ??Reason.Odd {}"),
+        (
+            "Reason??",
+            "case none {} case ?none {} case ??Reason.Big {} case ??Reason.Odd {}",
+        ),
         ("(bool, bool)", "case (true, _) {} case (_, true) {} case (false, false) {}"),
         (
             "Shape",
@@ -392,7 +395,10 @@ fn arms_can_cover_a_case_together() {
         ),
         ("Setting", "case { on = true, .. } {} case { on = false, level } { _ = level; }"),
         ("[bool; 2]", "case [true, ..] {} case [false, true] {} case [false, false] {}"),
-        ("Result<bool, Reason>", "case (Ok(true)) {} case (Ok(false)) {} case Error(_) {}"),
+        (
+            "Result<bool, Reason>",
+            "case (Ok(true)) {} case (Ok(false)) {} case Error(_) {}",
+        ),
     ];
 
     for (subject, arms) in covered {

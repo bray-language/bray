@@ -9,8 +9,8 @@ use bray_bound_tree::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPatternUnreachability, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, SeverityKind,
+    DiagnosticPatternCoverage, DiagnosticPatternMissingCase, DiagnosticPatternUnreachability,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::StableRange;
 use bray_symbols::{
@@ -248,7 +248,9 @@ where
                         .flat_map(|union| union.variants().iter().copied().map(Case::UnionVariant)),
                 )
             }
-            TypeData::Named { definition: NamedTypeSymbolId::Struct(structure), .. } => {
+            TypeData::Named {
+                definition: NamedTypeSymbolId::Struct(structure), ..
+            } => {
                 let boolean = self
                     .request
                     .available_compiler_known_symbols()
