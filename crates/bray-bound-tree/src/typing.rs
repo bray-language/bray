@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use bray_base::shared_slice;
 use bray_symbols::TypeId;
 
 use crate::{BoundExpressionId, BoundUnitId, BoundUnitKind};
@@ -111,8 +112,8 @@ impl CheckedExpressionTypes {
             unit,
             kind,
             results: results.into(),
-            box_views: Arc::default(),
-            flexible_callables: Arc::default(),
+            box_views: shared_slice([]),
+            flexible_callables: shared_slice([]),
             callable_result_type: None,
         }
     }

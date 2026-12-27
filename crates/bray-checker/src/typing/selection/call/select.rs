@@ -22,18 +22,7 @@ pub(super) enum CallableSelectionMode {
 pub(in crate::typing::selection) fn select<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
-    input: CallableSelectionRequest,
-) -> Result<Option<CandidateSelection<SelectedCall>>, CheckerQueryError<C::UpstreamError>>
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    select_candidates(request, types, &input, &input.candidates)
-}
-
-pub(in crate::typing::selection) fn select_candidates<C>(
-    request: CheckerUnitView<'_, C>,
-    types: &CheckedExpressionTypes,
-    input: &CallableSelectionRequest,
+    input: &CallableSelectionRequest<'_>,
     candidates: &[CallableCandidate],
 ) -> Result<Option<CandidateSelection<SelectedCall>>, CheckerQueryError<C::UpstreamError>>
 where
@@ -49,8 +38,8 @@ where
 
     if candidates.windows(2).any(|pair| pair[0].key() >= pair[1].key()) {
         panic!(
-            "Semantic-selection inputs do not describe the requested bound unit or operation category. in select_candidates: expression {:?}, candidate keys {:?}",
-            input.expression(),
+            "Semantic-selection inputs do not describe the requested bound unit or operation category. in select: expression {:?}, candidate keys {:?}",
+            input.expression,
             candidates.iter().map(CallableCandidate::key).collect::<Vec<_>>()
         );
     }
@@ -63,10 +52,10 @@ where
     let candidate_input = CandidateInput {
         types,
         mode,
-        callee_member: input.callee_member(),
+        callee_member: input.callee_member,
         receiver: input.receiver,
-        generic_arguments: &input.generic_arguments,
-        arguments: &input.arguments,
+        generic_arguments: input.call.generic_arguments(),
+        arguments: input.call.arguments(),
         formed_views: &input.formed_views,
         is_final: input.is_final,
     };
@@ -76,18 +65,13 @@ where
             return Ok(None);
         }
 
-        let state = candidate.state();
+        if candidate.state() == CallableCandidateState::Recovered {
+            has_recovered = true;
 
-        match state {
-            CallableCandidateState::Unavailable => continue,
-            CallableCandidateState::Inaccessible | CallableCandidateState::Available => {}
-            CallableCandidateState::Recovered => {
-                has_recovered = true;
-                continue;
-            }
+            continue;
         }
 
-        if state == CallableCandidateState::Inaccessible {
+        if candidate.state() == CallableCandidateState::Inaccessible {
             match check_candidate_applicability(
                 request,
                 candidate_input,
@@ -155,7 +139,7 @@ fn failure_candidate(candidate: &CallableCandidate) -> SelectionFailureCandidate
 pub(crate) fn viable_candidate_indices<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
-    input: &CallableSelectionRequest,
+    input: &CallableSelectionRequest<'_>,
     candidates: &[CallableCandidate],
 ) -> CheckerQueryResult<Option<Vec<usize>>, C::UpstreamError>
 where
@@ -173,10 +157,10 @@ where
     let candidate_input = CandidateInput {
         types,
         mode,
-        callee_member: input.callee_member(),
+        callee_member: input.callee_member,
         receiver: input.receiver,
-        generic_arguments: &input.generic_arguments,
-        arguments: &input.arguments,
+        generic_arguments: input.call.generic_arguments(),
+        arguments: input.call.arguments(),
         formed_views: &input.formed_views,
         is_final: input.is_final,
     };
@@ -186,10 +170,7 @@ where
             return Ok(None);
         }
 
-        if !matches!(
-            candidate.state(),
-            CallableCandidateState::Available | CallableCandidateState::Inaccessible
-        ) {
+        if candidate.state() == CallableCandidateState::Recovered {
             continue;
         }
 
@@ -207,18 +188,14 @@ where
 
 fn callable_selection_mode<C>(
     request: CheckerUnitView<'_, C>,
-    input: &CallableSelectionRequest,
+    input: &CallableSelectionRequest<'_>,
 ) -> CallableSelectionMode
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(bray_bound_tree::BoundExpression::Call(call)) = request.view().expression(input.expression()) else {
-        panic!("callable selection {:?} must name a committed call", input.expression());
-    };
-
     let callee = request
         .view()
-        .expression(call.callee())
+        .expression(input.call.callee())
         .expect("committed call must have a callee");
 
     let is_overload = match callee {
@@ -230,9 +207,9 @@ where
         }
         _ => {
             assert!(
-                input.callee_member().is_none() && input.receiver().is_none(),
+                input.callee_member.is_none() && input.receiver.is_none(),
                 "non-member call {:?} cannot carry a member receiver",
-                input.expression()
+                input.expression
             );
 
             matches!(callee, bray_bound_tree::BoundExpression::Name(name) if matches!(name.target(), bray_bound_tree::BoundReferenceTarget::Surface(symbol) if symbol.kind() == bray_symbols::SymbolKind::CallableOverload))
@@ -247,26 +224,26 @@ where
 }
 
 fn member_selection_is_overload(
-    input: &CallableSelectionRequest,
+    input: &CallableSelectionRequest<'_>,
     receiver: bray_bound_tree::BoundExpressionId,
 ) -> bool {
-    let Some(member) = input.callee_member() else {
+    let Some(member) = input.callee_member else {
         assert!(
-            input.receiver().is_none(),
+            input.receiver.is_none(),
             "unselected member call {:?} cannot carry a receiver",
-            input.expression()
+            input.expression
         );
 
         return false;
     };
 
     // A type qualifier supplies no runtime receiver. Applicability checks whether one is required.
-    if let Some(actual) = input.receiver() {
+    if let Some(actual) = input.receiver {
         assert_eq!(
             Some(actual.expression()),
             member.is_callable_declaration().then_some(receiver),
             "member call {:?} must preserve its declaration receiver or stored callable value",
-            input.expression()
+            input.expression
         );
     }
 
@@ -275,6 +252,8 @@ fn member_selection_is_overload(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use bray_bound_tree::{
         BoundArgument, BoundCallExpression, BoundCallResult, BoundCallableTarget, BoundExpression, BoundExpressionId,
         BoundGenericArgument, BoundMemberAccessExpression, BoundMemberSelector, BoundResolvedCall, BoundUnit,
@@ -294,9 +273,10 @@ mod tests {
         TestCheckerContext, callable_entry, checked_expression_types, declaration_key, expression_unit, nullable_type,
         push_expression, semantic_values, symbol_name, tuple_type,
     };
+    use crate::typing::selection::{CallableSelectionRequest, select_callable};
     use crate::{
-        CallableCandidate, CallableCandidateState, CallableSelectionRequest, CandidateSelection, CheckerUnitView,
-        DefaultSemanticSelector, ReceiverCapability, ReceiverSelection, SelectionFailure, SemanticSelector,
+        CallableCandidate, CallableCandidateState, CandidateSelection, CheckerUnitView, ReceiverCapability,
+        ReceiverSelection, SelectionFailure,
     };
 
     #[test]
@@ -304,8 +284,8 @@ mod tests {
         let fixture = call_fixture(BoundUnitId::new(70), true);
         let candidate = callable_candidate(1, fixture.value_type, true);
 
-        let input = named_request(&fixture, [candidate]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[candidate]);
 
         assert!(result.diagnostics().is_empty());
 
@@ -347,8 +327,8 @@ mod tests {
         let candidate =
             callable_candidate_with_types(1, nullable, fixture.value_type, true, CallableCandidateState::Available);
 
-        let input = named_request(&fixture, [candidate]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[candidate]);
 
         let CandidateSelection::Selected(call) = result.value() else {
             panic!("call with a present nullable argument must be selected");
@@ -376,8 +356,8 @@ mod tests {
         let fixture = overload_call_fixture(BoundUnitId::new(71), true);
         let candidate = callable_candidate(1, fixture.value_type, true);
 
-        let input = named_request(&fixture, [candidate]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[candidate]);
 
         assert!(matches!(
             result.value(),
@@ -401,8 +381,8 @@ mod tests {
         let second =
             callable_candidate_with_types(2, fixture.value_type, other_result, true, CallableCandidateState::Available);
 
-        let input = named_request(&fixture, [first, second]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[first, second]);
 
         assert!(matches!(
             result.value(),
@@ -415,16 +395,8 @@ mod tests {
         let fixture = call_fixture(BoundUnitId::new(72), false);
         let candidate = callable_candidate(1, fixture.value_type, false);
 
-        let input = CallableSelectionRequest::new(
-            fixture.call,
-            None,
-            None,
-            [],
-            [BoundArgument::new(fixture.argument, None, false)],
-            [candidate],
-        );
-
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[candidate]);
 
         assert!(matches!(
             result.value(),
@@ -470,16 +442,15 @@ mod tests {
 
         let member = FunctionSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let input = CallableSelectionRequest::new(
-            fixture.call,
-            Some(MemberTarget::new(member.into(), fixture.value_type, [])),
-            Some(ReceiverSelection::new(fixture.unrelated_receiver, ReceiverCapability::Shared)),
-            [],
-            [],
-            [],
-        );
+        let member = MemberTarget::new(member.into(), fixture.value_type, []);
 
-        let _ = super::select(request, &fixture.types, input);
+        let input = CallableSelectionRequest {
+            callee_member: Some(&member),
+            receiver: Some(ReceiverSelection::new(fixture.unrelated_receiver, ReceiverCapability::Shared)),
+            ..call_request(&fixture.unit, fixture.call)
+        };
+
+        let _ = super::select(request, &fixture.types, &input, &[]);
     }
 
     #[test]
@@ -487,16 +458,16 @@ mod tests {
         let fixture = method_call_fixture(BoundUnitId::new(80));
         let member = FunctionSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let input = CallableSelectionRequest::new(
-            fixture.call,
-            Some(MemberTarget::new(member.into(), fixture.value_type, [])),
-            Some(ReceiverSelection::new(fixture.receiver, ReceiverCapability::Shared)),
-            [],
-            [],
-            [method_candidate(1, fixture.value_type)],
-        );
+        let member = MemberTarget::new(member.into(), fixture.value_type, []);
 
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = CallableSelectionRequest {
+            callee_member: Some(&member),
+            receiver: Some(ReceiverSelection::new(fixture.receiver, ReceiverCapability::Shared)),
+            ..call_request(&fixture.unit, fixture.call)
+        };
+
+        let candidate = method_candidate(1, fixture.value_type);
+        let result = select(&fixture.unit, &fixture.types, &input, &[candidate]);
 
         let CandidateSelection::Selected(call) = result.value() else {
             panic!("applicable method must be selected");
@@ -520,8 +491,8 @@ mod tests {
         let applicable =
             callable_candidate_with_state(1, fixture.value_type, true, CallableCandidateState::Inaccessible);
 
-        let input = named_request(&fixture, [applicable]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[applicable]);
 
         assert!(matches!(
             result.value(),
@@ -538,8 +509,8 @@ mod tests {
             CallableCandidateState::Inaccessible,
         );
 
-        let input = named_request(&fixture, [incompatible]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[incompatible]);
 
         assert!(matches!(
             result.value(),
@@ -548,13 +519,10 @@ mod tests {
     }
 
     #[test]
-    fn unavailable_candidates_do_not_participate() {
+    fn a_call_without_candidates_is_unavailable() {
         let fixture = call_fixture(BoundUnitId::new(74), true);
-
-        let candidate = callable_candidate_with_state(1, fixture.value_type, true, CallableCandidateState::Unavailable);
-
-        let input = named_request(&fixture, [candidate]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[]);
 
         assert!(matches!(
             result.value(),
@@ -568,8 +536,8 @@ mod tests {
 
         let candidate = callable_candidate_with_state(1, fixture.value_type, true, CallableCandidateState::Recovered);
 
-        let input = named_request(&fixture, [candidate]);
-        let result = select(&fixture.unit, &fixture.types, input);
+        let input = call_request(&fixture.unit, fixture.call);
+        let result = select(&fixture.unit, &fixture.types, &input, &[candidate]);
 
         assert!(matches!(
             result.value(),
@@ -583,10 +551,10 @@ mod tests {
     fn cancellation_publishes_no_selection_or_diagnostics() {
         let fixture = call_fixture(BoundUnitId::new(76), true);
         let candidate = callable_candidate(1, fixture.value_type, true);
-        let input = named_request(&fixture, [candidate]);
+        let input = call_request(&fixture.unit, fixture.call);
         let context = TestCheckerContext::new(true);
 
-        let outcome = select_outcome(&fixture.unit, &fixture.types, input, &context);
+        let outcome = select_outcome(&fixture.unit, &fixture.types, &input, &[candidate], &context);
 
         assert_eq!(outcome, crate::CheckerOutcome::Cancelled);
     }
@@ -608,22 +576,19 @@ mod tests {
         value_type: TypeId,
     }
 
-    fn named_request(
-        fixture: &CallFixture,
-        candidates: impl IntoIterator<Item = CallableCandidate>,
-    ) -> CallableSelectionRequest {
-        CallableSelectionRequest::new(
-            fixture.call,
-            None,
-            None,
-            [],
-            [BoundArgument::new(
-                fixture.argument,
-                Some(symbol_name("second")),
-                false,
-            )],
-            candidates,
-        )
+    fn call_request(unit: &BoundUnit, expression: BoundExpressionId) -> CallableSelectionRequest<'_> {
+        let Some(BoundExpression::Call(call)) = unit.view().expression(expression) else {
+            panic!("test request must name a call");
+        };
+
+        CallableSelectionRequest {
+            expression,
+            call,
+            callee_member: None,
+            receiver: None,
+            formed_views: BTreeSet::new(),
+            is_final: false,
+        }
     }
 
     fn call_fixture(unit: BoundUnitId, named_argument: bool) -> CallFixture {
@@ -861,11 +826,12 @@ mod tests {
     fn select(
         unit: &BoundUnit,
         types: &CheckedExpressionTypes,
-        input: CallableSelectionRequest,
+        input: &CallableSelectionRequest<'_>,
+        candidates: &[CallableCandidate],
     ) -> bray_diagnostics::DiagnosticResult<CandidateSelection<SelectedCall>> {
         let context = TestCheckerContext::new(false);
 
-        match select_outcome(unit, types, input, &context) {
+        match select_outcome(unit, types, input, candidates, &context) {
             crate::CheckerOutcome::Complete(result) => result,
             other => panic!("call selection must complete: {other:?}"),
         }
@@ -874,14 +840,15 @@ mod tests {
     fn select_outcome<'unit>(
         unit: &'unit BoundUnit,
         types: &CheckedExpressionTypes,
-        input: CallableSelectionRequest,
+        input: &CallableSelectionRequest<'_>,
+        candidates: &[CallableCandidate],
         context: &'unit TestCheckerContext,
     ) -> crate::CheckerOutcome<CandidateSelection<SelectedCall>> {
         let entry = callable_entry(unit.key());
 
         let request = CheckerUnitView::new(unit, &entry, context);
 
-        DefaultSemanticSelector.select_callable(request, types, input)
+        select_callable(request, types, input, candidates)
     }
 
     fn parameter(index: u32) -> CallableParameterSymbolId {

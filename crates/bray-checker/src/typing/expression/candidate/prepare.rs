@@ -12,8 +12,8 @@ use super::super::template::{
 };
 use crate::typing::inference::SessionProgress;
 use crate::{
-    CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerRequestContext,
-    CheckerSemanticQueryProvider, CheckerUnitView, NestedCallableEvidence,
+    CallableCandidate, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
+    NestedCallableEvidence,
 };
 use bray_bound_tree::{
     CallableCandidateTemplate, CallableCandidateTemplates, CallableValueCandidateTemplate, CandidateAbsence,
@@ -257,7 +257,7 @@ where
                 } else {
                     calls.push(PreparedCall {
                         expression: *expression,
-                        candidates: CallableSelectionRequest::canonical_candidates(resolved),
+                        candidates: CallableCandidate::in_canonical_order(resolved),
                         generic_candidates,
                         values,
                         anonymous_target: nested_callable_target(

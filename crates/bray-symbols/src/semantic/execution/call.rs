@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_base::sorted_unique_shared_slice;
+use bray_base::{shared_slice, sorted_unique_shared_slice};
 use bray_symbols_derive::SemanticValue;
 
 use crate::{AccessPath, ExecutionProperty, SemanticIds, SymbolIds};
@@ -28,15 +28,15 @@ impl<I: SemanticIds> CallFacts<I> {
     pub fn new(conditions: impl IntoIterator<Item = I::ConstantTerm>, inputs: usize, changes_inputs: bool) -> Self {
         Self {
             conditions: conditions.into_iter().collect(),
-            evidence: Arc::default(),
+            evidence: shared_slice([]),
             inputs: u32::try_from(inputs).expect("the inputs of a callable fit in u32"),
             changes_inputs,
             is_constant: false,
             needs_capacity: false,
-            properties: Arc::default(),
+            properties: shared_slice([]),
             lent: None,
             handed_on: None,
-            outside: Arc::default(),
+            outside: shared_slice([]),
         }
     }
 

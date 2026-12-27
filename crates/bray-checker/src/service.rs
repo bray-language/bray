@@ -5,18 +5,18 @@ use crate::storage::plan_storage;
 use crate::target::check_target_validity;
 use crate::typing::expression::check_expression_semantics;
 use crate::typing::pattern::check_patterns;
-use crate::typing::selection::{select_callable, select_iteration_source, select_operation};
+use crate::typing::selection::{select_iteration_source, select_operation};
 use crate::{
-    CallableSelectionRequest, CandidateSelection, CheckerOutcome, CheckerQueryResult, CheckerRequestContext,
-    CheckerUnitView, ConstantForm, ConstantTermInput, ExpressionCheckInput, ExpressionTypeInput,
-    IterationSourceSelectionRequest, NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput,
-    PatternSubjectType, TargetValidity, TargetValidityRequest, VariableSource, VariableTypes,
+    CandidateSelection, CheckerOutcome, CheckerQueryResult, CheckerRequestContext, CheckerUnitView, ConstantForm,
+    ConstantTermInput, ExpressionCheckInput, ExpressionTypeInput, IterationSourceSelectionRequest,
+    NestedCallableEvidence, OperationSelectionRequest, PatternCheckInput, PatternSubjectType, TargetValidity,
+    TargetValidityRequest, VariableSource, VariableTypes,
 };
 use bray_bound_tree::ExpressionCandidateSet;
 use bray_bound_tree::{
     BodyBehaviorContributions, BoundExpressionId, CheckedExpressionSemantics, CheckedExpressionTypes,
     CheckedLiteralValues, CheckedMemoryOperations, CheckedPatterns, CheckedSemanticSelections,
-    DeclaredValueTypeTemplates, SelectedCall, SelectedIterationSource, SelectedOperation, StoragePlan,
+    DeclaredValueTypeTemplates, SelectedIterationSource, SelectedOperation, StoragePlan,
 };
 use bray_symbols::{
     CallableSignatureQuery, DeclarationDirectivesQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery,
@@ -218,16 +218,6 @@ pub trait SemanticSelector<C>: Sync
 where
     C: CheckerRequestContext + ?Sized,
 {
-    /// Selects one callable and publishes its ABI and normalized argument/default mapping.
-    fn select_callable(
-        &self,
-        request: CheckerUnitView<'_, C>,
-        types: &CheckedExpressionTypes,
-        input: CallableSelectionRequest,
-    ) -> CheckerOutcome<CandidateSelection<SelectedCall>, C::UpstreamError> {
-        select_callable(request, types, input)
-    }
-
     /// Selects one member, operator, index, construction, conversion, or witness operation.
     fn select_operation(
         &self,
