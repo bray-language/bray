@@ -19,7 +19,7 @@ mod temporal;
 mod worker;
 
 pub use numeric::{NativeComplexBits, NativeRealBits};
-pub use panic::{NativePanicCause, NativeSourceAnchor};
+pub use panic::NativePanicCause;
 pub use platform::{
     NativePlatformEnvironmentEntry, NativePlatformEnvironmentList, NativePlatformFileMetadata,
     NativePlatformFileOptions, NativePlatformPath, NativePlatformSpanList, NativePlatformStatus, NativePlatformText,

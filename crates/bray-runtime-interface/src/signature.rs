@@ -65,6 +65,21 @@ pub const NATIVE_PANIC_REPORT_FIELDS: [RuntimeAbiType; 25] = [
     RuntimeAbiType::Pointer,
 ];
 
+/// Native field order of the constant that describes a source file to the construction of panic reports.
+///
+/// The fields say whether the source is known, then its identity, version and namespace. The last one is the address of
+/// the provider descriptor, or null in a program that needs none.
+pub const NATIVE_PANIC_SOURCE_FIELDS: [RuntimeAbiType; 8] = [
+    RuntimeAbiType::U32,
+    RuntimeAbiType::U32,
+    RuntimeAbiType::U64,
+    RuntimeAbiType::U64,
+    RuntimeAbiType::U64,
+    RuntimeAbiType::U64,
+    RuntimeAbiType::U64,
+    RuntimeAbiType::Pointer,
+];
+
 /// Native panic report field holding the primary panic cause.
 pub const NATIVE_PANIC_REPORT_CAUSE: u32 = 9;
 /// Native panic report field recording whether the primary panic is present.

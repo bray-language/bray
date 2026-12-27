@@ -87,34 +87,49 @@ trusted internal func allocation_failure(pos consumer: usize) -> ReportOutcome
     };
 }
 
+/// What all places of a source file that can panic have in common. A program holds one constant for each file.
+@copy
+@layout(c)
+internal struct PanicSource
+{
+    present: u32;
+    identity: u32;
+    version: u64;
+    namespace_word_0: u64;
+    namespace_word_1: u64;
+    namespace_word_2: u64;
+    namespace_word_3: u64;
+    provider_key: usize;
+}
+
+/// Builds the report of a panic. The lower half of the range holds where its source starts, and the upper half where it
+/// ends.
 @abi(c)
 trusted internal func panic_report_construction(
     pos cause: u32,
-    source_present: u32,
-    source_identity: u32,
-    source_start: u32,
-    source_end: u32,
-    source_version: u64,
-    source_namespace_word_0: u64,
-    source_namespace_word_1: u64,
-    source_namespace_word_2: u64,
-    source_namespace_word_3: u64,
+    source_file: DataPointer<PanicSource>,
+    source_range: u64,
     message: DataPointer<u8>,
     message_length: usize,
-    provider_key: usize,
 ) -> PanicReportData
     ensures(trusted native_report_callbacks(report = &result))
     requires(
         trusted bray.runtime.bootstrap.host.product.native_host(),
         trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted core.memory.valid_read<PanicSource>(pointer = source_file, count = 1),
+        trusted core.memory.aligned_for<PanicSource>(pointer = source_file),
+        trusted core.memory.initialized_as<PanicSource>(pointer = source_file),
         trusted core.memory.valid_read<u8>(pointer = message, count = message_length),
         trusted core.memory.initialized_range_as<u8>(pointer = message, count = message_length),
     )
-    uses(intrinsic, layout_reinterpret)
+    uses(intrinsic, layout_reinterpret, raw_memory)
 {
     let handle: usize = trusted retain_panic_message(message, count = message_length);
+    let source: PanicSource = trusted std.memory.read<PanicSource>(source_file);
+    let source_start: u32 = std.numeric.truncate_to<u32>(source_range);
+    let source_end: u32 = std.numeric.truncate_to<u32>(source_range >> 32);
 
-    if cause > 2 || source_present > 1 || source_start > source_end || message_length != 0 && core.memory.is_null<u8>(
+    if cause > 2 || source.present > 1 || source_start > source_end || message_length != 0 && core.memory.is_null<u8>(
         message
     )
     {
@@ -123,15 +138,15 @@ trusted internal func panic_report_construction(
 
     let mut report: PanicReportData = empty_panic_report();
 
-    report.source_present = source_present;
-    report.source_identity = source_identity;
+    report.source_present = source.present;
+    report.source_identity = source.identity;
     report.source_start = source_start;
     report.source_end = source_end;
-    report.source_version = source_version;
-    report.source_namespace_word_0 = source_namespace_word_0;
-    report.source_namespace_word_1 = source_namespace_word_1;
-    report.source_namespace_word_2 = source_namespace_word_2;
-    report.source_namespace_word_3 = source_namespace_word_3;
+    report.source_version = source.version;
+    report.source_namespace_word_0 = source.namespace_word_0;
+    report.source_namespace_word_1 = source.namespace_word_1;
+    report.source_namespace_word_2 = source.namespace_word_2;
+    report.source_namespace_word_3 = source.namespace_word_3;
     report.cause = cause;
     report.primary_present = 1;
 
@@ -170,7 +185,7 @@ trusted internal func panic_report_construction(
     let mut provider = bray.runtime.bootstrap.provider.resident_reference();
 
     if trusted bray.runtime.bootstrap.provider.acquire(
-        provider_key,
+        source.provider_key,
         output = std.memory.address_of_mut<bray.runtime.bootstrap.provider.Reference>(&mut provider)
     ) != 0
     {

@@ -875,7 +875,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
 
         typedef struct
         {{
-            _Alignas(8) unsigned char source[{source_size}];
+            uint64_t source[7];
             uint32_t cause;
             uint32_t primary_present;
             uint32_t worker_stage;
@@ -1001,18 +1001,7 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
             return terminal_status;
         }}
 
-        Report {construction}(uint32_t cause,
-            uint32_t present,
-            uint32_t identity,
-            uint32_t start,
-            uint32_t end,
-            uint64_t version,
-            uint64_t n0,
-            uint64_t n1,
-            uint64_t n2,
-            uint64_t n3,
-            const void* message,
-            uintptr_t length, uintptr_t provider)
+        Report {construction}(uint32_t cause, const void* file, uint64_t range, const void* message, uintptr_t length)
         {{
             Report report = {{0}};
             report.primary_present = 1;
@@ -1135,7 +1124,6 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
         closed = bray_runtime_abi::NativeProductHostStatus::CLOSED.code(),
         represented = bray_runtime_abi::NativeRuntimeStatus::PANICKED.code(),
         unrepresented = bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code(),
-        source_size = std::mem::size_of::<bray_runtime_abi::NativeSourceAnchor>(),
         boundary = RuntimeAbiRole::ForeignCallbackExecution
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),
@@ -1286,7 +1274,7 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
 
         typedef struct
         {{
-            _Alignas(8) unsigned char source[{source_size}];
+            uint64_t source[7];
             uint32_t cause;
             uint32_t primary_present;
             uint32_t worker_stage;
@@ -1336,18 +1324,7 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
             _Exit(9);
         }}
 
-        Report {construct}(uint32_t cause,
-            uint32_t present,
-            uint32_t identity,
-            uint32_t start,
-            uint32_t end,
-            uint64_t version,
-            uint64_t n0,
-            uint64_t n1,
-            uint64_t n2,
-            uint64_t n3,
-            const void* text,
-            uintptr_t length, uintptr_t provider)
+        Report {construct}(uint32_t cause, const void* file, uint64_t range, const void* text, uintptr_t length)
         {{
             Report result = {{0}};
             result.source[0] = 22;
@@ -1437,7 +1414,6 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
         propagate_panic = RuntimeAbiRole::PanicPropagation
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),
-        source_size = std::mem::size_of::<bray_runtime_abi::NativeSourceAnchor>(),
         construct = RuntimeAbiRole::PanicReportConstruction
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),

@@ -1,7 +1,7 @@
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenResultMapping};
 use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation, MirSourceAnchor};
 use inkwell::module::Linkage;
-use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue, UnnamedAddress};
+use inkwell::values::{BasicValueEnum, FunctionValue, IntValue, PointerValue, UnnamedAddress};
 
 use super::core::UnitTranslator;
 use super::support::{insert_value, llvm, native_run_outcome_value, native_run_state_is, pointer_value};
@@ -25,10 +25,13 @@ pub(super) fn incoming_panic_report_context<'context>(
 }
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
-    pub(in crate::translation::unit) fn native_source_anchor(
+    /// Returns the constant that describes the source file of an operation, and where in it the operation is.
+    ///
+    /// The lower half of the range is the start and the upper half the end, so that both fit into one register.
+    pub(in crate::translation::unit) fn panic_source(
         &self,
         operation: bray_ir::MirOperationId,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    ) -> (PointerValue<'context>, IntValue<'context>) {
         let source = self
             .unit
             .operation(operation)
@@ -60,7 +63,25 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | MirSourceAnchor::ImportedExecutable(_) => None,
         };
 
-        Ok(crate::native::mir_source_anchor_value(self.types.context(), source).into())
+        let file = source.map(|(namespace, span, version)| crate::native::PanicSourceFile {
+            namespace,
+            source: span.source_id(),
+            version,
+        });
+
+        let range = source.map_or(0, |(_, span, _)| {
+            u64::from(span.start().bytes()) | u64::from(span.end().bytes()) << 32
+        });
+
+        let file = crate::native::publish_panic_source(
+            self.types.context(),
+            self.module,
+            self.request.target(),
+            file,
+            crate::mapping::provider::descriptor(self.module, self.types),
+        );
+
+        (file, self.types.context().i64_type().const_int(range, false))
     }
 
     /// Reports a cleanup failure that no code receives. The runtime reads the failure in its place, which keeps it.
