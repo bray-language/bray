@@ -283,7 +283,7 @@ pub trait ConstantTemplateResolver: ConstantCallResolver {
         &self,
         target: &ConstantCallTarget,
         index: usize,
-    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>, Self::UpstreamError>;
+    ) -> CheckerQueryResult<DiagnosticResult<Option<Arc<bray_bound_tree::CheckedTemplate>>>, Self::UpstreamError>;
 
     /// Evaluates one constant declaration retained by a checked body template. It has limits of its own, so that every
     /// use shares the result. Only a constant with generic arguments can need ever new constants, so it gets the

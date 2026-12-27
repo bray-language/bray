@@ -201,7 +201,7 @@ fn export_inherited_templates(
             .declared_predicate_template(definition, clause.ordinal(), &compilation.state.cancellation)
             .map_err(super::super::fact_query_export_error)?;
 
-        let template = template.value().as_ref().ok_or_else(|| incomplete(symbol))?;
+        let template = template.value().as_deref().ok_or_else(|| incomplete(symbol))?;
         let template = export.value(template)?;
 
         push_declaration_template(export, symbol, clause.ordinal(), template, semantics)?;

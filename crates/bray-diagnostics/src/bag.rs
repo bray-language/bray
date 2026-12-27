@@ -124,7 +124,7 @@ impl DiagnosticBag {
 
     /// Returns whether the bag contains at least one error.
     pub fn has_errors(&self) -> bool {
-        self.errors().next().is_some()
+        !self.is_empty() && self.errors().next().is_some()
     }
 
     /// Returns the number of diagnostics in the bag.
@@ -139,6 +139,11 @@ impl DiagnosticBag {
 
     /// Converts the bag into its ordered diagnostics.
     pub fn into_vec(self) -> Vec<Diagnostic> {
+        // Most bags are empty, and an iterator has tables to set up.
+        if self.is_empty() {
+            return Vec::new();
+        }
+
         // The collections can be shared with other bags, so their diagnostics can't move out.
         self.iter().cloned().collect()
     }

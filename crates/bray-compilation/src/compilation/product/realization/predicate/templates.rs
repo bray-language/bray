@@ -64,9 +64,9 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Arc<CheckedTemplate>, CodegenPreparationError> {
         let checked = match reference {
-            MirPredicateReference::Predicate(predicate) => {
-                self.constant_predicate_template(predicate.definition(), cancellation)?
-            }
+            MirPredicateReference::Predicate(predicate) => self
+                .constant_predicate_template(predicate.definition(), cancellation)?
+                .map(|template| template.map(Arc::new)),
             MirPredicateReference::Clause { callable, ordinal } => {
                 self.declared_predicate_template(callable.instance().definition(), *ordinal, cancellation)?
             }
@@ -79,11 +79,9 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(checked.into_parts().1));
         }
 
-        Ok(Arc::new(
-            checked
-                .into_parts()
-                .0
-                .expect("admitted runtime predicate retains its complete checked graph"),
-        ))
+        Ok(checked
+            .into_parts()
+            .0
+            .expect("admitted runtime predicate retains its complete checked graph"))
     }
 }

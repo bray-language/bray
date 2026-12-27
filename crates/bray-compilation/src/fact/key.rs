@@ -8,10 +8,11 @@ use bray_package_interface::{InterfaceConstantCode, InterfaceSemanticRecordKind}
 use bray_runtime_interface::{RuntimeArtifactDigest, RuntimeArtifactId, RuntimeArtifactPurpose, RuntimeCapability};
 use bray_source::SourceId;
 use bray_symbols::{
-    AnySymbolId, CallableTypeDirectiveKey, ConstantInstanceKey, ConstantValueId, FunctionSymbolId,
-    GenericConstraintObligationKey, GenericSubstitutionId, ImplementationCoherenceDomainKey, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSymbolId, ImportedInterfaceId, ImportedSemanticAddress,
-    InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity, SymbolQueryKind, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableTypeDirectiveKey, ConstantInstanceKey, ConstantValueId,
+    FunctionSymbolId, GenericConstraintObligationKey, GenericSubstitutionId, ImplementationCoherenceDomainKey,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId, ImportedInterfaceId,
+    ImportedSemanticAddress, InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity, SymbolOrdinal, SymbolQueryKind,
+    TypeId,
 };
 use bray_target::TargetProfile;
 
@@ -533,6 +534,8 @@ pub(crate) enum CompilationFactKey {
     DeclaredTypeRepresentation(NamedTypeSymbolId),
     /// The fields of one struct or union with the types that generic arguments give them.
     TypeFields(NamedTypeSymbolId, GenericSubstitutionId),
+    /// The expression of one contract entry of a callable.
+    ContractEntryTemplate(CallableDefinitionId, SymbolOrdinal),
     /// What one type or trait requires of every value.
     DeclaredTypeRequirements(AnySymbolId),
     /// Inherent implementations grouped by their exact named subject.
@@ -606,6 +609,7 @@ impl CompilationFactKey {
                 | Self::TypeAssociatedSurface(_)
                 | Self::DeclaredTypeRepresentation(_)
                 | Self::TypeFields(..)
+                | Self::ContractEntryTemplate(..)
                 | Self::DeclaredTypeRequirements(_)
                 | Self::Symbol(_)
         );
@@ -670,6 +674,7 @@ impl CompilationFactKey {
             | Self::TypeAssociatedSurface(_)
             | Self::DeclaredTypeRepresentation(_)
             | Self::TypeFields(..)
+            | Self::ContractEntryTemplate(..)
             | Self::DeclaredTypeRequirements(_)
             | Self::TypeAssociatedImplementationIndex
             | Self::ImportedSymbolSkeleton
