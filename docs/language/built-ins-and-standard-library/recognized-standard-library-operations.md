@@ -78,8 +78,8 @@ The public character API consists of `char.code_point()`, `char.from_code_point(
 a slice of the initialized encoded bytes. Their exact standard-library identities and internal character primitives are
 recognized in the same way.
 
-The public integer API consists of `T.parse(text, radix)`, `T.MIN` and `T.MAX` for each integer type `T`. These are
-ordinary standard-library implementations over the built-in types.
+The public integer API consists of `T.parse(text, radix)`, `T.MIN` and `T.MAX` for each integer type `T`. Each real type
+has `T.parse(text)`. These are ordinary standard-library implementations over the built-in types.
 
 The recognized raw-memory operations, layout declarations, allocation owner, and raw-buffer declarations are the exact
 `std.memory` declarations listed by the conformance catalog.
