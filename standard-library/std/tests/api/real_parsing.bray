@@ -72,6 +72,10 @@ func the_middle_between_two_values_rounds_to_the_even_one()
     assert(bits(parsed("2.4703282292062327e-324")) == 0);
 
     assert(bits(parsed("2.4703282292062328e-324")) == 1);
+    assert(bits(parsed("2.47032822920623272088284396434110686182e-324")) == 0);
+    assert(bits(parsed("2.47032822920623272088284396434110686183e-324")) == 1);
+    assert(parsed_single("700649232162408535461864791644958065640e-84") == 0.0);
+    assert(parsed_single("700649232162408535461864791644958065641e-84") > 0.0);
 }
 
 @test
@@ -173,6 +177,8 @@ func every_format_rounds_at_its_own_limits()
 
     assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"3.2375875597190125554622194791138232762e-4966") == 0);
     assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"3.2375875597190125554622194791138232763e-4966") == 1);
+    assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"323758755971901255546221947911382327624e-5004") == 0);
+    assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"323758755971901255546221947911382327625e-5004") == 1);
     assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"1e-4967") == 0);
 
     // 2^113 + 1 lies in the middle between two values.

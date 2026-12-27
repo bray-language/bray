@@ -247,21 +247,19 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     }
 
     let exponent: i32 = std.numeric.truncate_to<i32>(numeral.exponent);
-    let zeroes: i32 = real_leading_zeroes(numeral.coefficient);
+    let zeroes: u128 = std.numeric.count_leading_zeros<u128>(numeral.coefficient);
 
-    let product: [u64; 6] = real_product(
-        numeral.coefficient << std.numeric.truncate_to<u128>(zeroes),
-        power = &real_power(exponent)
-    );
+    let product: [u64; 6] = real_product(numeral.coefficient << zeroes, power = &real_power(exponent));
 
-    // The first 128 bits of the product. The number is `scaled * 2^scale`, up to the error below.
-    let mut scaled: u128 = product[5] as u128 << 71 | product[4] as u128 << 7 | (product[3] >> 57) as u128;
+    // The first 127 bits of the product. The number is `scaled * 2^scale`, up to the error below. One bit stays free,
+    // so that a number just below a power of two can still be compared with it.
+    let mut scaled: u128 = product[5] as u128 << 70 | product[4] as u128 << 6 | (product[3] >> 58) as u128;
 
-    let mut scale: i32 = real_log2(exponent) - zeroes + 1;
+    let mut scale: i32 = real_log2(exponent) - std.numeric.truncate_to<i32>(zeroes) + 2;
 
-    if scaled >> 127 == 0
+    if scaled >> 126 == 0
     {
-        scaled = scaled << 1 | (product[3] >> 56 & 1) as u128;
+        scaled = scaled << 1 | (product[3] >> 57 & 1) as u128;
         scale -= 1;
     }
 
@@ -269,7 +267,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     let bias: i32 = std.numeric.truncate_to<i32>(infinity >> (FRACTION_BITS + 1) as u128);
 
     let fraction_bits: i32 = std.numeric.truncate_to<i32>(FRACTION_BITS);
-    let last: i32 = greater(scale + 127, 1 - bias) - fraction_bits;
+    let last: i32 = greater(scale + 126, 1 - bias) - fraction_bits;
     let dropped: i32 = last - scale;
 
     if dropped > 128
@@ -348,27 +346,6 @@ internal func greater(pos left: i32, pos right: i32) -> i32
 internal func real_numeral_magnitude(pos numeral: &RealNumeral) -> i64
 {
     return numeral.exponent + std.numeric.truncate_to<i64>(numeral.digits);
-}
-
-/// Returns the number of zero bits before the first other bit.
-internal func real_leading_zeroes(pos value: u128) -> i32
-{
-    let mut zeroes: i32 = 0;
-    let mut rest: u128 = value;
-    let mut step: i32 = 64;
-
-    while step != 0
-    {
-        if rest >> std.numeric.truncate_to<u128>(128 - step) == 0
-        {
-            zeroes += step;
-            rest <<= std.numeric.truncate_to<u128>(step);
-        }
-
-        step /= 2;
-    }
-
-    return zeroes;
 }
 
 /// Compares all digits of a number with `significand * 2^exponent`, the middle between two values.
