@@ -499,9 +499,6 @@ impl Compilation {
         )?;
 
         let Some(callable) = callable else {
-            // The check of the implementation reports a member that it doesn't have.
-            self.reject_package_errors(cancellation)?;
-
             return Err(ProductQueryFailure::missing(
                 ProductQueryContext::Implementation(witness),
                 ProductDataKind::CallableFulfillment,

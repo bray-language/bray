@@ -32,7 +32,7 @@ impl StoragePath {
 
     /// Identifies the whole storage instance.
     pub fn root(root: StorageIdentityId) -> Self {
-        Self { root, projections: Arc::from([]) }
+        Self { root, projections: Arc::default() }
     }
 
     /// Finds a source access with this path, when that path was explicitly evaluated.

@@ -21,21 +21,6 @@ use super::Compilation;
 use crate::fact::{CancellationToken, CodegenArtifactQueryKey, CompilationFactKey, FactQueryError};
 
 impl Compilation {
-    /// Fails with the errors of the package when it has any. Code generation reaches a declaration before its own check
-    /// has reported what is wrong with it.
-    pub(super) fn reject_package_errors(
-        &self,
-        cancellation: &CancellationToken,
-    ) -> Result<(), CodegenPreparationError> {
-        let package = self.check_diagnostics_with_cancellation(cancellation)?;
-
-        if package.has_errors() {
-            return Err(CodegenPreparationError::Diagnostics(package.clone()));
-        }
-
-        Ok(())
-    }
-
     /// Returns the MIR of a source body or an imported body. Every other template generates its MIR from its instance.
     pub(in crate::compilation) fn codegen_body_mir(
         &self,
@@ -44,30 +29,15 @@ impl Compilation {
     ) -> Result<MirUnit, CodegenPreparationError> {
         let mir = match instance.template() {
             MirUnitKey::Bound(key) => {
-                let output = self.source_output_unit(key.clone(), cancellation)?;
+                let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
 
-                if output.has_errors() {
-                    return Err(CodegenPreparationError::Diagnostics(output.diagnostic_bag()));
-                }
-
-                let lowered = output
-                    .lowered
+                // Planning starts with a package without errors. The instance owns its MIR independently of the query.
+                lowered
+                    .value()
                     .as_ref()
-                    .expect("valid source output must have a lowering result");
-
-                let Some(mir) = lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir) else {
-                    if lowered.diagnostics().has_errors() {
-                        return Err(CodegenPreparationError::Diagnostics(lowered.diagnostics().clone()));
-                    }
-
-                    // A body that uses a declaration with an error leaves the error to that declaration.
-                    self.reject_package_errors(cancellation)?;
-
-                    panic!("checked native MirUnavailable contract failed: {:?}", key);
-                };
-
-                // The instance owns the immutable MIR independently of the query borrow.
-                mir.clone()
+                    .and_then(bray_lowering::LoweredUnit::mir)
+                    .unwrap_or_else(|| panic!("checked native MirUnavailable contract failed: {key:?}"))
+                    .clone()
             }
             MirUnitKey::ImportedExecutable(key) => self
                 .imported_executable_mir(*key, instance.target().clone(), cancellation)?

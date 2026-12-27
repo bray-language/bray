@@ -9,8 +9,8 @@ use super::{CompilationFactKey, FactCell, FactQueryError, SynchronizationCompone
 
 /// The facts of one kind in one snapshot.
 ///
-/// A snapshot keeps every fact that it computes. The program limits how many there are, and dropping one makes a later
-/// phase compute it again.
+/// A snapshot keeps the facts that it computes, because dropping one makes a later phase compute it again. The exceptions
+/// are large facts that no later phase needs, see [`FactCellMap::release`].
 #[derive(Debug)]
 pub(crate) struct FactCellMap<K, V> {
     // Keys contain the names and owners of what they identify, so comparing two of them takes long.
@@ -35,6 +35,23 @@ where
         });
 
         cells.entry(key).or_default().clone()
+    }
+
+    /// Lets go of the result for a key. A later request computes the same result again.
+    pub(crate) fn release(&self, key: &K) {
+        let released = self
+            .cells
+            .lock()
+            .unwrap_or_else(|_| {
+                panic!(
+                    "query runtime SynchronizationPoisoned contract failed: component={:?}",
+                    SynchronizationComponent::CellMap
+                )
+            })
+            .remove(key);
+
+        // The map is unlocked again here, and freeing a large result takes long.
+        drop(released);
     }
 
     /// Returns the map of the next snapshot, which shares the storage of the facts that are still valid.
@@ -77,19 +94,6 @@ where
             .unwrap_or_else(|_| panic!("fact cache map must remain available"));
 
         cells.keys().cloned().collect()
-    }
-
-    /// Returns the result for a key if it and its dependency record are available without computing it.
-    pub(crate) fn published(&self, key: &K, semantic_key: &CompilationFactKey) -> Option<V>
-    where
-        V: Clone,
-    {
-        let cells = self
-            .cells
-            .lock()
-            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
-
-        cells.get(key)?.get_if_published(semantic_key).cloned()
     }
 
     /// Returns whether the result for a key is available without computing it. It can become available at any time, so
@@ -163,6 +167,35 @@ mod tests {
         }
 
         assert_eq!(computed, FACTS);
+    }
+
+    #[test]
+    fn a_released_fact_is_computed_again_for_the_next_request() {
+        let map = FactCellMap::new();
+        let runtime = FactRuntime::default();
+        let cancellation = CancellationToken::new();
+        let mut computed = 0;
+
+        for (request, computations) in [(1, 1), (2, 1), (3, 2)] {
+            let cell = map.cell(0);
+
+            let value = cell
+                .get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || {
+                    computed += 1;
+
+                    Ok("result")
+                })
+                .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
+
+            assert_eq!((*value, computed), ("result", computations), "request {request}");
+
+            if request == 2 {
+                map.release(&0);
+
+                // Whoever has the result keeps it.
+                assert_eq!(cell.get(), Some(&"result"));
+            }
+        }
     }
 
     #[test]

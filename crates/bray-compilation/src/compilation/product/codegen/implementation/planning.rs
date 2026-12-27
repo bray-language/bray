@@ -5,16 +5,17 @@ use bray_base::shared_slice;
 use bray_codegen::{
     AssemblySyntaxKind, CodegenInstanceKey, DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
 };
+use bray_diagnostics::DiagnosticResult;
 use bray_emitter::{BackendEmissionPolicy, EmissionBackend};
 use bray_ir::{MirUnitId, MirUnitKey};
 use bray_linker::Linker;
 use bray_runtime_interface::{RuntimeArtifact, RuntimeArtifactSelection, RuntimeCapability};
-use bray_symbols::{CallableDefinitionId, ProductIdentity, ProductKind};
+use bray_symbols::{CallableDefinitionId, ProductIdentity, ProductKind, ProductSemantics};
 
 use super::super::error::NativeProductPlanningError;
 use super::super::plan::NativeProductPlan;
-use crate::Compilation;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, NativeProductQueryKey};
+use crate::{CodegenPreparationError, Compilation};
 
 pub(in super::super) const GENERATED_HOST_UNIT: MirUnitId = MirUnitId::new(u32::MAX);
 
@@ -109,6 +110,21 @@ impl Compilation {
         result.clone()
     }
 
+    /// Returns what the product is, or the errors of its package. Code generation relies on a package without errors.
+    pub(in crate::compilation::product::codegen) fn checked_product_semantics(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<&DiagnosticResult<ProductSemantics>, CodegenPreparationError> {
+        let diagnostics = self.check_diagnostics_with_cancellation(cancellation)?;
+
+        if diagnostics.has_errors() {
+            // The failure owns the diagnostics after the query result is released.
+            return Err(CodegenPreparationError::Diagnostics(diagnostics.clone()));
+        }
+
+        Ok(self.product_semantics_with_cancellation(cancellation)?)
+    }
+
     fn compute_native_product_plan(
         &self,
         product: ProductIdentity,
@@ -122,26 +138,7 @@ impl Compilation {
 
         let options = configuration.codegen_options();
 
-        if self.admits_semantic_analysis() {
-            self.evaluate_definitions_in_order(
-                self.product_source_graph()?.declarations().declarations(),
-                cancellation,
-            )?;
-        }
-
-        let semantic = self.product_semantics_with_cancellation(cancellation)?;
-
-        // A library compiles every declaration, so none of them can have an error. The other products compile what an
-        // entry reaches, and without an entry, for example, there is nothing to plan.
-        let diagnostics = match semantic.value().kind() {
-            ProductKind::Library => self.check_diagnostics_with_cancellation(cancellation)?,
-            ProductKind::Executable | ProductKind::Test => semantic.diagnostics(),
-        };
-
-        if diagnostics.has_errors() {
-            // The failure owns the diagnostics after the query result is released.
-            return Err(crate::compilation::CodegenPreparationError::Diagnostics(diagnostics.clone()).into());
-        }
+        let semantic = self.checked_product_semantics(cancellation)?;
 
         let test_discovery = if semantic.value().kind() == ProductKind::Test {
             // Discovery owns the product identity used by its independently cached query key.

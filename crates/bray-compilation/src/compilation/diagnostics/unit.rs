@@ -45,11 +45,6 @@ impl Compilation {
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<(Vec<DiagnosticBag>, Vec<UnitDiagnosticOrder>), FactQueryError> {
-        if let Some(output) = self.published_source_output(key, cancellation)? {
-            // Diagnostic publication owns the shared bags and small nested-unit inventory.
-            return Ok((output.diagnostics.to_vec(), output.nested.to_vec()));
-        }
-
         let (bound, sources) = match self.semantic_unit_diagnostic_sources(key.clone(), cancellation) {
             Ok((bound, sources)) => (Some(bound), sources),
             Err(FactQueryError::SemanticQuery(error)) => {
@@ -375,8 +370,7 @@ fn names_value_of_unknown_type(unit: &BoundUnit, semantics: &CheckedExpressionSe
     })
 }
 
-pub(in crate::compilation) type UnitDiagnosticOrder =
-    (bray_source::SourceId, bray_source::StableRange, BoundUnitKind, BoundUnitKey);
+type UnitDiagnosticOrder = (bray_source::SourceId, bray_source::StableRange, BoundUnitKind, BoundUnitKey);
 
 pub(super) fn unit_order_key(key: BoundUnitKey) -> UnitDiagnosticOrder {
     let source = key.source();

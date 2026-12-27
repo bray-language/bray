@@ -17,7 +17,7 @@ use crate::fact::{BatchCompletionError, BatchWork, FactQueryError};
 
 use super::context::SemanticExporter;
 use super::defaults::target_dependencies;
-use super::executable::{executable_templates, prepare_executable_outputs};
+use super::executable::{executable_templates, prepare_executable_bodies};
 use super::fragment::SemanticFragment;
 use super::implementation::implementation_semantics;
 
@@ -45,7 +45,7 @@ pub(in crate::compilation::export) fn build_semantics(
 
     let mut export = SemanticExporter::new(compilation, graph, surface, keys, values);
 
-    prepare_executable_outputs(compilation, graph, selected, &export)?;
+    prepare_executable_bodies(compilation, graph, selected, &export)?;
 
     let mut fragments = resolve_fragments(compilation, graph, &binder, surface, selected, keys, values)?;
 

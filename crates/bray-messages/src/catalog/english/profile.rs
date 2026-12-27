@@ -670,7 +670,6 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::ForeignStaticContract => "foreign static contract",
         ProfileQueryKind::DeclaredUnits => "declared units",
         ProfileQueryKind::OptimizedMir => "optimized MIR",
-        ProfileQueryKind::SourceOutputUnit => "source output unit",
         ProfileQueryKind::ExecutionGuaranteeDiagnostics => "execution guarantee diagnostics",
         ProfileQueryKind::ImportedStandardLibraryRecognition => "imported standard library recognition",
         ProfileQueryKind::SelectedBodyBehavior => "selected body behavior",
