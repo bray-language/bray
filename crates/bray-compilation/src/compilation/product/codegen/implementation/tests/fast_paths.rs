@@ -200,3 +200,31 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
         }
     }
 }
+
+#[test]
+#[ignore = "tier:native"]
+fn a_short_loop_whose_body_ends_in_several_places_has_no_rounds() {
+    let ir = library_ir(
+        "
+        module app;
+
+        public func smallest(pos values: &[u64; 4], pos skipped: usize) -> u64
+        {
+            let mut best: u64 = 1000;
+
+            for position in 0 as usize..4
+            {
+                if position == skipped { continue; }
+
+                if values[position] < best { best = values[position]; }
+            }
+
+            return best;
+        }
+        ",
+        OptimizationLevel::Full,
+    );
+
+    // Each round reads its own element.
+    assert!(ir.matches("= load i64, ptr %").count() >= 4, "{ir}");
+}

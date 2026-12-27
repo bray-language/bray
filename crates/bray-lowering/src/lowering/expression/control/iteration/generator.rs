@@ -200,9 +200,11 @@ impl Lowerer<'_> {
 
         let filled_array = self.start_filling(id, iteration.item, &iteration.source)?;
 
+        let repeat = self.push_repeat(&iteration.source)?;
+
         self.loop_targets.push(LoopTarget {
             syntax: expression.region(),
-            continue_block: iteration.header,
+            continue_block: repeat,
             break_block,
             result_type,
             scope_depth: self.active_scopes.len(),
@@ -217,7 +219,8 @@ impl Lowerer<'_> {
         let body = self.lower_block(expression.body(), item)?;
         let end = body.block;
 
-        self.finish_edge(body, iteration.header)?;
+        self.finish_edge(body, repeat)?;
+        self.finish_repeat(iteration.header, repeat, &iteration.source)?;
 
         if let (Some(filled), Some(end)) = (filled_array, end) {
             self.builder.require_proof(end, filled.one_yield());

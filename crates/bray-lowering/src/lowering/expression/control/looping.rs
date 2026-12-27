@@ -58,9 +58,11 @@ impl Lowerer<'_> {
             return Ok(LoweredExpression::terminated(source));
         }
 
+        let repeat = self.push_repeat(&source)?;
+
         self.loop_targets.push(LoopTarget {
             syntax: expression.origin().source_anchor(),
-            continue_block: header,
+            continue_block: repeat,
             break_block: join,
             result_type,
             scope_depth: depth,
@@ -73,7 +75,8 @@ impl Lowerer<'_> {
             completion.block = Some(self.finish_scope(scope.into(), block, &source, (*body).into())?);
         }
 
-        self.finish_edge(completion, header)?;
+        self.finish_edge(completion, repeat)?;
+        self.finish_repeat(header, repeat, &source)?;
 
         let exhausted = if let Some(scope) = scope {
             let completion = self.finish_scope(scope.into(), exhausted, &source, (*condition_id).into())?;
@@ -97,6 +100,34 @@ impl Lowerer<'_> {
         self.loop_targets.pop();
 
         self.finish_result_join(header, join, result, source)
+    }
+
+    /// Adds the block that starts the next round of a loop.
+    ///
+    /// The end of the body and each `continue` go there. The backend unrolls and vectorizes loops with one way back. It
+    /// takes a loop with several ones for two nested loops.
+    pub(super) fn push_repeat(&mut self, source: &MirSourceAnchor) -> Result<MirBlockId, LoweringError> {
+        Ok(self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?)
+    }
+
+    /// Completes the block that starts the next round once the body of the loop is there.
+    pub(super) fn finish_repeat(
+        &mut self,
+        header: MirBlockId,
+        repeat: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<(), LoweringError> {
+        if !self.builder.is_reachable(header, repeat) {
+            return self.finish_unreachable_blocks(&[repeat], source);
+        }
+
+        self.builder.set_terminator(
+            repeat,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(header, [])),
+        );
+
+        Ok(())
     }
 
     /// Completes the way out of a loop that no `break` takes.
@@ -146,9 +177,11 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
         );
 
+        let repeat = self.push_repeat(&source)?;
+
         self.loop_targets.push(LoopTarget {
             syntax: expression.origin().source_anchor(),
-            continue_block: header,
+            continue_block: repeat,
             break_block: join,
             result_type,
             scope_depth: self.active_scopes.len(),
@@ -157,7 +190,8 @@ impl Lowerer<'_> {
 
         let body = self.lower_block(*body, header)?;
 
-        self.finish_edge(body, header)?;
+        self.finish_edge(body, repeat)?;
+        self.finish_repeat(header, repeat, &source)?;
 
         self.loop_targets.pop();
 
