@@ -1,15 +1,17 @@
 use std::{borrow::Cow, collections::BTreeMap};
 
-use bray_bound_tree::{BoundCallableTarget, BoundExpression, BoundExpressionId, BoundResolvedCall};
+use bray_bound_tree::{BoundArgument, BoundCallableTarget, BoundExpression, BoundExpressionId, BoundResolvedCall};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
-use super::super::generic_inference::{InferenceFailure, infer_call_generic_arguments};
+use super::super::generic_inference::infer_call_generic_arguments;
 use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_candidate_arguments};
+use super::constraints::CandidateRejection;
 use crate::typing::inference::SessionProgress;
+use crate::typing::selection::argument_parameter_indices;
 use crate::{
-    CallableCandidate, CallableSelectionRequest, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
-    CheckerSemanticQueryProvider, CheckerUnitView,
+    CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
+    CheckerUnitView,
 };
 use bray_bound_tree::CallableCandidateTemplate;
 
@@ -22,8 +24,11 @@ pub(super) struct MaterializedCallCandidates<'prepared> {
     pub(super) diagnostics: DiagnosticBag,
     /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
     /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
-    pub(super) rejection_hint: Option<super::constraints::CandidateRejection>,
-    /// Whether a candidate is left out because an argument that decides its generic arguments has no type yet.
+    pub(super) rejection_hint: Option<CandidateRejection>,
+    /// The generic candidates that were left out because their parameters don't go with the arguments of the call. They
+    /// say nothing about its types.
+    pub(super) unfit: Vec<CallableCandidate>,
+    /// Whether another generic candidate was left out.
     pub(super) is_incomplete: bool,
 }
 
@@ -33,7 +38,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
         expression: BoundExpressionId,
         candidates: Cow<'prepared, [CallableCandidate]>,
         mut diagnostics: DiagnosticBag,
-        rejection_hint: Option<super::constraints::CandidateRejection>,
+        rejection_hint: Option<CandidateRejection>,
     ) -> Self {
         crate::diagnostic::anchor_diagnostics(
             &mut diagnostics,
@@ -45,9 +50,29 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
             candidates,
             diagnostics,
             rejection_hint,
+            unfit: Vec::new(),
             is_incomplete: false,
         }
     }
+}
+
+/// Whether each argument of a call has a parameter in a candidate. In an overload, each parameter also needs an
+/// argument. A candidate that isn't like that is never selected, whatever types the arguments get.
+pub(super) fn takes_arguments<C>(
+    request: CheckerUnitView<'_, C>,
+    candidate: &CallableCandidate,
+    arguments: &[BoundArgument],
+    is_overloaded: bool,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let TypeData::Callable(callable) = request.semantic_values().type_data(candidate.callable_type()) else {
+        panic!("the type of a callable candidate must be callable: {candidate:?}");
+    };
+
+    argument_parameter_indices(arguments, callable.parameters(), callable.is_variadic())
+        .is_ok_and(|indices| !is_overloaded || indices.flatten().count() == callable.parameters().len())
 }
 
 pub(super) fn dependency_progress<T, Upstream>(
@@ -122,7 +147,6 @@ where
     };
 
     let mut diagnostics = DiagnosticBag::new();
-    let mut is_incomplete = false;
 
     let templates = if from_member {
         &member_templates
@@ -134,6 +158,9 @@ where
     let is_only_candidate = templates.len() == 1 && candidates.is_empty() && prepared.values.is_empty();
 
     let arguments = resolve_candidate_arguments(request, templates, &mut diagnostics)?;
+
+    let candidate_count = candidates.len() + templates.len();
+    let mut unfit = Vec::new();
 
     // Nothing else uses the call while it is checked.
     let mut resolved = prepared.resolved.borrow_mut();
@@ -153,41 +180,45 @@ where
 
         let parameters = resolved.omitted_parameters();
 
-        let inferred =
+        let (candidate, rejection) =
             match infer_call_generic_arguments(request, prepared.expression, open, parameters, types, is_final) {
-                Ok(inferred) => inferred,
-                Err(failure) => {
-                    is_incomplete |= !is_final && matches!(failure, InferenceFailure::UntypedArgument);
+                Ok(Some(inferred)) => {
+                    let instance = resolved.instance(request, inferred, member)?;
 
-                    if is_only_candidate {
-                        rejection_hint = Some(super::constraints::CandidateRejection::GenericArguments(failure));
-                    }
+                    diagnostics.add_range(instance.diagnostics.iter().cloned());
 
-                    continue;
+                    // The checks after this one use the same candidate, which shares its contents.
+                    (instance.candidate.clone(), instance.rejection)
                 }
+                Ok(None) => (None, None),
+                Err(failure) => (None, is_only_candidate.then_some(CandidateRejection::GenericArguments(failure))),
             };
 
-        let instance = resolved.instance(request, inferred, member)?;
+        let Some(open) = resolved.open.as_ref().filter(|_| candidate.is_none()) else {
+            candidates.extend(candidate);
 
-        diagnostics.add_range(instance.diagnostics.iter().cloned());
-        rejection_hint = rejection_hint.or(instance.rejection);
+            continue;
+        };
 
-        // The checks after this one use the same candidate, which shares its contents.
-        candidates.extend(instance.candidate.clone());
+        if takes_arguments(request, open, call.arguments(), !is_only_candidate) {
+            rejection_hint = rejection_hint.or(rejection);
+        } else {
+            unfit.push(open.clone());
+        }
     }
 
     if prepared.values.is_empty() || from_member {
-        let mut materialized = MaterializedCallCandidates::new(
-            request,
-            prepared.expression,
-            Cow::Owned(CallableSelectionRequest::canonical_candidates(candidates)),
-            diagnostics,
-            rejection_hint,
-        );
-
-        materialized.is_incomplete = is_incomplete;
-
-        return Ok(Some(materialized));
+        return Ok(Some(MaterializedCallCandidates {
+            is_incomplete: candidates.len() + unfit.len() < candidate_count,
+            unfit,
+            ..MaterializedCallCandidates::new(
+                request,
+                prepared.expression,
+                Cow::Owned(CallableCandidate::in_canonical_order(candidates)),
+                diagnostics,
+                rejection_hint,
+            )
+        }));
     }
 
     let Some(callee_type) = types.expression(call.callee()) else {
@@ -269,7 +300,7 @@ where
     Ok(Some(MaterializedCallCandidates::new(
         request,
         prepared.expression,
-        Cow::Owned(CallableSelectionRequest::canonical_candidates(candidates)),
+        Cow::Owned(CallableCandidate::in_canonical_order(candidates)),
         diagnostics,
         rejection_hint,
     )))

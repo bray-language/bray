@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget};
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
-use crate::typing::inference::{ExpressionTypeSession, SessionProgress};
+use crate::typing::inference::{ExpressionTypeSession, SessionProgress, possible_values};
 use crate::{
     CallableCandidate, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
     NestedCallableEvidence,
@@ -162,24 +162,18 @@ where
         // The own type of a function name or a lambda can still select a candidate that is left out until then, so the
         // other candidates don't decide yet what the arguments become.
         if materialized.is_incomplete
-            && call
-                .arguments()
-                .iter()
-                .any(|argument| session.hides_own_type(argument.expression()))
+            && call.arguments().iter().any(|argument| {
+                possible_values(request, types, argument.expression())
+                    .into_iter()
+                    .any(|(value, _)| session.hides_own_type(value))
+            })
         {
             continue;
         }
 
-        let available = candidates.iter().collect::<Vec<_>>();
-
-        for (ordinal, argument) in call.arguments().iter().enumerate() {
-            let expected = common_parameter_type(request, &available, call.arguments(), ordinal)?;
-
-            let Some(expected) = expected else {
-                continue;
-            };
-
-            session.add_expectation(argument.expression(), expected);
+        // While a candidate can still join, only the candidates that accept the arguments say what they expect.
+        if !materialized.is_incomplete || session.is_final() {
+            add_parameter_expectations(request, candidates.iter(), call.arguments(), session);
         }
 
         let Some(candidates) = viable_candidates(request, types, prepared_call, &prepared.member_targets, candidates)?
@@ -191,13 +185,7 @@ where
             session.add_evidence(call.callee(), callable_type);
         }
 
-        for (ordinal, argument) in call.arguments().iter().enumerate() {
-            let Some(expected) = common_parameter_type(request, &candidates, call.arguments(), ordinal)? else {
-                continue;
-            };
-
-            session.add_expectation(argument.expression(), expected);
-        }
+        add_parameter_expectations(request, candidates.iter().copied(), call.arguments(), session);
     }
 
     Ok(SessionProgress::Complete(()))
@@ -217,8 +205,7 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    // The probe borrows the prepared candidates while owning only the source call surface.
-    let input = match call_selection_request(request, types, prepared, member_targets, candidates) {
+    let input = match call_selection_request(request, types, prepared, member_targets, candidates, false) {
         Ok(input) => input,
         Err(CheckerQueryError::Cancelled) => return Ok(None),
         Err(CheckerQueryError::Upstream(error)) => {
@@ -235,58 +222,42 @@ fn common_candidate_type(candidates: &[&CallableCandidate]) -> Option<TypeId> {
     common_candidate_value(candidates, |candidate| Some(candidate.callable_type()))
 }
 
-fn common_parameter_type<C>(
+/// Expects the type of a parameter from each argument for which all candidates agree on that type.
+fn add_parameter_expectations<'candidate, C>(
     request: CheckerUnitView<'_, C>,
-    candidates: &[&CallableCandidate],
+    candidates: impl Iterator<Item = &'candidate CallableCandidate>,
     arguments: &[bray_bound_tree::BoundArgument],
-    ordinal: usize,
-) -> Result<Option<TypeId>, CheckerQueryError<C::UpstreamError>>
-where
+    session: &mut ExpressionTypeSession<'_, C>,
+) where
     C: CheckerRequestContext + ?Sized,
 {
-    let mut expected = None;
+    let parameter_types = candidates
+        .map(|candidate| {
+            let TypeData::Callable(callable) = request.semantic_values().type_data(candidate.callable_type()) else {
+                panic!("the type of a callable candidate must be callable: {candidate:?}");
+            };
 
-    for candidate in candidates {
-        let callable = request.semantic_values().type_data(candidate.callable_type());
+            let parameters = callable.parameters();
 
-        let TypeData::Callable(callable) = callable else {
-            panic!(
-                "Semantic-selection inputs do not describe the requested bound unit or operation category. in common_parameter_type"
-            );
-        };
+            crate::typing::selection::argument_parameter_indices(arguments, parameters, callable.is_variadic())
+                .map(|indices| indices.map(|index| index.map(|index| parameters[index].ty())))
+        })
+        .collect::<Result<Vec<_>, _>>();
 
-        let Some(mapping) = crate::typing::selection::map_argument_parameter_indices(
-            arguments,
-            callable.parameters(),
-            callable.is_variadic(),
-        ) else {
-            return Ok(None);
-        };
+    // rust-style: allow(discarded-failure-cause, reason = "the selection of the call reports an argument without a parameter")
+    let Ok(mut parameter_types) = parameter_types else {
+        return;
+    };
 
-        let Some(parameter_index) = mapping.get(ordinal).copied() else {
-            panic!(
-                "Semantic-selection inputs do not describe the requested bound unit or operation category. in common_parameter_type"
-            );
-        };
+    for argument in arguments {
+        let types = parameter_types
+            .iter_mut()
+            .map(|types| types.next().expect("each argument has an entry"));
 
-        let Some(parameter_index) = parameter_index else {
-            return Ok(None);
-        };
-
-        let Some(parameter) = callable.parameters().get(parameter_index) else {
-            panic!(
-                "Semantic-selection inputs do not describe the requested bound unit or operation category. in common_parameter_type"
-            );
-        };
-
-        match expected {
-            Some(expected) if expected != parameter.ty() => return Ok(None),
-            Some(_) => {}
-            None => expected = Some(parameter.ty()),
+        if let Some(expected) = common_value(types) {
+            session.add_expectation(argument.expression(), expected);
         }
     }
-
-    Ok(expected)
 }
 
 fn common_candidate_value<T: Copy + Eq>(
@@ -297,11 +268,16 @@ fn common_candidate_value<T: Copy + Eq>(
 }
 
 fn common_value<T: Copy + Eq>(values: impl IntoIterator<Item = Option<T>>) -> Option<T> {
-    let mut values = values.into_iter();
-
-    let first = values.next()??;
-
-    values.all(|value| value == Some(first)).then_some(first)
+    values
+        .into_iter()
+        .reduce(|common, value| {
+            if value == common {
+                common
+            } else {
+                None
+            }
+        })
+        .flatten()
 }
 
 #[cfg(test)]
