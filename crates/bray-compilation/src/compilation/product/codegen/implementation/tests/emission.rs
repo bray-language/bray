@@ -828,7 +828,7 @@ func update(pos records: Records) -> Records
         .join("\n");
 
     assert!(ir.contains("alloca { i32, { i64, i64, i64"), "{ir}");
-    assert!(ir.contains("@llvm.memmove"), "{ir}");
+    assert!(ir.contains("@llvm.memcpy"), "{ir}");
 
     assert!(
         ir.lines().any(|line| line.contains("getelementptr inbounds")

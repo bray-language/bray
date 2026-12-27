@@ -287,7 +287,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "an erased call result must have zero-sized representation: {ty:?}"
         );
 
-        Ok(self.types.map(ty)?.const_zero())
+        self.zeroed_value(ty, "call.result.empty")
     }
 
     pub(in crate::translation::unit) fn operation_helpers(

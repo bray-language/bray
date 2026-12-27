@@ -9,7 +9,7 @@ use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
 use super::super::support::{int_value, llvm, native_run_state_is, next_helper, pointer_value};
-use super::support::LoadedMemoryAggregate;
+use super::support::OwnedMemory;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn translate_raw_buffer_allocation(
@@ -337,12 +337,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.construct_positional_product(owner, &[address.into()])
     }
 
-    pub(super) fn load_owned_memory(
+    pub(super) fn owned_memory(
         &mut self,
         owner: &bray_ir::MirOperand,
         owner_type: bray_symbols::TypeId,
-        name: &str,
-    ) -> Result<LoadedMemoryAggregate<'context>, CodegenFailure> {
+    ) -> Result<OwnedMemory<'context>, CodegenFailure> {
         let owner = self.memory_pointer(owner)?;
 
         let value_type = self
@@ -361,10 +360,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             })
             .unwrap_or_else(|| panic!("owned-memory pointee type {value_type:?} must map to an aggregate"));
 
-        let llvm_type = self.types.map(value_type)?;
-        let value = llvm(self.builder.build_load(llvm_type, owner, name))?;
-
-        Ok((owner, llvm_type, value, Arc::clone(fields)))
+        Ok((owner, value_type, Arc::clone(fields)))
     }
 
     pub(super) fn observe_memory_allocation(&self, bytes: IntValue<'context>) -> Result<(), CodegenFailure> {

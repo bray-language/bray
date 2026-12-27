@@ -93,9 +93,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(self.types.map(result)?.into_int_type().const_int(*length, false).into());
         }
 
-        let slice = self.operand(slice)?.into_struct_value();
+        let value = self.operand(slice)?;
 
-        llvm(self.builder.build_extract_value(slice, 1, "slice.length"))
+        self.aggregate_field_value(value, *operand_type, 1)
     }
 
     pub(super) fn translate_byte_buffer_fill(&mut self, memory: &MirMemoryOperation) -> Result<(), CodegenFailure> {

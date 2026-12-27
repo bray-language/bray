@@ -5,7 +5,7 @@ use inkwell::values::{BasicValueEnum, PointerValue};
 
 use super::core::UnitTranslator;
 use super::packed::PlacePointer;
-use super::support::{extract_value, insert_value, integer_constant, llvm, pointer_value, undefined_value};
+use super::support::{integer_constant, llvm, pointer_value};
 use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -45,21 +45,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(storage.into())
     }
 
-    /// Starts a value whose every part the caller writes.
-    ///
-    /// Clearing the storage first would make a large value pay for all of its bytes twice.
+    /// Allocates a value with parts, which the caller writes.
     pub(super) fn unwritten_value(
         &mut self,
         ty: bray_symbols::TypeId,
         name: &str,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    ) -> Result<PointerValue<'context>, CodegenFailure> {
+        assert!(self.types.is_address_value(ty)?, "a value with parts stays in memory: {ty:?}");
+
         let mapped = self.types.map(ty)?;
 
-        if self.types.is_address_value(ty)? {
-            self.allocate_temporary(mapped, name).map(Into::into)
-        } else {
-            Ok(undefined_value(mapped))
-        }
+        self.allocate_temporary(mapped, name)
     }
 
     pub(super) fn place_value(
@@ -131,7 +127,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let storage = self.types.map(ty)?;
             let size = self.types.target_data().get_store_size(&storage);
 
-            llvm(self.builder.build_memmove(
+            // Two places of one type are the same or don't overlap, and LLVM allows both for a copy.
+            llvm(self.builder.build_memcpy(
                 destination,
                 1,
                 source,
@@ -156,52 +153,46 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR memory translation violated an established compiler contract");
         }
 
-        let mut result = self.unwritten_value(ty, "aggregate.product")?;
+        let result = self.unwritten_value(ty, "aggregate.product")?;
 
         for (index, value) in values.iter().copied().enumerate() {
-            result = self.insert_aggregate_field(result, &fields, index, value)?;
+            self.store_aggregate_field(result, &fields, index, value)?;
         }
 
-        Ok(result)
+        Ok(result.into())
     }
 
-    pub(super) fn insert_aggregate_field(
+    pub(super) fn store_aggregate_field(
         &mut self,
-        value: BasicValueEnum<'context>,
+        storage: PointerValue<'context>,
         fields: &[CodegenFieldLayout],
         index: usize,
-        child: BasicValueEnum<'context>,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        value: BasicValueEnum<'context>,
+    ) -> Result<(), CodegenFailure> {
         let field = fields.get(index).expect("aggregate field ordinal is checked");
+        let destination = self.field_place(storage, field)?;
 
-        if let BasicValueEnum::PointerValue(storage) = value {
-            let destination = self.field_place(storage, field)?;
-
-            self.write_place(destination, child, field.ty())?;
-
-            Ok(value)
-        } else {
-            let child = self.abi_register_value(child, field.ty())?;
-
-            let child = if field.is_packed() {
-                let wrapper = self.types.context().struct_type(&[child.get_type()], true);
-
-                insert_value(&self.builder, wrapper.const_zero().into(), child, 0)?
-            } else {
-                child
-            };
-
-            insert_value(&self.builder, value, child, self.aggregate_value_element(fields, index)?)
-        }
+        self.write_place(destination, value, field.ty())
     }
 
-    pub(super) fn insert_array_element(
+    pub(super) fn store_array_element(
         &mut self,
-        value: BasicValueEnum<'context>,
+        storage: PointerValue<'context>,
         ty: bray_symbols::TypeId,
-        index: usize,
-        child: BasicValueEnum<'context>,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+        index: u64,
+        value: BasicValueEnum<'context>,
+    ) -> Result<(), CodegenFailure> {
+        let (destination, element) = self.array_element_address(storage, ty, index)?;
+
+        self.store_value(destination, value, element)
+    }
+
+    fn array_element_address(
+        &mut self,
+        storage: PointerValue<'context>,
+        ty: bray_symbols::TypeId,
+        index: u64,
+    ) -> Result<(PointerValue<'context>, bray_symbols::TypeId), CodegenFailure> {
         let mapping = self.type_mapping(ty).expect("array value has its mapping");
 
         let CodegenTypeKind::Array { element, length } = mapping.kind() else {
@@ -209,26 +200,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let element = *element;
-        let ordinal = u64::try_from(index).expect("array index fits u64");
 
-        assert!(ordinal < *length, "array element ordinal is checked");
+        assert!(index < *length, "array element ordinal is checked");
 
-        if self.types.is_address_value(ty)? {
-            let storage = pointer_value(value).expect("array value retains its storage");
+        let offset = self
+            .mapped_type_size(element)
+            .checked_mul(index)
+            .expect("array element offset fits its checked layout");
 
-            let offset = self
-                .mapped_type_size(element)
-                .checked_mul(ordinal)
-                .expect("array element offset fits its checked layout");
-
-            let destination = self.representation_offset_pointer(storage, offset)?;
-
-            self.store_value(destination, child, element)?;
-
-            Ok(value)
-        } else {
-            insert_value(&self.builder, value, child, index)
-        }
+        Ok((self.representation_offset_pointer(storage, offset)?, element))
     }
 
     pub(super) fn equal_pattern_values(
@@ -265,8 +245,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             CodegenTypeKind::Unit => Ok(self.types.context().bool_type().const_int(1, false)),
             CodegenTypeKind::Union { tag, variants } => {
                 // The bytes outside of the active payload have no defined value, so only its fields are comparable.
-                let left = self.value_storage(left, ty)?;
-                let right = self.value_storage(right, ty)?;
+                let [left, right] = [left, right]
+                    .map(|value| pointer_value(value).expect("a union value is the address of its storage"));
 
                 if tag.is_some() {
                     return self.equal_union_values(left, right, ty, &variants);
@@ -517,20 +497,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         index: usize,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let field = fields.get(index).expect("aggregate field ordinal is checked");
+        let storage = pointer_value(subject).expect("an aggregate value is the address of its storage");
+        let place = self.field_place(storage, field)?;
 
-        if let BasicValueEnum::PointerValue(storage) = subject {
-            let place = self.field_place(storage, field)?;
-
-            self.read_place(place, field.ty(), "aggregate.field")
-        } else {
-            let mut value = extract_value(&self.builder, subject, self.aggregate_element(fields, index)?)?;
-
-            if field.is_packed() {
-                value = extract_value(&self.builder, value, 0)?;
-            }
-
-            self.initialize_value(value, field.ty(), "aggregate.field")
-        }
+        self.read_place(place, field.ty(), "aggregate.field")
     }
 
     pub(super) fn array_element_value(
@@ -539,37 +509,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         subject_type: bray_symbols::TypeId,
         index: u64,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let mapping = self.type_mapping(subject_type).expect("array value has its mapping");
+        let storage = pointer_value(subject).expect("an array value is the address of its storage");
 
-        let CodegenTypeKind::Array { element, length } = mapping.kind() else {
-            panic!("array value has its array representation");
-        };
+        let (pointer, element) = self.array_element_address(storage, subject_type, index)?;
 
-        let element = *element;
-
-        assert!(index < *length, "array value index is checked");
-
-        if self.types.is_address_value(subject_type)? {
-            let storage = pointer_value(subject).expect("array value retains its storage");
-
-            let offset = self
-                .mapped_type_size(element)
-                .checked_mul(index)
-                .expect("array element offset fits its checked layout");
-
-            let pointer = self.representation_offset_pointer(storage, offset)?;
-
-            self.place_value(pointer, element, "array.element")
-        } else {
-            extract_value(
-                &self.builder,
-                subject,
-                crate::conversion::resource_limit(
-                    index,
-                    bray_diagnostics::DiagnosticCodegenResource::ArrayElementIndex,
-                )?,
-            )
-        }
+        self.place_value(pointer, element, "array.element")
     }
 
     pub(super) fn aggregate_fields(
@@ -610,7 +554,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR construction translation requires an established mapping or value");
 
-        let storage = self.value_storage(subject, subject_type)?;
+        let storage = pointer_value(subject).expect("a union value is the address of its storage");
         let field = self.field_place(storage, &layout)?;
 
         self.read_place(field, result_type, "pattern.union.field")

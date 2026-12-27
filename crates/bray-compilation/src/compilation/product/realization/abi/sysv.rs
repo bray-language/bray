@@ -17,15 +17,30 @@ pub(super) fn applies(abi: CallableAbi, target: &CodegenTarget) -> bool {
         && target.machine().object_format() != ObjectFormat::Coff
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Content {
+    Integer,
+    Pointer,
+    Float,
+}
+
+/// What one register of an aggregate holds.
 #[derive(Clone, Copy, Default)]
 struct Eightbyte {
     integer: bool,
+    pointer: bool,
+    float: bool,
     occupied: u16,
     double: bool,
 }
 
+/// Selects the registers of an aggregate, or returns nothing when a pointer to the aggregate is passed.
+///
+/// Bray's own functions follow the same classes. They also accept values whose class the C ABI leaves open, because both
+/// sides of such a call come from this compiler.
 pub(super) fn coercion(
     ty: TypeId,
+    abi: CallableAbi,
     mappings: &BTreeMap<TypeId, CodegenTypeMapping>,
 ) -> Result<Option<CodegenAggregateCoercion>, CodegenPreparationError> {
     let layout = mappings[&ty].layout().expect("ABI values have sized layouts");
@@ -36,7 +51,7 @@ pub(super) fn coercion(
 
     let mut classes = [Eightbyte::default(); 2];
 
-    if !classify(ty, 0, mappings, &mut classes)? {
+    if !classify(ty, 0, abi, mappings, &mut classes)? {
         return Ok(None);
     }
 
@@ -46,7 +61,9 @@ pub(super) fn coercion(
         .filter_map(|(index, class)| {
             let scalar = if class.occupied == 0 {
                 return None;
-            } else if class.integer {
+            } else if class.pointer && !class.integer && !class.float {
+                CodegenAbiScalar::Pointer
+            } else if class.integer || class.pointer {
                 CodegenAbiScalar::Integer(NonZeroU16::new(class.occupied * 8).expect("occupied integer class"))
             } else if class.double {
                 CodegenAbiScalar::Float64
@@ -66,6 +83,7 @@ pub(super) fn coercion(
 fn classify(
     ty: TypeId,
     offset: u64,
+    abi: CallableAbi,
     mappings: &BTreeMap<TypeId, CodegenTypeMapping>,
     classes: &mut [Eightbyte; 2],
 ) -> Result<bool, CodegenPreparationError> {
@@ -78,20 +96,26 @@ fn classify(
 
     match mapping.kind() {
         CodegenTypeKind::Aggregate(fields) => {
-            if fields.is_empty() && layout.size() != 0 {
+            if fields.is_empty() && layout.size() != 0 && abi != CallableAbi::Bray {
                 // Size and alignment alone cannot distinguish INTEGER from SSE storage.
                 return Err(CodegenPreparationError::UnsupportedType(ty));
             }
 
-            classify_fields(fields, offset, mappings, classes)
+            if fields.is_empty() {
+                occupy(classes, offset, layout.size(), Content::Integer);
+
+                return Ok(true);
+            }
+
+            classify_fields(fields, offset, abi, mappings, classes)
         }
-        CodegenTypeKind::Nullable { element, .. } => classify(*element, offset, mappings, classes),
+        CodegenTypeKind::Nullable { element, .. } => classify(*element, offset, abi, mappings, classes),
         CodegenTypeKind::Array { element, length } => {
             let stride = mappings[element].layout().expect("array element layout").size();
 
             if stride != 0 {
                 for index in 0..*length {
-                    if !classify(*element, offset + index * stride, mappings, classes)? {
+                    if !classify(*element, offset + index * stride, abi, mappings, classes)? {
                         return Ok(false);
                     }
                 }
@@ -101,13 +125,13 @@ fn classify(
         }
         CodegenTypeKind::Union { tag, variants, .. } => {
             if let Some(tag) = tag
-                && !classify(*tag, offset, mappings, classes)?
+                && !classify(*tag, offset, abi, mappings, classes)?
             {
                 return Ok(false);
             }
 
             for variant in variants.iter() {
-                if !classify_fields(variant.fields(), offset, mappings, classes)? {
+                if !classify_fields(variant.fields(), offset, abi, mappings, classes)? {
                     return Ok(false);
                 }
             }
@@ -121,38 +145,47 @@ fn classify(
         | CodegenTypeKind::Pointer { .. }
         | CodegenTypeKind::Callable(_)
         | CodegenTypeKind::Float(_) => {
-            let float = matches!(mapping.kind(), CodegenTypeKind::Float(_));
+            let content = match mapping.kind() {
+                CodegenTypeKind::Pointer { .. } | CodegenTypeKind::Callable(_) => Content::Pointer,
+                CodegenTypeKind::Float(_) if matches!(layout.size(), 4 | 8) => Content::Float,
+                CodegenTypeKind::Float(_) if abi != CallableAbi::Bray => {
+                    return Err(CodegenPreparationError::UnsupportedType(ty));
+                }
+                _ => Content::Integer,
+            };
 
-            if float && !matches!(layout.size(), 4 | 8) {
-                return Err(CodegenPreparationError::UnsupportedType(ty));
-            }
-
-            for byte in offset..offset + layout.size() {
-                let index = usize::try_from(byte / 8).expect("eightbyte index");
-
-                let class = classes.get_mut(index).expect("classified aggregate fits two eightbytes");
-
-                class.integer |= !float;
-                class.double |= float && layout.size() == 8;
-                class.occupied = class.occupied.max((byte % 8 + 1) as u16);
-            }
+            occupy(classes, offset, layout.size(), content);
 
             Ok(true)
         }
         CodegenTypeKind::Opaque | CodegenTypeKind::UnsizedSlice { .. } | CodegenTypeKind::UnsizedTraitView => {
-            panic!("foreign ABI classification requires a concrete C value: {ty:?}")
+            panic!("ABI classification requires a value with a size: {ty:?}")
         }
+    }
+}
+
+fn occupy(classes: &mut [Eightbyte; 2], offset: u64, size: u64, content: Content) {
+    for byte in offset..offset + size {
+        let index = usize::try_from(byte / 8).expect("eightbyte index");
+        let class = classes.get_mut(index).expect("classified aggregate fits two eightbytes");
+
+        class.integer |= content == Content::Integer;
+        class.pointer |= content == Content::Pointer;
+        class.float |= content == Content::Float;
+        class.double |= content == Content::Float && size == 8;
+        class.occupied = class.occupied.max((byte % 8 + 1) as u16);
     }
 }
 
 fn classify_fields(
     fields: &[CodegenFieldLayout],
     offset: u64,
+    abi: CallableAbi,
     mappings: &BTreeMap<TypeId, CodegenTypeMapping>,
     classes: &mut [Eightbyte; 2],
 ) -> Result<bool, CodegenPreparationError> {
     for field in fields {
-        if !classify(field.ty(), offset + field.offset_bytes(), mappings, classes)? {
+        if !classify(field.ty(), offset + field.offset_bytes(), abi, mappings, classes)? {
             return Ok(false);
         }
     }
@@ -183,7 +216,7 @@ impl Registers {
                 let integers = coercion
                     .pieces()
                     .iter()
-                    .filter(|piece| matches!(piece.scalar, CodegenAbiScalar::Integer(_)))
+                    .filter(|piece| matches!(piece.scalar, CodegenAbiScalar::Integer(_) | CodegenAbiScalar::Pointer))
                     .count();
 
                 (integers, coercion.pieces().len() - integers)

@@ -71,8 +71,9 @@ pub(super) fn direct_value(
         }));
     }
 
-    if sysv::applies(abi, target) {
-        return Ok(sysv::coercion(storage, mappings)?.map(DirectValue::coerced));
+    // Every target passes a machine word in a register, so Bray's own functions use one rule everywhere.
+    if abi == CallableAbi::Bray || sysv::applies(abi, target) {
+        return Ok(sysv::coercion(storage, abi, mappings)?.map(DirectValue::coerced));
     }
 
     if arm64::applies(abi, target) {
@@ -97,7 +98,7 @@ pub(super) fn direct_value(
 
     let fits_registers = size <= pointer_layout(target).size().saturating_mul(2);
 
-    Ok((fits_registers && !kind.has_long_array(&|ty| &mappings[&ty])).then(DirectValue::default))
+    Ok(fits_registers.then(DirectValue::default))
 }
 
 /// Returns the type whose ABI a value has. A transparent product has the ABI of its field.

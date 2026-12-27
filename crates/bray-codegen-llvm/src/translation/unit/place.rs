@@ -507,11 +507,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(value);
         }
 
-        if let Some(layout) = self.equivalent_codegen_layout(source, target) {
-            if self.types.is_address_value(source)? && self.types.is_address_value(target)? {
-                return Ok(value);
-            }
+        if self.types.is_address_value(source)? && self.types.is_address_value(target)? {
+            assert_eq!(
+                self.types.map(source)?,
+                self.types.map(target)?,
+                "a conversion between values with parts keeps their representation: {source:?} to {target:?}"
+            );
 
+            return Ok(value);
+        }
+
+        if let Some(layout) = self.equivalent_codegen_layout(source, target) {
             let storage = self.aligned_alloca(source, layout.alignment().get(), "convert.representation")?;
 
             self.store_value(storage, value, source)?;

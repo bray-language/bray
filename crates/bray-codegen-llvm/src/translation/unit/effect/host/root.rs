@@ -149,7 +149,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             &[backing.into()],
         )?;
 
-        let frame = crate::translation::unit::support::extract_value(&self.builder, inactive, 0)?;
+        let bray_codegen::CodegenResultMapping::Direct { ty: future, .. } = signature.result() else {
+            panic!("the constructor of the root returns its future directly");
+        };
+
+        let frame = self.aggregate_field_value(inactive, *future, 0)?;
         let frame = pointer_value(frame).expect("inactive root frames must contain a pointer context");
 
         let usize = crate::native::pointer_integer_type(self.types.context(), self.request.target());

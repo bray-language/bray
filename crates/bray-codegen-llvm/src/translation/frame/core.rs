@@ -137,20 +137,9 @@ fn translate_constructor<'context>(
 
     initialize_parameters(&builder, function, symbol.signature(), instance, layout, storage, types)?;
 
-    let result_type = match symbol.signature().result() {
-        CodegenResultMapping::Direct { ty, .. } | CodegenResultMapping::Indirect { pointee: ty, .. } => {
-            types.map(*ty)?
-        }
-        CodegenResultMapping::Void => {
-            panic!("protected-frame translation violated an established compiler contract");
-        }
-    };
-
-    let result_type = match result_type {
-        inkwell::types::BasicTypeEnum::StructType(ty) => Some(ty),
-        _ => None,
-    }
-    .expect("protected-frame translation requires an established mapping or value");
+    // A future consists of two addresses, which are also what its registers hold.
+    let pointer = context.ptr_type(AddressSpace::default()).into();
+    let result_type = context.struct_type(&[pointer, pointer], false);
 
     let inactive = result_type.const_zero();
 
@@ -217,11 +206,15 @@ fn initialize_parameters(
             continue;
         }
 
-        let value = function
-            .get_nth_param(parameter_index)
-            .expect("protected-frame constructor has every mapped machine parameter");
+        let first = parameter_index;
 
-        parameter_index += 1;
+        parameter_index += mapping.machine_value_count() as u32;
+
+        let value = |index| {
+            function
+                .get_nth_param(first + index)
+                .expect("protected-frame constructor has every mapped machine parameter")
+        };
 
         // The body never reads a parameter that has no field.
         let Some(field) = storage.and_then(|storage| layout.field(storage)) else {
@@ -234,13 +227,33 @@ fn initialize_parameters(
 
         match mapping {
             CodegenParameterMapping::Ignore => unreachable!(),
-            CodegenParameterMapping::Direct { .. } => {
+            CodegenParameterMapping::Direct { coercion: Some(coercion), .. } => {
+                for (index, piece) in (0..).zip(coercion.pieces()) {
+                    let offset = types.context().i64_type().const_int(piece.offset_bytes, false);
+
+                    let destination = crate::pointer::build_offset_pointer(
+                        types.context(),
+                        builder,
+                        destination,
+                        offset,
+                        "frame.parameter.piece",
+                    )
+                    .map_err(CodegenFailure::backend_library)?;
+
+                    builder
+                        .build_store(destination, value(index))
+                        .map_err(CodegenFailure::backend_library)?
+                        .set_alignment(1)
+                        .unwrap_or_else(|report| panic!("a piece store accepts byte alignment: {report}"));
+                }
+            }
+            CodegenParameterMapping::Direct { coercion: None, .. } => {
                 builder
-                    .build_store(destination, value)
+                    .build_store(destination, value(0))
                     .map_err(CodegenFailure::backend_library)?;
             }
             CodegenParameterMapping::Indirect { pointee, .. } => {
-                let source = pointer_value(value).expect("indirect frame parameter is an address");
+                let source = pointer_value(value(0)).expect("indirect frame parameter is an address");
                 let mapped = types.map(*pointee)?;
                 let size = types.target_data().get_store_size(&mapped);
                 let size = types.context().i64_type().const_int(size, false);

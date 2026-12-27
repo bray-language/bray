@@ -198,53 +198,47 @@ impl<'context> UnitTranslator<'context, '_, '_, '_> {
             match mapping {
                 CodegenParameterMapping::Ignore => {}
                 CodegenParameterMapping::Direct { ty, coercion, .. } => {
-                    let value = self
-                        .function
-                        .get_nth_param(crate::conversion::resource_limit(
-                            llvm_index,
-                            bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
-                        )?)
-                        .expect("checked MIR translation requires an established mapping or value");
+                    let count = mapping.machine_value_count();
 
-                    if let Some(storage) = storage {
-                        let value = if let Some(coercion) = coercion {
-                            let values = (0..coercion.pieces().len())
-                                .map(|index| {
-                                    Ok(self
-                                        .function
-                                        .get_nth_param(crate::conversion::resource_limit(
-                                            llvm_index + index,
-                                            bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
-                                        )?)
-                                        .expect("ABI parameters match their classified signature"))
-                                })
-                                .collect::<Result<Vec<_>, _>>()?;
+                    if let Some(id) = storage {
+                        let values = (llvm_index..llvm_index + count)
+                            .map(|index| {
+                                Ok(self
+                                    .function
+                                    .get_nth_param(crate::conversion::resource_limit(
+                                        index,
+                                        bray_diagnostics::DiagnosticCodegenResource::AbiParameterIndex,
+                                    )?)
+                                    .expect("ABI parameters match their classified signature"))
+                            })
+                            .collect::<Result<Vec<_>, CodegenFailure>>()?;
 
-                            self.decode_abi_pieces(*ty, coercion, &values)?
-                        } else {
-                            value
-                        };
-
-                        if matches!(
-                            self.unit.storage(storage).map(bray_ir::MirStorage::kind),
+                        let borrowed = matches!(
+                            self.unit.storage(id).map(bray_ir::MirStorage::kind),
                             Some(MirStorageKind::BorrowedParameter(_))
-                        ) {
-                            let pointer = pointer_value(value)
-                                .expect("checked MIR translation requires an established mapping or value");
+                        );
 
-                            self.storages.insert(storage, pointer);
-                        } else {
-                            let destination = self.storage(storage)?;
+                        match (values.as_slice(), coercion) {
+                            ([value], _) if borrowed => {
+                                let pointer = pointer_value(*value).expect("a borrowed parameter is an address");
 
-                            if coercion.is_some() {
-                                self.store_value(destination, value, *ty)?;
-                            } else {
-                                llvm(self.builder.build_store(destination, value))?;
+                                self.storages.insert(id, pointer);
                             }
+                            (values, Some(coercion)) => {
+                                let destination = self.storage(id)?;
+
+                                self.store_abi_pieces(destination, *ty, coercion, values)?;
+                            }
+                            ([value], None) => {
+                                let destination = self.storage(id)?;
+
+                                llvm(self.builder.build_store(destination, *value))?;
+                            }
+                            _ => panic!("a parameter without register pieces is one value: {mapping:?}"),
                         }
                     }
 
-                    llvm_index += mapping.machine_value_count();
+                    llvm_index += count;
                 }
                 CodegenParameterMapping::Indirect { pointee, .. } => {
                     let source = self
