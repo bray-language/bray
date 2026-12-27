@@ -93,7 +93,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             // Charge the control step even when every body value is already memoized.
             self.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-            self.values[first..end].fill(None);
+            self.forget_values(first..end);
 
             for (binding, value) in bindings.iter().zip(&current) {
                 self.values[template_index(binding.raw())] = Some(*value);
@@ -123,7 +123,7 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             current = states;
         };
 
-        self.values[first..end].fill(None);
+        self.forget_values(first..end);
 
         self.outputs.insert(owner, states.into_iter().map(Some).collect());
 
@@ -155,13 +155,29 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         for input in elements.iter() {
             // The checked body occupies this contiguous range. Keep outer values
             // memoized while rebinding only this element and its computation.
-            self.values[first..end].fill(None);
+            self.forget_values(first..end);
             self.values[first] = Some(*input);
             converted.push(self.evaluate_node(value)?);
         }
 
-        self.values[first..end].fill(None);
+        self.forget_values(first..end);
 
         Ok(self.intern_value(ty, ConstantValueKind::array(converted)))
+    }
+
+    /// Forgets the values of a repeated body, so that its next round computes them again.
+    ///
+    /// The values that enclosing loops bind stay. The first read of a variable creates the bindings of all loops around
+    /// it, so the one of an enclosing loop can lie within the body of a nested loop. Every loop binds its own values again
+    /// before a round reads them.
+    fn forget_values(&mut self, body: std::ops::Range<usize>) {
+        for index in body {
+            if !matches!(
+                self.template().nodes()[index].operation(),
+                CheckedTemplateOperation::LoopValue { .. }
+            ) {
+                self.values[index] = None;
+            }
+        }
     }
 }

@@ -162,6 +162,12 @@ impl PathComparable = Path(Comparable<Path>)
         let left: &[u8] = native_bytes(&self.native);
         let right: &[u8] = native_bytes(&rhs.native);
         let width: usize = native_unit_bytes();
+
+        if width == 1
+        {
+            return internal std.bytes.compare(left, right);
+        }
+
         let mut index: usize = 0;
 
         while index < left.length() && index < right.length()
