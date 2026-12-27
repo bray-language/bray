@@ -1,54 +1,97 @@
+use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use bray_base::StableDigestHasher;
 use bray_runtime_interface::RuntimeAbiVersion;
 use bray_target::{TargetIdentity, TargetMachineProperties, TargetProfile};
 
 /// Target contract that affects MIR representation and operation selection.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct MirTargetContract {
+///
+/// Every MIR unit and every key of generated code has one, so they share it.
+#[derive(Clone, Debug)]
+pub struct MirTargetContract(Arc<MirTargetData>);
+
+#[derive(Debug)]
+struct MirTargetData {
     profile: TargetProfile,
     runtime_abi: RuntimeAbiVersion,
+    compatibility_digest: [u8; 32],
 }
 
 impl MirTargetContract {
     /// Creates the target contract for one MIR unit.
-    pub const fn new(profile: TargetProfile, runtime_abi: RuntimeAbiVersion) -> Self {
-        Self { profile, runtime_abi }
+    pub fn new(profile: TargetProfile, runtime_abi: RuntimeAbiVersion) -> Self {
+        let mut digest = StableDigestHasher::new();
+
+        // Persisted MIR identity retains the original v1 domain separator.
+        digest.write(b"bray.mir-target-facts.v1");
+        profile.hash_platform(&mut digest);
+        runtime_abi.hash(&mut digest);
+
+        Self(Arc::new(MirTargetData {
+            profile,
+            runtime_abi,
+            compatibility_digest: digest.finalize(),
+        }))
     }
 
     /// Returns the exact compilation target identity.
-    pub const fn identity(&self) -> &TargetIdentity {
-        self.profile.identity()
+    pub fn identity(&self) -> &TargetIdentity {
+        self.0.profile.identity()
     }
 
     /// Returns the target machine properties used by lowering.
-    pub const fn machine(&self) -> &TargetMachineProperties {
-        self.profile.machine()
+    pub fn machine(&self) -> &TargetMachineProperties {
+        self.0.profile.machine()
     }
 
     /// Returns the selected language-level target profile.
-    pub const fn profile(&self) -> &TargetProfile {
-        &self.profile
+    pub fn profile(&self) -> &TargetProfile {
+        &self.0.profile
     }
 
     /// Returns the selected private runtime ABI version.
-    pub const fn runtime_abi(&self) -> RuntimeAbiVersion {
-        self.runtime_abi
+    pub fn runtime_abi(&self) -> RuntimeAbiVersion {
+        self.0.runtime_abi
     }
 
     /// Returns a stable identity for every target property that can affect MIR.
     ///
     /// The CPU is not one of them, so a package built for an older CPU keeps its identity.
     pub fn compatibility_digest(&self) -> [u8; 32] {
-        let mut digest = StableDigestHasher::new();
+        self.0.compatibility_digest
+    }
+}
 
-        // Persisted MIR identity retains the original v1 domain separator.
-        digest.write(b"bray.mir-target-facts.v1");
-        self.profile.hash_platform(&mut digest);
-        self.runtime_abi.hash(&mut digest);
+impl PartialEq for MirTargetContract {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
 
-        digest.finalize()
+impl Eq for MirTargetContract {}
+
+impl Hash for MirTargetContract {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.profile.hash(state);
+        self.0.runtime_abi.hash(state);
+    }
+}
+
+impl Ord for MirTargetContract {
+    fn cmp(&self, other: &Self) -> Ordering {
+        if Arc::ptr_eq(&self.0, &other.0) {
+            return Ordering::Equal;
+        }
+
+        (&self.0.profile, self.0.runtime_abi).cmp(&(&other.0.profile, other.0.runtime_abi))
+    }
+}
+
+impl PartialOrd for MirTargetContract {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
     }
 }
 

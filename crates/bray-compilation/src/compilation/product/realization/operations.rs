@@ -38,7 +38,7 @@ impl Compilation {
                 let references = data.kind().helper_references();
 
                 let outgoing =
-                    self.operation_outgoing_requirements(realization, operation, data.kind(), target, cancellation)?;
+                    self.operation_outgoing_requirements(realization, operation, data.kind(), cancellation)?;
 
                 let reported = match data.kind() {
                     MirOperationKind::Async(MirAsyncOperation::ReportCleanupIncident {
@@ -80,7 +80,6 @@ impl Compilation {
                             operation_result_type(instance.mir(), data),
                             realization,
                             reference,
-                            target,
                             cancellation,
                         )?;
 
@@ -241,7 +240,6 @@ impl Compilation {
         operation_result_type: Option<TypeId>,
         owner_realization: &ConcreteCodegenInstance,
         reference: MirHelperReference,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<CodegenHelperMapping, CodegenPreparationError> {
         let concrete_reference = self.concrete_codegen_helper_reference(owner_realization, &reference, cancellation)?;
@@ -266,7 +264,6 @@ impl Compilation {
             operation,
             operation_result_type,
             &reference,
-            target,
             cancellation,
         )? {
             if matches!(
@@ -326,10 +323,6 @@ impl Compilation {
         panic!("checked native MissingHelperInstance contract failed: {:?}", reference)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "helper dependencies retain operation identity, result type, selected helper, target, and cancellation"
-    )]
     pub(in crate::compilation::product) fn concrete_codegen_helper_dependency(
         &self,
         owner: &ConcreteCodegenInstance,
@@ -337,7 +330,6 @@ impl Compilation {
         operation: &MirOperationKind,
         operation_result_type: Option<TypeId>,
         reference: &MirHelperReference,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConcreteCodegenInstance>, CodegenPreparationError> {
         let concrete_reference = self.concrete_codegen_helper_reference(owner, reference, cancellation)?;
@@ -368,7 +360,7 @@ impl Compilation {
                     selection.clone(),
                 );
 
-                match self.concrete_codegen_callee(owner, &demand, default, target, cancellation)? {
+                match self.concrete_codegen_callee(owner, &demand, default, cancellation)? {
                     super::super::specialization::ConcreteCodegenCallee::Instance(instance)
                         if matches!(concrete_reference, MirHelperReference::TraitViewEntry(_)) =>
                     {
@@ -381,16 +373,16 @@ impl Compilation {
                 }
             }
             MirHelperReference::Predicate(reference) => {
-                self.concrete_codegen_predicate(owner, operation, reference, target, cancellation)?
+                self.concrete_codegen_predicate(owner, operation, reference, cancellation)?
             }
             MirHelperReference::DefaultValue(provider) => {
-                self.concrete_codegen_default_value(owner, operation_id, operation, *provider, target, cancellation)?
+                self.concrete_codegen_default_value(owner, operation_id, operation, *provider, cancellation)?
             }
             MirHelperReference::TypeForm(callable) | MirHelperReference::Conversion(callable) => {
-                self.concrete_codegen_callable_data(owner, callable, target, cancellation)?
+                self.concrete_codegen_callable_data(owner, callable, cancellation)?
             }
             MirHelperReference::StandardLibrary(helper) => {
-                self.concrete_standard_library_helper(*helper, target, cancellation)?
+                self.concrete_standard_library_helper(*helper, cancellation)?
             }
             MirHelperReference::StaticFinalize(_)
             | MirHelperReference::Destroy(_)
@@ -404,7 +396,7 @@ impl Compilation {
                     return Ok(None);
                 }
 
-                self.concrete_codegen_lifecycle(concrete_reference, target)?
+                self.concrete_codegen_lifecycle(concrete_reference)?
             }
             MirHelperReference::PanicReport
             | MirHelperReference::ComposeAwaitedFrame(_)

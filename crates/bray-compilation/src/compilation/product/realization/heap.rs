@@ -342,11 +342,6 @@ mod tests {
             .codegen_representation_type(RepresentationRole::ScalarI32)
             .expect("fixture type must have a code-generation representation");
 
-        let target = compilation
-            .selected_target()
-            .codegen_target()
-            .expect("fixture target must support code generation");
-
         for member in [
             "StorageCreate",
             "StorageBorrow",
@@ -369,7 +364,7 @@ mod tests {
             let (_, _, callable, _) = selected.value().as_ref().expect("fixture optional value must be present");
 
             let instance = compilation
-                .concrete_codegen_callable(*callable, [], &target, &cancellation)
+                .concrete_codegen_callable(*callable, [], &cancellation)
                 .expect("fixture `concrete_codegen_callable` call must succeed");
 
             assert_eq!(

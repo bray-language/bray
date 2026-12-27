@@ -1,7 +1,7 @@
 use bray_binder::SymbolQueryProvider;
 use std::collections::BTreeSet;
 
-use bray_codegen::{CodegenCleanupRequirement, CodegenTarget};
+use bray_codegen::CodegenCleanupRequirement;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirCleanupPhase, MirHelperReference, MirOperationKind};
 use bray_symbols::{CallableExecution, CallableInstanceData, TypeId};
@@ -16,7 +16,6 @@ impl Compilation {
         &self,
         owner: &ConcreteCodegenInstance,
         unit: &bray_ir::MirUnit,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<BTreeSet<bray_ir::MirOperationId>, CodegenPreparationError> {
         let mut empty = BTreeSet::new();
@@ -34,7 +33,7 @@ impl Compilation {
 
                 // Erased factories supply their one required frame through their descriptor.
                 if self
-                    .operation_outgoing_requirements(owner, *operation_id, operation.kind(), target, cancellation)?
+                    .operation_outgoing_requirements(owner, *operation_id, operation.kind(), cancellation)?
                     .is_some_and(|requirements| requirements.is_empty())
                 {
                     empty.insert(*operation_id);
@@ -79,7 +78,6 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         operation_id: bray_ir::MirOperationId,
         operation: &MirOperationKind,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<Option<Vec<CodegenCleanupRequirement>>, CodegenPreparationError> {
         match operation {
@@ -91,7 +89,7 @@ impl Compilation {
                 owner: bray_ir::MirOutgoingOwner::Invocation { selection, result },
                 ..
             } => self
-                .invocation_outgoing_requirements(owner, operation_id, selection, *result, target, cancellation)
+                .invocation_outgoing_requirements(owner, operation_id, selection, *result, cancellation)
                 .map(Some),
             MirOperationKind::Call(call) if call.is_cleanup() => {
                 let selection = call.callable_selection().unwrap_or_else(|| {
@@ -102,15 +100,8 @@ impl Compilation {
                     )
                 });
 
-                self.invocation_outgoing_requirements(
-                    owner,
-                    operation_id,
-                    &selection,
-                    call.result(),
-                    target,
-                    cancellation,
-                )
-                .map(Some)
+                self.invocation_outgoing_requirements(owner, operation_id, &selection, call.result(), cancellation)
+                    .map(Some)
             }
             MirOperationKind::AdmitOutgoing { owner: value, .. }
             | MirOperationKind::DischargeOutgoing { owner: value, .. } => {
@@ -156,7 +147,6 @@ impl Compilation {
         operation_id: bray_ir::MirOperationId,
         selection: &bray_ir::MirCallableSelection,
         result: bray_bound_tree::BoundCallResult,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<Vec<CodegenCleanupRequirement>, CodegenPreparationError> {
         let demand = bray_codegen::DemandedCallableInstance::new(
@@ -164,7 +154,7 @@ impl Compilation {
             selection.clone(),
         );
 
-        let callee = self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?;
+        let callee = self.concrete_codegen_callee(owner, &demand, None, cancellation)?;
 
         let super::super::specialization::ConcreteCodegenCallee::Instance(callee) = callee else {
             panic!(
@@ -209,11 +199,6 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(ConcreteCodegenInstance, CallableExecution)>, CodegenPreparationError> {
-        let target = self
-            .selected_target()
-            .codegen_target()
-            .expect("selected target must support concrete cleanup realization");
-
         let mut requirements = Vec::new();
 
         for helper in [
@@ -225,7 +210,7 @@ impl Compilation {
                 continue;
             }
 
-            let instance = self.concrete_codegen_lifecycle(helper.clone(), &target)?;
+            let instance = self.concrete_codegen_lifecycle(helper.clone())?;
 
             let action = self.codegen_lifecycle_action(&helper, cancellation)?;
 
@@ -240,7 +225,7 @@ impl Compilation {
 
                 if self.lifecycle_requires_frame(ty, role, cancellation)? {
                     requirements.push((
-                        self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
+                        self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty })?,
                         CallableExecution::Asynchronous,
                     ));
                 }
@@ -253,8 +238,7 @@ impl Compilation {
                     call.result.completion_type(),
                     cancellation,
                 )? {
-                    let callee =
-                        self.concrete_codegen_callable_data(&instance, &call.callable, &target, cancellation)?;
+                    let callee = self.concrete_codegen_callable_data(&instance, &call.callable, cancellation)?;
 
                     requirements.push((callee, call.result.execution()));
                 }
@@ -266,7 +250,7 @@ impl Compilation {
             let role = bray_ir::MirGeneratedLifecycleRole::Cleanup(MirCleanupPhase::LifecycleResolution);
 
             requirements.push((
-                self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty }, &target)?,
+                self.concrete_codegen_lifecycle(MirHelperReference::LifecycleFrame { role, ty })?,
                 CallableExecution::Asynchronous,
             ));
         }

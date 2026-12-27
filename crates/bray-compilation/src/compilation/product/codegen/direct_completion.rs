@@ -28,7 +28,7 @@ impl Compilation {
         let mut creations = BTreeSet::new();
 
         for (creation, call) in bray_ir::awaited_calls(mir) {
-            let callee = self.awaited_callee(owner, creation, call, target, cancellation)?;
+            let callee = self.awaited_callee(owner, creation, call, cancellation)?;
 
             if let Some(callee) = callee
                 && self.never_suspends(&callee, options, target, &mut found, cancellation)?
@@ -91,7 +91,7 @@ impl Compilation {
 
         if never {
             for (creation, call) in bray_ir::awaited_calls(&mir) {
-                let callee = self.awaited_callee(instance, creation, call, target, cancellation)?;
+                let callee = self.awaited_callee(instance, creation, call, cancellation)?;
 
                 never = match callee {
                     Some(callee) => self.never_suspends(&callee, options, target, found, cancellation)?,
@@ -114,18 +114,15 @@ impl Compilation {
         owner: &ConcreteCodegenInstance,
         creation: MirOperationId,
         call: &MirCall,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConcreteCodegenInstance>, CodegenPreparationError> {
         let demand = demanded_callable_instance_for_call(CodegenCallSite::Operation(creation), call)
             .expect("an awaited call selects its function");
 
-        Ok(
-            match self.concrete_codegen_callee(owner, &demand, None, target, cancellation)? {
-                ConcreteCodegenCallee::Instance(callee) => Some(callee),
-                ConcreteCodegenCallee::Conversion(_) => None,
-            },
-        )
+        Ok(match self.concrete_codegen_callee(owner, &demand, None, cancellation)? {
+            ConcreteCodegenCallee::Instance(callee) => Some(callee),
+            ConcreteCodegenCallee::Conversion(_) => None,
+        })
     }
 }
 

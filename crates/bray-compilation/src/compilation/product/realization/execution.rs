@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use bray_codegen::{CodegenInstance, CodegenInstanceKey, CodegenTarget};
+use bray_codegen::{CodegenInstance, CodegenInstanceKey};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirGeneratedLifecycleRole, MirOperand, MirOperationId, MirOperationKind,
     MirTerminatorKind, MirUnit, MirValueOrigin,
@@ -22,7 +22,6 @@ impl Compilation {
     pub(in crate::compilation::product) fn frame_execution_requirements<'a>(
         &self,
         instances: impl IntoIterator<Item = (&'a CodegenInstance, &'a ConcreteCodegenInstance)>,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<FrameExecutionRequirements, CodegenPreparationError> {
         let instances = instances.into_iter().collect::<Vec<_>>();
@@ -50,7 +49,7 @@ impl Compilation {
 
         // Resolve each selected lifecycle operation once.
         for (instance, owner) in &frames {
-            let selected = self.frame_operation_dependencies(instance, owner, target, cancellation)?;
+            let selected = self.frame_operation_dependencies(instance, owner, cancellation)?;
 
             roots.insert(instance.key(), selected);
         }
@@ -156,7 +155,6 @@ impl Compilation {
         &self,
         instance: &CodegenInstance,
         owner: &ConcreteCodegenInstance,
-        target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<BTreeMap<MirOperationId, Vec<CodegenInstanceKey>>, CodegenPreparationError> {
         let mut selected = BTreeMap::new();
@@ -180,7 +178,7 @@ impl Compilation {
                 .expect("a directly completing call selects its function");
 
                 let ConcreteCodegenCallee::Instance(callee) =
-                    self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?
+                    self.concrete_codegen_callee(owner, &demand, None, cancellation)?
                 else {
                     panic!("a directly completing call enters a function: {demand:?}");
                 };
@@ -203,7 +201,7 @@ impl Compilation {
                         {
                             None
                         } else {
-                            Some(self.concrete_codegen_lifecycle(concrete, target)?.key().clone())
+                            Some(self.concrete_codegen_lifecycle(concrete)?.key().clone())
                         };
 
                         entry.insert(key)

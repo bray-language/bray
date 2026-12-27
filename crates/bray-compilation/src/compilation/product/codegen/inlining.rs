@@ -160,7 +160,7 @@ impl InliningContext for ConcreteMirQueries<'_> {
 
         let callee = self
             .compilation
-            .concrete_codegen_callee(owner, &demand, None, self.target, self.cancellation)?;
+            .concrete_codegen_callee(owner, &demand, None, self.cancellation)?;
 
         Ok(match callee {
             ConcreteCodegenCallee::Instance(callee) => Some(callee),

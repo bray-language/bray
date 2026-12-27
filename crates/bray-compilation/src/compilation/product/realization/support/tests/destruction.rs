@@ -7,7 +7,6 @@ use bray_runtime_interface::RuntimeAbiRole;
 use bray_symbols::{NamedTypeSymbolId, SymbolOrigin, TypeData};
 
 use super::lifecycle_fixtures::{generated_lifecycle, reachable_cleanup_operations};
-use super::targets::codegen_target;
 use super::type_fixtures::source_union_type;
 
 use crate::CancellationToken;
@@ -29,7 +28,6 @@ fn ended_part(operation: &MirOperationKind) -> &bray_ir::MirProjection {
 #[test]
 fn generated_destruction_composes_parts_in_reverse_order() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -42,7 +40,7 @@ fn generated_destruction_composes_parts_in_reverse_order() {
         .expect("aggregate type must intern");
 
     let instance = compilation
-        .concrete_codegen_lifecycle(MirHelperReference::Destroy(aggregate), &target)
+        .concrete_codegen_lifecycle(MirHelperReference::Destroy(aggregate))
         .expect("destruction instance must realize");
 
     let reference = instance
@@ -73,13 +71,12 @@ fn generated_destruction_composes_parts_in_reverse_order() {
 #[test]
 fn generated_panic_report_destruction_uses_the_non_reporting_runtime_role() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let report = compilation
         .compiler_known_type(RepresentationRole::PanicReport)
         .expect("panic report representation must resolve");
 
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(report), 78);
+    let generated = generated_lifecycle(&compilation, MirHelperReference::Destroy(report), 78);
 
     let runtime_roles = generated.operations().iter().filter_map(|operation| {
         let MirOperationKind::Call(call) = operation.kind() else {
@@ -99,7 +96,6 @@ fn generated_panic_report_destruction_uses_the_non_reporting_runtime_role() {
 #[test]
 fn nullable_lifecycle_resolves_only_the_present_payload() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -111,7 +107,7 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
         .intern_type(TypeData::Nullable(payload))
         .expect("nullable type must intern");
 
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(nullable), 78);
+    let generated = generated_lifecycle(&compilation, MirHelperReference::Destroy(nullable), 78);
 
     let branch =
         bray_testing::nullable_presence_branch(&generated).expect("nullable destruction must branch on presence");
@@ -142,10 +138,9 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
         "func main() {}\n",
     ));
 
-    let target = codegen_target(&compilation);
     let union = source_union_type(&compilation);
 
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(union), 79);
+    let generated = generated_lifecycle(&compilation, MirHelperReference::Destroy(union), 79);
 
     let mut branches = generated
         .blocks()
@@ -187,7 +182,6 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
 #[test]
 fn generator_destruction_reaches_required_element_lifecycle_and_releases_storage() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -203,7 +197,7 @@ fn generator_destruction_reaches_required_element_lifecycle_and_releases_storage
         .intern_type(TypeData::Generator(element))
         .expect("outer generator type must intern");
 
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(generator), 80);
+    let generated = generated_lifecycle(&compilation, MirHelperReference::Destroy(generator), 80);
 
     assert!(generated.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Memory(memory) if matches!(memory.kind(),
@@ -223,7 +217,6 @@ fn generator_destruction_reaches_required_element_lifecycle_and_releases_storage
 #[test]
 fn owned_indirection_uses_storage_policy_teardown() {
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -242,7 +235,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
         .intern_type(TypeData::OwnedIndirection { storage, target: payload })
         .expect("owned indirection type must intern");
 
-    let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(owned), 81);
+    let generated = generated_lifecycle(&compilation, MirHelperReference::Destroy(owned), 81);
 
     assert_eq!(
         generated
@@ -256,7 +249,7 @@ fn owned_indirection_uses_storage_policy_teardown() {
     let reference = MirHelperReference::Destroy(owned);
 
     let instance = compilation
-        .concrete_codegen_lifecycle(reference.clone(), &target)
+        .concrete_codegen_lifecycle(reference.clone())
         .expect("fixture `concrete_codegen_lifecycle` call must succeed");
 
     let cancellation = crate::CancellationToken::new();
@@ -355,7 +348,6 @@ fn owned_indirection_uses_storage_policy_teardown() {
 
     let broadcast = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup {
             phase: MirCleanupPhase::TaskCancellation,
             ty: cancellable,
@@ -449,8 +441,6 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
         )
         .expect("fixture `named_type` call must succeed");
 
-        let target = codegen_target(&compilation);
-
         let resolution = MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty };
 
         // An omitted finalizer leaves only ordinary destruction, so resolution shares its lifecycle.
@@ -462,13 +452,13 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         assert_eq!(
             compilation
-                .concrete_codegen_lifecycle(resolution.clone(), &target)
+                .concrete_codegen_lifecycle(resolution.clone())
                 .expect("lifecycle instance must realize")
                 .generated_lifecycle_reference(),
             Some(&selected)
         );
 
-        let finalized = generated_lifecycle(&compilation, &target, resolution, 190);
+        let finalized = generated_lifecycle(&compilation, resolution, 190);
 
         // The retained finalizer or the shared destructor is the only direct invocation.
         assert_eq!(finalized.operations().iter().filter(|operation|
@@ -507,7 +497,7 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
             )));
         }
 
-        let destroyed = generated_lifecycle(&compilation, &target, MirHelperReference::Destroy(ty), 191);
+        let destroyed = generated_lifecycle(&compilation, MirHelperReference::Destroy(ty), 191);
 
         assert_eq!(destroyed.operations().iter().filter(|operation|
             matches!(operation.kind(), MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::Direct(_)))).count(), 1);
@@ -522,7 +512,6 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
     use crate::fact::{FactCellTestEvent, FactCellTestObserver};
 
     let compilation = compilation("module app; func main() {}");
-    let target = codegen_target(&compilation);
 
     let heap = compilation
         .available_compiler_known_symbols()
@@ -543,7 +532,7 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
     let reference = MirHelperReference::Destroy(storage);
 
     let instance = compilation
-        .concrete_codegen_lifecycle(reference.clone(), &target)
+        .concrete_codegen_lifecycle(reference.clone())
         .expect("fixture `concrete_codegen_lifecycle` call must succeed");
 
     let unit = MirUnitId::new(0);
@@ -658,11 +647,8 @@ fn generated_finalizer_reports_a_returned_error_then_ends_it() {
     )
     .expect("fixture `named_type` call must succeed");
 
-    let target = codegen_target(&compilation);
-
     let generated = generated_lifecycle(
         &compilation,
-        &target,
         MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty },
         192,
     );
@@ -971,7 +957,6 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
 
     let broadcast = generated_lifecycle(
         &compilation,
-        &codegen_target(&compilation),
         MirHelperReference::Cleanup {
             phase: MirCleanupPhase::TaskCancellation,
             ty: future,
