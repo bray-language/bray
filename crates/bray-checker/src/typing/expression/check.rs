@@ -71,8 +71,7 @@ impl ExpressionCheckInput {
     }
 
     /// Returns the type that an expression has without a check, from its declaration and from the variable that it names.
-    /// There is none when
-    /// one of them has an error or when they disagree.
+    /// There is none when one of them has an error or when they disagree.
     pub fn type_before_check<C>(
         &self,
         request: CheckerUnitView<'_, C>,
