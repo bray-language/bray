@@ -173,6 +173,7 @@ impl FactRecords {
             if let Some(record) = retained.records[index].take() {
                 retained.numbers.remove(&record.key);
                 retained.unused.push(FactNumber(index));
+
                 // The snapshot before still has the record.
                 invalidated.insert(record.key().clone());
             }
@@ -319,6 +320,7 @@ mod tests {
         );
 
         let inputs = CompilationInputs::default();
+
         let (_, invalidated) = records.retained(&inputs, &inputs, true, &[]);
 
         assert_eq!(
@@ -431,6 +433,7 @@ mod tests {
             frozen.clone(),
             RecordedDependencies::of_input(CompilationInputKey::SelectedTarget),
         );
+
         insert(&mut records, CompilationFactKey::CheckDiagnostics, of_frozen_fact);
 
         insert(
