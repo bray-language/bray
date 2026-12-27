@@ -229,6 +229,7 @@ impl Compilation {
                 type_associated_surfaces: FactCellMap::new(),
                 declared_type_representations: FactCellMap::new(),
                 type_fields: FactCellMap::new(),
+                contract_entry_templates: FactCellMap::new(),
                 declared_type_requirements: FactCellMap::new(),
                 codegen_lifecycle_needs: Mutex::new(BTreeMap::new()),
                 type_associated_implementation_index: FactCell::new(),

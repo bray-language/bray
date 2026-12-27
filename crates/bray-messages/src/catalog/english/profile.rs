@@ -621,6 +621,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::GenericNeeds => "needs of a generic body",
         ProfileQueryKind::CheckedBodyBehavior => "checked body behavior",
         ProfileQueryKind::UnitCheck => "unit check",
+        ProfileQueryKind::ContractEntryTemplate => "contract entry template",
         ProfileQueryKind::LoweredUnit => "lowered unit",
         ProfileQueryKind::CodegenArtifact => "code generation artifact",
         ProfileQueryKind::NativeProduct => "native product",

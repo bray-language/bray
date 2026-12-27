@@ -151,6 +151,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::TypeAssociatedSurface(_) => "type_associated_surface",
         Value::DeclaredTypeRepresentation(_) => "declared_type_representation",
         Value::TypeFields(..) => "type_fields",
+        Value::ContractEntryTemplate(..) => "contract_entry_template",
         Value::DeclaredTypeRequirements(_) => "declared_type_requirements",
         Value::TypeAssociatedImplementationIndex => "type_associated_implementation_index",
         Value::ImportedSymbolSkeleton => "imported_symbol_skeleton",

@@ -255,7 +255,7 @@ impl ConstantTemplateResolver for CompilationConstantTemplateResolver<'_> {
         &self,
         target: &bray_checker::ConstantCallTarget,
         index: usize,
-    ) -> CheckerQueryResult<DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>> {
+    ) -> CheckerQueryResult<DiagnosticResult<Option<Arc<bray_bound_tree::CheckedTemplate>>>> {
         self.calls
             .compilation
             .constant_requirement_template(target, index, self.calls.cancellation)

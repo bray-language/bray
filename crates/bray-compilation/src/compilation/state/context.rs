@@ -125,6 +125,10 @@ pub(in crate::compilation) struct CompilationState {
         (NamedTypeSymbolId, GenericSubstitutionId),
         Option<Arc<[crate::compilation::type_parts::TypePart]>>,
     >,
+    pub(in crate::compilation) contract_entry_templates: FactCellMap<
+        (bray_symbols::CallableDefinitionId, bray_symbols::SymbolOrdinal),
+        DiagnosticResult<Option<Arc<bray_bound_tree::CheckedTemplate>>>,
+    >,
     pub(in crate::compilation) declared_type_requirements:
         FactCellMap<AnySymbolId, Arc<DiagnosticResult<Vec<PredicateSemanticSummary>>>>,
     pub(in crate::compilation) codegen_lifecycle_needs:

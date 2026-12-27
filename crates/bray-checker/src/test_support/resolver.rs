@@ -34,7 +34,8 @@ impl ConstantTemplateResolver for UnusedTemplateResolver {
         &self,
         _target: &crate::ConstantCallTarget,
         _index: usize,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<bray_bound_tree::CheckedTemplate>>> {
+    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<std::sync::Arc<bray_bound_tree::CheckedTemplate>>>>
+    {
         panic!("this fixture does not invoke a contracted callable");
     }
 
