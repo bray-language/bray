@@ -1,6 +1,7 @@
 module bray.standard_library_tests.time_zone;
 
 using std.format;
+using std.numeric;
 using std.testing;
 using std.time;
 using bray.standard_library_tests.failure_text;
@@ -45,7 +46,7 @@ func zones_follow_their_rules_in_every_year()
     assert(distant.local() == local("9999-07-01T08:00:00.5"));
     assert(ancient.abbreviation() == "LMT");
     assert(ancient.offset().seconds() == -17762);
-    assert(eastern.at(std.time.Timestamp(9223372036854775807)) matches none);
+    assert(eastern.at(std.time.Timestamp(i64.MAX)) matches none);
 }
 
 @test

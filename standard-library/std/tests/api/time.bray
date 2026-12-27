@@ -1,6 +1,7 @@
 module bray.standard_library_tests.time;
 
 using std.concurrent;
+using std.numeric;
 using std.task;
 using std.testing;
 using std.time;
@@ -59,7 +60,7 @@ async func a_negative_suspended_sleep_ends_at_once() -> Result<unit, std.time.Cl
 }
 
 /// The longest duration, which no test can wait for.
-const LONGEST: std.time.Duration = std.time.Duration(9223372036854775807, nanoseconds = 999999999);
+const LONGEST: std.time.Duration = std.time.Duration(i64.MAX, nanoseconds = 999999999);
 
 async func answer_after_sleep(pos answer: i32, delay: std.time.Duration) -> i32
 {

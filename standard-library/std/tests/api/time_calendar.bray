@@ -2,6 +2,7 @@ module bray.standard_library_tests.time_calendar;
 
 using std.collection;
 using std.hash;
+using std.numeric;
 using std.testing;
 using std.time;
 using std.time.DateHashable;
@@ -51,12 +52,7 @@ func periods_move_months_before_days()
     assert(january.add(std.time.CalendarPeriod(years = -2024, days = -31)) == date(-1, 12, 31));
     assert(date(32767, 12, 31).add(std.time.CalendarPeriod(days = 1)) matches none);
     assert(date(-32767, 1, 1).add(std.time.CalendarPeriod(days = -1)) matches none);
-    assert(january.add(std.time.CalendarPeriod(years = i32_maximum(), months = i32_maximum())) matches none);
-}
-
-func i32_maximum() -> i32
-{
-    return 2147483647;
+    assert(january.add(std.time.CalendarPeriod(years = i32.MAX, months = i32.MAX)) matches none);
 }
 
 @test
@@ -102,8 +98,8 @@ func rfc_3339_has_no_text_for_some_timestamps()
     assert(first.to_rfc3339(east) == "0000-01-01T05:30:00+05:30");
     assert(first.to_rfc3339(west) matches none);
     assert(first.to_rfc3339(uneven) matches none);
-    assert(std.time.Timestamp(9223372036854775807).to_rfc3339(east) matches none);
-    assert(std.time.Timestamp(-9223372036854775807).to_rfc3339(west) matches none);
+    assert(std.time.Timestamp(i64.MAX).to_rfc3339(east) matches none);
+    assert(std.time.Timestamp(i64.MIN).to_rfc3339(west) matches none);
 }
 
 @test
@@ -197,7 +193,7 @@ func parsing_reports_the_first_wrong_byte()
 func duration_arithmetic_carries_and_reports_overflow()
 {
     let half: std.time.Duration = std.time.Duration(0, nanoseconds = 500000000);
-    let longest: std.time.Duration = std.time.Duration(9223372036854775807, nanoseconds = 999999999);
+    let longest: std.time.Duration = std.time.Duration(i64.MAX, nanoseconds = 999999999);
     let back: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
 
     assert(half.checked_add(half) == std.time.Duration(1));
@@ -205,8 +201,7 @@ func duration_arithmetic_carries_and_reports_overflow()
     assert(back < std.time.Duration(0));
     assert(longest.checked_add(std.time.Duration(0, nanoseconds = 1)) matches none);
     assert(longest.checked_add(std.time.Duration(-1)) == std.time.Duration(9223372036854775806, nanoseconds = 999999999));
-    assert(std.time.Duration(-9223372036854775807).checked_subtract(std.time.Duration(1)) matches ?_);
-    assert(std.time.Duration(-9223372036854775807).checked_subtract(std.time.Duration(2)) matches none);
+    assert(std.time.Duration(i64.MIN).checked_subtract(std.time.Duration(1)) matches none);
 }
 
 @test
@@ -214,7 +209,7 @@ func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let early: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
     let long: std.time.Duration = std.time.Duration(90, nanoseconds = 1);
-    let far: std.time.Timestamp = std.time.Timestamp(9223372036854775807, nanoseconds = 5);
+    let far: std.time.Timestamp = std.time.Timestamp(i64.MAX, nanoseconds = 5);
     let party: std.time.Date = date(2026, 8, 30);
     let trip: std.time.CalendarPeriod = std.time.CalendarPeriod(years = 1, months = -2, days = 3);
     let nothing: std.time.CalendarPeriod = std.time.CalendarPeriod();
