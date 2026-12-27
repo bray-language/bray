@@ -5,7 +5,6 @@ using core.atomic;
 using core.memory;
 using core.target;
 using internal std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.host.product;
@@ -68,7 +67,7 @@ trusted internal func retain_event(pos owner: &Reference) -> Reference
 
     while true
     {
-        if count == 0 || count == std.numeric.USIZE_MAX
+        if count == 0 || count == usize.MAX
         {
             trusted core.target.abort();
         }

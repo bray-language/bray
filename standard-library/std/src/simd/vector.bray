@@ -223,6 +223,48 @@ impl Simd<T, N>
         return mask_all<N>(elements_less<u64, N>(counts, [width; N]));
     }
 
+    /// Adds the elements at the same positions and keeps the low bits of each result.
+    const func wrapping_add(pos other: Simd<T, N>) -> Simd<T, N>
+        executes(pure, total)
+    {
+        return Simd<T, N>(elements_add<T, N>(self.elements, other.elements));
+    }
+
+    /// Subtracts the elements at the same positions and keeps the low bits of each result.
+    const func wrapping_subtract(pos other: Simd<T, N>) -> Simd<T, N>
+        executes(pure, total)
+    {
+        return Simd<T, N>(elements_subtract<T, N>(self.elements, other.elements));
+    }
+
+    /// Multiplies the elements at the same positions and keeps the low bits of each result.
+    const func wrapping_multiply(pos other: Simd<T, N>) -> Simd<T, N>
+        executes(pure, total)
+    {
+        return Simd<T, N>(elements_multiply<T, N>(self.elements, other.elements));
+    }
+
+    /// Adds the elements at the same positions and limits each result to the nearest value of the element type.
+    const func saturating_add(pos other: Simd<T, N>) -> Simd<T, N>
+        executes(pure, total)
+    {
+        return Simd<T, N>(elements_saturating_add<T, N>(self.elements, other.elements));
+    }
+
+    /// Subtracts the elements at the same positions and limits each result to the nearest value of the element type.
+    const func saturating_subtract(pos other: Simd<T, N>) -> Simd<T, N>
+        executes(pure, total)
+    {
+        return Simd<T, N>(elements_saturating_subtract<T, N>(self.elements, other.elements));
+    }
+
+    /// Multiplies the elements at the same positions and limits each result to the nearest value of the element type.
+    const func saturating_multiply(pos other: Simd<T, N>) -> Simd<T, N>
+        executes(pure, total)
+    {
+        return Simd<T, N>(elements_saturating_multiply<T, N>(self.elements, other.elements));
+    }
+
     /// Adds all elements and keeps the low bits of the result.
     const func wrapping_sum() -> T
         executes(pure, total)

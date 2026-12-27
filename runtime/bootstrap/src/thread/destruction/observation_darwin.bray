@@ -6,7 +6,6 @@ using core.memory;
 using core.target;
 using std.memory;
 using std.memory.function;
-using std.numeric;
 using internal std.os.unix;
 using internal std.platform;
 using internal std.thread;
@@ -56,7 +55,7 @@ trusted internal func exit_slot() -> u64
         std.memory.address_of_mut<u64>(&mut key)
     );
 
-    if created.category != 0 || key == std.numeric.U64_MAX
+    if created.category != 0 || key == u64.MAX
     {
         return 0;
     }

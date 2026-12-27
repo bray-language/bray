@@ -115,7 +115,7 @@ trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer
 {
     let mut capacity: usize = 256;
 
-    while capacity <= std.numeric.USIZE_MAX >> 1
+    while capacity <= usize.MAX >> 1
     {
         let mut buffer: std.memory.RawBuffer<u8> = std.memory.RawBuffer<u8>.with_capacity(capacity);
 
@@ -128,7 +128,7 @@ trusted internal func working_directory_storage() -> Result<std.memory.RawBuffer
             return Ok(buffer);
         }
 
-        if internal unix_error_code() != 34 || capacity > (std.numeric.USIZE_MAX >> 1) / 2
+        if internal unix_error_code() != 34 || capacity > (usize.MAX >> 1) / 2
         {
             return Error(unix_error_status());
         }
@@ -213,12 +213,14 @@ trusted internal func native_text_cursor_entry(pos cursor: &NativeTextCursor) ->
     requires(trusted native_text_cursor_valid(cursor = cursor))
     ensures(
         trusted native_text_cursor_valid(cursor = cursor),
-        core.memory.is_null<u8>(result.0) || result.1 != std.numeric.USIZE_MAX && trusted core.memory.valid_read<u8>(
+        core.memory.is_null<u8>(result.0) || result.1 != usize.MAX && trusted core.memory.valid_read<u8>(
             pointer = result.0,
             count = result.1 + 1
         ),
-        core.memory.is_null<u8>(result.0) || result.1 != std.numeric.USIZE_MAX &&
-            trusted core.memory.initialized_range_as<u8>(pointer = result.0, count = result.1 + 1),
+        core.memory.is_null<u8>(result.0) || result.1 != usize.MAX && trusted core.memory.initialized_range_as<u8>(
+            pointer = result.0,
+            count = result.1 + 1
+        ),
     )
 {
     let entry: DataPointer<u8> = trusted internal native_text_cursor_value(cursor);
@@ -228,7 +230,7 @@ trusted internal func native_text_cursor_entry(pos cursor: &NativeTextCursor) ->
         return (entry, 0);
     }
 
-    let length: usize = trusted internal terminated_byte_length(entry, limit = std.numeric.USIZE_MAX >> 1);
+    let length: usize = trusted internal terminated_byte_length(entry, limit = usize.MAX >> 1);
 
     return (entry, length);
 }
@@ -312,7 +314,7 @@ trusted internal func copy_native_text_list(pos mut cursor: NativeTextCursor) ->
             break;
         }
 
-        if total > (std.numeric.USIZE_MAX >> 1) - observed.1 - 1
+        if total > (usize.MAX >> 1) - observed.1 - 1
         {
             panic("the platform process context is too large");
         }
@@ -669,7 +671,7 @@ internal const func descriptor_request_length(pos length: u64) -> usize
     executes(pure, total)
     ensures(result <= length as usize)
 {
-    let maximum: u64 = std.numeric.U64_MAX >> 1;
+    let maximum: u64 = u64.MAX >> 1;
 
     if length > maximum
     {
@@ -682,7 +684,7 @@ internal const func descriptor_request_length(pos length: u64) -> usize
 internal func checked_descriptor(pos handle: u64) -> Result<i32, PlatformStatus>
     executes(pure, total)
 {
-    const MAXIMUM: u64 = std.numeric.truncate_to<u64>(std.numeric.I32_MAX);
+    const MAXIMUM: u64 = std.numeric.truncate_to<u64>(i32.MAX);
 
     if handle > MAXIMUM
     {

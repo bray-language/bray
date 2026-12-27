@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.outgoing;
 
-using std.numeric;
 using core.target;
 using core.memory;
 using std.memory;
@@ -68,7 +67,7 @@ trusted internal func accept_locked(
     prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
 ) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
 {
-    let maximum: usize = std.numeric.USIZE_MAX;
+    let maximum: usize = usize.MAX;
 
     if bundle.records > maximum - pool.credits
     {

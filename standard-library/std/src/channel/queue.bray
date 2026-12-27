@@ -41,7 +41,7 @@ internal struct WaitQueue
     {
         self.compact();
 
-        if self.next_ticket == ~0
+        if self.next_ticket == usize.MAX
         {
             panic("channel waiter count exceeded the target range");
         }

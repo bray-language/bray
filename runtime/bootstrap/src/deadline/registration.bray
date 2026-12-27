@@ -2,7 +2,6 @@
 trusted internal module bray.runtime.bootstrap.deadline;
 
 using core.target;
-using std.numeric;
 using internal std.memory;
 using internal bray.runtime.bootstrap.heap;
 
@@ -59,7 +58,7 @@ trusted internal func register_prepared(
     let mut guard = trusted lock(value);
     let current = trusted state(value, &mut guard);
 
-    if current.next == std.numeric.U64_MAX
+    if current.next == u64.MAX
     {
         return Ok(0);
     }

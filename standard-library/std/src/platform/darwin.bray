@@ -53,8 +53,7 @@ trusted internal func child_identity(pos handle: u64) -> ProcessIdentity
 
     let seconds: u64 = information[std.os.darwin.KINFO_PROC_START_SECONDS_OFFSET / 8];
 
-    let microseconds: u64 = information[std.os.darwin.KINFO_PROC_START_MICROSECONDS_OFFSET / 8] &
-        std.numeric.U32_MAX as u64;
+    let microseconds: u64 = information[std.os.darwin.KINFO_PROC_START_MICROSECONDS_OFFSET / 8] & u32.MAX as u64;
 
     return
     {
@@ -83,9 +82,9 @@ trusted internal func environment_cursor() -> NativeTextCursor
     return
     {
         first = entries,
-        limit = std.numeric.USIZE_MAX,
+        limit = usize.MAX,
         current = entries,
-        remaining = std.numeric.USIZE_MAX,
+        remaining = usize.MAX,
     };
 }
 
@@ -168,7 +167,7 @@ trusted internal func prepare_clock_monotonic_now(pos ticks: DataPointer<u64>) -
     let seconds: u64 = std.numeric.truncate_to<u64>(observed.seconds);
     let observed_nanoseconds: u64 = std.numeric.truncate_to<u64>(observed.nanoseconds);
 
-    if seconds > (std.numeric.U64_MAX - observed_nanoseconds) / std.time.NANOSECONDS_PER_SECOND as u64
+    if seconds > (u64.MAX - observed_nanoseconds) / std.time.NANOSECONDS_PER_SECOND as u64
     {
         return Error(other_status());
     }
@@ -220,7 +219,7 @@ trusted internal func prepare_clock_wall_now(
 trusted internal func clock_sleep(pos seconds: u64, nanoseconds: u32) -> PlatformStatus
     uses(foreign_call)
 {
-    if nanoseconds >= std.time.NANOSECONDS_PER_SECOND || seconds > std.numeric.U64_MAX >> 1
+    if nanoseconds >= std.time.NANOSECONDS_PER_SECOND || seconds > u64.MAX >> 1
     {
         return invalid_input_status();
     }

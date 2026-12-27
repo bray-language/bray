@@ -275,7 +275,7 @@ trusted internal func prepare_thread_storage_load(
         trusted core.memory.aligned_for<DataPointer<u8>>(pointer = value),
     )
 {
-    if key > std.numeric.U32_MAX as u64
+    if key > u32.MAX as u64
     {
         return Error(internal std.platform.invalid_input_status());
     }
@@ -300,7 +300,7 @@ trusted internal func platform_thread_storage_store(
     executes(total)
     uses(foreign_call)
 {
-    if key > std.numeric.U32_MAX as u64
+    if key > u32.MAX as u64
     {
         return internal std.platform.invalid_input_status();
     }
@@ -317,7 +317,7 @@ trusted internal func platform_thread_storage_store(
 trusted internal func platform_thread_storage_destroy(pos key: u64) -> std.platform.PlatformStatus
     uses(foreign_call)
 {
-    if key > std.numeric.U32_MAX as u64
+    if key > u32.MAX as u64
     {
         return internal std.platform.invalid_input_status();
     }

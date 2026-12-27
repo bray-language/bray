@@ -30,7 +30,7 @@ internal const func native_real_powers() -> [u128; NATIVE_REAL_POWER_COUNT]
         let bits: u128 = power[3] as u128 << 69 | power[2] as u128 << 5 | (power[1] >> 59) as u128;
 
         // The bits never reach the maximum. The remainder shows that adding one can't overflow.
-        powers[index] = bits % std.numeric.U128_MAX + 1;
+        powers[index] = bits % u128.MAX + 1;
 
         power = next_real_power(&power);
     }

@@ -5,7 +5,6 @@ using core.atomic;
 using core.target;
 using core.memory;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
 
@@ -21,9 +20,9 @@ internal struct PendingCleanup
 internal func add_count(pos current: usize, additional: usize) -> usize
     executes(pure, total)
 {
-    return if additional > std.numeric.USIZE_MAX - current
+    return if additional > usize.MAX - current
     {
-        yield std.numeric.USIZE_MAX;
+        yield usize.MAX;
     }
     else
     {

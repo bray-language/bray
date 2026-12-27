@@ -20,9 +20,9 @@ func the_narrowest_real_type_rounds()
     assert(!std.numeric.in_rounding_domain<i32>(-infinity));
 
     // Every integer above the largest finite value lies between it and infinity.
-    assert(std.numeric.round_to<r16>(std.numeric.I128_MAX) == infinity);
+    assert(std.numeric.round_to<r16>(i128.MAX) == infinity);
 
-    assert(std.numeric.round_to<r16>(std.numeric.I128_MAX, rule = TowardZero) == limit);
-    assert(std.numeric.round_to<r16>(std.numeric.I128_MIN) == -infinity);
-    assert(std.numeric.round_to<r16>(std.numeric.I128_MIN, rule = TowardPositiveInfinity) == -limit);
+    assert(std.numeric.round_to<r16>(i128.MAX, rule = TowardZero) == limit);
+    assert(std.numeric.round_to<r16>(i128.MIN) == -infinity);
+    assert(std.numeric.round_to<r16>(i128.MIN, rule = TowardPositiveInfinity) == -limit);
 }

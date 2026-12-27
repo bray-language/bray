@@ -119,7 +119,7 @@ using std.string;
 
 func parsed_literal() -> bool
 {
-    match consume std.numeric.parse_u64(&"42")
+    match consume u64.parse(&"42")
     {
         case Ok(value) { return value == 42; }
         case Error(_) { return false; }

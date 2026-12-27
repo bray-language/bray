@@ -29,7 +29,7 @@ const func long_exact(pos raw: i64) -> Long
 /// Converts an integer to C `long` and reports `ConversionError.OutOfRange` when it does not fit.
 func long_checked(pos value: i128) -> Result<Long, ConversionError>
 {
-    if value < std.numeric.I64_MIN as i128 || value > std.numeric.I64_MAX as i128
+    if value < i64.MIN as i128 || value > i64.MAX as i128
     {
         return Error(ConversionError.OutOfRange);
     }

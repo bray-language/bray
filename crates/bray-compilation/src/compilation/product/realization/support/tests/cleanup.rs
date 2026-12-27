@@ -394,13 +394,11 @@ fn imported_standard_buffer_accepts_live_generic_storage() {
         crate::test_support::package_identity(), vec![source_input(r"
             module app;
 
-            using std.numeric;
-
             using core.memory;
             using internal std.memory;
             func pack<T>(pointer: DataPointer<T>, capacity: usize) -> std.memory.RawBuffer<T>
                 requires(
-                    std.memory.stride_of<T>() * capacity <= std.numeric.USIZE_MAX,
+                    std.memory.stride_of<T>() * capacity <= usize.MAX,
                     trusted core.memory.owned_allocation(pointer = std.memory.byte_address<T>(pointer), bytes = std.memory.stride_of<T>() * capacity, align = std.memory.align_of<T>()),
                     trusted core.memory.valid_write<T>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<T>(pointer = pointer),
@@ -432,14 +430,12 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
             r"
             module app;
 
-            using std.numeric;
-
             using core.memory;
             using internal std.memory;
             func pack<T>(pointer: DataPointer<T>, capacity: usize, initialized: usize) -> std.memory.RawBuffer<T>
                 requires(
                     {bound}
-                    std.memory.stride_of<T>() * capacity <= std.numeric.USIZE_MAX,
+                    std.memory.stride_of<T>() * capacity <= usize.MAX,
                     trusted core.memory.owned_allocation(pointer = std.memory.byte_address<T>(pointer), bytes = std.memory.stride_of<T>() * capacity, align = std.memory.align_of<T>()),
                     trusted core.memory.valid_write<T>(pointer = pointer, count = capacity),
                     trusted core.memory.aligned_for<T>(pointer = pointer),

@@ -4,6 +4,7 @@ trusted internal module bray.runtime.bootstrap.deadline;
 using core.memory;
 using core.target;
 using std.memory;
+using std.numeric;
 using internal std.platform;
 
 internal func poll_reference(pos owner: &Reference) -> Result<unit, std.platform.PlatformStatus>
@@ -60,7 +61,7 @@ trusted internal func close(pos owner: &Reference)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    while trusted take_expired(owner, now = std.numeric.U64_MAX) matches ?_ {}
+    while trusted take_expired(owner, now = u64.MAX) matches ?_ {}
 }
 
 trusted internal func monotonic_now() -> Result<u64, std.platform.PlatformStatus>

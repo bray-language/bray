@@ -2,19 +2,20 @@ module bray.standard_library_tests.numeric;
 
 using std.convert;
 using std.numeric;
+using std.numeric.ParseErrorEquatable;
 using std.testing;
 
 @test
 func integer_limits_and_checked_arithmetic()
 {
-    assert(std.numeric.U8_MIN == 0);
-    assert(std.numeric.U8_MAX == 255);
-    assert(std.numeric.I32_MIN == -2147483647 - 1);
-    assert(std.numeric.I32_MAX == 2147483647);
-    assert(std.numeric.USIZE_MIN == 0);
-    assert(std.numeric.USIZE_MAX > 0);
-    assert(std.numeric.ISIZE_MIN < 0);
-    assert(std.numeric.ISIZE_MAX > 0);
+    assert(u8.MIN == 0);
+    assert(u8.MAX == 255);
+    assert(i32.MIN == -2147483647 - 1);
+    assert(i32.MAX == 2147483647);
+    assert(usize.MIN == 0);
+    assert(usize.MAX > 0);
+    assert(isize.MIN < 0);
+    assert(isize.MAX > 0);
 
     let twenty: u8 = 20;
     let fifty: u8 = 50;
@@ -22,20 +23,20 @@ func integer_limits_and_checked_arithmetic()
     let one_hundred_twenty_eight: u8 = 128;
 
     let sum: u8? = std.numeric.checked_add(twenty, 22);
-    let overflow: u8? = std.numeric.checked_add(std.numeric.U8_MAX, 1);
+    let overflow: u8? = std.numeric.checked_add(u8.MAX, 1);
     let signed_sum: i32? = std.numeric.checked_add(-60 as i32, 18);
     let signed_product: i32? = std.numeric.checked_multiply(-6 as i32, 7);
     let difference: u8? = std.numeric.checked_subtract(fifty, 8);
     let underflow: u8? = std.numeric.checked_subtract(zero, 1);
     let product_overflow: u8? = std.numeric.checked_multiply(one_hundred_twenty_eight, 2);
     let division_by_zero: i32? = std.numeric.checked_divide(10 as i32, 0);
-    let division_overflow: i32? = std.numeric.checked_divide(std.numeric.I32_MIN, -1);
+    let division_overflow: i32? = std.numeric.checked_divide(i32.MIN, -1);
     let remainder: i32? = std.numeric.checked_remainder(-43 as i32, 5);
-    let remainder_overflow: i32? = std.numeric.checked_remainder(std.numeric.I32_MIN, -1);
+    let remainder_overflow: i32? = std.numeric.checked_remainder(i32.MIN, -1);
     let shifted: u8? = std.numeric.checked_shift_left(twenty, 1);
     let shifted_too_far: u8? = std.numeric.checked_shift_left(twenty, 8);
     let negative_shift: i32? = std.numeric.checked_shift_right(-84 as i32, -1);
-    let wide_product: u128? = std.numeric.checked_multiply(std.numeric.U128_MAX, 2);
+    let wide_product: u128? = std.numeric.checked_multiply(u128.MAX, 2);
 
     let sum_value: u8 = std.testing.assert_present<u8>(sum);
     let signed_sum_value: i32 = std.testing.assert_present<i32>(signed_sum);
@@ -71,20 +72,20 @@ func wrapping_and_saturating_arithmetic()
     assert(std.numeric.wrapping_add(two_hundred, one_hundred) == 44);
     assert(std.numeric.wrapping_subtract(one_hundred, two_hundred) == 156);
     assert(std.numeric.wrapping_multiply(two_hundred, 2) == 144);
-    assert(std.numeric.wrapping_add(std.numeric.I8_MAX, 1) == std.numeric.I8_MIN);
-    assert(std.numeric.wrapping_multiply(std.numeric.I64_MIN, -1) == std.numeric.I64_MIN);
+    assert(std.numeric.wrapping_add(i8.MAX, 1) == i8.MIN);
+    assert(std.numeric.wrapping_multiply(i64.MIN, -1) == i64.MIN);
 
     assert(std.numeric.saturating_add(two_hundred, one_hundred) == 255);
     assert(std.numeric.saturating_subtract(one_hundred, two_hundred) == 0);
     assert(std.numeric.saturating_multiply(two_hundred, 2) == 255);
     assert(std.numeric.saturating_add(two_hundred, 5) == 205);
-    assert(std.numeric.saturating_add(std.numeric.I8_MIN, -1) == std.numeric.I8_MIN);
-    assert(std.numeric.saturating_subtract(std.numeric.I8_MIN, 1) == std.numeric.I8_MIN);
-    assert(std.numeric.saturating_subtract(100 as i8, -100) == std.numeric.I8_MAX);
-    assert(std.numeric.saturating_multiply(-100 as i8, 2) == std.numeric.I8_MIN);
-    assert(std.numeric.saturating_multiply(2 as i8, -100) == std.numeric.I8_MIN);
-    assert(std.numeric.saturating_multiply(-100 as i8, -2) == std.numeric.I8_MAX);
-    assert(std.numeric.saturating_add(std.numeric.I128_MAX, std.numeric.I128_MAX) == std.numeric.I128_MAX);
+    assert(std.numeric.saturating_add(i8.MIN, -1) == i8.MIN);
+    assert(std.numeric.saturating_subtract(i8.MIN, 1) == i8.MIN);
+    assert(std.numeric.saturating_subtract(100 as i8, -100) == i8.MAX);
+    assert(std.numeric.saturating_multiply(-100 as i8, 2) == i8.MIN);
+    assert(std.numeric.saturating_multiply(2 as i8, -100) == i8.MIN);
+    assert(std.numeric.saturating_multiply(-100 as i8, -2) == i8.MAX);
+    assert(std.numeric.saturating_add(i128.MAX, i128.MAX) == i128.MAX);
 }
 
 const MARKS: u64 = std.numeric.reverse_bytes<u64>(0x8000);
@@ -112,9 +113,9 @@ func bit_counts()
     // A negative number has a one in its highest bit.
     assert(std.numeric.count_ones(-1 as i32) == 32);
 
-    assert(std.numeric.count_leading_zeros(std.numeric.I16_MIN) == 0);
-    assert(std.numeric.count_trailing_zeros(std.numeric.I16_MIN) == 15);
-    assert(std.numeric.count_ones(std.numeric.I128_MAX) == 127);
+    assert(std.numeric.count_leading_zeros(i16.MIN) == 0);
+    assert(std.numeric.count_trailing_zeros(i16.MIN) == 15);
+    assert(std.numeric.count_ones(i128.MAX) == 127);
 }
 
 @test
@@ -141,10 +142,10 @@ func rotations_reduce_their_count_modulo_the_bit_width()
 
     let one: i32 = 1;
 
-    assert(std.numeric.rotate_right(one, count = 1) == std.numeric.I32_MIN);
-    assert(std.numeric.rotate_left(one, count = -1) == std.numeric.I32_MIN);
+    assert(std.numeric.rotate_right(one, count = 1) == i32.MIN);
+    assert(std.numeric.rotate_left(one, count = -1) == i32.MIN);
     assert(std.numeric.rotate_right(one, count = -1) == 2);
-    assert(std.numeric.rotate_left(one, count = std.numeric.I32_MIN) == 1);
+    assert(std.numeric.rotate_left(one, count = i32.MIN) == 1);
     assert(std.numeric.rotate_left(1 as u128, count = 127) == 0x80000000000000000000000000000000);
 }
 
@@ -230,47 +231,63 @@ func a_condition_compares_with_the_minimum_written_as_a_literal()
 }
 
 @test
-func widest_integer_parsing()
+func texts_are_read_as_integers()
 {
-    let unsigned_decimal: Result<u128, std.numeric.ParseError> = std.numeric.parse_u128(&"42");
-    let unsigned_hexadecimal: Result<u128, std.numeric.ParseError> = std.numeric.parse_u128(&"ff", radix = 16);
-    let invalid: Result<u128, std.numeric.ParseError> = std.numeric.parse_u128(&"4z");
-    let signed: Result<i32, std.numeric.ParseError> = std.numeric.parse_i32(&"-42");
-    let narrow_overflow: Result<u8, std.numeric.ParseError> = std.numeric.parse_u8(&"256");
-    let empty: Result<u16, std.numeric.ParseError> = std.numeric.parse_u16(&"");
-    let invalid_radix: Result<u32, std.numeric.ParseError> = std.numeric.parse_u32(&"10", radix = 1);
-    let signed_minimum: Result<i8, std.numeric.ParseError> = std.numeric.parse_i8(&"-128");
-    let signed_overflow: Result<i8, std.numeric.ParseError> = std.numeric.parse_i8(&"128");
-
-    let decimal_value: u128 = std.testing.assert_ok<u128, std.numeric.ParseError>(unsigned_decimal);
-    let hexadecimal_value: u128 = std.testing.assert_ok<u128, std.numeric.ParseError>(unsigned_hexadecimal);
-
-    assert(decimal_value == 42);
-    assert(hexadecimal_value == 255);
-
-    assert(std.testing.assert_error<u128, std.numeric.ParseError>(invalid) matches std.numeric.ParseError.InvalidDigit);
-
-    let signed_value: i32 = std.testing.assert_ok<i32, std.numeric.ParseError>(signed);
-
-    assert(signed_value == -42);
+    assert(u128.parse(&"42") matches Ok(42));
 
     assert(
-        std.testing.assert_error<u8, std.numeric.ParseError>(narrow_overflow) matches std.numeric.ParseError.Overflow
+        std.testing.assert_ok<u128, std.numeric.ParseError>(u128.parse(&"340282366920938463463374607431768211455")) ==
+            u128.MAX
     );
 
-    assert(std.testing.assert_error<u16, std.numeric.ParseError>(empty) matches std.numeric.ParseError.Empty);
+    assert(u8.parse(&"+7") matches Ok(7));
+    assert(u16.parse(&"fF", radix = 16) matches Ok(255));
+    assert(std.testing.assert_ok<i32, std.numeric.ParseError>(i32.parse(&"-42")) == -42);
+    assert(std.testing.assert_ok<i8, std.numeric.ParseError>(i8.parse(&"-128")) == i8.MIN);
+    assert(std.testing.assert_ok<i8, std.numeric.ParseError>(i8.parse(&"-1111", radix = 2)) == -15);
+    assert(isize.parse(&"zz", radix = 36) matches Ok(1295));
+}
 
-    assert(
-        std.testing.assert_error<u32, std.numeric.ParseError>(invalid_radix) matches std.numeric.ParseError.InvalidRadix
-    );
+@test
+func the_widest_integers_are_read_up_to_their_limits()
+{
+    let smallest: Result<i128, std.numeric.ParseError> = i128.parse(&"-170141183460469231731687303715884105728");
+    let largest: Result<i128, std.numeric.ParseError> = i128.parse(&"170141183460469231731687303715884105727");
+    let size: Result<isize, std.numeric.ParseError> = isize.parse(&"-9223372036854775808");
+    let unsigned_size: Result<usize, std.numeric.ParseError> = usize.parse(&"18446744073709551615");
 
-    let minimum_value: i8 = std.testing.assert_ok<i8, std.numeric.ParseError>(signed_minimum);
+    assert(std.testing.assert_ok<i128, std.numeric.ParseError>(smallest) == i128.MIN);
+    assert(std.testing.assert_ok<i128, std.numeric.ParseError>(largest) == i128.MAX);
+    assert(std.testing.assert_ok<isize, std.numeric.ParseError>(size) == isize.MIN);
+    assert(std.testing.assert_ok<usize, std.numeric.ParseError>(unsigned_size) == usize.MAX);
+    assert(i128.parse(&"-170141183460469231731687303715884105729") matches Error(std.numeric.ParseError.Overflow));
+    assert(u128.parse(&"340282366920938463463374607431768211456") matches Error(std.numeric.ParseError.Overflow));
+}
 
-    assert(minimum_value == -128);
+@test
+func a_text_that_is_no_integer_names_the_reason()
+{
+    assert(parse_failure(&"") == std.numeric.ParseError.Empty);
+    assert(parse_failure(&"-") == std.numeric.ParseError.Empty);
+    assert(parse_failure(&"4z") == std.numeric.ParseError.InvalidDigit(1));
+    assert(parse_failure(&"--4") == std.numeric.ParseError.InvalidDigit(1));
+    assert(parse_failure(&"128") == std.numeric.ParseError.Overflow);
+    assert(parse_failure(&"-129") == std.numeric.ParseError.Overflow);
+    assert(parse_failure(&"999z") == std.numeric.ParseError.InvalidDigit(3));
+    assert(std.numeric.ParseError.InvalidDigit(1) != std.numeric.ParseError.InvalidDigit(2));
 
-    assert(
-        std.testing.assert_error<i8, std.numeric.ParseError>(signed_overflow) matches std.numeric.ParseError.Overflow
-    );
+    // An unsigned type has no negative numbers, so it doesn't know the sign.
+    assert(u8.parse(&"-1") matches Error(std.numeric.ParseError.InvalidDigit(0)));
+}
+
+func reads_zero(radix: u8) -> bool
+{
+    return i8.parse(&"0", radix = radix) matches Ok(0);
+}
+
+func parse_failure(pos text: &string) -> std.numeric.ParseError
+{
+    return std.testing.assert_error<i8, std.numeric.ParseError>(i8.parse(text));
 }
 
 struct ConvertedNumber
@@ -356,7 +373,7 @@ func checked_integer_conversion_preserves_values_and_rejects_out_of_range()
 
     assert(std.testing.assert_ok<i128, ConversionError>(signed_wide) == -1);
 
-    let unsigned_maximum: u128 = std.numeric.U128_MAX;
+    let unsigned_maximum: u128 = u128.MAX;
     let rejected_signed: Result<i128, ConversionError> = std.convert<i128>(unsigned_maximum);
 
     assert(std.testing.assert_error<i128, ConversionError>(rejected_signed) matches ConversionError.OutOfRange);
@@ -369,11 +386,11 @@ func saturated_integers()
     assert(std.numeric.saturate_to<u8>(-1 as i32) == 0);
     assert(std.numeric.saturate_to<u8>(200 as i32) == 200);
     assert(std.numeric.saturate_to<i8>(200 as u8) == 127);
-    assert(std.numeric.saturate_to<i8>(std.numeric.I64_MIN) == std.numeric.I8_MIN);
-    assert(std.numeric.saturate_to<i128>(std.numeric.U128_MAX) == std.numeric.I128_MAX);
-    assert(std.numeric.saturate_to<u128>(std.numeric.I128_MIN) == 0);
-    assert(std.numeric.saturate_to<u128>(std.numeric.U128_MAX) == std.numeric.U128_MAX);
-    assert(std.numeric.saturate_to<isize>(std.numeric.USIZE_MAX) == std.numeric.ISIZE_MAX);
+    assert(std.numeric.saturate_to<i8>(i64.MIN) == i8.MIN);
+    assert(std.numeric.saturate_to<i128>(u128.MAX) == i128.MAX);
+    assert(std.numeric.saturate_to<u128>(i128.MIN) == 0);
+    assert(std.numeric.saturate_to<u128>(u128.MAX) == u128.MAX);
+    assert(std.numeric.saturate_to<isize>(usize.MAX) == isize.MAX);
 }
 
 func byte_of(pos value: r64) -> u8
@@ -425,9 +442,9 @@ func wide_of(pos value: r32) -> u128
 func saturated_reals_at_the_limits_of_wide_integers()
 {
     assert(long_of(9223372036854774784.0) == 9223372036854774784);
-    assert(long_of(9223372036854775808.0) == std.numeric.I64_MAX);
-    assert(long_of(-9223372036854775808.0) == std.numeric.I64_MIN);
-    assert(long_of(-1.0e300) == std.numeric.I64_MIN);
+    assert(long_of(9223372036854775808.0) == i64.MAX);
+    assert(long_of(-9223372036854775808.0) == i64.MIN);
+    assert(long_of(-1.0e300) == i64.MIN);
 
     let largest: r32 = 3.4028235e38;
 
@@ -440,7 +457,7 @@ func saturated_reals_at_the_limits_of_wide_integers()
 
     if infinity > largest
     {
-        assert(wide_of(infinity) == std.numeric.U128_MAX);
+        assert(wide_of(infinity) == u128.MAX);
     }
 }
 
@@ -451,5 +468,14 @@ func wrapped_integers()
     assert(std.numeric.wrap_to<u8>(-1 as i32) == 255);
     assert(std.numeric.wrap_to<i8>(200 as u8) == -56);
     assert(std.numeric.wrap_to<i64>(-5 as i8) == -5);
-    assert(std.numeric.wrap_to<u128>(-1 as i8) == std.numeric.U128_MAX);
+    assert(std.numeric.wrap_to<u128>(-1 as i8) == u128.MAX);
+}
+
+@test
+func a_radix_that_has_no_digits_is_a_bug()
+{
+    assert((catch reads_zero(radix = 1)) matches Error(_));
+    assert((catch reads_zero(radix = 2)) matches Ok(true));
+    assert((catch reads_zero(radix = 36)) matches Ok(true));
+    assert((catch reads_zero(radix = 37)) matches Error(_));
 }

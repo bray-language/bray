@@ -264,7 +264,7 @@ trusted internal func retain_counter(pos counter: &core.atomic.Atomic<usize>)
 
     while true
     {
-        if current == ~0
+        if current == usize.MAX
         {
             panic("channel endpoint count exceeded the target range");
         }

@@ -253,7 +253,7 @@ trusted internal func bind_dependencies(
                             let cell = trusted provider_residency(&provider);
 
                             if product.state.phase matches Open && cell.epoch == row.handle.epoch &&
-                                trusted provider_roots(&provider) < std.numeric.USIZE_MAX - 1
+                                trusted provider_roots(&provider) < usize.MAX - 1
                             {
                                 continue;
                             }

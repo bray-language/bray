@@ -29,7 +29,7 @@ const func signed_char_exact(pos raw: i8) -> SignedChar
 /// Converts an integer to C `signed char` and reports `ConversionError.OutOfRange` when it does not fit.
 func signed_char_checked(pos value: i128) -> Result<SignedChar, ConversionError>
 {
-    if value < std.numeric.I8_MIN as i128 || value > std.numeric.I8_MAX as i128
+    if value < i8.MIN as i128 || value > i8.MAX as i128
     {
         return Error(ConversionError.OutOfRange);
     }

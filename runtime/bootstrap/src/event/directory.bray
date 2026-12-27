@@ -91,7 +91,7 @@ trusted internal func publish_prepared(
 
             if let ?mut buffer = host.events
             {
-                if host.retired_events + buffer.initialized >= std.numeric.truncate_to<usize, u32>(std.numeric.U32_MAX)
+                if host.retired_events + buffer.initialized >= std.numeric.truncate_to<usize, u32>(u32.MAX)
                 {
                     return Ok(0);
                 }
@@ -227,7 +227,7 @@ trusted internal func take_next(pos runtime: u64, cursor: usize) -> (Reference?,
 
     if !lease.active
     {
-        return (none, std.numeric.USIZE_MAX);
+        return (none, usize.MAX);
     }
 
     let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
@@ -248,14 +248,14 @@ trusted internal func take_next(pos runtime: u64, cursor: usize) -> (Reference?,
         }
     }
 
-    return (none, std.numeric.USIZE_MAX);
+    return (none, usize.MAX);
 }
 
 // Offers an entry that becomes empty for new events. Once its generations are used up it stays empty, so a name never
 // returns.
 internal func offer_entry(pos row: &mut DirectoryEntry, position: usize, empty: &mut usize)
 {
-    if row.generation != std.numeric.U32_MAX
+    if row.generation != u32.MAX
     {
         row.next = empty.*;
         empty.* = position;

@@ -29,7 +29,7 @@ const func pointer_difference_exact(pos raw: isize) -> PointerDifference
 /// Converts an integer to C `ptrdiff_t` and reports `ConversionError.OutOfRange` when it does not fit.
 func pointer_difference_checked(pos value: i128) -> Result<PointerDifference, ConversionError>
 {
-    if value < std.numeric.ISIZE_MIN as i128 || value > std.numeric.ISIZE_MAX as i128
+    if value < isize.MIN as i128 || value > isize.MAX as i128
     {
         return Error(ConversionError.OutOfRange);
     }

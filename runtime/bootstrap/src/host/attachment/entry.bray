@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.host;
 
-using std.numeric;
 using core.target;
 using core.atomic;
 using std.memory;
@@ -54,7 +53,7 @@ trusted internal func enter_attachment_locked(
 
     if identity == 0
     {
-        if next == std.numeric.U64_MAX
+        if next == u64.MAX
         {
             return Ok(unavailable);
         }
@@ -81,7 +80,7 @@ trusted internal func enter_attachment_locked(
         {
             case ?entry
             {
-                if entry.native_thread != native_thread || entry.depth == std.numeric.USIZE_MAX
+                if entry.native_thread != native_thread || entry.depth == usize.MAX
                 {
                     return Ok(unavailable);
                 }
@@ -98,7 +97,7 @@ trusted internal func enter_attachment_locked(
         return Ok(unavailable);
     }
 
-    if storage.active == std.numeric.USIZE_MAX
+    if storage.active == usize.MAX
     {
         return Ok(unavailable);
     }
