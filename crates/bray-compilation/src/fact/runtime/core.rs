@@ -24,7 +24,8 @@ use super::super::{
 #[derive(Debug)]
 pub(crate) struct FactRuntime {
     next_task: AtomicU64,
-    records: Mutex<FactRecords>,
+    /// What the facts depend on, unless no update will ask for it.
+    records: Option<Mutex<FactRecords>>,
     /// The threads that wait for an evaluation on another thread.
     waits: Mutex<Vec<Wait>>,
     inputs: CompilationInputs,
@@ -79,7 +80,7 @@ impl FactRuntime {
 
         Self {
             next_task: AtomicU64::new(0),
-            records: Mutex::default(),
+            records: Some(Mutex::default()),
             waits: Mutex::default(),
             inputs: CompilationInputs::default(),
             scheduler: FactScheduler::with_profile(worker_budget, profile.as_ref().map(Arc::clone)),
@@ -100,9 +101,10 @@ impl FactRuntime {
             edits.iter().any(|edit| edit.source == source && edit.keeps_surface())
         });
 
-        let (records, invalidated) =
-            self.records(None)
-                .retained(&self.inputs, &inputs, identity_namespace_matches, edits);
+        let (records, invalidated) = self
+            .records(None)
+            .expect("a runtime that an update reuses has records")
+            .retained(&self.inputs, &inputs, identity_namespace_matches, edits);
 
         let reusable = records.keys().cloned().collect();
 
@@ -110,7 +112,7 @@ impl FactRuntime {
 
         let runtime = Self {
             next_task: AtomicU64::new(0),
-            records: Mutex::new(records),
+            records: Some(Mutex::new(records)),
             waits: Mutex::default(),
             inputs,
             scheduler: FactScheduler::with_profile(worker_budget, profile.as_ref().map(Arc::clone)),
@@ -122,17 +124,22 @@ impl FactRuntime {
         (runtime, reusable)
     }
 
-    /// Returns whether the next snapshot has to start without results, so that what this chain of snapshots left behind
-    /// is freed.
-    pub(crate) fn is_worn_out(&self) -> bool {
-        self.records(None).are_worn_out()
+    /// Stops recording what facts depend on. An update can't reuse their values then.
+    pub(crate) fn stop_recording(&mut self) {
+        self.records = None;
+    }
+
+    /// Returns whether the next snapshot can reuse results. Without records it can't. It also starts without results to
+    /// free what a long chain of snapshots left behind.
+    pub(crate) fn has_reusable_results(&self) -> bool {
+        self.records(None).is_some_and(|records| !records.are_worn_out())
     }
 
     /// Returns a cell that holds `value` for a fact that an update has already recorded.
     pub(crate) fn recorded_cell<T>(&self, key: CompilationFactKey, value: T) -> FactCell<T> {
         let fact = self
             .records(None)
-            .number(&key)
+            .and_then(|records| records.number(&key))
             .unwrap_or_else(|| panic!("the update has not recorded {key:?}"));
 
         FactCell::filled(Arc::new(key), fact, value)
@@ -147,6 +154,10 @@ impl FactRuntime {
     }
 
     pub(crate) fn record_input(&self, key: CompilationInputKey) -> Result<(), FactQueryError> {
+        if self.records.is_none() {
+            return Ok(());
+        }
+
         let is_known = key.fixed_bit().is_some() || self.inputs.get(&key).is_some();
 
         record_input(self.identity(), &key, is_known)
@@ -156,6 +167,10 @@ impl FactRuntime {
         let Some(bit) = key.frozen_bit() else {
             panic!("query runtime InvalidFrozenFact contract failed: fact={:?}", key);
         };
+
+        if self.records.is_none() {
+            return Ok(());
+        }
 
         record_frozen_fact(self.identity(), bit)
     }
@@ -228,21 +243,23 @@ impl FactRuntime {
             return Ok(());
         };
 
-        record_completed_request(self.identity(), || Ok(self.records(Some(&fact)).reserve(&fact)))?;
+        record_completed_request(self.identity(), || {
+            self.records(Some(&fact)).map(|mut records| records.reserve(&fact))
+        })?;
 
         Err(FactQueryError::Cycle(cycle))
     }
 
-    pub(crate) fn record_completed_request(&self, fact: FactNumber) -> Result<(), FactQueryError> {
-        record_completed_request(self.identity(), || Ok(fact))
+    pub(crate) fn record_completed_request(&self, fact: Option<FactNumber>) -> Result<(), FactQueryError> {
+        record_completed_request(self.identity(), || fact)
     }
 
     /// Records a request for `key` whose answer came with the value of another published fact.
     pub(crate) fn record_answered_request(&self, key: &CompilationFactKey) -> Result<(), FactQueryError> {
         record_completed_request(self.identity(), || {
-            let number = self.records(Some(key)).number(key);
+            let number = self.records(Some(key))?.number(key);
 
-            Ok(number.unwrap_or_else(|| panic!("completed dependency {key:?} has no record")))
+            Some(number.unwrap_or_else(|| panic!("completed dependency {key:?} has no record")))
         })
     }
 
@@ -334,25 +351,32 @@ impl FactRuntime {
         })
     }
 
-    /// Locks the records to look for `fact` or to change its record.
-    fn records(&self, fact: Option<&CompilationFactKey>) -> MutexGuard<'_, FactRecords> {
-        self.records.lock().unwrap_or_else(|_| {
+    /// Locks the records to look for `fact` or to change its record. Returns none when the runtime keeps no records.
+    fn records(&self, fact: Option<&CompilationFactKey>) -> Option<MutexGuard<'_, FactRecords>> {
+        let records = self.records.as_ref()?;
+
+        Some(records.lock().unwrap_or_else(|_| {
             panic!(
                 "query runtime SynchronizationPoisoned contract failed: component={:?}, fact={fact:?}",
                 SynchronizationComponent::RuntimeDependencies
             )
-        })
+        }))
     }
 
     fn identity(&self) -> RuntimeIdentity {
         RuntimeIdentity(std::ptr::from_ref(self).addr())
     }
 
-    /// Records what the value of `key` depends on.
-    pub(crate) fn record(&self, key: Arc<CompilationFactKey>, dependencies: RecordedDependencies) -> FactNumber {
-        let record = FactRecord::published(key, dependencies);
+    /// Records what the value of `key` depends on. Returns the number of the fact, or none when the runtime keeps no
+    /// records.
+    pub(crate) fn record(
+        &self,
+        key: Arc<CompilationFactKey>,
+        dependencies: RecordedDependencies,
+    ) -> Option<FactNumber> {
+        let mut records = self.records(Some(&key))?;
 
-        self.records(Some(record.key())).insert(record)
+        Some(records.insert(FactRecord::published(key, dependencies)))
     }
 
     #[cfg(test)]
@@ -360,7 +384,7 @@ impl FactRuntime {
         &self,
         key: &CompilationFactKey,
     ) -> Result<Option<Box<[CompilationFactKey]>>, FactQueryError> {
-        Ok(self.records(Some(key)).dependencies(key))
+        Ok(self.records(Some(key)).and_then(|records| records.dependencies(key)))
     }
 
     #[cfg(test)]
@@ -368,7 +392,7 @@ impl FactRuntime {
         &self,
         key: &CompilationFactKey,
     ) -> Result<Option<Box<[CompilationInputKey]>>, FactQueryError> {
-        Ok(self.records(Some(key)).input_dependencies(key))
+        Ok(self.records(Some(key)).and_then(|records| records.input_dependencies(key)))
     }
 }
 
@@ -556,6 +580,40 @@ mod tests {
     }
 
     #[test]
+    fn a_runtime_without_records_computes_each_fact_once_and_offers_none_for_reuse() {
+        let mut runtime = FactRuntime::default();
+
+        assert!(runtime.has_reusable_results());
+
+        runtime.stop_recording();
+
+        let cancellation = CancellationToken::new();
+        let source = FactCell::new();
+        let consumer = FactCell::new();
+
+        for repeated in [false, true] {
+            let result = consumer.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
+                assert!(!repeated, "the value is published");
+
+                runtime.record_input(CompilationInputKey::SourceDiagnostics)?;
+
+                source
+                    .get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || Ok(11_u8))
+                    .copied()
+            });
+
+            assert_eq!(result, Ok(&11));
+        }
+
+        runtime
+            .record_answered_request(&CompilationFactKey::SyntaxTree)
+            .expect("a request outside of an evaluation needs no record");
+
+        assert_eq!(runtime.dependencies(&CompilationFactKey::DeclarationTable), Ok(None));
+        assert!(!runtime.has_reusable_results());
+    }
+
+    #[test]
     fn deep_and_expansion_heavy_invalidation_is_iterative_and_precise() {
         const DEPTH: u32 = 20_000;
         const WIDTH: u32 = 20_000;
@@ -571,29 +629,35 @@ mod tests {
         previous_inputs.insert(CompilationInputKey::ProductKind, &0_u8);
         runtime.set_inputs(previous_inputs);
 
-        let mut deepest = runtime.record(
-            Arc::new(deep_root.clone()),
+        let record = |key, dependencies| {
+            runtime
+                .record(Arc::new(key), dependencies)
+                .expect("a new runtime keeps records")
+        };
+
+        let mut deepest = record(
+            deep_root.clone(),
             RecordedDependencies::of_input(CompilationInputKey::SourceDiagnostics),
         );
 
         for index in 1..DEPTH {
             let key = source_syntax_key(index);
 
-            deepest = runtime.record(Arc::new(key), RecordedDependencies::of_fact(deepest));
+            deepest = record(key, RecordedDependencies::of_fact(deepest));
         }
 
-        let widest = runtime.record(
-            Arc::new(wide_root.clone()),
+        let widest = record(
+            wide_root.clone(),
             RecordedDependencies::of_input(CompilationInputKey::ProductKind),
         );
 
         for index in 0..WIDTH {
             let key = declaration_chunk_key(index);
 
-            runtime.record(Arc::new(key), RecordedDependencies::of_fact(widest));
+            record(key, RecordedDependencies::of_fact(widest));
         }
 
-        runtime.record(Arc::new(unrelated.clone()), RecordedDependencies::default());
+        record(unrelated.clone(), RecordedDependencies::default());
 
         let mut updated_inputs = CompilationInputs::default();
 

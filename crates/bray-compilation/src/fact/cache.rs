@@ -33,7 +33,8 @@ struct FactCellStorage<T> {
 #[derive(Debug)]
 struct FactCellPublication<T> {
     key: Arc<CompilationFactKey>,
-    fact: FactNumber,
+    /// The number of the fact, unless the runtime keeps no records.
+    fact: Option<FactNumber>,
     value: T,
 }
 
@@ -108,7 +109,10 @@ impl<T> FactCell<T> {
 
     /// Creates a cell with the published value of a recorded fact.
     pub(super) fn filled(key: Arc<CompilationFactKey>, fact: FactNumber, value: T) -> Self {
-        Self::with_publication(OnceLock::from(FactCellPublication { key, fact, value }), FactCellState::Ready)
+        Self::with_publication(
+            OnceLock::from(FactCellPublication { key, fact: Some(fact), value }),
+            FactCellState::Ready,
+        )
     }
 
     fn with_publication(publication: OnceLock<FactCellPublication<T>>, state: FactCellState) -> Self {
