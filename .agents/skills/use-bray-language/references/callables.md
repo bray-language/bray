@@ -21,7 +21,7 @@ The following independent fragments assume referenced support types, predicates,
 
 ### Functions, parameters, defaults, and calls
 
-Parameters are named by default. An initial `pos` run permits positional arguments, and callers may still name those parameters. `mut` before a name makes an owned parameter binding mutable, and borrow types express shared or exclusive access:
+Parameters are named by default. An initial `pos` run permits positional arguments, and callers may still name those parameters. Use `pos` only where a reader of the call can't mistake which argument is which: for the value that a function works on, for the operands of one operation, and for a pair with an expected order, such as a key and its value. Leave sizes, offsets, flags, options, and pairs such as a source and a destination named. `mut` before a name makes an owned parameter binding mutable, and borrow types express shared or exclusive access:
 
 ```bray
 module callable_example;
