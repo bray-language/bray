@@ -25,10 +25,10 @@ internal callable Query =
 // Asks a frame what it needs for an operation. A frame that never needs a certain thread has no callback.
 trusted internal func query(
     pos callback: DataPointer<u8>,
-    pos context: usize,
-    pos state: u32,
-    pos operation: u32,
-    pos argument: usize
+    context: usize,
+    state: u32,
+    operation: u32,
+    argument: usize
 ) -> State
     uses(foreign_call, layout_reinterpret)
 {
@@ -65,7 +65,7 @@ trusted internal func query(
 
 // Intersect the child's requirements with those retained by its suspended parent.
 // Incompatible origin threads reject admission before any ownership transition.
-internal func combine(pos own: State, pos origin: u64, pos retained: State, pos retained_origin: u64) -> State?
+internal func combine(pos own: State, origin: u64, retained: State, retained_origin: u64) -> State?
     executes(pure, total)
 {
     if !valid(own) || !valid(retained)

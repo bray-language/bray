@@ -18,7 +18,7 @@ trusted internal predicate request_for_task(
 trusted internal func compose_reference(
     pos reference: &Reference,
     pos request: bray.runtime.bootstrap.activation.composition.Request,
-    pos origin: u64
+    origin: u64
 ) -> u32
     requires(
         trusted retained(owner = reference),

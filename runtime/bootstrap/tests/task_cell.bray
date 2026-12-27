@@ -33,7 +33,7 @@ trusted internal func execution() -> bray_runtime_bootstrap.bray.runtime.bootstr
 
     let formed = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.execution.form_domain(
         configuration,
-        0,
+        main = 0,
         shared = false
     );
 

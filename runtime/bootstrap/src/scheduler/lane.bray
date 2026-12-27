@@ -8,7 +8,7 @@ using internal bray.runtime.bootstrap.host.product;
 
 // Capability bits: cooperative, local, migratable, main. The only lane
 // requirement bit is the main thread.
-internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements: Requirements) -> (Lane, u32)
+internal func choose_lane(pos capabilities: u32, main: u64, requirements: Requirements) -> (Lane, u32)
 {
     let empty: Lane =
     {
@@ -74,16 +74,17 @@ internal func choose_lane(pos capabilities: u32, pos main: u64, pos requirements
     );
 }
 
-trusted internal func select(
-    pos owner: &Reference,
-    pos registration: u64,
-    pos requirements: Requirements
-) -> (Lane, u32)
+trusted internal func select(pos owner: &Reference, registration: u64, requirements: Requirements) -> (Lane, u32)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
     let value = trusted domain(owner);
-    let (lane, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
+
+    let (lane, status) = choose_lane(
+        value.capabilities,
+        main = core.atomic.load<u64, 1>(&value.main),
+        requirements = requirements
+    );
 
     if status != 0 || registration == 0
     {
@@ -92,7 +93,7 @@ trusted internal func select(
 
     let mut guard = trusted lock(value);
     let state = guard.get();
-    let index = index_of(state, registration);
+    let index = index_of(state, registration = registration);
 
     if index == 0
     {
@@ -122,9 +123,9 @@ internal func bound_lane(pos lane: Lane, pos retained: Lane?) -> (Lane, u32)
 
 trusted internal func retain_registration_driver(
     pos owner: &Reference,
-    pos registration: u64,
-    pos selected: u64?,
-    pos cleanup: bool
+    registration: u64,
+    selected: u64?,
+    cleanup: bool
 )
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -133,7 +134,7 @@ trusted internal func retain_registration_driver(
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let state = guard.get();
-    let index = index_of(state, registration);
+    let index = index_of(state, registration = registration);
 
     let row = entry(state, index);
 
@@ -175,7 +176,7 @@ trusted internal func retain_registration_driver(
     }
 }
 
-internal func place(pos state: &mut State, pos index: usize, pos lane: Lane)
+internal func place(pos state: &mut State, pos index: usize, lane: Lane)
 {
     let row = entry(state, index);
     let was_movable = row.lane.placement == 0;
@@ -193,13 +194,13 @@ internal func place(pos state: &mut State, pos index: usize, pos lane: Lane)
 }
 
 // Whether a task other than the registered one can run on any worker, now or once it is ready.
-trusted internal func has_other_movable(pos owner: &Reference, pos registration: u64) -> bool
+trusted internal func has_other_movable(pos owner: &Reference, registration: u64) -> bool
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
     let mut guard = trusted lock(trusted domain(owner));
     let state = guard.get();
-    let index = index_of(state, registration);
+    let index = index_of(state, registration = registration);
 
     let own: usize = if index != 0 && entry(state, index).lane.placement == 0
     {
@@ -220,7 +221,7 @@ internal func same_lane(pos first: Lane, pos second: Lane) -> bool
 
 // The caller lends its active dispatch lane. Observing a thread identity alone
 // never creates main-lane authority.
-internal func compatible(pos current: Lane, pos required: Requirements, pos thread: u64) -> bool
+internal func compatible(pos current: Lane, pos required: Requirements, thread: u64) -> bool
     executes(pure, total)
 {
     if required.affinity == 1 && (thread == 0 || required.origin != thread)
@@ -237,7 +238,7 @@ internal func compatible(pos current: Lane, pos required: Requirements, pos thre
 }
 
 // The main thread joins an execution that another thread may have formed.
-trusted internal func join_main(pos owner: &Reference, pos thread: u64)
+trusted internal func join_main(pos owner: &Reference, thread: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {

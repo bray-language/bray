@@ -22,7 +22,7 @@ trusted internal func thread_attachment_enter() -> u32
 
 trusted internal func enter_attachment_locked(
     pos lease: &HostLease,
-    pos prepared: &mut(std.memory.RawBuffer<Attachment>?)
+    prepared: &mut(std.memory.RawBuffer<Attachment>?)
 ) -> Result<(u32, u64), usize>
     requires(lease.active, trusted host_access_live(owner = &lease.acquisition))
     ensures(trusted host_access_live(owner = &lease.acquisition))
@@ -75,7 +75,7 @@ trusted internal func enter_attachment_locked(
 
     if identity != 0
     {
-        let selected = find_attachment(storage, identity, 0);
+        let selected = find_attachment(storage, identity = identity, native_thread = 0);
 
         match consume selected
         {
@@ -108,7 +108,12 @@ trusted internal func enter_attachment_locked(
 
     let active = previous + 1;
 
-    let inserted: bool = match consume insert_attachment(storage, next, native_thread, prepared)
+    let inserted: bool = match consume insert_attachment(
+        storage,
+        identity = next,
+        native_thread = native_thread,
+        prepared = prepared
+    )
     {
         case Ok(inserted) { yield inserted; }
         case Error(capacity) { return Error(capacity); }
@@ -139,7 +144,7 @@ trusted internal func enter_attachment_locked(
         _ = internal std.thread.platform_thread_storage_store(storage.cleanup_key, std.memory.null<u8>());
 
         {
-            let selected = find_attachment(storage, next, 0);
+            let selected = find_attachment(storage, identity = next, native_thread = 0);
 
             match consume selected
             {

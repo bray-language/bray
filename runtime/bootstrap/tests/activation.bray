@@ -37,12 +37,13 @@ func combined(pos own: u32, pos origin: u64, pos retained: u32, pos retained_ori
             affinity = own,
             lanes = 0
         },
-        origin,
+        origin = origin,
+        retained =
         {
             affinity = retained,
             lanes = 0
         },
-        retained_origin
+        retained_origin = retained_origin
     );
 
     return match result

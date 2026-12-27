@@ -313,8 +313,8 @@ trusted internal func main_native_thread_identity() -> u64
 
 trusted internal func find_attachment(
     pos host: &mut HostStorage,
-    pos identity: u64,
-    pos native_thread: u64
+    identity: u64,
+    native_thread: u64
 ) -> (&mut Attachment)?
     executes(total)
     borrows(&mut host.attachments.pointer.address[0..host.attachments.initialized])
@@ -338,15 +338,15 @@ trusted internal func find_attachment(
 
 trusted internal func insert_attachment(
     pos host: &mut HostStorage,
-    pos identity: u64,
-    pos native_thread: u64,
-    pos prepared: &mut(std.memory.RawBuffer<Attachment>?)
+    identity: u64,
+    native_thread: u64,
+    prepared: &mut(std.memory.RawBuffer<Attachment>?)
 ) -> Result<bool, usize>
     executes(total)
     uses(raw_memory, unchecked_init)
 {
     {
-        let existing = find_attachment(host, 0, native_thread);
+        let existing = find_attachment(host, identity = 0, native_thread = native_thread);
 
         if existing matches ?_
         {
@@ -373,7 +373,7 @@ trusted internal func insert_attachment(
 
     let buffer: &mut std.memory.RawBuffer<Attachment> = &mut host.attachments;
 
-    match consume internal bray.runtime.bootstrap.heap.grow<Attachment>(buffer, prepared)
+    match consume internal bray.runtime.bootstrap.heap.grow<Attachment>(buffer, prepared = prepared)
     {
         case Ok(ready)
         {

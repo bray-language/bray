@@ -7,7 +7,7 @@ using std.numeric;
 using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.pool;
 
-trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) -> Observation
+trusted internal func invoke_thread_control(pos key: usize, operation: u32) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let native = trusted lambda()
@@ -27,14 +27,14 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
             return unavailable(5);
         }
 
-        if trusted enter_domain(key, 1) != 0
+        if trusted enter_domain(key, depth = 1) != 0
         {
-            return trusted transition(key, 6);
+            return trusted transition(key, operation = 6);
         }
 
         _ = trusted bray.runtime.bootstrap.host.thread_attachment_leave();
 
-        let mut current = trusted transition(key, 6);
+        let mut current = trusted transition(key, operation = 6);
 
         current.status = 3;
 
@@ -58,7 +58,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
         {
             let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-            yield if let ?domain = domain_in_host(host, identity, key)
+            yield if let ?domain = domain_in_host(host, identity = identity, key = key)
             {
                 yield operation == 11 && domain.depth != 0 || operation == 10 && domain.depth == 0;
             }
@@ -72,7 +72,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
 
         if invalid
         {
-            let mut current = trusted transition_locked(&lease, &mut fresh_anchor, key, 6);
+            let mut current = trusted transition_locked(&lease, &mut fresh_anchor, key = key, operation = 6);
 
             current.status = 3;
 
@@ -82,10 +82,10 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
 
     if operation == 11
     {
-        _ = trusted transition(key, 5);
+        _ = trusted transition(key, operation = 5);
     }
 
-    let current = trusted leave_domain(identity, key, operation == 10);
+    let current = trusted leave_domain(identity, key = key, explicit = operation == 10);
 
     if operation == 10 && current.status != 3 && current.status < 5
     {
@@ -102,7 +102,7 @@ trusted internal func invoke_thread_control(pos key: usize, pos operation: u32) 
     };
 }
 
-trusted internal func observe(pos key: usize, pos operation: u32) -> Observation
+trusted internal func observe(pos key: usize, operation: u32) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     if operation > 11
@@ -117,15 +117,15 @@ trusted internal func observe(pos key: usize, pos operation: u32) -> Observation
         return formed;
     }
 
-    return trusted operate_formed(key, operation);
+    return trusted operate_formed(key, operation = operation);
 }
 
-trusted internal func operate_formed(pos key: usize, pos operation: u32) -> Observation
+trusted internal func operate_formed(pos key: usize, operation: u32) -> Observation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     if operation == 9 || operation == 10 || operation == 11
     {
-        return trusted invoke_thread_control(key, operation);
+        return trusted invoke_thread_control(key, operation = operation);
     }
 
     if operation == 5
@@ -133,12 +133,12 @@ trusted internal func operate_formed(pos key: usize, pos operation: u32) -> Obse
         return trusted request_close(key);
     }
 
-    let current = trusted progress(key, trusted transition(key, operation));
+    let current = trusted progress(key, trusted transition(key, operation = operation));
 
     if operation == 1 && current.status == 0
     {
         // The entry keeps the product open, and none of its source runs before this returns.
-        trusted change_start_state(key, 0);
+        trusted change_start_state(key, operation = 0);
     }
 
     return current;
@@ -146,7 +146,7 @@ trusted internal func operate_formed(pos key: usize, pos operation: u32) -> Obse
 
 // A loaded image records the process state at its first entry with operation 0. Operation 1 ends the record. The entry
 // of a program records by itself.
-trusted internal func change_start_state(pos key: usize, pos operation: u32)
+trusted internal func change_start_state(pos key: usize, operation: u32)
     requires(trusted native_host())
     uses(raw_memory, foreign_call, layout_reinterpret)
 {
@@ -181,7 +181,7 @@ trusted internal func change_start_state(pos key: usize, pos operation: u32)
 }
 
 @abi(c)
-trusted internal func control(pos key: usize, pos operation: u32, pos output: DataPointer<Observation>) -> u32
+trusted internal func control(pos key: usize, operation: u32, output: DataPointer<Observation>) -> u32
     requires(trusted native_host())
     uses(raw_memory, unchecked_init)
 {
@@ -198,7 +198,7 @@ trusted internal func control(pos key: usize, pos operation: u32, pos output: Da
     };
 
     let pointer = trusted destination(output);
-    let observation = trusted observe(key, operation);
+    let observation = trusted observe(key, operation = operation);
 
     trusted std.memory.write<Observation>(trusted destination(pointer), observation);
 

@@ -10,7 +10,7 @@ using internal bray.runtime.bootstrap.host.product;
 
 // A nested wait passes the registration of its task as `within`. It then takes only the tasks that this task
 // depends on. Any other task would run on top of the waiting one, which couldn't continue until that task pauses.
-internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, pos within: u64?) -> Observation?
+internal func acquire(pos owner: &Reference, thread: u64, lanes: u32, within: u64?) -> Observation?
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -28,34 +28,29 @@ internal func acquire(pos owner: &Reference, pos thread: u64, pos lanes: u32, po
     {
         state.selective = true;
 
-        let root = index_of(state, registration);
+        let root = index_of(state, registration = registration);
 
         if root == 0
         {
             return none;
         }
 
-        yield first_dependency(state, root, thread, lanes);
+        yield first_dependency(state, root = root, thread = thread, lanes = lanes);
     }
     else
     {
-        yield first_ready(state, thread, lanes);
+        yield first_ready(state, thread = thread, lanes = lanes);
     };
 
     return take_row(state, index);
 }
 
 // Takes the next task for the thread whose turn just ended, if it asks for one.
-trusted internal func take_next(
-    pos state: &mut State,
-    pos limit: usize,
-    pos follower: Follower,
-    pos takes: bool
-) -> usize
+trusted internal func take_next(pos state: &mut State, limit: usize, follower: Follower, takes: bool) -> usize
 {
     return if takes && state.running < limit
     {
-        yield first_ready(state, follower.thread, follower.lanes);
+        yield first_ready(state, thread = follower.thread, lanes = follower.lanes);
     }
     else
     {
@@ -97,7 +92,7 @@ trusted internal func take_row(pos state: &mut State, pos index: usize) -> Obser
     };
 }
 
-trusted internal func first_ready(pos state: &mut State, pos thread: u64, pos lanes: u32) -> usize
+trusted internal func first_ready(pos state: &mut State, thread: u64, lanes: u32) -> usize
 {
     let mut index = state.head;
 
@@ -105,7 +100,7 @@ trusted internal func first_ready(pos state: &mut State, pos thread: u64, pos la
     {
         let selected = queue(state, index);
 
-        if selected.head != 0 && serves(selected.lane, thread, lanes)
+        if selected.head != 0 && serves(selected.lane, thread = thread, lanes = lanes)
         {
             return selected.head;
         }
@@ -116,7 +111,7 @@ trusted internal func first_ready(pos state: &mut State, pos thread: u64, pos la
     return 0;
 }
 
-internal func serves(pos lane: Lane, pos thread: u64, pos lanes: u32) -> bool
+internal func serves(pos lane: Lane, thread: u64, lanes: u32) -> bool
 {
     return lanes & (1 << lane.placement) != 0 && (lane.placement == 0 || lane.thread == thread);
 }
@@ -127,26 +122,31 @@ internal func serves(pos lane: Lane, pos thread: u64, pos lanes: u32) -> bool
 // result, because the task then needs a movable lane and the caller hasn't made sure of a worker.
 trusted internal func release_registration(
     pos owner: &Reference,
-    pos registration: u64,
-    pos requirements: Requirements,
-    pos staffed: bool,
-    pos continues: bool,
-    pos awaited: u64,
-    pos follower: Follower,
-    pos takes: bool
+    registration: u64,
+    requirements: Requirements,
+    staffed: bool,
+    continues: bool,
+    awaited: u64,
+    follower: Follower,
+    takes: bool
 ) -> (Lane, Observation?)?
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
 {
     let value = trusted domain(owner);
-    let (chosen, status) = choose_lane(value.capabilities, core.atomic.load<u64, 1>(&value.main), requirements);
+
+    let (chosen, status) = choose_lane(
+        value.capabilities,
+        main = core.atomic.load<u64, 1>(&value.main),
+        requirements = requirements
+    );
 
     let (handover, lane): (Handover, Lane) =
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
-        let index = index_of(state, registration);
+        let index = index_of(state, registration = registration);
         let row = entry(state, index);
 
         if status != 0 || !(row.phase matches Phase.Runs) || !row.slot
@@ -172,16 +172,16 @@ trusted internal func release_registration(
         row.slot = false;
         row.awaited = awaited;
 
-        place(state, index, lane);
+        place(state, index, lane = lane);
 
-        let freed = release_running(state, value.limit);
+        let freed = release_running(state, limit = value.limit);
 
         if ready
         {
             enqueue(state, index);
         }
 
-        let following = take_next(state, value.limit, follower, takes);
+        let following = take_next(state, limit = value.limit, follower = follower, takes = takes);
 
         let audience = if freed || awaited != 0 && state.selective
         {

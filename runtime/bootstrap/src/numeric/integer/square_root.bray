@@ -15,30 +15,30 @@ trusted internal func square_root(pos value: &Natural) -> (Natural, bool)
     // division for every Newton iteration.
     let shift: usize = (bits + 1) / 2 / 2;
 
-    let leading = shift_right(value, shift * 2);
+    let leading = shift_right(value, count = shift * 2);
     let (mut high_root, _) = square_root(&leading);
 
     increment(&mut high_root);
 
-    let seed = shift_left(&high_root, shift);
+    let seed = shift_left(&high_root, count = shift);
     let (quotient, _) = divide(value, &seed);
     let total = add(&seed, &quotient);
-    let mut root = shift_right(&total, 1);
+    let mut root = shift_right(&total, count = 1);
     let mut square = multiply(&root, &root);
 
-    if compare_shifted(&square, value, 0, false) > 0
+    if compare_shifted(&square, value, shift = 0, low_one = false) > 0
     {
         let one = from_bits(1);
 
         root = subtract(&root, &one);
 
-        let mut correction = shift_left(&root, 1);
+        let mut correction = shift_left(&root, count = 1);
 
         increment(&mut correction);
         square = subtract(&square, &correction);
     }
 
-    let inexact: bool = compare_shifted(&square, value, 0, false) != 0;
+    let inexact: bool = compare_shifted(&square, value, shift = 0, low_one = false) != 0;
 
     return (root, inexact);
 }
@@ -75,15 +75,15 @@ trusted internal func square_root_base(pos value: &Natural) -> (Natural, bool)
             low |= 2;
         }
 
-        put(&mut remainder, 0, low);
+        put(&mut remainder, 0, replacement = low);
 
-        if compare_shifted(&remainder, &root, 1, true) >= 0
+        if compare_shifted(&remainder, &root, shift = 1, low_one = true) >= 0
         {
-            subtract_shifted(write_words(&mut remainder), &root, 1, true);
+            subtract_shifted(write_words(&mut remainder), &root, shift = 1, low_one = true);
 
             let previous: u64 = word(&root, 0);
 
-            put(&mut root, 0, previous | 1);
+            put(&mut root, 0, replacement = previous | 1);
         }
     }
 

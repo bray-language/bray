@@ -93,7 +93,7 @@ trusted internal func acquire() -> Owner
                 reservation = (trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor)).domain_reservation;
             }
 
-            yield trusted bray.runtime.bootstrap.host.enter_attachment_locked(&lease, &mut prepared);
+            yield trusted bray.runtime.bootstrap.host.enter_attachment_locked(&lease, prepared = &mut prepared);
         };
 
         let capacity: usize = match consume entered
@@ -107,7 +107,7 @@ trusted internal func acquire() -> Owner
                 {
                     if let ?reserve = reservation
                     {
-                        if trusted secure_domains(reserve, value.1) != 0
+                        if trusted secure_domains(reserve, identity = value.1) != 0
                         {
                             _ = trusted finish(owner);
 
@@ -131,10 +131,7 @@ trusted internal func acquire() -> Owner
     }
 }
 
-trusted internal func secure_domains(
-    pos reserve: bray.runtime.bootstrap.host.DomainReservation,
-    pos identity: u64
-) -> u32
+trusted internal func secure_domains(pos reserve: bray.runtime.bootstrap.host.DomainReservation, identity: u64) -> u32
     requires(trusted native_acquisition())
     uses(foreign_call)
 {

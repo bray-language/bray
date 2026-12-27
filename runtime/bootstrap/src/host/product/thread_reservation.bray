@@ -50,7 +50,7 @@ trusted internal func reserve_attachment(pos identity: u64) -> u32
             return 0;
         }
 
-        let reserved = trusted try_reserve_thread(key, identity, count);
+        let reserved = trusted try_reserve_thread(key, attachment = identity, count = count);
 
         trusted finish_reservation(key);
 
@@ -79,7 +79,11 @@ trusted internal func retain_unreserved_product(pos attachment: u64) -> (usize, 
 
     if let ?mut storage = host.storage
     {
-        if let ?selected = bray.runtime.bootstrap.host.find_attachment(&mut storage, attachment, 0)
+        if let ?selected = bray.runtime.bootstrap.host.find_attachment(
+            &mut storage,
+            identity = attachment,
+            native_thread = 0
+        )
         {
             if let ?mut products = host.products
             {
@@ -88,7 +92,7 @@ trusted internal func retain_unreserved_product(pos attachment: u64) -> (usize, 
                 for product in mut rows.*
                 {
                     if product.key != 0 && product.state.phase matches Open && product.reservers !=
-                        std.numeric.USIZE_MAX && !has_domain(&mut selected.domains, product.key)
+                        std.numeric.USIZE_MAX && !has_domain(&mut selected.domains, key = product.key)
                     {
                         product.reservers += 1;
 
@@ -119,7 +123,7 @@ trusted internal func finish_reservation(pos key: usize)
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
             product.reservers -= 1;
 
@@ -151,7 +155,7 @@ trusted internal func retain_product(pos key: usize) -> usize?
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
             if product.state.phase matches Open && product.reservers != std.numeric.USIZE_MAX
             {
@@ -165,12 +169,12 @@ trusted internal func retain_product(pos key: usize) -> usize?
     return none;
 }
 
-trusted internal func has_domain(pos domains: &mut(std.memory.RawBuffer<ThreadDomain>?), pos key: usize) -> bool
+trusted internal func has_domain(pos domains: &mut(std.memory.RawBuffer<ThreadDomain>?), key: usize) -> bool
     executes(total)
 {
     if let ?mut rows = domains
     {
-        return find_domain_record(&mut rows, key) matches ?_;
+        return find_domain_record(&mut rows, key = key) matches ?_;
     }
 
     return false;
@@ -179,7 +183,7 @@ trusted internal func has_domain(pos domains: &mut(std.memory.RawBuffer<ThreadDo
 // Finds a thread that attached before the product formed and has no domain for it yet.
 trusted internal func unreserved_attachment(
     pos input: &mut(bray.runtime.bootstrap.host.HostStorage?),
-    pos key: usize
+    key: usize
 ) -> u64
     uses(raw_memory)
 {
@@ -191,7 +195,7 @@ trusted internal func unreserved_attachment(
 
         for attachment in mut attachments.*
         {
-            if attachment.identity != 0 && !attachment.closing && !has_domain(&mut attachment.domains, key)
+            if attachment.identity != 0 && !attachment.closing && !has_domain(&mut attachment.domains, key = key)
             {
                 return attachment.identity;
             }
@@ -202,10 +206,10 @@ trusted internal func unreserved_attachment(
 }
 
 // A refused report record fails the reservation like any other refused memory.
-trusted internal func try_reserve_thread(pos key: usize, pos attachment: u64, pos count: usize) -> bool
+trusted internal func try_reserve_thread(pos key: usize, attachment: u64, count: usize) -> bool
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    return match consume catch trusted reserve_thread(key, attachment, count)
+    return match consume catch trusted reserve_thread(key, attachment = attachment, count = count)
     {
         case Ok(reserved) { yield reserved; }
         case Error(_) { yield false; }
@@ -213,7 +217,7 @@ trusted internal func try_reserve_thread(pos key: usize, pos attachment: u64, po
 }
 
 // The caller holds back the cleanup of the product, so its admissions stay callable.
-trusted internal func reserve_thread(pos key: usize, pos attachment: u64, pos count: usize) -> bool
+trusted internal func reserve_thread(pos key: usize, attachment: u64, count: usize) -> bool
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     let mut prepared: PreparedReservation =
@@ -237,7 +241,7 @@ trusted internal func reserve_thread(pos key: usize, pos attachment: u64, pos co
             let mut anchor = trusted bray.runtime.bootstrap.host.host_anchor(&lease);
             let host = trusted bray.runtime.bootstrap.host.host_value(&lease, &mut anchor);
 
-            yield commit_reservation(host, key, attachment, count, &mut prepared);
+            yield commit_reservation(host, key = key, attachment = attachment, count = count, prepared = &mut prepared);
         };
 
         match step
@@ -246,7 +250,7 @@ trusted internal func reserve_thread(pos key: usize, pos attachment: u64, pos co
             case Failed { return false; }
             case Statics
             {
-                prepared.statics = trusted admit_thread_statics(key, count);
+                prepared.statics = trusted admit_thread_statics(key, count = count);
 
                 if prepared.statics matches none
                 {
@@ -275,7 +279,7 @@ trusted internal func reserve_thread(pos key: usize, pos attachment: u64, pos co
     }
 }
 
-trusted internal func admit_thread_statics(pos key: usize, pos count: usize) -> std.memory.RawBuffer<AdmittedStatic>?
+trusted internal func admit_thread_statics(pos key: usize, count: usize) -> std.memory.RawBuffer<AdmittedStatic>?
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     uses(foreign_call, raw_memory, unchecked_init)
 {
@@ -293,7 +297,7 @@ trusted internal func admit_thread_statics(pos key: usize, pos count: usize) -> 
 
         if entry.duration == 1
         {
-            match consume trusted admit_static(&entry, false)
+            match consume trusted admit_static(&entry, live = false)
             {
                 case ?owner { trusted internal std.memory.raw_buffer_push<AdmittedStatic>(&mut admitted, owner); }
                 case none { return none; }
@@ -307,16 +311,16 @@ trusted internal func admit_thread_statics(pos key: usize, pos count: usize) -> 
 // Commits as soon as everything is prepared, and otherwise names what is missing.
 trusted internal func commit_reservation(
     pos host: &mut bray.runtime.bootstrap.host.HostOwner,
-    pos key: usize,
-    pos attachment: u64,
-    pos count: usize,
-    pos prepared: &mut PreparedReservation
+    key: usize,
+    attachment: u64,
+    count: usize,
+    prepared: &mut PreparedReservation
 ) -> ReservationStep
     uses(raw_memory, unchecked_init, intrinsic)
 {
     let selected = if let ?mut storage = host.storage
     {
-        yield bray.runtime.bootstrap.host.find_attachment(&mut storage, attachment, 0);
+        yield bray.runtime.bootstrap.host.find_attachment(&mut storage, identity = attachment, native_thread = 0);
     }
     else
     {
@@ -336,7 +340,7 @@ trusted internal func commit_reservation(
 
     if count != 0
     {
-        let step = commit_thread_statics(&mut host.products, key, attachment, prepared);
+        let step = commit_thread_statics(&mut host.products, key = key, attachment = attachment, prepared = prepared);
 
         if !(step matches Done)
         {
@@ -357,11 +361,11 @@ trusted internal func commit_reservation(
 
     if let ?mut domains = row.domains
     {
-        let mut existing = find_domain_record(&mut domains, key);
+        let mut existing = find_domain_record(&mut domains, key = key);
 
         if existing matches none
         {
-            existing = find_domain_record(&mut domains, 0);
+            existing = find_domain_record(&mut domains, key = 0);
         }
 
         if let ?record = existing
@@ -375,7 +379,7 @@ trusted internal func commit_reservation(
         }
     }
 
-    match consume bray.runtime.bootstrap.heap.reserve<ThreadDomain>(&mut row.domains, &mut prepared.domains)
+    match consume bray.runtime.bootstrap.heap.reserve<ThreadDomain>(&mut row.domains, prepared = &mut prepared.domains)
     {
         case Ok(ready)
         {
@@ -400,9 +404,9 @@ trusted internal func commit_reservation(
 // Gives the thread its own reservation, or one that an ended thread left complete.
 trusted internal func commit_thread_statics(
     pos input: &mut(std.memory.RawBuffer<Product>?),
-    pos key: usize,
-    pos attachment: u64,
-    pos prepared: &mut PreparedReservation
+    key: usize,
+    attachment: u64,
+    prepared: &mut PreparedReservation
 ) -> ReservationStep
     uses(raw_memory, unchecked_init, intrinsic)
 {
@@ -415,7 +419,7 @@ trusted internal func commit_thread_statics(
         yield trusted core.target.abort();
     };
 
-    let product = match consume find_product(products, key)
+    let product = match consume find_product(products, key = key)
     {
         case ?product { yield product; }
         case none { yield trusted core.target.abort(); }
@@ -470,7 +474,7 @@ trusted internal func commit_thread_statics(
 
     match consume bray.runtime.bootstrap.heap.reserve<ThreadReservation>(
         &mut product.reservations,
-        &mut prepared.reservations
+        prepared = &mut prepared.reservations
     )
     {
         case Ok(ready)
@@ -502,8 +506,8 @@ trusted internal func commit_thread_statics(
 // Moves the thread's secured cleanup into its domain when it first enters the product.
 trusted internal func take_reservation(
     pos product: &mut Product,
-    pos attachment: u64,
-    pos statics: &mut(std.memory.RawBuffer<AdmittedStatic>?)
+    attachment: u64,
+    statics: &mut(std.memory.RawBuffer<AdmittedStatic>?)
 )
     executes(total)
     uses(raw_memory)
@@ -528,7 +532,7 @@ trusted internal func take_reservation(
 }
 
 // Leaves the reservations of an ended thread to the next one.
-trusted internal func vacate_reservations(pos input: &mut(std.memory.RawBuffer<Product>?), pos attachment: u64)
+trusted internal func vacate_reservations(pos input: &mut(std.memory.RawBuffer<Product>?), attachment: u64)
     executes(total)
     uses(raw_memory)
 {

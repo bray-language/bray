@@ -127,7 +127,7 @@ trusted internal func callbacks(pos reference: &Reference) -> Callbacks
 }
 
 // Acquires the root of the final consumer that `key` names.
-trusted internal func acquire(pos key: usize, pos output: DataPointer<Reference>) -> u32
+trusted internal func acquire(pos key: usize, output: DataPointer<Reference>) -> u32
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     uses(raw_memory, foreign_call)
 {

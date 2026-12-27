@@ -25,7 +25,7 @@ internal func product(
     pos format: &bray.runtime.bootstrap.numeric.format.Format,
     pos left: u128,
     pos right: u128,
-    pos subtract: bool
+    subtract: bool
 ) -> Product
 {
     let (a, a_scale) = bray.runtime.bootstrap.numeric.format.finite_parts(format, left);
@@ -59,21 +59,25 @@ internal func product(
     };
 }
 
-internal func aligned(pos value: &Product, pos scale: i64) -> ([u64; 9], bool)
+internal func aligned(pos value: &Product, scale: i64) -> ([u64; 9], bool)
 {
     let mut result: [u64; 9] = [0; 9];
     let shift: i64 = value.scale - scale;
 
     for index in 0..result.length()
     {
-        result[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(&value.words[..], index, shift);
+        result[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
+            &value.words[..],
+            index,
+            shift = shift
+        );
     }
 
     let mut exact: bool = true;
 
     if shift < 0 && bray.runtime.bootstrap.numeric.integer.words_below(
         &value.words[..],
-        std.numeric.truncate_to<usize>(-shift)
+        bits = std.numeric.truncate_to<usize>(-shift)
     )
     {
         result[0] |= 1;
@@ -122,17 +126,17 @@ internal func sum(pos left: &Product, pos right: &Product) -> Sum
     // Each product has at most 226 significant bits. Any discarded term is
     // separated by at least 286 bits, so it cannot cancel the larger product.
     // Its sticky bit preserves the direction at a final IEEE rounding tie.
-    let (a, a_exact) = aligned(left, scale);
+    let (a, a_exact) = aligned(left, scale = scale);
 
-    let (b, b_exact) = aligned(right, scale);
+    let (b, b_exact) = aligned(right, scale = scale);
     let mut words: [u64; 9] = [0; 9];
 
     let negative: bool = bray.runtime.bootstrap.numeric.integer.combine_words(
         &a[..],
-        left.negative,
-        &b[..],
-        right.negative,
-        &mut words[..]
+        left_negative = left.negative,
+        right = &b[..],
+        right_negative = right.negative,
+        destination = &mut words[..]
     );
 
     return
@@ -150,20 +154,25 @@ internal func multiply(
     pos right: [u128; 2]
 ) -> [u128; 2]
 {
-    let ac = product(format, left[0], right[0], false);
-    let bd = product(format, left[1], right[1], true);
-    let ad = product(format, left[0], right[1], false);
-    let bc = product(format, left[1], right[0], false);
+    let ac = product(format, left[0], right[0], subtract = false);
+    let bd = product(format, left[1], right[1], subtract = true);
+    let ad = product(format, left[0], right[1], subtract = false);
+    let bc = product(format, left[1], right[0], subtract = false);
     let real = sum(&ac, &bd);
     let imaginary = sum(&ad, &bc);
 
     return [
-        bray.runtime.bootstrap.numeric.format.encode_finite(format, real.negative, &real.words[..], real.scale),
         bray.runtime.bootstrap.numeric.format.encode_finite(
             format,
-            imaginary.negative,
-            &imaginary.words[..],
-            imaginary.scale
+            negative = real.negative,
+            words = &real.words[..],
+            scale = real.scale
+        ),
+        bray.runtime.bootstrap.numeric.format.encode_finite(
+            format,
+            negative = imaginary.negative,
+            words = &imaginary.words[..],
+            scale = imaginary.scale
         )
     ];
 }
@@ -222,7 +231,7 @@ internal func divide_component(
         u[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
             &numerator.words[..],
             index,
-            std.numeric.truncate_to<i64>(a_shift + normalization)
+            shift = std.numeric.truncate_to<i64>(a_shift + normalization)
         );
     }
 
@@ -231,7 +240,7 @@ internal func divide_component(
         v[index] = bray.runtime.bootstrap.numeric.integer.shifted_slice_word(
             &denominator.words[..],
             index,
-            std.numeric.truncate_to<i64>(b_shift + normalization)
+            shift = std.numeric.truncate_to<i64>(b_shift + normalization)
         );
     }
 
@@ -240,7 +249,7 @@ internal func divide_component(
     let inexact: bool = bray.runtime.bootstrap.numeric.integer.divide_normalized(
         &mut u[0..a_count + 1],
         &v[0..b_count],
-        &mut q[0..q_count]
+        q = &mut q[0..q_count]
     );
 
     if inexact
@@ -250,9 +259,9 @@ internal func divide_component(
 
     return bray.runtime.bootstrap.numeric.format.encode_finite(
         format,
-        numerator.negative,
-        &q[0..q_count],
-        numerator.scale - denominator.scale - shift
+        negative = numerator.negative,
+        words = &q[0..q_count],
+        scale = numerator.scale - denominator.scale - shift
     );
 }
 
@@ -262,12 +271,12 @@ internal func divide(
     pos right: [u128; 2]
 ) -> [u128; 2]?
 {
-    let ac = product(format, left[0], right[0], false);
-    let bd = product(format, left[1], right[1], false);
-    let bc = product(format, left[1], right[0], false);
-    let ad = product(format, left[0], right[1], true);
-    let cc = product(format, right[0], right[0], false);
-    let dd = product(format, right[1], right[1], false);
+    let ac = product(format, left[0], right[0], subtract = false);
+    let bd = product(format, left[1], right[1], subtract = false);
+    let bc = product(format, left[1], right[0], subtract = false);
+    let ad = product(format, left[0], right[1], subtract = true);
+    let cc = product(format, right[0], right[0], subtract = false);
+    let dd = product(format, right[1], right[1], subtract = false);
     let real = sum(&ac, &bd);
     let imaginary = sum(&bc, &ad);
     let divisor = sum(&cc, &dd);

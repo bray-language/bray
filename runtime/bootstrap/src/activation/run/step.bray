@@ -16,8 +16,8 @@ internal const DEFERRED: u32 = 3;
 
 trusted internal func step(
     pos mut cursor: Cursor,
-    pos driver: usize,
-    pos cancellation: bool,
+    driver: usize,
+    cancellation: bool,
     abandoning: bool = false,
 ) -> bray.runtime.bootstrap.activation.Step
     requires(
@@ -42,7 +42,7 @@ trusted internal func step(
 
     if root_state.broadcast_next != 0
     {
-        return trusted broadcast(&mut cursor, driver);
+        return trusted broadcast(&mut cursor, driver = driver);
     }
 
     let abandon_input = if abandoning && header.phase == bray.runtime.bootstrap.activation.RUNNING
@@ -110,7 +110,7 @@ trusted internal func step(
 
         if header.kind == 1 && header.disposition == 0
         {
-            let status = trusted transfer(&mut cursor, driver);
+            let status = trusted transfer(&mut cursor, driver = driver);
 
             return if status == 0
             {
@@ -118,7 +118,7 @@ trusted internal func step(
             }
             else
             {
-                yield deferred(header.state, status);
+                yield deferred(header.state, status = status);
             };
         }
 
@@ -133,7 +133,7 @@ trusted internal func step(
     {
         if header.parent != 0
         {
-            _ = trusted bray.runtime.bootstrap.consume_record_values(trusted retire(cursor), 0);
+            _ = trusted bray.runtime.bootstrap.consume_record_values(trusted retire(cursor), reporting = 0);
 
             return continued();
         }
@@ -149,13 +149,18 @@ trusted internal func step(
 
     // A committed child has initialized this continuation's result slot. Its
     // checked cancellation entry consumes that value before abandoning the body.
-    let (operation, argument) = entry(&header, cancellation || abandon_input);
+    let (operation, argument) = entry(&header, cancellation = cancellation || abandon_input);
 
-    let (kind, state, payload, status) = trusted advance(&mut cursor, driver, operation, argument);
+    let (kind, state, payload, status) = trusted advance(
+        &mut cursor,
+        driver = driver,
+        operation = operation,
+        argument = argument
+    );
 
     if status != 0
     {
-        return deferred(header.state, status);
+        return deferred(header.state, status = status);
     }
 
     let updated = trusted bray.runtime.bootstrap.activation.execution.read(&mut cursor);
@@ -194,7 +199,7 @@ internal func continued() -> bray.runtime.bootstrap.activation.Step
 }
 
 // The next callback can't run on this thread. The payload is the status that says why.
-internal func deferred(pos state: u32, pos status: u32) -> bray.runtime.bootstrap.activation.Step
+internal func deferred(pos state: u32, status: u32) -> bray.runtime.bootstrap.activation.Step
     executes(pure, total)
 {
     return
@@ -208,7 +213,7 @@ internal func deferred(pos state: u32, pos status: u32) -> bray.runtime.bootstra
 
 trusted internal func entry(
     pos header: &bray.runtime.bootstrap.activation.execution.Snapshot,
-    pos cancellation: bool
+    cancellation: bool
 ) -> (u32, usize)
     ensures(
         result.0 < bray.runtime.bootstrap.activation.callback.MOVE,

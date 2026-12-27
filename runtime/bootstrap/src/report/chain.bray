@@ -30,7 +30,7 @@ internal struct Owner
             trusted permit(&self);
 
             let records = trusted take(&mut self);
-            _ = trusted bray.runtime.bootstrap.consume_record_values(records, 0);
+            _ = trusted bray.runtime.bootstrap.consume_record_values(records, reporting = 0);
         }
     }
 }
@@ -86,10 +86,10 @@ trusted internal func admit(pos count: usize) -> Owner
 trusted internal func invoke(
     pos attachment: &bray.runtime.bootstrap.host.attachment.Owner,
     pos scope: &bray.runtime.bootstrap.execution.EntryScope,
-    pos owner: Owner,
-    pos callback: bray.runtime.bootstrap.entry.Callback,
-    pos context: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    owner: Owner,
+    callback: bray.runtime.bootstrap.entry.Callback,
+    context: usize,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(
         trusted bray.runtime.bootstrap.host.attachment.acquired(owner = attachment),
@@ -108,14 +108,14 @@ trusted internal func invoke(
         return scope.status;
     }
 
-    return trusted run(owner, callback, context, outcome);
+    return trusted run(owner, callback, context = context, outcome = outcome);
 }
 
 trusted internal func run(
     pos mut owner: Owner,
     pos callback: bray.runtime.bootstrap.entry.Callback,
-    pos context: usize,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
+    context: usize,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 ) -> u32
     requires(trusted owned(owner = &owner), trusted bray.runtime.bootstrap.entry.native_entry())
     uses(raw_memory, foreign_call)
@@ -135,7 +135,7 @@ trusted internal func run(
     trusted callback(context, output, pointer);
     remaining = trusted std.memory.read<bray.runtime.bootstrap.ReportRecords>(pointer);
 
-    return trusted bray.runtime.bootstrap.consume_record_values(remaining, 0);
+    return trusted bray.runtime.bootstrap.consume_record_values(remaining, reporting = 0);
 }
 
 // Raw transfer requires the pool protocol as well as the exact source owner.

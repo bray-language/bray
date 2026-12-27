@@ -46,8 +46,8 @@ internal const LN2_WORDS: [u64; 16] = [
 
 trusted internal func table_constant(
     pos words: &[u64; 16],
-    pos scale: i64,
-    pos precision: usize
+    scale: i64,
+    precision: usize
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     let mut magnitude = bray.runtime.bootstrap.numeric.integer.zeroed(16);
@@ -65,14 +65,14 @@ trusted internal func table_constant(
             mantissa = magnitude,
             scale = scale
         },
-        precision
+        precision = precision
     );
 }
 
 trusted internal func arithmetic_geometric_mean(
     pos left: &bray.runtime.bootstrap.numeric.number.Number,
     pos right: &bray.runtime.bootstrap.numeric.number.Number,
-    pos precision: usize,
+    precision: usize,
 ) -> bray.runtime.bootstrap.numeric.number.Number
 {
     let mut a = bray.runtime.bootstrap.numeric.number.duplicate(left);
@@ -80,11 +80,11 @@ trusted internal func arithmetic_geometric_mean(
 
     while bray.runtime.bootstrap.numeric.number.magnitude_order(&a, &b) != 0
     {
-        let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, precision);
-        let mean = bray.runtime.bootstrap.numeric.number.scale_by(&total, -1);
-        let product = bray.runtime.bootstrap.numeric.number.product(&a, &b, precision);
-        let root = bray.runtime.bootstrap.numeric.number.square_root(&product, precision);
-        let gap = bray.runtime.bootstrap.numeric.number.difference(&mean, &root, precision);
+        let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, precision = precision);
+        let mean = bray.runtime.bootstrap.numeric.number.scale_by(&total, amount = -1);
+        let product = bray.runtime.bootstrap.numeric.number.product(&a, &b, precision = precision);
+        let root = bray.runtime.bootstrap.numeric.number.square_root(&product, precision = precision);
+        let gap = bray.runtime.bootstrap.numeric.number.difference(&mean, &root, precision = precision);
 
         a = mean;
         b = root;
@@ -96,39 +96,39 @@ trusted internal func arithmetic_geometric_mean(
         }
     }
 
-    let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, precision);
+    let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, precision = precision);
 
-    return bray.runtime.bootstrap.numeric.number.scale_by(&total, -1);
+    return bray.runtime.bootstrap.numeric.number.scale_by(&total, amount = -1);
 }
 
 trusted internal func pi(pos precision: usize) -> bray.runtime.bootstrap.numeric.number.Number
 {
     if precision <= 960
     {
-        return table_constant(&PI_WORDS, -1022, precision);
+        return table_constant(&PI_WORDS, scale = -1022, precision = precision);
     }
 
     // Gauss-Legendre doubles the number of correct bits at each iteration.
     let work: usize = precision + 64;
 
     let one = bray.runtime.bootstrap.numeric.number.integer(1);
-    let half = bray.runtime.bootstrap.numeric.number.scale_by(&one, -1);
+    let half = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = -1);
     let mut a = bray.runtime.bootstrap.numeric.number.integer(1);
-    let mut b = bray.runtime.bootstrap.numeric.number.square_root(&half, work);
-    let mut t = bray.runtime.bootstrap.numeric.number.scale_by(&one, -2);
+    let mut b = bray.runtime.bootstrap.numeric.number.square_root(&half, precision = work);
+    let mut t = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = -2);
     let mut iteration: i64 = 0;
 
     while true
     {
-        let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, work);
-        let mean = bray.runtime.bootstrap.numeric.number.scale_by(&total, -1);
-        let product = bray.runtime.bootstrap.numeric.number.product(&a, &b, work);
-        let root = bray.runtime.bootstrap.numeric.number.square_root(&product, work);
-        let delta = bray.runtime.bootstrap.numeric.number.difference(&a, &mean, work);
-        let squared = bray.runtime.bootstrap.numeric.number.product(&delta, &delta, work);
-        let correction = bray.runtime.bootstrap.numeric.number.scale_by(&squared, iteration);
+        let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, precision = work);
+        let mean = bray.runtime.bootstrap.numeric.number.scale_by(&total, amount = -1);
+        let product = bray.runtime.bootstrap.numeric.number.product(&a, &b, precision = work);
+        let root = bray.runtime.bootstrap.numeric.number.square_root(&product, precision = work);
+        let delta = bray.runtime.bootstrap.numeric.number.difference(&a, &mean, precision = work);
+        let squared = bray.runtime.bootstrap.numeric.number.product(&delta, &delta, precision = work);
+        let correction = bray.runtime.bootstrap.numeric.number.scale_by(&squared, amount = iteration);
 
-        t = bray.runtime.bootstrap.numeric.number.difference(&t, &correction, work);
+        t = bray.runtime.bootstrap.numeric.number.difference(&t, &correction, precision = work);
         a = mean;
         b = root;
         iteration += 1;
@@ -141,12 +141,12 @@ trusted internal func pi(pos precision: usize) -> bray.runtime.bootstrap.numeric
         }
     }
 
-    let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, work);
-    let squared = bray.runtime.bootstrap.numeric.number.product(&total, &total, work);
-    let divisor = bray.runtime.bootstrap.numeric.number.scale_by(&t, 2);
-    let result = bray.runtime.bootstrap.numeric.number.divide(&squared, &divisor, work);
+    let total = bray.runtime.bootstrap.numeric.number.sum(&a, &b, precision = work);
+    let squared = bray.runtime.bootstrap.numeric.number.product(&total, &total, precision = work);
+    let divisor = bray.runtime.bootstrap.numeric.number.scale_by(&t, amount = 2);
+    let result = bray.runtime.bootstrap.numeric.number.divide(&squared, &divisor, precision = work);
 
-    return bray.runtime.bootstrap.numeric.number.round(result, precision);
+    return bray.runtime.bootstrap.numeric.number.round(result, precision = precision);
 }
 
 trusted internal func ln2(
@@ -156,7 +156,7 @@ trusted internal func ln2(
 {
     if precision <= 960
     {
-        return table_constant(&LN2_WORDS, -1024, precision);
+        return table_constant(&LN2_WORDS, scale = -1024, precision = precision);
     }
 
     // ln(2^m) = pi / (2 AGM(1, 4 / 2^m)) with error O(m / 2^(2m)).
@@ -164,11 +164,11 @@ trusted internal func ln2(
 
     let m: usize = work / 2 + 32;
     let one = bray.runtime.bootstrap.numeric.number.integer(1);
-    let small = bray.runtime.bootstrap.numeric.number.scale_by(&one, 2 - std.numeric.truncate_to<i64>(m));
-    let mean = arithmetic_geometric_mean(&one, &small, work);
+    let small = bray.runtime.bootstrap.numeric.number.scale_by(&one, amount = 2 - std.numeric.truncate_to<i64>(m));
+    let mean = arithmetic_geometric_mean(&one, &small, precision = work);
     let factor = bray.runtime.bootstrap.numeric.number.integer(std.numeric.truncate_to<u64>(m * 2));
-    let divisor = bray.runtime.bootstrap.numeric.number.product(&mean, &factor, work);
-    let result = bray.runtime.bootstrap.numeric.number.divide(pi, &divisor, work);
+    let divisor = bray.runtime.bootstrap.numeric.number.product(&mean, &factor, precision = work);
+    let result = bray.runtime.bootstrap.numeric.number.divide(pi, &divisor, precision = work);
 
-    return bray.runtime.bootstrap.numeric.number.round(result, precision);
+    return bray.runtime.bootstrap.numeric.number.round(result, precision = precision);
 }

@@ -9,10 +9,10 @@ using internal bray.runtime.bootstrap.activation;
 
 trusted internal func read(
     pos token: &bray.runtime.bootstrap.activation.Producer,
-    pos state: u32,
-    pos operation: u32,
-    pos argument: usize,
-    pos origin: u64
+    state: u32,
+    operation: u32,
+    argument: usize,
+    origin: u64
 ) -> Execution?
     requires(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
     ensures(trusted bray.runtime.bootstrap.activation.producer_owned(owner = &token.acquisition))
@@ -29,7 +29,14 @@ trusted internal func read(
     }
 
     let address = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(token.frame);
-    let requirements = query(descriptor.state.address, address, state, operation, argument);
+
+    let requirements = query(
+        descriptor.state.address,
+        context = address,
+        state = state,
+        operation = operation,
+        argument = argument
+    );
 
     if !valid(requirements)
     {

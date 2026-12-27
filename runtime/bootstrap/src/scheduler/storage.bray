@@ -10,7 +10,7 @@ using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
 
-internal func create(pos capabilities: u32, pos main: u64, pos limit: usize) -> Reference?
+internal func create(pos capabilities: u32, main: u64, limit: usize) -> Reference?
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
         result matches none || trusted retained(owner = optional_reference(&result)) && trusted owned_reference(

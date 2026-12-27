@@ -3,7 +3,7 @@ trusted internal module bray.runtime.bootstrap.scheduler;
 
 // A nested wait runs only its own task and the tasks that this one depends on. A task depends on the tasks that it
 // started, which are its children, and on the task that it waits for.
-trusted internal func set_parent(pos state: &mut State, pos index: usize, pos parent: usize)
+trusted internal func set_parent(pos state: &mut State, pos index: usize, parent: usize)
 {
     let row = entry(state, index);
     let former = row.parent;
@@ -51,7 +51,7 @@ trusted internal func set_parent(pos state: &mut State, pos index: usize, pos pa
 // A task that outlives its starter has left it in the result of the starter, so it now belongs to the task that
 // received the result. The borrow rules let no safe code pass it on in another way while an older task waits for the
 // starter. Without a known receiver it belongs to the task that started the starter.
-trusted internal func leave_family(pos state: &mut State, pos index: usize, pos receiver: usize)
+trusted internal func leave_family(pos state: &mut State, pos index: usize, receiver: usize)
 {
     let starter = entry(state, index).parent;
 
@@ -64,7 +64,7 @@ trusted internal func leave_family(pos state: &mut State, pos index: usize, pos 
         yield receiver;
     };
 
-    set_parent(state, index, 0);
+    set_parent(state, index, parent = 0);
 
     loop
     {
@@ -75,17 +75,17 @@ trusted internal func leave_family(pos state: &mut State, pos index: usize, pos 
             return;
         }
 
-        set_parent(state, child, parent);
+        set_parent(state, child, parent = parent);
     }
 }
 
 // Selects the task that became ready first, from `root` and all tasks that it depends on.
-trusted internal func first_dependency(pos state: &mut State, pos root: usize, pos thread: u64, pos lanes: u32) -> usize
+trusted internal func first_dependency(pos state: &mut State, root: usize, thread: u64, lanes: u32) -> usize
 {
     let walk = state.walks + 1;
     let mut selected: usize = 0;
     let mut order: u64 = 0;
-    let mut reached = reach(state, root, walk, 0);
+    let mut reached = reach(state, root, walk = walk, remaining = 0);
 
     state.walks = walk;
 
@@ -94,7 +94,8 @@ trusted internal func first_dependency(pos state: &mut State, pos root: usize, p
         let index = reached;
         let row = entry(state, index);
 
-        if row.phase matches Phase.Ready && serves(row.lane, thread, lanes) && (selected == 0 || row.order < order)
+        if row.phase matches Phase.Ready && serves(row.lane, thread = thread, lanes = lanes) && (selected == 0 ||
+            row.order < order)
         {
             selected = index;
             order = row.order;
@@ -105,13 +106,13 @@ trusted internal func first_dependency(pos state: &mut State, pos root: usize, p
 
         reached = row.reached_next;
 
-        let waited = index_of(state, awaited);
+        let waited = index_of(state, registration = awaited);
 
-        reached = reach(state, waited, walk, reached);
+        reached = reach(state, waited, walk = walk, remaining = reached);
 
         while child != 0
         {
-            reached = reach(state, child, walk, reached);
+            reached = reach(state, child, walk = walk, remaining = reached);
             child = entry(state, child).next_sibling;
         }
     }
@@ -120,7 +121,7 @@ trusted internal func first_dependency(pos state: &mut State, pos root: usize, p
 }
 
 // Puts a row that this walk hasn't reached yet in front of the remaining ones.
-trusted internal func reach(pos state: &mut State, pos index: usize, pos walk: u64, pos remaining: usize) -> usize
+trusted internal func reach(pos state: &mut State, pos index: usize, walk: u64, remaining: usize) -> usize
 {
     if index == 0
     {
@@ -142,7 +143,7 @@ trusted internal func reach(pos state: &mut State, pos index: usize, pos walk: u
 
 // Marks a task whose end a thread waits for. The task below a nested wait then depends on it. This needs no withdrawal,
 // because the next wait replaces it and a task that has ended no longer matches it.
-trusted internal func watch_registration(pos owner: &Reference, pos registration: u64, pos waiter: u64)
+trusted internal func watch_registration(pos owner: &Reference, registration: u64, waiter: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -152,7 +153,7 @@ trusted internal func watch_registration(pos owner: &Reference, pos registration
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
-        let index = index_of(state, registration);
+        let index = index_of(state, registration = registration);
 
         if index == 0
         {
@@ -164,7 +165,7 @@ trusted internal func watch_registration(pos owner: &Reference, pos registration
         row.watched = true;
         row.waiter = waiter;
 
-        let below = index_of(state, waiter);
+        let below = index_of(state, registration = waiter);
 
         if below == 0
         {

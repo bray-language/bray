@@ -144,7 +144,7 @@ trusted internal func register_wait(
 trusted internal func wait_execution(
     pos execution: &bray.runtime.bootstrap.execution.Reference,
     pos waiter: &bray.runtime.bootstrap.task.Reference,
-    pos identity: usize
+    identity: usize
 ) -> u32
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = execution),
@@ -160,7 +160,11 @@ trusted internal func wait_execution(
         ensures(trusted bray.runtime.bootstrap.task.owned_reference(owner = waiter))
     }
 {
-    let acquired = lookup((trusted bray.runtime.bootstrap.execution.domain(execution)).identity, identity, false);
+    let acquired = lookup(
+        (trusted bray.runtime.bootstrap.execution.domain(execution)).identity,
+        identity = identity,
+        remove = false
+    );
 
     if acquired matches none
     {

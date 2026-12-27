@@ -33,7 +33,7 @@ internal union ProductReservation
     Failed(pos status: u32);
 }
 
-trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Product>, pos key: usize) -> (&mut Product)?
+trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Product>, key: usize) -> (&mut Product)?
     executes(pure, total)
     borrows(&mut products.pointer.address[0..products.initialized])
     uses(raw_memory)
@@ -53,10 +53,10 @@ trusted internal func find_product(pos products: &mut std.memory.RawBuffer<Produ
 
 trusted internal func reserve_product_locked(
     pos host: &mut bray.runtime.bootstrap.host.HostOwner,
-    pos key: usize,
-    pos descriptor: Descriptor,
-    pos prepared: &mut(std.memory.RawBuffer<Product>?),
-    pos provider: &mut(LoadedProvider?)
+    key: usize,
+    descriptor: Descriptor,
+    prepared: &mut(std.memory.RawBuffer<Product>?),
+    provider: &mut(LoadedProvider?)
 ) -> ProductReservation
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     ensures(trusted isolated(storage = host.*, from = provider))
@@ -86,7 +86,7 @@ trusted internal func reserve_product_locked(
 
     if let ?mut products = host.products
     {
-        if let ?product = find_product(&mut products, key)
+        if let ?product = find_product(&mut products, key = key)
         {
             return if trusted matches_provider(&product.*, &provider.*)
             {
@@ -152,7 +152,7 @@ trusted internal func reserve_product_locked(
             host.next_identity += 1;
         }
 
-        let mut replacement = trusted fresh_product(key, descriptor, provider, epoch);
+        let mut replacement = trusted fresh_product(key, descriptor, provider = provider, epoch = epoch);
 
         if let ?mut products = host.products
         {
@@ -171,7 +171,7 @@ trusted internal func reserve_product_locked(
         trusted core.target.abort();
     }
 
-    match consume bray.runtime.bootstrap.heap.reserve<Product>(&mut host.products, prepared)
+    match consume bray.runtime.bootstrap.heap.reserve<Product>(&mut host.products, prepared = prepared)
     {
         case Ok(ready)
         {
@@ -211,7 +211,7 @@ trusted internal func reserve_product_locked(
         yield trusted core.target.abort();
     };
 
-    let value = trusted fresh_product(key, descriptor, provider, epoch);
+    let value = trusted fresh_product(key, descriptor, provider = provider, epoch = epoch);
 
     trusted internal std.memory.raw_buffer_push<Product>(products, value);
 
@@ -228,15 +228,15 @@ trusted internal func reserve_product_locked(
 trusted internal func fresh_product(
     pos key: usize,
     pos descriptor: Descriptor,
-    pos provider: &mut(LoadedProvider?),
-    pos epoch: u64
+    provider: &mut(LoadedProvider?),
+    epoch: u64
 ) -> Product
     requires(trusted native_host(), trusted bray.runtime.bootstrap.pool.protocol_access())
     borrows(descriptor, provider.*)
 {
     if let ?mut loaded = provider
     {
-        trusted stamp_provider(&mut loaded, epoch);
+        trusted stamp_provider(&mut loaded, epoch = epoch);
     }
 
     return

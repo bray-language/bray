@@ -68,7 +68,7 @@ trusted internal func append_queue(pos state: &mut State, pos index: usize)
 
 // Ready entries cache their reusable header. A cache hit needs no lane search;
 // an emptied/reused header is accepted only if its current checked lane matches.
-trusted internal func queue_for(pos state: &mut State, pos lane: Lane, pos cached: usize) -> usize
+trusted internal func queue_for(pos state: &mut State, pos lane: Lane, cached: usize) -> usize
     uses(intrinsic)
 {
     if cached != 0
@@ -166,7 +166,7 @@ trusted internal func enqueue(pos state: &mut State, pos index: usize)
         yield (row.lane, row.queue);
     };
 
-    let owner = queue_for(state, lane, cached);
+    let owner = queue_for(state, lane, cached = cached);
     let tail = queue(state, owner).tail;
     let order = state.readied + 1;
 
@@ -216,7 +216,7 @@ trusted internal func make_ready(pos state: &mut State, pos index: usize) -> boo
 }
 
 // Returns 1 if the task entered its queue, 0 if that wasn't necessary, and 2 for a task that isn't registered.
-trusted internal func wake_registration(pos owner: &Reference, pos registration: u64, pos follower: Follower) -> u32
+trusted internal func wake_registration(pos owner: &Reference, registration: u64, follower: Follower) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
@@ -226,7 +226,7 @@ trusted internal func wake_registration(pos owner: &Reference, pos registration:
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
-        let index = index_of(state, registration);
+        let index = index_of(state, registration = registration);
 
         if index == 0
         {
@@ -251,10 +251,10 @@ trusted internal func wake_registration(pos owner: &Reference, pos registration:
 // this one started need to know who receives its result. With `takes`, the follower also takes its next task.
 trusted internal func finish_registration(
     pos owner: &Reference,
-    pos registration: u64,
-    pos waiter: u64,
-    pos follower: Follower,
-    pos takes: bool
+    registration: u64,
+    waiter: u64,
+    follower: Follower,
+    takes: bool
 ) -> (Handover, bool)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
@@ -263,8 +263,8 @@ trusted internal func finish_registration(
     let value = trusted domain(owner);
     let mut guard = trusted lock(value);
     let state = guard.get();
-    let index = index_of(state, registration);
-    let waiting = index_of(state, waiter);
+    let index = index_of(state, registration = registration);
+    let waiting = index_of(state, registration = waiter);
     let row = entry(state, index);
 
     if !(row.phase matches Phase.Runs) || !row.slot
@@ -281,7 +281,7 @@ trusted internal func finish_registration(
 
     let receiver = if waiting == 0
     {
-        yield index_of(state, below);
+        yield index_of(state, registration = below);
     }
     else
     {
@@ -292,12 +292,12 @@ trusted internal func finish_registration(
 
     if vacated
     {
-        vacate(state, index, receiver);
+        vacate(state, index, receiver = receiver);
     }
 
-    let freed = release_running(state, value.limit);
+    let freed = release_running(state, limit = value.limit);
     let woken = waiting != 0 && make_ready(state, waiting);
-    let following = take_next(state, value.limit, follower, takes);
+    let following = take_next(state, limit = value.limit, follower = follower, takes = takes);
 
     let audience = if watched || freed || state.selective
     {
@@ -322,7 +322,7 @@ trusted internal func finish_registration(
 }
 
 // Ends the row that a finished task left to the tasks that it started.
-trusted internal func withdraw_registration(pos owner: &Reference, pos registration: u64)
+trusted internal func withdraw_registration(pos owner: &Reference, registration: u64)
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
     uses(intrinsic)
@@ -333,14 +333,14 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
     {
         let mut guard = trusted lock(value);
         let state = guard.get();
-        let index = index_of(state, registration);
+        let index = index_of(state, registration = registration);
 
         if !(entry(state, index).phase matches Phase.Ended)
         {
             trusted core.target.abort();
         }
 
-        vacate(state, index, 0);
+        vacate(state, index, receiver = 0);
 
         yield everyone_if(state.selective);
     };
@@ -348,9 +348,9 @@ trusted internal func withdraw_registration(pos owner: &Reference, pos registrat
     announce(value, audience);
 }
 
-trusted internal func vacate(pos state: &mut State, pos index: usize, pos receiver: usize)
+trusted internal func vacate(pos state: &mut State, pos index: usize, receiver: usize)
 {
-    leave_family(state, index, receiver);
+    leave_family(state, index, receiver = receiver);
 
     let row = entry(state, index);
 
@@ -363,7 +363,7 @@ trusted internal func vacate(pos state: &mut State, pos index: usize, pos receiv
 }
 
 // Gives a slot back. A thread can wait for it only if every slot was in use.
-trusted internal func release_running(pos state: &mut State, pos limit: usize) -> bool
+trusted internal func release_running(pos state: &mut State, limit: usize) -> bool
 {
     let full = state.running == limit;
 

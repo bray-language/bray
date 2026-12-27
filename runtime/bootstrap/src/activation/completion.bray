@@ -16,7 +16,7 @@ trusted internal predicate destination(
 @abi(c)
 trusted internal func take(
     pos pointer: DataPointer<bray.runtime.bootstrap.activation.Header>,
-    pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
+    outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>,
 )
     requires(
         trusted bray.runtime.bootstrap.activation.execution.owned(pointer = pointer),

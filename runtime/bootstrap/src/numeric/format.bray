@@ -79,12 +79,12 @@ trusted internal func decode(pos format: &Format, pos bits: u128) -> bray.runtim
 
     if magnitude > format.infinity
     {
-        return bray.runtime.bootstrap.numeric.number.special(2, false);
+        return bray.runtime.bootstrap.numeric.number.special(2, negative = false);
     }
 
     if magnitude == format.infinity
     {
-        return bray.runtime.bootstrap.numeric.number.special(1, negative);
+        return bray.runtime.bootstrap.numeric.number.special(1, negative = negative);
     }
 
     let (significand, scale) = finite_parts(format, bits);
@@ -150,10 +150,10 @@ trusted internal func encode(pos format: &Format, pos value: &bray.runtime.boots
 
     let words = bray.runtime.bootstrap.numeric.integer.read_words(&value.mantissa);
 
-    return encode_finite(format, value.negative, words, value.scale);
+    return encode_finite(format, negative = value.negative, words = words, scale = value.scale);
 }
 
-internal func encode_finite(pos format: &Format, pos negative: bool, pos words: &[u64], pos scale: i64) -> u128
+internal func encode_finite(pos format: &Format, negative: bool, words: &[u64], scale: i64) -> u128
 {
     let bits: usize = bray.runtime.bootstrap.numeric.integer.words_bits(words);
 
@@ -212,7 +212,7 @@ internal func encode_finite(pos format: &Format, pos negative: bool, pos words: 
         let guard: bool = bray.runtime.bootstrap.numeric.integer.slice_word(words, guard_index / 64) & 1 <<
             std.numeric.truncate_to<u64>(guard_index % 64) != 0;
 
-        if guard && (rounded & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(words, guard_index))
+        if guard && (rounded & 1 != 0 || bray.runtime.bootstrap.numeric.integer.words_below(words, bits = guard_index))
         {
             rounded += 1;
         }
