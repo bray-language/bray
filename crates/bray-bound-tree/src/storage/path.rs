@@ -1,3 +1,4 @@
+use bray_base::shared_slice;
 use crate::{StorageAccessId, StorageIdentityId, StoragePlan, StorageProjection, StorageRelationship};
 use std::sync::Arc;
 
@@ -32,7 +33,7 @@ impl StoragePath {
 
     /// Identifies the whole storage instance.
     pub fn root(root: StorageIdentityId) -> Self {
-        Self { root, projections: Arc::default() }
+        Self { root, projections: shared_slice([]) }
     }
 
     /// Finds a source access with this path, when that path was explicitly evaluated.
