@@ -38,6 +38,7 @@ impl Compilation {
         );
 
         self.report_type_applications(place, [ty], span, cancellation, diagnostics)?;
+        self.report_named_type_members(place, [ty], span, cancellation, diagnostics)?;
 
         if !is_type_member && let Some(problem) = bray_checker::stored_type_problem(self.semantic_value_store()?, ty) {
             diagnostics.add(bray_checker::invalid_stored_type_diagnostic(span, problem));
@@ -133,7 +134,7 @@ impl Compilation {
                 &mut reported,
             )
             .map_err(FactQueryError::from),
-            TypePlace::Subject => {
+            TypePlace::Subject(_) => {
                 let template = self
                     .binding_context(cancellation)?
                     .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
@@ -229,7 +230,7 @@ pub(super) enum TypePlace<'view, 'compilation> {
     Declaration(AnySymbolId),
     /// The type that an implementation is for. It exists only for arguments that meet its clauses, so only what its
     /// arguments disprove is wrong.
-    Subject,
+    Subject(ImplementationSymbolId),
 }
 
 /// Returns the declaration that a type applies, with its generic arguments.

@@ -42,7 +42,10 @@ cargo xtask runtime-artifact build --output target/tooling/lib/bray/runtime --in
 cargo xtask runtime-artifact smoke-test
 ```
 
-This builds the host runtime, checks deterministic partitioning and exact component symbol boundaries, and exercises
+On an ARM Mac, `--output <directory> --target x86_64-apple-darwin` runs the same tests for
+[Intel Macs](llvm.md#build-programs-for-intel-macs).
+
+This builds the runtime, checks deterministic partitioning and exact component symbol boundaries, and exercises
 the runtime entries and ordinary emitted products. Synchronous executable cases cover direct entry, output, panic, returned
 errors, product and thread statics, numeric arithmetic at all four IEEE widths, and cleanup with allocation denied through process shutdown. Development and release
 cases exercise source and native standard-library reuse.

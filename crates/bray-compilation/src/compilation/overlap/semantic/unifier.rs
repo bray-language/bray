@@ -70,24 +70,8 @@ impl<'values> SemanticUnifier<'values> {
 
                 self.substitutions_may_overlap(*left_substitution, *right_substitution)
             }
-            (
-                TypeData::TypeValuedMemberProjection {
-                    subject: left_subject,
-                    application: left_application,
-                    member: left_member,
-                },
-                TypeData::TypeValuedMemberProjection {
-                    subject: right_subject,
-                    application: right_application,
-                    member: right_member,
-                },
-            ) => {
-                if left_member != right_member || !self.types_may_overlap(*left_subject, *right_subject) {
-                    return false;
-                }
-
-                self.trait_applications_may_overlap(*left_application, *right_application)
-            }
+            // A member of an open type can be any type.
+            (TypeData::TypeValuedMemberProjection { .. }, _) | (_, TypeData::TypeValuedMemberProjection { .. }) => true,
             (TypeData::Tuple(left), TypeData::Tuple(right)) => self.type_lists_may_overlap(left, right),
             (
                 TypeData::Array { element: left_element, length: left_length },

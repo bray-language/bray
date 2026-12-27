@@ -247,12 +247,16 @@ fn classify_subject(
             if parameters.contains(&GenericParameterSymbolId::Type(*parameter)))
     };
 
-    if is_parameter(subject) {
+    // The index is built before type members have their values, so one can be any type.
+    let is_open =
+        |ty: TypeId| is_parameter(ty) || matches!(values.type_data(ty), TypeData::TypeValuedMemberProjection { .. });
+
+    if is_open(subject) {
         return SubjectBucket::Generic;
     }
 
     if let TypeData::Borrow { kind, target } = values.type_data(subject)
-        && is_parameter(*target)
+        && is_open(*target)
     {
         return SubjectBucket::BorrowGeneric(*kind);
     }

@@ -154,6 +154,97 @@ trusted func given_to_runtime_code(pos cursor: &mut Cursor) requires(trusted sel
 }
 
 #[test]
+fn a_write_ends_the_evidence_for_each_requirement_on_the_value() {
+    assert_unproven(
+        r#"
+struct Cursor { mut count: usize; }
+
+trusted predicate selected(cursor: &Cursor);
+trusted predicate counted(cursor: &Cursor);
+trusted predicate placed(cursor: &Cursor);
+
+trusted func select(pos cursor: &Cursor) ensures(trusted selected(cursor = cursor)) {}
+trusted func count(pos cursor: &Cursor) ensures(trusted counted(cursor = cursor)) {}
+trusted func place(pos cursor: &Cursor) ensures(trusted placed(cursor = cursor)) {}
+
+func use_cursor(pos cursor: &Cursor)
+    requires(trusted selected(cursor = cursor) && trusted counted(cursor = cursor) && trusted placed(cursor = cursor))
+{
+}
+
+func only_selected()
+{
+    let mut first: Cursor = { count = 1 };
+
+    select(&first);
+    first.count = 2;
+    trusted use_cursor(&first);
+}
+
+func only_counted()
+{
+    let mut second: Cursor = { count = 1 };
+
+    count(&second);
+    second.count = 2;
+    trusted use_cursor(&second);
+}
+
+func only_placed()
+{
+    let mut third: Cursor = { count = 1 };
+
+    place(&third);
+    third.count = 2;
+    trusted use_cursor(&third);
+}
+"#,
+        &[
+            ("use_cursor(&first)", &["first.count = 2"]),
+            ("use_cursor(&second)", &["second.count = 2"]),
+            ("use_cursor(&third)", &["third.count = 2"]),
+        ],
+    );
+}
+
+#[test]
+fn a_write_to_another_value_does_not_end_evidence() {
+    assert_unproven(
+        r#"
+struct Cursor { mut count: usize; }
+
+trusted predicate selected(cursor: &Cursor);
+
+trusted func select(pos cursor: &Cursor) ensures(trusted selected(cursor = cursor)) {}
+func use_cursor(pos cursor: &Cursor) requires(trusted selected(cursor = cursor)) {}
+func restart(pos cursor: &mut Cursor) { cursor.count = 0; }
+func count_step(pos step: &mut usize) { step.* = 2; }
+
+func restarted_in_a_branch(is_restarted: bool)
+{
+    let mut cursor: Cursor = { count = 1 };
+    let mut step: usize = 0;
+
+    select(&cursor);
+    count_step(&mut step);
+
+    if is_restarted
+    {
+        count_step(&mut step);
+        restart(&mut cursor);
+    }
+
+    if step == 2
+    {
+        trusted use_cursor(&cursor);
+    }
+}
+"#,
+        &[("use_cursor(&cursor)", &["restart(&mut cursor)"])],
+    );
+}
+
+#[test]
 fn looking_at_an_address_changes_nothing_but_lets_other_code_find_the_memory() {
     assert_unproven(
         r#"

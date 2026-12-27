@@ -1,4 +1,5 @@
 mod build;
+mod compiler_support;
 mod source;
 
 pub(crate) use build::{InstrumentationError, install};

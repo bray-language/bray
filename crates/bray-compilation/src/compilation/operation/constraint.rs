@@ -13,6 +13,7 @@ use crate::compilation::binder::{
 };
 use crate::compilation::generic_constraint::{enclosing_header_constraints, implementation_header_constraints};
 use crate::compilation::substitution::identity_substitution;
+use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::FactQueryError;
 
 /// Returns the constraints in force in a unit: those of the declarations around it, and those that its place gives it.
@@ -115,6 +116,11 @@ fn own_trait(
         definition,
         identity_substitution(values, owner, declaration.value().parameters())?,
     ))?;
+
+    // A refinement adds promises to the trait that it refines, so its `Self` implements that trait.
+    let application = applied_refined_trait_application(binding_context, application)
+        .map_err(binding_query_error)?
+        .unwrap_or(application);
 
     let subject = values.intern_type(TypeData::ContextualSelf(SelfTypeContext::Trait(definition)))?;
 

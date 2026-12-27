@@ -32,8 +32,15 @@ pub(crate) fn install(
 
     fs::create_dir_all(&build).map_err(|error| InstrumentationError::io("create", &build, error))?;
 
-    let result = prepare_sources(&build, source_archive, version)
-        .and_then(|source| build_linker(toolchain, &source, &build, identity));
+    let result = prepare_sources(&build, source_archive, version).and_then(|source| {
+        build_linker(toolchain, &source, &build, identity)?;
+
+        if cfg!(target_os = "macos") {
+            super::compiler_support::install(toolchain, &source, &build)?;
+        }
+
+        Ok(())
+    });
 
     let cleanup = fs::remove_dir_all(&build).map_err(|error| InstrumentationError::io("remove", &build, error));
 
@@ -250,7 +257,7 @@ fn link(toolchain: &Path, build: &Path, flavor: HostFlavor, objects: &[PathBuf])
 
     link_objects(toolchain, &output, Some(flavor), objects)?;
 
-    publish_linker(&output, &toolchain.join("bin").join(executable(flavor.executable())))
+    publish(&output, &toolchain.join("bin").join(executable(flavor.executable())))
 }
 
 fn link_objects(
@@ -319,7 +326,7 @@ fn is_unshipped_windows_library(library: &str) -> bool {
         .is_some_and(|name| WINDOWS_UNSHIPPED_LIBRARIES.contains(&name))
 }
 
-fn publish_linker(source: &Path, destination: &Path) -> Result<(), InstrumentationError> {
+pub(super) fn publish(source: &Path, destination: &Path) -> Result<(), InstrumentationError> {
     if destination.exists() {
         while_held(|| fs::remove_file(destination))
             .map_err(|error| InstrumentationError::io("remove", destination, error))?;
@@ -341,6 +348,13 @@ fn system_libraries(toolchain: &Path) -> Result<Vec<String>, InstrumentationErro
 }
 
 fn command_words(command: &mut Command, program: &'static str) -> Result<Vec<String>, InstrumentationError> {
+    Ok(standard_output(command, program)?
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect())
+}
+
+pub(super) fn standard_output(command: &mut Command, program: &'static str) -> Result<String, InstrumentationError> {
     let output = command
         .output()
         .map_err(|error| InstrumentationError::ProcessStart { program, error })?;
@@ -349,10 +363,7 @@ fn command_words(command: &mut Command, program: &'static str) -> Result<Vec<Str
         return Err(InstrumentationError::ProcessFailed { program, detail: output_detail(&output) });
     }
 
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 pub(super) fn run(command: &mut Command, program: &'static str) -> Result<(), InstrumentationError> {
@@ -370,7 +381,7 @@ pub(super) fn run(command: &mut Command, program: &'static str) -> Result<(), In
     Ok(())
 }
 
-fn tool(toolchain: &Path, name: &str) -> PathBuf {
+pub(super) fn tool(toolchain: &Path, name: &str) -> PathBuf {
     toolchain.join("bin").join(executable(name))
 }
 

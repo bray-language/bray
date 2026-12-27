@@ -56,6 +56,19 @@ the pinned driver as the linker for Cargo:
 export CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER="$PWD/target/toolchains/llvm/active/bin/clang"
 ```
 
+## Build programs for Intel Macs
+
+An ARM Mac can build Bray programs for `x86_64-apple-darwin`. The LLVM package for ARM Macs has the functions that
+generated code calls only for ARM, so provisioning compiles them for x86-64 from the pinned LLVM source and adds them to
+the installed library. The platform providers also need Rust's standard library for that target:
+
+```text
+rustup target add x86_64-apple-darwin
+```
+
+The programs run on the ARM Mac too if [Rosetta](https://support.apple.com/en-us/102527) is installed. The compiler
+itself doesn't run on an Intel Mac, because LLVM publishes no package for that host.
+
 ## Validate or inspect the selected host
 
 ```text

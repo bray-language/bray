@@ -72,9 +72,11 @@ check one before the merge, start the `Compiler tests` workflow for the branch a
 that affects ARM and didn't run there names ARM as not executed.
 
 No scheduled CI job runs on macOS, because GitHub often has no free Mac and then cancels the job. Start the workflow
-with the image `macos-15` instead when a change affects macOS. The performance corpus doesn't run there. Without such a
-run, CI checks the Bray source of the standard library and the runtime for macOS, but not the source of their tests, it
-runs no program there, and it lints no Rust code under a macOS-only `cfg`. Then name macOS as not executed.
+with the image `macos-15` instead when a change affects macOS. That run also builds the smoke programs and the
+operating-system binding probe for Intel Macs and runs them with Rosetta. It runs no other test for Intel. The
+performance corpus doesn't run on macOS. Without such a run, CI checks the Bray source of the standard library and the
+runtime for macOS, but not the source of their tests, it runs no program there, and it lints no Rust code under a
+macOS-only `cfg`. Then name macOS as not executed.
 
 The `Compiler tests` workflow runs the same jobs on each runner image through the reusable `Native host checks`
 workflow:
@@ -85,6 +87,7 @@ workflow:
 | `compilation-tests`      | Builds and runs the [compiler tests](#compiler-test-tiers) of `bray-compilation`            |
 | `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, checks how fast the language server answers after an edit, then runs clippy over the workspace |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
+| `intel-mac-programs`     | Runs the runtime artifact smoke test for Intel Macs with Rosetta, on macOS only             |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
@@ -97,7 +100,7 @@ only the clang-format release of the pinned LLVM version.
 `compilation-tests` and `compiler-crate-tests` compile what they need themselves and start at once. Every other job
 starts when `build` on the same image finishes, and they run in parallel.
 
-The last four jobs in the table install the `xtask-compiler`, compiler tools and bundles of `build` instead of compiling
+The last five jobs in the table install the `xtask-compiler`, compiler tools and bundles of `build` instead of compiling
 the Rust workspace. They run `xtask-compiler` directly from the same path with the same environment as `build`, so the
 bundles' input identities match and the tasks reuse the bundles. They set `BRAY_PREBUILT_COMPILER_TOOLS`, which makes
 tasks use the `brayc` and `bray` beside `xtask-compiler` instead of building them with Cargo.

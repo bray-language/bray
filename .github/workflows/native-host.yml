@@ -168,6 +168,26 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler runtime-artifact smoke-test
 
+  # Builds the standard library, the runtime and the smoke programs for Intel Macs, and runs the programs with Rosetta.
+  # LLVM publishes no toolchain for Intel Macs, so nothing can be built on one.
+  intel-mac-programs:
+    if: ${{ startsWith(inputs.os, 'macos-') }}
+    needs: build
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 90
+    env:
+      BRAY_PREBUILT_COMPILER_TOOLS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/prepare-native-host
+        with:
+          os: ${{ inputs.os }}
+          prebuilt: 'true'
+      - name: Install the Rust standard library for Intel Macs
+        run: rustup target add x86_64-apple-darwin
+      - name: Run runtime artifact smoke tests for Intel Macs
+        run: ./target/ci/xtask-compiler runtime-artifact smoke-test --output target/intel-mac-runtime --target x86_64-apple-darwin
+
   # Builds the standard library API and outcome test products with `bray` and runs them.
   standard-library-api:
     needs: build
@@ -205,7 +225,7 @@ jobs:
         run: ./target/ci/xtask-compiler standard-library verify
       # Compares the operating-system declarations with the headers of the runner. The headers of Linux and Windows
       # have other revisions than the pinned ones, so those probes are only compiled. The macOS runner has the pinned
-      # SDK, so its own probe runs.
+      # SDK, so its own probe runs, and Rosetta runs the one for Intel Macs.
       - name: Check the operating-system binding probes
         if: ${{ !cancelled() }}
         shell: bash
@@ -218,7 +238,7 @@ jobs:
             done
           elif [ "$RUNNER_OS" = macOS ]; then
             probe --sdk-root "$SDKROOT"
-            probe --compile-only --target x86_64-apple-darwin --sdk-root "$SDKROOT"
+            probe --target x86_64-apple-darwin --sdk-root "$SDKROOT"
           else
             probe --compile-only --sdk-root /
           fi
