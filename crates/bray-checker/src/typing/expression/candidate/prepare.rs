@@ -315,7 +315,10 @@ where
                         PreparedBuiltInOperator::for_expression(request.view(), source.expression(), expression)
                 {
                     built_in_operators.push(operator);
-                } else if !matches!(expression, BoundExpression::BoxConstruction(_)) {
+                } else if source.kind() != SelectionKind::Construction
+                    || request.view().is_callee(source.expression())
+                    || names_unqualified_variant(request, expression)
+                {
                     deferred.insert(source.expression());
                 }
             }
@@ -362,6 +365,20 @@ where
     admit_candidate(request, candidate, resolved, rejection_hint, diagnostics)?;
 
     Ok(false)
+}
+
+/// Whether a construction names a variant without its union. The selection of the variant reports a name that no type
+/// has.
+fn names_unqualified_variant<C>(request: CheckerUnitView<'_, C>, construction: &BoundExpression) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let named = match construction {
+        BoundExpression::Call(call) => request.view().expression(call.callee()),
+        _ => Some(construction),
+    };
+
+    matches!(named, Some(BoundExpression::UnqualifiedVariant(_)))
 }
 
 fn member_callee<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Option<BoundExpressionId>
