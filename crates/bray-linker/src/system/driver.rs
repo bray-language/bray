@@ -847,8 +847,8 @@ mod tests {
     fn apple_driver_collects_debug_information_from_the_directory_of_the_link() {
         let directory = bray_testing::temporary_directory();
         let input = directory.path().join("main.o");
-        let output = directory.path().join("output/application");
-        let companion = directory.path().join("companion/application");
+        let output = directory.path().join("output").join("application");
+        let companion = directory.path().join("companion").join("application");
 
         for path in [&output, &companion] {
             std::fs::create_dir(path.parent().expect("fixture output has a parent"))
