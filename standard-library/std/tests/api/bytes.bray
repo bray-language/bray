@@ -243,25 +243,23 @@ func byte_buffer_growth_and_exact_reservation() -> Result<unit, std.memory.Memor
 
     try buffer.push(1);
 
-    assert(buffer.capacity() == 4);
+    assert(buffer.capacity() == 16);
 
-    try buffer.push(2);
-    try buffer.push(3);
-    try buffer.push(4);
+    try buffer.reserve(additional = 15);
 
-    assert(buffer.capacity() == 4);
+    assert(buffer.capacity() == 16);
 
-    try buffer.push(5);
+    try buffer.reserve(additional = 16);
 
-    assert(buffer.capacity() == 8);
+    assert(buffer.capacity() == 32);
 
-    try buffer.reserve_exact(additional = 5);
+    try buffer.reserve_exact(additional = 36);
 
-    assert(buffer.capacity() == 10);
+    assert(buffer.capacity() == 37);
 
     try buffer.reserve_exact(additional = 1);
 
-    assert(buffer.capacity() == 10);
+    assert(buffer.capacity() == 37);
 
     return Ok(unit);
 }

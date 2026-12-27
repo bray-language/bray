@@ -1250,7 +1250,7 @@ mod tests {
             "module app;",
         );
 
-        let body = crate::test_support::source_function_body_key(&checked, "scalar_slice_data");
+        let body = crate::test_support::source_function_body_key(&checked, "growth_capacity");
 
         let declaration = checked
             .execution_unit_declaration(&body, &CancellationToken::new())

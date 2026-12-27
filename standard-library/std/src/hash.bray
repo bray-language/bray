@@ -196,18 +196,18 @@ impl StringHashable = string(Hashable<Sink>)
         }
 
         let rest: usize = count - index;
-        let mut low: u64 = 0;
         let mut high: u64 = 0;
 
-        if rest >= 8
+        let low: u64 = if rest >= 8
         {
-            low = internal std.bytes.u64_from_little_endian(bytes, index = index);
             high = internal std.bytes.u64_from_little_endian(bytes, index = count - 8) >> 8 * (15 - rest as u64) >> 8;
+
+            yield internal std.bytes.u64_from_little_endian(bytes, index = index);
         }
         else
         {
-            low = internal std.bytes.short_from_little_endian(bytes, index = index);
-        }
+            yield internal std.bytes.short_from_little_endian(bytes, index = index);
+        };
 
         write_string_block<Sink>(&mut sink.*, count = rest, low = low, high = high);
     }

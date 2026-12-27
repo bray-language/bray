@@ -1879,6 +1879,12 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string.bray"),
+        include_str!("../../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../../standard-library/std/src/numeric/vectors.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/vector.bray"),
     ]);
 
     assert!(
