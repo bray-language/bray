@@ -360,7 +360,7 @@ impl Lowerer<'_> {
             MirOperand::Copy(place) => {
                 place.projections().is_empty()
                     && !matches!(
-                        self.builder.storage_kind(place.storage()),
+                        self.builder.storage(place.storage()).kind(),
                         bray_ir::MirStorageKind::Static(_) | bray_ir::MirStorageKind::NativeStatic(_)
                     )
             }

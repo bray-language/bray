@@ -56,7 +56,7 @@ pub fn lay_out_receiver_record(unit: MirUnit, values: &SemanticValueStore) -> Re
         .expect("a destructor has storage for its receiver")
         .source();
 
-    let fields = shared.iter().map(|storage| builder.storage_type(*storage)).collect();
+    let fields = shared.iter().map(|storage| builder.storage(*storage).ty()).collect();
     let tuple = values.intern_type(TypeData::Tuple(fields))?;
 
     let pointer = values.intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: tuple })?;
@@ -70,7 +70,7 @@ pub fn lay_out_receiver_record(unit: MirUnit, values: &SemanticValueStore) -> Re
         .map(|(storage, field)| {
             (
                 storage,
-                record.project(MirProjectionKind::TupleField(field), builder.storage_type(storage)),
+                record.project(MirProjectionKind::TupleField(field), builder.storage(storage).ty()),
             )
         })
         .collect::<BTreeMap<_, _>>();
