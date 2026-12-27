@@ -641,3 +641,73 @@ fn arms_compare_parameters_that_stand_for_each_other() {
         []
     );
 }
+
+#[test]
+fn arms_check_constraints_with_every_known_parameter() {
+    let errors = |declarations: &str| {
+        source_errors(&format!(
+            "module app; struct Wrap<T> {{ value: T; }} struct Sized<T, const N: usize> {{ value: T; }}
+            struct Pair<T, U> {{ left: T; right: U; }} trait Marked {{}} impl Wrap<u8>(Marked) {{}}
+            trait Shown {{}} trait Source {{ type Item; }} struct Numbers {{ value: i32; }}
+            impl Numbers(Source) {{ type Item = Wrap<u8>; }} {declarations}"
+        ))
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>()
+    };
+
+    let arms = |first: &str, second: &str| {
+        errors(&format!(
+            "func first{first} {{}} func second{second} {{}} overload both = {{ first, second }}"
+        ))
+    };
+
+    let conflicts = [DiagnosticKind::CheckingConflictingCallableOverloadSignature; 2];
+
+    for (first, second, expected) in [
+        // `A` is `Wrap<i32>`, whose parameter only the second argument decides.
+        (
+            "<A>(pos a: &A, pos b: &i32) with(A: Marked)",
+            "<B>(pos a: &Wrap<B>, pos b: &B)",
+            &[][..],
+        ),
+        (
+            "<A>(pos a: &A, pos b: &u8) with(A: Marked)",
+            "<B>(pos a: &Wrap<B>, pos b: &B)",
+            &conflicts,
+        ),
+        (
+            "<A>(pos a: &A, pos b: &[u8; 3]) with(A: Marked)",
+            "<const N: usize>(pos a: &Sized<u8, N>, pos b: &[u8; N])",
+            &[],
+        ),
+        (
+            "<A>(pos a: &A, pos b: &Wrap<i32>, pos c: &i32) with(A: Marked)",
+            "<B, C>(pos a: &Wrap<B>, pos b: &B, pos c: &C)",
+            &[],
+        ),
+        // The type of `Item` is known only when the source is.
+        (
+            "<A>(pos a: &A, pos b: &Numbers) with(A: Marked)",
+            "<B>(pos a: &B(Source).Item, pos b: &B) with(B: Source)",
+            &conflicts,
+        ),
+        // `A` can be a type whose own `Item` is `A`.
+        (
+            "<A>(pos a: &A, pos b: &A) with(A: Source)",
+            "<B>(pos a: &B, pos b: &B(Source).Item) with(B: Source)",
+            &conflicts,
+        ),
+    ] {
+        assert_eq!(arms(first, second), expected, "{first} {second}");
+    }
+
+    let implementations = |decided: &str| {
+        errors(&format!(
+            "impl First = Pair<A, {decided}>(Shown) with(A: Marked) {{}} impl Second = Pair<Wrap<B>, B>(Shown) {{}}"
+        ))
+    };
+
+    assert_eq!(implementations("i32"), []);
+    assert_eq!(implementations("u8"), [DiagnosticKind::CheckingOverlappingImplementation; 2]);
+}

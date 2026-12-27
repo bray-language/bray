@@ -2,10 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_symbols::{
     CallableParameterData, ConstantTermData, ConstantTermId, GenericArgument, GenericConstParameterSymbolId,
-    GenericDeclarationTemplate, GenericParameterSymbolId, GenericSubstitutionData, GenericSubstitutionId,
-    GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore, SemanticValueStoreError, TraitApplicationId,
-    TypeData, TypeId,
+    GenericDeclarationTemplate, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData,
+    GenericSubstitutionId, GenericTypeParameterSymbolId, SemanticReference, SemanticValueStore,
+    SemanticValueStoreError, TraitApplicationId, TypeData, TypeId,
 };
+
+use super::named_parameters;
 
 pub(in crate::compilation::overlap) struct SemanticUnifier<'values> {
     parameters: BTreeSet<GenericParameterSymbolId>,
@@ -129,17 +131,11 @@ impl<'values> SemanticUnifier<'values> {
         &self,
         generic: &GenericDeclarationTemplate,
     ) -> Result<GenericSubstitutionId, SemanticValueStoreError> {
+        let mut resolved = BTreeMap::new();
         let mut arguments = Vec::with_capacity(generic.parameters().len());
 
         for parameter in generic.parameters() {
-            let bound = match *parameter {
-                GenericParameterSymbolId::Type(parameter) => self.resolved_type(parameter).map(GenericArgument::Type),
-                GenericParameterSymbolId::Const(parameter) => {
-                    self.resolved_constant(parameter).map(GenericArgument::Constant)
-                }
-            };
-
-            arguments.push(match bound {
+            arguments.push(match self.resolved_argument(*parameter, generic.owner(), &mut resolved)? {
                 Some(argument) => argument,
                 None => self.values.intern_generic_parameter_argument(*parameter)?,
             });
@@ -177,21 +173,73 @@ impl<'values> SemanticUnifier<'values> {
         term
     }
 
-    fn resolved_type(&self, parameter: GenericTypeParameterSymbolId) -> Option<TypeId> {
-        let bound = self.followed_type(*self.type_bindings.get(&parameter)?);
+    /// Returns the argument that a parameter stands for, with the known parameters inside it replaced, or nothing when
+    /// the parameter stays open. `resolved` keeps the result of each parameter.
+    fn resolved_argument(
+        &self,
+        parameter: GenericParameterSymbolId,
+        owner: GenericOwnerId,
+        resolved: &mut BTreeMap<GenericParameterSymbolId, Option<GenericArgument>>,
+    ) -> Result<Option<GenericArgument>, SemanticValueStoreError> {
+        if let Some(argument) = resolved.get(&parameter) {
+            return Ok(*argument);
+        }
 
-        self.header_type_parameter(bound).is_none().then_some(bound)
+        // A parameter that a member inside its own binding names stays open there.
+        resolved.insert(parameter, None);
+
+        let Some(bound) = self.bound_argument(parameter) else {
+            return Ok(None);
+        };
+
+        let mut parameters = Vec::new();
+        let mut arguments = Vec::new();
+
+        for named in named_parameters([argument_reference(bound)], self.values) {
+            if let Some(argument) = self.resolved_argument(named, owner, resolved)? {
+                parameters.push(named);
+                arguments.push(argument);
+            }
+        }
+
+        let known = GenericSubstitutionData::try_new(owner, parameters, arguments)
+            .expect("a resolved parameter has an argument of its kind");
+
+        let known = self.values.intern_generic_substitution(known)?;
+
+        let argument = match bound {
+            GenericArgument::Type(ty) => GenericArgument::Type(self.values.substitute_type(ty, known)?),
+            GenericArgument::Constant(term) => {
+                GenericArgument::Constant(self.values.substitute_constant_term(term, known)?)
+            }
+        };
+
+        let open = match argument {
+            GenericArgument::Type(ty) => self.header_type_parameter(ty).is_some(),
+            GenericArgument::Constant(_) => named_parameters([argument_reference(argument)], self.values)
+                .iter()
+                .any(|parameter| self.parameters.contains(parameter)),
+        };
+
+        let argument = (!open).then_some(argument);
+
+        resolved.insert(parameter, argument);
+
+        Ok(argument)
     }
 
-    fn resolved_constant(&self, parameter: GenericConstParameterSymbolId) -> Option<ConstantTermId> {
-        let bound = self.followed_constant(*self.constant_bindings.get(&parameter)?);
-
-        let open = self
-            .parameters
-            .iter()
-            .any(|parameter| self.contains_parameter(SemanticReference::ConstantTerm(bound), *parameter));
-
-        (!open).then_some(bound)
+    /// Returns the end of a parameter's bindings, or nothing when it has none.
+    fn bound_argument(&self, parameter: GenericParameterSymbolId) -> Option<GenericArgument> {
+        match parameter {
+            GenericParameterSymbolId::Type(parameter) => self
+                .type_bindings
+                .get(&parameter)
+                .map(|bound| GenericArgument::Type(self.followed_type(*bound))),
+            GenericParameterSymbolId::Const(parameter) => self
+                .constant_bindings
+                .get(&parameter)
+                .map(|bound| GenericArgument::Constant(self.followed_constant(*bound))),
+        }
     }
 
     fn header_type_parameter(&self, ty: TypeId) -> Option<GenericTypeParameterSymbolId> {
@@ -348,5 +396,12 @@ impl<'values> SemanticUnifier<'values> {
         }
 
         self.types_may_overlap(left.ty(), right.ty())
+    }
+}
+
+fn argument_reference(argument: GenericArgument) -> SemanticReference {
+    match argument {
+        GenericArgument::Type(ty) => SemanticReference::Type(ty),
+        GenericArgument::Constant(term) => SemanticReference::ConstantTerm(term),
     }
 }
