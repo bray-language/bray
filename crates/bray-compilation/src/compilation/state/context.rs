@@ -121,10 +121,8 @@ pub(in crate::compilation) struct CompilationState {
         FactCellMap<NamedTypeSymbolId, Arc<DiagnosticResult<TypeAssociatedSurface>>>,
     pub(in crate::compilation) declared_type_representations:
         FactCellMap<NamedTypeSymbolId, Arc<DiagnosticResult<DeclaredTypeRepresentation>>>,
-    pub(in crate::compilation) type_fields: FactCellMap<
-        (NamedTypeSymbolId, GenericSubstitutionId),
-        Option<Arc<[crate::compilation::type_parts::TypePart]>>,
-    >,
+    pub(in crate::compilation) type_fields:
+        FactCellMap<(NamedTypeSymbolId, GenericSubstitutionId), crate::compilation::type_parts::TypeFields>,
     pub(in crate::compilation) contract_entry_templates: FactCellMap<
         (bray_symbols::CallableDefinitionId, bray_symbols::SymbolOrdinal),
         DiagnosticResult<Option<Arc<bray_bound_tree::CheckedTemplate>>>,

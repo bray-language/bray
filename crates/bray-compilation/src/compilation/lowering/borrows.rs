@@ -1,5 +1,4 @@
 use hashbrown::HashMap;
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
@@ -11,10 +10,9 @@ use bray_symbols::{
 use super::super::Compilation;
 use super::super::basic_types::BasicType;
 use super::super::substitution::open_named_type;
-use super::super::type_parts::TypePart;
 use super::elaboration::is_plain;
 use crate::compilation::overlap::type_parameter_may_be;
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::FactQueryError;
 
 /// What a type is searched for.
 #[derive(Clone, Copy)]
@@ -362,13 +360,13 @@ impl Compilation {
 
     /// Returns whether a value of a type can contain what `known` is about.
     pub(super) fn may_contain(&self, ty: TypeId, known: &mut TypeContents) -> Result<bool, FactQueryError> {
-        self.may_contain_within(ty, &mut BTreeSet::new(), known)
+        self.may_contain_within(ty, &mut Vec::new(), known)
     }
 
     fn may_contain_within(
         &self,
         ty: TypeId,
-        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        visiting: &mut Vec<NamedTypeSymbolId>,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         if let Some(contains) = known.types.get(&ty) {
@@ -618,7 +616,7 @@ impl Compilation {
         &self,
         kind: BorrowKind,
         target: TypeId,
-        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        visiting: &mut Vec<NamedTypeSymbolId>,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         let contains = match known.content {
@@ -671,30 +669,12 @@ impl Compilation {
     fn leads_to_contents(
         &self,
         target: TypeId,
-        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        visiting: &mut Vec<NamedTypeSymbolId>,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         let targets = known.targets.as_mut().expect("a search behind borrows looks at their targets");
 
         Ok(self.may_contain(target, targets)? || self.may_contain_within(target, visiting, known)?)
-    }
-
-    /// Returns the fields of a named type, or nothing when its structure isn't known here.
-    pub(super) fn known_fields(
-        &self,
-        definition: NamedTypeSymbolId,
-        substitution: GenericSubstitutionId,
-        cancellation: &CancellationToken,
-    ) -> Result<Option<Arc<[TypePart]>>, FactQueryError> {
-        let representation = self.declared_type_representation_with_cancellation(definition, cancellation)?;
-        let declared = representation.value();
-
-        // What an invalid declaration shows may not be all of it.
-        if declared.is_recovered() || declared.is_incomplete() {
-            return Ok(None);
-        }
-
-        self.type_fields(definition, substitution, cancellation)
     }
 
     /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same
@@ -703,10 +683,10 @@ impl Compilation {
         &self,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
-        visiting: &mut BTreeSet<NamedTypeSymbolId>,
+        visiting: &mut Vec<NamedTypeSymbolId>,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
-        if !visiting.insert(definition) {
+        if visiting.contains(&definition) {
             let substitution = self.semantic_value_store()?.generic_substitution_data(substitution);
 
             for binding in substitution.bindings() {
@@ -720,6 +700,22 @@ impl Compilation {
             return Ok(false);
         }
 
+        visiting.push(definition);
+
+        let contains = self.some_field_may_contain(definition, substitution, visiting, known);
+
+        visiting.pop();
+
+        contains
+    }
+
+    fn some_field_may_contain(
+        &self,
+        definition: NamedTypeSymbolId,
+        substitution: GenericSubstitutionId,
+        visiting: &mut Vec<NamedTypeSymbolId>,
+        known: &mut TypeContents,
+    ) -> Result<bool, FactQueryError> {
         let cancellation = &self.state.cancellation;
 
         if let Some(element) = self.raw_buffer_element(definition, substitution, cancellation)? {
@@ -727,31 +723,21 @@ impl Compilation {
 
             // A buffer owns the memory that its pointer leads to, so nothing else is there.
             if contains || matches!(known.content, Content::Whole { .. }) {
-                visiting.remove(&definition);
-
                 return Ok(contains);
             }
         }
 
         let Some(fields) = self.known_fields(definition, substitution, cancellation)? else {
-            visiting.remove(&definition);
-
             return Ok(true);
         };
 
-        let mut contains = false;
-
         for field in fields.iter() {
             if self.may_contain_within(field.ty, visiting, known)? {
-                contains = true;
-
-                break;
+                return Ok(true);
             }
         }
 
-        visiting.remove(&definition);
-
-        Ok(contains)
+        Ok(false)
     }
 }
 
