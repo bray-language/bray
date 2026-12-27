@@ -171,10 +171,7 @@ async func cancelling_a_registered_receiver_preserves_a_committed_rendezvous_val
 
         match await waiting.cancel()
         {
-            case Completed(result)
-            {
-                assert(std.testing.assert_present<i32>(result) == 31);
-            }
+            case Completed(result) { assert(std.testing.assert_present<i32>(result) == 31); }
             case Cancelled
             {
                 assert(std.testing.assert_present<i32>(try await receiver.receive().start().join()) == 31);

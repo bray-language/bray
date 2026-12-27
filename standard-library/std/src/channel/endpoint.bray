@@ -386,7 +386,7 @@ struct Receiver<T>
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(&self.owner);
         let state = shared.state.lock();
 
-        // Only an open sender can store a message, so the order of the two checks doesn't matter while the lock is held.
+        // Senders store their messages before they close, so no message can follow once all of them are closed.
         return internal all_senders_closed<T>(shared) && state.get().storage.occupancy.count == 0;
     }
 

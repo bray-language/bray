@@ -19,10 +19,13 @@ impl SendErrorFormat = SendError<T>(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(destination, "the receiver of the channel is closed", options = options);
+        return internal std.format.write_failure<Destination>(
+            destination,
+            "the receiver of the channel is closed",
+            options = options
+        );
     }
 }
-
 
 union SendNowError<T>
 {
@@ -42,11 +45,19 @@ impl SendNowErrorFormat = SendNowError<T>(std.format.Format<Destination>)
         {
             case SendNowError.Full(_)
             {
-                yield internal std.format.write_failure<Destination>(destination, "the channel has no room for another message", options = options);
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the channel has no room for another message",
+                    options = options
+                );
             }
             case SendNowError.Closed(_)
             {
-                yield internal std.format.write_failure<Destination>(destination, "the receiver of the channel is closed", options = options);
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the receiver of the channel is closed",
+                    options = options
+                );
             }
         };
     }

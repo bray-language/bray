@@ -24,11 +24,7 @@ internal func write_failure<Destination>(
     return write_aligned<Destination>(destination, &storage[0..length], options = options);
 }
 
-internal func render_failure(
-    pos storage: &mut [u8],
-    description: string,
-    code: i64?
-) -> Result<usize, FixedSinkError>
+internal func render_failure(pos storage: &mut [u8], description: string, code: i64?) -> Result<usize, FixedSinkError>
 {
     let mut sink: FixedSink = FixedSink(storage);
 

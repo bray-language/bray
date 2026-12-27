@@ -186,6 +186,7 @@ func impossible_permits_and_participants_panic()
     _ = std.testing.assert_error<unit, PanicReport>(with_too_many_permits);
     _ = std.testing.assert_error<unit, PanicReport>(released_too_often);
     _ = std.testing.assert_error<unit, PanicReport>(without_participants);
+
     assert(semaphore.available() == 1);
 }
 

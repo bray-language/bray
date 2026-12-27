@@ -41,7 +41,12 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
             || Some(crate::diagnostic::expression_span(request, expression)),
         );
 
-        Self { candidates, diagnostics, rejection_hint, is_incomplete: false }
+        Self {
+            candidates,
+            diagnostics,
+            rejection_hint,
+            is_incomplete: false,
+        }
     }
 }
 

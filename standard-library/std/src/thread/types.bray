@@ -104,11 +104,20 @@ impl ThreadErrorFormat = ThreadError(std.format.Format<Destination>)
         {
             case ThreadError.Capacity
             {
-                yield internal std.format.write_failure<Destination>(destination, "the system has no room for another thread", options = options);
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the system has no room for another thread",
+                    options = options
+                );
             }
             case ThreadError.Creation(failure)
             {
-                yield internal std.format.write_failure<Destination>(destination, "the system could not create the thread", code = failure.code, options = options);
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the system couldn't create the thread",
+                    code = failure.code,
+                    options = options
+                );
             }
         };
     }
@@ -133,11 +142,20 @@ impl ThreadNameErrorFormat = ThreadNameError(std.format.Format<Destination>)
         {
             case ThreadNameError.Invalid
             {
-                yield internal std.format.write_failure<Destination>(destination, "the system cannot represent the name of the thread", options = options);
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the system can't represent the name of the thread",
+                    options = options
+                );
             }
             case ThreadNameError.Platform(failure)
             {
-                yield internal std.format.write_failure<Destination>(destination, "the system refused the name of the thread", code = failure.code, options = options);
+                yield internal std.format.write_failure<Destination>(
+                    destination,
+                    "the system refused the name of the thread",
+                    code = failure.code,
+                    options = options
+                );
             }
         };
     }
