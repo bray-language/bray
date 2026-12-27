@@ -97,7 +97,8 @@ func inserting_and_removing_at_any_index_keeps_the_order_of_the_others()
     {
         let mut values: std.collection.List<usize> = numbered(count = count);
 
-        assert(values.insert(100, index = index));
+        values.insert(index, 100);
+
         assert(values.length() == count + 1);
 
         for position in 0..index
@@ -112,9 +113,7 @@ func inserting_and_removing_at_any_index_keeps_the_order_of_the_others()
             assert(values[position + 1] == position);
         }
 
-        let removed: usize? = values.remove(index = index);
-
-        assert(std.testing.assert_present<usize>(removed) == 100);
+        assert(values.take(index) == 100);
 
         let expected: [usize; 5] = [0, 1, 2, 3, 4];
 

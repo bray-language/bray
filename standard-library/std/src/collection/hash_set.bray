@@ -17,7 +17,7 @@ impl SetItemKey = SetItem<Value>(KeyedItem<Value>)
     }
 }
 
-/// An owning hash set with expected constant-time membership under healthy load.
+/// Different values, each of which is found in constant expected time.
 struct HashSet<Value>
 {
     internal mut table: HashTable<SetItem<Value>>;
@@ -40,6 +40,52 @@ struct HashSet<Value>
         {
             table = table,
         };
+    }
+
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: Equatable<Value>,
+            disposable<Value>(),
+            Values: Iterable,
+            Values(Iterable).Element == Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = HashSet<Value>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    internal static func from_copies<Values>(pos values: Values) -> Self
+        with(
+            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: Equatable<Value>,
+            disposable<Value>(),
+            Value: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = HashSet<Value>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    /// Creates a set from all values that a loop over the argument gives. Borrowed values are copied.
+    overload from =
+    {
+        from_values,
+        from_copies,
     }
 
     /// Returns the number of values in the set.
@@ -66,8 +112,13 @@ struct HashSet<Value>
         hash_table_reserve<SetItem<Value>>(&mut self.table, additional = additional);
     }
 
-    /// Borrows the stored value equal to `value` without allocating or copying it.
-    func get(pos value: &Value) -> (&Value)?
+    /// Reduces the capacity to what the values need.
+    trusted mut func shrink_to_fit()
+    {
+        hash_table_shrink<SetItem<Value>>(&mut self.table);
+    }
+
+    internal func get_stored(pos value: &Value) -> (&Value)?
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
     {
         let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(value));
@@ -85,7 +136,24 @@ struct HashSet<Value>
         return stored;
     }
 
-    /// Reports whether an equal value belongs to the set.
+    internal func get_stored_or(pos value: &Value, default: &Value) -> &Value
+        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+    {
+        return match self.get_stored(value)
+        {
+            case ?stored { yield stored; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the stored value that equals `value`. When there is none, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_stored,
+        get_stored_or,
+    }
+
+    /// Reports whether the set has a value that equals `value`.
     func contains(pos value: &Value) -> bool
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
     {
@@ -94,32 +162,66 @@ struct HashSet<Value>
         return hash_table_find<SetItem<Value>, Value>(&self.table, value, hash = hash).occupied;
     }
 
-    /// Inserts `value` and reports whether it was newly added.
-    trusted mut func insert(pos value: Value) -> bool
+    /// Stores `value`, in place of an equal value.
+    mut func insert(pos value: Value)
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>, disposable<Value>())
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(&value));
-
-        let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, &value, hash = hash);
-
-        if slot.occupied
-        {
-            return false;
-        }
-
-        let index: usize = hash_table_reserve_slot<SetItem<Value>>(&mut self.table, slot = slot, hash = hash);
-
-        let item: SetItem<Value> =
-        {
-            value = value,
-        };
-
-        hash_table_insert_at<SetItem<Value>>(&mut self.table, item, hash = hash, index = index);
-
-        return true;
+        _ = self.replace(value);
     }
 
-    /// Inserts `value` and returns the equal value it replaced, if any.
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: Equatable<Value>,
+            disposable<Value>(),
+            Values: Iterable,
+            Values(Iterable).Element == Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?value = cursor.next()
+        {
+            self.insert(value);
+        }
+    }
+
+    internal mut func append_copies<Values>(pos values: Values)
+        with(
+            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: Equatable<Value>,
+            disposable<Value>(),
+            Value: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &Value,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?value = cursor.next()
+        {
+            self.insert(value.*);
+        }
+    }
+
+    /// Adds all values that a loop over the argument gives. Borrowed values are copied.
+    overload append =
+    {
+        append_values,
+        append_copies,
+    }
+
+    /// Stores `value` and returns the equal value that was there before, or `none` when there was none.
     trusted mut func replace(pos value: Value) -> Value?
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
     {
@@ -153,14 +255,14 @@ struct HashSet<Value>
         return none;
     }
 
-    /// Removes an equal value and reports whether it was present.
-    trusted mut func remove(pos value: &Value) -> bool
+    /// Removes the value that equals `value`. A value that the set doesn't have changes nothing.
+    mut func remove(pos value: &Value)
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>, disposable<Value>())
     {
-        return self.take(value).is_present();
+        _ = self.take(value);
     }
 
-    /// Removes and returns the stored value equal to `value`.
+    /// Removes and returns the value that equals `value`, or returns `none` when there is none.
     trusted mut func take(pos value: &Value) -> Value?
         with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
     {

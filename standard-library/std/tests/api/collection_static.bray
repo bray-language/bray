@@ -44,7 +44,7 @@ internal func add_name(pos state: u64)
 
     index.names.push("name");
 
-    _ = index.counts.insert(state, state * 2);
+    index.counts.insert(state, state * 2);
 
     guard.keep();
 }

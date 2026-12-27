@@ -133,24 +133,24 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
         {
             mut slots: std.memory.RawBuffer<T>;
             mut count: usize = 0;
+
+            trusted mut func move_values()
+                uses(manual_alloc)
+            {
+                let larger: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(self.count * 2 + 4);
+
+                trusted internal std.memory.raw_buffer_replace<T>(destination = &mut self.slots, source = larger);
+            }
         }
 
         trusted func append(pos ring: &mut Ring<u64>)
         {
             if ring.count == ring.slots.capacity
             {
-                move_values<u64>(&mut ring.*);
+                ring.move_values();
             }
 
             ring.count += 1;
-        }
-
-        trusted func move_values<T>(pos ring: &mut Ring<T>)
-            uses(manual_alloc)
-        {
-            let larger: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(ring.count * 2 + 4);
-
-            trusted internal std.memory.raw_buffer_replace<T>(destination = &mut ring.slots, source = larger);
         }
     ";
 

@@ -41,7 +41,8 @@ stack has no `push_first`, for example.
 | Store or remove                                   | `insert(...)`, `remove(...)`       | Nothing                     |
 | Store or remove, and return the old value         | `replace(...)`, `take(...)`        | The old value, or `none`    |
 
-- `from` and `append` take everything that a loop can go through. There are no variants for each kind of source.
+- `from` and `append` take everything that a loop can go through and that is known to end. There are no variants for each
+  kind of source.
 - Lists use an index where maps use a key. An index that is out of range is a panic, except for `get` and `get_mut`.
 - On a map, `insert` overwrites the value of a key that exists. A missing key is normal, so maps can't be read with
   `map[key]`.

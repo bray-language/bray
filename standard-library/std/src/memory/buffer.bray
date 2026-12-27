@@ -218,6 +218,30 @@ trusted internal func grow_raw_buffer<T>(pos buffer: &mut RawBuffer<T>, addition
     assert(grown, "memory allocation failed");
 }
 
+/// Moves the elements to a buffer that has no room for more.
+trusted internal func shrink_raw_buffer<T>(pos buffer: &mut RawBuffer<T>)
+    uses(manual_alloc, raw_memory, unchecked_init)
+{
+    let count: usize = initialized_count<T>(&buffer.*);
+
+    if count == buffer.capacity
+    {
+        return;
+    }
+
+    let mut replacement: RawBuffer<T> = RawBuffer<T>.with_capacity(count);
+
+    share_no_memory<T>(buffer.pointer.address, replacement.pointer.address, count = count);
+
+    trusted raw_buffer_relocate<T>(source = &mut buffer.*, destination = &mut replacement);
+    trusted raw_buffer_replace<T>(destination = &mut buffer.*, source = replacement);
+}
+
+/// Vouches that the addresses belong to different allocations.
+trusted internal func share_no_memory<T>(pos left: DataPointer<T>, pos right: DataPointer<T>, count: usize)
+    ensures(trusted core.memory.non_overlapping<T>(left = left, left_count = count, right = right, right_count = count))
+    executes(pure, total) {}
+
 trusted internal func grow_byte_buffer(pos buffer: &mut RawBuffer<u8>)
 {
     internal reserve_raw_buffer<u8>(buffer = buffer, additional = 1, growth = CapacityGrowth.Amortized);

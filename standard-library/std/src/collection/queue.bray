@@ -2,6 +2,7 @@ trusted module std.collection;
 
 using std.memory;
 
+/// A sequence that returns its values in the order in which they were added.
 struct Queue<T>
 {
     internal mut storage: Deque<T>;
@@ -26,33 +27,100 @@ struct Queue<T>
         };
     }
 
-    /// Adopts an owned deque as queue storage.
-    construct from_deque(pos storage: Deque<T>) -> Self
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
     {
-        return
-        {
-            storage = storage,
-        };
+        let mut result: Self = Queue<T>();
+
+        result.append(values);
+
+        return result;
     }
 
-    func peek() -> (&T)?
+    internal static func from_copies<Values>(pos values: Values) -> Self
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
     {
-        return self.storage.front();
+        let mut result: Self = Queue<T>();
+
+        result.append(values);
+
+        return result;
     }
 
-    mut func peek_mut() -> (&mut T)?
+    /// Creates a queue from all values that a loop over the argument gives. Borrowed values are copied.
+    overload from =
     {
-        return self.storage.front_mut();
+        from_values,
+        from_copies,
     }
 
-    trusted mut func enqueue(pos value: T)
+    /// Returns the value that `pop_first` returns next, or `none` for an empty queue.
+    func first() -> (&T)?
     {
-        self.storage.push_back(value);
+        return self.storage.first();
     }
 
-    trusted mut func dequeue() -> T?
+    /// Returns the value that `pop_first` returns next for a change, or `none` for an empty queue.
+    mut func first_mut() -> (&mut T)?
     {
-        return self.storage.pop_front();
+        return self.storage.first_mut();
+    }
+
+    /// Adds a value at the end.
+    mut func push(pos value: T)
+    {
+        self.storage.push(value);
+    }
+
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        self.storage.append(values);
+    }
+
+    internal mut func append_copies<Values>(pos values: Values)
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        self.storage.append(values);
+    }
+
+    /// Adds all values that a loop over the argument gives. Borrowed values are copied.
+    overload append =
+    {
+        append_values,
+        append_copies,
+    }
+
+    /// Removes and returns the first value, or returns `none` for an empty queue.
+    mut func pop_first() -> T?
+    {
+        return self.storage.pop_first();
     }
 
     /// Returns the number of stored values.
@@ -98,7 +166,7 @@ struct Queue<T>
         self.storage.clear();
     }
 
-    /// Borrows the underlying deque, whose front is the front of the queue.
+    /// Views the queue as a deque, whose first value is the first one of the queue.
     func as_deque() -> &Deque<T>
     {
         return &self.storage;
@@ -111,7 +179,7 @@ struct Queue<T>
     }
 }
 
-/// Iterates from the front to the back, in the order of `dequeue`.
+/// Iterates in the order of `pop_first`.
 impl QueueReadIterable = &Queue<T>(Iterable)
 {
     type Element = &T;
@@ -123,7 +191,7 @@ impl QueueReadIterable = &Queue<T>(Iterable)
     }
 }
 
-/// Iterates from the front to the back, in the order of `dequeue`.
+/// Iterates in the order of `pop_first`.
 impl QueueWriteIterable = &mut Queue<T>(Iterable)
 {
     type Element = &mut T;
@@ -135,7 +203,7 @@ impl QueueWriteIterable = &mut Queue<T>(Iterable)
     }
 }
 
-/// Yields owned values in the order of `dequeue`. The cursor drops the values it has not yielded.
+/// Yields owned values in the order of `pop_first`. The cursor drops the values it has not yielded.
 impl QueueMoveIterable = Queue<T>(Iterable)
 {
     type Element = T;

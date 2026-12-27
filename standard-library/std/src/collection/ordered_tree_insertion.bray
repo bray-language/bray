@@ -3,8 +3,12 @@ trusted module std.collection;
 using std.memory;
 using std.numeric;
 
-/// Adds an item where a search didn't find its key. Nothing changes when the storage can't grow.
-trusted internal func ordered_tree_insert<Item>(pos tree: &mut OrderedTree<Item>, pos item: Item, at: OrderedTreePlace)
+/// Adds an item where a search didn't find its key and returns its place.
+trusted internal func ordered_tree_insert<Item>(
+    pos tree: &mut OrderedTree<Item>,
+    pos item: Item,
+    at: OrderedTreePlace
+) -> OrderedTreePlace
 {
     match tree.root
     {
@@ -20,7 +24,11 @@ trusted internal func ordered_tree_insert<Item>(pos tree: &mut OrderedTree<Item>
             ordered_tree_place<Item>(&mut tree.*, item, node = root, position = 0);
             tree.count = 1;
 
-            return;
+            return
+            {
+                node = root,
+                position = 0,
+            };
         }
     }
 
@@ -31,6 +39,8 @@ trusted internal func ordered_tree_insert<Item>(pos tree: &mut OrderedTree<Item>
 
     ordered_tree_place<Item>(&mut tree.*, item, node = at.node, position = at.position);
     tree.count += 1;
+
+    return at;
 }
 
 /// Puts an item into a node that has room for it.
@@ -72,7 +82,7 @@ trusted internal func ordered_tree_insert_split<Item>(
     pos tree: &mut OrderedTree<Item>,
     pos item: Item,
     at: OrderedTreePlace
-)
+) -> OrderedTreePlace
 {
     let added: usize = ordered_tree_split_count<Item>(&tree.*, leaf = at.node);
 
@@ -82,6 +92,9 @@ trusted internal func ordered_tree_insert_split<Item>(
     let mut node: usize = at.node;
     let mut position: usize = at.position;
     let mut child: usize? = none;
+
+    // The item stays in a leaf. What moves up are items that were there before.
+    let mut placed: OrderedTreePlace = at;
 
     while true
     {
@@ -112,6 +125,15 @@ trusted internal func ordered_tree_insert_split<Item>(
 
             ordered_tree_place<Item>(&mut tree.*, pending, node = sibling, position = moved);
             ordered_tree_place_child<Item>(&mut tree.*, child, node = sibling, position = moved + 1);
+
+            if child matches none
+            {
+                placed =
+                {
+                    node = sibling,
+                    position = moved,
+                };
+            }
         }
 
         pending = middle;
@@ -124,6 +146,8 @@ trusted internal func ordered_tree_insert_split<Item>(
     }
 
     tree.count += 1;
+
+    return placed;
 }
 
 /// Counts the nodes that an insertion into a full leaf adds.
