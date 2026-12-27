@@ -5,6 +5,7 @@ using std.numeric;
 using std.order;
 using internal std.collection.ring;
 
+/// A sequence that adds and removes values at both ends in constant time.
 struct Deque<T>
 {
     internal mut storage: std.memory.SlotBuffer<T, std.collection.ring.Ring>;
@@ -27,74 +28,151 @@ struct Deque<T>
         };
     }
 
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = Deque<T>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    internal static func from_copies<Values>(pos values: Values) -> Self
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = Deque<T>();
+
+        result.append(values);
+
+        return result;
+    }
+
+    /// Creates a deque from all values that a loop over the argument gives. Borrowed values are copied.
+    overload from =
+    {
+        from_values,
+        from_copies,
+    }
+
+    /// Returns the number of values.
     const func length() -> usize
         executes(pure, total)
     {
         return self.storage.occupancy.count;
     }
 
+    /// Returns the number of values that fit without reallocating.
     func capacity() -> usize
     {
         return std.memory.capacity<T>(&self.storage.slots);
     }
 
+    /// Reports whether the deque has no values.
     func is_empty() -> bool
     {
         return self.storage.occupancy.count == 0;
     }
 
-    func front() -> (&T)?
+    internal func get_element(pos index: usize) -> (&T)?
     {
-        if self.storage.occupancy.count == 0
+        if index >= self.length()
         {
             return none;
         }
 
-        return borrow_deque_element<T>(&self, logical_index = 0);
+        return borrow_deque_element<T>(&self, logical_index = index);
     }
 
-    func back() -> (&T)?
+    internal func get_element_or(pos index: usize, default: &T) -> &T
     {
-        if self.storage.occupancy.count == 0
+        return match self.get_element(index)
         {
-            return none;
-        }
-
-        return borrow_deque_element<T>(&self, logical_index = self.storage.occupancy.count - 1);
+            case ?value { yield value; }
+            case none { yield default; }
+        };
     }
 
-    mut func front_mut() -> (&mut T)?
+    /// Returns the value at `index`. When no value has that index, returns `default`, or `none` without one.
+    overload get =
     {
-        if self.storage.occupancy.count == 0
-        {
-            return none;
-        }
-
-        return borrow_deque_element_mut<T>(&mut self, logical_index = 0);
+        get_element,
+        get_element_or,
     }
 
-    mut func back_mut() -> (&mut T)?
+    /// Returns the value at `index` for a change, or `none` when no value has that index.
+    mut func get_mut(pos index: usize) -> (&mut T)?
     {
-        if self.storage.occupancy.count == 0
+        if index >= self.length()
         {
             return none;
         }
-
-        let index: usize = self.storage.occupancy.count - 1;
 
         return borrow_deque_element_mut<T>(&mut self, logical_index = index);
     }
 
+    /// Returns the first value, or `none` for an empty deque.
+    func first() -> (&T)?
+    {
+        return self.get(0);
+    }
+
+    /// Returns the last value, or `none` for an empty deque.
+    func last() -> (&T)?
+    {
+        if self.is_empty()
+        {
+            return none;
+        }
+
+        return self.get(self.length() - 1);
+    }
+
+    /// Returns the first value for a change, or `none` for an empty deque.
+    mut func first_mut() -> (&mut T)?
+    {
+        return self.get_mut(0);
+    }
+
+    /// Returns the last value for a change, or `none` for an empty deque.
+    mut func last_mut() -> (&mut T)?
+    {
+        if self.is_empty()
+        {
+            return none;
+        }
+
+        let last: usize = self.length() - 1;
+
+        return self.get_mut(last);
+    }
+
+    /// Reserves capacity for at least `additional` more values.
     trusted mut func reserve(additional: usize)
     {
         reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Amortized);
     }
 
+    /// Reserves capacity for `additional` more values without extra room for growth.
     trusted mut func reserve_exact(additional: usize)
     {
         reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Exact);
     }
 
+    /// Reduces the capacity to the number of values.
     trusted mut func shrink_to_fit()
     {
         if self.storage.occupancy.count == self.capacity()
@@ -107,7 +185,8 @@ struct Deque<T>
         internal std.collection.ring.reallocate<T>(&mut self.storage, new_capacity = new_capacity);
     }
 
-    trusted mut func push_front(pos value: T)
+    /// Adds a value at the start.
+    trusted mut func push_first(pos value: T)
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
@@ -117,7 +196,8 @@ struct Deque<T>
         internal std.collection.ring.store_front<T>(&mut self.storage, value);
     }
 
-    trusted mut func push_back(pos value: T)
+    /// Adds a value at the end.
+    trusted mut func push(pos value: T)
     {
         if self.storage.occupancy.count == self.storage.slots.capacity
         {
@@ -127,7 +207,54 @@ struct Deque<T>
         internal std.collection.ring.store_back<T>(&mut self.storage, value);
     }
 
-    trusted mut func pop_front() -> T?
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?value = cursor.next()
+        {
+            self.push(value);
+        }
+    }
+
+    internal mut func append_copies<Values>(pos values: Values)
+        with(
+            T: Copyable,
+            Values: Iterable,
+            Values(Iterable).Element == &T,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = expected_count(&cursor));
+
+        while let ?value = cursor.next()
+        {
+            self.push(value.*);
+        }
+    }
+
+    /// Adds all values that a loop over the argument gives. Borrowed values are copied.
+    overload append =
+    {
+        append_values,
+        append_copies,
+    }
+
+    /// Removes and returns the first value, or returns `none` for an empty deque.
+    trusted mut func pop_first() -> T?
         ensures(
             old.self.length() > 0 || result matches none,
             old.self.length() == 0 || result matches ?_,
@@ -142,7 +269,8 @@ struct Deque<T>
         return internal std.collection.ring.take_front<T>(&mut self.storage);
     }
 
-    trusted mut func pop_back() -> T?
+    /// Removes and returns the last value, or returns `none` for an empty deque.
+    trusted mut func pop() -> T?
         ensures(
             old.self.length() > 0 || result matches none,
             old.self.length() == 0 || result matches ?_,
@@ -157,6 +285,15 @@ struct Deque<T>
         return internal std.collection.ring.take_back<T>(&mut self.storage);
     }
 
+    /// Stores `value` at `index` and returns the value that was there.
+    ///
+    /// Panics when no value has that index.
+    mut func replace(pos index: usize, pos value: T) -> T
+    {
+        return std.memory.replace<T>(&mut self[index], value);
+    }
+
+    /// Drops every value and keeps the allocation.
     trusted mut func clear()
         with(disposable<T>())
     {
@@ -404,7 +541,7 @@ impl DequeMoveCursorIterator = DequeMoveCursor<T>(Iterator)
     mut func next() -> T?
         borrows(self)
     {
-        return self.values.pop_front();
+        return self.values.pop_first();
     }
 }
 

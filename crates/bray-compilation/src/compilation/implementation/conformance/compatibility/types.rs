@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use bray_checker::{TypeNormalizer, resolve_type_expression_template};
+use bray_checker::TypeNormalizer;
 use bray_symbols::{GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::check::CompatibilityContext;
@@ -24,9 +24,12 @@ pub(super) fn type_templates_are_compatible(
         None => Ok(ty),
     };
 
-    let (Some(requirement), Some(fulfillment)) =
-        (computed_type(context, requirement)?, computed_type(context, fulfillment)?)
-    else {
+    let compilation = context.binding_context.compilation();
+
+    let (Some(requirement), Some(fulfillment)) = (
+        compilation.computed_type(context.binding_context, requirement)?,
+        compilation.computed_type(context.binding_context, fulfillment)?,
+    ) else {
         // A constant that can't be computed has an error of its own.
         return Ok(true);
     };
@@ -65,26 +68,13 @@ pub(super) fn type_templates_are_compatible(
             .any(|ty| context.values.contains_type(*ty, error)))
 }
 
-/// Returns the type that a template means, or `None` when it contains a constant with an error.
-fn computed_type(
-    context: &CompatibilityContext<'_, '_>,
-    template: &TypeExpressionTemplate,
-) -> Result<Option<TypeId>, FactQueryError> {
-    let constants = context.binding_context.compilation().checked_constant_terms(template)?;
-
-    if constants.diagnostics().has_errors() {
-        return Ok(None);
-    }
-
-    Ok(resolve_type_expression_template(context.values, template, constants.value()))
-}
-
 /// Returns the type that the implementation gives each type member of its trait. A trait refinement gives the members no
 /// types of its own.
 fn bound_members(
     context: &CompatibilityContext<'_, '_>,
     own_type: impl Fn(TypeId) -> Result<TypeId, FactQueryError>,
 ) -> Result<BTreeMap<TypeId, TypeId>, FactQueryError> {
+    let compilation = context.binding_context.compilation();
     let mut members = BTreeMap::new();
 
     for (member, bound) in context.type_bindings {
@@ -97,7 +87,7 @@ fn bound_members(
             })
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        if let Some(bound) = computed_type(context, bound)? {
+        if let Some(bound) = compilation.computed_type(context.binding_context, bound)? {
             members.insert(member, own_type(bound)?);
         }
     }

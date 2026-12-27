@@ -497,6 +497,17 @@ trusted internal func hash_table_reserve<Item>(pos table: &mut HashTable<Item>, 
     hash_table_reallocate<Item>(&mut table.*, bucket_count = bucket_count);
 }
 
+/// Moves the items to the smallest table that holds them.
+trusted internal func hash_table_shrink<Item>(pos table: &mut HashTable<Item>)
+{
+    let bucket_count: usize = hash_table_bucket_count(table.count);
+
+    if bucket_count < hash_table_buckets<Item>(&table.*)
+    {
+        hash_table_reallocate<Item>(&mut table.*, bucket_count = bucket_count);
+    }
+}
+
 trusted internal func hash_table_reallocate<Item>(pos table: &mut HashTable<Item>, bucket_count: usize)
     uses(manual_alloc)
 {
