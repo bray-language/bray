@@ -4,20 +4,20 @@ using core.memory;
 using std.memory;
 using internal std.platform.heap;
 
-trusted func allocate(pos bytes: usize, pos align: usize) -> DataPointer<u8>
+trusted func allocate(bytes: usize, align: usize) -> DataPointer<u8>
 {
-    let allocation: DataPointer<u8> = try_allocate(bytes, align);
+    let allocation: DataPointer<u8> = try_allocate(bytes, align = align);
 
     assert(!std.memory.is_null<u8>(allocation), "memory allocation failed");
 
     return allocation;
 }
 
-trusted internal func try_allocate(pos bytes: usize, pos align: usize) -> DataPointer<u8>
+trusted internal func try_allocate(pos bytes: usize, align: usize) -> DataPointer<u8>
 {
     assert(align != 0 && align & align - 1 == 0, "memory allocation alignment must be a nonzero power of two");
 
-    match heap_bytes(bytes, align)
+    match heap_bytes(bytes = bytes, align = align)
     {
         case ?size { return std.platform.heap.allocate(size, align = heap_alignment(align)); }
         case none { return std.memory.null<u8>(); }
@@ -26,12 +26,7 @@ trusted internal func try_allocate(pos bytes: usize, pos align: usize) -> DataPo
 
 // Gives an allocation more bytes and keeps the first `kept` of them. A null pointer asks for a new allocation. The
 // result replaces the allocation, unless it is null because no memory is available.
-trusted func reallocate(
-    pos pointer: DataPointer<u8>,
-    pos kept: usize,
-    pos bytes: usize,
-    pos align: usize,
-) -> DataPointer<u8>
+trusted func reallocate(pos pointer: DataPointer<u8>, kept: usize, bytes: usize, align: usize) -> DataPointer<u8>
     requires(
         align != 0 && align & align - 1 == 0,
         trusted core.memory.valid_read<u8>(pointer = pointer, count = kept),
@@ -39,7 +34,7 @@ trusted func reallocate(
     )
     executes(total)
 {
-    match heap_bytes(bytes, align)
+    match heap_bytes(bytes = bytes, align = align)
     {
         case ?size
         {
@@ -56,7 +51,7 @@ trusted func reallocate(
 
 // Returns the capacity that a full buffer of a generator expression grows to, or zero when an allocation holds no more
 // than `limit` elements and the buffer already has that many.
-func grown_capacity(pos capacity: usize, pos limit: usize) -> usize
+func grown_capacity(pos capacity: usize, limit: usize) -> usize
     requires(limit <= internal std.memory.SIZE_LIMIT)
     executes(total)
 {
@@ -67,7 +62,7 @@ func grown_capacity(pos capacity: usize, pos limit: usize) -> usize
 
     let grown: usize = internal std.memory.growth_capacity(
         capacity,
-        capacity,
+        current_capacity = capacity,
         additional = 1,
         growth = internal std.memory.CapacityGrowth.Amortized,
     );
@@ -81,7 +76,7 @@ func grown_capacity(pos capacity: usize, pos limit: usize) -> usize
 }
 
 // Returns how many bytes an allocation takes from the heap, or `none` when it is larger than any allocation can be.
-func heap_bytes(pos bytes: usize, pos align: usize) -> usize?
+func heap_bytes(bytes: usize, align: usize) -> usize?
     requires(align > 0)
     executes(pure, total)
 {
@@ -105,7 +100,7 @@ func heap_alignment(pos align: usize) -> usize
     return maximum(align, right = std.memory.align_of<DataPointer<u8>>());
 }
 
-trusted func deallocate(pos pointer: DataPointer<u8>, pos bytes: usize, pos align: usize) -> unit
+trusted func deallocate(pos pointer: DataPointer<u8>, bytes: usize, align: usize) -> unit
     requires(!std.memory.is_null<u8>(pointer), align != 0 && align & align - 1 == 0)
     executes(total)
 {

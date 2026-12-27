@@ -113,90 +113,126 @@ impl Atomic<T>
 
     /// Returns the observed value and whether it was replaced with the desired value.
     /// Replacement fails only when the observed value differs from the expected value.
-    func compare_exchange(pos expected: T, pos desired: T, order: CompareExchangeOrder) -> (T, bool)
+    func compare_exchange(expected: T, desired: T, order: CompareExchangeOrder) -> (T, bool)
     {
         match order
         {
             case CompareExchangeOrder.RelaxedRelaxed
             {
-                return core.atomic.compare_exchange<T, 0, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 0, 0>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.AcquireRelaxed
             {
-                return core.atomic.compare_exchange<T, 1, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 1, 0>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.AcquireAcquire
             {
-                return core.atomic.compare_exchange<T, 1, 1>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 1, 1>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.ReleaseRelaxed
             {
-                return core.atomic.compare_exchange<T, 2, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 2, 0>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.AcquireReleaseRelaxed
             {
-                return core.atomic.compare_exchange<T, 3, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 3, 0>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.AcquireReleaseAcquire
             {
-                return core.atomic.compare_exchange<T, 3, 1>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 3, 1>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.SequentiallyConsistentRelaxed
             {
-                return core.atomic.compare_exchange<T, 4, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 4, 0>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.SequentiallyConsistentAcquire
             {
-                return core.atomic.compare_exchange<T, 4, 1>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 4, 1>(&self.storage, expected = expected, desired = desired);
             }
             case CompareExchangeOrder.SequentiallyConsistentSequentiallyConsistent
             {
-                return core.atomic.compare_exchange<T, 4, 4>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange<T, 4, 4>(&self.storage, expected = expected, desired = desired);
             }
         }
     }
 
     /// Returns the observed value and whether it was replaced with the desired value.
     /// Replacement may fail spuriously even when the observed value equals the expected value.
-    func compare_exchange_weak(pos expected: T, pos desired: T, order: CompareExchangeOrder) -> (T, bool)
+    func compare_exchange_weak(expected: T, desired: T, order: CompareExchangeOrder) -> (T, bool)
     {
         match order
         {
             case CompareExchangeOrder.RelaxedRelaxed
             {
-                return core.atomic.compare_exchange_weak<T, 0, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 0, 0>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.AcquireRelaxed
             {
-                return core.atomic.compare_exchange_weak<T, 1, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 1, 0>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.AcquireAcquire
             {
-                return core.atomic.compare_exchange_weak<T, 1, 1>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 1, 1>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.ReleaseRelaxed
             {
-                return core.atomic.compare_exchange_weak<T, 2, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 2, 0>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.AcquireReleaseRelaxed
             {
-                return core.atomic.compare_exchange_weak<T, 3, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 3, 0>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.AcquireReleaseAcquire
             {
-                return core.atomic.compare_exchange_weak<T, 3, 1>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 3, 1>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.SequentiallyConsistentRelaxed
             {
-                return core.atomic.compare_exchange_weak<T, 4, 0>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 4, 0>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.SequentiallyConsistentAcquire
             {
-                return core.atomic.compare_exchange_weak<T, 4, 1>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 4, 1>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
             case CompareExchangeOrder.SequentiallyConsistentSequentiallyConsistent
             {
-                return core.atomic.compare_exchange_weak<T, 4, 4>(&self.storage, expected, desired);
+                return core.atomic.compare_exchange_weak<T, 4, 4>(
+                    &self.storage,
+                    expected = expected,
+                    desired = desired
+                );
             }
         }
     }
@@ -339,11 +375,15 @@ impl Atomic<u32>
         core.atomic.notify_all<u32>(&self.storage);
     }
 
-    internal func wait_for(pos expected: u32, pos timeout_milliseconds: u32)
+    internal func wait_for(expected: u32, timeout_milliseconds: u32)
     {
         with _ = std.run.blocking()
         {
-            internal platform_wait_word_for(&self.storage, expected, timeout_milliseconds = timeout_milliseconds);
+            internal platform_wait_word_for(
+                &self.storage,
+                expected = expected,
+                timeout_milliseconds = timeout_milliseconds
+            );
         }
     }
 }

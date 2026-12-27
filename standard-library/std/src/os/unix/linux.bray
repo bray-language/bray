@@ -74,7 +74,7 @@ trusted func close(pos descriptor: i32) -> i32
 trusted func create_directory_at(pos directory: i32, pos path: DataPointer<u8>, mode: u16) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.create_directory_at(directory, path, mode as u32);
+    return trusted std.os.linux.create_directory_at(directory, path = path, mode = mode as u32);
 }
 
 trusted func close_directory(pos directory: DataPointer<u8>) -> i32
@@ -110,7 +110,7 @@ trusted func dlopen(pos path: DataPointer<u8>, mode: i32) -> DataPointer<u8>
 trusted func dlsym(pos handle: DataPointer<u8>, pos name: DataPointer<u8>) -> DataPointer<u8>
     uses(foreign_call)
 {
-    return trusted std.os.linux.dlsym(handle, name);
+    return trusted std.os.linux.dlsym(handle, name = name);
 }
 
 trusted func synchronize(pos descriptor: i32) -> i32
@@ -119,21 +119,16 @@ trusted func synchronize(pos descriptor: i32) -> i32
     return trusted std.os.linux.fsync(descriptor);
 }
 
-trusted func file_status(pos descriptor: i32, pos status: DataPointer<u8>) -> i32
+trusted func file_status(pos descriptor: i32, status: DataPointer<u8>) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.file_status(descriptor, status);
+    return trusted std.os.linux.file_status(descriptor, status = status);
 }
 
-trusted func file_status_at(
-    pos directory: i32,
-    pos path: DataPointer<u8>,
-    pos status: DataPointer<u8>,
-    pos flags: i32,
-) -> i32
+trusted func file_status_at(pos directory: i32, pos path: DataPointer<u8>, status: DataPointer<u8>, flags: i32) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.file_status_at(directory, path, status, flags);
+    return trusted std.os.linux.file_status_at(directory, path = path, status = status, flags = flags);
 }
 
 trusted func working_directory(pos destination: DataPointer<u8>, capacity: usize) -> DataPointer<u8>
@@ -144,7 +139,7 @@ trusted func working_directory(pos destination: DataPointer<u8>, capacity: usize
     return trusted std.os.linux.getcwd(destination, capacity = capacity);
 }
 
-trusted func narrow_string_length(pos text: DataPointer<u8>, pos limit: usize) -> usize
+trusted func narrow_string_length(pos text: DataPointer<u8>, limit: usize) -> usize
     requires(trusted core.memory.nul_terminated_read(pointer = text))
     ensures(
         result <= limit,
@@ -156,7 +151,7 @@ trusted func narrow_string_length(pos text: DataPointer<u8>, pos limit: usize) -
     )
     uses(foreign_call)
 {
-    return trusted std.os.linux.narrow_string_length(text, limit);
+    return trusted std.os.linux.narrow_string_length(text, limit = limit);
 }
 
 trusted func open_file(pos path: DataPointer<u8>, flags: i32, mode: u32) -> i32
@@ -187,10 +182,10 @@ trusted func read_directory(pos directory: DataPointer<u8>) -> DataPointer<u8>
 trusted func seek(pos descriptor: i32, offset: i64, origin: i32) -> i64
     uses(foreign_call)
 {
-    return trusted std.os.linux.lseek(descriptor, offset, origin);
+    return trusted std.os.linux.lseek(descriptor, offset = offset, origin = origin);
 }
 
-trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, pos length: usize) -> isize
+trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, length: usize) -> isize
     requires(length == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = length))
     ensures(
         result < 0 || std.numeric.truncate_to<usize>(result) <= length,
@@ -211,27 +206,32 @@ trusted func read(pos descriptor: i32, pos destination: DataPointer<u8>, pos len
 trusted func remove_directory_at(pos directory: i32, pos path: DataPointer<u8>) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.remove_path_at(directory, path, flags = std.os.linux.AT_REMOVEDIR);
+    return trusted std.os.linux.remove_path_at(directory, path = path, flags = std.os.linux.AT_REMOVEDIR);
 }
 
 trusted func remove_file_at(pos directory: i32, pos path: DataPointer<u8>) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.remove_path_at(directory, path, flags = 0);
+    return trusted std.os.linux.remove_path_at(directory, path = path, flags = 0);
 }
 
 trusted func rename_at(
     pos source_directory: i32,
     pos source: DataPointer<u8>,
-    pos destination_directory: i32,
-    pos destination: DataPointer<u8>,
+    destination_directory: i32,
+    destination: DataPointer<u8>,
 ) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.rename_at(source_directory, source, destination_directory, destination);
+    return trusted std.os.linux.rename_at(
+        source_directory,
+        source = source,
+        destination_directory = destination_directory,
+        destination = destination
+    );
 }
 
-trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, pos length: usize) -> isize
+trusted func write(pos descriptor: i32, pos source: DataPointer<u8>, length: usize) -> isize
     requires(
         length == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = length),
         length == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = length),
@@ -284,7 +284,7 @@ trusted func add_spawn_close(pos actions: DataPointer<u8>, descriptor: i32) -> i
 {
     return trusted std.os.linux.spawn_actions_add_close(
         trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
-        descriptor,
+        descriptor = descriptor,
     );
 }
 
@@ -293,8 +293,8 @@ trusted func add_spawn_duplicate(pos actions: DataPointer<u8>, source: i32, dest
 {
     return trusted std.os.linux.spawn_actions_add_duplicate(
         trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
-        source,
-        destination,
+        source = source,
+        destination = destination,
     );
 }
 
@@ -303,7 +303,7 @@ trusted func add_spawn_working_directory(pos actions: DataPointer<u8>, path: Dat
 {
     return trusted std.os.linux.spawn_actions_add_chdir(
         trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
-        path,
+        path = path,
     );
 }
 
@@ -312,7 +312,7 @@ trusted func add_spawn_directory_descriptor(pos actions: DataPointer<u8>, descri
 {
     return trusted std.os.linux.spawn_actions_add_fchdir(
         trusted std.memory.reinterpret<std.os.linux.PosixSpawnFileActions, u8>(actions),
-        descriptor,
+        descriptor = descriptor,
     );
 }
 
@@ -326,10 +326,10 @@ trusted func destroy_spawn_actions(pos actions: DataPointer<u8>) -> i32
 
 trusted func spawn(
     pos process: DataPointer<i32>,
-    pos executable: DataPointer<u8>,
-    pos actions: DataPointer<u8>,
-    pos arguments: DataPointer<DataPointer<u8>>,
-    pos environment: DataPointer<DataPointer<u8>>,
+    executable: DataPointer<u8>,
+    actions: DataPointer<u8>,
+    arguments: DataPointer<DataPointer<u8>>,
+    environment: DataPointer<DataPointer<u8>>,
 ) -> i32
     uses(foreign_call, layout_reinterpret)
 {
@@ -343,10 +343,10 @@ trusted func spawn(
     );
 }
 
-trusted func wait(pos process: i32, pos status: DataPointer<i32>) -> i32
+trusted func wait(pos process: i32, status: DataPointer<i32>) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.wait_pid(process, status, options = 0);
+    return trusted std.os.linux.wait_pid(process, status = status, options = 0);
 }
 
 trusted func signal(pos process: i32, force: bool) -> i32
@@ -364,7 +364,7 @@ trusted func signal(pos process: i32, force: bool) -> i32
 trusted func pthread_create(
     pos attributes: DataPointer<PThreadAttribute>,
     pos entry: ThreadStartRoutine,
-    pos context: DataPointer<u8>,
+    context: DataPointer<u8>,
 ) -> (i32, u64)
     uses(foreign_call, layout_reinterpret)
 {
@@ -400,10 +400,10 @@ trusted func pthread_detach(pos thread: u64) -> i32
     return trusted std.os.linux.pthread_detach(thread);
 }
 
-trusted func pthread_join(pos thread: u64, pos result: DataPointer<DataPointer<u8>>) -> i32
+trusted func pthread_join(pos thread: u64, result: DataPointer<DataPointer<u8>>) -> i32
     uses(foreign_call)
 {
-    return trusted std.os.linux.pthread_join(thread, result);
+    return trusted std.os.linux.pthread_join(thread, result = result);
 }
 
 trusted func pthread_self() -> u64
@@ -499,7 +499,7 @@ trusted func pthread_setspecific(pos key: u64, pos value: DataPointer<u8>) -> i3
         return std.os.linux.EINVAL;
     }
 
-    return trusted std.os.linux.pthread_setspecific(std.numeric.truncate_to<u32>(key), value);
+    return trusted std.os.linux.pthread_setspecific(std.numeric.truncate_to<u32>(key), value = value);
 }
 
 /// Ends the process at once, without its exit handlers.

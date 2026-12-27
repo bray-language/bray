@@ -15,7 +15,7 @@ internal func real_significand_bits(pos mut value: u128) -> u32
     return count;
 }
 
-internal func round_real_integer(pos value: u128, pos shift: u32) -> u128
+internal func round_real_integer(pos value: u128, shift: u32) -> u128
 {
     let one: u128 = 1;
     let half: u128 = one << (shift - 1) as u128;
@@ -31,12 +31,7 @@ internal func round_real_integer(pos value: u128, pos shift: u32) -> u128
 }
 
 /// Writes `significand * 2^exponent` with one digit before the point and a binary exponent.
-internal func radix_real_text(
-    pos storage: &mut [u8],
-    pos significand: u128,
-    pos exponent: i32,
-    pos options: &Options,
-) -> RealText
+internal func radix_real_text(pos storage: &mut [u8], significand: u128, exponent: i32, options: &Options) -> RealText
 {
     let group: u32 = radix_bits(options) as u32;
     let mut digits: u32 = 0;
@@ -63,7 +58,7 @@ internal func radix_real_text(
 
         if scale < bits
         {
-            coefficient = round_real_integer(coefficient, bits - scale);
+            coefficient = round_real_integer(coefficient, shift = bits - scale);
 
             if coefficient == one << (scale + 1) as u128
             {
@@ -95,7 +90,13 @@ internal func radix_real_text(
         zeroes = precision - digits as usize;
     }
 
-    let start: usize = render_real_radix_digits(storage, coefficient, digits, digits != 0 || zeroes != 0, options);
+    let start: usize = render_real_radix_digits(
+        storage,
+        coefficient = coefficient,
+        fraction = digits,
+        pointed = digits != 0 || zeroes != 0,
+        options = options
+    );
 
     let marker: u8 = if uppercase_digits(options)
     {
@@ -110,7 +111,7 @@ internal func radix_real_text(
     {
         start = start,
         split = REAL_TEXT_DIGITS_END,
-        end = render_real_exponent(storage, REAL_TEXT_DIGITS_END, output_exponent, marker),
+        end = render_real_exponent(storage, start = REAL_TEXT_DIGITS_END, exponent = output_exponent, marker = marker),
         zeroes = zeroes,
     };
 }
@@ -118,10 +119,10 @@ internal func radix_real_text(
 // Writes the prefix and the digits, of which `fraction` follow the point.
 internal func render_real_radix_digits(
     pos storage: &mut [u8],
-    pos mut coefficient: u128,
-    pos fraction: u32,
-    pos pointed: bool,
-    pos options: &Options,
+    mut coefficient: u128,
+    fraction: u32,
+    pointed: bool,
+    options: &Options,
 ) -> usize
 {
     let bits: u128 = radix_bits(options) as u128;
@@ -132,7 +133,7 @@ internal func render_real_radix_digits(
     for _ in 0..fraction
     {
         start -= 1;
-        storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient) & mask, uppercase);
+        storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient) & mask, uppercase = uppercase);
         coefficient >>= bits;
     }
 
@@ -143,7 +144,7 @@ internal func render_real_radix_digits(
     }
 
     start -= 1;
-    storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient), uppercase);
+    storage[start] = digit_byte(std.numeric.truncate_to<u8>(coefficient), uppercase = uppercase);
     start -= 1;
 
     storage[start] = match options.radix

@@ -43,7 +43,7 @@ internal union CapacityGrowth
 // Returns the capacity that holds `current_length + additional` elements.
 internal func growth_capacity(
     pos current_length: usize,
-    pos current_capacity: usize,
+    current_capacity: usize,
     additional: usize,
     growth: CapacityGrowth,
 ) -> usize

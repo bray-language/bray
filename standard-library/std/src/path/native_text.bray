@@ -33,7 +33,7 @@ struct NativeText
         let capacity: usize = try utf16_byte_length(encoded);
         let mut buffer: std.bytes.Buffer = try allocate_buffer(capacity);
 
-        try append_utf16_encoded(&mut buffer, encoded);
+        try append_utf16_encoded(&mut buffer, encoded = encoded);
 
         return Ok(native_text_from_buffer(buffer));
     }
@@ -186,14 +186,14 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Result<Path, Pat
 
     let mut joined: std.bytes.Buffer = try allocate_buffer(kept.length() + child.length() + extra);
 
-    try append_bytes(&mut joined, kept);
+    try append_bytes(&mut joined, bytes = kept);
 
     if !child_has_root && join_requires_separator(kept)
     {
         try append_native_unit(&mut joined, separator_value());
     }
 
-    try append_bytes(&mut joined, child);
+    try append_bytes(&mut joined, bytes = child);
 
     return path_from_buffer(joined);
 }
@@ -245,10 +245,7 @@ internal func utf16_byte_length(pos encoded: &[u8]) -> Result<usize, PathError>
     return Ok(bytes);
 }
 
-trusted internal func append_utf16_encoded(
-    pos buffer: &mut std.bytes.Buffer,
-    pos encoded: &[u8],
-) -> Result<unit, PathError>
+trusted internal func append_utf16_encoded(pos buffer: &mut std.bytes.Buffer, encoded: &[u8]) -> Result<unit, PathError>
 {
     let mut index: usize = 0;
 
@@ -257,7 +254,7 @@ trusted internal func append_utf16_encoded(
         let utf8_bytes: usize = utf8_sequence_length(encoded[index]);
         let scalar: u32 = utf8_scalar(encoded, index = index, length = utf8_bytes);
 
-        try append_utf16_scalar(&mut buffer.*, scalar);
+        try append_utf16_scalar(&mut buffer.*, scalar = scalar);
 
         index += utf8_bytes;
     }
@@ -330,7 +327,7 @@ internal func buffer_from_utf8(pos bytes: &[u8]) -> Result<std.bytes.Buffer, Pat
     }
 }
 
-internal func append_bytes(pos buffer: &mut std.bytes.Buffer, pos bytes: &[u8]) -> Result<unit, PathError>
+internal func append_bytes(pos buffer: &mut std.bytes.Buffer, bytes: &[u8]) -> Result<unit, PathError>
 {
     match buffer.append(bytes)
     {
@@ -352,10 +349,10 @@ internal func append_utf16(pos buffer: &mut std.bytes.Buffer, pos value: char) -
 {
     let scalar: u32 = value.code_point();
 
-    return append_utf16_scalar(&mut buffer.*, scalar);
+    return append_utf16_scalar(&mut buffer.*, scalar = scalar);
 }
 
-internal func append_utf16_scalar(pos buffer: &mut std.bytes.Buffer, pos scalar: u32) -> Result<unit, PathError>
+internal func append_utf16_scalar(pos buffer: &mut std.bytes.Buffer, scalar: u32) -> Result<unit, PathError>
 {
     let (first, second) = internal std.character.utf16_units(scalar);
 
@@ -441,7 +438,7 @@ internal func append_utf8_scalar(pos buffer: &mut std.bytes.Buffer, pos value: c
 {
     let encoding: std.character.Utf8Encoding = value.encode_utf8();
 
-    return append_bytes(buffer, encoding.as_slice());
+    return append_bytes(buffer, bytes = encoding.as_slice());
 }
 
 internal func valid_native_text(pos value: &NativeText) -> bool

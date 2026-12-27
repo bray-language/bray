@@ -251,7 +251,10 @@ async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoErro
     assert(metadata.bytes == 2);
 
     std.testing.assert_ok<unit, std.io.IoError>(await file.close_async());
-    std.testing.assert_ok<unit, std.io.IoError>(await std.fs.rename_async(&source, &destination));
+
+    std.testing.assert_ok<unit, std.io.IoError>(
+        await std.fs.rename_async(source = &source, destination = &destination)
+    );
 
     let renamed: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
         await std.fs.metadata_async(&destination),
@@ -473,7 +476,7 @@ trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<u
 
     let first: std.platform.PlatformStatus = trusted internal std.fs.platform_path_rename(
         source_borrowed,
-        destination_owned
+        new_path = destination_owned
     );
 
     assert(first.category == 0);
@@ -491,7 +494,7 @@ trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<u
 
     let second: std.platform.PlatformStatus = trusted internal std.fs.platform_path_rename(
         destination_borrowed,
-        source_again
+        new_path = source_again
     );
 
     assert(second.category == 0);

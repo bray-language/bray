@@ -568,6 +568,37 @@ impl Compilation {
         ty: bray_symbols::TypeId,
         cancellation: &CancellationToken,
     ) -> Result<Arc<[EntryCheck]>, FactQueryError> {
+        const POISONED: &str = "no thread panics while it holds the operator checks";
+
+        // Every request asks for the symbols, so that each query records that it depends on the target.
+        self.available_compiler_known_symbols();
+
+        let key = (operator, unary, ty);
+        let known = self.state.operator_checks.lock().expect(POISONED).get(&key).cloned();
+
+        if let Some(checks) = known {
+            return Ok(checks);
+        }
+
+        let checks = self.find_integer_operator_checks(checker, operator, unary, ty, cancellation)?;
+
+        self.state
+            .operator_checks
+            .lock()
+            .expect(POISONED)
+            .insert(key, Arc::clone(&checks));
+
+        Ok(checks)
+    }
+
+    fn find_integer_operator_checks(
+        &self,
+        checker: &crate::compilation::checker::CompilationCheckerContext<'_>,
+        operator: bray_bound_tree::BoundOperator,
+        unary: bool,
+        ty: bray_symbols::TypeId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[EntryCheck]>, FactQueryError> {
         let requirements = bray_checker::integer_operator_requirements(checker, operator, unary, ty)?;
 
         let names = if unary {

@@ -85,7 +85,7 @@ internal struct TaskTimer
 trusted internal async func wait_until(pos deadline: u64) -> bool
 {
     let signaled: TaskEvent = event();
-    let identity: u64 = start_task_event_deadline(signaled.value, deadline);
+    let identity: u64 = start_task_event_deadline(signaled.value, deadline = deadline);
 
     if identity == 0
     {
@@ -121,7 +121,7 @@ extern internal func signal_task_event(pos event: usize) -> u32;
 
 extern internal func destroy_task_event(pos event: usize) -> u32;
 
-extern internal func start_task_event_deadline(pos event: usize, pos deadline: u64) -> u64;
+extern internal func start_task_event_deadline(pos event: usize, deadline: u64) -> u64;
 
 extern internal func withdraw_task_event_deadline(pos deadline: u64) -> u32;
 

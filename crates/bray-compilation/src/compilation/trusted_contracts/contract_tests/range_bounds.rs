@@ -30,7 +30,7 @@ fn ordinary_observers_supply_extents_to_trusted_memory_operations() {
                 {{
                     let observed: usize = observe(count);
 
-                    trusted core.memory.copy_overlapping<u8>(source, destination, count = observed);
+                    trusted core.memory.copy_overlapping<u8>(source = source, destination = destination, count = observed);
                 }}
             "#,
         );

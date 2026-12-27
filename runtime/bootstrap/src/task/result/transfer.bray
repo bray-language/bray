@@ -145,7 +145,7 @@ trusted internal func write_completed(pos output: &Output, pos value: usize)
 
     permit(source, completed, count);
 
-    trusted std.memory.copy<Uninit<u8>>(source, completed, count = count);
+    trusted std.memory.copy<Uninit<u8>>(source = source, destination = completed, count = count);
 }
 
 // A failure of the runtime has no representation in the result, so it is returned as a status.

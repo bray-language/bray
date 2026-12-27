@@ -206,6 +206,7 @@ impl Compilation {
                 available_compiler_known_symbols: OnceLock::new(),
                 language_predicates: OnceLock::new(),
                 representation_types: RepresentationTypes::default(),
+                operator_checks: Mutex::default(),
                 module_contribution_gates: FactCellMap::new(),
                 callable_type_directives: FactCellMap::new(),
                 bound_unit_identities: BoundUnitIdentityMap::default(),

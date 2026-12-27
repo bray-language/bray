@@ -51,8 +51,8 @@ The built-in raw memory copy declarations are under `core.memory`.
 using core.memory;
 
 trusted func copy<T>(
-    pos source: DataPointer<T>,
-    pos destination: DataPointer<T>,
+    source: DataPointer<T>,
+    destination: DataPointer<T>,
     count: usize,
 ) -> unit
     requires(
@@ -72,8 +72,8 @@ trusted func copy<T>(
     uses(raw_memory, unchecked_init);
 
 trusted func copy_overlapping<T>(
-    pos source: DataPointer<T>,
-    pos destination: DataPointer<T>,
+    source: DataPointer<T>,
+    destination: DataPointer<T>,
     count: usize,
 ) -> unit
     requires(

@@ -352,7 +352,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerRotateLeft;
 
         surface {
-            extern const func rotate_left<T>(pos value: T, pos count: T) -> T
+            extern const func rotate_left<T>(pos value: T, count: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }
@@ -363,7 +363,7 @@ scope StandardNumeric at std.numeric {
         implementation IntegerRotateRight;
 
         surface {
-            extern const func rotate_right<T>(pos value: T, pos count: T) -> T
+            extern const func rotate_right<T>(pos value: T, count: T) -> T
                 with(integer<T>())
                 executes(pure, total);
         }

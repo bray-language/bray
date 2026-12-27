@@ -122,7 +122,7 @@ internal const func from_slots<T>(pos slots: std.memory.RawBuffer<T>) -> std.mem
 }
 
 /// Returns the slot of the value at a logical index, or the first spare slot for the index after the last value.
-internal func slot_of<T>(pos storage: &std.memory.SlotBuffer<T, Ring>, pos logical_index: usize) -> usize
+internal func slot_of<T>(pos storage: &std.memory.SlotBuffer<T, Ring>, logical_index: usize) -> usize
     executes(pure, total)
 {
     return index_of(
@@ -154,7 +154,7 @@ trusted internal func store_front<T>(pos storage: &mut std.memory.SlotBuffer<T, 
 /// Stores a value after the last one. The ring must have room for it.
 trusted internal func store_back<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>, pos value: T)
 {
-    let index: usize = slot_of<T>(&storage.*, storage.occupancy.count);
+    let index: usize = slot_of<T>(&storage.*, logical_index = storage.occupancy.count);
 
     internal std.memory.write_slot<T>(&mut storage.slots, value, index = index);
     storage.occupancy.count = std.numeric.wrapping_add<usize>(storage.occupancy.count, 1);
@@ -177,7 +177,7 @@ trusted internal func take_front<T>(pos storage: &mut std.memory.SlotBuffer<T, R
 trusted internal func take_back<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>) -> T
     ensures(storage.occupancy.count == old.storage.occupancy.count - 1)
 {
-    let index: usize = slot_of<T>(&storage.*, storage.occupancy.count - 1);
+    let index: usize = slot_of<T>(&storage.*, logical_index = storage.occupancy.count - 1);
     let value: T = internal std.memory.take_slot<T>(&mut storage.slots, index = index);
 
     storage.occupancy.count -= 1;
@@ -225,11 +225,17 @@ trusted internal func reallocate<T>(
     let count: usize = storage.occupancy.count;
     let contiguous: usize = std.order.minimum<usize>(count, storage.slots.capacity - head);
 
-    internal std.memory.move_slots<T>(&mut storage.slots, &mut replacement, from = head, to = 0, count = contiguous);
+    internal std.memory.move_slots<T>(
+        source = &mut storage.slots,
+        destination = &mut replacement,
+        from = head,
+        to = 0,
+        count = contiguous
+    );
 
     internal std.memory.move_slots<T>(
-        &mut storage.slots,
-        &mut replacement,
+        source = &mut storage.slots,
+        destination = &mut replacement,
         from = 0,
         to = contiguous,
         count = count - contiguous,

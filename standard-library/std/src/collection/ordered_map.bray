@@ -207,7 +207,7 @@ struct OrderedMap<Key, Value>
     func range(pos start: Bound<Key>, pos end: Bound<Key>) -> OrderedMapRangeCursor<Key, Value>
         with(Key: TotalOrder<Key>)
     {
-        let (first, past) = ordered_range<OrderedMapItem<Key, Value>, Key>(&self.tree, start, end);
+        let (first, past) = ordered_range<OrderedMapItem<Key, Value>, Key>(&self.tree, start = start, end = end);
 
         let left: usize = self.length();
 

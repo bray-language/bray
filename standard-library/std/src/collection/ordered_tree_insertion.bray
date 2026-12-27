@@ -1,6 +1,7 @@
 trusted module std.collection;
 
 using std.memory;
+using std.numeric;
 
 /// Adds an item where a search didn't find its key. Nothing changes when the storage can't grow.
 trusted internal func ordered_tree_insert<Item>(
@@ -27,7 +28,7 @@ trusted internal func ordered_tree_insert<Item>(
         }
     }
 
-    if ordered_tree_node<Item>(&tree.*, at.node).length == ORDERED_TREE_NODE_CAPACITY
+    if ordered_tree_node<Item>(&tree.*, at.node).length as usize == ORDERED_TREE_NODE_CAPACITY
     {
         return ordered_tree_insert_split<Item>(&mut tree.*, item, at = at);
     }
@@ -51,11 +52,11 @@ trusted internal func ordered_tree_place<Item>(
         &mut tree.storage.occupancy.nodes
     );
 
-    let length: usize = nodes[node].length;
+    let length: usize = nodes[node].length as usize;
 
     assert(length < ORDERED_TREE_NODE_CAPACITY && position <= length, "ordered-tree node has no room at the position");
 
-    let index: usize = ordered_tree_slot(node, position);
+    let index: usize = ordered_tree_slot(node, position = position);
 
     if position < length
     {
@@ -69,7 +70,7 @@ trusted internal func ordered_tree_place<Item>(
 
     internal std.memory.write_slot<Item>(&mut tree.storage.slots, item, index = index);
 
-    nodes[node].length = length + 1;
+    nodes[node].length = std.numeric.truncate_to<u8>(length + 1);
 }
 
 /// Adds an item to a full leaf. Each full node on the way up splits and passes its middle item to its parent.
@@ -90,7 +91,7 @@ trusted internal func ordered_tree_insert_split<Item>(
 
     while true
     {
-        if ordered_tree_node<Item>(&tree.*, node).length < ORDERED_TREE_NODE_CAPACITY
+        if ordered_tree_node<Item>(&tree.*, node).length as usize < ORDERED_TREE_NODE_CAPACITY
         {
             ordered_tree_place<Item>(&mut tree.*, pending, node = node, position = position);
             ordered_tree_place_child<Item>(&mut tree.*, child, node = node, position = position + 1);
@@ -103,7 +104,7 @@ trusted internal func ordered_tree_insert_split<Item>(
 
         let middle: Item = internal std.memory.take_slot<Item>(
             &mut tree.storage.slots,
-            index = ordered_tree_slot(node, kept),
+            index = ordered_tree_slot(node, position = kept),
         );
 
         if position <= kept
@@ -139,13 +140,13 @@ trusted internal func ordered_tree_split_count<Item>(pos tree: &OrderedTree<Item
     let mut count: usize = 0;
     let mut node: &OrderedTreeNode = ordered_tree_node<Item>(tree, leaf);
 
-    while node.length == ORDERED_TREE_NODE_CAPACITY
+    while node.length as usize == ORDERED_TREE_NODE_CAPACITY
     {
         count += 1;
 
         match node.parent
         {
-            case ?parent { node = ordered_tree_node<Item>(tree, parent); }
+            case ?parent { node = ordered_tree_node<Item>(tree, parent as usize); }
             // A new root goes above the old one.
             case none
             {
@@ -179,15 +180,15 @@ internal func ordered_tree_split_position(pos position: usize) -> usize
 trusted internal func ordered_tree_split_node<Item>(pos tree: &mut OrderedTree<Item>, node: usize, kept: usize) -> usize
     uses(raw_memory)
 {
-    let level: usize = ordered_tree_node<Item>(&tree.*, node).level;
+    let level: u8 = ordered_tree_node<Item>(&tree.*, node).level;
 
     let sibling: usize = ordered_tree_take_node<Item>(&mut tree.*, level = level);
     let moved: usize = ORDERED_TREE_NODE_CAPACITY - kept - 1;
 
     internal std.memory.shift_slots<Item>(
         &mut tree.storage.slots,
-        from = ordered_tree_slot(node, kept + 1),
-        to = ordered_tree_slot(sibling, 0),
+        from = ordered_tree_slot(node, position = kept + 1),
+        to = ordered_tree_slot(sibling, position = 0),
         count = moved,
     );
 
@@ -195,14 +196,14 @@ trusted internal func ordered_tree_split_node<Item>(pos tree: &mut OrderedTree<I
         &mut tree.storage.occupancy.nodes
     );
 
-    nodes[node].length = kept;
-    nodes[sibling].length = moved;
+    nodes[node].length = std.numeric.truncate_to<u8>(kept);
+    nodes[sibling].length = std.numeric.truncate_to<u8>(moved);
 
     if level > 0
     {
         for position in 0..moved + 1
         {
-            let child: usize = nodes[node].children[kept + 1 + position];
+            let child: usize = nodes[node].children[kept + 1 + position] as usize;
 
             ordered_tree_attach_child(nodes, parent = sibling, position = position, child = child);
         }
@@ -222,7 +223,7 @@ trusted internal func ordered_tree_parent_for_split<Item>(
 
     match links.parent
     {
-        case ?parent { return (parent, links.position); }
+        case ?parent { return (parent as usize, links.position as usize); }
         case none {}
     }
 
@@ -257,11 +258,11 @@ trusted internal func ordered_tree_place_child<Item>(
         &mut tree.storage.occupancy.nodes
     );
 
-    let mut last: usize = nodes[node].length;
+    let mut last: usize = nodes[node].length as usize;
 
     while last > position
     {
-        let moved: usize = nodes[node].children[last - 1];
+        let moved: usize = nodes[node].children[last - 1] as usize;
 
         ordered_tree_attach_child(nodes, parent = node, position = last, child = moved);
         last -= 1;

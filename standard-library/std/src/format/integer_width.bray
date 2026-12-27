@@ -23,7 +23,7 @@ internal const func decimal_digit_pairs() -> bytes<200>
 }
 
 // Writes the decimal digits before `end` and returns the position of the first one.
-internal func render_decimal_digits(pos digits: &mut [u8], pos end: usize, pos value: u64) -> usize
+internal func render_decimal_digits(pos digits: &mut [u8], end: usize, value: u64) -> usize
 {
     let mut start: usize = end;
     let mut remaining: u64 = value;
@@ -59,9 +59,9 @@ internal func render_decimal_digits(pos digits: &mut [u8], pos end: usize, pos v
 }
 
 // Writes the decimal digits of `value` with leading zeroes, so that they reach from `start` to `end`.
-internal func fill_decimal_digits(pos digits: &mut [u8], pos start: usize, pos end: usize, pos value: u64)
+internal func fill_decimal_digits(pos digits: &mut [u8], start: usize, end: usize, value: u64)
 {
-    let mut first: usize = render_decimal_digits(digits, end, value);
+    let mut first: usize = render_decimal_digits(digits, end = end, value = value);
 
     while first > start
     {
@@ -70,16 +70,11 @@ internal func fill_decimal_digits(pos digits: &mut [u8], pos start: usize, pos e
     }
 }
 
-internal func render_native_digits(
-    pos digits: &mut [u8],
-    pos end: usize,
-    pos value: u64,
-    pos options: &Options,
-) -> usize
+internal func render_native_digits(pos digits: &mut [u8], pos end: usize, value: u64, options: &Options) -> usize
 {
     if options.radix matches Decimal
     {
-        return render_decimal_digits(digits, end, value);
+        return render_decimal_digits(digits, end = end, value = value);
     }
 
     let bits: u64 = radix_bits(options) as u64;
@@ -91,34 +86,46 @@ internal func render_native_digits(
     while remaining > mask as u64
     {
         start -= 1;
-        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase);
+        digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining) & mask, uppercase = uppercase);
         remaining >>= bits;
     }
 
     start -= 1;
-    digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining), uppercase);
+    digits[start] = digit_byte(std.numeric.truncate_to<u8>(remaining), uppercase = uppercase);
 
     return start;
 }
 
 internal func write_native_integer<Destination>(
     pos destination: &mut Destination,
-    pos magnitude: u64,
-    pos negative: bool,
-    pos options: &Options,
+    magnitude: u64,
+    negative: bool,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
     let mut digits: bytes<NATIVE_DIGIT_CAPACITY> = [0; NATIVE_DIGIT_CAPACITY];
-    let start: usize = render_native_digits(&mut digits[..], NATIVE_DIGIT_CAPACITY, magnitude, options);
 
-    return write_integer_digits<Destination>(destination, &mut digits[..], start, negative, options);
+    let start: usize = render_native_digits(
+        &mut digits[..],
+        NATIVE_DIGIT_CAPACITY,
+        value = magnitude,
+        options = options
+    );
+
+    return write_integer_digits<Destination>(
+        destination,
+        digits = &mut digits[..],
+        start = start,
+        negative = negative,
+        options = options
+    );
 }
 
 internal func write_signed_native_integer<Destination>(
     pos destination: &mut Destination,
     pos value: i64,
-    pos options: &Options,
+    options: &Options,
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
@@ -130,5 +137,10 @@ internal func write_signed_native_integer<Destination>(
         magnitude = std.numeric.wrapping_subtract<u64>(0, magnitude);
     }
 
-    return write_native_integer<Destination>(destination, magnitude, negative, options);
+    return write_native_integer<Destination>(
+        destination,
+        magnitude = magnitude,
+        negative = negative,
+        options = options
+    );
 }

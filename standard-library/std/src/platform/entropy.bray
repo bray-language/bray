@@ -7,8 +7,8 @@ using std.memory;
 @abi(c)
 trusted internal func entropy_fill(
     pos destination: DataPointer<u8>,
-    pos length: u64,
-    pos transferred: DataPointer<u64>,
+    length: u64,
+    transferred: DataPointer<u64>,
 ) -> PlatformStatus
     requires(
         trusted core.memory.valid_write<u8>(pointer = destination, count = length as usize),
@@ -22,8 +22,8 @@ trusted internal func entropy_fill(
 
     let prepared: Result<usize, PlatformStatus> = trusted internal prepare_entropy_fill(
         destination,
-        length,
-        transferred
+        length = length,
+        transferred = transferred
     );
 
     match consume prepared

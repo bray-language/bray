@@ -139,7 +139,7 @@ struct AnchoredView<T, Owner>
     }
 }
 
-trusted func anchored_view<T, Owner>(pos owner: &Owner, pos pointer: DataPointer<T>) -> AnchoredView<T, Owner>
+trusted func anchored_view<T, Owner>(pos owner: &Owner, pointer: DataPointer<T>) -> AnchoredView<T, Owner>
     requires(
         trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
         trusted core.memory.aligned_for<T>(pointer = pointer),
@@ -173,7 +173,7 @@ struct AnchoredViewMut<T, Capability>
 
 trusted func anchored_view_mut<T, Capability>(
     pos capability: &mut Capability,
-    pos pointer: DataPointer<T>,
+    pointer: DataPointer<T>,
 ) -> AnchoredViewMut<T, Capability>
     requires(
         trusted core.memory.valid_write<T>(pointer = pointer, count = 1),

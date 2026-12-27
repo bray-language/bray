@@ -21,7 +21,7 @@ func start<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<Thr
 trusted internal func start_with_completion<State, T>(
     pos entry: Entry<State, T>,
     pos state: State,
-    pos completion_event: usize,
+    completion_event: usize,
 ) -> Result<Thread<T>, ThreadError>
     with(transferable<State>(), transferable<T>())
     uses(layout_reinterpret)
@@ -432,8 +432,8 @@ trusted internal func run_owned_native_thread_start<State, T>(pos context: usize
 
 trusted internal func observe_thread<T>(
     pos thread: &mut Thread<T>,
-    pos request_cancellation: bool,
-    pos propagate_caller_cancellation: bool,
+    request_cancellation: bool,
+    propagate_caller_cancellation: bool,
 ) -> RunResult<T>
     ensures(trusted core.memory.finished<Thread<T>>(value = &thread.*))
 {
@@ -558,7 +558,7 @@ trusted internal func take_published<T>(pos slot: &core.memory.Guarded<Uninit<T>
 
 trusted internal func wait_for_thread_state(pos control: &ThreadControl) -> u32
 {
-    control.state.wait_for(THREAD_RUNNING, timeout_milliseconds = THREAD_CANCELLATION_POLL_MILLISECONDS);
+    control.state.wait_for(expected = THREAD_RUNNING, timeout_milliseconds = THREAD_CANCELLATION_POLL_MILLISECONDS);
 
     return control.state.load(order = std.atomic.LoadOrder.Acquire);
 }

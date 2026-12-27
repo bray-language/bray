@@ -196,8 +196,8 @@ scope StandardMemory at std.memory {
 
         surface {
             trusted func copy<T>(
-                pos source: DataPointer<T>,
-                pos destination: DataPointer<T>,
+                source: DataPointer<T>,
+                destination: DataPointer<T>,
                 count: usize,
             ) -> unit
                 requires(
@@ -231,8 +231,8 @@ scope StandardMemory at std.memory {
 
         surface {
             trusted func copy_overlapping<T>(
-                pos source: DataPointer<T>,
-                pos destination: DataPointer<T>,
+                source: DataPointer<T>,
+                destination: DataPointer<T>,
                 count: usize,
             ) -> unit
                 requires(
@@ -803,8 +803,8 @@ scope StandardRuntimeMemory at std.runtime.memory {
 
         surface {
             trusted func allocate(
-                pos bytes: usize,
-                pos align: usize,
+                bytes: usize,
+                align: usize,
             ) -> DataPointer<u8>;
         }
     }
@@ -816,9 +816,9 @@ scope StandardRuntimeMemory at std.runtime.memory {
         surface {
             trusted func reallocate(
                 pos pointer: DataPointer<u8>,
-                pos kept: usize,
-                pos bytes: usize,
-                pos align: usize,
+                kept: usize,
+                bytes: usize,
+                align: usize,
             ) -> DataPointer<u8>
                 executes(total);
         }
@@ -831,8 +831,8 @@ scope StandardRuntimeMemory at std.runtime.memory {
         surface {
             trusted func deallocate(
                 pos pointer: DataPointer<u8>,
-                pos bytes: usize,
-                pos align: usize,
+                bytes: usize,
+                align: usize,
             ) -> unit
                 executes(total);
         }
@@ -845,7 +845,7 @@ scope StandardRuntimeMemory at std.runtime.memory {
         surface {
             func grown_capacity(
                 pos capacity: usize,
-                pos limit: usize,
+                limit: usize,
             ) -> usize
                 executes(total);
         }
