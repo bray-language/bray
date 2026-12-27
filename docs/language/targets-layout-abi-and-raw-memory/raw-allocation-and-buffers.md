@@ -193,9 +193,9 @@ Moving a `RawBuffer<T>` transfers the allocation ownership condition and the ini
 The standard library uses one internal `RawBuffer<T>` reservation policy for growable contiguous storage.
 
 When growth is required, exact reservation selects `initialized + additional` after checked addition. Amortized
-reservation starts at four elements and doubles until it reaches the required length. If the next doubling would exceed
-the [size limit](layout-contracts.md#size-limit), it selects the already-validated required length. A request that fits
-the existing spare capacity does not allocate.
+reservation starts at four elements, or at as many as fit into 16 bytes if those are more, and doubles until it reaches
+the required length. If the next doubling would exceed the [size limit](layout-contracts.md#size-limit), it selects the
+already-validated required length. A request that fits the existing spare capacity does not allocate.
 
 Reservation uses the recognized internal `raw_buffer_grow<T>(&mut buffer, capacity)` operation. It either extends the
 allocation in place or moves the initialized prefix to a larger one as one representation range. It does not invoke

@@ -40,14 +40,30 @@ internal union CapacityGrowth
     Exact;
 }
 
-// Returns the capacity that holds `current_length + additional` elements.
+// Returns the first capacity of a buffer that grows with its elements. The allocators of all supported systems have no
+// blocks of less than 16 bytes, so more elements of one or two bytes take no more memory.
+internal func smallest_growth<T>() -> usize
+    ensures(result > 0)
+    executes(pure, total)
+{
+    return match size_of<T>()
+    {
+        case 1 { yield 16; }
+        case 2 { yield 8; }
+        case _ { yield 4; }
+    };
+}
+
+// Returns the capacity that holds `current_length + additional` elements. A buffer that grows with its elements gets at
+// least `smallest`.
 internal func growth_capacity(
     pos current_length: usize,
     current_capacity: usize,
     additional: usize,
     growth: CapacityGrowth,
+    smallest: usize = 4,
 ) -> usize
-    requires(additional <= SIZE_LIMIT - current_length)
+    requires(additional <= SIZE_LIMIT - current_length, smallest > 0)
     ensures(result >= current_length + additional)
     executes(total)
 {
@@ -61,9 +77,9 @@ internal func growth_capacity(
 
     let mut candidate: usize = current_capacity;
 
-    if candidate < 4
+    if candidate < smallest
     {
-        candidate = 4;
+        candidate = smallest;
     }
 
     while candidate < required

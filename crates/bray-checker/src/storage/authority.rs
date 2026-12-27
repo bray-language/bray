@@ -9,10 +9,10 @@ use bray_bound_tree::{
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableParameterMode, CallableSignatureQuery, LocalBindingSymbolId, ReceiverMode,
-    SymbolQueryRequest, TypeData, TypeExpressionTemplate,
+    SemanticValueStore, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
 
-use crate::typing::expression::{is_sequence, pattern_binding_reference};
+use crate::typing::expression::pattern_binding_reference;
 use crate::typing::representation::is_unsized;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
 
@@ -723,5 +723,16 @@ fn insert_identity(mutable: &mut BTreeSet<StorageIdentityId>, storage: &StorageP
 
     if let Some(identity) = identity {
         mutable.insert(identity);
+    }
+}
+
+/// Returns whether a type is an array or a slice, or reaches one through borrows and boxes.
+fn is_sequence(values: &SemanticValueStore, mut ty: TypeId) -> bool {
+    loop {
+        match values.type_data(ty) {
+            TypeData::Array { .. } | TypeData::Slice(_) => return true,
+            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => ty = *target,
+            _ => return false,
+        }
     }
 }

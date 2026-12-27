@@ -229,6 +229,7 @@ trusted internal func reserve_deque<T>(
         current_capacity = previous,
         additional = additional,
         growth = growth,
+        smallest = internal std.memory.smallest_growth<T>(),
     );
 
     return internal std.collection.ring.reallocate<T>(&mut deque.storage, new_capacity = new_capacity);

@@ -5,6 +5,8 @@ using std.bytes;
 using internal std.bytes;
 using std.memory;
 using std.numeric;
+using std.string;
+using internal std.string;
 
 internal struct OwnedText
 {
@@ -19,30 +21,49 @@ internal struct ValidatedText
     text: OwnedText;
 }
 
+// The highest bit of every byte of a word. A byte of an ASCII character doesn't have it.
+internal const TEXT_HIGH_BITS: u64 = 0x8080808080808080;
+
+// The lowest bit of every byte of a word.
+internal const TEXT_LOW_BITS: u64 = 0x0101010101010101;
+
 trusted internal func scalar_count(pos data: DataPointer<u8>, length: usize) -> usize
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
 {
-    let mut offset: usize = 0;
+    let bytes: &[u8] = trusted text_bytes(data, length = length);
+    let end: usize = bytes.length();
     let mut count: usize = 0;
+    let mut offset: usize = 0;
 
-    while offset < length
+    while offset < end && end - offset >= 8
     {
-        let width: usize = trusted scalar_width(data, length = length, offset = offset);
+        count += scalars_in_word(internal std.bytes.u64_from_little_endian(bytes, index = offset));
+        offset += 8;
+    }
 
-        assert(width != 0, "string storage must contain valid UTF-8");
+    while offset < end
+    {
+        if !continuation(bytes[offset])
+        {
+            count += 1;
+        }
 
-        offset += width;
-        count += 1;
+        offset += 1;
     }
 
     return count;
+}
+
+/// Returns how many of the eight bytes in `word` begin a scalar.
+internal func scalars_in_word(pos word: u64) -> usize
+{
+    // Only a byte whose highest bits are 10 doesn't begin a scalar. The multiplication adds up all eight bytes.
+    let begins: u64 = (~word >> 7 | word >> 6) & TEXT_LOW_BITS;
+
+    return std.numeric.truncate_to<usize>(std.numeric.wrapping_multiply<u64>(begins, TEXT_LOW_BITS) >> 56);
 }
 
 /// Borrows the bytes of a string. The caller vouches that the string outlives the borrow.
@@ -127,29 +148,21 @@ trusted internal func scalar_at(pos data: DataPointer<u8>, length: usize, index:
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
 {
-    let mut offset: usize = 0;
-    let mut scalar_index: usize = 0;
+    let bytes: &[u8] = trusted text_bytes(data, length = length);
 
-    while offset < length
+    if let ?offset = scalar_offset(bytes, from = 0, count = index)
     {
-        let width: usize = trusted scalar_width(data, length = length, offset = offset);
-
-        assert(width != 0, "string storage must contain valid UTF-8");
-
-        if scalar_index == index
+        let mut cursor: std.string.ScalarCursor =
         {
-            let scalar: u32 = trusted decode_scalar(data, length = length, offset = offset, width = width);
+            bytes = bytes,
+            offset = offset,
+        };
 
-            return scalar;
+        if let ?scalar = cursor.next()
+        {
+            return scalar.code_point();
         }
-
-        offset += width;
-        scalar_index += 1;
     }
 
     return none;
@@ -163,79 +176,56 @@ trusted internal func scalar_slice(pos data: DataPointer<u8>, length: usize, sta
 {
     assert(start <= end, "string scalar slice start must not exceed its end");
 
-    let range: (bool, usize, usize) = trusted scalar_range(data, length = length, start = start, end = end);
+    let bytes: &[u8] = trusted text_bytes(data, length = length);
 
-    assert(range.0, "string scalar slice bounds must identify existing scalar boundaries");
+    if let ?first = scalar_offset(bytes, from = 0, count = start)
+    {
+        if let ?last = scalar_offset(bytes, from = first, count = end - start)
+        {
+            return copy_text(&bytes[first..last]);
+        }
+    }
 
-    return trusted copy_text(
-        trusted scalar_slice_data(data, length = length, start = range.1, end = range.2),
-        length = range.2 - range.1,
-    );
+    panic("string scalar slice bounds must identify existing scalar boundaries");
 }
 
-// Finds the byte offsets of scalars `start` and `end` in one scan. `result.0` is false when the text has fewer than
-// `end` scalars.
-trusted internal func scalar_range(
-    pos data: DataPointer<u8>,
-    length: usize,
-    start: usize,
-    end: usize,
-) -> (bool, usize, usize)
-    requires(
-        start <= end,
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        assert(result.1 <= result.2 && result.2 <= length),
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
+/// Returns where the scalar begins that comes `count` scalars after the one at `from`, or `none` if the text has fewer
+/// scalars. The end of the text counts as the beginning of a scalar.
+internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usize?
 {
-    let mut offset: usize = 0;
-    let mut scalar_index: usize = 0;
-    let mut start_offset: usize = 0;
+    let length: usize = bytes.length();
+    let mut offset: usize = from;
+    let mut remaining: usize = count;
 
-    while offset < length && scalar_index < end
+    while remaining >= 8 && offset < length && length - offset >= 8
     {
-        if scalar_index == start
+        remaining -= scalars_in_word(internal std.bytes.u64_from_little_endian(bytes, index = offset));
+        offset += 8;
+    }
+
+    while offset < length
+    {
+        if !continuation(bytes[offset])
         {
-            start_offset = offset;
+            if remaining == 0
+            {
+                return offset;
+            }
+
+            remaining -= 1;
         }
 
-        let width: usize = trusted scalar_width(data, length = length, offset = offset);
-
-        assert(width != 0, "string storage must contain valid UTF-8");
-
-        offset += width;
-        scalar_index += 1;
+        offset += 1;
     }
 
-    if scalar_index == start
+    return if remaining == 0
     {
-        start_offset = offset;
+        yield length;
     }
-
-    return (scalar_index == end, start_offset, offset);
-}
-
-trusted internal func scalar_slice_data(
-    pos data: DataPointer<u8>,
-    length: usize,
-    start: usize,
-    end: usize,
-) -> DataPointer<u8>
-    requires(
-        start <= end && end <= length,
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = result, count = end - start),
-        trusted core.memory.initialized_range_as<u8>(pointer = result, count = end - start),
-    )
-{
-    return std.memory.offset<u8>(data, elements = std.numeric.truncate_to<isize>(start));
+    else
+    {
+        yield none;
+    };
 }
 
 trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> ValidatedText
@@ -244,7 +234,9 @@ trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> Val
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
 {
-    if !trusted valid_utf8(data, length = length)
+    let bytes: &[u8] = trusted text_bytes(data, length = length);
+
+    if !valid_utf8(bytes)
     {
         return
         {
@@ -256,25 +248,25 @@ trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> Val
     return
     {
         valid = true,
-        text = trusted copy_text(data, length = length),
+        text = copy_text(bytes),
     };
 }
 
-trusted internal func valid_utf8(pos data: DataPointer<u8>, length: usize) -> bool
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
+internal func valid_utf8(pos bytes: &[u8]) -> bool
 {
+    let length: usize = bytes.length();
     let mut offset: usize = 0;
 
     while offset < length
     {
-        let width: usize = trusted scalar_width(data, length = length, offset = offset);
+        if bytes[offset] < 0x80
+        {
+            offset = ascii_end(bytes, from = offset);
+
+            continue;
+        }
+
+        let width: usize = wide_scalar_width(bytes, offset = offset);
 
         if width == 0
         {
@@ -287,53 +279,59 @@ trusted internal func valid_utf8(pos data: DataPointer<u8>, length: usize) -> bo
     return true;
 }
 
-trusted internal func scalar_width(pos data: DataPointer<u8>, length: usize, offset: usize) -> usize
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        result == 0 || offset + result <= length,
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
+/// Returns where the ASCII characters end that begin at `from`.
+internal func ascii_end(pos bytes: &[u8], from: usize) -> usize
 {
-    if offset >= length
+    let length: usize = bytes.length();
+    let mut offset: usize = from;
+
+    while offset < length && length - offset >= 8
     {
-        return 0;
+        let marks: u64 = internal std.bytes.u64_from_little_endian(bytes, index = offset) & TEXT_HIGH_BITS;
+
+        if marks != 0
+        {
+            return offset + std.numeric.truncate_to<usize>(std.numeric.count_trailing_zeros<u64>(marks) >> 3);
+        }
+
+        offset += 8;
     }
 
-    let first: u8 = trusted byte(data, length = length, index = offset);
-
-    if first <= 0x7f
+    while offset < length && bytes[offset] < 0x80
     {
-        return 1;
+        offset += 1;
+    }
+
+    return offset;
+}
+
+/// Returns how many bytes the scalar at `offset` has, or zero if its encoding isn't valid. The scalar isn't ASCII.
+internal func wide_scalar_width(pos bytes: &[u8], offset: usize) -> usize
+    requires(offset < bytes.length())
+{
+    let available: usize = bytes.length() - offset;
+    let first: u8 = bytes[offset];
+
+    if available < 2 || !continuation(bytes[offset + 1])
+    {
+        return 0;
     }
 
     if first >= 0xc2 && first <= 0xdf
     {
-        if offset + 1 < length && trusted continuation(data, length = length, index = offset + 1)
-        {
-            return 2;
-        }
+        return 2;
+    }
 
+    if available < 3 || !continuation(bytes[offset + 2])
+    {
         return 0;
     }
 
+    let second: u8 = bytes[offset + 1];
+
     if first >= 0xe0 && first <= 0xef
     {
-        if length - offset <= 2
-        {
-            return 0;
-        }
-
-        let second: u8 = trusted byte(data, length = length, index = offset + 1);
-
-        if !continuation_value(second) || !trusted continuation(data, length = length, index = offset + 2)
-        {
-            return 0;
-        }
-
+        // These forms are too long for their value or stand for a surrogate.
         if first == 0xe0 && second < 0xa0 || first == 0xed && second > 0x9f
         {
             return 0;
@@ -342,21 +340,14 @@ trusted internal func scalar_width(pos data: DataPointer<u8>, length: usize, off
         return 3;
     }
 
+    if available < 4 || !continuation(bytes[offset + 3])
+    {
+        return 0;
+    }
+
     if first >= 0xf0 && first <= 0xf4
     {
-        if length - offset <= 3
-        {
-            return 0;
-        }
-
-        let second: u8 = trusted byte(data, length = length, index = offset + 1);
-
-        if !continuation_value(second) || !(trusted continuation(data, length = length, index = offset + 2)) ||
-            !(trusted continuation(data, length = length, index = offset + 3))
-        {
-            return 0;
-        }
-
+        // These forms are too long for their value or stand for a value above the last scalar.
         if first == 0xf0 && second < 0x90 || first == 0xf4 && second > 0x8f
         {
             return 0;
@@ -368,48 +359,10 @@ trusted internal func scalar_width(pos data: DataPointer<u8>, length: usize, off
     return 0;
 }
 
-trusted internal func decode_scalar(pos data: DataPointer<u8>, length: usize, offset: usize, width: usize) -> u32
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-{
-    let first: u32 = trusted byte(data, length = length, index = offset) as u32;
-
-    match width
-    {
-        case 1 { return first; }
-        case 2 { return (first & 0x1f) << 6 | trusted byte(data, length = length, index = offset + 1) as u32 & 0x3f; }
-        case 3
-        {
-            return (first & 0x0f) << 12 | (trusted byte(data, length = length, index = offset + 1) as u32 & 0x3f) << 6 |
-                trusted byte(data, length = length, index = offset + 2) as u32 & 0x3f;
-        }
-        case 4
-        {
-            return (first & 0x07) << 18 | (trusted byte(data, length = length, index = offset + 1) as u32 & 0x3f) <<
-                12 | (trusted byte(data, length = length, index = offset + 2) as u32 & 0x3f) << 6 | trusted byte(
-                data,
-                length = length,
-                index = offset + 3
-            ) as u32 & 0x3f;
-        }
-        case _ { assert(false, "UTF-8 scalar width must be between one and four bytes"); }
-    }
-}
-
-trusted internal func copy_text(pos data: DataPointer<u8>, length: usize) -> OwnedText
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(trusted core.memory.initialized_range_as<u8>(pointer = data, count = length))
+trusted internal func copy_text(pos bytes: &[u8]) -> OwnedText
     uses(manual_alloc, raw_memory, unchecked_init)
 {
+    let length: usize = bytes.length();
     let header_bytes: usize = std.memory.size_of<usize>();
     let maximum_bytes: usize = ~0;
 
@@ -435,7 +388,11 @@ trusted internal func copy_text(pos data: DataPointer<u8>, length: usize) -> Own
     {
         let destination: DataPointer<u8> = text_destination(&text);
 
-        trusted std.memory.copy_overlapping<u8>(source = data, destination = destination, count = length);
+        trusted std.memory.copy_overlapping<u8>(
+            source = internal std.memory.slice_pointer(bytes, count = length),
+            destination = destination,
+            count = length,
+        );
     }
 
     trusted std.memory.write<usize>(reference_count, value = 1);
@@ -474,45 +431,8 @@ trusted internal func empty_text() -> OwnedText
     };
 }
 
-trusted internal func byte(pos data: DataPointer<u8>, length: usize, index: usize) -> u8
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    uses(raw_memory)
-{
-    if !(index < length) || !(index != std.numeric.USIZE_MAX)
-    {
-        panic("string byte index is out of bounds");
-    }
-
-    return trusted internal std.memory.byte_buffer_read(data, index = index);
-}
-
-trusted internal func continuation(pos data: DataPointer<u8>, length: usize, index: usize) -> bool
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-    ensures(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-{
-    if !(index < length) || !(index != std.numeric.USIZE_MAX)
-    {
-        panic("string byte index is out of bounds");
-    }
-
-    return continuation_value(trusted internal byte(data, length = length, index = index));
-}
-
-internal func continuation_value(pos value: u8) -> bool
+internal func continuation(pos value: u8) -> bool
     executes(pure, total)
 {
-    return value >= 0x80 && value <= 0xbf;
+    return value & 0xc0 == 0x80;
 }

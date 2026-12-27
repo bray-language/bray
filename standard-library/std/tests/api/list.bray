@@ -54,6 +54,23 @@ func an_element_changes_through_its_index() -> Result<unit, std.memory.MemoryLay
 }
 
 @test
+func a_method_changes_an_element_through_its_index() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut rows: std.collection.List<std.collection.List<usize>> = std.collection.List<std.collection.List<usize>>();
+
+    try rows.push(try numbered(count = 1));
+    try rows.push(try numbered(count = 2));
+    try rows[1].push(7);
+
+    let expected: [usize; 3] = [0, 1, 7];
+
+    assert(rows[0].length() == 1);
+    assert_holds(&rows[1], &expected[..]);
+
+    return Ok(unit);
+}
+
+@test
 func changing_an_element_behind_the_end_panics() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let mut values: std.collection.List<usize> = try std.collection.List<usize>.with_capacity(8);

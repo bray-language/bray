@@ -341,7 +341,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         owner: &bray_ir::MirOperand,
         owner_type: bray_symbols::TypeId,
-        field_count: usize,
         name: &str,
     ) -> Result<LoadedMemoryAggregate<'context>, CodegenFailure> {
         let owner = self.memory_pointer(owner)?;
@@ -361,12 +360,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 _ => None,
             })
             .unwrap_or_else(|| panic!("owned-memory pointee type {value_type:?} must map to an aggregate"));
-
-        assert_eq!(
-            fields.len(),
-            field_count,
-            "owned-memory pointee type {value_type:?} has the wrong field count"
-        );
 
         let llvm_type = self.types.map(value_type)?;
         let value = llvm(self.builder.build_load(llvm_type, owner, name))?;

@@ -234,6 +234,48 @@ internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     return value;
 }
 
+/// Decodes the bytes of `bytes` from `index` on, at most seven, in little-endian byte order.
+internal func short_from_little_endian(pos bytes: &[u8], index: usize) -> u64
+    requires(index <= bytes.length() && bytes.length() - index < 8)
+{
+    let count: usize = bytes.length() - index;
+
+    if count == 0
+    {
+        return 0;
+    }
+
+    let last: usize = bytes.length() - 1;
+
+    // The parts overlap when there are fewer bytes than they can hold. Both then have the same bits in that place.
+    if count < 4
+    {
+        let half: usize = count >> 1;
+        let middle: u64 = bytes[index + half] as u64 << 8 * half as u64;
+        let end: u64 = bytes[last] as u64 << 8 * (count - 1) as u64;
+
+        return bytes[index] as u64 | middle | end;
+    }
+
+    let start: u64 = internal u32_from_little_endian(bytes, index = index);
+    let end: u64 = internal u32_from_little_endian(bytes, index = last - 3);
+
+    return start | end << 8 * (count - 4) as u64;
+}
+
+internal func u32_from_little_endian(pos bytes: &[u8], index: usize) -> u64
+    requires(index <= bytes.length() && bytes.length() - index >= 4)
+{
+    // Written out like this, the four bytes become a single load.
+    let mut value: u64 = bytes[index] as u64;
+
+    value |= bytes[index + 1] as u64 << 8;
+    value |= bytes[index + 2] as u64 << 16;
+    value |= bytes[index + 3] as u64 << 24;
+
+    return value;
+}
+
 /// Returns the first `count` bytes, at most seven, as a number.
 ///
 /// The numbers of two sequences with the same count have the order of their bytes.

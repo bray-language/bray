@@ -1,6 +1,6 @@
 use super::super::core::UnitTranslator;
 use super::super::support::pointer_value;
-use crate::mapping::grows_buffer;
+use crate::mapping::function_growth;
 use bray_codegen::{CodegenCallSite, CodegenCallableSignature, CodegenFailure, CodegenHelperMapping, CodegenTypeKind};
 use bray_ir::{MirCall, MirCallTarget};
 use inkwell::values::{BasicValueEnum, FunctionValue};
@@ -104,11 +104,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .unwrap_or_else(|| symbol.signature())
                     .clone();
 
-                let lent = if grows_buffer(function) {
-                    Some(self.lend_buffer(call, semantic_arguments)?)
-                } else {
-                    None
-                };
+                let lent = function_growth(function)
+                    .map(|growth| self.lend_storage(growth, call, semantic_arguments))
+                    .transpose()?;
 
                 self.call_result = result_storage;
 
@@ -116,7 +114,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     self.invoke_call_function(call, retains_call_outcome, function, &signature, semantic_arguments)?;
 
                 if let Some(lent) = lent {
-                    self.return_buffer(lent)?;
+                    self.return_storage(lent)?;
                 }
 
                 Ok(result)

@@ -8,4 +8,4 @@ mod layout;
 mod support;
 mod target;
 mod uninitialized;
-pub(crate) use growth::only_grows_buffer;
+pub(crate) use growth::Growth;

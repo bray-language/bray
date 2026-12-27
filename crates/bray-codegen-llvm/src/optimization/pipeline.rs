@@ -6,6 +6,7 @@ use inkwell::GlobalVisibility;
 use inkwell::module::{Linkage, Module};
 use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
 
+use super::boolean::access_whole_bytes;
 use super::choice::add_without_jumps;
 use super::elements::remove_statements;
 use super::product::multiply_once;
@@ -60,6 +61,7 @@ fn optimize_for_speed(module: &Module<'_>, machine: &LlvmTargetMachine, pipeline
     }
 
     machine.run_passes(module, INLINING)?;
+    access_whole_bytes(module)?;
     add_without_jumps(module)?;
     add_in_groups(module)?;
     multiply_once(module)?;

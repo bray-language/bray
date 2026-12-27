@@ -9,6 +9,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticKind, DiagnosticStorageRoot,
 };
 use bray_messages::DiagnosticRenderer;
+use bray_symbols::BorrowKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
@@ -169,6 +170,76 @@ fn live_mutable_custom_index_borrow_conflicts_with_shared_indexing() {
     assert!(access.projections().is_empty());
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingConflictingBorrow);
+}
+
+#[test]
+fn a_method_borrows_the_element_of_a_custom_index_as_it_declares() {
+    let compilation = custom_index_storage_compilation(
+        r#"impl Item
+{
+    func read() -> i32
+    {
+        return self.value;
+    }
+
+    mut func change()
+    {
+        self.value = 1;
+    }
+}
+
+func exercise(pos input: Values) -> i32
+{
+    let mut values: Values = input;
+    values[0].change();
+    return values[0].read();
+}
+"#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+
+    let selections = compilation
+        .semantic_selections(source_function_body_key(&compilation, "exercise"))
+        .unwrap_or_else(|error| panic!("index selections must publish: {error:?}"));
+
+    let borrows = selections
+        .value()
+        .entries()
+        .iter()
+        .filter_map(|entry| match entry.selection() {
+            SemanticSelection::Operation(SelectedOperation::Index {
+                target: IndexTarget::Custom { borrow_kind, .. },
+                ..
+            }) => Some(*borrow_kind),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(borrows, [BorrowKind::Mutable, BorrowKind::Shared]);
+}
+
+#[test]
+fn a_mutable_method_on_an_element_of_a_value_that_cannot_change_is_an_error() {
+    let compilation = custom_index_storage_compilation(
+        r#"impl Item
+{
+    mut func change()
+    {
+        self.value = 1;
+    }
+}
+
+func exercise(pos values: &Values)
+{
+    values[0].change();
+}
+"#,
+    );
+
+    assert!(compilation.check_diagnostics().has_errors());
 }
 
 #[test]

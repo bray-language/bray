@@ -91,9 +91,10 @@ where
         input_type: TypeId,
         name: &str,
     ) -> NameLookupResult<BoundPatternTarget> {
-        let input = self.binding_context().semantic_values().type_data(input_type);
+        let values = self.binding_context().semantic_values();
+        let subject = values.type_data(values.unborrowed_type(input_type));
 
-        let TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } = input else {
+        let TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } = subject else {
             return MemberLookupResult::NotFound;
         };
 

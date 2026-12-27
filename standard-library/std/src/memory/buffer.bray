@@ -229,6 +229,7 @@ trusted internal func grow_raw_buffer<T>(
         current_capacity = buffer.capacity,
         additional = additional,
         growth = growth,
+        smallest = smallest_growth<T>(),
     );
 
     _ = try layout_of<T>(count = replacement_capacity);

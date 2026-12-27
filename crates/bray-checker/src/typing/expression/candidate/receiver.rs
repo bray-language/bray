@@ -4,8 +4,8 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_symbols::{
-    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SemanticValueStore, SymbolQueryRequest,
-    TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableParameterMode, CallableSignatureQuery, ReceiverMode, SymbolQueryRequest, TypeData,
+    TypeExpressionTemplate,
 };
 
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView};
@@ -64,8 +64,7 @@ where
 
                 return Ok(projected_receiver_capability(capability, mutable_projection));
             }
-            // A part of an array or a slice can change when the array or the slice can. The index of another type
-            // selects a method that gives its own access.
+            // What an index reaches can change when the indexed value can.
             Some(BoundExpression::Structured(index))
                 if matches!(
                     index.kind(),
@@ -75,12 +74,6 @@ where
                 let &[subject, ..] = index.operands() else {
                     return Err(invalid_selection_input());
                 };
-
-                let subject_type = types.expression(subject).ok_or_else(invalid_selection_input)?.ty();
-
-                if !is_sequence(request.semantic_values(), subject_type) {
-                    return Ok(crate::ReceiverCapability::Owned);
-                }
 
                 expression = subject;
             }
@@ -96,17 +89,6 @@ where
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in receiver_capability"
                 );
             }
-        }
-    }
-}
-
-/// Returns whether a type is an array or a slice, or reaches one through borrows and boxes.
-pub(crate) fn is_sequence(values: &SemanticValueStore, mut ty: TypeId) -> bool {
-    loop {
-        match values.type_data(ty) {
-            TypeData::Array { .. } | TypeData::Slice(_) => return true,
-            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => ty = *target,
-            _ => return false,
         }
     }
 }

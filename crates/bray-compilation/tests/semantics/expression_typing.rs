@@ -326,6 +326,40 @@ fn conversion_targets_adapt_the_literals_they_convert() {
 }
 
 #[test]
+fn a_conversion_takes_the_type_that_a_member_gives_its_operand() {
+    let source = |operand: &str| {
+        format!(
+            r#"module app;
+
+struct Reader {{ value: u8; }}
+
+impl Reader {{ func next() -> u8 {{ return self.value; }} }}
+
+func number(pos reader: &Reader) -> i64
+{{
+    return ({operand}) as i64;
+}}
+"#
+        )
+    };
+
+    for operand in [
+        "reader.value - 48",
+        "48 + reader.value",
+        "reader.next() - 48",
+        "48 + reader.next()",
+    ] {
+        assert_eq!(source_errors(&source(operand)), [], "{operand}");
+    }
+
+    // The literal has the type of the field and not the type that the conversion results in.
+    assert_eq!(
+        source_errors(&source("reader.value - 300")),
+        [(DiagnosticKind::CheckingConstantLiteralNotRepresentable, "300".to_owned())]
+    );
+}
+
+#[test]
 fn callable_values_are_classified_from_converged_types() {
     let compilation = compilation(concat!(
         "module app;\n",

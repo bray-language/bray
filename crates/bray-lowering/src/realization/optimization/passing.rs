@@ -27,7 +27,10 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                 .filter(|(block, _)| self.blocks[slot(block.slot())].executable)
         };
 
+        let repeating = self.repeating_blocks(terminators);
+
         let passing = executable()
+            .filter(|(id, _)| !repeating.contains(id))
             .filter_map(|(id, _)| Some((id, self.passing_block(id, terminators, omitted)?)))
             .collect::<BTreeMap<_, _>>();
 
@@ -68,6 +71,50 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
                 terminators.insert(id, direct);
             }
         }
+    }
+
+    /// Returns the blocks that start the next round of a loop.
+    ///
+    /// Each way through the body of a loop meets there. Without that block, the loop has several ways back to its start,
+    /// and the backend doesn't unroll or vectorize it.
+    fn repeating_blocks(&self, terminators: &BTreeMap<MirBlockId, MirTerminatorKind>) -> BTreeSet<MirBlockId> {
+        let successors = |id| {
+            let block = self.unit.block(id).expect("valid MIR block");
+            let mut successors = Vec::new();
+
+            terminators
+                .get(&id)
+                .unwrap_or_else(|| block.terminator().kind())
+                .for_each_successor(|successor| successors.push(successor));
+
+            successors
+        };
+
+        let entry = self.unit.entry();
+        let mut visited = BTreeSet::from([entry]);
+        let mut active = BTreeSet::from([entry]);
+        let mut path = vec![(entry, successors(entry))];
+        let mut repeating = BTreeSet::new();
+
+        while let Some((id, pending)) = path.last_mut() {
+            let id = *id;
+
+            let Some(successor) = pending.pop() else {
+                active.remove(&id);
+                path.pop();
+
+                continue;
+            };
+
+            if active.contains(&successor) {
+                repeating.insert(id);
+            } else if visited.insert(successor) {
+                active.insert(successor);
+                path.push((successor, successors(successor)));
+            }
+        }
+
+        repeating
     }
 
     /// Returns where `id` continues if that is all it does and nothing else reads what enters it.
