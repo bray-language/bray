@@ -70,6 +70,7 @@ func the_middle_between_two_values_rounds_to_the_even_one()
 
     // Half of the smallest value, and a bit more than it.
     assert(bits(parsed("2.4703282292062327e-324")) == 0);
+
     assert(bits(parsed("2.4703282292062328e-324")) == 1);
 }
 
@@ -128,8 +129,8 @@ func reads_back<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS:
     return read_bits<FRACTION_BITS, EXPONENT_BITS, WORDS>(&text) == bits;
 }
 
-// The bits are the same on every target, also where a program can't use all these types. They come from a fixed sequence,
-// so every run checks the same values of all sizes.
+// The bits are the same on every target, also where a program can't use all these types. They come from a fixed
+// sequence, so every run checks the same values of all sizes.
 @test
 func every_printed_value_reads_back()
 {
@@ -143,6 +144,7 @@ func every_printed_value_reads_back()
 
         // A clear bit in the exponent leaves out infinity and NaN.
         assert(reads_back<10, 5, std.format.REAL_16_WORDS>(state & 64511));
+
         assert(reads_back<23, 8, std.format.REAL_32_WORDS>(state & 4286578687));
         assert(reads_back<52, 11, std.format.REAL_64_WORDS>(state & 18442240474082181119));
         assert(reads_back<112, 15, std.format.REAL_128_WORDS>(state & u128.MAX - (1 << 112)));
@@ -156,20 +158,27 @@ func every_printed_value_reads_back()
 func every_format_rounds_at_its_own_limits()
 {
     assert(read_bits<10, 5, std.format.REAL_16_WORDS>(&"65519.99999999999999999999999999999999999999999") == 31743);
-    assert(internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>(&"65520") matches Error(ParseError.Overflow));
-    assert(internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>(&"1e4000") matches Error(ParseError.Overflow));
+
+    assert(
+        internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>(&"65520") matches Error(ParseError.Overflow)
+    );
+
+    assert(
+        internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>(&"1e4000") matches
+            Error(ParseError.Overflow)
+    );
 
     // The smallest values need the last powers of ten.
     assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"6.475175119438025110924438958227646552e-4966") == 1);
+
     assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"3.2375875597190125554622194791138232762e-4966") == 0);
     assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"3.2375875597190125554622194791138232763e-4966") == 1);
     assert(read_bits<112, 15, std.format.REAL_128_WORDS>(&"1e-4967") == 0);
 
     // 2^113 + 1 lies in the middle between two values.
     assert(
-        read_bits<112, 15, std.format.REAL_128_WORDS>(&"10384593717069655257060992658440193") == read_bits<112, 15, std.format.REAL_128_WORDS>(
-            &"10384593717069655257060992658440192"
-        )
+        read_bits<112, 15, std.format.REAL_128_WORDS>(&"10384593717069655257060992658440193") ==
+            85652128978390516560239067446814703616
     );
 
     assert(
@@ -177,5 +186,8 @@ func every_format_rounds_at_its_own_limits()
             170135991163610696904058773219554885631
     );
 
-    assert(internal std.format.read_real_bits<112, 15, std.format.REAL_128_WORDS>(&"1.19e4932") matches Error(ParseError.Overflow));
+    assert(
+        internal std.format.read_real_bits<112, 15, std.format.REAL_128_WORDS>(&"1.19e4932") matches
+            Error(ParseError.Overflow)
+    );
 }

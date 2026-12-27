@@ -256,6 +256,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
 
     // The first 128 bits of the product. The number is `scaled * 2^scale`, up to the error below.
     let mut scaled: u128 = product[5] as u128 << 71 | product[4] as u128 << 7 | (product[3] >> 57) as u128;
+
     let mut scale: i32 = real_log2(exponent) - zeroes + 1;
 
     if scaled >> 127 == 0
@@ -264,8 +265,9 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
         scale -= 1;
     }
 
-    // The exponent of the last bit that the value can store. Subnormal values share the exponent of the smallest normal.
+    // The exponent of the last bit that the value can store. Subnormal values have that of the smallest normal one.
     let bias: i32 = std.numeric.truncate_to<i32>(infinity >> (FRACTION_BITS + 1) as u128);
+
     let fraction_bits: i32 = std.numeric.truncate_to<i32>(FRACTION_BITS);
     let last: i32 = greater(scale + 127, 1 - bias) - fraction_bits;
     let dropped: i32 = last - scale;
@@ -321,6 +323,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     // The first bit of a normal significand adds one to the exponent. So does a significand that rounds up to the next
     // power of two.
     let biased: u128 = std.numeric.truncate_to<u128>(last + fraction_bits + bias - 1);
+
     let bits: u128 = (biased << FRACTION_BITS as u128) + significand;
 
     if rounds_up
