@@ -3,12 +3,31 @@ use bray_ir::{MirBinaryOperator, MirHelperReference};
 use bray_runtime_abi::NativeRunState;
 use bray_symbols::{IntegerConstant, IntegerSign, RealConstantBits};
 use inkwell::builder::{Builder, BuilderError};
+use inkwell::intrinsics::Intrinsic;
+use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
-use inkwell::values::{AggregateValueEnum, BasicValueEnum, IntValue, PointerValue};
+use inkwell::values::{AggregateValueEnum, BasicValueEnum, IntValue, OperandBundle, PointerValue};
 use inkwell::{FloatPredicate, IntPredicate};
 
 pub(crate) fn llvm<T>(result: Result<T, BuilderError>) -> Result<T, CodegenFailure> {
     result.map_err(CodegenFailure::backend_library)
+}
+
+/// States that a condition holds where the builder stands. An operand bundle can state more about the operands it names.
+pub(crate) fn assume<'context>(
+    module: &Module<'context>,
+    builder: &Builder<'context>,
+    holds: IntValue<'context>,
+    bundles: &[OperandBundle<'context>],
+) -> Result<(), CodegenFailure> {
+    let assume = Intrinsic::find("llvm.assume")
+        .expect("LLVM supplies assume")
+        .get_declaration(module, &[])
+        .expect("assume is not overloaded");
+
+    llvm(builder.build_direct_call_with_operand_bundles(assume, &[holds.into()], bundles, ""))?;
+
+    Ok(())
 }
 
 pub(super) fn undefined_value<'context>(ty: BasicTypeEnum<'context>) -> BasicValueEnum<'context> {
