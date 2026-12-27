@@ -302,7 +302,7 @@ where
                 self.operator_operand_purpose(id, *operand)
             };
 
-            self.plan_invocation_input((*operand).into(), *operand, purpose)?;
+            self.plan_operand_input(*operand, purpose)?;
             self.consume_expression_value(id.into(), phase, *operand, purpose);
         }
 
@@ -324,7 +324,7 @@ where
         if operator.binary_operator().is_some() {
             let purpose = self.operator_operand_purpose(id, *destination);
 
-            self.plan_invocation_input((*destination).into(), *destination, purpose)?;
+            self.plan_operand_input(*destination, purpose)?;
             self.consume_expression_value(id.into(), self.value_consumer_phase(id), *destination, purpose);
 
             if let Some(SemanticSelection::Operation(SelectedOperation::CompoundAssignment(operator))) =
@@ -349,7 +349,7 @@ where
                 StorageAccessPurpose::ValueTransfer
             };
 
-            self.plan_invocation_input((*value).into(), *value, value_purpose)?;
+            self.plan_operand_input(*value, value_purpose)?;
             self.consume_expression_value(id.into(), self.value_consumer_phase(id), *value, value_purpose);
         }
 
