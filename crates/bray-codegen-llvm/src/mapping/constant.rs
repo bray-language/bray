@@ -250,7 +250,8 @@ fn string_constant<'context>(
     let bytes = types.context().const_string(text.as_bytes(), false).into();
     let identity = crate::translation::string_constant_name(text);
 
-    let data = crate::translation::publish_string_global(module, mappings.target(), &format!("{identity}.data"), bytes);
+    let data =
+        crate::translation::publish_shared_constant(module, mappings.target(), &format!("{identity}.data"), bytes);
 
     let mapping = type_mapping(owner, representation, mappings);
 
@@ -265,7 +266,7 @@ fn string_constant<'context>(
                 types,
             )?;
 
-            let global = crate::translation::publish_string_global(
+            let global = crate::translation::publish_shared_constant(
                 module,
                 mappings.target(),
                 &format!("{identity}.value"),

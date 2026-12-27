@@ -380,13 +380,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let cause = self.types.context().i32_type().const_int(u64::from(cause.code()), false).into();
 
-        let source = self.native_source_anchor(operation)?;
-
-        let source_field_count = source.into_struct_value().get_type().count_fields();
-
-        let source_fields = (0..source_field_count)
-            .map(|index| extract_value(&self.builder, source, index))
-            .collect::<Result<Vec<_>, _>>()?;
+        let (file, range) = self.panic_source(operation);
 
         let message_field_count = message.into_struct_value().get_type().count_fields();
 
@@ -412,12 +406,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         }
 
-        let arguments = std::iter::once(cause)
-            .chain(source_fields)
+        let arguments = [cause, file.into(), range.into()]
+            .into_iter()
             .chain(message_fields)
-            .chain(std::iter::once(
-                crate::mapping::provider::key(self.module, &self.builder, self.types)?.into(),
-            ))
             .collect::<Vec<_>>();
 
         self.invoke_native_runtime_into(*runtime, &arguments, destination)

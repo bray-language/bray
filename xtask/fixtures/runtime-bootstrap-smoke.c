@@ -329,20 +329,22 @@ extern uint32_t bray_runtime_execution_shutdown(void);
 extern uint32_t bray_runtime_panic_reporting(PanicReport*);
 extern uint32_t bray_runtime_panic_report_destruction(PanicReport*);
 
+// What all places of a source file that can panic have in common.
+typedef struct PanicSource
+{
+    uint32_t present;
+    uint32_t identity;
+    uint64_t version;
+    uint64_t namespace_words[4];
+    const void* provider;
+} PanicSource;
+
 extern PanicReport bray_runtime_panic_report_construction(
     uint32_t cause,
-    uint32_t source_present,
-    uint32_t source_identity,
-    uint32_t source_start,
-    uint32_t source_end,
-    uint64_t source_version,
-    uint64_t source_namespace_word_0,
-    uint64_t source_namespace_word_1,
-    uint64_t source_namespace_word_2,
-    uint64_t source_namespace_word_3,
+    const PanicSource* source,
+    uint64_t source_range,
     const uint8_t* message,
-    uintptr_t message_length,
-    uintptr_t provider
+    uintptr_t message_length
 );
 
 static uint32_t shutdown_product(void)
@@ -420,8 +422,9 @@ static void reentrant_release(uintptr_t message, uintptr_t length, RunOutcome* o
 static PanicReport panic_report(void)
 {
     static const uint8_t message[] = "bootstrap panic";
+    static const PanicSource source = {0};
 
-    return bray_runtime_panic_report_construction(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, message, sizeof(message) - 1, 0);
+    return bray_runtime_panic_report_construction(0, &source, 0, message, sizeof(message) - 1);
 }
 
 static unsigned streamed_releases;
