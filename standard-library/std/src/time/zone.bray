@@ -112,7 +112,10 @@ impl TimeZoneHashable = TimeZone(std.hash.Hashable<Sink>)
 {
     func contribute(pos sink: &mut Sink) -> unit
     {
-        self.handle(std.hash.Hashable<Sink>).contribute(sink);
+        // The handle is an address, which differs from run to run.
+        let name: string = self.name();
+
+        name(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -164,6 +167,10 @@ struct ZonedDateTime
         return self.utc_offset;
     }
 
+    /// Returns the flag that the timezone database has for the clock rule.
+    ///
+    /// Most zones set it in summer, but `Europe/Dublin` sets it in winter, when clocks there go back from standard time.
+    /// Use `offset` to know how far clocks are from UTC.
     func is_daylight_saving() -> bool
         executes(pure, total)
     {

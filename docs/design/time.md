@@ -21,8 +21,8 @@ locale-independent at this layer. Localized presentation belongs to locale servi
 ## Calendar and text
 
 Bray code does the calendar arithmetic and reads and writes the texts. It counts in seconds and days and keeps the
-nanoseconds apart, so every year of the calendar has the same precision. These operations work in constants where their
-inputs allow it, and a program that uses only them contains no native time code.
+nanoseconds apart, so every year of the calendar has the same precision. Constants can create values from
+their fields. A program that uses only these operations contains no native time code.
 
 ## Timezone provider
 

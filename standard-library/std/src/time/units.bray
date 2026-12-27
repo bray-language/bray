@@ -15,3 +15,17 @@ internal func floor_divide<const DIVISOR: i64>(pos value: i64) -> i64
 
     return value / DIVISOR;
 }
+
+/// Returns what is left after the division that rounds down. It is never negative.
+internal func floor_remainder<const DIVISOR: i64>(pos value: i64) -> i64
+    with(DIVISOR > 0)
+{
+    let remainder: i64 = value % DIVISOR;
+
+    if remainder < 0
+    {
+        return remainder + DIVISOR;
+    }
+
+    return remainder;
+}

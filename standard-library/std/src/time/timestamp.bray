@@ -166,12 +166,13 @@ impl TimestampFormat = Timestamp(std.format.Format<Destination>)
     {
         let mut text: TemporalText = TemporalText();
 
-        let day: i64 = floor_divide<SECONDS_PER_DAY>(self.whole_seconds);
-        let (year, month, day_of_month) = calendar_day(day);
+        let second: i64 = floor_remainder<SECONDS_PER_DAY>(self.whole_seconds);
+
+        let (year, month, day_of_month) = calendar_day(floor_divide<SECONDS_PER_DAY>(self.whole_seconds));
 
         text.append_calendar_day(year, month = month, day = day_of_month);
         text.append_byte(b"T"[0]);
-        text.append_time(time_from_seconds(self.whole_seconds - day * SECONDS_PER_DAY, nanosecond = self.subsecond));
+        text.append_time(time_from_seconds(second, nanosecond = self.subsecond));
         text.append_offset(UtcOffset.utc());
 
         return text.write<Destination>(destination, options = options);

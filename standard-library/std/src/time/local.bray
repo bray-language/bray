@@ -261,11 +261,11 @@ impl LocalDateTimeFormat = LocalDateTime(std.format.Format<Destination>)
 /// Returns the date and time a number of seconds after the start of 1970 on the same clock.
 internal func local_from_seconds(pos seconds: i64, nanosecond: u32) -> LocalDateTime?
 {
-    let day: i64 = floor_divide<SECONDS_PER_DAY>(seconds);
-
-    if let ?date = date_from_day(day)
+    if let ?date = date_from_day(floor_divide<SECONDS_PER_DAY>(seconds))
     {
-        return LocalDateTime(date, time_from_seconds(seconds - day * SECONDS_PER_DAY, nanosecond = nanosecond));
+        let second: i64 = floor_remainder<SECONDS_PER_DAY>(seconds);
+
+        return LocalDateTime(date, time_from_seconds(second, nanosecond = nanosecond));
     }
 
     return none;

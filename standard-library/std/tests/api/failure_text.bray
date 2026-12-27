@@ -81,6 +81,7 @@ func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
     let early: std.time.Duration = std.time.Duration(-1, nanoseconds = 500000000);
     let long: std.time.Duration = std.time.Duration(90, nanoseconds = 1);
     let far: std.time.Timestamp = std.time.Timestamp(i64.MAX, nanoseconds = 5);
+    let first: std.time.Timestamp = std.time.Timestamp(i64.MIN);
     let party: std.time.Date = std.testing.assert_present<std.time.Date>(std.time.Date(2026, 8, 30));
     let trip: std.time.CalendarPeriod = std.time.CalendarPeriod(years = 1, months = -2, days = 3);
     let nothing: std.time.CalendarPeriod = std.time.CalendarPeriod();
@@ -93,6 +94,7 @@ func times_print_what_they_mean() -> Result<unit, std.memory.MemoryLayoutError>
     try assert_text<std.time.Duration>(&early, "-0.5s");
     try assert_text<std.time.Duration>(&long, "90.000000001s");
     try assert_text<std.time.Timestamp>(&far, "+292277026596-12-04T15:30:07.000000005Z");
+    try assert_text<std.time.Timestamp>(&first, "-292277022657-01-27T08:29:52Z");
     try assert_text<std.time.Date>(&party, "  2026-08-30", width = 12);
     try assert_text<std.time.CalendarPeriod>(&trip, "P1Y-2M3D");
     try assert_text<std.time.CalendarPeriod>(&nothing, "P0D");

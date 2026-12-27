@@ -347,9 +347,10 @@ A date and local date-time use the proleptic Gregorian calendar without identify
 rejected rather than normalized. A UTC offset identifies one fixed displacement from UTC but is not a named timezone. A
 named timezone uses the IANA timezone rules shipped with the selected standard library.
 
-Converting an absolute timestamp through a timezone always produces one local date-time and offset. Converting a local
-date-time through a timezone explicitly reports whether it is unique, occurs twice during a backward transition, or does
-not occur during a forward transition. The general conversion never silently chooses an earlier or later interpretation.
+Converting an absolute timestamp through a timezone produces exactly one local date-time and offset when `Date` can
+represent its year, and `none` otherwise. Converting a local date-time through a timezone explicitly reports whether it
+is unique, occurs twice during a backward transition, or does not occur during a forward transition. The general
+conversion never silently chooses an earlier or later interpretation.
 
 Exact durations and calendar periods are different types. Exact duration arithmetic changes an instant by a fixed
 elapsed amount. Calendar-period arithmetic changes calendar fields and can require an explicit invalid-date or
