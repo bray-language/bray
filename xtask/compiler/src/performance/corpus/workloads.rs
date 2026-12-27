@@ -52,8 +52,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         expected_output: ExpectedOutput::Empty,
         expected_side_effects: ExpectedSideEffects::None,
         storage: Some(StorageExpectation {
-            allocation_count: 5,
-            allocated_bytes: 124,
+            allocation_count: 3,
+            allocated_bytes: 112,
             copied_bytes: 0,
         }),
         platform_operations: &[],
@@ -90,8 +90,8 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         platform_operations: &[],
         retention: NO_RETENTION_CONTRACT,
         storage: Some(StorageExpectation {
-            allocation_count: 11,
-            allocated_bytes: 8_188,
+            allocation_count: 9,
+            allocated_bytes: 8_176,
             copied_bytes: 0,
         }),
     },
@@ -793,7 +793,9 @@ mod tests {
         let additional_allocations = large.allocation_count - small.allocation_count;
 
         assert_eq!(1_u64 << additional_allocations, 4096 / 64);
-        assert_eq!(large.allocated_bytes + 4, (small.allocated_bytes + 4) * 64);
+
+        // Each buffer starts with 16 bytes and doubles, so all of them together have 16 bytes less than twice the last.
+        assert_eq!(large.allocated_bytes + 16, (small.allocated_bytes + 16) * 64);
     }
 
     #[test]
