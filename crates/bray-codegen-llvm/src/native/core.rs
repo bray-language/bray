@@ -271,15 +271,6 @@ fn root_start_type(context: &Context) -> StructType<'_> {
     context.struct_type(&[context.i32_type().into(), context.i64_type().into()], false)
 }
 
-pub(crate) fn runtime_configuration_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-) -> StructType<'context> {
-    let usize = pointer_integer_type(context, target);
-
-    context.struct_type(&[usize.into(), usize.into(), context.i32_type().into()], false)
-}
-
 pub(super) fn frame_state_type(context: &Context) -> StructType<'_> {
     context.struct_type(&[context.i32_type().into(), context.i32_type().into()], false)
 }
@@ -338,8 +329,7 @@ pub(crate) fn declare_runtime_function<'context>(
 pub(super) fn aggregate_is_indirect(kind: RuntimeAbiType) -> bool {
     matches!(
         kind,
-        RuntimeAbiType::Configuration
-            | RuntimeAbiType::RootStart
+        RuntimeAbiType::RootStart
             | RuntimeAbiType::RunOutcome
             | RuntimeAbiType::TaskAllocation
             | RuntimeAbiType::FrameProgress
@@ -362,7 +352,6 @@ pub(super) fn runtime_value_type<'context>(
         RuntimeAbiType::Pointer | RuntimeAbiType::PanicReportPointer => {
             context.ptr_type(AddressSpace::default()).into()
         }
-        RuntimeAbiType::Configuration => runtime_configuration_type(context, target).into(),
         RuntimeAbiType::RootStart => root_start_type(context).into(),
         RuntimeAbiType::RunOutcome => run_outcome_type(context, target).into(),
         RuntimeAbiType::PanicReport => panic_report_type(context).into(),
@@ -455,7 +444,7 @@ mod tests {
                 if let (Some(actual), Some(expected)) = (actual, role.native_signature()) {
                     let indirect = super::runtime_indirect_result_type(&context, &target, role).is_some();
 
-                    // Aggregate inputs, including the configuration record, pass indirectly.
+                    // An aggregate input passes indirectly.
                     assert_eq!(
                         usize::try_from(actual.count_param_types()).expect("parameter count fits"),
                         expected.parameters().len() + usize::from(indirect),

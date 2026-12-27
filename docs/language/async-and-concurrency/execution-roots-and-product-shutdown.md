@@ -39,11 +39,8 @@ source-visible `Task<T>` because the product host, rather than Bray source, owns
 The threads that run tasks are product infrastructure. They are not source-visible `std.thread.Thread<T>` children and
 cannot be joined, detached, or retained by source.
 
-Product and runtime configuration can impose hard limits on runtime tasks, native threads, and child processes. Ordinary
-`std.parallel.Budget<Domain>` values are algorithm-local concurrency bounds. They do not represent or reserve the host's
-hard-limit authority. Runtime limits bound the number of threads that run tasks and can queue ready tasks. Native-thread
-and process limits surface through their ordinary recoverable creation errors. A parallel algorithm remains subject to
-both its library permit and those underlying rules.
+A build sets no limit for tasks, threads or child processes, because the same program can run on computers of any size.
+When the target can't create another thread or child process, the creation returns its ordinary error.
 
 ## Main-thread execution
 

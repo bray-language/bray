@@ -10,7 +10,7 @@ using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.host.product;
 
-internal func create(pos capabilities: u32, main: u64, limit: usize) -> Reference?
+internal func create(pos capabilities: u32, main: u64) -> Reference?
     requires(trusted bray.runtime.bootstrap.host.product.native_host())
     ensures(
         result matches none || trusted retained(owner = optional_reference(&result)) && trusted owned_reference(
@@ -24,7 +24,6 @@ internal func create(pos capabilities: u32, main: u64, limit: usize) -> Referenc
         references = core.atomic.initialize<usize>(1),
         capabilities = capabilities,
         main = core.atomic.initialize<u64>(main),
-        limit = limit,
         state = std.sync.SpinLock<State>(
             {
                 worker_closed = false,
@@ -34,7 +33,6 @@ internal func create(pos capabilities: u32, main: u64, limit: usize) -> Referenc
                 free_queue = 0,
                 head = 0,
                 tail = 0,
-                running = 0,
                 movable = 0,
                 readied = 0,
                 walks = 0,

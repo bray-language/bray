@@ -182,7 +182,6 @@ trusted internal func register(
         row.waiter = 0;
         row.lane = lane;
         row.pending = false;
-        row.slot = false;
         row.watched = false;
         row.driver = driver;
 

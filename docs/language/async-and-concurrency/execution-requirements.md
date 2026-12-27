@@ -84,7 +84,7 @@ A program can wait forever. This can happen when:
 - runs wait for each other, or a run waits for itself,
 - an endpoint of a channel stays alive but is never used again,
 - a thread blocks until a task that is bound to it makes progress,
-- every thread that the product allows is blocked until waiting work makes progress.
+- every thread that the target allows is blocked until waiting work makes progress.
 
 ## Invocation and execution example
 

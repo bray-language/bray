@@ -17,8 +17,7 @@ using internal bray.runtime.bootstrap.pool;
 // The execution constructor derives its queue from this exact pin. On
 // rejection, retire the independent queue count and return the same pin.
 trusted internal func create_execution(
-    pos execution: bray.runtime.bootstrap.execution.Reference,
-    limit: usize
+    pos execution: bray.runtime.bootstrap.execution.Reference
 ) -> Result<Reference, bray.runtime.bootstrap.execution.Reference>
     requires(
         trusted bray.runtime.bootstrap.execution.retained(owner = &execution),
@@ -39,7 +38,7 @@ trusted internal func create_execution(
         trusted bray.runtime.bootstrap.execution.scheduler_reference(&execution)
     );
 
-    match consume trusted create(scheduler, execution, limit = limit)
+    match consume trusted create(scheduler, execution)
     {
         case Ok(owner) { return Ok(owner); }
         case Error((rejected_scheduler, rejected))
@@ -58,8 +57,7 @@ trusted internal func create_execution(
 
 internal func create(
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    pos execution: bray.runtime.bootstrap.execution.Reference?,
-    limit: usize
+    pos execution: bray.runtime.bootstrap.execution.Reference?
 ) -> Result<Reference, (bray.runtime.bootstrap.scheduler.Reference, bray.runtime.bootstrap.execution.Reference?)>
     requires(
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
@@ -91,14 +89,13 @@ internal func create(
         return Error(rejected);
     }
 
-    return Ok(trusted initialize(memory, scheduler, execution = execution, limit = limit));
+    return Ok(trusted initialize(memory, scheduler, execution = execution));
 }
 
 trusted internal func initialize(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
-    execution: bray.runtime.bootstrap.execution.Reference?,
-    limit: usize
+    execution: bray.runtime.bootstrap.execution.Reference?
 ) -> Reference
     requires(
         trusted core.memory.valid_write<Domain>(pointer = memory.address, count = 1),
@@ -117,7 +114,6 @@ trusted internal func initialize(
         {
             scheduler = scheduler,
             execution = execution,
-            limit = limit,
             poll_service = poll_service,
             wait_service = wait_service,
             retire_service = retire_backing,

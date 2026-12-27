@@ -10,9 +10,9 @@ use inkwell::values::{BasicValueEnum, IntValue};
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn initialize_host_runtime(&mut self, runtime: MirRuntimeReference) -> Result<(), CodegenFailure> {
         let returned = if runtime.role() == RuntimeAbiRole::MainThreadLaneStartup {
-            let configuration = self.execution_configuration()?;
+            let capabilities = self.execution_capabilities();
 
-            self.invoke_native_runtime(runtime, &[configuration])?
+            self.invoke_native_runtime(runtime, &[capabilities])?
         } else {
             self.invoke_native_runtime(runtime, &[])?
         };
@@ -24,18 +24,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.require_initialization(status)
     }
 
-    fn execution_configuration(&self) -> Result<BasicValueEnum<'context>, CodegenFailure> {
+    fn execution_capabilities(&self) -> BasicValueEnum<'context> {
         let bray_ir::MirUnitKind::ExecutableHost(host) = self.unit.kind() else {
             panic!("runtime initialization belongs to an executable host");
         };
-
-        let context = self.types.context();
-        let usize = crate::native::pointer_integer_type(context, self.request.target());
-
-        let capacity = host
-            .capacity_limits()
-            .tasks()
-            .map_or(u64::MAX, |capacity| u64::from(capacity.get()));
 
         // Local and migratable placement are queue capabilities. Actual worker
         // service demand remains separate from these scalar selection bits.
@@ -59,15 +51,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 }
             });
 
-        let configuration_type = crate::native::runtime_configuration_type(context, self.request.target());
-
-        let configuration = configuration_type.const_named_struct(&[
-            usize.const_int(capacity, false).into(),
-            usize.const_all_ones().into(),
-            context.i32_type().const_int(capabilities, false).into(),
-        ]);
-
-        Ok(configuration.into())
+        self.types.context().i32_type().const_int(capabilities, false).into()
     }
 
     fn require_initialization(&mut self, status: IntValue<'context>) -> Result<(), CodegenFailure> {

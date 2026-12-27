@@ -878,12 +878,11 @@ authority. Its domain parameter prevents passing a task budget to a thread or pr
 `Permit<Domain>` authorizes one active child in that domain. The child operation retains the permit until its terminal
 outcome and payload lifecycle have been resolved.
 
-Independent budgets can collectively request more work than the machine or product can supply. Runtime limits bound the
-number of threads that run tasks and queue excess ready tasks without changing the infallible source contract of
-`Future<T>.start()`. Native-thread and child-process hard limits are enforced through their recoverable creation errors.
-`Future<T>.start()` does not consult or charge a `Budget<TaskDomain>`. An operation using a budget acquires a permit
-before calling `start()`. Thread and process operations likewise acquire a permit before invoking their fallible
-creation operations and release it only after terminal observation.
+Budgets don't know of each other, so together they can ask for more work than the machine can supply. Ready tasks then
+wait for a thread, and `Future<T>.start()` still can't fail. When the target can't create another thread or child
+process, the creation returns its ordinary error. `Future<T>.start()` does not consult or charge a `Budget<TaskDomain>`.
+An operation using a budget acquires a permit before calling `start()`. Thread and process operations likewise acquire a
+permit before invoking their fallible creation operations and release it only after terminal observation.
 
 `try_acquire` returns `none` immediately when no capacity is available. `acquire` admits waiters in registration order
 and suspends until a permit is available. `acquire_blocking` uses the same admission order while blocking its

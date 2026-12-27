@@ -44,7 +44,7 @@ const FOLLOWER: bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Follower
 @test
 trusted func ready_tasks_are_taken_in_the_order_of_their_wakes()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let first = trusted admit(&owner, 1);
     let second = trusted admit(&owner, 2);
 
@@ -58,7 +58,7 @@ trusted func ready_tasks_are_taken_in_the_order_of_their_wakes()
 @test
 trusted func a_yielding_task_goes_behind_the_ready_tasks()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let yielding = trusted admit(&owner, 1);
     let ready = trusted admit(&owner, 2);
 
@@ -74,7 +74,7 @@ trusted func a_yielding_task_goes_behind_the_ready_tasks()
 @test
 trusted func repeated_wakes_of_a_queued_task_count_once()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let task = trusted admit(&owner, 1);
 
     assert(trusted wake(&owner, task) == 1);
@@ -87,7 +87,7 @@ trusted func repeated_wakes_of_a_queued_task_count_once()
 @test
 trusted func a_wake_during_a_run_queues_the_task_again()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let task = trusted admit(&owner, 1);
 
     assert(trusted wake(&owner, task) == 1);
@@ -102,7 +102,7 @@ trusted func a_wake_during_a_run_queues_the_task_again()
 @test
 trusted func a_movable_task_keeps_its_turn_until_it_has_a_worker()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let task = trusted admit(&owner, 1);
 
     assert(trusted wake(&owner, task) == 1);
@@ -128,7 +128,7 @@ trusted func a_movable_task_keeps_its_turn_until_it_has_a_worker()
 @test
 trusted func a_blocked_task_is_replaced_only_when_another_task_can_move()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let blocked = trusted admit(&owner, 1);
 
     let bound = trusted admit_to(
@@ -185,7 +185,7 @@ trusted func a_blocked_task_is_replaced_only_when_another_task_can_move()
 @test
 trusted func a_task_that_continues_is_ready_when_its_turn_ends()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let task = trusted admit(&owner, 1);
 
     assert(trusted wake(&owner, task) == 1);
@@ -210,7 +210,7 @@ trusted func a_task_that_continues_is_ready_when_its_turn_ends()
 @test
 trusted func a_wake_cannot_reach_an_ended_task_or_its_successor()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let ended = trusted admit(&owner, 1);
 
     assert(trusted wake(&owner, ended) == 1);
@@ -230,7 +230,7 @@ trusted func a_wake_cannot_reach_an_ended_task_or_its_successor()
 @test
 trusted func a_started_task_is_ready_at_once()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
 
     trusted start(&owner, 1, 0);
 
@@ -242,7 +242,7 @@ trusted func a_started_task_is_ready_at_once()
 @test
 trusted func the_end_of_a_task_wakes_the_one_that_waits_for_it()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let waiting = trusted admit(&owner, 1);
 
     trusted start(&owner, 2, waiting);
@@ -256,7 +256,7 @@ trusted func the_end_of_a_task_wakes_the_one_that_waits_for_it()
 @test
 trusted func the_end_of_a_turn_takes_the_next_task()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let first = trusted admit(&owner, 1);
     let second = trusted admit(&owner, 2);
 
@@ -274,7 +274,7 @@ trusted func the_end_of_a_turn_takes_the_next_task()
 @test
 trusted func the_end_of_a_task_takes_the_one_that_waits_for_it()
 {
-    let owner = scheduler(limit = 1);
+    let owner = scheduler();
     let waiting = trusted admit(&owner, 1);
     let ending = trusted admit(&owner, 2);
 
@@ -302,7 +302,7 @@ trusted func the_end_of_a_task_takes_the_one_that_waits_for_it()
 @test
 trusted func a_task_belongs_to_the_one_that_receives_the_result_of_its_starter()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let receiver = trusted admit(&owner, 1);
     let starter = trusted admit(&owner, 2);
 
@@ -324,7 +324,7 @@ trusted func a_task_belongs_to_the_one_that_receives_the_result_of_its_starter()
 @test
 trusted func an_ended_task_keeps_its_row_until_the_receiver_of_its_tasks_is_known()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
     let starter = trusted admit(&owner, 1);
 
     trusted start(&owner, 2, starter);
@@ -347,63 +347,9 @@ trusted func an_ended_task_keeps_its_row_until_the_receiver_of_its_tasks_is_know
 }
 
 @test
-trusted func the_limit_counts_running_tasks_and_not_admitted_ones()
-{
-    let owner = scheduler(limit = 1);
-    let first = trusted admit(&owner, 1);
-    let second = trusted admit(&owner, 2);
-
-    assert(trusted wake(&owner, first) == 1);
-    assert(trusted wake(&owner, second) == 1);
-    assert(trusted taken_task(&owner) == 1);
-    assert(trusted taken_task(&owner) == 0);
-    assert(trusted suspend(&owner, first));
-    assert(trusted taken_task(&owner) == 2);
-}
-
-@test
-trusted func a_parked_task_lends_its_slot_and_stays_claimed()
-{
-    let owner = scheduler(limit = 1);
-    let parked = trusted admit(&owner, 1);
-    let other = trusted admit(&owner, 2);
-
-    assert(trusted wake(&owner, parked) == 1);
-    assert(trusted wake(&owner, other) == 1);
-    assert(trusted taken_task(&owner) == 1);
-
-    assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, registration = parked) == 1
-    );
-
-    assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.release_slot(&owner, registration = parked) == 0
-    );
-
-    assert(trusted wake(&owner, parked) == 0);
-    assert(trusted taken_task(&owner) == 2);
-    assert(trusted taken_task(&owner) == 0);
-
-    // The other task uses the only slot, so the parked one can't continue yet.
-    assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, registration = parked) == 0
-    );
-
-    assert(trusted suspend(&owner, other));
-
-    assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.acquire_slot(&owner, registration = parked) == 1
-    );
-
-    assert(trusted taken_task(&owner) == 0);
-    assert(trusted suspend(&owner, parked));
-    assert(trusted taken_task(&owner) == 1);
-}
-
-@test
 trusted func a_task_bound_to_a_thread_waits_for_that_thread()
 {
-    let owner = scheduler(limit = 8);
+    let owner = scheduler();
 
     let task = trusted admit_to(
         &owner,
@@ -470,7 +416,7 @@ func a_task_wakes_only_the_threads_that_can_take_it()
 @test
 trusted func admission_grows_past_the_first_storage()
 {
-    let owner = scheduler(limit = 100);
+    let owner = scheduler();
     let mut task: u64 = 1;
 
     while task <= 100
@@ -493,7 +439,7 @@ trusted func admission_grows_past_the_first_storage()
 @test
 trusted func main_work_takes_its_turn_between_movable_tasks()
 {
-    let owner = scheduler(limit = 1);
+    let owner = scheduler();
     let mut task: u64 = 1;
     let mut first: u64 = 0;
 
@@ -591,7 +537,7 @@ func lane_status(capabilities: u32, affinity: u32, lanes: u32) -> u32
     return status;
 }
 
-trusted func scheduler(limit: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference
+trusted func scheduler() -> bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.Reference
     ensures(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.retained(owner = &result),
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.owned_reference(owner = &result)
@@ -602,11 +548,7 @@ trusted func scheduler(limit: usize) -> bray_runtime_bootstrap.bray.runtime.boot
 
     permit();
 
-    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(
-        LANES,
-        main = THREAD,
-        limit = limit
-    )
+    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(LANES, main = THREAD)
     {
         case ?owner { return owner; }
         case none { panic("no memory for the scheduler"); }

@@ -7,7 +7,7 @@ using std.memory;
 using internal bray.runtime.bootstrap.host;
 
 // This call scope owns the displaced attachment context and its counted view.
-// The enclosing dispatch remains intact while its quota claim is suspended.
+// The enclosing dispatch remains intact.
 // Its holder finishes it explicitly after securing the result of the entered work,
 // which cannot unwind. The scope therefore needs no report record of its own, and
 // an entry that only ends accepted work cannot be refused.
@@ -17,7 +17,6 @@ internal struct EntryScope
     mut operation: Current?;
     mut previous: bray.runtime.bootstrap.host.ExecutionOwner?;
     isolated: bool;
-    suspended: bool;
     mut status: u32;
 }
 
@@ -41,7 +40,7 @@ internal const func present_current(pos owner: &(Current?)) -> &Current
 }
 
 // Nested root work borrows its installed context. The displaced parent's view
-// stays separate for quota restoration and is never selected as the nested run.
+// stays separate and is never selected as the nested run.
 trusted internal func entry_current(pos owner: &EntryScope) -> &Current
     requires(trusted entry_scope_owned(owner = owner))
     ensures(trusted entry_scope_owned(owner = owner), trusted view_owned(owner = &result.acquisition))
@@ -77,28 +76,20 @@ trusted internal func entry_scope(pos isolate: bool) -> EntryScope
             operation = none,
             previous = none,
             isolated = false,
-            suspended = false,
             status = 0
         };
     }
 
-    let suspended = trusted suspend_current(&selected);
     let (exchanged, previous) = trusted bray.runtime.bootstrap.host.exchange_attachment_execution(none);
 
     if exchanged != 0
     {
-        if suspended
-        {
-            trusted resume_current(&selected);
-        }
-
         return
         {
             current = selected,
             operation = none,
             previous = none,
             isolated = false,
-            suspended = false,
             status = exchanged
         };
     }
@@ -117,7 +108,6 @@ trusted internal func entry_scope(pos isolate: bool) -> EntryScope
         operation = none,
         previous = previous,
         isolated = true,
-        suspended = suspended,
         status = status
     };
 }
@@ -135,7 +125,6 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
     // attachment owner cannot replace the independent counted Current value.
     let isolated = owner.isolated;
 
-    let suspended = owner.suspended;
     let status = owner.status;
 
     let take = trusted lambda(pos owner: EntryScope) -> (Current, bray.runtime.bootstrap.host.ExecutionOwner?, Current?)
@@ -184,11 +173,6 @@ trusted internal func finish_entry_scope(pos owner: EntryScope) -> u32
     let retirement = trusted retire_entry_execution(&selected, previous = &saved);
 
     trusted restore_entry_execution(&selected, previous = &mut saved);
-
-    if suspended
-    {
-        trusted resume_current(&selected);
-    }
 
     return if status != 0
     {
@@ -277,49 +261,3 @@ trusted internal func restore_entry_execution(
 
     trusted core.target.abort();
 }
-
-trusted internal func suspend_current(pos selected: &Current) -> bool
-    requires(trusted view_owned(owner = &selected.acquisition))
-    ensures(trusted view_owned(owner = &selected.acquisition))
-    uses(foreign_call)
-{
-    if selected.status != 0
-    {
-        return false;
-    }
-
-    if let ?binding = trusted binding_storage(selected)
-    {
-        trusted authorize_binding_entry(selected);
-
-        return trusted binding.suspend(selected.pointer) != 0;
-    }
-
-    return false;
-}
-
-trusted internal func resume_current(pos selected: &Current)
-    requires(trusted view_owned(owner = &selected.acquisition))
-    ensures(trusted view_owned(owner = &selected.acquisition))
-    uses(foreign_call, intrinsic)
-{
-    if selected.status != 0
-    {
-        trusted core.target.abort();
-    }
-
-    if let ?binding = trusted binding_storage(selected)
-    {
-        trusted authorize_binding_entry(selected);
-        trusted binding.resume(selected.pointer);
-
-        return;
-    }
-
-    trusted core.target.abort();
-}
-
-trusted internal func authorize_binding_entry(pos selected: &Current)
-    requires(trusted view_owned(owner = &selected.acquisition), selected.status == 0)
-    ensures(trusted view_owned(owner = &selected.acquisition), trusted driver_binding_entry(context = selected.pointer))
-    executes(pure, total) {}

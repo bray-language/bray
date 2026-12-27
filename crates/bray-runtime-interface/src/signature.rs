@@ -20,8 +20,6 @@ pub enum RuntimeAbiType {
     Usize,
     /// Address of byte storage or a native callback.
     Pointer,
-    /// Execution limits and optional native provider callbacks.
-    Configuration,
     /// Root-start status and root handle.
     RootStart,
     /// Movable panic primary and detached outgoing ownership.

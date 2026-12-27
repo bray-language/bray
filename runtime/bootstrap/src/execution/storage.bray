@@ -36,7 +36,6 @@ trusted internal func initialize_domain(
     pos memory: core.memory.OwnedPointer<Domain>,
     pos scheduler: bray.runtime.bootstrap.scheduler.Reference,
     arena: bray.runtime.bootstrap.task.ArenaReference,
-    configuration: Configuration,
     services: Services,
     shared: bool
 ) -> Owner
@@ -45,7 +44,6 @@ trusted internal func initialize_domain(
         trusted core.memory.aligned_for<Domain>(pointer = memory.address),
         trusted bray.runtime.bootstrap.scheduler.retained(owner = &scheduler),
         trusted bray.runtime.bootstrap.scheduler.owned_reference(owner = &scheduler),
-        trusted native_configuration(owner = &configuration),
         trusted bray.runtime.bootstrap.task.arena_retained(owner = &arena)
     )
     ensures(
@@ -70,7 +68,6 @@ trusted internal func initialize_domain(
             scheduler = scheduler,
             identity = identity,
             arena = arena,
-            configuration = configuration,
             owners = core.atomic.initialize<usize>(1),
             pins = core.atomic.initialize<usize>(1),
             shared = shared,
@@ -101,8 +98,7 @@ trusted internal func domain(pos owner: &Reference) -> &Domain
         trusted bray.runtime.bootstrap.task.arena_retained(owner = &result.arena),
         trusted std.sync.once.valid(&result.workers.instance),
         trusted std.sync.once.valid(&result.deadlines.instance),
-        trusted std.sync.spin_lock.valid(&result.failure.instance),
-        trusted native_configuration(owner = &result.configuration)
+        trusted std.sync.spin_lock.valid(&result.failure.instance)
     )
     executes(pure, total)
     uses(raw_memory, unchecked_alias)

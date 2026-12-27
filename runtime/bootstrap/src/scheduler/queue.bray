@@ -267,7 +267,7 @@ trusted internal func finish_registration(
     let waiting = index_of(state, registration = waiter);
     let row = entry(state, index);
 
-    if !(row.phase matches Phase.Runs) || !row.slot
+    if !(row.phase matches Phase.Runs)
     {
         trusted core.target.abort();
     }
@@ -276,7 +276,6 @@ trusted internal func finish_registration(
     let below = row.waiter;
     let childless = row.first_child == 0;
 
-    row.slot = false;
     row.phase = Phase.Ended;
 
     let receiver = if waiting == 0
@@ -295,11 +294,10 @@ trusted internal func finish_registration(
         vacate(state, index, receiver = receiver);
     }
 
-    let freed = release_running(state, limit = value.limit);
     let woken = waiting != 0 && make_ready(state, waiting);
-    let following = take_next(state, limit = value.limit, follower = follower, takes = takes);
+    let following = take_next(state, follower = follower, takes = takes);
 
-    let audience = if watched || freed || state.selective
+    let audience = if watched || state.selective
     {
         yield Audience.Everyone;
     }
@@ -360,14 +358,4 @@ trusted internal func vacate(pos state: &mut State, pos index: usize, receiver: 
     {
         state.movable -= 1;
     }
-}
-
-// Gives a slot back. A thread can wait for it only if every slot was in use.
-trusted internal func release_running(pos state: &mut State, limit: usize) -> bool
-{
-    let full = state.running == limit;
-
-    state.running -= 1;
-
-    return full;
 }
