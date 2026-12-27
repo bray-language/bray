@@ -33,7 +33,7 @@ func thread_errors_name_the_code_of_the_system() -> Result<unit, std.memory.Memo
     try assert_text<std.thread.ThreadError>(
         &creation,
         "   the system couldn't create the thread (error 11)",
-        width = 52
+        width = 51
     );
 
     try assert_text<std.thread.ThreadNameError>(&invalid, "the system can't represent the name of the thread");
