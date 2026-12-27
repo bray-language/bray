@@ -22,11 +22,11 @@ use bray_symbols::{
 use super::super::PackageInterfaceExportError;
 use super::super::template::export_checked_source_template;
 use crate::compilation::Compilation;
-use crate::compilation::binder::{CompilationBindingContext, own_entry_count};
+use crate::compilation::binder::{CompilationBindingContext, own_entry_count, visible_generic_parameters};
 use crate::compilation::trait_refinement::refined_trait_application;
 
 use super::context::SemanticExporter;
-use super::defaults::{generic_parameters, push_declaration_template};
+use super::defaults::push_declaration_template;
 
 use super::templates::{checked_constraint_expression, incomplete};
 
@@ -152,8 +152,12 @@ pub(super) fn export_callable_semantics(
 
         let key = BoundUnitKey::contract_clause(owner, expression.unit_syntax()).ok_or_else(|| incomplete(symbol))?;
 
-        let inputs = callable_template_inputs(compilation, signature.value(), generic_parameters(binder, symbol)?)
-            .map_err(super::super::fact_query_export_error)?;
+        let inputs = callable_template_inputs(
+            compilation,
+            signature.value(),
+            visible_generic_parameters(binder.symbols(), symbol),
+        )
+        .map_err(super::super::fact_query_export_error)?;
 
         let checked = export_checked_source_template(
             compilation,

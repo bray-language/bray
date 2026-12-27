@@ -1215,3 +1215,55 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
         );
     }
 }
+
+#[test]
+fn a_constant_checks_a_requirement_on_a_parameter_of_the_enclosing_type() {
+    let provider = compilation(
+        r#"
+        module api;
+
+        struct Table<const N: usize>
+        {
+            count: usize;
+
+            const construct counted(pos count: usize) -> Self
+                requires(assert(count >= N, "the count covers the table"))
+            {
+                return { count = count, };
+            }
+
+            const func above(pos index: usize) -> usize
+                requires(index > N)
+            {
+                return self.count + index;
+            }
+        }
+
+        const LOCAL: usize = Table<4>.counted(5).above(6);
+        "#,
+    );
+
+    assert!(provider.check_diagnostics().is_empty(), "{:#?}", provider.check_diagnostics());
+
+    let consumer = crate::test_support::compilation_with_dependencies(
+        r#"
+        module app;
+
+        using example.package.api;
+
+        const IMPORTED: usize = example.package.api.Table<4>.counted(5).above(6);
+        "#,
+        [super::fixtures::implementation_dependency(export(&provider))],
+    );
+
+    assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
+
+    for (checked, name) in [(&provider, "LOCAL"), (&consumer, "IMPORTED")] {
+        let value = super::fixtures::source_constant_value(checked, name);
+
+        assert!(
+            matches!(value.kind(), bray_symbols::ConstantValueKind::Integer(value) if value.to_u64() == Some(11)),
+            "{name}: {value:?}"
+        );
+    }
+}
