@@ -1,22 +1,26 @@
 use std::process::ExitCode;
 
+use bray_target::NativeTarget;
+
 use super::workspace::RustWorkspace;
 use super::{
     codegen, dependencies, emission, linker, lowering, memory, native_execution, parser, semantic, target_parity,
 };
 use xtask::{command, workspace};
 
-const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | dependencies | lowering | memory | codegen | emission | linker | target-parity | native-execution]";
+const USAGE: &str = "usage: cargo xtask readiness [parser | semantic | diagnostics | dependencies | lowering | memory | codegen | emission | linker | target-parity | native-execution [--target <triple>]]";
 
 pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let audit = arguments.next();
 
     if audit.as_deref() == Some("native-execution") {
         return finish(
-            command::reject_trailing_argument(arguments)
-                .and_then(|()| workspace::root())
-                .and_then(|root| {
-                    xtask::progress::run("Auditing native execution readiness", || native_execution::audit(&root))
+            native_execution_target(arguments)
+                .and_then(|target| workspace::root().map(|root| (root, target)))
+                .and_then(|(root, target)| {
+                    xtask::progress::run("Auditing native execution readiness", || {
+                        native_execution::audit(&root, target)
+                    })
                 }),
         );
     }
@@ -27,6 +31,30 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
         .and_then(|workspace| run_audit(audit.as_deref(), &workspace));
 
     finish(result)
+}
+
+/// Selects the target whose programs the native-execution audit builds and runs, which defaults to the host.
+fn native_execution_target(mut arguments: impl Iterator<Item = String>) -> Result<NativeTarget, String> {
+    let host = NativeTarget::current()
+        .ok_or_else(|| "native execution readiness requires a supported compiler host".to_owned())?;
+
+    let target = match arguments.next().as_deref() {
+        None => host,
+        Some("--target") => {
+            let value = arguments.next().ok_or_else(|| "missing value for --target".to_owned())?;
+
+            crate::bundle::parse_target(value).map_err(|error| error.to_string())?
+        }
+        Some(argument) => return Err(format!("unexpected argument: {argument}")),
+    };
+
+    command::reject_trailing_argument(arguments)?;
+
+    if !crate::native_toolchain::host_runs(host, target) {
+        return Err(format!("{} cannot run programs for {}", host.as_str(), target.as_str()));
+    }
+
+    Ok(target)
 }
 
 fn finish(result: Result<(), String>) -> ExitCode {

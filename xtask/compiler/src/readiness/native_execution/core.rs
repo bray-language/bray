@@ -37,10 +37,7 @@ pub(super) struct NativeAuditTarget<'audit> {
     pub(super) runtime: &'audit Path,
 }
 
-pub(crate) fn audit(root: &Path) -> Result<(), String> {
-    let target = NativeTarget::current()
-        .ok_or_else(|| "native execution readiness requires a supported compiler host".to_owned())?;
-
+pub(crate) fn audit(root: &Path, target: NativeTarget) -> Result<(), String> {
     crate::native_toolchain::build_compiler(root)?;
 
     let (runtime, standard_library) = crate::native_toolchain::prepare_bundles(root, target)?;

@@ -74,8 +74,8 @@ that affects ARM and didn't run there names ARM as not executed.
 The `macOS tests` workflow runs the same jobs on `macos-15` every night, except the performance corpus. GitHub often has
 no free Mac and then cancels a job with the message that no runner acquired it. That says nothing about the code, so
 rerun the cancelled jobs. The workflow is separate from the other nightly run, so that such a job can't make that one
-fail. A run on macOS also builds the smoke programs, the standard library tests and the operating-system binding probe
-for Intel Macs and runs them with Rosetta. It runs no other test for Intel.
+fail. A run on macOS also builds the smoke programs, the standard library tests, the native execution fixtures and the
+operating-system binding probe for Intel Macs and runs them with Rosetta. It runs no other test for Intel.
 
 Pull request CI has no macOS job. It checks the Bray source of the standard library and the runtime for macOS, but not
 the source of their tests, it runs no program there, and it lints no Rust code under a macOS-only `cfg`. When a change
@@ -91,7 +91,7 @@ workflow:
 | `compilation-tests`      | Builds and runs the [compiler tests](#compiler-test-tiers) of `bray-compilation`            |
 | `compiler-crate-tests`   | Builds and runs the compiler tests of every other compiler package, runs the examples in documentation comments, checks how fast the language server answers after an edit, then runs clippy over the workspace |
 | `runtime-artifact-smoke` | Runs the readiness audits and the runtime artifact smoke test                               |
-| `intel-mac-programs`     | Runs the runtime artifact smoke test and the standard library tests for Intel Macs with Rosetta, on macOS only |
+| `intel-mac-programs`     | Runs the runtime artifact smoke test, the standard library tests and native readiness for Intel Macs with Rosetta, on macOS only |
 | `standard-library-api`   | Runs the standard library API and outcome tests                                             |
 | `native-execution`       | Runs the standard library Unicode, provider and interoperability audits, [`standard-library verify`](standard-library.md#verify-conformance-and-reproducibility), then native readiness |
 | `performance-corpus`     | Runs the performance corpus, nightly and manual runs only                                   |
@@ -362,7 +362,8 @@ cargo xtask readiness native-execution
 The default readiness command excludes native execution. Pass `parser`, `semantic`, `diagnostics`, `dependencies`,
 `lowering`, `memory`, `codegen`, `emission`, `linker`, or `target-parity` to run one structural audit. The command parses
 the Rust workspace once and shares that corpus across every selected audit. Pass `native-execution` to compile Bray fixtures
-twice, inspect their native objects, and execute the linked products. Ordinary Rust test runs do not run these
+twice, inspect their native objects, and execute the linked products. Its default target is
+the host. An ARM Mac with Rosetta also accepts `--target x86_64-apple-darwin`. Ordinary Rust test runs do not run these
 comparatively expensive repository-wide and toolchain checks. Compiler CI runs the structural audits on Linux and
 Windows for every pull request that changes code or the grammar.
 

@@ -168,8 +168,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler runtime-artifact smoke-test
 
-  # Builds the standard library, its tests, the runtime and the smoke programs for Intel Macs, and runs the programs with
-  # Rosetta.
+  # Builds the standard library, its tests, the runtime, the smoke programs and the native execution fixtures for Intel
+  # Macs, and runs the programs with Rosetta.
   # LLVM publishes no toolchain for Intel Macs, so nothing can be built on one.
   intel-mac-programs:
     if: ${{ startsWith(inputs.os, 'macos-') }}
@@ -192,6 +192,9 @@ jobs:
       - name: Run the standard library tests for Intel Macs
         if: ${{ !cancelled() }}
         run: ./target/ci/xtask-compiler standard-library test --target x86_64-apple-darwin
+      - name: Run the native execution readiness checks for Intel Macs
+        if: ${{ !cancelled() }}
+        run: ./target/ci/xtask-compiler readiness native-execution --target x86_64-apple-darwin
 
   # Builds the standard library API and outcome test products with `bray` and runs them.
   standard-library-api:
