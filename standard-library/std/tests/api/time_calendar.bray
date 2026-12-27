@@ -225,6 +225,6 @@ func dates_are_map_keys()
 
     _ = events.insert(date(2026, 8, 30), 1);
 
-    assert(events.contains_key(&date(2026, 8, 30)));
-    assert(!events.contains_key(&date(2026, 8, 31)));
+    assert(events.contains(&date(2026, 8, 30)));
+    assert(!events.contains(&date(2026, 8, 31)));
 }
