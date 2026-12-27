@@ -39,6 +39,10 @@ enum DiagnosticPatternMissingCaseJson {
     UnionVariant {
         name: String,
     },
+    Inside {
+        case: Box<Self>,
+        missing: Box<Self>,
+    },
     RemainingValues,
 }
 
@@ -51,6 +55,10 @@ impl DiagnosticPatternMissingCaseJson {
             bray_diagnostics::DiagnosticPatternMissingCase::UnionVariant(name) => {
                 Self::UnionVariant { name: name.as_str().to_owned() }
             }
+            bray_diagnostics::DiagnosticPatternMissingCase::Inside { case, missing } => Self::Inside {
+                case: Box::new(Self::from_case(case)),
+                missing: Box::new(Self::from_case(missing)),
+            },
             bray_diagnostics::DiagnosticPatternMissingCase::RemainingValues => Self::RemainingValues,
         }
     }

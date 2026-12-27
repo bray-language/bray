@@ -328,3 +328,114 @@ fn patterns_reject_refutable_declaration_patterns() {
 
     assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingRefutablePattern);
 }
+
+const NESTED_COVERAGE_DECLARATIONS: &str = r#"
+union Reason { Big; Odd; }
+union Shape { Circle(radius: i32, filled: bool); Empty; }
+struct Setting { on: bool; level: i32; }
+"#;
+
+/// Checks a `match` on a value of type `subject` and returns its diagnostics as text.
+fn nested_coverage(subject: &str, arms: &str) -> Vec<String> {
+    let compilation = compilation(&format!(
+        "module app;\n{NESTED_COVERAGE_DECLARATIONS}\nfunc main(value: {subject})\n{{\n    match value\n    {{\n{arms}\n    }}\n}}\n"
+    ));
+
+    let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
+
+    analysis
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let missing = diagnostic.args().iter().find_map(|arg| match arg.value() {
+                DiagnosticArgValue::PatternCoverage(coverage) => {
+                    Some(coverage.missing().iter().map(missing_case).collect::<Vec<_>>().join(", "))
+                }
+                _ => None,
+            });
+
+            missing.unwrap_or_else(|| format!("{:?}", diagnostic.kind()))
+        })
+        .collect()
+}
+
+fn missing_case(case: &DiagnosticPatternMissingCase) -> String {
+    match case {
+        DiagnosticPatternMissingCase::NullableAbsent => "none".to_owned(),
+        DiagnosticPatternMissingCase::NullablePresent => "?".to_owned(),
+        DiagnosticPatternMissingCase::Boolean(value) => value.to_string(),
+        DiagnosticPatternMissingCase::UnionVariant(name) => name.as_str().to_owned(),
+        DiagnosticPatternMissingCase::Inside { case, missing } => {
+            format!("{}({})", missing_case(case), missing_case(missing))
+        }
+        DiagnosticPatternMissingCase::RemainingValues => "_".to_owned(),
+    }
+}
+
+#[test]
+fn arms_can_cover_a_case_together() {
+    let covered = [
+        (
+            "Result<i32, Reason>",
+            "case Ok(_) {} case Error(Reason.Big) {} case Error(Reason.Odd) {}",
+        ),
+        (
+            "Result<i32, Reason>",
+            "case Error(Reason.Big | Reason.Odd) {} case Ok(1) {} case Ok(_) {}",
+        ),
+        ("&Result<i32, Reason>", "case Ok(_) {} case Error(.Big) {} case Error(.Odd) {}"),
+        ("Reason??", "case none {} case ?none {} case ??Reason.Big {} case ??Reason.Odd {}"),
+        ("(bool, bool)", "case (true, _) {} case (_, true) {} case (false, false) {}"),
+        (
+            "Shape",
+            "case .Circle(filled = true, ..) {} case .Circle(_, filled = false) {} case .Empty {}",
+        ),
+        ("Setting", "case { on = true, .. } {} case { on = false, level } { _ = level; }"),
+        ("[bool; 2]", "case [true, ..] {} case [false, true] {} case [false, false] {}"),
+        ("Result<bool, Reason>", "case (Ok(true)) {} case (Ok(false)) {} case Error(_) {}"),
+    ];
+
+    for (subject, arms) in covered {
+        assert_eq!(nested_coverage(subject, arms), Vec::<String>::new(), "{subject}: {arms}");
+    }
+}
+
+#[test]
+fn a_match_names_the_missing_values_inside_a_case() {
+    let open = [
+        ("Result<i32, Reason>", "case Ok(_) {} case Error(Reason.Big) {}", "Error(Odd)"),
+        ("Result<i32, Reason>", "case Ok(1) {} case Error(_) {}", "Ok"),
+        ("Result<i32, Reason>", "case Error(Reason.Big) {}", "Ok, Error(Odd)"),
+        ("bool?", "case ?true {}", "none, ?(false)"),
+        ("(bool, bool)", "case (true, _) {} case (_, true) {}", "_"),
+        ("Shape", "case .Circle(1, filled = true) {} case .Empty {}", "Circle"),
+    ];
+
+    for (subject, arms, missing) in open {
+        assert_eq!(nested_coverage(subject, arms), [missing], "{subject}: {arms}");
+    }
+}
+
+#[test]
+fn arms_can_make_a_later_nested_pattern_unreachable() {
+    let unreachable = format!("{:?}", DiagnosticKind::CheckingUnreachableMatchArm);
+    let alternative = format!("{:?}", DiagnosticKind::CheckingUnreachablePatternAlternative);
+
+    let reported = [
+        (
+            "Result<i32, Reason>",
+            "case Error(Reason.Big) {} case Error(Reason.Big) {} case _ {}",
+            &unreachable,
+        ),
+        (
+            "(bool, bool)",
+            "case (true, _) {} case (_, true) {} case (true, true) {} case _ {}",
+            &unreachable,
+        ),
+        ("(bool, bool)", "case (true, true | true) {} case _ {}", &alternative),
+    ];
+
+    for (subject, arms, kind) in reported {
+        assert_eq!(nested_coverage(subject, arms), [kind.as_str()], "{subject}: {arms}");
+    }
+}
