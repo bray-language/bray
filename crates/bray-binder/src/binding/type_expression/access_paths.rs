@@ -361,7 +361,7 @@ fn bind_entry(
 
     let root = if let Some(token) = path.self_token() {
         if !has_receiver {
-            let reference = NameReference::new(token.text(source.text()).unwrap_or_default(), source, token.range());
+            let reference = NameReference::new(source, token.range());
 
             diagnostics.add(unresolved_name(&reference));
 

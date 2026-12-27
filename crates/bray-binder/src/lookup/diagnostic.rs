@@ -5,104 +5,100 @@ use bray_diagnostics::{
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use bray_symbols::{MemberLookupResult, SymbolName};
-use bray_syntax::{PathSyntax, SourceSyntaxNode, SyntaxToken};
+use bray_syntax::{PathSyntax, SourceSyntaxNode};
 
 use super::binding::NameLookupResult;
 use super::category::ResolvedName;
 use crate::{BindingQueryContext, binder::Binder};
 
+/// A name that code uses, with where diagnostics find its spelling and its position.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct NameReference {
-    text: String,
-    span: SourceSpan,
-    spelling: ReferenceSpelling,
-}
-
-/// Where a diagnostic finds the spelling of one name reference.
-#[derive(Clone, Debug, Eq, PartialEq)]
-enum ReferenceSpelling {
-    /// The reference text the user wrote in Bray source.
+pub(crate) enum NameReference {
+    /// A name or a path that the user wrote in Bray source.
     Source {
-        snapshot: SourceSnapshot,
-        range: TextRange,
+        source: SourceSnapshot,
+        spelling: TextRange,
+        /// The range that a diagnostic points at.
+        position: TextRange,
     },
-    /// The declared name of a symbol the reference reached.
-    Declared(SymbolName),
+    /// The declared name of a symbol that the reference reached.
+    Declared {
+        name: SymbolName,
+        span: SourceSpan,
+    },
 }
 
 impl NameReference {
-    pub(crate) fn new(text: impl Into<String>, source: &SourceSnapshot, range: TextRange) -> Self {
-        Self {
-            text: text.into(),
-            span: source.span(range),
-            spelling: ReferenceSpelling::Source { snapshot: source.clone(), range },
+    pub(crate) fn new(source: &SourceSnapshot, range: TextRange) -> Self {
+        Self::Source {
+            // A reference shares the immutable source.
+            source: source.clone(),
+            spelling: range,
+            position: range,
         }
     }
 
     /// Creates a reference whose diagnostic names the declared symbol, anchored at `span`.
     pub(crate) fn declared(name: &SymbolName, span: SourceSpan) -> Self {
-        Self {
-            text: name.as_str().to_owned(),
-            span,
-            spelling: ReferenceSpelling::Declared(name.clone()),
-        }
+        // A reference shares the text of the name.
+        Self::Declared { name: name.clone(), span }
     }
 
     pub(crate) fn from_path(path: &PathSyntax, range: TextRange) -> Self {
-        let source = path.source();
-        let tokens = path.identifier_tokens().collect::<Vec<_>>();
+        let spelling = path
+            .identifier_tokens()
+            .map(|token| token.range())
+            .reduce(TextRange::cover)
+            .unwrap_or(range);
 
-        let spelling = tokens.iter().map(SyntaxToken::range).reduce(TextRange::cover).unwrap_or(range);
-
-        Self {
-            text: tokens
-                .iter()
-                .filter_map(|token| token.text(source.text()))
-                .collect::<Vec<_>>()
-                .join("."),
-            span: source.span(range),
-            spelling: ReferenceSpelling::Source { snapshot: source.clone(), range: spelling },
+        Self::Source {
+            // A reference shares the immutable source.
+            source: path.source().clone(),
+            spelling,
+            position: range,
         }
     }
 
     /// Joins consecutive path references into one reference anchored at the first.
     pub(crate) fn joined(references: &[Self]) -> Option<Self> {
-        let first = references.first()?;
-        let last = references.last()?;
+        let (first, last) = (references.first()?, references.last()?);
 
-        let spelling = match (&first.spelling, &last.spelling) {
-            (ReferenceSpelling::Source { snapshot, range }, ReferenceSpelling::Source { range: last, .. }) => {
-                ReferenceSpelling::Source {
-                    snapshot: snapshot.clone(),
-                    range: range.cover(*last),
-                }
-            }
-            _ => panic!("path references always come from Bray source"),
+        let (Self::Source { source, spelling, position }, Self::Source { spelling: last, .. }) = (first, last) else {
+            panic!("path references always come from Bray source");
         };
 
-        Some(Self {
-            text: references.iter().map(Self::text).collect::<Vec<_>>().join("."),
-            span: first.span,
-            spelling,
+        Some(Self::Source {
+            // The joined reference shares the immutable source.
+            source: source.clone(),
+            spelling: spelling.cover(*last),
+            position: *position,
         })
     }
 
     fn spelling_arg(&self) -> DiagnosticArg {
-        match &self.spelling {
-            ReferenceSpelling::Source { snapshot, range } => DiagnosticArg::spelling(
+        match self {
+            Self::Source { source, spelling, .. } => DiagnosticArg::spelling(
                 DiagnosticArgName::ReferencedName,
-                DiagnosticSnippet::from_source(snapshot, *range),
+                DiagnosticSnippet::from_source(source, *spelling),
             ),
-            ReferenceSpelling::Declared(name) => DiagnosticArg::referenced_name(DiagnosticName::of(name)),
+            Self::Declared { name, .. } => DiagnosticArg::referenced_name(DiagnosticName::of(name)),
         }
     }
 
     pub(crate) fn text(&self) -> &str {
-        &self.text
+        match self {
+            Self::Source { source, spelling, .. } => source
+                .text_slice(*spelling)
+                .unwrap_or_else(|| panic!("a name covers text of its source, not {spelling:?}")),
+            Self::Declared { name, .. } => name.as_str(),
+        }
     }
 
-    pub(crate) const fn span(&self) -> SourceSpan {
-        self.span
+    pub(crate) fn span(&self) -> SourceSpan {
+        match self {
+            Self::Source { source, position, .. } => source.span(*position),
+            Self::Declared { span, .. } => *span,
+        }
     }
 }
 

@@ -78,7 +78,7 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return self.error_type_template();
         }
 
-        let reference = NameReference::new(name, syntax.source(), token.range());
+        let reference = NameReference::new(syntax.source(), token.range());
 
         let member = self.imports.inherent_type_member(&subject, name, reference.span());
 
