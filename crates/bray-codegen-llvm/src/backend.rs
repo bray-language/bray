@@ -169,7 +169,10 @@ impl LlvmCodeGenerator {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
 
-        verify_generated_module(&module, request.target(), "before optimization");
+        // Invalid IR is a bug of the compiler. CI finds it, because it builds the compiler with debug assertions.
+        if cfg!(debug_assertions) {
+            verify_generated_module(&module, request.target(), "before optimization");
+        }
 
         let mut serialized: BTreeMap<BackendArtifactKind, Result<SerializedArtifact, CodegenFailure>> = BTreeMap::new();
 
@@ -204,7 +207,9 @@ impl LlvmCodeGenerator {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
 
-        verify_generated_module(&module, request.target(), "after optimization");
+        if cfg!(debug_assertions) {
+            verify_generated_module(&module, request.target(), "after optimization");
+        }
 
         let mut contributions = Vec::new();
         let mut diagnostics = DiagnosticBag::new();
