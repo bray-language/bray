@@ -1045,6 +1045,30 @@ trusted func deque_owned_zero_sized_and_overflow_edges() -> Result<unit, std.mem
 }
 
 @test
+func the_first_growth_of_short_elements_fills_the_smallest_block() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let mut bytes: std.collection.List<u8> = std.collection.List<u8>();
+    let mut pairs: std.collection.List<u16> = std.collection.List<u16>();
+    let mut words: std.collection.List<u32> = std.collection.List<u32>();
+    let mut buffer: std.bytes.Buffer = std.bytes.Buffer();
+    let mut queue: std.collection.Deque<u8> = std.collection.Deque<u8>();
+
+    try bytes.push(1);
+    try pairs.push(1);
+    try words.push(1);
+    try buffer.push(1);
+    try queue.push_back(1);
+
+    assert(bytes.capacity() == 16);
+    assert(pairs.capacity() == 8);
+    assert(words.capacity() == 4);
+    assert(buffer.capacity() == 16);
+    assert(queue.capacity() == 16);
+
+    return Ok(unit);
+}
+
+@test
 trusted func stack_and_queue_are_explicit_deque_adapters() -> Result<unit, std.memory.MemoryLayoutError>
 {
     let empty_stack: std.collection.Stack<i32> = std.collection.Stack<i32>();

@@ -28,6 +28,7 @@ trusted internal func grow_bytes(pos buffer: &mut RawBuffer<u8>, additional: usi
         current_capacity = buffer.capacity,
         additional = additional,
         growth = CapacityGrowth.Amortized,
+        smallest = smallest_growth<u8>(),
     );
 
     return trusted internal raw_buffer_grow<u8>(&mut buffer.*, capacity = grown);
