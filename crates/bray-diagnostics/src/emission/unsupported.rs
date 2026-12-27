@@ -19,6 +19,8 @@ pub enum DiagnosticLlvmToolRole {
     SymbolInspector,
     /// LLVM object-file inspector.
     ObjectInspector,
+    /// LLVM linker that collects the debug information of a macOS product.
+    DebugLinker,
 }
 
 impl DiagnosticLlvmToolRole {
@@ -32,6 +34,7 @@ impl DiagnosticLlvmToolRole {
             Self::Optimizer => "optimizer",
             Self::SymbolInspector => "symbol_inspector",
             Self::ObjectInspector => "object_inspector",
+            Self::DebugLinker => "debug_linker",
         }
     }
 
@@ -45,6 +48,7 @@ impl DiagnosticLlvmToolRole {
             Self::Optimizer => "opt",
             Self::SymbolInspector => "llvm-nm",
             Self::ObjectInspector => "llvm-readobj",
+            Self::DebugLinker => "dsymutil",
         }
     }
 }

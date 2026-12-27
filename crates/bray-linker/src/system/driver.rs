@@ -3,6 +3,7 @@ use std::sync::Arc;
 use bray_base::Cancellation;
 use bray_diagnostics::DiagnosticBag;
 
+use super::debug::link_debug_information;
 use super::response::{SystemLinkerInvocationBuildError, invocation};
 use super::{SystemLinkerConfiguration, SystemLinkerFamily};
 use crate::capability::system_driver_capabilities;
@@ -45,8 +46,14 @@ impl SystemLinkerDriver {
                     | SystemLinkerFamily::AppleCompiler
             );
 
-        let capabilities = system_driver_capabilities(identity, configuration.family(), target, accepts_thin_lto)
-            .map_err(SystemLinkerDriverBuildError::Capabilities)?;
+        let capabilities = system_driver_capabilities(
+            identity,
+            configuration.family(),
+            target,
+            accepts_thin_lto,
+            configuration.debug_linker().is_some(),
+        )
+        .map_err(SystemLinkerDriverBuildError::Capabilities)?;
 
         Ok(Self { capabilities, configuration, host })
     }
@@ -187,6 +194,13 @@ impl LinkerDriver for SystemLinkerDriver {
             },
             None => None,
         };
+
+        if let Some(program) = self.configuration.debug_linker()
+            && let Some(outcome) =
+                link_debug_information(program, &self.configuration, plan, self.host.as_ref(), cancellation)
+        {
+            return outcome;
+        }
 
         let outcome = complete_linked_outputs(plan);
 
@@ -830,6 +844,87 @@ mod tests {
     }
 
     #[test]
+    fn apple_driver_collects_debug_information_from_the_directory_of_the_link() {
+        let directory = bray_testing::temporary_directory();
+        let input = directory.path().join("main.o");
+        let output = directory.path().join("output/application");
+        let companion = directory.path().join("companion/application");
+
+        for path in [&output, &companion] {
+            std::fs::create_dir(path.parent().expect("fixture output has a parent"))
+                .expect("fixture directory must be created");
+        }
+
+        std::fs::write(&input, b"object").expect("fixture object must be written");
+        std::fs::write(&companion, b"companion").expect("fixture companion must be written");
+
+        let identity = driver_identity(LinkerDriverKind::System);
+
+        let plan = executable_plan_with_companion(
+            &identity,
+            target(TargetArchitecture::Aarch64, ObjectFormat::MachO),
+            &input,
+            &output,
+            crate::LinkStartupMode::PlatformCompilerDriver,
+            crate::LinkTimeOptimizationPolicy::None,
+            Some(&companion),
+        );
+
+        let configured = configuration(SystemLinkerFamily::AppleCompiler, []);
+
+        let configured = SystemLinkerConfiguration::try_new(
+            SystemLinkerFamily::AppleCompiler,
+            configured.target().clone(),
+            configured.program(),
+            [],
+            None,
+        )
+        .and_then(|configuration| configuration.try_with_debug_linker("toolchain/dsymutil"))
+        .unwrap_or_else(|error| panic!("test configuration must be valid: {error:?}"));
+
+        let host = Arc::new(RecordingExternalToolHost::writing(&output));
+
+        let driver = SystemLinkerDriver::try_new(identity, configured, Arc::clone(&host) as Arc<dyn ExternalToolHost>)
+            .unwrap_or_else(|error| panic!("test driver must be valid: {error:?}"));
+
+        assert!(matches!(driver.link(&plan, &|| false).status(), LinkStatus::Complete(_)));
+
+        let invocations = host.invocations();
+
+        let [link, debug] = invocations.as_slice() else {
+            panic!("a debug link must run two programs: {invocations:?}");
+        };
+
+        assert_eq!(link.current_directory(), Some(directory.path()));
+
+        let arguments = std::str::from_utf8(link.response_files()[0].contents()).expect("arguments must be UTF-8");
+
+        assert!(arguments.contains("\"-Wl,-oso_prefix\"\n\"-Wl,.\"\n"), "{arguments}");
+        assert!(arguments.contains("\"main.o\"\n"), "{arguments}");
+
+        assert_eq!(debug.program(), Path::new("toolchain/dsymutil"));
+        assert_eq!(debug.current_directory(), Some(directory.path()));
+
+        let expected = [
+            OsStr::new("--flat"),
+            Path::new("output").join("application").as_os_str(),
+            OsStr::new("-o"),
+            Path::new("companion").join("application").as_os_str(),
+        ]
+        .map(OsStr::to_owned);
+
+        assert_eq!(debug.arguments(), expected);
+    }
+
+    #[test]
+    fn only_apple_families_accept_a_debug_linker() {
+        assert_eq!(
+            configuration(SystemLinkerFamily::MicrosoftLld, []).try_with_debug_linker("toolchain/dsymutil"),
+            Err(crate::SystemLinkerConfigurationBuildError::DebugLinkerFamilyMismatch)
+        );
+    }
+
+    #[test]
     fn driver_rejects_incompatible_family_target_pairs_before_invocation() {
         let input = TemporaryFile::write("main.o", b"object");
         let output = TestOutput::new("application.stage");
@@ -979,6 +1074,18 @@ mod tests {
         startup_mode: crate::LinkStartupMode,
         optimization: crate::LinkTimeOptimizationPolicy,
     ) -> LinkPlan {
+        executable_plan_with_companion(driver, target, input_path, output_path, startup_mode, optimization, None)
+    }
+
+    fn executable_plan_with_companion(
+        driver: &LinkerDriverIdentity,
+        target: LinkTarget,
+        input_path: &Path,
+        output_path: &Path,
+        startup_mode: crate::LinkStartupMode,
+        optimization: crate::LinkTimeOptimizationPolicy,
+        companion: Option<&Path>,
+    ) -> LinkPlan {
         let host = bray_testing::test_executable_host_contract_for(product(), target.identity().clone());
 
         let mut builder = LinkPlanBuilder::new(
@@ -990,7 +1097,11 @@ mod tests {
             LinkPolicy::new(
                 crate::DeadStripPolicy::Preserve,
                 crate::SectionGarbageCollectionPolicy::Preserve,
-                crate::DebugLinkPolicy::None,
+                if companion.is_some() {
+                    crate::DebugLinkPolicy::Companion
+                } else {
+                    crate::DebugLinkPolicy::None
+                },
                 None,
             )
             .with_optimization(optimization),
@@ -1026,6 +1137,15 @@ mod tests {
             LinkedArtifactRequirement::Required,
             &output_path.to_string_lossy(),
         ));
+
+        if let Some(companion) = companion {
+            builder.push_output(planned_output(
+                1,
+                LinkedArtifactKind::DebugCompanion,
+                LinkedArtifactRequirement::Required,
+                &companion.to_string_lossy(),
+            ));
+        }
 
         builder.set_entry_point(host.native_entry().clone());
 

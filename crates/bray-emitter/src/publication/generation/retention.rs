@@ -170,6 +170,31 @@ pub(super) fn prune_generations(
     Ok(())
 }
 
+/// Removes one published file, and its debug bundle when that leaves the bundle empty.
+pub(super) fn remove_published_file(path: &Path) -> std::io::Result<()> {
+    std::fs::remove_file(path)?;
+
+    let Some(content) = path
+        .parent()
+        .filter(|directory| directory.ends_with(bray_target::DEBUG_BUNDLE_CONTENT))
+    else {
+        return Ok(());
+    };
+
+    let bundle_depth = Path::new(bray_target::DEBUG_BUNDLE_CONTENT).components().count() + 1;
+
+    for directory in content.ancestors().take(bundle_depth) {
+        match std::fs::remove_dir(directory) {
+            Ok(()) => {}
+            // Another program added files to the bundle.
+            Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => break,
+            Err(error) => return Err(error),
+        }
+    }
+
+    Ok(())
+}
+
 pub(super) fn remove_public_file(root: &Path, relative: &Path) -> Result<(), StorageError> {
     let parent = relative.parent().unwrap_or_else(|| Path::new(""));
 
@@ -181,7 +206,7 @@ pub(super) fn remove_public_file(root: &Path, relative: &Path) -> Result<(), Sto
 
     match std::fs::symlink_metadata(&path) {
         Ok(metadata) if metadata.file_type().is_file() => {
-            std::fs::remove_file(&path).map_err(|error| StorageError::io(&path, StorageOperation::Remove, error))
+            remove_published_file(&path).map_err(|error| StorageError::io(&path, StorageOperation::Remove, error))
         }
         Ok(_) => Err(StorageError::new(&path, StorageErrorKind::UnsafePath)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

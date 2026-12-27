@@ -205,6 +205,15 @@ pub fn native_linker(
             configuration = configuration.with_map_output(output);
         }
 
+        if target.object_format() == ObjectFormat::MachO {
+            let debug_linker =
+                llvm_tool_path(DiagnosticLlvmToolRole::DebugLinker).map_err(NativeLinkerBuildError::Tool)?;
+
+            configuration = configuration
+                .try_with_debug_linker(debug_linker)
+                .unwrap_or_else(|cause| panic!("fixed native SystemConfiguration construction failed: {cause:?}"));
+        }
+
         if family != SystemLinkerFamily::WslGnuCompiler {
             let owned = prepare_thin_lto_cache(compiler_state_root, target)?;
 

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::command::linker_visible_path;
 use crate::external_tool::is_explicit_program_path;
+use crate::lld::LldFlavor;
 use crate::{
     DebugLinkPolicy, ExternalToolInvocation, ExternalToolInvocationBuildError, LinkPlan, LinkerTargetIdentity,
 };
@@ -17,6 +18,7 @@ pub struct SystemLinkerConfiguration {
     invocation_template: ExternalToolInvocation,
     map_output: Option<SystemLinkerMapOutput>,
     thin_lto_cache: Option<PathBuf>,
+    debug_linker: Option<PathBuf>,
 }
 
 impl SystemLinkerConfiguration {
@@ -43,6 +45,7 @@ impl SystemLinkerConfiguration {
             invocation_template,
             map_output: None,
             thin_lto_cache: None,
+            debug_linker: None,
         })
     }
 
@@ -65,6 +68,26 @@ impl SystemLinkerConfiguration {
         }
 
         self.thin_lto_cache = Some(root);
+
+        Ok(self)
+    }
+
+    /// Returns this Apple configuration with the program that collects debug information after a link.
+    pub fn try_with_debug_linker(
+        mut self,
+        program: impl Into<PathBuf>,
+    ) -> Result<Self, SystemLinkerConfigurationBuildError> {
+        let program = program.into();
+
+        if self.family.flavor() != LldFlavor::MachO {
+            return Err(SystemLinkerConfigurationBuildError::DebugLinkerFamilyMismatch);
+        }
+
+        if !is_explicit_program_path(&program) {
+            return Err(SystemLinkerConfigurationBuildError::ProgramPathNotExplicit);
+        }
+
+        self.debug_linker = Some(program);
 
         Ok(self)
     }
@@ -104,7 +127,11 @@ impl SystemLinkerConfiguration {
 
         if !matches!(
             self.family,
-            SystemLinkerFamily::Microsoft | SystemLinkerFamily::MicrosoftCompiler | SystemLinkerFamily::MicrosoftLld
+            SystemLinkerFamily::Microsoft
+                | SystemLinkerFamily::MicrosoftCompiler
+                | SystemLinkerFamily::MicrosoftLld
+                | SystemLinkerFamily::Apple
+                | SystemLinkerFamily::AppleCompiler
         ) || plan.policy().debug() != DebugLinkPolicy::Companion
         {
             return None;
@@ -124,6 +151,11 @@ impl SystemLinkerConfiguration {
     /// Returns the persistent ThinLTO cache root when optimization is available.
     pub fn thin_lto_cache(&self) -> Option<&Path> {
         self.thin_lto_cache.as_deref()
+    }
+
+    /// Returns the program that writes the debug companion after an Apple link.
+    pub fn debug_linker(&self) -> Option<&Path> {
+        self.debug_linker.as_deref()
     }
 }
 
@@ -187,6 +219,8 @@ pub enum SystemLinkerConfigurationBuildError {
     Invocation(ExternalToolInvocationBuildError),
     /// The persistent ThinLTO cache root is empty.
     ThinLtoCacheRootEmpty,
+    /// The linker family writes its debug companion itself or has none.
+    DebugLinkerFamilyMismatch,
 }
 
 /// The deepest directory that holds the primary output and every other output.

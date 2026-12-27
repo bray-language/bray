@@ -247,7 +247,7 @@ impl LinkerDriverCapabilities {
         family: SystemLinkerFamily,
         target: LinkerTargetIdentity,
     ) -> Result<Self, LinkerDriverCapabilitiesBuildError> {
-        system_driver_capabilities(identity, family, target, false)
+        system_driver_capabilities(identity, family, target, false, false)
     }
 
     /// Declares the complete capability record of the deterministic LLVM archiver.
@@ -445,6 +445,7 @@ pub(crate) fn system_driver_capabilities(
     family: SystemLinkerFamily,
     target: LinkerTargetIdentity,
     accepts_thin_lto: bool,
+    has_debug_linker: bool,
 ) -> Result<LinkerDriverCapabilities, LinkerDriverCapabilitiesBuildError> {
     if identity.kind() != LinkerDriverKind::System {
         return Err(LinkerDriverCapabilitiesBuildError::DriverKindMismatch);
@@ -468,12 +469,17 @@ pub(crate) fn system_driver_capabilities(
         LinkStartupMode::ExplicitInputs
     };
 
+    let mut capabilities =
+        linked_plan_capabilities(family.flavor().object_format(), startup, accepts_thin_lto, accepts_thin_lto);
+
+    if has_debug_linker {
+        capabilities.push(LinkPlanCapability::Output(LinkedArtifactKind::DebugCompanion));
+        capabilities.push(LinkPlanCapability::Debug(DebugLinkPolicy::Companion));
+    }
+
     LinkerDriverCapabilities::try_new(
         identity,
-        [LinkerTargetCapabilities::for_target(
-            target,
-            linked_plan_capabilities(family.flavor().object_format(), startup, accepts_thin_lto, accepts_thin_lto),
-        )],
+        [LinkerTargetCapabilities::for_target(target, capabilities)],
         LinkerOperationalCapabilities::new(
             response_files,
             LinkEnvironmentCapability::Explicit,

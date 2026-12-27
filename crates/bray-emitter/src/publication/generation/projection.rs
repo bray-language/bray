@@ -3,13 +3,14 @@ use std::path::{Path, PathBuf};
 use bray_base::{Cancellation, CompletedStagedFile, FileReplacementMode};
 
 use super::locator::GenerationLocator;
+use super::retention::remove_published_file;
 use super::transaction::ManagedLayout;
 use super::transaction::storage_failure;
 use crate::publication::diagnostic::OutputFailure;
 use crate::publication::diagnostic::PublicationErrorKind;
 use crate::publication::operation::{ArtifactPublicationFailure, PreparedArtifact, artifact_failure, output_failure};
 use crate::publication::staging::replacement_mode;
-use crate::storage::stage_owned_copy;
+use crate::storage::{create_managed_path, stage_owned_copy};
 use crate::{OutputSink, PlannedArtifactDestination, ReplacementPolicy};
 
 pub(super) struct CommittedPublicProjection {
@@ -40,9 +41,8 @@ pub(super) fn prepare_public_projections<'plan>(
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem {
-            artifact: relative, published, ..
-        }) = artifact.planned.destination()
+        let PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { root, artifact: relative, published }) =
+            artifact.planned.destination()
         else {
             return Err(artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution));
         };
@@ -55,6 +55,15 @@ pub(super) fn prepare_public_projections<'plan>(
         }
 
         let source = generation.join(relative.to_path_buf());
+
+        // A companion can lie in a bundle beside the product.
+        let directory = published
+            .strip_prefix(root)
+            .ok()
+            .and_then(Path::parent)
+            .ok_or_else(|| artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution))?;
+
+        create_managed_path(root, directory).map_err(|error| storage_failure(artifact.planned, error))?;
 
         let backup = prepare_public_backup(&layout.staging, published, artifact.planned, cancellation)?;
 
@@ -106,7 +115,7 @@ pub(super) fn commit_public_projections(
 
         let promotion = match projection.staged {
             Some(staged) => staged.promote(&projection.destination),
-            None => std::fs::remove_file(&projection.destination),
+            None => remove_published_file(&projection.destination),
         };
 
         if let Err(error) = promotion {
@@ -133,7 +142,7 @@ pub(super) fn rollback_public_projections(
             Some(backup) => backup
                 .promote(&projection.destination)
                 .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?,
-            None => match std::fs::remove_file(&projection.destination) {
+            None => match remove_published_file(&projection.destination) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => {
