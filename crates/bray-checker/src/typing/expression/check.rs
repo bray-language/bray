@@ -15,7 +15,8 @@ use super::built_in_operator;
 use super::candidate::{PreparedExpressions, SelectedExpressions, converge, final_selections, prepare_calls};
 use super::declared::{PreparedDeclaredTypes, defer_return_operands, prepare_declared_types};
 use super::pattern_reference::{
-    PreparedPatternReferences, expression_uses_pattern_binding, prepare_pattern_binding_references,
+    PreparedPatternReferences, expression_uses_pattern_binding, pattern_binding_reference,
+    prepare_pattern_binding_references,
 };
 use super::variable::{VariableSource, VariableTypes};
 use crate::typing::expression::check_literal_values;
@@ -67,6 +68,28 @@ impl ExpressionCheckInput {
             declared_patterns: PatternCheckInput::new().with_declared_pattern_types(declared_types),
             expressions,
         })
+    }
+
+    /// Returns the type that an expression has without a check, from its declaration and from the variable that it names.
+    /// There is none when
+    /// one of them has an error or when they disagree.
+    pub fn type_before_check<C>(
+        &self,
+        request: CheckerUnitView<'_, C>,
+        variables: &VariableTypes,
+        expression: BoundExpressionId,
+    ) -> Option<TypeId>
+    where
+        C: CheckerRequestContext + ?Sized,
+    {
+        let mut declared = self.declared.input.evidence_of(expression);
+
+        let ty = match pattern_binding_reference(request, expression) {
+            Some(variable) => variables.variable(variable).filter(|variable| !variable.is_recovered())?.ty(),
+            None => declared.next()?,
+        };
+
+        (declared.all(|declared| declared == ty) && !request.semantic_values().type_has_error(ty)).then_some(ty)
     }
 
     /// Checks the patterns that get their values from one source. `selected` holds what the operations of the source

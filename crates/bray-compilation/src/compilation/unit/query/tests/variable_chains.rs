@@ -3,8 +3,7 @@ use bray_checker::{DefaultExpressionSemanticChecker, ExpressionSemanticChecker, 
 use crate::compilation::unit::{ExpressionCheck, expression_candidates_in_syntax};
 use crate::test_support::{compilation, source_callable_body_key};
 
-/// Checks a function in which each variable's type depends on an operation on the variable before it. Returns how many
-/// expressions the function has, and how many all checks went through together.
+/// Checks a function in which each variable's type depends on an operation on the variable before it.
 fn check_variable_chain(length: usize) -> (usize, usize) {
     let links = (0..length)
         .map(|index| {
@@ -15,9 +14,15 @@ fn check_variable_chain(length: usize) -> (usize, usize) {
         })
         .collect::<String>();
 
-    let compilation = compilation(&format!(
+    check_function(&format!(
         "module app; func run(pos value0: (((((((((i32, i32), i32), i32), i32), i32), i32), i32), i32), i32)) {{ {links} }}"
-    ));
+    ))
+}
+
+/// Checks the function of a module. Returns how many expressions the function has, and how many all checks went through
+/// together.
+fn check_function(source: &str) -> (usize, usize) {
+    let compilation = compilation(source);
 
     let key = source_callable_body_key(&compilation);
     let cancellation = crate::fact::CancellationToken::new();
@@ -68,4 +73,12 @@ fn a_chain_of_variables_checks_each_expression_a_few_times() {
     let (expressions, checked) = check_variable_chain(9);
 
     assert!(checked <= 6 * expressions, "{checked} checks of {expressions} expressions");
+}
+
+#[test]
+fn members_of_a_parameter_need_no_repeated_check() {
+    let (expressions, checked) =
+        check_function("module app; func run(pos value: ((i32, i32), i32)) -> i32 { return value.0.1 + value.1; }");
+
+    assert_eq!(checked, expressions);
 }

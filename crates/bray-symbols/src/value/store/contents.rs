@@ -22,6 +22,8 @@ impl Contents {
     const GENERIC: Self = Self(1 << 3);
     /// `Self`, a type member or a constant, which normalization can replace.
     const NORMALIZABLE: Self = Self(1 << 4);
+    /// The type of something that has an error.
+    const ERROR: Self = Self(1 << 5);
 
     pub(super) const fn is_concrete(self) -> bool {
         !self.has(Self::UNRESOLVED.and(Self::UNEVALUATED))
@@ -37,6 +39,10 @@ impl Contents {
 
     pub(super) const fn is_normal(self) -> bool {
         !self.has(Self::NORMALIZABLE)
+    }
+
+    pub(super) const fn has_error(self) -> bool {
+        self.has(Self::ERROR)
     }
 
     const fn has(self, any: Self) -> bool {
@@ -72,7 +78,7 @@ impl ContentsOf<'_> {
         let contents = self.references(data);
 
         match data {
-            TypeData::Error => contents.and(Contents::UNRESOLVED),
+            TypeData::Error => contents.and(Contents::UNRESOLVED).and(Contents::ERROR),
             TypeData::TypeParameter(_) => contents.and(Contents::UNRESOLVED).and(Contents::GENERIC),
             TypeData::ContextualSelf(_) => contents
                 .and(Contents::UNRESOLVED)
@@ -250,6 +256,19 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_type_has_the_errors_of_its_parts() {
+        let store = SemanticValueStore::try_new().expect("test values initialize");
+        let intern = |data| store.intern_type(data).expect("a test type interns");
+
+        let unit = intern(TypeData::tuple([]));
+        let error = intern(TypeData::Error);
+
+        assert!(store.type_has_error(error));
+        assert!(store.type_has_error(intern(TypeData::tuple([unit, intern(TypeData::Slice(error))]))));
+        assert!(!store.type_has_error(intern(TypeData::tuple([unit]))));
     }
 
     #[test]

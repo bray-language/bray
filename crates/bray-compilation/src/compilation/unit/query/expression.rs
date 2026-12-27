@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, BoundUnit, CheckedExpressionSemantics,
-    CheckedSemanticSelections, SelectedIterationSource, SelectedOperation, SemanticSelection,
+    CheckedExpressionTypes, CheckedLiteralValues, CheckedSemanticSelections, ExpressionTypeEntry, ExpressionTypeResult,
+    ExpressionTypeStatus, SelectedIterationSource, SelectedOperation, SemanticSelection,
 };
 use bray_checker::{
     CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker,
@@ -130,6 +131,8 @@ impl ExpressionCheck<'_, '_> {
         let sites = self.sites(request);
         let mut selected = sites.select(known);
 
+        self.select_members_of_known_values(variables, &sites, &mut selected)?;
+
         // Resolve contextual element types before concrete extents make provisional literal defaults look like fixed
         // argument types.
         let settled_lengths = selected.repeated_lengths.clone();
@@ -203,6 +206,89 @@ impl ExpressionCheck<'_, '_> {
             applies_lengths |= is_context_complete;
             selected = next;
         }
+    }
+
+    /// Selects the members of values that have a type before any check, such as the fields of a parameter. The first
+    /// check then knows what these members give, and confirms the selection as every other one.
+    fn select_members_of_known_values(
+        &self,
+        variables: &VariableTypes,
+        sites: &ExpressionSites,
+        selected: &mut SelectedOperations,
+    ) -> Result<(), FactQueryError> {
+        let unit = self.request.unit();
+        let view = self.request.view();
+
+        let mut members = sites
+            .operations
+            .iter()
+            .filter(|member| !selected.resolutions.contains_key(member))
+            .filter_map(|member| match view.expression(*member)? {
+                BoundExpression::MemberAccess(access) => Some((*member, access.receiver())),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        // A member can be the receiver of another one.
+        while !members.is_empty() {
+            let mut types = Vec::new();
+            let mut known = Vec::new();
+
+            members.retain(|&(member, receiver)| {
+                if !view.is_compile_time_qualifier(receiver, None) {
+                    let ty = match selected.resolutions.get(&receiver) {
+                        Some(resolution) => resolution.result_type(),
+                        None => self.input.type_before_check(self.request, variables, receiver),
+                    };
+
+                    let Some(ty) = ty else {
+                        return true;
+                    };
+
+                    types.push(ExpressionTypeEntry::new(
+                        receiver,
+                        ExpressionTypeResult::new(ty, ExpressionTypeStatus::Valid),
+                    ));
+                }
+
+                known.push(member);
+
+                false
+            });
+
+            if known.is_empty() {
+                break;
+            }
+
+            let types = CheckedExpressionTypes::new(unit.unit(), unit.key().kind(), types);
+
+            let selections = CheckedSemanticSelections::try_new(unit, &types, [])
+                .expect("types of a unit fit a selection table without entries");
+
+            let literals = CheckedLiteralValues::try_new(
+                unit,
+                &types,
+                self.request.semantic_values(),
+                self.compilation.selected_target().integer_width_bits(),
+                [],
+            )
+            .expect("receivers with a type before the check are not literals");
+
+            let semantics = CheckedExpressionSemantics::new(types, selections, literals);
+
+            // The first check reports the errors, and has to see each expression with an error by itself.
+            let (mut resolutions, _) = self.resolutions(known, &semantics, &BTreeMap::new())?;
+
+            resolutions.retain(|_, member| {
+                member
+                    .result_type()
+                    .is_none_or(|ty| !self.request.semantic_values().type_has_error(ty))
+            });
+
+            selected.resolutions.append(&mut resolutions);
+        }
+
+        Ok(())
     }
 
     /// Returns the declared type of each function that a selected member path names as a value.
