@@ -211,7 +211,7 @@ fn apple_compiler_arguments(
             text if text.starts_with("--thinlto-") => {
                 arguments.push(OsString::from(format!("-Wl,{text}")));
             }
-            "-exported_symbol" | "-u" | "-U" | "-force_load" => {
+            "-exported_symbol" | "-u" | "-U" | "-force_load" | "-oso_prefix" => {
                 let value = value();
 
                 arguments.push(OsString::from(format!("-Wl,{text}")));
@@ -423,6 +423,8 @@ fn push_companion_output(
             arguments.push("/pdbaltpath:%_PDB%".into());
             arguments.push(r"/pdbsourcepath:X:\bray".into());
         }
+        // The debug linker writes this output after the link.
+        (LldFlavor::MachO, LinkedArtifactKind::DebugCompanion) => {}
         (
             LldFlavor::Elf | LldFlavor::Coff | LldFlavor::MachO,
             LinkedArtifactKind::Executable
@@ -432,8 +434,8 @@ fn push_companion_output(
             | LinkedArtifactKind::DebugCompanion
             | LinkedArtifactKind::PlatformCompanion,
         ) => panic!(
-            "plan construction and capability validation admit only COFF import library and debug companion outputs \
-             beside the primary output, not {:?} for {flavor:?}",
+            "plan construction and capability validation admit only COFF import library outputs and COFF or Mach-O \
+             debug companions beside the primary output, not {:?} for {flavor:?}",
             output.kind()
         ),
     }
@@ -457,12 +459,13 @@ fn push_policy_arguments(arguments: &mut Vec<OsString>, policy: LinkPolicy, flav
         // COFF links keep symbol names only in a companion.
         (LldFlavor::Coff, DebugLinkPolicy::None | DebugLinkPolicy::Companion)
         | (LldFlavor::Elf, DebugLinkPolicy::Embedded) => {}
-        // The linker would only record the paths and times of the staged objects, which are gone after the link.
-        (LldFlavor::MachO, DebugLinkPolicy::Embedded) => arguments.push("-S".into()),
         (LldFlavor::Elf, DebugLinkPolicy::None) => arguments.push("--strip-all".into()),
         (LldFlavor::MachO, DebugLinkPolicy::None) => arguments.extend(["-S".into(), "-x".into()]),
-        (LldFlavor::Elf | LldFlavor::MachO, DebugLinkPolicy::Companion)
-        | (LldFlavor::Coff, DebugLinkPolicy::Embedded) => {
+        // The debug linker finds the objects through paths that the linker records. A path relative to the staging
+        // directory keeps the name of that directory out of the product.
+        (LldFlavor::MachO, DebugLinkPolicy::Companion) => arguments.extend(["-oso_prefix".into(), ".".into()]),
+        (LldFlavor::Elf, DebugLinkPolicy::Companion)
+        | (LldFlavor::Coff | LldFlavor::MachO, DebugLinkPolicy::Embedded) => {
             panic!("capability validation admits only the debug policies of the {flavor:?} object format")
         }
     }
@@ -1016,23 +1019,18 @@ mod tests {
 
     #[test]
     fn programs_with_embedded_debug_information_keep_their_symbol_names() {
-        for (flavor, expected) in [
-            (LldFlavor::Elf, Vec::new()),
-            (LldFlavor::MachO, vec![OsString::from("-S")]),
-        ] {
-            let mut arguments = Vec::new();
+        let mut arguments = Vec::new();
 
-            let policy = LinkPolicy::new(
-                crate::DeadStripPolicy::Preserve,
-                crate::SectionGarbageCollectionPolicy::Preserve,
-                DebugLinkPolicy::Embedded,
-                None,
-            );
+        let policy = LinkPolicy::new(
+            crate::DeadStripPolicy::Preserve,
+            crate::SectionGarbageCollectionPolicy::Preserve,
+            DebugLinkPolicy::Embedded,
+            None,
+        );
 
-            super::push_policy_arguments(&mut arguments, policy, flavor);
+        super::push_policy_arguments(&mut arguments, policy, LldFlavor::Elf);
 
-            assert_eq!(arguments, expected, "{flavor:?}");
-        }
+        assert_eq!(arguments, Vec::<OsString>::new());
     }
 
     // Needs cc, GNU ld, ar and native process execution.

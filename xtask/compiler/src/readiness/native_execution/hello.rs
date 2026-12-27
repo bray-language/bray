@@ -8,6 +8,7 @@ use super::core::{NativeAuditTarget, native_output, product_output};
 use super::fixtures::PRODUCT_NAME;
 
 const HELLO_WORLD_FIXTURE: &str = "xtask/fixtures/native-execution/standard-hello-world.bray";
+const HELLO_WORLD_CALL_LINE: u32 = 7;
 const HELLO_WORLD_OUTPUT: &[u8] = b"Hello world!";
 
 pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Result<(), String> {
@@ -57,6 +58,10 @@ pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Resul
         None,
     )?;
 
+    if native.target.object_format() == bray_target::ObjectFormat::MachO {
+        require_source_breakpoint(&executable)?;
+    }
+
     let mut run = Command::new(bray);
 
     run.current_dir(native.root)
@@ -73,6 +78,26 @@ pub(super) fn audit_standard_hello_world(native: NativeAuditTarget<'_>) -> Resul
         "running standard-library hello world through Bray Tack",
         Some(native.target),
     )
+}
+
+/// Requires that the debugger of Xcode finds the debug bundle of a program and a source line in it.
+fn require_source_breakpoint(executable: &Path) -> Result<(), String> {
+    let operation = "resolving a breakpoint in a Bray function";
+    let mut debugger = Command::new("xcrun");
+
+    debugger
+        .args(["lldb", "--no-lldbinit", "--batch", "-o"])
+        .arg(format!("breakpoint set --file main.bray --line {HELLO_WORLD_CALL_LINE}"))
+        .arg(executable);
+
+    let output = xtask::command::require_success(debugger, operation)?;
+    let report = String::from_utf8_lossy(&output.stdout);
+
+    if !report.contains(&format!(" at main.bray:{HELLO_WORLD_CALL_LINE}")) {
+        return Err(xtask::command::failure(operation, &output));
+    }
+
+    Ok(())
 }
 
 fn write_workspace(root: &Path, target: NativeTarget, workspace: &Path) -> Result<(), String> {

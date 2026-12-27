@@ -97,6 +97,9 @@ impl TargetOutputName {
     }
 }
 
+/// The directory inside a macOS debug bundle that holds its debug information.
+pub const DEBUG_BUNDLE_CONTENT: &str = "Contents/Resources/DWARF";
+
 /// Validated target and external artifact naming properties used by output phases.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct TargetOutputDescription {
@@ -162,6 +165,23 @@ impl TargetOutputDescription {
             .binary_search_by_key(&kind, TargetOutputName::kind)
             .ok()
             .map(|index| &self.names[index])
+    }
+
+    /// Returns the `/`-separated path of the companion of one linked product, relative to the directory of the product.
+    ///
+    /// A macOS companion is the one file that debuggers read inside a bundle. The bundle and the file carry the complete
+    /// file name of the product.
+    pub fn linked_companion_path(&self, product: TargetOutputKind, stem: &str) -> Option<String> {
+        let companion = self.name(TargetOutputKind::LinkedCompanion)?;
+
+        if self.machine().object_format() != ObjectFormat::MachO {
+            return companion.file_name(stem);
+        }
+
+        let product = self.name(product)?.file_name(stem)?;
+        let bundle = companion.file_name(&product)?;
+
+        Some(format!("{bundle}/{DEBUG_BUNDLE_CONTENT}/{product}"))
     }
 }
 
@@ -355,15 +375,26 @@ mod tests {
     #[test]
     fn linked_debug_companions_use_native_debug_names() {
         let cases = [
-            (ObjectFormat::Coff, "application.pdb"),
-            (ObjectFormat::Elf, "application.debug"),
-            (ObjectFormat::MachO, "application.dSYM"),
+            (ObjectFormat::Coff, TargetOutputKind::Executable, "application.pdb"),
+            (ObjectFormat::Elf, TargetOutputKind::Executable, "application.debug"),
+            (
+                ObjectFormat::MachO,
+                TargetOutputKind::Executable,
+                "application.dSYM/Contents/Resources/DWARF/application",
+            ),
+            (
+                ObjectFormat::MachO,
+                TargetOutputKind::SharedLibrary,
+                "libapplication.dylib.dSYM/Contents/Resources/DWARF/libapplication.dylib",
+            ),
         ];
 
-        for (format, expected) in cases {
-            let name = TargetOutputName::for_native(format, TargetOutputKind::LinkedCompanion).file_name("application");
+        for (format, product, expected) in cases {
+            for target in NativeTarget::ALL.into_iter().filter(|target| target.object_format() == format) {
+                let outputs = TargetOutputDescription::for_native(target, [product, TargetOutputKind::LinkedCompanion]);
 
-            assert_eq!(name.as_deref(), Some(expected));
+                assert_eq!(outputs.linked_companion_path(product, "application").as_deref(), Some(expected));
+            }
         }
     }
 

@@ -224,10 +224,11 @@ impl<'planner> PlanBuilder<'planner> {
             RequestedArtifactDestination::FilesystemDirectory(destination) => {
                 let stem = output_stem(self.request.product().name(), unit_ordinal);
                 let name = self.output_name(id.kind(), &stem)?;
-                let published = destination.directory().join(&name);
 
                 let artifact = ManagedArtifactPath::try_new(name)
                     .ok_or(EmissionPlanningError::InvalidGeneratedFileName(id.kind()))?;
+
+                let published = destination.directory().join(artifact.to_path_buf());
 
                 OutputSink::ManagedFilesystem {
                     // The plan owns managed and public paths independently of the request.
@@ -266,19 +267,28 @@ impl<'planner> PlanBuilder<'planner> {
     }
 
     fn output_name(&self, kind: ArtifactKind, stem: &str) -> Result<String, EmissionPlanningError> {
-        let Some(name) = self.planner.target().name(kind.target_output_kind()) else {
+        let target = self.planner.target();
+
+        let Some(name) = target.name(kind.target_output_kind()) else {
             return Err(EmissionPlanningError::MissingOutputName(kind));
         };
 
-        let Some(file_name) = name.file_name(stem) else {
+        let path = match (kind, linked_product(&self.request)) {
+            (ArtifactKind::LinkedCompanion, Some(product)) => {
+                target.linked_companion_path(product.kind().target_output_kind(), stem)
+            }
+            _ => name.file_name(stem),
+        };
+
+        let Some(path) = path else {
             return Err(EmissionPlanningError::InvalidProductName);
         };
 
-        if !is_valid_host_file_name(OsStr::new(&file_name)) {
+        if !path.split('/').all(|component| is_valid_host_file_name(OsStr::new(component))) {
             return Err(EmissionPlanningError::InvalidGeneratedFileName(kind));
         }
 
-        Ok(file_name)
+        Ok(path)
     }
 
     fn validate_explicit_file_name(&self, kind: ArtifactKind, path: &Path) -> Result<(), EmissionPlanningError> {

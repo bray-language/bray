@@ -25,8 +25,8 @@ pub use machine::{
 };
 pub use native::NativeTarget;
 pub use output::{
-    TargetOutputDescription, TargetOutputDescriptionBuildError, TargetOutputKind, TargetOutputName,
-    TargetOutputNameBuildError,
+    DEBUG_BUNDLE_CONTENT, TargetOutputDescription, TargetOutputDescriptionBuildError, TargetOutputKind,
+    TargetOutputName, TargetOutputNameBuildError,
 };
 pub use profile::{TargetProfile, TargetProfileBuildError};
 pub use properties::{

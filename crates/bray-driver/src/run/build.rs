@@ -713,24 +713,27 @@ mod tests {
             vec![],
         );
 
-        let artifacts = required_artifacts(
-            ProductKind::Executable,
+        for target in [
             bray_target::NativeTarget::X86_64WindowsMsvc,
-            &configuration,
-        );
+            bray_target::NativeTarget::Aarch64MacOs,
+        ] {
+            assert_eq!(
+                required_artifacts(ProductKind::Executable, target, &configuration),
+                [
+                    bray_target::TargetOutputKind::Executable,
+                    bray_target::TargetOutputKind::LinkedCompanion,
+                ]
+            );
+        }
 
         assert_eq!(
-            artifacts,
-            [
-                bray_target::TargetOutputKind::Executable,
-                bray_target::TargetOutputKind::LinkedCompanion,
-            ]
+            required_artifacts(
+                ProductKind::Executable,
+                bray_target::NativeTarget::X86_64LinuxGnu,
+                &configuration
+            ),
+            [bray_target::TargetOutputKind::Executable]
         );
-
-        let artifacts =
-            required_artifacts(ProductKind::Executable, bray_target::NativeTarget::Aarch64MacOs, &configuration);
-
-        assert_eq!(artifacts, [bray_target::TargetOutputKind::Executable]);
     }
 
     #[test]

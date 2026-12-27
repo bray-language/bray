@@ -3,13 +3,14 @@ use std::path::{Path, PathBuf};
 use bray_base::{Cancellation, CompletedStagedFile, FileReplacementMode};
 
 use super::locator::GenerationLocator;
+use super::retention::{remove_empty_bundle, remove_published_file};
 use super::transaction::ManagedLayout;
 use super::transaction::storage_failure;
 use crate::publication::diagnostic::OutputFailure;
 use crate::publication::diagnostic::PublicationErrorKind;
 use crate::publication::operation::{ArtifactPublicationFailure, PreparedArtifact, artifact_failure, output_failure};
 use crate::publication::staging::replacement_mode;
-use crate::storage::stage_owned_copy;
+use crate::storage::{create_managed_path, stage_owned_copy};
 use crate::{OutputSink, PlannedArtifactDestination, ReplacementPolicy};
 
 pub(super) struct CommittedPublicProjection {
@@ -91,7 +92,9 @@ pub(super) fn prepare_public_projections<'plan>(
     Ok(projections)
 }
 
+/// Replaces the public files. A removed debug bundle keeps its directories, so that a rollback can restore its file.
 pub(super) fn commit_public_projections(
+    root: &Path,
     projections: Vec<PreparedPublicProjection<'_>>,
     cancellation: &dyn Cancellation,
 ) -> Result<Vec<CommittedPublicProjection>, ArtifactPublicationFailure> {
@@ -105,14 +108,22 @@ pub(super) fn commit_public_projections(
         }
 
         let promotion = match projection.staged {
-            Some(staged) => staged.promote(&projection.destination),
-            None => std::fs::remove_file(&projection.destination),
+            Some(staged) => create_public_directory(root, &projection.destination, projection.planned).and_then(|()| {
+                staged
+                    .promote(&projection.destination)
+                    .map_err(|error| output_failure(projection.planned, OutputFailure::Commit(error.kind())))
+            }),
+            None => std::fs::remove_file(&projection.destination)
+                .map_err(|error| output_failure(projection.planned, OutputFailure::Commit(error.kind()))),
         };
 
         if let Err(error) = promotion {
+            // The failed promotion is the cause to report.
+            let _ = remove_empty_bundle(&projection.destination);
+
             rollback_public_projections(committed, projection.planned)?;
 
-            return Err(output_failure(projection.planned, OutputFailure::Commit(error.kind())));
+            return Err(error);
         }
 
         committed.push(CommittedPublicProjection {
@@ -133,7 +144,7 @@ pub(super) fn rollback_public_projections(
             Some(backup) => backup
                 .promote(&projection.destination)
                 .map_err(|error| output_failure(planned, OutputFailure::Commit(error.kind())))?,
-            None => match std::fs::remove_file(&projection.destination) {
+            None => match remove_published_file(&projection.destination) {
                 Ok(()) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
                 Err(error) => {
@@ -144,6 +155,31 @@ pub(super) fn rollback_public_projections(
     }
 
     Ok(())
+}
+
+/// Removes the debug bundles whose files a committed publication removed.
+pub(super) fn remove_stale_bundles(committed: &[CommittedPublicProjection]) -> Result<(), crate::StorageError> {
+    committed.iter().try_for_each(|projection| {
+        remove_empty_bundle(&projection.destination)
+            .map_err(|error| crate::StorageError::io(&projection.destination, crate::StorageOperation::Remove, error))
+    })
+}
+
+/// Creates the directory of a companion that lies in a bundle beside the product.
+fn create_public_directory(
+    root: &Path,
+    destination: &Path,
+    planned: &crate::PlannedArtifact,
+) -> Result<(), ArtifactPublicationFailure> {
+    let directory = destination
+        .strip_prefix(root)
+        .ok()
+        .and_then(Path::parent)
+        .ok_or_else(|| artifact_failure(planned, PublicationErrorKind::InvalidContribution))?;
+
+    create_managed_path(root, directory)
+        .map(|_| ())
+        .map_err(|error| storage_failure(planned, error))
 }
 
 fn prepare_public_backup(
