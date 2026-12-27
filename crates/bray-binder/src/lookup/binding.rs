@@ -5,7 +5,7 @@ use super::category::ResolvedName;
 use super::path::NameAccess;
 use crate::unit::BoundUnitLocalBuilder;
 
-pub(super) type NameLookupResult<T> = MemberLookupResult<T, ResolvedName>;
+pub(crate) type NameLookupResult<T> = MemberLookupResult<T, ResolvedName>;
 
 pub(crate) fn lookup_unqualified_name(
     unit: &BoundUnitLocalBuilder,
