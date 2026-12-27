@@ -110,11 +110,14 @@ pub(super) fn missing_values(
         });
 
         terminator.for_each_successor_edge(|successor| {
-            let mut state = state.clone();
+            let mut on_edge = None;
 
-            // An edge acts after every other effect of its terminator.
+            // An edge acts after every other effect of its terminator. Most edges have no effect, so the state is copied
+            // for the first one.
             successor.for_each_place_effect(|storage, projections, effect| {
-                check(location, position, &mut state, storage, projections, effect);
+                let state = on_edge.get_or_insert_with(|| state.clone());
+
+                check(location, position, state, storage, projections, effect);
             });
         });
     }
