@@ -932,6 +932,69 @@ func select()
         assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
     }
 
+    #[test]
+    fn arms_wait_for_each_argument_that_decides_a_generic_argument() {
+        let compilation = compilation(
+            r#"module app;
+
+union Attempt<T, E>
+{
+    Done(pos value: T);
+    Failed(pos error: E);
+}
+
+overload run =
+{
+    run_value,
+    run_attempt,
+}
+
+func run_value(pos action: func() -> i32, pos count: i64) -> bool
+{
+    _ = action;
+    _ = count;
+
+    return true;
+}
+
+func run_attempt<E, N>(pos action: func() -> Attempt<i32, E>, pos count: N) -> E?
+    with(disposable<N>())
+{
+    _ = action;
+    _ = count;
+
+    return none;
+}
+
+func plain() -> i32
+{
+    return 1;
+}
+
+func failing() -> Attempt<i32, u8>
+{
+    return Attempt.Done(1);
+}
+
+func failing_again() -> Attempt<i32, u8>
+{
+    return Attempt.Done(2);
+}
+
+func select(pos flag: bool)
+{
+    let from_plain: bool = run(plain, 3);
+    let from_failing: u8? = run(failing, 3);
+    let from_choice: u8? = run(if flag { yield failing; } else { yield failing_again; }, 3);
+}
+"#,
+        );
+
+        let diagnostics = compilation.check_diagnostics();
+
+        assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+    }
+
     const fn is_callable_overload_diagnostic(kind: DiagnosticKind) -> bool {
         matches!(
             kind,
