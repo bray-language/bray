@@ -2,9 +2,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_bound_tree::{
-    BoundArgument, BoundExpressionId, BoundGenericArgument, BoundResolvedCall, DeclaredValueTypeTerm, MemberTarget,
-};
+use bray_bound_tree::{BoundCallExpression, BoundExpressionId, BoundResolvedCall, DeclaredValueTypeTerm, MemberTarget};
 use bray_symbols::{
     CallableContractTemplate, CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature,
     GenericSubstitutionId, ImplementationRequirementKey, ImplementationSelection, TypeId,
@@ -52,12 +50,10 @@ impl ReceiverSelection {
 /// Non-type participation state for one callable candidate.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum CallableCandidateState {
-    /// The candidate is visible, target-available, and satisfies static constraints.
+    /// The candidate is visible.
     Available,
     /// The candidate exists but is not visible from the requesting context.
     Inaccessible,
-    /// Target availability or static constraints exclude the candidate.
-    Unavailable,
     /// The candidate signature or declaration contains prior recovery.
     Recovered,
 }
@@ -336,91 +332,27 @@ impl CallableCandidate {
     pub(in crate::typing::selection) fn implementation_selections(&self) -> &[ImplementationSelectionEvidence] {
         &self.implementation_selections
     }
+
+    /// Returns the candidates in the order that selection needs.
+    pub(crate) fn in_canonical_order(candidates: impl IntoIterator<Item = Self>) -> Vec<Self> {
+        let mut candidates = candidates.into_iter().collect::<Vec<_>>();
+
+        super::super::order::sort_by_key(&mut candidates, Self::key);
+
+        candidates
+    }
 }
 
 /// Inputs for selecting one exact callable and normalizing its argument mapping.
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct CallableSelectionRequest {
-    pub(in crate::typing::selection) expression: BoundExpressionId,
-    pub(in crate::typing::selection) callee_member: Option<MemberTarget>,
-    pub(in crate::typing::selection) receiver: Option<ReceiverSelection>,
-    pub(in crate::typing::selection) generic_arguments: Arc<[BoundGenericArgument]>,
-    pub(in crate::typing::selection) arguments: Arc<[BoundArgument]>,
-    pub(in crate::typing::selection) candidates: Vec<CallableCandidate>,
-    pub(in crate::typing::selection) formed_views: BTreeSet<(BoundExpressionId, TypeId)>,
-    pub(in crate::typing::selection) is_final: bool,
-}
-
-impl CallableSelectionRequest {
-    /// Creates a callable selection request from binder-enumerated candidates.
-    pub fn new(
-        expression: BoundExpressionId,
-        callee_member: Option<MemberTarget>,
-        receiver: Option<ReceiverSelection>,
-        generic_arguments: impl IntoIterator<Item = BoundGenericArgument>,
-        arguments: impl IntoIterator<Item = BoundArgument>,
-        candidates: impl IntoIterator<Item = CallableCandidate>,
-    ) -> Self {
-        let candidates = Self::canonical_candidates(candidates);
-
-        Self {
-            expression,
-            callee_member,
-            receiver,
-            generic_arguments: shared_slice(generic_arguments),
-            arguments: shared_slice(arguments),
-            candidates,
-            formed_views: BTreeSet::new(),
-            is_final: false,
-        }
-    }
-
-    /// Sets which values of the arguments can become the trait view that a parameter names, each with that view.
-    pub(crate) fn with_formed_views(mut self, formed_views: BTreeSet<(BoundExpressionId, TypeId)>) -> Self {
-        self.formed_views = formed_views;
-
-        self
-    }
-
-    /// Sets whether an argument that has no type by now never gets one.
-    pub(crate) const fn with_final_types(mut self, is_final: bool) -> Self {
-        self.is_final = is_final;
-
-        self
-    }
-
-    pub(crate) fn canonical_candidates(
-        candidates: impl IntoIterator<Item = CallableCandidate>,
-    ) -> Vec<CallableCandidate> {
-        let mut candidates = candidates.into_iter().collect::<Vec<_>>();
-
-        super::super::order::sort_by_key(&mut candidates, CallableCandidate::key);
-
-        candidates
-    }
-
-    /// Returns the call expression occurrence that owns this selection.
-    pub const fn expression(&self) -> BoundExpressionId {
-        self.expression
-    }
-
-    /// Returns the exact selected member when the callee is a member access.
-    pub const fn callee_member(&self) -> Option<&MemberTarget> {
-        self.callee_member.as_ref()
-    }
-
-    /// Returns the method receiver when the call has one.
-    pub const fn receiver(&self) -> Option<ReceiverSelection> {
-        self.receiver
-    }
-
-    /// Returns explicit generic arguments in source order.
-    pub fn generic_arguments(&self) -> &[BoundGenericArgument] {
-        &self.generic_arguments
-    }
-
-    /// Returns explicit source arguments in evaluation order.
-    pub fn arguments(&self) -> &[BoundArgument] {
-        &self.arguments
-    }
+pub(crate) struct CallableSelectionRequest<'call> {
+    pub(crate) expression: BoundExpressionId,
+    pub(crate) call: &'call BoundCallExpression,
+    /// The exact selected member when the callee is a member access.
+    pub(crate) callee_member: Option<&'call MemberTarget>,
+    pub(crate) receiver: Option<ReceiverSelection>,
+    /// The values of the arguments that can become the trait view that a parameter names, each with that view.
+    pub(crate) formed_views: BTreeSet<(BoundExpressionId, TypeId)>,
+    /// Whether an argument that has no type by now never gets one.
+    pub(crate) is_final: bool,
 }
