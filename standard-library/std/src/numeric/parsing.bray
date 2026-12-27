@@ -106,8 +106,8 @@ internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseE
     return Ok(value);
 }
 
-/// Returns the error for a number that is too large. A wrong digit after it comes first, so the error is the same for every
-/// type.
+/// Returns the error for a number that is too large. A wrong digit after it comes first, so the error is the same for
+/// every type.
 internal func overflow_error(pos bytes: &[u8], start: usize, radix: u8) -> ParseError
 {
     for index in start..bytes.length()

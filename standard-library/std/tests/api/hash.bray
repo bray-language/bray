@@ -110,11 +110,13 @@ func signed_numbers_are_keys_of_a_map()
 
     for key in -10..10
     {
-        assert(match names.get(&key)
-        {
-            case ?value { yield value.* == key * 2; }
-            case none { yield false; }
-        });
+        assert(
+            match names.get(&key)
+            {
+                case ?value { yield value.* == key * 2; }
+                case none { yield false; }
+            }
+        );
     }
 }
 

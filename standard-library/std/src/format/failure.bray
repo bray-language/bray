@@ -3,7 +3,7 @@ trusted module std.format;
 // The longest description of a failure, including its error code.
 internal const FAILURE_CAPACITY: usize = 128;
 
-/// Writes the description of a failure, the position in a text where it is and the error code of the system, if there are
+/// Writes the description of a failure. The position in a text and the error code of the system follow it, if there are
 /// any.
 internal func write_failure<Destination>(
     pos destination: &mut Destination,
@@ -41,7 +41,13 @@ internal func render_failure(
     if let ?position = offset
     {
         try sink.write(" at byte ".as_bytes());
-        try write_native_integer<FixedSink>(&mut sink, magnitude = position as u64, negative = false, options = &options);
+
+        try write_native_integer<FixedSink>(
+            &mut sink,
+            magnitude = position as u64,
+            negative = false,
+            options = &options
+        );
     }
 
     if let ?number = code
