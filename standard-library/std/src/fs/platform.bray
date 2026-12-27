@@ -336,8 +336,8 @@ trusted internal func directory_entry_path(
 
     match std.path.Path.from_native(native)
     {
-        case Ok(path) { return Ok(path); }
-        case Error(_) { return Error(internal std.io.invalid_transfer_error()); }
+        case ?path { return Ok(path); }
+        case none { return Error(internal std.io.invalid_transfer_error()); }
     }
 }
 

@@ -13,7 +13,7 @@ using std.testing;
 
 func path(pos text: string) -> std.path.Path
 {
-    return std.testing.assert_ok<std.path.Path, std.path.PathError>(std.path.Path.from_string(&text));
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&text));
 }
 
 func options() -> std.fs.OpenOptions
@@ -141,7 +141,7 @@ async func exercise() -> i32
 
         assert(entry.metadata.bytes == 99);
 
-        let entry_text: string = std.testing.assert_ok<string, std.path.PathError>(entry.path.as_native().to_string());
+        let entry_text: string = std.testing.assert_present<string>(entry.path.as_native().to_string());
 
         assert(entry_text.length() == 1100);
 

@@ -567,8 +567,8 @@ func path(pos text: string) -> std.path.Path
 {
     match std.path.Path.from_string(&text)
     {
-        case Ok(value) { return value; }
-        case Error(_) { panic("performance path must be valid"); }
+        case ?value { return value; }
+        case none { panic("performance path must be valid"); }
     }
 }
 
