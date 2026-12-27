@@ -11,5 +11,8 @@ arithmetic.
 The port leaves out the tables that correct the last two bits of a composed power. It rounds every power up instead. The
 bounds in `real_scaling.bray` allow for that error.
 
+The table of negative powers has two more entries than the upstream one, computed the same way. Reading the smallest
+`r128` numbers needs them.
+
 The conversion to the shortest decimal is not part of Ryu. It follows Raffaello Giulietti's paper "The Schubfach way to
 render doubles".

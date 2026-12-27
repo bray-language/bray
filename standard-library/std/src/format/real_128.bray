@@ -1,28 +1,23 @@
 @target(target.scalar.R128)
 trusted module std.format;
 
-using core.memory;
-using std.memory;
+using std.numeric;
 
-// These concrete numeric representations have equal size and alignment and no padding.
-trusted internal func real128_pointer(pos value: &r128) -> DataPointer<u128>
-    ensures(
-        trusted core.memory.valid_read<u128>(pointer = result, count = 1),
-        trusted core.memory.aligned_for<u128>(pointer = result),
-        trusted core.memory.initialized_as<u128>(pointer = result),
-    )
-    uses(layout_reinterpret)
+internal func real128_bits(pos value: &r128) -> u128
 {
-    return trusted std.memory.reinterpret<u128, r128>(std.memory.address_of<r128>(value));
+    return same_bits<u128, r128>(value.*);
 }
 
-trusted internal func real128_bits(pos value: &r128) -> u128
-    uses(raw_memory)
+internal func real128_from_bits(pos bits: u128) -> r128
 {
-    let pointer: DataPointer<u128> = real128_pointer(value);
-    let bits: u128 = trusted std.memory.read<u128>(pointer);
+    return same_bits<r128, u128>(bits);
+}
 
-    return bits;
+internal func read_real128(pos text: &string) -> Result<r128, std.numeric.ParseError>
+{
+    let bits: u128 = try read_real_bits<112, 15, REAL_128_WORDS>(text);
+
+    return Ok(real128_from_bits(bits));
 }
 
 impl R128Format = r128(Format<Destination>)

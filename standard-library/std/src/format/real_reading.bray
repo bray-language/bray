@@ -1,0 +1,430 @@
+trusted module std.format;
+
+using std.numeric;
+
+// The decimal digits that every coefficient of 128 bits can hold.
+internal const REAL_COEFFICIENT_DIGITS: usize = 38;
+
+/// A decimal number in a text.
+@copy
+internal struct RealNumeral
+{
+    /// The first digits as an integer, from the first one that isn't zero on.
+    mut coefficient: u128;
+
+    /// The number of these digits.
+    mut digits: usize;
+
+    /// The power of ten that scales the coefficient.
+    mut exponent: i64;
+
+    /// Whether every other digit is zero.
+    mut complete: bool;
+
+    /// The position of the first digit that isn't zero.
+    mut start: usize;
+
+    /// The position after the last digit before the exponent.
+    mut end: usize;
+}
+
+/// Reads a number with a sign and returns the bits of the closest value, and of the even one of two that are as close.
+internal func read_real_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
+    pos text: &string,
+) -> Result<u128, std.numeric.ParseError>
+{
+    let bytes: &[u8] = text.as_bytes();
+    let count: usize = bytes.length();
+    let is_negative: bool = count > 0 && bytes[0] == b"-"[0];
+    let mut start: usize = 0;
+    let mut sign: u128 = 0;
+
+    if is_negative || count > 0 && bytes[0] == b"+"[0]
+    {
+        start = 1;
+    }
+
+    if is_negative
+    {
+        sign = 1 << (FRACTION_BITS + EXPONENT_BITS) as u128;
+    }
+
+    let infinity: u128 = real_infinity_bits<FRACTION_BITS, EXPONENT_BITS>();
+
+    if is_real_name(&bytes[start..], b"inf")
+    {
+        return Ok(sign | infinity);
+    }
+
+    if is_real_name(&bytes[start..], b"nan")
+    {
+        return Ok(sign | infinity | 1 << (FRACTION_BITS - 1) as u128);
+    }
+
+    let numeral: RealNumeral = try read_real_numeral(bytes, start = start);
+
+    let magnitude: u128 = round_real_numeral<FRACTION_BITS, EXPONENT_BITS, WORDS>(bytes, numeral = numeral);
+
+    if magnitude >= infinity
+    {
+        return Error(std.numeric.ParseError.Overflow);
+    }
+
+    return Ok(sign | magnitude);
+}
+
+internal func real_infinity_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32>() -> u128
+{
+    let one: u128 = 1;
+
+    return (one << EXPONENT_BITS as u128) - 1 << FRACTION_BITS as u128;
+}
+
+/// Returns whether a text is a name in small letters, where the text can have letters in either case.
+internal func is_real_name(pos text: &[u8], pos name: bytes<3>) -> bool
+{
+    if text.length() != name.length()
+    {
+        return false;
+    }
+
+    for index in 0..name.length()
+    {
+        if text[index] | 32 != name[index]
+        {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+internal func read_real_numeral(pos bytes: &[u8], start: usize) -> Result<RealNumeral, std.numeric.ParseError>
+{
+    let mut numeral: RealNumeral = RealNumeral
+    {
+        coefficient = 0,
+        digits = 0,
+        exponent = 0,
+        complete = true,
+        start = start,
+        end = bytes.length(),
+    };
+
+    let mut has_digits: bool = false;
+    let mut has_point: bool = false;
+
+    for index in start..bytes.length()
+    {
+        let byte: u8 = bytes[index];
+
+        if byte == b"."[0] && !has_point
+        {
+            has_point = true;
+
+            continue;
+        }
+
+        if has_digits && byte | 32 == b"e"[0]
+        {
+            numeral.end = index;
+            numeral.exponent += try read_real_exponent(bytes, marker = index);
+
+            return Ok(numeral);
+        }
+
+        if byte < b"0"[0] || byte > b"9"[0]
+        {
+            return Error(std.numeric.ParseError.InvalidDigit(index));
+        }
+
+        has_digits = true;
+        add_real_digit(&mut numeral, byte - b"0"[0], position = index, is_fraction = has_point);
+    }
+
+    if !has_digits
+    {
+        return Error(std.numeric.ParseError.Empty);
+    }
+
+    return Ok(numeral);
+}
+
+internal func add_real_digit(pos numeral: &mut RealNumeral, pos digit: u8, position: usize, is_fraction: bool)
+{
+    if numeral.digits == REAL_COEFFICIENT_DIGITS
+    {
+        numeral.complete = numeral.complete && digit == 0;
+
+        if !is_fraction
+        {
+            numeral.exponent += 1;
+        }
+
+        return;
+    }
+
+    if is_fraction
+    {
+        numeral.exponent -= 1;
+    }
+
+    if numeral.digits == 0
+    {
+        if digit == 0
+        {
+            return;
+        }
+
+        numeral.start = position;
+    }
+
+    numeral.coefficient = numeral.coefficient * 10 + digit as u128;
+    numeral.digits += 1;
+}
+
+/// Reads the exponent after its marker. An exponent that is too large for every text stops growing.
+internal func read_real_exponent(pos bytes: &[u8], marker: usize) -> Result<i64, std.numeric.ParseError>
+{
+    let limit: i64 = 100000000000000000;
+    let mut start: usize = marker + 1;
+    let mut value: i64 = 0;
+
+    if start < bytes.length() && (bytes[start] == b"-"[0] || bytes[start] == b"+"[0])
+    {
+        start += 1;
+    }
+
+    if start == bytes.length()
+    {
+        return Error(std.numeric.ParseError.InvalidDigit(marker));
+    }
+
+    for index in start..bytes.length()
+    {
+        let byte: u8 = bytes[index];
+
+        if byte < b"0"[0] || byte > b"9"[0]
+        {
+            return Error(std.numeric.ParseError.InvalidDigit(index));
+        }
+
+        if value < limit
+        {
+            value = value * 10 + (byte - b"0"[0]) as i64;
+        }
+    }
+
+    if bytes[marker + 1] == b"-"[0]
+    {
+        return Ok(-value);
+    }
+
+    return Ok(value);
+}
+
+/// Returns the bits of the value that is closest to a number, or at least those of infinity if the number is too large.
+///
+/// The product with a power of ten that has 249 bits decides almost every number. Only a number that is very close to
+/// the middle between two values needs all its digits.
+internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
+    pos bytes: &[u8],
+    numeral: RealNumeral,
+) -> u128
+{
+    let infinity: u128 = real_infinity_bits<FRACTION_BITS, EXPONENT_BITS>();
+    let magnitude: i64 = real_numeral_magnitude(&numeral);
+
+    // These are the limits of `r128`. They keep the exponent in the range of the powers.
+    if numeral.coefficient == 0 || magnitude < -4966
+    {
+        return 0;
+    }
+
+    if magnitude > 4933
+    {
+        return infinity;
+    }
+
+    let exponent: i32 = std.numeric.truncate_to<i32>(numeral.exponent);
+    let zeroes: u128 = std.numeric.count_leading_zeros<u128>(numeral.coefficient);
+
+    let product: [u64; 6] = real_product(numeral.coefficient << zeroes, power = &real_power(exponent));
+
+    // The first 127 bits of the product. The number is `scaled * 2^scale`, up to the error below. One bit stays free,
+    // so that a number just below a power of two can still be compared with it.
+    let mut scaled: u128 = product[5] as u128 << 70 | product[4] as u128 << 6 | (product[3] >> 58) as u128;
+
+    let mut scale: i32 = real_log2(exponent) - std.numeric.truncate_to<i32>(zeroes) + 2;
+
+    if scaled >> 126 == 0
+    {
+        scaled = scaled << 1 | (product[3] >> 57 & 1) as u128;
+        scale -= 1;
+    }
+
+    // The exponent of the last bit that the value can store. Subnormal values have that of the smallest normal one.
+    let bias: i32 = std.numeric.truncate_to<i32>(infinity >> (FRACTION_BITS + 1) as u128);
+
+    let fraction_bits: i32 = std.numeric.truncate_to<i32>(FRACTION_BITS);
+    let last: i32 = greater(scale + 126, 1 - bias) - fraction_bits;
+    let dropped: i32 = last - scale;
+
+    if dropped > 128
+    {
+        return 0;
+    }
+
+    if last + fraction_bits > bias
+    {
+        return infinity;
+    }
+
+    let half: u128 = std.numeric.truncate_to<u128>(dropped - 1);
+    let significand: u128 = (scaled >> half) / 2;
+    let middle: u128 = significand * 2 + 1 << half;
+
+    // The power is rounded up by less than one unit of the scaled number. The digits that the coefficient dropped are
+    // less than 65 units.
+    let missing: u128 = if numeral.complete
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 66;
+    };
+
+    let rounds_up: bool = if scaled > middle + 1
+    {
+        yield true;
+    }
+    else if scaled < middle - missing
+    {
+        yield false;
+    }
+    else
+    {
+        yield match compare_real_middle<WORDS, (WORDS * REAL_WORD_TEXT_CAPACITY)>(
+            bytes,
+            numeral = &numeral,
+            significand = significand * 2 + 1,
+            exponent = last - 1
+        )
+        {
+            case Ordering.Less { yield false; }
+            case Ordering.Equal { yield significand % 2 != 0; }
+            case Ordering.Greater { yield true; }
+        };
+    };
+
+    // The first bit of a normal significand adds one to the exponent. So does a significand that rounds up to the next
+    // power of two.
+    let biased: u128 = std.numeric.truncate_to<u128>(last + fraction_bits + bias - 1);
+
+    let bits: u128 = (biased << FRACTION_BITS as u128) + significand;
+
+    if rounds_up
+    {
+        return bits + 1;
+    }
+
+    return bits;
+}
+
+internal func greater(pos left: i32, pos right: i32) -> i32
+{
+    if left >= right
+    {
+        return left;
+    }
+
+    return right;
+}
+
+/// Returns the position of the point behind the first digit that isn't zero.
+internal func real_numeral_magnitude(pos numeral: &RealNumeral) -> i64
+{
+    return numeral.exponent + std.numeric.truncate_to<i64>(numeral.digits);
+}
+
+/// Compares all digits of a number with `significand * 2^exponent`, the middle between two values.
+internal func compare_real_middle<const WORDS: usize, const CAPACITY: usize>(
+    pos bytes: &[u8],
+    numeral: &RealNumeral,
+    significand: u128,
+    exponent: i32,
+) -> Ordering
+{
+    let mut storage: bytes<CAPACITY> = [b"0"[0]; CAPACITY];
+    let mut precision: usize = 0;
+
+    if exponent < 0
+    {
+        precision = std.numeric.truncate_to<usize>(-exponent);
+    }
+
+    let text: RealText = fixed_real_text<WORDS>(
+        &mut storage[..],
+        significand = significand,
+        exponent = exponent,
+        precision = precision
+    );
+
+    let middle: RealNumeral = match read_real_numeral(&storage[text.start..text.end], start = 0)
+    {
+        case Ok(middle) { yield middle; }
+        case Error(_) { yield panic("the text of a value is a number"); }
+    };
+
+    let magnitude: i64 = real_numeral_magnitude(numeral);
+    let middle_magnitude: i64 = real_numeral_magnitude(&middle);
+
+    if magnitude != middle_magnitude
+    {
+        return magnitude.compare(&middle_magnitude);
+    }
+
+    return compare_real_digits(
+        &bytes[numeral.start..numeral.end],
+        &storage[text.start + middle.start..text.start + middle.end]
+    );
+}
+
+/// Compares the digits of two numbers that have their first digit at the same place. Each can contain a point.
+internal func compare_real_digits(pos left: &[u8], pos right: &[u8]) -> Ordering
+{
+    let mut left_position: usize = 0;
+    let mut right_position: usize = 0;
+
+    while left_position < left.length() || right_position < right.length()
+    {
+        let left_digit: u8 = next_real_digit(left, position = &mut left_position);
+        let right_digit: u8 = next_real_digit(right, position = &mut right_position);
+
+        if left_digit != right_digit
+        {
+            return left_digit.compare(&right_digit);
+        }
+    }
+
+    return Ordering.Equal;
+}
+
+/// Returns the next digit. Zeroes follow the last one.
+internal func next_real_digit(pos digits: &[u8], position: &mut usize) -> u8
+{
+    if position.* < digits.length() && digits[position.*] == b"."[0]
+    {
+        position.* += 1;
+    }
+
+    if position.* >= digits.length()
+    {
+        return b"0"[0];
+    }
+
+    position.* += 1;
+
+    return digits[position.* - 1];
+}

@@ -1,28 +1,23 @@
 @target(target.scalar.R16)
 trusted module std.format;
 
-using core.memory;
-using std.memory;
+using std.numeric;
 
-// These concrete numeric representations have equal size and alignment and no padding.
-trusted internal func real16_pointer(pos value: &r16) -> DataPointer<u16>
-    ensures(
-        trusted core.memory.valid_read<u16>(pointer = result, count = 1),
-        trusted core.memory.aligned_for<u16>(pointer = result),
-        trusted core.memory.initialized_as<u16>(pointer = result),
-    )
-    uses(layout_reinterpret)
+internal func real16_bits(pos value: &r16) -> u128
 {
-    return trusted std.memory.reinterpret<u16, r16>(std.memory.address_of<r16>(value));
+    return same_bits<u16, r16>(value.*) as u128;
 }
 
-trusted internal func real16_bits(pos value: &r16) -> u128
-    uses(raw_memory)
+internal func real16_from_bits(pos bits: u16) -> r16
 {
-    let pointer: DataPointer<u16> = real16_pointer(value);
-    let bits: u16 = trusted std.memory.read<u16>(pointer);
+    return same_bits<r16, u16>(bits);
+}
 
-    return bits as u128;
+internal func read_real16(pos text: &string) -> Result<r16, std.numeric.ParseError>
+{
+    let bits: u128 = try read_real_bits<10, 5, REAL_16_WORDS>(text);
+
+    return Ok(real16_from_bits(std.numeric.truncate_to<u16>(bits)));
 }
 
 impl R16Format = r16(Format<Destination>)
