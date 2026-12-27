@@ -25,6 +25,9 @@ pub(super) fn audit_api(
     let source = source_inventory(root, graph, API_PRODUCT, target)?;
 
     let request = test_batch_request([
+        // Runs first because of its long limit. Rosetta translates a program at its first start, which takes most of a
+        // second.
+        test_batch_plan("api-sequential", std::iter::empty::<&str>(), 1, Some(5000))?,
         test_batch_plan("startup-byte-buffer", ["byte_buffer_mutation"], 1, Some(1000))?,
         test_batch_plan(
             "startup-output-lock",
@@ -32,7 +35,6 @@ pub(super) fn audit_api(
             1,
             Some(1000),
         )?,
-        test_batch_plan("api-sequential", std::iter::empty::<&str>(), 1, Some(5000))?,
         test_batch_plan("api-parallel", std::iter::empty::<&str>(), 2, Some(5000))?,
         test_batch_plan("api-filtered", ["standard_output"], 2, Some(1000))?,
         test_batch_plan("concurrency-model", ["concurrency_model_"], 2, Some(5000))?,
