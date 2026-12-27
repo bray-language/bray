@@ -413,7 +413,7 @@ where
         if matches!(
             transfer.kind(),
             BoundControlTransferKind::Yield | BoundControlTransferKind::Break
-        ) && let Some(target) = transfer.target().and_then(|anchor| self.transfer_targets.get(&anchor)).copied()
+        ) && let Some(target) = transfer.target().and_then(|anchor| self.transfer_target(anchor))
             && let Some(destination) = self.builder().value_slot(target)
         {
             let result = self.expression_type(target);
