@@ -1856,7 +1856,7 @@ const CHECKING_UNDETERMINED_IMPLEMENTATION_PARAMETER: &[MessageTemplatePart] = &
 
 const CHECKING_INVALID_CONSTRUCTOR_RESULT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("a constructor must return `Self`, `Self?` or `Result<Self, E>`, not "),
-    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
 const CHECKING_UNDECIDED_GENERIC_ARGUMENT: &[MessageTemplatePart] = &[

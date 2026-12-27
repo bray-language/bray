@@ -532,12 +532,16 @@ fn a_method_is_called_directly_on_a_union_variant() {
 }
 
 #[test]
-fn a_constructor_returns_self_alone_or_in_a_nullable_or_result() {
+fn a_constructor_returns_its_type_alone_or_in_a_nullable_or_result() {
     for result in [
         "Self",
         "Self?",
         "Result<Self, i32>",
         "Result<Self, [u8; 1 + 1]>",
+        "Point",
+        "Point?",
+        "Result<Point, i32>",
+        "Self.Whole",
     ] {
         assert_source_errors(&constructor_with_result(result), &[], result);
     }
@@ -545,12 +549,13 @@ fn a_constructor_returns_self_alone_or_in_a_nullable_or_result() {
     for result in [
         "i32",
         "i32?",
-        "Point",
         "&Point",
+        "Other",
         "Result<i32, Self>",
         "Result<Self?, i32>",
         "Self??",
         "[Self; 1 + 1]",
+        "Self.Part",
     ] {
         assert_source_errors(
             &constructor_with_result(result),
@@ -558,12 +563,6 @@ fn a_constructor_returns_self_alone_or_in_a_nullable_or_result() {
             result,
         );
     }
-
-    assert_source_errors(
-        &constructor_with_result("Result<Missing, i32>"),
-        &[(DiagnosticKind::BindingUnresolvedName, "Missing")],
-        "a result type with its own error",
-    );
 
     let compilation = compilation(&constructor_with_result("i32"));
 
@@ -573,6 +572,99 @@ fn a_constructor_returns_self_alone_or_in_a_nullable_or_result() {
     );
 }
 
+#[test]
+fn an_unknown_type_in_a_constructor_result_has_one_error() {
+    for result in ["Missing", "Missing?", "Result<Missing, i32>"] {
+        assert_source_errors(
+            &constructor_with_result(result),
+            &[(DiagnosticKind::BindingUnresolvedName, "Missing")],
+            result,
+        );
+    }
+
+    for result in ["Self.Bad", "Self.Bad?", "Result<Self.Bad, i32>"] {
+        let source = format!("{} impl Point {{ type Bad = Missing; }}", constructor_with_result(result));
+
+        assert_source_errors(&source, &[(DiagnosticKind::BindingUnresolvedName, "Missing")], result);
+    }
+}
+
+#[test]
+fn every_kind_of_constructor_returns_its_type() {
+    for (result, errors) in [
+        ("Self", &[][..]),
+        ("Pair<T>", &[]),
+        ("Pair<i32>", &[(DiagnosticKind::CheckingInvalidConstructorResult, "Pair<i32>")]),
+        ("T", &[(DiagnosticKind::CheckingInvalidConstructorResult, "T")]),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            struct Pair<T>
+            {{
+                first: T;
+            }}
+
+            impl Pair<T>
+            {{
+                construct filled(pos first: T) -> {result}
+                {{
+                    return panic("unused");
+                }}
+            }}
+            "#
+        );
+
+        assert_source_errors(&source, errors, result);
+    }
+
+    for (result, errors) in [
+        ("Shape", &[][..]),
+        ("i32", &[(DiagnosticKind::CheckingInvalidConstructorResult, "i32")]),
+    ] {
+        let source = format!(
+            r#"
+            module app;
+
+            union Shape
+            {{
+                Empty;
+
+                construct empty() -> {result}
+                {{
+                    return panic("unused");
+                }}
+            }}
+            "#
+        );
+
+        assert_source_errors(&source, errors, result);
+    }
+}
+
 fn constructor_with_result(result: &str) -> String {
-    format!("module app; struct Point {{ x: i32; construct() -> {result} {{ return panic(\"unused\"); }} }}")
+    format!(
+        r#"
+        module app;
+
+        struct Other {{}}
+
+        struct Point
+        {{
+            x: i32;
+
+            construct() -> {result}
+            {{
+                return panic("unused");
+            }}
+        }}
+
+        impl Point
+        {{
+            type Whole = Self;
+            type Part = i32;
+        }}
+        "#
+    )
 }

@@ -1,14 +1,18 @@
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::{TypeNormalizer, resolve_callable_signature_template, resolve_type_expression_template};
-use bray_diagnostics::DiagnosticBag;
+use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabelKind};
 use bray_symbols::{
-    AccessClauses, CallableInstanceData, CallableSignature, CallableSignatureQuery, ImplementationSubjectQuery,
-    SymbolQueryRequest, TypeData, TypeId,
+    AccessClauses, CallableInstanceData, CallableSignature, CallableSignatureQuery, ConstructorSymbolId,
+    ImplementationSubjectQuery, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
 };
+use bray_syntax::TypeExpressionSyntax;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
+use crate::compilation::diagnostics::labeled_source_diagnostic;
+use crate::compilation::foreign::diagnostic::template_diagnostic_type;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -157,6 +161,63 @@ impl Compilation {
                 )
                 .into()
             })
+    }
+
+    /// Reports the declared result of a constructor when it is neither its own type nor a nullable or `Result` with it.
+    pub(in crate::compilation) fn constructor_result_error(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        constructor: ConstructorSymbolId,
+        declared: &TypeExpressionTemplate,
+        syntax: &TypeExpressionSyntax,
+    ) -> Result<Option<Diagnostic>, FactQueryError> {
+        let values = binding_context.semantic_values();
+
+        // A constant that can't be computed has an error of its own.
+        let Some(result) = self.declared_type(declared, binding_context.cancellation())? else {
+            return Ok(None);
+        };
+
+        let constructed = match values.type_data(result) {
+            TypeData::Nullable(value) => *value,
+            _ => self
+                .available_compiler_known_symbols()
+                .result_payloads(values, result)
+                .map_or(result, |([success, _], _)| success),
+        };
+
+        let own = binding_context
+            .enclosing_self_type_context(constructor.into())
+            .map_err(binding_query_error)?
+            .expect("a constructor belongs to a type");
+
+        let own = values
+            .intern_type(TypeData::ContextualSelf(own))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        if constructed == own || matches!(values.type_data(constructed), TypeData::Error) {
+            return Ok(None);
+        }
+
+        // The type can also be written by its name or as a type member. The implementation reports its own errors.
+        let mut subject_diagnostics = DiagnosticBag::new();
+
+        let own = self.resolve_contextual_self_type(binding_context, own, &mut subject_diagnostics)?;
+        let constructed = self.resolve_contextual_self_type(binding_context, constructed, &mut subject_diagnostics)?;
+
+        if constructed == own || subject_diagnostics.has_errors() {
+            return Ok(None);
+        }
+
+        let actual = template_diagnostic_type(self, declared, binding_context.cancellation())?;
+
+        let diagnostic = labeled_source_diagnostic(
+            SyntaxAnchor::from_node(syntax),
+            DiagnosticKind::CheckingInvalidConstructorResult,
+            DiagnosticLabelKind::InvalidConstructorResult,
+        );
+
+        Ok(Some(diagnostic.with_arg(DiagnosticArg::actual_type(actual))))
     }
 
     /// Returns the signature of an instance, with what its declaration promises where some conditions are known.

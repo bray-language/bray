@@ -810,7 +810,7 @@ impl DiagnosticKind {
                 note_components!(&[ReferencedName, DeclarationName], DiagnosticNoteKind::NameTraitArguments),
             ),
             Self::CheckingInvalidConstructorResult => {
-                Self::quality_source(&[ReferencedName], primary_components!(&[ReferencedName]))
+                Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }
             Self::CheckingForeignInherentImplementation => Self::quality_source(
                 &[ReferencedName],

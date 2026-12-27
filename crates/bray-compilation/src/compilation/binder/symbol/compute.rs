@@ -684,12 +684,16 @@ fn bind_callable_signature(
 
     let (mut signature, mut diagnostics) = result.into_parts();
 
-    if matches!(callable, CallableSymbolId::Constructor(_)) {
-        diagnostics.add_range(super::constructor_result::constructor_result_error(
-            context,
-            signature.result(),
-            surface.result.as_ref(),
-        ));
+    if let CallableSymbolId::Constructor(constructor) = callable
+        && let Some(result) = &surface.result
+        && !diagnostics.has_errors()
+    {
+        let error = context
+            .compilation()
+            .constructor_result_error(context, constructor, signature.result(), result)
+            .map_err(super::binding::binder_error)?;
+
+        diagnostics.add_range(error);
     }
 
     let is_constant = signature
