@@ -99,7 +99,6 @@ internal struct Entry
     mut pending: bool;
     // The value of `readied` when the row became ready.
     mut order: u64;
-    mut slot: bool;
     // A thread waits for the end of this task.
     mut watched: bool;
     mut driver: Lane?;
@@ -115,7 +114,6 @@ internal struct State
     mut free_queue: usize;
     mut head: usize;
     mut tail: usize;
-    mut running: usize;
     // Live tasks on the movable lane, also while they run or wait.
     mut movable: usize;
     mut readied: u64;
@@ -152,7 +150,6 @@ internal struct Domain
     capabilities: u32;
     // The main thread joins a shared execution after its formation.
     main: core.atomic.Atomic<u64>;
-    limit: usize;
     state: std.sync.SpinLock<State>;
     // The threads that take movable tasks, and the other ones.
     workers: Idle;
@@ -194,7 +191,6 @@ internal func vacant_entry() -> Entry
         next = 0,
         pending = false,
         order = 0,
-        slot = false,
         watched = false,
         driver = none
     };

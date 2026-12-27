@@ -73,7 +73,7 @@ pub(crate) fn runtime_attributes(
         let mut index = u32::from(runtime_indirect_result_type(context, target, role).is_some());
 
         for kind in signature.parameters() {
-            if matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration) {
+            if *kind == RuntimeAbiType::PanicReport {
                 let value = runtime_value_type(context, target, *kind)
                     .expect("indirect aggregate parameter has a native layout");
 
@@ -133,14 +133,13 @@ fn parameter_type<'context>(
 }
 
 fn parameter_is_indirect(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
-    matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration)
+    kind == RuntimeAbiType::PanicReport
         || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
 }
 
 fn expands_parameter(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
     target.machine().architecture() == TargetArchitecture::X86_64
         && !uses_microsoft_x64_abi(target)
-        && !matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration)
         && aggregate_is_indirect(kind)
 }
 
@@ -680,13 +679,7 @@ mod tests {
                     signature
                         .parameters()
                         .iter()
-                        .filter(|kind| {
-                            matches!(
-                                kind,
-                                bray_runtime_interface::RuntimeAbiType::PanicReport
-                                    | bray_runtime_interface::RuntimeAbiType::Configuration
-                            )
-                        })
+                        .filter(|kind| **kind == bray_runtime_interface::RuntimeAbiType::PanicReport)
                         .count()
                 } else {
                     0

@@ -38,7 +38,7 @@ depth can require runtime-managed storage.
 Asynchronous behavior and execution requirements are part of behavioral contracts. `main_thread_execution()` and
 `same_thread_execution()` describe which thread a computation runs on. Async invocation defers them, direct await checks
 them, and task start selects a thread that satisfies them. Code needs no permission to block or to calculate for a long
-time. A thread that blocks doesn't keep other ready tasks from running while the product allows another thread.
+time. A thread that blocks doesn't keep other ready tasks from running while the target allows another thread.
 
 `RunResult<T>` makes a child run's normal, panicked, or cancelled terminal state explicit. Matching preserves that state
 as a value. `try` unwraps normal completion and forwards panic or cancellation into the current run. `catch` converts
@@ -50,7 +50,7 @@ synchronization types, child processes, parallel algorithms, timers, checkpoints
 ordinary standard-library Bray over private trusted ABI operations. Private ABI bindings receive compiler-readable
 semantic contracts from closed binary roles, while their public wrappers expose only ordinary inferred contracts. Their
 generic cross-run safety does not depend on compiler-recognized library names or marker types. Parallel algorithms use
-domain-typed library budgets. Underlying product and runtime hard limits remain independently enforced.
+domain-typed library budgets.
 
 Public concurrency policy, owners, protocols, combinators, and parallel algorithms are Bray source. Portable low-level
 internals should be trusted Bray. Foreign or native code is confined to target mechanisms that Bray cannot perform

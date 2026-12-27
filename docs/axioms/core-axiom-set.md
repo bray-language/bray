@@ -72,5 +72,5 @@
     cancellation is broadcast before task finalization, and no child run is detached from ownership. Async
     representation is protected, thread requirements and completion contracts are explicit, run-result
     propagation forwards panic and cancellation without exceptions, cleanup failures are reported when they happen,
-    parallelism uses domain-typed library budgets beneath independent product limits, and low-level runtime machinery
-    belongs to a role-contracted trusted product substrate.
+    parallelism uses domain-typed library budgets, and low-level runtime machinery belongs to a role-contracted trusted
+    product substrate.

@@ -54,9 +54,7 @@ trusted internal func own_binding(pos selected: &Current, pos owner: Owner) -> B
     return
     {
         ownership = BindingOwnership.Open(owner, close),
-        release = release_owned_pin,
-        suspend = suspend_binding,
-        resume = resume_operation()
+        release = release_owned_pin
     };
 }
 
@@ -67,50 +65,7 @@ trusted internal func pin_binding(pos owner: bray.runtime.bootstrap.execution.Re
     return
     {
         ownership = BindingOwnership.Cleanup(owner),
-        release = release_owned_pin,
-        suspend = suspend_binding,
-        resume = resume_operation()
-    };
-}
-
-// The entry owns this exact driver through callback return. Keep call-entry
-// identity even if a nested foreign entry temporarily changes current TLS.
-trusted internal func binding_driver(pos context: DataPointer<Context>) -> Current
-    requires(trusted driver_binding_entry(context = context))
-    ensures(
-        trusted view_owned(owner = &result.acquisition),
-        result.status == 0,
-        trusted bray.runtime.bootstrap.entry.native_entry(),
-        trusted bray.runtime.bootstrap.host.product.native_host(),
-        trusted bray.runtime.bootstrap.pool.protocol_access()
-    )
-    uses(raw_memory, unchecked_alias)
-{
-    let permit = trusted lambda(pos context: DataPointer<Context>)
-        requires(trusted driver_binding_entry(context = context))
-        ensures(
-            trusted core.memory.valid_read<Context>(pointer = context, count = 1),
-            trusted core.memory.initialized_as<Context>(pointer = context),
-            trusted core.memory.aligned_for<Context>(pointer = context),
-            trusted core.memory.shared_alias_valid<Context>(pointer = context, count = 1),
-            trusted core.memory.epoch_current<Context>(pointer = context, count = 1),
-            trusted core.memory.synchronized_access<Context>(pointer = context, count = 1),
-            trusted core.memory.movement_stable<Context>(pointer = context, count = 1),
-            trusted core.memory.finalization_pending<Context>(pointer = context, count = 1)
-        )
-        executes(pure, total) {};
-
-    trusted permit(context);
-
-    let value = trusted &context.*;
-
-    acquire_view(value);
-
-    return
-    {
-        acquisition = ViewAcquisition {},
-        pointer = context,
-        status = 0
+        release = release_owned_pin
     };
 }
 

@@ -603,7 +603,7 @@ macro_rules! runtime_role_catalog {
             }
             MainThreadLaneStartup {
                 "Initialize the distinguished main-thread execution lane.", "main_thread_lane_startup",
-                native: (MAIN_THREAD_LANE_STARTUP_SYMBOL = "bray_runtime_main_thread_lane_startup", [Configuration] -> U32),
+                native: (MAIN_THREAD_LANE_STARTUP_SYMBOL = "bray_runtime_main_thread_lane_startup", [U32] -> U32),
                 service: Execution,
                 call_hook: (),
                 compiler: Bray [] -> Void,

@@ -13,24 +13,11 @@ using internal bray.runtime.bootstrap.host;
 using internal bray.runtime.bootstrap.scheduler;
 
 @layout(c)
-internal struct Configuration
-{
-    acquisition: Acquisition;
-    tasks: usize;
-    timers: usize;
-    capabilities: u32;
-}
-
-@layout(c)
 internal struct Admission
 {
     status: u32;
     task: u64;
 }
-
-trusted internal predicate configuration_owned(owner: &Acquisition);
-
-internal predicate native_configuration(owner: &Configuration) = configuration_owned(owner = &owner.acquisition);
 
 // The native host retains its issued root's single source-resolution claim.
 // A retained storage reference or copied task identity cannot establish it.

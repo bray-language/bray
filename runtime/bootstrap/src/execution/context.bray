@@ -29,20 +29,6 @@ internal callable BindingRelease =
     trusted func(pos owner: Reference)
         requires(trusted retained(owner = &owner), trusted pinned(owner = &owner));
 
-// These operations suspend and restore the enclosing dispatch's quota claim.
-// They borrow the complete driver and do not transfer execution ownership.
-internal callable BindingSuspend =
-    @abi(c)
-    trusted func(pos pointer: DataPointer<Context>) -> u32
-        requires(trusted driver_binding_entry(context = pointer));
-
-internal callable BindingResume =
-    @abi(c)
-    trusted func(pos pointer: DataPointer<Context>)
-        requires(trusted driver_binding_entry(context = pointer));
-
-trusted internal predicate driver_binding_entry(context: DataPointer<Context>);
-
 internal union BindingOwnership
 {
     Open(pos owner: Owner, pos close: BindingClose);
@@ -53,8 +39,6 @@ internal struct Binding
 {
     ownership: BindingOwnership;
     release: BindingRelease;
-    suspend: BindingSuspend;
-    resume: BindingResume;
 }
 
 internal predicate kernel_binding(owner: &Binding) = retained(owner = binding_reference(&owner.ownership)) && pinned(

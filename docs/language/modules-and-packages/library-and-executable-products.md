@@ -88,10 +88,6 @@ An entry point function:
 An entry point can be `async`. An executable with an async entrypoint selects exactly one conforming async runtime
 implementation and runtime ABI version through its product configuration.
 
-Product configuration can select hard limits for runtime tasks, native threads, and child processes. Ordinary
-`std.parallel.Budget<Domain>` values are library-side algorithm bounds and do not expose or reserve those host
-authorities.
-
 For an entry point with no explicit result type, the result type is `unit`.
 
 `unit` completion is successful executable completion.

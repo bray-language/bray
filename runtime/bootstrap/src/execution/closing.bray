@@ -175,8 +175,6 @@ trusted internal func close_binding(pos owner: Binding) -> Binding
     uses(foreign_call)
 {
     let release = owner.release;
-    let suspend = owner.suspend;
-    let resume = owner.resume;
 
     let execution_pin = match consume owner.ownership
     {
@@ -187,9 +185,7 @@ trusted internal func close_binding(pos owner: Binding) -> Binding
     return
     {
         ownership = BindingOwnership.Cleanup(execution_pin),
-        release = release,
-        suspend = suspend,
-        resume = resume
+        release = release
     };
 }
 

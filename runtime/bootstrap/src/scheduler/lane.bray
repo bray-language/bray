@@ -138,7 +138,7 @@ trusted internal func retain_registration_driver(
 
     let row = entry(state, index);
 
-    if !(row.phase matches Phase.Runs) || !row.slot
+    if !(row.phase matches Phase.Runs)
     {
         trusted core.target.abort();
     }

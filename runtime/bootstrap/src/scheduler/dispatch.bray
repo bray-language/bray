@@ -19,11 +19,6 @@ internal func acquire(pos owner: &Reference, thread: u64, lanes: u32, within: u6
     let mut guard = trusted lock(value);
     let state = guard.get();
 
-    if state.running == value.limit
-    {
-        return none;
-    }
-
     let index = if let ?registration = within
     {
         state.selective = true;
@@ -46,9 +41,9 @@ internal func acquire(pos owner: &Reference, thread: u64, lanes: u32, within: u6
 }
 
 // Takes the next task for the thread whose turn just ended, if it asks for one.
-trusted internal func take_next(pos state: &mut State, limit: usize, follower: Follower, takes: bool) -> usize
+trusted internal func take_next(pos state: &mut State, follower: Follower, takes: bool) -> usize
 {
-    return if takes && state.running < limit
+    return if takes
     {
         yield first_ready(state, thread = follower.thread, lanes = follower.lanes);
     }
@@ -76,13 +71,10 @@ trusted internal func take_row(pos state: &mut State, pos index: usize) -> Obser
         append_queue(state, queue_index);
     }
 
-    state.running += 1;
-
     let row = entry(state, index);
 
     row.phase = Phase.Runs;
     row.pending = false;
-    row.slot = true;
 
     return
     {
@@ -149,7 +141,7 @@ trusted internal func release_registration(
         let index = index_of(state, registration = registration);
         let row = entry(state, index);
 
-        if status != 0 || !(row.phase matches Phase.Runs) || !row.slot
+        if status != 0 || !(row.phase matches Phase.Runs)
         {
             trusted core.target.abort();
         }
@@ -169,21 +161,18 @@ trusted internal func release_registration(
         let ready = row.pending || continues;
 
         row.phase = Phase.Waits;
-        row.slot = false;
         row.awaited = awaited;
 
         place(state, index, lane = lane);
-
-        let freed = release_running(state, limit = value.limit);
 
         if ready
         {
             enqueue(state, index);
         }
 
-        let following = take_next(state, limit = value.limit, follower = follower, takes = takes);
+        let following = take_next(state, follower = follower, takes = takes);
 
-        let audience = if freed || awaited != 0 && state.selective
+        let audience = if awaited != 0 && state.selective
         {
             yield Audience.Everyone;
         }

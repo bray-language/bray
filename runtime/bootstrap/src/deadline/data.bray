@@ -20,7 +20,6 @@ internal struct Domain
 {
     scheduler: bray.runtime.bootstrap.scheduler.Reference;
     execution: bray.runtime.bootstrap.execution.Reference?;
-    limit: usize;
     poll_service: Poll;
     wait_service: Wait;
     retire_service: Retire;

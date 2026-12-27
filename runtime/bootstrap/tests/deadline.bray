@@ -10,12 +10,10 @@ using internal bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler;
 // No execution of the process has this identity.
 const RUNTIME: u64 = 1_000_000_007;
 
-const UNLIMITED: usize = 1_000_000;
-
 @test
 trusted func deadlines_expire_in_the_order_of_their_times()
 {
-    let owner = deadlines(limit = UNLIMITED);
+    let owner = deadlines();
     let mut position: u64 = 256;
 
     // The order of the registrations differs from the order of the times.
@@ -52,7 +50,7 @@ trusted func deadlines_expire_in_the_order_of_their_times()
 @test
 trusted func equal_deadlines_expire_in_the_order_of_their_registration()
 {
-    let owner = deadlines(limit = UNLIMITED);
+    let owner = deadlines();
 
     assert(
         trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, deadline = 5, event = 1) != 0
@@ -74,7 +72,7 @@ trusted func equal_deadlines_expire_in_the_order_of_their_registration()
 @test
 trusted func a_passed_deadline_signals_its_event()
 {
-    let owner = deadlines(limit = UNLIMITED);
+    let owner = deadlines();
     let (early, early_name) = event();
     let (late, late_name) = event();
 
@@ -122,7 +120,7 @@ trusted func a_passed_deadline_signals_its_event()
 @test
 trusted func a_withdrawn_deadline_never_expires()
 {
-    let owner = deadlines(limit = UNLIMITED);
+    let owner = deadlines();
 
     let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(
         &owner,
@@ -143,7 +141,7 @@ trusted func a_withdrawn_deadline_never_expires()
 @test
 trusted func an_expired_deadline_cannot_be_withdrawn()
 {
-    let owner = deadlines(limit = UNLIMITED);
+    let owner = deadlines();
 
     let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(
         &owner,
@@ -155,44 +153,16 @@ trusted func an_expired_deadline_cannot_be_withdrawn()
     assert(!trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, identity = entry));
 }
 
-@test
-trusted func a_full_store_rejects_the_next_deadline()
-{
-    let owner = deadlines(limit = 1);
-
-    let entry = trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(
-        &owner,
-        deadline = 1,
-        event = 1
-    );
-
-    assert(entry != 0);
-
-    assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, deadline = 2, event = 2) == 0
-    );
-
-    assert(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.withdraw(&owner, identity = entry));
-
-    assert(
-        trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.register(&owner, deadline = 2, event = 2) != 0
-    );
-}
-
-trusted func deadlines(limit: usize) -> bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference
+trusted func deadlines() -> bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.Reference
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.retained(owner = &result))
 {
     permit_native_host();
 
-    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(15, main = 7, limit = 8)
+    match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.scheduler.create(15, main = 7)
     {
         case ?scheduler
         {
-            match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.create(
-                scheduler,
-                none,
-                limit = limit
-            )
+            match consume trusted bray_runtime_bootstrap.bray.runtime.bootstrap.deadline.create(scheduler, none)
             {
                 case Ok(owner) { return owner; }
                 case Error(_) { panic("no memory for the deadlines"); }

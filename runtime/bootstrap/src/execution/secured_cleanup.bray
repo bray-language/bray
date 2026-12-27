@@ -429,6 +429,9 @@ trusted internal func withdraw_execution(pos owner: &Reference)
     }
 }
 
+// Cooperative work and work on the lanes for movable tasks, for one thread and for the main thread.
+const ALL_CAPABILITIES: u32 = 15;
+
 // Forms the shared execution, unless another thread has published one in the meantime.
 trusted internal func form_shared() -> bool
     requires(
@@ -442,7 +445,7 @@ trusted internal func form_shared() -> bool
         return false;
     }
 
-    let formed = trusted form_domain(shared_configuration(), main = 0, shared = true);
+    let formed = trusted form_domain(ALL_CAPABILITIES, main = 0, shared = true);
 
     if formed matches none
     {
@@ -661,23 +664,4 @@ trusted internal func shared_context(pos attachment: bray.runtime.bootstrap.host
     value.binding = internal std.memory.open_slot<(Binding?)>(trusted pin_binding(execution));
 
     return value;
-}
-
-internal func shared_configuration() -> Configuration
-    ensures(trusted native_configuration(owner = &result))
-{
-    let acquire = trusted lambda() -> Acquisition
-        ensures(trusted configuration_owned(owner = &result))
-        executes(pure, total)
-    {
-        return {};
-    };
-
-    return
-    {
-        acquisition = acquire(),
-        tasks = std.numeric.USIZE_MAX,
-        timers = std.numeric.USIZE_MAX,
-        capabilities = 15
-    };
 }

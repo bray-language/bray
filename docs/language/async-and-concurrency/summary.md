@@ -42,8 +42,8 @@ algorithms, channels, synchronization, checkpoints, timers, and concurrent combi
 declarations. Their source-visible semantics do not depend on the private runtime mechanism used by the product.
 
 Parallel algorithms use domain-typed `std.parallel.Budget<Domain>` values as owned library-side bounds. Nested
-algorithms share or split those bounds. Independent budgets remain subject to the underlying runtime or product hard
-limits and do not modify `Future<T>.start()` semantics.
+algorithms share or split those bounds. Budgets don't know of each other and do not modify `Future<T>.start()`
+semantics.
 
 ## Navigation
 
