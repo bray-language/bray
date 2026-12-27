@@ -1,0 +1,10 @@
+module sums;
+
+using numbers;
+
+@symbol(name = "bray_determinism_sum")
+@abi(c)
+func exported_sum(pos limit: i32) -> i32
+{
+    return numbers.sum_to(limit);
+}

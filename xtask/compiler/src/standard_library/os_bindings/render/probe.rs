@@ -101,8 +101,14 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
     }
 
     for static_ in &target.statics {
-        render_probe_static(&mut source, target, static_);
+        render_probe_static(&mut source, static_);
     }
+
+    source.push('\n');
+
+    // The compiler drops an address that is not used, and the linker then accepts a symbol that no library has. A
+    // volatile store keeps the reference.
+    writeln!(source, "const volatile void *volatile bray_probe_address;").expect("writing to a string must succeed");
 
     source.push('\n');
 
@@ -112,18 +118,12 @@ pub(super) fn probe(target: &TargetDescription, digest: &str) -> String {
     let mut failure = 1;
 
     for function in &target.functions {
-        writeln!(source, "    (void)&{};", probe_function_name(target, function))
-            .expect("writing to a string must succeed");
-
-        render_symbol_lookup(&mut source, target, &function.link, function.symbol.as_ref(), &mut failure);
+        render_symbol_reference(&mut source, &probe_function_name(target, function));
         render_header_symbol_check(&mut source, target, function, &mut failure);
     }
 
     for static_ in &target.statics {
-        writeln!(source, "    (void)&{};", probe_static_name(target, static_))
-            .expect("writing to a string must succeed");
-
-        render_symbol_lookup(&mut source, target, &static_.link, Some(&static_.symbol), &mut failure);
+        render_symbol_reference(&mut source, &probe_static_name(static_));
     }
 
     writeln!(source, "    return 0;").expect("writing to a string must succeed");
@@ -137,8 +137,8 @@ fn render_sdk_revision_contract(source: &mut String, revision: &SdkRevision) {
         return;
     }
 
-    // A probe that is only compiled accepts the headers of other revisions.
-    writeln!(source, "#ifndef BRAY_PROBE_COMPILE_ONLY").expect("writing to a string must succeed");
+    // With `--any-revision`, the probe accepts the headers of other revisions.
+    writeln!(source, "#ifndef BRAY_PROBE_ANY_REVISION").expect("writing to a string must succeed");
 
     match revision {
         SdkRevision::Linux { kernel, glibc, .. } => {
@@ -284,10 +284,10 @@ fn render_probe_function(source: &mut String, target: &TargetDescription, functi
     render_function_symbol(source, target, function);
 }
 
-fn render_probe_static(source: &mut String, target: &TargetDescription, static_: &StaticDescription) {
-    let probe_name = probe_static_name(target, static_);
+fn render_probe_static(source: &mut String, static_: &StaticDescription) {
+    let probe_name = probe_static_name(static_);
 
-    render_static_symbol(source, target, static_, &probe_name);
+    render_static_symbol(source, static_, &probe_name);
 
     writeln!(
         source,
@@ -297,8 +297,8 @@ fn render_probe_static(source: &mut String, target: &TargetDescription, static_:
     .expect("writing to a string must succeed");
 }
 
-fn probe_static_name(target: &TargetDescription, static_: &StaticDescription) -> String {
-    if target.system != "windows" && !plain_native_symbol(&static_.native, &static_.symbol) {
+fn probe_static_name(static_: &StaticDescription) -> String {
+    if !plain_native_symbol(&static_.native, &static_.symbol) {
         return format!("bray_probe_{}_symbol", static_.name);
     }
 
@@ -324,7 +324,7 @@ fn aliases_function_symbol(
     function: &FunctionDescription,
     symbol: &SymbolDescription,
 ) -> bool {
-    !matches!(target.system.as_str(), "windows" | "darwin") && !plain_native_symbol(&function.native, symbol)
+    target.system != "darwin" && !plain_native_symbol(&function.native, symbol)
 }
 
 fn plain_native_symbol(native: &str, symbol: &SymbolDescription) -> bool {
@@ -348,16 +348,7 @@ fn render_function_symbol(source: &mut String, target: &TargetDescription, funct
     );
 }
 
-fn render_static_symbol(
-    source: &mut String,
-    target: &TargetDescription,
-    static_: &StaticDescription,
-    probe_name: &str,
-) {
-    if target.system == "windows" {
-        return;
-    }
-
+fn render_static_symbol(source: &mut String, static_: &StaticDescription, probe_name: &str) {
     // The macOS headers do not declare `environ`. Where the headers declare a static, C accepts the same declaration
     // again and refuses a different type.
     if plain_native_symbol(&static_.native, &static_.symbol) {
@@ -404,46 +395,9 @@ fn render_header_symbol_check(
     );
 }
 
-fn render_symbol_lookup(
-    source: &mut String,
-    target: &TargetDescription,
-    link_name: &str,
-    symbol: Option<&SymbolDescription>,
-    failure: &mut u32,
-) {
-    let Some(symbol) = symbol else {
-        return;
-    };
-
-    if target.system != "windows" {
-        return;
-    }
-
-    let library = format!("{}.dll", c_string(link_name));
-    let identifier = *failure;
-
-    writeln!(
-        source,
-        "    HMODULE bray_probe_symbol_library_{identifier} = LoadLibraryA(\"{library}\");"
-    )
-    .expect("writing to a string must succeed");
-
-    render_failure_check(source, &format!("bray_probe_symbol_library_{identifier} == NULL"), failure);
-
-    writeln!(
-        source,
-        "    FARPROC bray_probe_symbol_{identifier} = GetProcAddress(bray_probe_symbol_library_{identifier}, \"{}\");",
-        c_string(&symbol.name)
-    )
-    .expect("writing to a string must succeed");
-
-    render_failure_check(source, &format!("bray_probe_symbol_{identifier} == NULL"), failure);
-
-    render_failure_check(
-        source,
-        &format!("!FreeLibrary(bray_probe_symbol_library_{identifier})"),
-        failure,
-    );
+fn render_symbol_reference(source: &mut String, name: &str) {
+    writeln!(source, "    bray_probe_address = (const volatile void *)&{name};")
+        .expect("writing to a string must succeed");
 }
 
 fn c_string(value: &str) -> String {
