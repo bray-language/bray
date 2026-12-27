@@ -363,10 +363,7 @@ func buffering_coalesces_small_writes_and_bypasses_large_transfers() -> Result<u
 {
     let sink: CountingWriter = CountingWriter(limit = 16);
 
-    let mut writer: std.io.BufferedWriter<CountingWriter> = std.io.BufferedWriter<CountingWriter>(
-        sink,
-        capacity = 4
-    );
+    let mut writer: std.io.BufferedWriter<CountingWriter> = std.io.BufferedWriter<CountingWriter>(sink, capacity = 4);
 
     let pair: bytes<2> = [1, 2];
     let single: bytes<1> = [3];

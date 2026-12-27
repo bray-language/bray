@@ -43,6 +43,7 @@ internal func add_name(pos state: u64)
     let index: &mut Index = guard.get_mut();
 
     index.names.push("name");
+
     _ = index.counts.insert(state, state * 2);
 
     guard.keep();

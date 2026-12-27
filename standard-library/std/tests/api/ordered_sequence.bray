@@ -402,9 +402,7 @@ trusted func sorting_leaves_empty_and_single_element_lists_unchanged()
 /// Creates a full deque whose values continue at the start of the storage after its first half.
 trusted func wrapped_deque(count: u32) -> std.collection.Deque<KeyedValue>
 {
-    let mut values: std.collection.Deque<KeyedValue> = std.collection.Deque<KeyedValue>.with_capacity(
-        count as usize
-    );
+    let mut values: std.collection.Deque<KeyedValue> = std.collection.Deque<KeyedValue>.with_capacity(count as usize);
 
     for _ in 0..count / 2
     {

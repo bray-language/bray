@@ -92,9 +92,7 @@ internal func index_after(index: usize, storage_capacity: usize) -> usize
 }
 
 /// Allocates memory for a ring without values.
-trusted internal func allocate<T>(
-    capacity: usize,
-) -> std.memory.SlotBuffer<T, Ring>
+trusted internal func allocate<T>(capacity: usize) -> std.memory.SlotBuffer<T, Ring>
 {
     return from_slots<T>(std.memory.RawBuffer<T>.with_capacity(capacity));
 }
@@ -214,10 +212,7 @@ trusted internal func align_values<T>(pos storage: &mut std.memory.SlotBuffer<T,
 }
 
 /// Moves the values to new memory, where they start at the first slot. The capacity must be enough for all of them.
-trusted internal func reallocate<T>(
-    pos storage: &mut std.memory.SlotBuffer<T, Ring>,
-    new_capacity: usize,
-)
+trusted internal func reallocate<T>(pos storage: &mut std.memory.SlotBuffer<T, Ring>, new_capacity: usize)
     uses(manual_alloc)
 {
     let mut replacement: std.memory.RawBuffer<T> = std.memory.RawBuffer<T>.with_capacity(new_capacity);

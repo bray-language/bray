@@ -62,10 +62,7 @@ trusted func sink_defaults_prepare_and_repeat_through_write()
     assert(sink.write_count == 3);
 }
 
-trusted func assert_default_integer_format<Value>(
-    pos value: &Value,
-    pos expected: string
-)
+trusted func assert_default_integer_format<Value>(pos value: &Value, pos expected: string)
     with(Value: std.format.Format<std.format.ByteSink>)
 {
     let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
@@ -476,8 +473,7 @@ trusted func integer_sign_precision_and_width_apply_in_order()
 }
 
 @test
-trusted func native_integer_zero_preserves_space_sign_precision_and_padding(
-)
+trusted func native_integer_zero_preserves_space_sign_precision_and_padding()
 {
     let options: std.format.Options = std.format.Options(
         radix = std.format.Radix.Decimal,

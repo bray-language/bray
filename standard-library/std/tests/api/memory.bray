@@ -46,10 +46,9 @@ func amortized_growth_stops_doubling_at_the_size_limit()
 trusted func layouts_and_raw_buffers()
     uses(raw_memory)
 {
-    let layout: std.memory.MemoryLayout = std.testing.assert_ok<
-        std.memory.MemoryLayout,
-        std.memory.MemoryLayoutError,
-    >(std.memory.layout_of<u32>(count = 3));
+    let layout: std.memory.MemoryLayout = std.testing.assert_ok<std.memory.MemoryLayout, std.memory.MemoryLayoutError>(
+        std.memory.layout_of<u32>(count = 3)
+    );
 
     assert(std.memory.size_of<u32>() == 4);
     assert(std.memory.align_of<u32>() > 0);
@@ -88,10 +87,7 @@ struct WideValue
     number: usize;
 }
 
-trusted func append_wide_value(
-    pos buffer: &mut std.memory.RawBuffer<WideValue>,
-    pos number: usize,
-)
+trusted func append_wide_value(pos buffer: &mut std.memory.RawBuffer<WideValue>, pos number: usize)
     uses(intrinsic)
 {
     internal std.memory.reserve_raw_buffer<WideValue>(

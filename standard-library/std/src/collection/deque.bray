@@ -87,11 +87,7 @@ struct Deque<T>
 
     trusted mut func reserve(additional: usize)
     {
-        reserve_deque<T>(
-            &mut self,
-            additional = additional,
-            growth = internal std.memory.CapacityGrowth.Amortized
-        );
+        reserve_deque<T>(&mut self, additional = additional, growth = internal std.memory.CapacityGrowth.Amortized);
     }
 
     trusted mut func reserve_exact(additional: usize)
@@ -198,11 +194,7 @@ trusted internal func swap_deque_elements<T>(pos deque: &mut Deque<T>, left: usi
     internal std.memory.swap_slots<T>(&mut deque.storage.slots, left = left_index, right = right_index);
 }
 
-trusted internal func reserve_deque<T>(
-    pos deque: &mut Deque<T>,
-    additional: usize,
-    growth: std.memory.CapacityGrowth
-)
+trusted internal func reserve_deque<T>(pos deque: &mut Deque<T>, additional: usize, growth: std.memory.CapacityGrowth)
 {
     let previous: usize = deque.capacity();
     let count: usize = deque.length();

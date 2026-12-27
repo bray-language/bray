@@ -5,10 +5,7 @@ using std.numeric;
 using std.order;
 
 /// Makes room for `additional` items, whatever the order of their insertion.
-trusted internal func ordered_tree_reserve<Item>(
-    pos tree: &mut OrderedTree<Item>,
-    additional: usize
-)
+trusted internal func ordered_tree_reserve<Item>(pos tree: &mut OrderedTree<Item>, additional: usize)
 {
     internal std.memory.require_room(tree.count, additional = additional);
 
@@ -24,10 +21,7 @@ trusted internal func ordered_tree_reserve<Item>(
     ordered_tree_reserve_nodes<Item>(&mut tree.*, additional = required - used);
 }
 
-trusted internal func ordered_tree_reserve_nodes<Item>(
-    pos tree: &mut OrderedTree<Item>,
-    additional: usize
-)
+trusted internal func ordered_tree_reserve_nodes<Item>(pos tree: &mut OrderedTree<Item>, additional: usize)
     uses(manual_alloc)
 {
     let used: usize = tree.used;

@@ -273,12 +273,7 @@ trusted func ordered_ranges_hold_what_lies_within_their_bounds()
 
     assert_even_range(std.collection.Bound.Unbounded, std.collection.Bound.Unbounded, first = 0, count = 10);
 
-    assert_even_range(
-        std.collection.Bound.Included(&low),
-        std.collection.Bound.Included(&high),
-        first = 4,
-        count = 3,
-    );
+    assert_even_range(std.collection.Bound.Included(&low), std.collection.Bound.Included(&high), first = 4, count = 3);
 
     assert_even_range(std.collection.Bound.Included(&high), std.collection.Bound.Unbounded, first = 10, count = 5);
 
@@ -296,20 +291,14 @@ trusted func ordered_ranges_hold_what_lies_within_their_bounds()
         count = 0,
     );
 
-    assert_even_range(
-        std.collection.Bound.Included(&high),
-        std.collection.Bound.Included(&low),
-        first = 0,
-        count = 0,
-    );
+    assert_even_range(std.collection.Bound.Included(&high), std.collection.Bound.Included(&low), first = 0, count = 0);
 
     assert_even_range(std.collection.Bound.Included(&above), std.collection.Bound.Unbounded, first = 0, count = 0);
     assert_even_range(std.collection.Bound.Unbounded, std.collection.Bound.Included(&above), first = 0, count = 10);
 }
 
 @test
-trusted func ordered_collections_preserve_membership_under_monotonic_updates(
-)
+trusted func ordered_collections_preserve_membership_under_monotonic_updates()
 {
     let mut ascending: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>();
     let mut descending: std.collection.OrderedSet<u64> = std.collection.OrderedSet<u64>();
@@ -400,10 +389,7 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
 
         for identity in 0..partial_count
         {
-            _ = partially_consumed.insert(
-                owned_ordered_value(identity, 1),
-                owned_ordered_value(identity + 100, 2),
-            );
+            _ = partially_consumed.insert(owned_ordered_value(identity, 1), owned_ordered_value(identity + 100, 2));
         }
 
         let mut cursor: std.collection.OrderedMapMoveCursor<OwnedOrderedValue, OwnedOrderedValue> = partially_consumed(

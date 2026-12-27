@@ -120,9 +120,7 @@ internal func hash_table_bucket_count(pos capacity: usize) -> usize
     return bucket_count;
 }
 
-trusted internal func hash_table_empty_tags(
-    pos group_count: usize
-) -> std.memory.RawBuffer<u64>
+trusted internal func hash_table_empty_tags(pos group_count: usize) -> std.memory.RawBuffer<u64>
 {
     let mut tags: std.memory.RawBuffer<u64> = std.memory.RawBuffer<u64>.with_capacity(group_count);
 
@@ -483,10 +481,7 @@ trusted internal func hash_table_reserve_slot<Item>(
     return hash_table_available<Item>(&table.*, hash = hash);
 }
 
-trusted internal func hash_table_reserve<Item>(
-    pos table: &mut HashTable<Item>,
-    additional: usize
-)
+trusted internal func hash_table_reserve<Item>(pos table: &mut HashTable<Item>, additional: usize)
 {
     internal std.memory.require_room(table.count, additional = additional);
 
@@ -502,10 +497,7 @@ trusted internal func hash_table_reserve<Item>(
     hash_table_reallocate<Item>(&mut table.*, bucket_count = bucket_count);
 }
 
-trusted internal func hash_table_reallocate<Item>(
-    pos table: &mut HashTable<Item>,
-    bucket_count: usize
-)
+trusted internal func hash_table_reallocate<Item>(pos table: &mut HashTable<Item>, bucket_count: usize)
     uses(manual_alloc)
 {
     let requested_capacity: usize = hash_table_bucket_capacity(bucket_count);

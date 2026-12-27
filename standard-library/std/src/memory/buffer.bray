@@ -185,15 +185,8 @@ extern trusted internal func raw_buffer_grow<T>(pos buffer: &mut RawBuffer<T>, c
     ensures(buffer.initialized == old.buffer.initialized, !result || buffer.capacity == capacity)
     uses(manual_alloc);
 
-trusted internal func reserve_raw_buffer<T>(
-    pos buffer: &mut RawBuffer<T>,
-    additional: usize,
-    growth: CapacityGrowth,
-)
-    ensures(
-        buffer.initialized == old.buffer.initialized,
-        buffer.initialized + additional <= buffer.capacity,
-    )
+trusted internal func reserve_raw_buffer<T>(pos buffer: &mut RawBuffer<T>, additional: usize, growth: CapacityGrowth)
+    ensures(buffer.initialized == old.buffer.initialized, buffer.initialized + additional <= buffer.capacity)
 {
     let current_length: usize = initialized_count<T>(&buffer.*);
 
@@ -205,15 +198,8 @@ trusted internal func reserve_raw_buffer<T>(
     internal grow_raw_buffer<T>(&mut buffer.*, additional = additional, growth = growth);
 }
 
-trusted internal func grow_raw_buffer<T>(
-    pos buffer: &mut RawBuffer<T>,
-    additional: usize,
-    growth: CapacityGrowth,
-)
-    ensures(
-        buffer.initialized == old.buffer.initialized,
-        buffer.initialized + additional <= buffer.capacity,
-    )
+trusted internal func grow_raw_buffer<T>(pos buffer: &mut RawBuffer<T>, additional: usize, growth: CapacityGrowth)
+    ensures(buffer.initialized == old.buffer.initialized, buffer.initialized + additional <= buffer.capacity)
     uses(manual_alloc)
 {
     require_room(buffer.initialized, additional = additional);

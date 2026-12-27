@@ -302,9 +302,7 @@ trusted internal func spawn_child(pos state: ChildCommandState) -> Result<ChildP
 {
     let argument_views: std.collection.List<&[u8]> = argument_spans(&state.argument_values);
 
-    let environment_views: std.collection.List<PlatformEnvironmentEntry> = environment_spans(
-        &state.environment_values
-    );
+    let environment_views: std.collection.List<PlatformEnvironmentEntry> = environment_spans(&state.environment_values);
 
     let executable: &[u8] = internal std.process.path_span(&state.executable);
     let working_directory: std.path.Path? = state.working_directory;

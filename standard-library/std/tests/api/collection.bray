@@ -1139,8 +1139,7 @@ trusted func hash_map_supports_growth_replacement_and_removal()
 }
 
 @test
-trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path(
-)
+trusted func hash_map_preserves_owned_keys_and_values_across_every_teardown_path()
 {
     let mut map: std.collection.HashMap<OwnedHashValue, OwnedHashValue> = std.collection.HashMap<
         OwnedHashValue,

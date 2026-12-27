@@ -4,11 +4,7 @@ using std.memory;
 using std.numeric;
 
 /// Adds an item where a search didn't find its key. Nothing changes when the storage can't grow.
-trusted internal func ordered_tree_insert<Item>(
-    pos tree: &mut OrderedTree<Item>,
-    pos item: Item,
-    at: OrderedTreePlace
-)
+trusted internal func ordered_tree_insert<Item>(pos tree: &mut OrderedTree<Item>, pos item: Item, at: OrderedTreePlace)
 {
     match tree.root
     {
