@@ -476,7 +476,7 @@ macro_rules! runtime_role_catalog {
             }
             TaskAdmissionFailure {
                 "Publish the checked failure of task admission.", "task_admission_failure",
-                native: (TASK_ADMISSION_FAILURE_SYMBOL = "bray_runtime_task_admission_failure", [Pointer] -> Void),
+                native: (TASK_ADMISSION_FAILURE_SYMBOL = "bray_runtime_task_admission_failure", [OutcomePointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("task.admission_failure"), host_control: false,
@@ -485,7 +485,7 @@ macro_rules! runtime_role_catalog {
             }
             TaskStart {
                 "Publish a newly initialized task for execution.", "task_start",
-                native: (TASK_START_SYMBOL = "bray_runtime_task_start", [U64, Usize, Pointer] -> U32),
+                native: (TASK_START_SYMBOL = "bray_runtime_task_start", [U64, Usize, OutcomePointer] -> U32),
                 service: Execution,
                 call_hook: (),
                 compiler: Bray [] -> Void,
@@ -681,7 +681,7 @@ macro_rules! runtime_role_catalog {
             }
             OutgoingAdmission {
                 "Reserve local outgoing records before accepting an owner.", "outgoing_admission",
-                native: (OUTGOING_ADMISSION_SYMBOL = "bray_runtime_outgoing_admission", [Pointer, Pointer] -> Void),
+                native: (OUTGOING_ADMISSION_SYMBOL = "bray_runtime_outgoing_admission", [Pointer, OutcomePointer] -> Void),
                 service: Report,
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
@@ -701,7 +701,7 @@ macro_rules! runtime_role_catalog {
             }
             WaitingAdmission {
                 "Reserve local outgoing records and a secured wait before accepting an owner whose end can wait.", "waiting_admission",
-                native: (WAITING_ADMISSION_SYMBOL = "bray_runtime_waiting_admission", [Pointer, Usize, Pointer] -> Void),
+                native: (WAITING_ADMISSION_SYMBOL = "bray_runtime_waiting_admission", [Pointer, Usize, OutcomePointer] -> Void),
                 service: Execution,
                 call_hook: (),
                 compiler: C [Pointer, Usize, Pointer] -> Void,
@@ -731,7 +731,7 @@ macro_rules! runtime_role_catalog {
             }
             OutgoingRetirement {
                 "Retire an action record or transfer it with its outgoing report.", "outgoing_retirement",
-                native: (OUTGOING_RETIREMENT_SYMBOL = "bray_runtime_outgoing_retirement", [Usize, Pointer] -> Void),
+                native: (OUTGOING_RETIREMENT_SYMBOL = "bray_runtime_outgoing_retirement", [Usize, OutcomePointer] -> Void),
                 service: Report,
                 call_hook: (),
                 compiler: C [Usize, Pointer] -> Void,
@@ -788,7 +788,7 @@ macro_rules! runtime_role_catalog {
             }
             FrameCompletionMove {
                 "Move a frame's completed result into its destination.", "frame_completion_move",
-                native: (FRAME_COMPLETION_MOVE_SYMBOL = "bray_runtime_frame_completion_move", [Pointer, Pointer] -> Void),
+                native: (FRAME_COMPLETION_MOVE_SYMBOL = "bray_runtime_frame_completion_move", [Pointer, OutcomePointer] -> Void),
                 call_hook: (),
                 compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("activation.completion.take"), host_control: false,
@@ -816,21 +816,21 @@ macro_rules! runtime_role_catalog {
             }
             InactiveFrameBroadcast {
                 "Broadcast cancellation to an inactive computation's captured owners.", "inactive_frame_broadcast",
-                native: (INACTIVE_FRAME_BROADCAST_SYMBOL = "bray_runtime_inactive_frame_broadcast", [Pointer, Pointer] -> Void),
+                native: (INACTIVE_FRAME_BROADCAST_SYMBOL = "bray_runtime_inactive_frame_broadcast", [Pointer, OutcomePointer] -> Void),
                 call_hook: (), compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.broadcast"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameResolution {
                 "Resolve synchronously admitted inactive captures and consume their computation's backing.", "inactive_frame_resolution",
-                native: (INACTIVE_FRAME_RESOLUTION_SYMBOL = "bray_runtime_inactive_frame_resolution", [Pointer, Pointer] -> Void),
+                native: (INACTIVE_FRAME_RESOLUTION_SYMBOL = "bray_runtime_inactive_frame_resolution", [Pointer, OutcomePointer] -> Void),
                 call_hook: (), compiler: C [Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("activation.inactive.dispose"), host_control: false,
                 capabilities: [CooperativeExecution], effects: []
             }
             InactiveFrameExecution {
                 "Run one inactive computation to its end while the calling thread waits.", "inactive_frame_execution",
-                native: (INACTIVE_FRAME_EXECUTION_SYMBOL = "bray_runtime_inactive_frame_execution", [Usize, Pointer] -> U32),
+                native: (INACTIVE_FRAME_EXECUTION_SYMBOL = "bray_runtime_inactive_frame_execution", [Usize, OutcomePointer] -> U32),
                 service: Execution,
                 call_hook: (),
                 compiler: Bray [] -> Void,

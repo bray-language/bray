@@ -68,30 +68,40 @@ pub(crate) fn runtime_attributes(
         attributes.push((AttributeLoc::Param(0), crate::mapping::enum_attribute("captures", 0, context)?));
     }
 
-    if target.machine().architecture() == TargetArchitecture::X86_64 && !uses_microsoft_x64_abi(target) {
-        let signature = role.native_signature().expect("runtime role has a native signature");
+    let signature = role.native_signature().expect("runtime role has a native signature");
 
-        let mut index = u32::from(runtime_indirect_result_type(context, target, role).is_some());
+    let copies_reports =
+        target.machine().architecture() == TargetArchitecture::X86_64 && !uses_microsoft_x64_abi(target);
 
-        for kind in signature.parameters() {
-            if *kind == RuntimeAbiType::PanicReport {
+    let mut index = u32::from(runtime_indirect_result_type(context, target, role).is_some());
+
+    for kind in signature.parameters() {
+        let location = AttributeLoc::Param(index);
+
+        match kind {
+            RuntimeAbiType::PanicReport if copies_reports => {
                 let value = runtime_value_type(context, target, *kind)
                     .expect("indirect aggregate parameter has a native layout");
 
                 attributes.push((
-                    AttributeLoc::Param(index),
+                    location,
                     context.create_type_attribute(Attribute::get_named_enum_kind_id("byval"), value.as_any_type_enum()),
                 ));
 
-                attributes.push((AttributeLoc::Param(index), crate::mapping::enum_attribute("align", 8, context)?));
+                attributes.push((location, crate::mapping::enum_attribute("align", 8, context)?));
             }
-
-            index += if expands_parameter(target, *kind) {
-                2
-            } else {
-                1
-            };
+            // Later stores to other memory then leave the outcome unchanged.
+            RuntimeAbiType::OutcomePointer => {
+                attributes.push((location, crate::mapping::enum_attribute("captures", 0, context)?));
+            }
+            _ => {}
         }
+
+        index += if expands_parameter(target, *kind) {
+            2
+        } else {
+            1
+        };
     }
 
     let machine = target.machine();
@@ -411,6 +421,35 @@ mod tests {
             builder.build_return(None).expect("native caller returns");
 
             module.verify().expect("cold declarations and calls verify on every native ABI");
+        }
+    }
+
+    #[test]
+    fn the_runtime_keeps_no_address_of_an_outcome() {
+        let captures = inkwell::attributes::Attribute::get_named_enum_kind_id("captures");
+
+        for native in NativeTarget::ALL {
+            let context = Context::create();
+            let module = context.create_module("outcome.attributes");
+            let target = CodegenTarget::for_native(native);
+
+            for (role, outcome) in [
+                (RuntimeAbiRole::OutgoingAdmission, 1),
+                (RuntimeAbiRole::TaskStart, 2),
+            ] {
+                let function = declare_runtime_function(&module, &context, &target, role)
+                    .expect("a role with an outcome has a native declaration");
+
+                let kept = (0..function.count_params())
+                    .filter(|index| {
+                        function
+                            .get_enum_attribute(inkwell::attributes::AttributeLoc::Param(*index), captures)
+                            .is_none()
+                    })
+                    .collect::<Vec<_>>();
+
+                assert_eq!(kept, (0..outcome).collect::<Vec<_>>(), "{role:?} on {native:?}");
+            }
         }
     }
 

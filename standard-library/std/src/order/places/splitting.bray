@@ -1,0 +1,119 @@
+trusted internal module std.order.places;
+
+using core.memory;
+using std.memory;
+using std.numeric;
+using std.order;
+using internal std.order;
+
+// Moving elements above this many bytes costs more than a wrong guess of the processor.
+const LARGE_ELEMENT_SIZE: usize = 96;
+
+/// Moves the elements less than the one at `start` to the front of the part.
+///
+/// Returns where the last of them is. The element at `start` stays where it is.
+internal func split_part<T>(pos places: &mut Places<T>, start: usize, end: usize) -> usize
+    with(T: TotalOrder<T>)
+{
+    if std.memory.size_of<T>() > LARGE_ELEMENT_SIZE
+    {
+        return internal std.order.split_by_exchange<Places<T>>(
+            &mut places.*,
+            start = start,
+            end = end,
+            keeps_equal = false
+        ) - 1;
+    }
+
+    return split_through_gap<T>(&mut places.*, start = start, end = end);
+}
+
+/// Moves the elements less than the one at `start` to the front, without a jump that depends on a comparison.
+///
+/// Swapping two elements copies one of them out of the way first. This takes out one element for all others instead.
+/// Each step fills the gap with the first element that isn't less, whose place then takes the next element.
+trusted internal func split_through_gap<T>(pos places: &mut Places<T>, start: usize, end: usize) -> usize
+    with(T: TotalOrder<T>)
+{
+    let pivot: &T = borrow_place<T>(places.first, start);
+    let count: usize = end - start - 1;
+    let others: DataPointer<T> = place<T>(places.first, start + 1, count = count);
+    let mut storage: Uninit<T> = std.memory.uninit<T>();
+    let mut front: usize = 0;
+
+    {
+        let mut gap: Gap<T> = open_gap<T>(others, index = 0, storage = &mut storage);
+
+        for index in 1..count
+        {
+            let is_less: bool = comes_before<T>(borrow_place<T>(others, index), pivot);
+
+            move_place<T>(others, from = front, to = index - 1);
+            move_place<T>(others, from = index, to = front);
+
+            gap.index = index;
+            front = one_more_if(front, is_less);
+        }
+    }
+
+    let is_last_less: bool = comes_before<T>(borrow_place<T>(others, count - 1), pivot);
+
+    swap_places<T>(others, left = front, right = count - 1);
+
+    return start + one_more_if(front, is_last_less);
+}
+
+/// Counts one more if the condition holds. The count is the index of an element, so this can't overflow.
+internal func one_more_if(pos count: usize, pos condition: bool) -> usize
+{
+    let more: usize = if condition
+    {
+        yield 1;
+    }
+    else
+    {
+        yield 0;
+    };
+
+    return std.numeric.wrapping_add<usize>(count, more);
+}
+
+/// A place whose element was taken out. The element returns to the gap in the end, also when a comparison panics.
+internal struct Gap<T>
+{
+    places: DataPointer<T>;
+    mut index: usize;
+    taken: DataPointer<T>;
+
+    trusted destruct()
+        executes(total)
+    {
+        copy_place<T>(self.taken, from = 0, destination = self.places, to = self.index, count = 1);
+    }
+}
+
+/// Takes the element at `index` out into storage that outlives the gap.
+trusted internal func open_gap<T>(pos places: DataPointer<T>, index: usize, storage: &mut Uninit<T>) -> Gap<T>
+{
+    let taken: DataPointer<T> = std.memory.uninit_pointer_mut<T>(storage);
+
+    copy_place<T>(places, from = index, destination = taken, to = 0, count = 1);
+
+    return
+    {
+        places = places,
+        index = index,
+        taken = taken,
+    };
+}
+
+/// Copies an element to another place, which can be the same.
+trusted internal func move_place<T>(pos places: DataPointer<T>, from: usize, to: usize)
+    uses(raw_memory, unchecked_init)
+{
+    trusted std.memory.copy_overlapping<T>(
+        source = place<T>(places, from, count = 1),
+        destination = place<T>(places, to, count = 1),
+        count = 1
+    );
+}

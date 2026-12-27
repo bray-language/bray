@@ -1,4 +1,4 @@
-use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping};
+use bray_codegen::{CodegenCallableSignature, CodegenParameterMapping, CodegenResultMapping, CodegenValueAttribute};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::MirHelperReference;
 use bray_runtime_interface::RuntimeAbiRole;
@@ -61,6 +61,10 @@ impl Compilation {
         let mut parameters = vec![CodegenParameterMapping::direct(pointer, None, [])];
 
         if !matches!(reference, MirHelperReference::StaticFinalize(_)) {
+            // The frame of an async end keeps the addresses of the state and the report. Another end uses them only
+            // while it runs, so a caller knows that nothing else fills them.
+            let attributes = (!framed).then_some(CodegenValueAttribute::NotKept);
+
             for role in [
                 RepresentationRole::ScalarU32,
                 RepresentationRole::PanicReport,
@@ -72,7 +76,7 @@ impl Compilation {
                     .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target })
                     .map_err(FactQueryError::SemanticValueStore)?;
 
-                parameters.push(CodegenParameterMapping::direct(pointer, None, []));
+                parameters.push(CodegenParameterMapping::direct(pointer, None, attributes));
             }
         }
 
