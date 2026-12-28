@@ -54,14 +54,20 @@ impl Compilation {
             .filter(|earlier| values.generic_substitution_data(*earlier).owner() == owner)
             .collect();
 
-        if same.iter().any(|earlier| values.grows_from(*earlier, substitution)) {
+        if same.is_empty() {
+            return Ok(false);
+        }
+
+        let written = values.written_arguments(substitution);
+
+        if same.iter().any(|earlier| written.grow_from(values, *earlier)) {
             return Ok(true);
         }
 
         Ok(same.len() >= ENDLESS_REPETITIONS
             && same
                 .iter()
-                .filter(|earlier| !values.grows_from(substitution, **earlier))
+                .filter(|earlier| !values.written_arguments(**earlier).grow_from(values, substitution))
                 .count()
                 >= ENDLESS_REPETITIONS)
     }
