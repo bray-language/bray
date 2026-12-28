@@ -154,12 +154,11 @@ internal func observe_event(pos event: bray_runtime_bootstrap.bray.runtime.boots
         {
             bray.runtime.test_host.cancellation.end_root();
         }
-        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Outcome(state = state, payload =
-            payload)
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Outcome(state, payload)
         {
             record_outcome(state, payload);
         }
-        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Report(primary = primary, copy = copy)
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Report(primary, copy)
         {
             return record_report(primary, copy);
         }
@@ -167,7 +166,7 @@ internal func observe_event(pos event: bray_runtime_bootstrap.bray.runtime.boots
         {
             record_returned_error();
         }
-        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.LeaveFailed(status = status)
+        case bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.LeaveFailed(status)
         {
             let mut guard = session_lock().lock();
 

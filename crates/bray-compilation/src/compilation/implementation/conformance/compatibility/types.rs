@@ -1,21 +1,25 @@
 use std::collections::BTreeMap;
 
 use bray_checker::TypeNormalizer;
+use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::check::CompatibilityContext;
+use super::mismatch::TypeMismatch;
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::operation::enclosing_generic_constraints;
 use crate::fact::FactQueryError;
 
-/// Whether a member of an implementation has the type that its trait asks for. Both declarations can write the same type
-/// in different ways, such as an array length, `Self` or a type member, so the types they mean are compared.
-pub(super) fn type_templates_are_compatible(
+/// Returns the type that a trait asks for and the type that a member of an implementation has where they differ. Both
+/// declarations can write the same type in different ways, such as an array length, `Self` or a type member, so the
+/// types they mean are compared and returned.
+pub(super) fn type_mismatch(
     context: &CompatibilityContext<'_, '_>,
     fulfillment_context: Option<bray_symbols::SelfTypeContext>,
     generic_substitution: Option<GenericSubstitutionId>,
     requirement: &TypeExpressionTemplate,
     fulfillment: &TypeExpressionTemplate,
-) -> Result<bool, FactQueryError> {
+) -> Result<Option<TypeMismatch>, FactQueryError> {
     let own_type = |ty: TypeId| match fulfillment_context {
         Some(implementation) => context
             .values
@@ -31,14 +35,14 @@ pub(super) fn type_templates_are_compatible(
         compilation.computed_type(context.binding_context, fulfillment)?,
     ) else {
         // A constant that can't be computed has an error of its own.
-        return Ok(true);
+        return Ok(None);
     };
 
     let requirement = substitute_requirement_type(context, generic_substitution, requirement)?;
     let fulfillment = own_type(fulfillment)?;
 
     if requirement == fulfillment {
-        return Ok(true);
+        return Ok(None);
     }
 
     let members = bound_members(context, own_type)?;
@@ -46,11 +50,19 @@ pub(super) fn type_templates_are_compatible(
     let fulfillment = with_bound_members(context, &members, fulfillment)?;
 
     if requirement == fulfillment {
-        return Ok(true);
+        return Ok(None);
     }
 
+    // The declaration around the member reports the errors in its constraints.
+    let known = match fulfillment_context {
+        Some(owner) => {
+            enclosing_generic_constraints(context.binding_context, owner.symbol(), &mut DiagnosticBag::new())?
+        }
+        None => Vec::new(),
+    };
+
     // Only an evaluated length says that a named constant and a number are the same.
-    let checker = CompilationCheckerContext::new(*context.binding_context);
+    let checker = CompilationCheckerContext::new(*context.binding_context).with_type_constraints(&known);
     let mut normalizer = TypeNormalizer::new(&checker, None);
 
     let requirement = normalizer.normalize_type(requirement).map_err(FactQueryError::from)?;
@@ -62,10 +74,12 @@ pub(super) fn type_templates_are_compatible(
         .intern_type(TypeData::Error)
         .map_err(FactQueryError::SemanticValueStore)?;
 
-    Ok(requirement == fulfillment
+    let is_compatible = requirement == fulfillment
         || [requirement, fulfillment]
             .iter()
-            .any(|ty| context.values.contains_type(*ty, error)))
+            .any(|ty| context.values.contains_type(*ty, error));
+
+    Ok((!is_compatible).then_some(TypeMismatch { required: requirement, provided: fulfillment }))
 }
 
 /// Returns the type that the implementation gives each type member of its trait. A trait refinement gives the members no

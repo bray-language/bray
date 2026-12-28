@@ -794,24 +794,63 @@ fn a_lambda_in_a_default_value_does_not_replace_the_body() {
 
 #[test]
 fn a_propagated_value_must_have_a_form_that_propagates() {
-    for (body, kind) in [
+    for (body, kind, other_form) in [
         (
             "func given(pos input: u8) -> Result<u8, bool> { let value: u8 = try input; return Ok(value); }",
             DiagnosticKind::CheckingTriedValueNotResult,
+            None,
         ),
         (
             "func given(pos input: u8?) -> Result<u8, bool> { let value: u8 = try input; return Ok(value); }",
             DiagnosticKind::CheckingTriedValueNotResult,
+            Some(DiagnosticNoteKind::PropagateNullableValue),
         ),
         (
             "func given(pos input: u8) -> u8? { let value: u8 = input?; return value; }",
             DiagnosticKind::CheckingPropagatedValueNotNullable,
+            None,
+        ),
+        (
+            "func given(pos input: Result<u8, bool>) -> u8? { let value: u8 = input?; return value; }",
+            DiagnosticKind::CheckingPropagatedValueNotNullable,
+            Some(DiagnosticNoteKind::PropagateResult),
         ),
     ] {
         let source = format!("module app; {body}");
         let compilation = compilation(&source);
 
-        bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
+        let diagnostics = compilation.check_diagnostics();
+
+        bray_testing::assert_goal_state_diagnostic_kind(diagnostics, kind);
+
+        let notes = diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.kind() == kind)
+            .flat_map(|diagnostic| diagnostic.notes())
+            .map(|note| note.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(notes, Vec::from_iter(other_form), "{body}");
+    }
+}
+
+#[test]
+fn an_operation_on_a_name_with_an_error_adds_no_error_about_its_type() {
+    for body in [
+        "func sum() -> i64 { let value = missing; let other = 0 - value; return other; }",
+        "func sum() -> i64? { let value = missing; return value + 1; }",
+        "func sum() -> i64 { let other = 1 + missing; return other; }",
+    ] {
+        let source = format!("module app; {body}");
+        let compilation = compilation(&source);
+
+        let kinds = compilation
+            .check_diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(kinds, [DiagnosticKind::BindingUnresolvedName], "{body}");
     }
 }
 

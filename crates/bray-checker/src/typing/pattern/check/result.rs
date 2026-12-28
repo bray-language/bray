@@ -264,16 +264,20 @@ where
         &mut self,
         pattern: BoundPatternId,
         actual: TypeId,
+        note: Option<DiagnosticNoteKind>,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let actual = diagnostic_type(self.request, actual)?;
         let span = pattern_span(self.request, pattern);
 
-        self.diagnostics.push(
-            Diagnostic::new(DiagnosticKind::CheckingIncompatiblePattern, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
-                .with_arg(DiagnosticArg::actual_type(actual)),
-        );
+        let diagnostic = Diagnostic::new(DiagnosticKind::CheckingIncompatiblePattern, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
+            .with_arg(DiagnosticArg::actual_type(actual));
+
+        self.diagnostics.push(match note {
+            Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
+            None => diagnostic,
+        });
 
         Ok(())
     }

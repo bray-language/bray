@@ -115,7 +115,7 @@ internal func select(pos capture: &bray.runtime.test_host.command.Capture)
 
     match capture
     {
-        case bray.runtime.test_host.command.Capture.Captured(stream = stream, invocation = invocation)
+        case bray.runtime.test_host.command.Capture.Captured(stream, invocation)
         {
             output.selected = Destination.Captured;
             output.left = [stream, stream];

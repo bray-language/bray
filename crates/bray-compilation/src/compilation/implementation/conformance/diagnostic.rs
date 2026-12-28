@@ -6,13 +6,14 @@ use bray_diagnostics::{
     DiagnosticTraitFulfillmentMismatch, SeverityKind,
 };
 use bray_symbols::{
-    TypeExpressionTemplate, diagnostic_callable_abi, diagnostic_callable_constness, diagnostic_callable_execution,
+    diagnostic_callable_abi, diagnostic_callable_constness, diagnostic_callable_execution,
     diagnostic_callable_parameter_mode, diagnostic_callable_position, diagnostic_callable_trust,
 };
 
 use super::compatibility::{
     CallableBehaviorComponent, CallableBehaviorPhase, CallableContractMismatch, ConstraintCategory,
     GenericConstraintMismatch, GenericParameterCategory, GenericSurfaceMismatch, TraitFulfillmentMismatch,
+    TypeMismatch,
 };
 use super::member::MemberSlot;
 use crate::compilation::Compilation;
@@ -27,8 +28,13 @@ impl Compilation {
     ) -> Result<DiagnosticTraitFulfillmentMismatch, FactQueryError> {
         let diagnostic_count = |value| diagnostic_count(owner, value);
 
-        let type_value = |template: &TypeExpressionTemplate| {
-            crate::compilation::foreign::diagnostic::template_diagnostic_type(self, template, cancellation)
+        let context = self.checker_context(cancellation)?;
+
+        let type_values = |types: TypeMismatch| -> Result<_, FactQueryError> {
+            Ok((
+                bray_checker::diagnostic_type(&context, types.required)?,
+                bray_checker::diagnostic_type(&context, types.provided)?,
+            ))
         };
 
         let mismatch = match mismatch {
@@ -50,11 +56,13 @@ impl Compilation {
                         provided: diagnostic_generic_category(provided),
                     }
                 }
-                GenericSurfaceMismatch::ConstantParameterType { ordinal, required, provided } => {
+                GenericSurfaceMismatch::ConstantParameterType { ordinal, types } => {
+                    let (required, provided) = type_values(types)?;
+
                     DiagnosticTraitFulfillmentMismatch::GenericConstantParameterType {
                         ordinal: diagnostic_count(ordinal)?,
-                        required: type_value(&required)?,
-                        provided: type_value(&provided)?,
+                        required,
+                        provided,
                     }
                 }
                 GenericSurfaceMismatch::Constraints(mismatch) => {
@@ -118,18 +126,19 @@ impl Compilation {
                     provided: diagnostic_callable_parameter_mode(provided),
                 }
             }
-            TraitFulfillmentMismatch::CallableParameterType { ordinal, required, provided } => {
+            TraitFulfillmentMismatch::CallableParameterType { ordinal, types } => {
+                let (required, provided) = type_values(types)?;
+
                 DiagnosticTraitFulfillmentMismatch::CallableParameterType {
                     ordinal: diagnostic_count(ordinal)?,
-                    required: type_value(&required)?,
-                    provided: type_value(&provided)?,
+                    required,
+                    provided,
                 }
             }
-            TraitFulfillmentMismatch::CallableResultType { required, provided } => {
-                DiagnosticTraitFulfillmentMismatch::CallableResultType {
-                    required: type_value(&required)?,
-                    provided: type_value(&provided)?,
-                }
+            TraitFulfillmentMismatch::CallableResultType(types) => {
+                let (required, provided) = type_values(types)?;
+
+                DiagnosticTraitFulfillmentMismatch::CallableResultType { required, provided }
             }
             TraitFulfillmentMismatch::CallableParameterDefault { ordinal, required, provided } => {
                 DiagnosticTraitFulfillmentMismatch::CallableParameterDefault {
@@ -143,11 +152,10 @@ impl Compilation {
                     owner, mismatch,
                 )?)
             }
-            TraitFulfillmentMismatch::ConstantType { required, provided } => {
-                DiagnosticTraitFulfillmentMismatch::ConstantType {
-                    required: type_value(&required)?,
-                    provided: type_value(&provided)?,
-                }
+            TraitFulfillmentMismatch::ConstantType(types) => {
+                let (required, provided) = type_values(types)?;
+
+                DiagnosticTraitFulfillmentMismatch::ConstantType { required, provided }
             }
             TraitFulfillmentMismatch::TypeValueUnavailable => DiagnosticTraitFulfillmentMismatch::TypeValueUnavailable,
             TraitFulfillmentMismatch::PredicateTrust { required, provided } => {
@@ -166,11 +174,13 @@ impl Compilation {
                     provided: provided.clone(),
                 }
             }
-            TraitFulfillmentMismatch::PredicateParameterType { ordinal, required, provided } => {
+            TraitFulfillmentMismatch::PredicateParameterType { ordinal, types } => {
+                let (required, provided) = type_values(types)?;
+
                 DiagnosticTraitFulfillmentMismatch::PredicateParameterType {
                     ordinal: diagnostic_count(ordinal)?,
-                    required: type_value(&required)?,
-                    provided: type_value(&provided)?,
+                    required,
+                    provided,
                 }
             }
         };
