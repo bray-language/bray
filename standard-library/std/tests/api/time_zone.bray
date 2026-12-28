@@ -97,11 +97,12 @@ func local_times_can_repeat_or_be_skipped()
 
     let summer: std.time.ZonedDateTime = at(eastern, "2024-07-01T12:00:00Z");
 
-    std.testing.assert_equal(&eastern.resolve(summer.local()), std.time.LocalTimeResolution.Unique(summer));
+    assert(eastern.resolve(summer.local()) == std.time.LocalTimeResolution.Unique(summer));
 
-    std.testing.assert_equal(
-        &summer.add(std.time.CalendarPeriod(months = 6)),
-        std.time.LocalTimeResolution.Unique(at(eastern, "2025-01-01T13:00:00Z"))
+    assert(
+        summer.add(std.time.CalendarPeriod(months = 6)) == std.time.LocalTimeResolution.Unique(
+            at(eastern, "2025-01-01T13:00:00Z")
+        )
     );
 }
 
