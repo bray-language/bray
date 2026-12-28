@@ -28,26 +28,15 @@ macro_rules! define_record_vectors {
         impl RecordVectors {
             fn push_declaration(
                 &mut self,
-                assigned: AssignedIdentity,
-                container: AnySymbolId,
+                symbol: AnySymbolId,
+                identity: DeclarationSymbolIdentity,
                 index: &RelationshipIndex,
             ) -> Result<(), ImportedSymbolSkeletonBuildError> {
-                let key = imported_symbol_key(&assigned.identity);
-                let backing = ImportedSymbolBacking::new(assigned.interface, assigned.identity.id());
-
-                match assigned.id {
+                match symbol {
                     $(
                         AnySymbolId::$variant(id) => {
-                            let Some(record) = crate::$record::new(
-                                id,
-                                DeclarationSymbolIdentity::imported(key, container, backing, assigned.identity.visibility()),
-                                index,
-                            ) else {
-                                return Err(
-                                    ImportedSymbolSkeletonBuildError::InvalidRecordRelationships(
-                                        assigned.id,
-                                    ),
-                                );
+                            let Some(record) = crate::$record::new(id, identity, index) else {
+                                return invalid_record(symbol);
                             };
 
                             self.$plural.push(record);
@@ -55,7 +44,7 @@ macro_rules! define_record_vectors {
                     )+
                     _ => {
                         return Err(ImportedSymbolSkeletonBuildError::UnsupportedSymbolKind(
-                            assigned.id.kind(),
+                            symbol.kind(),
                         ));
                     }
                 }
@@ -248,7 +237,10 @@ pub(super) fn build_records(
                     return missing_containment(assigned.id);
                 };
 
-                records.push_declaration(assigned, container, relationship_index)?;
+                let identity =
+                    DeclarationSymbolIdentity::imported(key, container, backing, assigned.identity.visibility());
+
+                records.push_declaration(assigned.id, identity, relationship_index)?;
             }
         }
     }

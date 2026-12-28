@@ -294,12 +294,9 @@ fn build_member_indexes(
     relationship_index: &RelationshipIndex,
 ) -> BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>> {
     let member_entry = |member: AnySymbolId| {
-        // The identities are in the order of their symbol IDs.
-        let position = identities
-            .binary_search_by_key(&member.symbol_id(), |assigned| assigned.id.symbol_id())
-            .expect("relationships must connect imported symbols");
-
-        let identity = &identities[position].identity;
+        // The symbol IDs count the identities.
+        let position = member.symbol_id().raw() - SymbolId::FIRST_IMPORTED.raw();
+        let identity = &identities[position as usize].identity;
 
         let ExternalSymbolKeyData::Declaration {
             identity: ExternalDeclarationIdentity::Name(name), ..
