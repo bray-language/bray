@@ -1,4 +1,5 @@
 use hashbrown::{HashMap, HashSet};
+use std::borrow::Cow;
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
@@ -145,7 +146,7 @@ pub fn cleanup_plan(
         types,
         flags: HashMap::new(),
         drop_flags: Vec::new(),
-        depth: 0,
+        outer: Some(Vec::new()),
         exit: None,
         unfinished: Vec::new(),
         receiver: receiver.map(|receiver| {
@@ -236,8 +237,9 @@ struct ValueEnds<'plan> {
     /// The index of the drop flag of each path for every element, or of a path outside any array.
     flags: HashMap<MovePathId, usize>,
     drop_flags: Vec<MirDropFlag>,
-    /// How many element loops and owned targets the ends being added run in.
-    depth: usize,
+    /// The path from a storage to the owned target that the ends being added run in. It is empty outside any, and `None`
+    /// in an element loop, where one place stands for every element.
+    outer: Option<Vec<MirProjection>>,
     /// The exit whose ends are being added.
     exit: Option<ScopeExit>,
     unfinished: Vec<UnfinishedEnd>,
@@ -480,7 +482,8 @@ impl ValueEnds<'_> {
             .expect("the path for any element is a part of its array");
 
         let element = paths.ty(elements);
-        let element_ends = self.inside(at, phase, &MirPlace::new(place.storage(), [], element), elements, cleanup)?;
+        let any = MirPlace::new(place.storage(), [], element);
+        let element_ends = self.inside(at, phase, None, &any, elements, cleanup)?;
 
         if !element_ends.is_empty() {
             let elements = MirElementEnds::new(element, (self.types.borrow)(place.ty())?, element_ends);
@@ -492,24 +495,37 @@ impl ValueEnds<'_> {
     }
 
     /// Returns the ends of a value that its owner's end reaches by a place of its own, an element in a loop or the target
-    /// of an owned indirection. `place` stands for that place.
+    /// of an owned indirection. `place` stands for that place, and `outer` leads to it from its storage.
     fn inside(
         &mut self,
         at: BodyLocation,
         phase: MirCleanupPhase,
+        outer: Option<Vec<MirProjection>>,
         place: &MirPlace,
         path: MovePathId,
         cleanup: &PathCleanup,
     ) -> Result<Vec<MirValueEnd>, SemanticValueStoreError> {
         let mut ends = Vec::new();
 
-        self.depth += 1;
-
+        let outside = std::mem::replace(&mut self.outer, outer);
         let resolved = self.resolve(at, phase, place, path, cleanup, &mut ends);
 
-        self.depth -= 1;
+        self.outer = outside;
 
         resolved.map(|()| ends)
+    }
+
+    /// Returns a place whose end is being added with the whole path from its storage, if it has one of its own.
+    fn full_place<'place>(&self, place: &'place MirPlace) -> Option<Cow<'place, MirPlace>> {
+        let outer = self.outer.as_ref()?;
+
+        if outer.is_empty() {
+            return Some(Cow::Borrowed(place));
+        }
+
+        let path = outer.iter().chain(place.projections()).cloned();
+
+        Some(Cow::Owned(MirPlace::new(place.storage(), path, place.ty())))
     }
 
     /// Adds the end of an owned indirection whose target the body moves out, all of it or a part. What is left of the
@@ -538,7 +554,16 @@ impl ValueEnds<'_> {
                 let target = paths.ty(*named);
 
                 if (self.types.needs_cleanup)(target) {
-                    left = self.inside(at, phase, &MirPlace::new(place.storage(), [], target), *named, cleanup)?;
+                    let outer = self.full_place(place).map(|place| {
+                        place
+                            .project(MirProjectionKind::OwnedTarget, target)
+                            .projections()
+                            .to_vec()
+                    });
+
+                    let inner = MirPlace::new(place.storage(), [], target);
+
+                    left = self.inside(at, phase, outer, &inner, *named, cleanup)?;
                 }
             } else {
                 assert_eq!(
@@ -648,10 +673,15 @@ impl ValueEnds<'_> {
         flag: Option<usize>,
         ends: &mut Vec<MirValueEnd>,
     ) -> Result<(), SemanticValueStoreError> {
-        // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way. A
-        // value in an element loop or an owned target has no name the obligations know, so its finalizer step always runs.
+        // The obligations know a value by its full path. A value in an element loop has none.
+        let named = self.full_place(place);
+        let is_named = named.is_some();
+        let value = named.as_deref().unwrap_or(place);
+
+        // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way. The
+        // finalizer step of a value without a name always runs.
         let mut complete =
-            phase == MirCleanupPhase::LifecycleResolution && self.depth == 0 && self.completes(at, place)?;
+            phase == MirCleanupPhase::LifecycleResolution && is_named && self.completes(at, value)?;
 
         // An unfinished value can't end where the code goes on normally. A finalizer step that is complete, or that is
         // known to return no error, leaves the parts. A part known to be `none`, or the payload of a variant that a union
@@ -662,19 +692,19 @@ impl ValueEnds<'_> {
         {
             // Such a value returns no error here, or what ends the whole value accounts for the error. It still has to
             // wait when it can.
-            if self.is_part(at, place)? || self.is_finished(at, place)? {
+            if self.is_part(at, value)? || self.is_finished(at, value)? {
                 if !complete && (self.types.waits)(place.ty()) {
                     self.unfinished.push(UnfinishedEnd {
                         exit,
-                        place: place.clone(),
+                        place: value.clone(),
                         part: place.ty(),
                         waits: true,
                     });
                 }
             } else {
-                let settled = match complete || self.depth > 0 {
+                let settled = match complete || !is_named {
                     true => None,
-                    false => self.settles(at, place)?,
+                    false => self.settles(at, value)?,
                 };
 
                 complete |= settled == Some(Settled::Complete);
@@ -683,24 +713,23 @@ impl ValueEnds<'_> {
 
                 for path in (self.types.unfinished_parts)(place.ty(), !settled) {
                     let part = MirPlace::new(
-                        place.storage(),
-                        place.projections().iter().chain(&path).cloned(),
+                        value.storage(),
+                        value.projections().iter().chain(&path).cloned(),
                         path.last().map_or(place.ty(), MirProjection::result_type),
                     );
 
-                    // A value in an element loop or an owned target has no name the obligations know.
-                    let finished = self.depth == 0
+                    let finished = is_named
                         && (self.settles(at, &part)?.is_some() || self.holds_nothing(at, flag, &part)?);
 
                     // The end of the whole value runs what can wait in the end of a part, whatever that finds there.
                     let waits = finished && (self.types.waits)(part.ty());
 
                     let ends = finished && !waits
-                        || self.depth == 0 && self.obligations.holds_result_of(at, &part, self.types.waitless_futures);
+                        || is_named && self.obligations.holds_result_of(at, &part, self.types.waitless_futures);
 
                     if !ends {
                         self.unfinished
-                            .push(UnfinishedEnd { exit, place: place.clone(), part: part.ty(), waits });
+                            .push(UnfinishedEnd { exit, place: value.clone(), part: part.ty(), waits });
 
                         break;
                     }

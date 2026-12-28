@@ -1,5 +1,5 @@
 use crate::test_support::{compilation, source_function_body_key};
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 use bray_ir::{MirOperationKind, MirTerminatorKind};
 use bray_testing::assert_goal_state_diagnostic_outcome;
 
@@ -520,4 +520,81 @@ fn a_place_in_a_box_keeps_the_box_until_it_was_used() {
             body,
         );
     }
+}
+
+/// The arms join again after the `match`, so whether the box still holds its target depends on the arm that ran.
+#[test]
+fn an_arm_can_empty_the_box_of_a_value_that_other_arms_do_not_have() {
+    const TREE: &str = "union Tree<T> { Leaf; Node(left: box Tree<T>, value: T, right: box Tree<T>); }";
+
+    for body in [
+        r#"
+        func unbox<T>(pos value: (box T)?) -> T?
+        {
+            return match value { case none { yield none; } case ?inner { yield inner.*; } };
+        }
+        "#,
+        r#"
+        func grow<T>(pos tree: Tree<T>, pos other: Tree<T>) -> Tree<T>
+        {
+            return match tree
+            {
+                case Leaf { yield other; }
+                case Node(left, value, right)
+                {
+                    yield Tree<T>.Node(left = box(grow(left.*, other)), value = value, right = right);
+                }
+            };
+        }
+        "#,
+        r#"
+        func grow_boxed<T>(pos tree: box Tree<T>, pos other: Tree<T>) -> Tree<T>
+        {
+            return match tree.*
+            {
+                case Leaf { yield other; }
+                case Node(left, value, right)
+                {
+                    yield Tree<T>.Node(left = box(grow_boxed(left, other)), value = value, right = right);
+                }
+            };
+        }
+        "#,
+    ] {
+        let application = compilation(&format!("module app;\n{TREE}\n{body}"));
+
+        assert!(
+            application.check_diagnostics().is_empty(),
+            "{body}: {:?}",
+            application.check_diagnostics()
+        );
+    }
+
+    // Here the box of the last arm still holds a value.
+    let application = compilation(
+        r#"
+        module app;
+
+        func drop_boxed<T>(pos value: (box (T, T))?) -> T?
+        {
+            return match value { case none { yield none; } case ?inner { yield inner.*.0; } };
+        }
+        "#,
+    );
+
+    let errors = application.check_diagnostics().errors().collect::<Vec<_>>();
+
+    let [error] = errors.as_slice() else {
+        panic!("expected one error for the part that is left: {errors:?}");
+    };
+
+    assert_eq!(error.kind(), DiagnosticKind::CheckingUnresolvedFinalization);
+
+    assert!(
+        error
+            .notes()
+            .iter()
+            .any(|note| note.kind() == DiagnosticNoteKind::RequireDisposableType),
+        "{error:?}"
+    );
 }
