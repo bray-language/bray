@@ -201,18 +201,45 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
         case Ok(terminated_path)
         {
             let mut storage: [u64; 5] = [0; 5];
+            let path_text: DataPointer<u16> = trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer);
 
             let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
                 std.memory.address_of_mut<u64>(&mut storage[0])
             );
 
-            if trusted std.os.windows.get_file_attributes_ex_w(
-                trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer),
-                information_level = 0,
-                data = data,
-            ) == 0
+            if trusted std.os.windows.get_file_attributes_ex_w(path_text, information_level = 0, data = data) == 0
             {
                 return Error(internal windows_io_error());
+            }
+
+            let attributes: u32 = internal windows_data_u32(&storage[..], offset = 0);
+
+            // These attributes describe a link itself. Only an open file or directory describes what it leads to.
+            if attributes & std.os.windows.FILE_ATTRIBUTE_REPARSE_POINT != 0
+            {
+                let native_handle: DataPointer<u8> = trusted std.os.windows.create_file_w(
+                    path_text,
+                    access = 0,
+                    share = std.os.windows.FILE_SHARE_READ | std.os.windows.FILE_SHARE_WRITE |
+                        std.os.windows.FILE_SHARE_DELETE,
+                    security = std.memory.null<u8>(),
+                    creation = std.os.windows.OPEN_EXISTING,
+                    attributes = std.os.windows.FILE_FLAG_BACKUP_SEMANTICS,
+                    template_file = std.memory.null<u8>(),
+                );
+
+                let handle: u64 = internal std.platform.pointer_handle(native_handle);
+
+                if handle == u64.MAX
+                {
+                    return Error(internal windows_io_error());
+                }
+
+                let described: Result<FileMetadata, std.io.IoError> = platform_file_metadata_value(handle);
+
+                _ = trusted std.os.windows.close_handle(native_handle);
+
+                return described;
             }
 
             return internal windows_metadata(&storage[..], size_high_offset = 28, size_low_offset = 32);

@@ -63,6 +63,7 @@ struct FileMetadata
     modified: std.time.Timestamp?;
 }
 
+/// Describes the file or directory that `path` names. For a symbolic link, that is the target of the link.
 func metadata(pos path: &std.path.Path) -> Result<FileMetadata, std.io.IoError>
 {
     return path_metadata(path);

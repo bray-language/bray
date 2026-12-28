@@ -146,7 +146,8 @@ request.
 `std.fs.entries` returns all entries of a directory in one list, ordered by the target path ordering of their names. The
 whole list is in memory at once. `Directory` returns the entries one by one in an order that the target chooses, and is
 meant for large directories. The name of an entry is relative to its directory. Its metadata describes the entry itself.
-For a symbolic link, that is the link and not its target.
+For a symbolic link, that is the link and not its target. `std.fs.metadata` describes what a path leads to. For a
+symbolic link, that is its target, and a link without a target is an error.
 
 ## Process context
 

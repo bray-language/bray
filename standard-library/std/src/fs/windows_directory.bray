@@ -245,11 +245,22 @@ trusted internal func native_directory_next(
             capacity = capacity
         );
 
-        let entry_metadata: FileMetadata = try internal windows_metadata(
+        let mut entry_metadata: FileMetadata = try internal windows_metadata(
             &state.*,
             size_high_offset = 28,
             size_low_offset = 32,
         );
+
+        // Windows gives a link the attributes of a file or a directory.
+        if internal windows_entry_is_link(&state.*)
+        {
+            entry_metadata =
+            {
+                kind = Other,
+                bytes = entry_metadata.bytes,
+                modified = entry_metadata.modified,
+            };
+        }
 
         let entry: NativeDirectoryEntry =
         {
@@ -298,6 +309,15 @@ trusted internal func native_directory_close_handle(pos handle: u64) -> std.plat
     trusted internal std.memory.deallocate_value<NativeWindowsDirectory>(pointer);
 
     return status;
+}
+
+internal func windows_entry_is_link(pos data: &[u64]) -> bool
+{
+    let attributes: u32 = internal windows_data_u32(data, offset = 0);
+    let tag: u32 = internal windows_data_u32(data, offset = 36);
+
+    return attributes & std.os.windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 && (tag ==
+        std.os.windows.IO_REPARSE_TAG_SYMLINK || tag == std.os.windows.IO_REPARSE_TAG_MOUNT_POINT);
 }
 
 internal func windows_metadata(
