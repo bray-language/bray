@@ -1,6 +1,7 @@
 module bray.standard_library_tests.sync_static;
 
 using std.atomic;
+using std.collection;
 using std.sync;
 using std.testing;
 using std.thread;
@@ -21,6 +22,10 @@ static SHARED: std.sync.Mutex<Shared> = std.sync.Mutex<Shared>(
 static COUNT: std.atomic.Atomic<i32> = std.atomic.Atomic<i32>(1);
 
 static CHANGED: std.sync.ConditionVariable = std.sync.ConditionVariable();
+
+static USED: std.sync.RwLock<u32> = std.sync.RwLock<u32>(0);
+
+static READ: std.sync.RwLock<i32> = std.sync.RwLock<i32>(5);
 
 static SPIN: std.sync.SpinLock<i32> = std.sync.SpinLock<i32>(3);
 
@@ -78,6 +83,80 @@ func threads_share_a_static_mutex_and_a_static_condition_variable()
 
     try first.join();
     try second.join();
+}
+
+/// Runs a function on four threads at the same time and waits until all of them are done.
+internal func run_together(pos entry: func(pos state: u32) -> unit)
+{
+    let mut threads: std.collection.List<std.thread.Thread<unit>> = std.collection.List<std.thread.Thread<unit>>();
+
+    for index in 0 as u32..4
+    {
+        threads.push(
+            std.testing.assert_ok<std.thread.Thread<unit>, std.thread.ThreadError>(
+                std.thread.start<u32, unit>(entry, index)
+            )
+        );
+    }
+
+    while let ?thread = threads.pop()
+    {
+        let mut running: std.thread.Thread<unit> = thread;
+
+        try running.join();
+    }
+}
+
+internal func read_and_sometimes_change(pos state: u32)
+{
+    for index in 0 as u32..100000
+    {
+        if index % 1000 == state
+        {
+            let mut guard: std.sync.RwLockWriteGuard<u32> = USED.write();
+
+            guard.get_mut().* += 1;
+            guard.keep();
+        }
+        else
+        {
+            let guard: std.sync.RwLockReadGuard<u32> = USED.read();
+
+            assert(guard.get() <= 400);
+        }
+    }
+}
+
+@test
+func readers_and_writers_that_use_a_lock_at_the_same_time_all_get_it()
+{
+    run_together(read_and_sometimes_change);
+
+    let guard: std.sync.RwLockReadGuard<u32> = USED.read();
+
+    assert(guard.get() == 400);
+}
+
+internal func only_read(pos state: u32)
+{
+    _ = state;
+
+    for _ in 0..1000
+    {
+        let guard: std.sync.RwLockReadGuard<i32> = READ.read();
+
+        assert(guard.get() == 5);
+    }
+}
+
+@test
+func readers_never_wait_for_a_free_lock()
+{
+    // A reader that falls asleep wrongly is only stuck when no other one comes after it, so this needs many short runs.
+    for _ in 0..500
+    {
+        run_together(only_read);
+    }
 }
 
 @test

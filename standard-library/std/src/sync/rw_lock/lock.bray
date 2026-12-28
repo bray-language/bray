@@ -68,6 +68,10 @@ struct RwLock<T>
 
                     return guard;
                 }
+
+                // Another thread was faster. The lock can be free again with the same state, and nobody would end a
+                // wait for a change of it.
+                continue;
             }
 
             with _ = std.run.blocking()
@@ -138,6 +142,8 @@ struct RwLock<T>
 
                     return guard;
                 }
+
+                continue;
             }
 
             with _ = std.run.blocking()
