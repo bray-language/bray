@@ -35,7 +35,7 @@ func owned_ordered_value(pos identity: u64, pos byte: u8) -> OwnedOrderedValue
     return
     {
         identity = identity,
-        bytes = std.bytes.Buffer.from_slice(&bytes[..]),
+        bytes = std.bytes.Buffer.from(&bytes[..]),
     };
 }
 

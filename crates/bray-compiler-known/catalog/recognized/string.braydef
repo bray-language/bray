@@ -52,7 +52,7 @@ scope StandardString at std.string {
         owner StandardStringImplementation;
         identity name characters;
 
-        surface { func characters() -> ScalarCursor {} }
+        surface { func characters() -> Characters {} }
     }
 
     declaration StandardStringAsBytes {
@@ -135,20 +135,20 @@ scope StandardString at std.string {
         }
     }
 
-    declaration StandardScalarCursor {
-        identity name ScalarCursor;
+    declaration StandardCharacters {
+        identity name Characters;
 
-        surface { struct ScalarCursor {} }
+        surface { struct Characters {} }
     }
 
-    declaration StandardScalarCursorIterator {
-        identity name ScalarCursorIterator;
+    declaration StandardCharactersIterator {
+        identity name CharactersIterator;
 
-        surface { impl ScalarCursorIterator = ScalarCursor(Iterator) {} }
+        surface { impl CharactersIterator = Characters(Iterator) {} }
     }
 
-    declaration StandardScalarCursorIteratorNext {
-        owner StandardScalarCursorIterator;
+    declaration StandardCharactersIteratorNext {
+        owner StandardCharactersIterator;
         identity name next;
 
         surface { mut func next() -> char? {} }

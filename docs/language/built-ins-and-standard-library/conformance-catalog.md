@@ -265,7 +265,7 @@ The recognized declarations under `std.string` are:
 - the inherent `impl string` and its `length`, `is_empty`, `get`, `slice`, `characters`, `as_bytes`, and static
   `from_utf8` members,
 - the internal primitives `scalar_count`, `empty`, `scalar_at`, `scalar_slice`, `utf8`, and `decode_utf8`,
-- `ScalarCursor`, `impl ScalarCursorIterator = ScalarCursor(Iterator)`, and its `next` fulfillment.
+- `Characters`, `impl CharactersIterator = Characters(Iterator)`, and its `next` fulfillment.
 
 `Utf8Error.InvalidEncoding` has ordinal zero.
 
@@ -278,7 +278,7 @@ and every integer type.
 The recognized declarations under `std.character` are:
 
 - `Utf8Encoding`, its internal `bytes` and `length` fields, and its public `as_slice` member,
-- the inherent `impl char` and its `code_point`, static `from_code_point`, `encode_utf8`, `is_alphabetic`, `is_numeric`,
+- the inherent `impl char` and its `code_point`, static `from_code_point`, `to_utf8`, `is_alphabetic`, `is_numeric`,
   and `is_whitespace` members,
 - the internal primitives `scalar_value`, `from_scalar_value`, `utf8_length`, `utf8_byte`, `alphabetic`, `numeric`, and
   `whitespace`.

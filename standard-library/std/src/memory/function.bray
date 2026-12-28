@@ -1,10 +1,13 @@
 trusted module std.memory.function;
 
+/// Returns the same address, for functions of another type.
 extern trusted func reinterpret<Target, Source>(pos pointer: FunctionPointer<Source>) -> FunctionPointer<Target>
     uses(layout_reinterpret);
 
+/// Returns the address of data as that of a function.
 extern trusted func from_data<F>(pos pointer: DataPointer<u8>) -> FunctionPointer<F>
     uses(layout_reinterpret);
 
+/// Returns the address of a function as that of data.
 extern trusted func to_data<F>(pos pointer: FunctionPointer<F>) -> DataPointer<u8>
     uses(layout_reinterpret);

@@ -64,7 +64,7 @@ func owned_hash_value(pos identity: u64, pos byte: u8) -> OwnedHashValue
     return
     {
         identity = identity,
-        bytes = std.bytes.Buffer.from_slice(&bytes[..]),
+        bytes = std.bytes.Buffer.from(&bytes[..]),
     };
 }
 
@@ -704,17 +704,17 @@ trusted func list_owned_values_survive_growth_and_removal()
 
     let first: OwnedValue =
     {
-        bytes = std.bytes.Buffer.from_slice(&first_bytes[..]),
+        bytes = std.bytes.Buffer.from(&first_bytes[..]),
     };
 
     let second: OwnedValue =
     {
-        bytes = std.bytes.Buffer.from_slice(&second_bytes[..]),
+        bytes = std.bytes.Buffer.from(&second_bytes[..]),
     };
 
     let third: OwnedValue =
     {
-        bytes = std.bytes.Buffer.from_slice(&third_bytes[..]),
+        bytes = std.bytes.Buffer.from(&third_bytes[..]),
     };
 
     let mut values: std.collection.List<OwnedValue> = std.collection.List<OwnedValue>.with_capacity(4);
@@ -920,13 +920,13 @@ trusted func deque_owned_zero_sized_and_overflow_edges()
 
     owned.push_first(
         {
-            bytes = std.bytes.Buffer.from_slice(&first_bytes[..]),
+            bytes = std.bytes.Buffer.from(&first_bytes[..]),
         }
     );
 
     owned.push(
         {
-            bytes = std.bytes.Buffer.from_slice(&second_bytes[..]),
+            bytes = std.bytes.Buffer.from(&second_bytes[..]),
         }
     );
 

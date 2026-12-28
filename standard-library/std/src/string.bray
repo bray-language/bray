@@ -1,45 +1,85 @@
 module std.string;
 
+using std.format;
+using std.hash;
+
+/// Why bytes aren't the text of a string.
+@copy
 union Utf8Error
 {
+    /// The bytes aren't valid UTF-8.
     InvalidEncoding;
+}
+
+impl Utf8ErrorEquatable = Utf8Error(Equatable<Utf8Error>)
+{
+    func equals(pos rhs: &Utf8Error) -> bool
+    {
+        // There is only one reason.
+        return true;
+    }
+}
+
+impl Utf8ErrorHashable = Utf8Error(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit {}
+}
+
+impl Utf8ErrorFormat = Utf8Error(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(destination, "the bytes aren't valid UTF-8", options = options);
+    }
 }
 
 impl string
 {
+    /// Returns the number of characters. Counting them goes through the whole text.
     func length() -> usize
     {
         return internal scalar_count(&self);
     }
 
+    /// Reports whether the text has no characters.
     func is_empty() -> bool
     {
         return internal empty(&self);
     }
 
+    /// Returns the character at `index`, or `none` when the text has fewer characters.
     func get(index: usize) -> char?
     {
         return internal scalar_at(&self, index = index);
     }
 
+    /// Copies the characters from `start` up to `end`, without the one at `end`.
     func slice(start: usize, end: usize) -> string
     {
         return internal scalar_slice(&self, start = start, end = end);
     }
 
-    func characters() -> ScalarCursor
+    /// Goes through the characters from the first to the last.
+    func characters() -> Characters
     {
-        return ScalarCursor
+        return Characters
         {
             bytes = self.as_bytes(),
         };
     }
 
+    /// Views the text as UTF-8.
     func as_bytes() -> &[u8]
     {
         return internal utf8(&self);
     }
 
+    /// Copies UTF-8 into a string.
     static func from_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
     {
         return internal decode_utf8(bytes);
@@ -61,13 +101,13 @@ extern internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
     borrows();
 
 /// Walks over the characters of a string.
-struct ScalarCursor
+struct Characters
 {
     internal bytes: &[u8];
     internal mut offset: usize = 0;
 }
 
-impl ScalarCursorIterator = ScalarCursor(Iterator)
+impl CharactersIterator = Characters(Iterator)
 {
     type Element = char;
 
@@ -118,4 +158,4 @@ impl ScalarCursorIterator = ScalarCursor(Iterator)
     }
 }
 
-impl ScalarCursorFinite = ScalarCursor(FiniteIterator) {}
+impl CharactersFinite = Characters(FiniteIterator) {}

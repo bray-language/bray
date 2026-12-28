@@ -1,0 +1,57 @@
+trusted module std.format;
+
+using std.hash;
+
+impl CountingSinkErrorEquatable = CountingSinkError(Equatable<CountingSinkError>)
+{
+    func equals(pos rhs: &CountingSinkError) -> bool
+    {
+        // There is only one reason.
+        return true;
+    }
+}
+
+impl CountingSinkErrorHashable = CountingSinkError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit {}
+}
+
+impl CountingSinkErrorFormat = CountingSinkError(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &Options,
+    ) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_failure<Destination>(destination, "the length of the text doesn't fit into a usize", options = options);
+    }
+}
+
+impl FixedSinkErrorEquatable = FixedSinkError(Equatable<FixedSinkError>)
+{
+    func equals(pos rhs: &FixedSinkError) -> bool
+    {
+        // There is only one reason.
+        return true;
+    }
+}
+
+impl FixedSinkErrorHashable = FixedSinkError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit {}
+}
+
+impl FixedSinkErrorFormat = FixedSinkError(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &Options,
+    ) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_failure<Destination>(destination, "the destination has no room for the text", options = options);
+    }
+}

@@ -44,7 +44,7 @@ trusted func sink_defaults_prepare_and_repeat_through_write()
 trusted func assert_default_integer_format<Value>(pos value: &Value, pos expected: string)
     with(Value: std.format.Format<std.format.ByteSink>)
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+    let mut sink: std.format.ByteSink = std.format.ByteSink();
 
     try std.format.Argument<Value>(value).write_to<std.format.ByteSink>(&mut sink);
 
@@ -72,7 +72,7 @@ func formatting_options_are_available()
 @test
 trusted func scalar_formatting_is_deterministic()
 {
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+    let mut sink: std.format.ByteSink = std.format.ByteSink();
     let number: i32 = -42;
     let character: char = 'A';
 
@@ -190,7 +190,7 @@ trusted func escaped_string_formatting()
     );
 
     let argument: std.format.Argument<string> = std.format.Argument<string>(&"A\n", options = options);
-    let mut sink: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+    let mut sink: std.format.ByteSink = std.format.ByteSink();
 
     try argument.write_to<std.format.ByteSink>(&mut sink);
 
@@ -595,7 +595,7 @@ trusted func a_consumed_byte_sink_returns_its_buffer()
 @test
 trusted func a_text_sink_keeps_its_text_after_a_copy()
 {
-    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
+    let mut sink: std.format.TextSink = std.format.TextSink();
 
     try sink.write("br".as_bytes());
 
@@ -614,4 +614,19 @@ trusted func a_text_sink_rejects_bytes_that_are_not_text()
     try sink.as_byte_sink_mut().write_repeated(value = 255, count = 1);
 
     _ = std.testing.assert_error<string, std.string.Utf8Error>(sink.to_string());
+}
+
+@test
+func options_compare_every_choice()
+{
+    let ordinary: std.format.Options = std.format.Options();
+
+    assert(ordinary == std.format.Options());
+    assert(ordinary != std.format.Options(radix = std.format.Radix.Octal));
+    assert(ordinary != std.format.Options(precision = 0));
+    assert(ordinary != std.format.Options(width = 1));
+    assert(ordinary != std.format.Options(alignment = std.format.Alignment.Left));
+    assert(ordinary != std.format.Options(sign = std.format.Sign.Space));
+    assert(ordinary != std.format.Options(escaping = std.format.Escaping.Quoted));
+    assert(std.format.Radix.HexadecimalLowercase != std.format.Radix.HexadecimalUppercase);
 }

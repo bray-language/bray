@@ -1,14 +1,11 @@
 trusted module std.bytes;
 
+using std.format;
+using std.hash;
 using std.memory;
-using std.numeric;
-using std.simd;
-using internal std.simd;
+using internal std.collection;
 
-// The number of bytes that a loop over bytes handles at once. Longer vectors gain little on the default CPU, and need
-// more steps for short slices.
-internal const BLOCK_BYTES: usize = 16;
-
+/// Bytes that are next to each other in memory and grow at the end.
 struct Buffer
 {
     internal mut storage: std.memory.RawBuffer<u8>;
@@ -35,8 +32,7 @@ struct Buffer
         return buffer;
     }
 
-    /// Copies a byte slice into an owned buffer.
-    trusted construct from_slice(pos bytes: &[u8]) -> Self
+    trusted internal static func from_slice(pos bytes: &[u8]) -> Self
         uses(unchecked_init)
     {
         let byte_count: usize = bytes.length();
@@ -65,6 +61,30 @@ struct Buffer
         return buffer;
     }
 
+    internal static func from_values<Values>(pos values: Values) -> Self
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == u8,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = Buffer();
+
+        result.append(values);
+
+        return result;
+    }
+
+    /// Creates a buffer from a byte slice, or from all bytes that a loop over the argument gives.
+    overload from =
+    {
+        from_slice,
+        from_values,
+    }
+
+    /// Views the bytes as a slice.
     trusted func as_slice() -> &[u8]
         executes(pure, total)
         uses(raw_memory)
@@ -72,6 +92,7 @@ struct Buffer
         return trusted std.memory.initialized_slice<u8>(&self.storage);
     }
 
+    /// Views the bytes as a slice that can change them.
     trusted mut func as_slice_mut() -> &mut [u8]
         executes(pure, total)
         uses(raw_memory)
@@ -85,10 +106,70 @@ struct Buffer
         return std.memory.initialized_count<u8>(&self.storage);
     }
 
+    /// Reports whether the buffer has no bytes.
+    func is_empty() -> bool
+    {
+        return self.length() == 0;
+    }
+
     /// Returns the number of bytes that fit without reallocating.
     func capacity() -> usize
     {
         return std.memory.capacity<u8>(&self.storage);
+    }
+
+    internal func get_byte(pos index: usize) -> (&u8)?
+    {
+        if index >= self.length()
+        {
+            return none;
+        }
+
+        return &self.as_slice()[index];
+    }
+
+    internal func get_byte_or(pos index: usize, default: &u8) -> &u8
+    {
+        return match self.get_byte(index)
+        {
+            case ?value { yield value; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the byte at `index`. When no byte has that index, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_byte,
+        get_byte_or,
+    }
+
+    /// Returns the byte at `index` for a change, or `none` when no byte has that index.
+    mut func get_mut(pos index: usize) -> (&mut u8)?
+    {
+        if index >= self.length()
+        {
+            return none;
+        }
+
+        return &mut self.as_slice_mut()[index];
+    }
+
+    /// Returns the first byte, or `none` for an empty buffer.
+    func first() -> (&u8)?
+    {
+        return self.get(0);
+    }
+
+    /// Returns the last byte, or `none` for an empty buffer.
+    func last() -> (&u8)?
+    {
+        if self.is_empty()
+        {
+            return none;
+        }
+
+        return self.get(self.length() - 1);
     }
 
     /// Reserves capacity for at least `additional` more bytes.
@@ -195,11 +276,31 @@ struct Buffer
         trusted std.memory.set_initialized_count<u8>(buffer = &mut self.storage, count = initialized);
     }
 
-    /// Appends a byte slice or one repeated byte.
+    internal mut func append_values<Values>(pos values: Values)
+        with(
+            Values: Iterable,
+            Values(Iterable).Element == u8,
+            Values(Iterable).Cursor: IndependentIterator,
+            Values(Iterable).Cursor: FiniteIterator,
+            disposable<Values(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = values.iterate();
+
+        self.reserve(additional = internal std.collection.expected_count(&cursor));
+
+        while let ?value = cursor.next()
+        {
+            self.push(value);
+        }
+    }
+
+    /// Appends a byte slice, one repeated byte, or all bytes that a loop over the argument gives.
     overload append =
     {
         append_slice,
         append_repeated,
+        append_values,
     }
 
     /// Removes and returns the last byte, or returns `none` for an empty buffer.
@@ -216,337 +317,81 @@ struct Buffer
     }
 }
 
-/// Decodes the eight bytes of `bytes` from `index` on in little-endian byte order.
-internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
-    requires(index <= bytes.length() && bytes.length() - index >= 8)
+impl BufferElementIndex = Buffer(ElementIndex<usize>)
 {
-    // One operation reads all bytes, so it stays a single load where the bytes before it are already known.
-    let word: [u64; 1] = internal std.simd.elements_reinterpret<u64, 1, u8, 8>(
-        internal std.simd.elements_load<u8, 8>(&bytes[index..])
-    );
+    type Output = u8;
 
-    return word[0];
+    func index(pos selector: &usize) -> &u8
+    {
+        return &self.as_slice()[selector.*];
+    }
 }
 
-/// Decodes the bytes of `bytes` from `index` on, at most seven, in little-endian byte order.
-internal func short_from_little_endian(pos bytes: &[u8], index: usize) -> u64
-    requires(index <= bytes.length() && bytes.length() - index < 8)
+impl BufferMutableElementIndex = Buffer(MutableElementIndex<usize>)
 {
-    let count: usize = bytes.length() - index;
+    type Output = u8;
 
-    if count == 0
+    mut func index(pos selector: &usize) -> &mut u8
     {
-        return 0;
+        return &mut self.as_slice_mut()[selector.*];
     }
-
-    let last: usize = bytes.length() - 1;
-
-    // The parts overlap when there are fewer bytes than they can hold. Both then have the same bits in that place.
-    if count < 4
-    {
-        let half: usize = count >> 1;
-        let middle: u64 = bytes[index + half] as u64 << 8 * half as u64;
-        let end: u64 = bytes[last] as u64 << 8 * (count - 1) as u64;
-
-        return bytes[index] as u64 | middle | end;
-    }
-
-    let start: u64 = internal u32_from_little_endian(bytes, index = index);
-    let end: u64 = internal u32_from_little_endian(bytes, index = last - 3);
-
-    return start | end << 8 * (count - 4) as u64;
 }
 
-internal func u32_from_little_endian(pos bytes: &[u8], index: usize) -> u64
-    requires(index <= bytes.length() && bytes.length() - index >= 4)
+impl BufferReadIterable = &Buffer(Iterable)
 {
-    let word: [u32; 1] = internal std.simd.elements_reinterpret<u32, 1, u8, 4>(
-        internal std.simd.elements_load<u8, 4>(&bytes[index..])
-    );
+    type Element = &u8;
+    type Cursor = (&[u8])(Iterable).Cursor;
 
-    return word[0] as u64;
+    consume func iterate() -> (&[u8])(Iterable).Cursor
+    {
+        return self.as_slice().iterate();
+    }
 }
 
-/// Returns the first `count` bytes, at most seven, as a number.
-///
-/// The numbers of two sequences with the same count have the order of their bytes.
-internal func short_bytes_in_order(pos bytes: &[u8], count: usize) -> u64
-    requires(count < 8 && count <= bytes.length())
+impl BufferWriteIterable = &mut Buffer(Iterable)
 {
-    if count >= 4
-    {
-        return internal u32_from_big_endian(bytes, index = 0) << 32 | internal u32_from_big_endian(
-            bytes,
-            index = count - 4
-        );
-    }
+    type Element = &mut u8;
+    type Cursor = (&mut [u8])(Iterable).Cursor;
 
-    if count == 0
+    consume func iterate() -> (&mut [u8])(Iterable).Cursor
     {
-        return 0;
+        return self.as_slice_mut().iterate();
     }
-
-    // With fewer than three bytes, some of these are the same byte.
-    return bytes[0] as u64 << 16 | bytes[count >> 1] as u64 << 8 | bytes[count - 1] as u64;
 }
 
-internal func u32_from_big_endian(pos bytes: &[u8], index: usize) -> u64
-    requires(index <= bytes.length() && bytes.length() - index >= 4)
+impl BufferEquatable = Buffer(Equatable<Buffer>)
 {
-    // Written out like this, the four bytes become a single load.
-    let mut value: u64 = bytes[index] as u64 << 24;
-
-    value |= bytes[index + 1] as u64 << 16;
-    value |= bytes[index + 2] as u64 << 8;
-    value |= bytes[index + 3] as u64;
-
-    return value;
+    func equals(pos rhs: &Buffer) -> bool
+    {
+        return equals(self.as_slice(), rhs.as_slice());
+    }
 }
 
-func equals(pos left: &[u8], pos right: &[u8]) -> bool
+impl BufferComparable = Buffer(Comparable<Buffer>)
 {
-    let count: usize = left.length();
-
-    if count != right.length()
+    func compare(pos rhs: &Buffer) -> Ordering
     {
-        return false;
+        return compare(self.as_slice(), rhs.as_slice());
     }
-
-    if count < 8
-    {
-        return internal short_bytes_in_order(left, count = count) == internal short_bytes_in_order(
-            right,
-            count = count
-        );
-    }
-
-    // The last word and the last blocks can overlap the bytes before them.
-    if count < BLOCK_BYTES
-    {
-        let last: usize = count - 8;
-
-        let first_difference: u64 = internal u64_from_little_endian(left, index = 0) ^ internal u64_from_little_endian(
-            right,
-            index = 0
-        );
-
-        let last_difference: u64 = internal u64_from_little_endian(left, index = last) ^
-            internal u64_from_little_endian(right, index = last);
-
-        return first_difference | last_difference == 0;
-    }
-
-    if count < 2 * BLOCK_BYTES
-    {
-        return internal equal_block_pairs(left, right, first = 0, second = count - BLOCK_BYTES);
-    }
-
-    let mut index: usize = 0;
-
-    while count - index > 2 * BLOCK_BYTES
-    {
-        if !internal equal_block_pairs(left, right, first = index, second = index + BLOCK_BYTES)
-        {
-            return false;
-        }
-
-        index += 2 * BLOCK_BYTES;
-    }
-
-    return internal equal_block_pairs(left, right, first = count - 2 * BLOCK_BYTES, second = count - BLOCK_BYTES);
 }
 
-/// Returns whether the blocks at `first` are equal, and also the ones at `second`.
-internal func equal_block_pairs(pos left: &[u8], pos right: &[u8], first: usize, second: usize) -> bool
-    requires(
-        first <= left.length() && left.length() - first >= BLOCK_BYTES,
-        first <= right.length() && right.length() - first >= BLOCK_BYTES,
-        second <= left.length() && left.length() - second >= BLOCK_BYTES,
-        second <= right.length() && right.length() - second >= BLOCK_BYTES,
-    )
+impl BufferHashable = Buffer(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
 {
-    let first_difference = internal block_difference(left, right, index = first);
-    let second_difference = internal block_difference(left, right, index = second);
-
-    return first_difference | second_difference == std.simd.Simd<u8, BLOCK_BYTES>.splat(0);
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        internal std.hash.contribute_bytes<Sink>(self.as_slice(), sink);
+    }
 }
 
-/// Returns the bits that differ between the blocks at `index`.
-internal func block_difference(pos left: &[u8], pos right: &[u8], index: usize) -> std.simd.Simd<u8, BLOCK_BYTES>
-    requires(
-        index <= left.length() && left.length() - index >= BLOCK_BYTES,
-        index <= right.length() && right.length() - index >= BLOCK_BYTES,
-    )
+impl BufferFormat = Buffer(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
 {
-    return std.simd.Simd<u8, BLOCK_BYTES>.load(&left[index..]) ^ std.simd.Simd<u8, BLOCK_BYTES>.load(&right[index..]);
-}
-
-/// Returns how many bytes of the blocks at `index` are equal before the first difference.
-internal func equal_bytes_in_block(pos left: &[u8], pos right: &[u8], index: usize) -> usize
-    requires(
-        index <= left.length() && left.length() - index >= BLOCK_BYTES,
-        index <= right.length() && right.length() - index >= BLOCK_BYTES,
-    )
-{
-    let equal = std.simd.Simd<u8, BLOCK_BYTES>.load(&left[index..]).equal_elements(
-        std.simd.Simd<u8, BLOCK_BYTES>.load(&right[index..])
-    );
-
-    // The bits after the ones of the block count as differences, so the number is at most the size of a block.
-    return std.numeric.truncate_to<usize>(std.numeric.count_trailing_zeros<u64>(~equal.bits()));
-}
-
-/// Compares the bytes one after another. If one sequence is the start of the other, the shorter one is less.
-internal func compare(pos left: &[u8], pos right: &[u8]) -> Ordering
-{
-    let left_count: usize = left.length();
-    let right_count: usize = right.length();
-
-    let common: usize = if left_count < right_count
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        yield left_count;
+        return self.as_slice().*(std.format.Format<Destination>).format(destination, options);
     }
-    else
-    {
-        yield right_count;
-    };
-
-    return internal compare_same_length(
-        &left[..common],
-        &right[..common],
-        when_equal = left_count.compare(&right_count)
-    );
-}
-
-/// Compares two sequences with the same length, and returns `when_equal` if all their bytes are equal.
-internal func compare_same_length(pos left: &[u8], pos right: &[u8], when_equal: Ordering) -> Ordering
-    requires(left.length() == right.length())
-{
-    let count: usize = left.length();
-
-    if count < 4
-    {
-        return internal order_words(
-            internal short_bytes_in_order(left, count = count),
-            internal short_bytes_in_order(right, count = count),
-            when_equal = when_equal
-        );
-    }
-
-    // Most texts differ early, and asking for the exact length first would cost a jump that nobody can predict.
-    let left_start: u64 = internal u32_from_big_endian(left, index = 0);
-
-    let right_start: u64 = internal u32_from_big_endian(right, index = 0);
-
-    if left_start != right_start
-    {
-        return internal order_words(left_start, right_start, when_equal = when_equal);
-    }
-
-    if count < 8
-    {
-        return internal order_words(
-            internal u32_from_big_endian(left, index = count - 4),
-            internal u32_from_big_endian(right, index = count - 4),
-            when_equal = when_equal
-        );
-    }
-
-    if count < BLOCK_BYTES
-    {
-        let mut left_word: u64 = internal u64_from_little_endian(left, index = count - 8);
-        let mut right_word: u64 = internal u64_from_little_endian(right, index = count - 8);
-
-        // The first four bytes are equal, so only more than twelve leave bytes before the last word.
-        if count > 12
-        {
-            let left_before: u64 = internal u64_from_little_endian(left, index = 4);
-            let right_before: u64 = internal u64_from_little_endian(right, index = 4);
-
-            if left_before != right_before
-            {
-                left_word = left_before;
-                right_word = right_before;
-            }
-        }
-
-        return internal order_little_endian(left_word, right_word, when_equal = when_equal);
-    }
-
-    return internal compare_long(left, right, when_equal = when_equal);
-}
-
-/// Compares sequences of at least one block. The code for shorter ones stays small without this part.
-internal func compare_long(pos left: &[u8], pos right: &[u8], when_equal: Ordering) -> Ordering
-    requires(left.length() == right.length() && left.length() >= BLOCK_BYTES)
-{
-    let count: usize = left.length();
-    let mut index: usize = 0;
-
-    while count - index > 2 * BLOCK_BYTES && internal equal_block_pairs(
-        left,
-        right,
-        first = index,
-        second = index + BLOCK_BYTES
-    )
-    {
-        index += 2 * BLOCK_BYTES;
-    }
-
-    while count - index > BLOCK_BYTES && internal block_difference(left, right, index = index) == std.simd.Simd<
-        u8,
-        BLOCK_BYTES
-    >.splat(0)
-    {
-        index += BLOCK_BYTES;
-    }
-
-    // The last block can overlap the bytes before it, which are equal.
-    let block: usize = if index > count - BLOCK_BYTES
-    {
-        yield count - BLOCK_BYTES;
-    }
-    else
-    {
-        yield index;
-    };
-
-    let equal: usize = internal equal_bytes_in_block(left, right, index = block);
-
-    if equal == BLOCK_BYTES
-    {
-        return when_equal;
-    }
-
-    return internal order_words(left[block + equal] as u64, right[block + equal] as u64, when_equal = when_equal);
-}
-
-/// Compares two numbers by their lowest byte first.
-internal func order_little_endian(pos left: u64, pos right: u64, when_equal: Ordering) -> Ordering
-{
-    return internal order_words(
-        std.numeric.reverse_bytes<u64>(left),
-        std.numeric.reverse_bytes<u64>(right),
-        when_equal = when_equal
-    );
-}
-
-/// Compares two numbers, and returns `when_equal` if they are equal.
-///
-/// The processor can't predict which of two different texts is less, so no jump depends on that.
-internal func order_words(pos left: u64, pos right: u64, when_equal: Ordering) -> Ordering
-{
-    if left == right
-    {
-        return when_equal;
-    }
-
-    return if left < right
-    {
-        yield Ordering.Less;
-    }
-    else
-    {
-        yield Ordering.Greater;
-    };
 }

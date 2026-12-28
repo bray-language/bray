@@ -48,11 +48,11 @@ scope StandardCharacter at std.character {
         surface { static func from_code_point(pos value: u32) -> char? {} }
     }
 
-    declaration StandardCharacterEncodeUtf8 {
+    declaration StandardCharacterToUtf8 {
         owner StandardCharacterImplementation;
-        identity name encode_utf8;
+        identity name to_utf8;
 
-        surface { func encode_utf8() -> Utf8Encoding {} }
+        surface { func to_utf8() -> Utf8Encoding {} }
     }
 
     declaration StandardCharacterIsAlphabetic {

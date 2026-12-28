@@ -2,11 +2,14 @@ module std.character;
 
 using std.numeric;
 
+/// The UTF-8 bytes of one character.
+@copy
 struct Utf8Encoding
 {
     internal bytes: bytes<4>;
     internal length: usize;
 
+    /// Views the bytes, which are one to four.
     func as_slice() -> &[u8]
     {
         return &self.bytes[0..self.length];
@@ -15,17 +18,20 @@ struct Utf8Encoding
 
 impl char
 {
+    /// Returns the Unicode number of the character.
     func code_point() -> u32
     {
         return internal scalar_value(self);
     }
 
+    /// Returns the character with a Unicode number, or `none` when no character has it.
     static func from_code_point(pos value: u32) -> char?
     {
         return internal from_scalar_value(value);
     }
 
-    func encode_utf8() -> Utf8Encoding
+    /// Encodes the character as UTF-8.
+    func to_utf8() -> Utf8Encoding
     {
         let length: usize = internal utf8_length(self);
         let mut bytes: bytes<4> = [0; 4];
@@ -42,16 +48,19 @@ impl char
         };
     }
 
+    /// Reports whether Unicode calls the character alphabetic, such as a letter of any script.
     func is_alphabetic() -> bool
     {
         return internal alphabetic(self);
     }
 
+    /// Reports whether Unicode calls the character a number, such as a digit of any script or a fraction.
     func is_numeric() -> bool
     {
         return internal numeric(self);
     }
 
+    /// Reports whether Unicode calls the character white space.
     func is_whitespace() -> bool
     {
         return internal whitespace(self);

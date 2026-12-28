@@ -207,7 +207,7 @@ func a_character_cursor_returns_every_character_once()
     let value: string = "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}";
 
     let expected: [u32; 8] = [0x0, 0x7f, 0x80, 0x7ff, 0x800, 0xffff, 0x10000, 0x10ffff];
-    let mut cursor: std.string.ScalarCursor = value.characters();
+    let mut cursor: std.string.Characters = value.characters();
 
     for code_point in expected
     {
@@ -220,7 +220,7 @@ func a_character_cursor_returns_every_character_once()
     std.testing.assert_absent<char>(cursor(Iterator).next());
 
     let empty: string = "";
-    let mut nothing: std.string.ScalarCursor = empty.characters();
+    let mut nothing: std.string.Characters = empty.characters();
 
     std.testing.assert_absent<char>(nothing(Iterator).next());
 }

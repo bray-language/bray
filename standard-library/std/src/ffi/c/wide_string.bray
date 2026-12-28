@@ -135,7 +135,7 @@ trusted internal func append_wide_decoded_scalar(
         case none { return Error(StringError.InvalidEncoding); }
     };
 
-    let encoding: std.character.Utf8Encoding = character.encode_utf8();
+    let encoding: std.character.Utf8Encoding = character.to_utf8();
 
     bytes.append(encoding.as_slice());
 

@@ -1,0 +1,139 @@
+trusted module std.format;
+
+using std.hash;
+
+/// Returns a number that tells the cases apart.
+internal func radix_number(pos value: &Radix) -> u8
+{
+    return match value
+    {
+        case Radix.Binary { yield 0; }
+        case Radix.Octal { yield 1; }
+        case Radix.Decimal { yield 2; }
+        case Radix.HexadecimalLowercase { yield 3; }
+        case Radix.HexadecimalUppercase { yield 4; }
+    };
+}
+
+impl RadixEquatable = Radix(Equatable<Radix>)
+{
+    func equals(pos rhs: &Radix) -> bool
+    {
+        return radix_number(&self) == radix_number(rhs);
+    }
+}
+
+impl RadixHashable = Radix(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        radix_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Returns a number that tells the cases apart.
+internal func alignment_number(pos value: &Alignment) -> u8
+{
+    return match value
+    {
+        case Alignment.Left { yield 0; }
+        case Alignment.Center { yield 1; }
+        case Alignment.Right { yield 2; }
+    };
+}
+
+impl AlignmentEquatable = Alignment(Equatable<Alignment>)
+{
+    func equals(pos rhs: &Alignment) -> bool
+    {
+        return alignment_number(&self) == alignment_number(rhs);
+    }
+}
+
+impl AlignmentHashable = Alignment(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        alignment_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Returns a number that tells the cases apart.
+internal func sign_number(pos value: &Sign) -> u8
+{
+    return match value
+    {
+        case Sign.NegativeOnly { yield 0; }
+        case Sign.Always { yield 1; }
+        case Sign.Space { yield 2; }
+    };
+}
+
+impl SignEquatable = Sign(Equatable<Sign>)
+{
+    func equals(pos rhs: &Sign) -> bool
+    {
+        return sign_number(&self) == sign_number(rhs);
+    }
+}
+
+impl SignHashable = Sign(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        sign_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Returns a number that tells the cases apart.
+internal func escaping_number(pos value: &Escaping) -> u8
+{
+    return match value
+    {
+        case Escaping.Raw { yield 0; }
+        case Escaping.Quoted { yield 1; }
+    };
+}
+
+impl EscapingEquatable = Escaping(Equatable<Escaping>)
+{
+    func equals(pos rhs: &Escaping) -> bool
+    {
+        return escaping_number(&self) == escaping_number(rhs);
+    }
+}
+
+impl EscapingHashable = Escaping(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        escaping_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl OptionsEquatable = Options(Equatable<Options>)
+{
+    func equals(pos rhs: &Options) -> bool
+    {
+        return self.radix == rhs.radix && self.precision == rhs.precision && self.width == rhs.width &&
+            self.alignment == rhs.alignment && self.sign == rhs.sign && self.escaping == rhs.escaping;
+    }
+}
+
+impl OptionsHashable = Options(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.radix(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.precision(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.width(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.alignment(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.sign(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.escaping(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+    }
+}
