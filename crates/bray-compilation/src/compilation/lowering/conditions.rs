@@ -311,6 +311,7 @@ impl Compilation {
 
         conditions.extend(
             enclosing_header_constraints(&context, own)?
+                .value()
                 .iter()
                 .filter_map(constant_condition),
         );

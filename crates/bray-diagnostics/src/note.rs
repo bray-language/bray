@@ -187,6 +187,12 @@ define_diagnostic_categories! {
     PredicateControlFlowRequiresConstHelper,
     /// Recovery guidance for a type that cannot be stored inline.
     StoredTypeRequiresIndirection,
+    /// `as` only converts numbers where every value fits, and the standard library has the other conversions.
+    ConvertNumberByRule,
+    /// A type gets a conversion through an implementation.
+    ImplementConversion,
+    /// A module or an imported declaration already has a name, and a declaration can't hide it.
+    NameBelongsOutsideFile,
     /// `?` leaves the function early for a nullable value, as `try` does for a result.
     PropagateNullableValue,
     /// `try` leaves the function early for a result, as `?` does for a nullable value.
@@ -546,6 +552,9 @@ impl DiagnosticNoteKind {
             Self::ConstructArrayElementsIndividually => "construct_array_elements_individually",
             Self::PredicateControlFlowRequiresConstHelper => "predicate_control_flow_requires_const_helper",
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
+            Self::ConvertNumberByRule => "convert_number_by_rule",
+            Self::ImplementConversion => "implement_conversion",
+            Self::NameBelongsOutsideFile => "name_belongs_outside_file",
             Self::PropagateNullableValue => "propagate_nullable_value",
             Self::PropagateResult => "propagate_result",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",

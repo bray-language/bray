@@ -41,7 +41,11 @@ impl Compilation {
             .map_err(binding_query_error)?;
 
         let header = match ImplementationSymbolId::try_from_any(owner.symbol()) {
-            Some(implementation) => implementation_header_constraints(&binding_context, implementation)?,
+            Some(implementation) => {
+                implementation_header_constraints(&binding_context, implementation)?
+                    .into_parts()
+                    .0
+            }
             None => Vec::new(),
         };
 

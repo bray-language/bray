@@ -301,7 +301,7 @@ impl Compilation {
             declared.extend(constraints.value().constraints().iter().map(|constraint| constraint.kind()));
 
             if let Some(implementation) = ImplementationSymbolId::try_from_any(declaration.symbol()) {
-                declared.extend(implementation_header_constraints(&context, implementation)?);
+                declared.extend(implementation_header_constraints(&context, implementation)?.into_parts().0);
             }
         }
 

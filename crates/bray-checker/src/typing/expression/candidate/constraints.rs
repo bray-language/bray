@@ -399,6 +399,9 @@ where
 }
 
 /// Proves constraints from what the surrounding declarations state, and otherwise from the arguments themselves.
+///
+/// What the surrounding declarations state with an error could prove a constraint about their own type parameters, so
+/// that constraint gets no error of its own.
 fn constraint_outcome<'context, C>(
     context: &'context C,
     obligation: GenericConstraintObligationKey,
@@ -414,18 +417,25 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    if surrounding_constraints_prove(context, obligation, diagnostics, surrounding)? {
-        return Ok(ProofOutcome::Proven);
+    let stated = stated_constraint_outcome(context, obligation, diagnostics, surrounding)?;
+
+    if stated == ProofOutcome::Proven {
+        return Ok(stated);
     }
 
     let result = context.generic_constraints(obligation)?;
 
     diagnostics.extend(result.diagnostics().iter().cloned());
 
-    Ok(*result.value())
+    Ok(match (*result.value(), stated) {
+        (ProofOutcome::Unknown | ProofOutcome::Disproven, ProofOutcome::Recovered) => stated,
+        (outcome, _) => outcome,
+    })
 }
 
-fn surrounding_constraints_prove<'context, C>(
+/// Returns whether what the surrounding declarations state proves constraints. The outcome is recovered when they don't,
+/// but could without an error in what they state.
+fn stated_constraint_outcome<'context, C>(
     context: &'context C,
     obligation: GenericConstraintObligationKey,
     diagnostics: &mut DiagnosticBag,
@@ -433,7 +443,7 @@ fn surrounding_constraints_prove<'context, C>(
         &mut crate::TypeNormalizer<'context, C>,
         &mut DiagnosticBag,
     ) -> CheckerQueryResult<BTreeSet<CheckedConstraintKind>, C::UpstreamError>,
-) -> CheckerQueryResult<bool, C::UpstreamError>
+) -> CheckerQueryResult<ProofOutcome, C::UpstreamError>
 where
     C: CheckerRequestContext
         + CheckerSemanticQueryProvider<GenericConstraintsQuery>
@@ -446,15 +456,26 @@ where
     if required.diagnostics().has_errors() {
         diagnostics.extend(required.diagnostics().iter().cloned());
 
-        return Ok(false);
+        return Ok(ProofOutcome::Unknown);
     }
 
     if required.value().constraints().is_empty() {
-        return Ok(true);
+        return Ok(ProofOutcome::Proven);
     }
 
     let mut normalizer = crate::TypeNormalizer::new(context, None);
-    let active = surrounding(&mut normalizer, diagnostics)?;
+    let mut reported = DiagnosticBag::new();
+    let active = surrounding(&mut normalizer, &mut reported)?;
+
+    let is_concrete = context.semantic_values().substitution_is_concrete(obligation.substitution());
+
+    let unproven = if reported.has_errors() && !is_concrete {
+        ProofOutcome::Recovered
+    } else {
+        ProofOutcome::Unknown
+    };
+
+    diagnostics.extend(reported);
 
     for constraint in required.value().constraints() {
         if constrains_implementing_type(context.semantic_values(), obligation.owner(), constraint.kind()) {
@@ -481,10 +502,10 @@ where
             }
         }
 
-        return Ok(false);
+        return Ok(unproven);
     }
 
-    Ok(true)
+    Ok(ProofOutcome::Proven)
 }
 
 /// Whether a constraint follows from the `known` ones, which are normalized. A constant predicate follows only when one

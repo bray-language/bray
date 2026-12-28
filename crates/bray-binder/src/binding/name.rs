@@ -1,6 +1,6 @@
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{MemberLookupResult, SymbolName};
@@ -86,6 +86,10 @@ pub(super) fn report_name_already_defined<C>(
 
     prior_spans.sort_unstable();
     prior_spans.dedup();
+
+    if prior_spans.is_empty() {
+        diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::NameBelongsOutsideFile));
+    }
 
     for prior in prior_spans {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
