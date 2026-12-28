@@ -202,6 +202,13 @@ pub trait CheckerRequestContext: Sync {
         dependent: &[bray_symbols::CheckedConstraintKind],
     ) -> CheckerQueryResult<Option<(bray_symbols::TypeId, bray_symbols::ImplementationSymbolId)>, Self::UpstreamError>;
 
+    /// Returns the substitution of the only implementation whose header fits a requirement, whether or not the
+    /// constraints of that implementation hold. Returns nothing when no implementation or several ones fit.
+    fn fitting_implementation(
+        &self,
+        requirement: bray_symbols::ImplementationRequirementKey,
+    ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>, Self::UpstreamError>;
+
     /// Returns the implementation that a generic instance states for a requirement of its trait constraints, or `None`
     /// where the current package selects one.
     fn stated_implementation(

@@ -98,6 +98,29 @@ where
     Ok(copyable)
 }
 
+/// Returns the innermost part of a type that keeps the whole type from being copied.
+pub(crate) fn uncopyable_part<C>(
+    context: &C,
+    known: &[TypeId],
+    ty: TypeId,
+) -> CheckerQueryResult<TypeId, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut resolver = CopyabilityResolver::with_premises(context, CopyPremises::Types(known));
+    let mut visited = BTreeSet::new();
+    let mut part = ty;
+
+    while visited.insert(part) {
+        match resolver.first_uncopyable_dependency(part)? {
+            Some(dependency) => part = dependency,
+            None => return Ok(part),
+        }
+    }
+
+    Ok(ty)
+}
+
 /// Checks whether one closed semantic type has a copy contract.
 pub fn closed_type_is_copyable<C>(context: &C, ty: TypeId) -> CheckerOutcome<bool, C::UpstreamError>
 where
@@ -185,6 +208,46 @@ where
         Ok(copyable)
     }
 
+    fn first_uncopyable_dependency(&mut self, ty: TypeId) -> CheckerQueryResult<Option<TypeId>, C::UpstreamError> {
+        for dependency in self.dependencies(ty)? {
+            if !self.resolve(dependency)? {
+                return Ok(Some(dependency));
+            }
+        }
+
+        Ok(None)
+    }
+
+    /// Returns the types that have to be copyable for a type that is copyable when all of them are.
+    fn dependencies(&self, ty: TypeId) -> CheckerQueryResult<Vec<TypeId>, C::UpstreamError> {
+        let values = self.context.semantic_values();
+
+        Ok(match values.type_data(ty) {
+            TypeData::Tuple(elements) => elements.to_vec(),
+            TypeData::Array { element, .. } | TypeData::Nullable(element) => vec![*element],
+            TypeData::Named { definition, substitution } => {
+                let representation = self.context.declared_type_representation(*definition)?;
+                let substitution = values.generic_substitution_data(*substitution);
+
+                match representation.value().copy_contract() {
+                    DeclaredCopyContract::Conditional => representation
+                        .value()
+                        .copy_dependencies()
+                        .iter()
+                        .map(
+                            |parameter| match substitution.argument_for(GenericParameterSymbolId::Type(*parameter)) {
+                                Some(GenericArgument::Type(argument)) => argument,
+                                argument => panic!("a type parameter of {ty:?} stands for a type, not {argument:?}"),
+                            },
+                        )
+                        .collect(),
+                    DeclaredCopyContract::Absent | DeclaredCopyContract::Unconditional => Vec::new(),
+                }
+            }
+            _ => Vec::new(),
+        })
+    }
+
     fn into_parts(self) -> (BTreeSet<TypeId>, DiagnosticBag) {
         let copyable = self
             .cache
@@ -201,17 +264,10 @@ where
         match data {
             TypeData::Error | TypeData::ExactInteger { .. } => Ok(true),
             TypeData::Borrow { kind: BorrowKind::Shared, .. } | TypeData::Callable(_) => Ok(true),
-            TypeData::Tuple(elements) => {
-                for element in elements.iter().copied() {
-                    if !self.resolve(element)? {
-                        return Ok(false);
-                    }
-                }
-
-                Ok(true)
+            TypeData::Tuple(_) | TypeData::Array { .. } | TypeData::Nullable(_) => {
+                Ok(self.first_uncopyable_dependency(ty)?.is_none())
             }
-            TypeData::Array { element, .. } | TypeData::Nullable(element) => self.resolve(*element),
-            TypeData::Named { definition, substitution } => {
+            TypeData::Named { definition, .. } => {
                 let symbols = self.context.available_compiler_known_symbols();
 
                 if let Some(role) = match definition {
@@ -241,23 +297,7 @@ where
                 match representation.value().copy_contract() {
                     DeclaredCopyContract::Absent => Ok(false),
                     DeclaredCopyContract::Unconditional => Ok(true),
-                    DeclaredCopyContract::Conditional => {
-                        let substitution = self.context.semantic_values().generic_substitution_data(*substitution);
-
-                        for parameter in representation.value().copy_dependencies() {
-                            let Some(GenericArgument::Type(argument)) =
-                                substitution.argument_for(GenericParameterSymbolId::Type(*parameter))
-                            else {
-                                return Ok(false);
-                            };
-
-                            if !self.resolve(argument)? {
-                                return Ok(false);
-                            }
-                        }
-
-                        Ok(true)
-                    }
+                    DeclaredCopyContract::Conditional => Ok(self.first_uncopyable_dependency(ty)?.is_none()),
                 }
             }
             TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. } => {

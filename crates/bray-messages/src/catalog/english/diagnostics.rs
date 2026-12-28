@@ -4404,7 +4404,7 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
             "Implement the trait for this type, or do without the call. An implementation with a `with(...)` clause only counts where its conditions hold.",
         )]),
         DiagnosticNoteKind::ConstrainTypeParameter => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Ask for the trait in the `with(...)` clause of the declaration that has this type parameter.",
+            "Ask for the trait in the `with(...)` clause of the declaration that has the type parameter.",
         )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),

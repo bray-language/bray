@@ -130,46 +130,60 @@ fn a_call_names_the_trait_that_a_type_lacks() {
 
                 trait Shown<Target> {{ func show(); }}
                 trait Named {{ func name(); }}
+                trait Source {{ type Item; func item() -> &Item; }}
 
                 struct Plain {{ value: u32; }}
                 struct Labeled {{ value: u32; }}
+                struct Wrap<T> {{ value: T; }}
+
+                @copy
+                struct Pair<T> {{ value: T; }}
 
                 impl PlainNamed = Plain(Named) {{ func name() {{}} }}
+                impl WrapNamed = Wrap<T>(Named) with(T: Named) {{ func name() {{}} }}
 
                 func both<T>(pos value: &T) with(T: Named, T: Shown<u32>) {{}}
+                func named<T>(pos value: &T) with(T: Named) {{}}
                 func copied<T>(pos value: &T) with(T: Copyable) {{}}
 
-                func call<T>(pos plain: &Plain, pos labeled: &Labeled, pos open: &T) {{ {call}; }}
+                func call<T, S>(
+                    pos plain: &Plain,
+                    pos labeled: &Labeled,
+                    pos open: &T,
+                    pos source: &S,
+                    pos labels: &Wrap<Wrap<Labeled>>,
+                    pos wrapped: &Wrap<T>,
+                    pos pair: &Pair<(u32, Plain)>,
+                    pos open_pair: &Pair<T>,
+                    pos absent: &T?,
+                    pos shown: &view Named,
+                )
+                    with(S: Source)
+                {{
+                    {call};
+                }}
             "#
         )
     };
 
+    let implement = Some(DiagnosticNoteKind::ImplementTraitForCall);
+    let constrain = Some(DiagnosticNoteKind::ConstrainTypeParameter);
+    let mark = Some(DiagnosticNoteKind::DeclareCopyDirective);
+
     for (call, needed, actual, note) in [
-        (
-            "both(plain)",
-            "app.Shown<u32>",
-            "app.Plain",
-            DiagnosticNoteKind::ImplementTraitForCall,
-        ),
-        (
-            "both<Plain>(plain)",
-            "app.Shown<u32>",
-            "app.Plain",
-            DiagnosticNoteKind::ImplementTraitForCall,
-        ),
-        (
-            "both(labeled)",
-            "app.Named",
-            "app.Labeled",
-            DiagnosticNoteKind::ImplementTraitForCall,
-        ),
-        ("both(open)", "app.Named", "T", DiagnosticNoteKind::ConstrainTypeParameter),
-        (
-            "copied(plain)",
-            "Copyable",
-            "app.Plain",
-            DiagnosticNoteKind::DeclareCopyDirective,
-        ),
+        ("both(plain)", "app.Shown<u32>", "app.Plain", implement),
+        ("both<Plain>(plain)", "app.Shown<u32>", "app.Plain", implement),
+        ("both(labeled)", "app.Named", "app.Labeled", implement),
+        ("both(open)", "app.Named", "T", constrain),
+        // The part of a type that lacks the trait is what the program has to change.
+        ("named(labels)", "app.Named", "app.Labeled", implement),
+        ("named(wrapped)", "app.Named", "T", constrain),
+        ("copied(plain)", "Copyable", "app.Plain", mark),
+        ("copied(pair)", "Copyable", "app.Plain", mark),
+        ("copied(open_pair)", "Copyable", "T", constrain),
+        ("copied(absent)", "Copyable", "T", constrain),
+        ("copied(shown)", "Copyable", "view app.Named", None),
+        ("named(source.item())", "app.Named", "S(app.Source).Item", constrain),
     ] {
         let compilation = compilation(&source(call));
         let diagnostics = compilation.check_diagnostics();
@@ -185,7 +199,7 @@ fn a_call_names_the_trait_that_a_type_lacks() {
             format!("this call needs a type that implements {needed}, but {actual} doesn't implement it")
         );
 
-        assert_eq!(diagnostic.notes()[0].kind(), note, "{call}");
+        assert_eq!(diagnostic.notes().first().map(|note| note.kind()), note, "{call}");
     }
 
     // The type of the argument is wrong here, so a missing trait isn't the reason.

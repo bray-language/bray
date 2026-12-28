@@ -268,6 +268,39 @@ fn a_call_that_an_import_does_not_help_with_names_no_implementation() {
 }
 
 #[test]
+fn a_call_names_what_the_part_of_a_type_or_another_trait_lacks() {
+    let declarations = "
+        using example.package.api.WrapperLabels;
+
+        trait Own { func own() -> i32; }
+
+        func labeled<T>(pos value: &T) -> i32 with(T: example.package.api.Labels) { return 1; }
+        func owned<T>(pos value: &T) -> i32 with(T: example.package.api.Labels, T: Own) { return 1; }
+        func wrapped<T>(pos value: T) -> example.package.api.Wrapper<T> { return { value = value }; }
+    ";
+
+    for (call, kind, part) in [
+        (
+            "labeled(&wrapped(widget))",
+            DiagnosticKind::CheckingImplementationNotImported,
+            "WidgetLabels",
+        ),
+        ("labeled(&wrapped(plain))", DiagnosticKind::CheckingTypeLacksTrait, "api.Plain"),
+        // An import gives the other trait, so this one is what the program lacks.
+        ("owned(&widget)", DiagnosticKind::CheckingTypeLacksTrait, "app.Own"),
+    ] {
+        let found = call_errors(declarations, call);
+
+        let [(found_kind, message)] = found.as_slice() else {
+            panic!("{call}: {found:?}");
+        };
+
+        assert_eq!(*found_kind, kind, "{call}: {message}");
+        assert!(message.contains(part), "{call}: {message}");
+    }
+}
+
+#[test]
 fn a_call_names_an_implementation_that_other_constraints_build_on() {
     let declarations = "
         func counted<T>(pos value: &T) -> i32

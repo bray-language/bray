@@ -75,6 +75,22 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn fitting_implementation(
+        &self,
+        requirement: bray_symbols::ImplementationRequirementKey,
+    ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>> {
+        let candidates = self
+            .binding_context
+            .compilation()
+            .implementation_candidate_set_result_with_cancellation(requirement, self.binding_context.cancellation())
+            .map_err(checker_query_error)?;
+
+        Ok(match candidates.value().candidates() {
+            [candidate] => Some(candidate.substitution()),
+            _ => None,
+        })
+    }
+
     fn stated_implementation(
         &self,
         substitution: bray_symbols::GenericSubstitutionId,
