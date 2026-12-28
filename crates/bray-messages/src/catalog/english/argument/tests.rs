@@ -131,7 +131,7 @@ fn imported_candidates_show_their_name_without_the_number_of_their_owner() {
                 kind: DiagnosticInterfaceSymbolKind::InherentImplementation,
                 identity: DiagnosticInterfaceDeclarationIdentity::Ordinal(5),
             }),
-            kind: DiagnosticInterfaceSymbolKind::Function,
+            kind: DiagnosticInterfaceSymbolKind::TypeCallableMember,
             identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
         }),
         DiagnosticSelectionCandidateSignature::Callable {
@@ -144,6 +144,6 @@ fn imported_candidates_show_their_name_without_the_number_of_their_owner() {
         format_value(&DiagnosticArgValue::SelectionCandidates(DiagnosticSelectionCandidates::new([
             candidate
         ]))),
-        "sum (function) with signature (i32) -> i32"
+        "sum (type callable member) with signature (i32) -> i32"
     );
 }
