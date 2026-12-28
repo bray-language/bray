@@ -1,5 +1,7 @@
 module std.string;
 
+using std.bytes;
+
 /// Why bytes aren't the text of a string.
 @copy
 union Utf8Error
@@ -37,12 +39,6 @@ impl string
         return internal scalar_at(&self, index = index);
     }
 
-    /// Copies the characters from `start` up to `end`, without the one at `end`.
-    func slice(start: usize, end: usize) -> string
-    {
-        return internal scalar_slice(&self, start = start, end = end);
-    }
-
     /// Goes through the characters from the first to the last.
     func characters() -> Characters
     {
@@ -70,9 +66,6 @@ extern internal func scalar_count(pos value: &string) -> usize;
 extern internal func empty(pos value: &string) -> bool;
 
 extern internal func scalar_at(pos value: &string, index: usize) -> char?;
-
-extern internal func scalar_slice(pos value: &string, start: usize, end: usize) -> string
-    borrows();
 
 extern internal func utf8(pos value: &string) -> &[u8];
 

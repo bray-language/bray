@@ -284,22 +284,15 @@ func full_byte_buffer_push_relocates_before_initializing_spare_storage()
     assert(values[24] == 9);
 }
 
-const TEXT: bytes<20> = b"0123456789abcdefghij";
-
-const FOUND_IN_VECTOR: usize? = std.bytes.find(&TEXT[..], b"5"[0]);
-
-const FOUND_AFTER_VECTOR: usize? = std.bytes.find(&TEXT[..], b"h"[0]);
-
-const MISSING: usize? = std.bytes.find(&TEXT[..], b"z"[0]);
-
 @test
-func a_byte_is_found_where_the_search_of_ordered_elements_finds_it()
+func a_byte_is_found_at_every_position()
 {
+    let wanted: u8 = 7;
     let mut source: [u8; 70] = [1; 70];
 
     for length in 0..source.length() + 1
     {
-        assert(std.bytes.find(&source[0..length], 7) matches none);
+        assert(source[0..length].find(wanted) matches none);
 
         for position in 0..length
         {
@@ -313,8 +306,7 @@ func a_byte_is_found_where_the_search_of_ordered_elements_finds_it()
 
             let expected: usize? = position;
 
-            assert(slice.find(&7) == expected);
-            assert(std.bytes.find(slice, 7) == expected);
+            assert(slice.find(wanted) == expected);
 
             source[length - 1] = previous;
             source[position] = 1;
@@ -327,7 +319,7 @@ func a_byte_is_found_where_the_search_of_ordered_elements_finds_it()
 
             let expected: usize? = length - 1 - start;
 
-            assert(std.bytes.find(&source[start..length], 7) == expected);
+            assert(source[start..length].find(wanted) == expected);
 
             source[length - 1] = 1;
         }
@@ -336,19 +328,11 @@ func a_byte_is_found_where_the_search_of_ordered_elements_finds_it()
         {
             source[length] = 7;
 
-            assert(std.bytes.find(&source[0..length], 7) matches none);
+            assert(source[0..length].find(wanted) matches none);
 
             source[length] = 1;
         }
     }
-}
-
-@test
-func a_byte_can_be_found_at_compile_time()
-{
-    assert(FOUND_IN_VECTOR == 5);
-    assert(FOUND_AFTER_VECTOR == 17);
-    assert(MISSING matches none);
 }
 
 @test
@@ -456,4 +440,60 @@ func buffers_compare_and_hash_their_bytes()
     _ = short(std.format.Format<std.format.ByteSink>).format(&mut sink, &std.format.Options());
 
     assert(sink.as_bytes().* == "[97, 98]".as_bytes().*);
+}
+
+@test
+func several_bytes_are_found_at_every_position()
+{
+    let part: &[u8] = &b"xyx"[..];
+    let mut source: [u8; 60] = [b"x"[0]; 60];
+
+    for position in 0..source.length() - 2
+    {
+        source[position + 1] = b"y"[0];
+
+        for length in position + 3..source.length() + 1
+        {
+            assert(source[..length].find(part) == position);
+            assert(source[..length].contains(part));
+        }
+
+        assert(source[..position + 2].find(part) matches none);
+        assert(source[position + 1..].contains(part) == false);
+
+        source[position + 1] = b"x"[0];
+    }
+
+    assert(source[..].find(part) matches none);
+    assert(source[..0].find(part) matches none);
+    assert(source[..].find(&source[..0]) == 0);
+}
+
+@test
+func bytes_are_taken_apart_at_separators_and_lines()
+{
+    let bytes: &[u8] = &b"a, b,, c"[..];
+    let parts: std.collection.List<&[u8]> = std.collection.List<&[u8]>.from(bytes.split(&b", "[..]));
+
+    assert(parts.length() == 3);
+    assert(parts[0].* == b"a"[..]);
+    assert(parts[1].* == b"b,"[..]);
+    assert(parts[2].* == b"c"[..]);
+
+    let (before, after) = std.testing.assert_present(bytes.split_first(b","[0]));
+
+    assert(before.* == b"a"[..]);
+    assert(after.* == b" b,, c"[..]);
+    assert(bytes.split_first(b";"[0]) matches none);
+    assert(bytes.starts_with(&b"a,"[..]) && !bytes.starts_with(&b"a, b,, c "[..]));
+    assert(bytes.ends_with(b"c"[0]) && !bytes.ends_with(b","[0]));
+
+    let mut lengths: std.collection.List<usize> = std.collection.List<usize>();
+
+    for line in b"ab\r\n\nc\r"[..].lines()
+    {
+        lengths.push(line.length());
+    }
+
+    assert(lengths == std.collection.List<usize>.from([2, 0, 2]));
 }

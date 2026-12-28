@@ -3,6 +3,7 @@ module bray.standard_library_tests.string_operations;
 using std.collection;
 using std.string;
 using std.bytes;
+using std.hash;
 using std.testing;
 
 func generically_equal<T>(pos left: T, pos right: T) -> bool
@@ -32,8 +33,8 @@ func string_queries_and_slices()
     assert(value == equal);
     assert(value != different);
 
-    let slice: string = value.slice(start = 1, end = 2);
-    let empty_slice: string = value.slice(start = 2, end = 2);
+    let slice: std.string.TextSlice = value.slice(start = 1, end = 2);
+    let empty_slice: std.string.TextSlice = value.slice(start = 2, end = 2);
 
     assert(slice == "é");
     assert(empty_slice.is_empty());
@@ -341,4 +342,93 @@ func strings_compare_like_their_code_points()
             assert(texts[right].compare(&texts[left]) == Ordering.Greater);
         }
     }
+}
+
+@test
+func white_space_around_a_text_is_left_out()
+{
+    let text: string = " \t\u{a0}aé b\u{2003}\n";
+
+    assert(text.trim() == "aé b");
+    assert(text.trim_start() == "aé b\u{2003}\n");
+    assert(text.trim_end() == " \t\u{a0}aé b");
+    assert(" \n ".trim().is_empty());
+    assert("".trim().is_empty());
+}
+
+@test
+func a_text_is_taken_apart_at_separators()
+{
+    let mut parts: string = "";
+
+    for part in "é, ü,,x,".split(',')
+    {
+        parts = "{parts}[{part}]";
+    }
+
+    assert(parts == "[é][ ü][][x][]");
+
+    let words = std.collection.List<std.string.TextSlice>.from("a--b".split("--"));
+
+    assert(words.length() == 2 && words[0] == "a" && words[1] == "b");
+    assert(std.testing.assert_present("".split("--")(Iterable).iterate().next()).is_empty());
+
+    let (name, value) = std.testing.assert_present("größe = 1 = 2".split_first(" = "));
+
+    assert(name == "größe" && value == "1 = 2");
+    assert(name.to_string() == "größe");
+    assert("größe".split_first('=') matches none);
+}
+
+@test
+func the_lines_of_a_text_have_no_line_ends()
+{
+    let mut lines: string = "";
+
+    for line in "a\r\n\nb\rc\n".lines()
+    {
+        lines = "{lines}[{line}]";
+    }
+
+    assert(lines == "[a][][b\rc]");
+}
+
+@test
+func texts_find_parts_by_character()
+{
+    let text: string = "日本語の本";
+    let part: std.string.TextSlice = text.slice(start = 1, end = 5);
+
+    assert(text.find('本') == 1);
+    assert(part.find("本") == 0);
+    assert(part.find("語の") == 1);
+    assert(text.find("x") matches none);
+    assert(text.find("") == 0);
+    assert(text.contains(part) && !part.contains(text));
+    assert(text.starts_with('日') && !text.starts_with("本"));
+    assert(text.ends_with("の本") && !part.ends_with('の'));
+    assert(part.length() == 4 && part.get(index = 3) == '本' && part.get(index = 4) matches none);
+    assert(part.slice(start = 1, end = 3) == "語の");
+}
+
+@test
+func every_place_of_a_text_is_replaced()
+{
+    assert("aXbXX".replace_all("X", new = "é") == "aébéé");
+    assert("aaa".replace_all("aa", new = 'b') == "ba");
+    assert("abc".replace_all('x', new = "y") == "abc");
+    assert("abc".trim().replace_all('b', new = "") == "ac");
+}
+
+@test
+func text_slices_compare_and_hash_their_characters()
+{
+    let text: string = "ab ab b";
+    let first: std.string.TextSlice = text.slice(start = 0, end = 2);
+    let second: std.string.TextSlice = text.slice(start = 3, end = 5);
+    let last: std.string.TextSlice = text.slice(start = 6, end = 7);
+
+    assert(first == second && first != last && first < last);
+    assert(std.hash.stable_hash<std.string.TextSlice>(&first) == std.hash.stable_hash<std.string.TextSlice>(&second));
+    assert(std.hash.stable_hash<std.string.TextSlice>(&first) == std.hash.stable_hash<string>(&"ab"));
 }

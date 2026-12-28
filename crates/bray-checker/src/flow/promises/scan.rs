@@ -392,10 +392,9 @@ impl<'body> PromiseScan<'body> {
             _ if *effect == PromisedEffect::Capacity => true,
             MirOperationKind::Memory(memory) => crate::memory::execution::guarantees(memory.kind(), property),
             // These allocate or release text.
-            MirOperationKind::Text(text) => !matches!(
-                text.kind(),
-                MirTextOperationKind::ScalarSlice | MirTextOperationKind::FromUtf8 | MirTextOperationKind::Release
-            ),
+            MirOperationKind::Text(text) => {
+                !matches!(text.kind(), MirTextOperationKind::FromUtf8 | MirTextOperationKind::Release)
+            }
             // An async body hands over its result this way.
             MirOperationKind::Async(MirAsyncOperation::PublishTerminalState { .. }) => true,
             MirOperationKind::Async(_)

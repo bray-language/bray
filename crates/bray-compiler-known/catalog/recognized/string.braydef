@@ -41,13 +41,6 @@ scope StandardString at std.string {
         surface { func get(index: usize) -> char? {} }
     }
 
-    declaration StandardStringSlice {
-        owner StandardStringImplementation;
-        identity name slice;
-
-        surface { func slice(start: usize, end: usize) -> string {} }
-    }
-
     declaration StandardStringCharacters {
         owner StandardStringImplementation;
         identity name characters;
@@ -99,19 +92,6 @@ scope StandardString at std.string {
                 pos value: &string,
                 index: usize,
             ) -> char?;
-        }
-    }
-
-    declaration StandardStringSlicePrimitive {
-        identity name scalar_slice;
-        implementation StringScalarSlice;
-
-        surface {
-            extern internal func scalar_slice(
-                pos value: &string,
-                start: usize,
-                end: usize,
-            ) -> string;
         }
     }
 
@@ -249,19 +229,6 @@ scope StandardRuntimeText at std.runtime.text {
                 pos length: usize,
                 pos index: usize,
             ) -> u32?;
-        }
-    }
-
-    declaration StandardRuntimeStringScalarSlice {
-        identity name scalar_slice;
-
-        surface {
-            trusted internal func scalar_slice(
-                pos data: DataPointer<u8>,
-                pos length: usize,
-                pos start: usize,
-                pos end: usize,
-            ) -> OwnedText;
         }
     }
 

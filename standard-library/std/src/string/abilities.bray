@@ -1,7 +1,11 @@
 module std.string;
 
+using std.bytes;
+using internal std.bytes;
 using std.format;
+using internal std.format;
 using std.hash;
+using internal std.hash;
 
 impl Utf8ErrorHashable = Utf8Error(std.hash.Hashable<Sink>)
     with(Sink: std.hash.HashSink)
@@ -22,5 +26,60 @@ impl Utf8ErrorFormat = Utf8Error(std.format.Format<Destination>)
             "the bytes aren't valid UTF-8",
             options = options
         );
+    }
+}
+
+impl TextSliceEquatable = TextSlice(Equatable<TextSlice>)
+{
+    func equals(pos rhs: &TextSlice) -> bool
+    {
+        return std.bytes.equals(self.bytes, rhs.bytes);
+    }
+}
+
+/// Compares a part of a text with a whole text.
+impl TextSliceStringEquatable = TextSlice(Equatable<string>)
+{
+    func equals(pos rhs: &string) -> bool
+    {
+        return std.bytes.equals(self.bytes, rhs.as_bytes());
+    }
+}
+
+overload TextSlice(Equatable) =
+{
+    TextSliceEquatable,
+    TextSliceStringEquatable,
+}
+
+impl TextSliceComparable = TextSlice(Comparable<TextSlice>)
+{
+    func compare(pos rhs: &TextSlice) -> Ordering
+    {
+        // UTF-8 bytes in order compare like the characters they encode.
+        return internal std.bytes.compare(self.bytes, rhs.bytes);
+    }
+}
+
+/// A part of a text has the same hash as a text with the same characters.
+impl TextSliceHashable = TextSlice(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        internal std.hash.contribute_bytes<Sink>(self.bytes, sink);
+    }
+}
+
+/// Prints like a text with the same characters.
+impl TextSliceFormat = TextSlice(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_text_value<Destination>(destination, self.bytes, options = options);
     }
 }

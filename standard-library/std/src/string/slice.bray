@@ -1,0 +1,268 @@
+module std.string;
+
+using std.bytes;
+using internal std.bytes;
+using internal std.runtime.text;
+
+/// A part of a text, viewed in place. It always holds whole characters.
+///
+/// Call `to_string` to keep the part longer than the text that it is in.
+@copy
+struct TextSlice
+{
+    internal bytes: &[u8];
+
+    /// Returns the number of characters. Counting them goes through the whole part.
+    func length() -> usize
+    {
+        return internal std.runtime.text.count_scalars(self.bytes);
+    }
+
+    /// Reports whether the part has no characters.
+    func is_empty() -> bool
+    {
+        return self.bytes.length() == 0;
+    }
+
+    /// Returns the character at `index`, or `none` when the part has fewer characters.
+    func get(index: usize) -> char?
+    {
+        let mut rest: Characters =
+        {
+            bytes = self.bytes,
+            offset = internal std.runtime.text.scalar_offset(self.bytes, from = 0, count = index)?,
+        };
+
+        return rest.next();
+    }
+
+    /// Views the characters from `start` up to `end`, without the one at `end`.
+    func slice(start: usize, end: usize) -> TextSlice
+        borrows(self.bytes)
+    {
+        assert(start <= end, "a text slice can't end before it starts");
+
+        if let ?first = internal std.runtime.text.scalar_offset(self.bytes, from = 0, count = start)
+        {
+            if let ?last = internal std.runtime.text.scalar_offset(self.bytes, from = first, count = end - start)
+            {
+                return
+                {
+                    bytes = &self.bytes[first..last],
+                };
+            }
+        }
+
+        panic("a text slice can't end after the text");
+    }
+
+    /// Goes through the characters from the first to the last.
+    func characters() -> Characters
+        borrows(self.bytes)
+    {
+        return
+        {
+            bytes = self.bytes,
+        };
+    }
+
+    /// Views the part as UTF-8.
+    func as_bytes() -> &[u8]
+        borrows(self.bytes)
+    {
+        return self.bytes;
+    }
+
+    /// Copies the part into a text of its own.
+    func to_string() -> string
+    {
+        return internal text_of(self.bytes);
+    }
+
+    /// Returns the part without the white space around it.
+    func trim() -> TextSlice
+        borrows(self.bytes)
+    {
+        return self.trim_start().trim_end();
+    }
+
+    /// Returns the part without the white space before it.
+    func trim_start() -> TextSlice
+        borrows(self.bytes)
+    {
+        let mut rest: Characters = self.characters();
+        let mut start: usize = 0;
+
+        while let ?character = rest.next()
+        {
+            if !character.is_whitespace()
+            {
+                break;
+            }
+
+            start = rest.offset;
+        }
+
+        return
+        {
+            bytes = &self.bytes[start..],
+        };
+    }
+
+    /// Returns the part without the white space after it.
+    func trim_end() -> TextSlice
+        borrows(self.bytes)
+    {
+        let mut end: usize = self.bytes.length();
+
+        while end > 0
+        {
+            // The bytes that continue a character are the ones from 0x80 to 0xbf.
+            let mut start: usize = end - 1;
+
+            while self.bytes[start] & 0xc0 == 0x80
+            {
+                start -= 1;
+            }
+
+            let mut last: Characters =
+            {
+                bytes = self.bytes,
+                offset = start,
+            };
+
+            match last.next()
+            {
+                case ?character
+                {
+                    if !character.is_whitespace()
+                    {
+                        break;
+                    }
+                }
+                case none { break; }
+            }
+
+            end = start;
+        }
+
+        return
+        {
+            bytes = &self.bytes[0..end],
+        };
+    }
+
+    /// Goes through the parts between the separators. Two separators in a row have an empty part between them.
+    func split<Separator>(pos separator: Separator) -> TextSplit
+        with(Separator: TextPattern)
+        borrows(self.bytes, separator)
+    {
+        let pattern: PatternText = separator.into_pattern();
+
+        assert(pattern.as_slice().length() > 0, "a separator has at least one character");
+
+        return
+        {
+            source = self.bytes,
+            separator = pattern,
+        };
+    }
+
+    /// Returns what comes before and after the first separator, or `none` when there is no separator.
+    func split_first<Separator>(pos separator: Separator) -> (TextSlice, TextSlice)?
+        with(Separator: TextPattern)
+        borrows(self.bytes)
+    {
+        let pattern: PatternText = separator.into_pattern();
+
+        assert(pattern.as_slice().length() > 0, "a separator has at least one character");
+
+        let (before, after) = internal std.bytes.split_at_first(self.bytes, pattern.as_slice())?;
+
+        return (
+            TextSlice
+            {
+                bytes = before,
+            },
+            TextSlice
+            {
+                bytes = after,
+            }
+        );
+    }
+
+    /// Goes through the lines. Both `\n` and `\r\n` end a line and aren't part of it.
+    func lines() -> TextLines
+        borrows(self.bytes)
+    {
+        return
+        {
+            source = self.bytes,
+        };
+    }
+
+    /// Returns the position of the first character of `part`, or `none` when the part doesn't contain it.
+    func find<Part>(pos part: Part) -> usize?
+        with(Part: TextPattern)
+    {
+        let start: usize = internal std.bytes.find_bytes(self.bytes, part.into_pattern().as_slice())?;
+
+        return internal std.runtime.text.count_scalars(&self.bytes[0..start]);
+    }
+
+    /// Reports whether `part` is somewhere in the part.
+    func contains<Part>(pos part: Part) -> bool
+        with(Part: TextPattern)
+    {
+        return internal std.bytes.find_bytes(self.bytes, part.into_pattern().as_slice()) matches ?_;
+    }
+
+    /// Reports whether the part begins with `part`.
+    func starts_with<Part>(pos part: Part) -> bool
+        with(Part: TextPattern)
+    {
+        return internal std.bytes.begins_with(self.bytes, part.into_pattern().as_slice());
+    }
+
+    /// Reports whether the part ends with `part`.
+    func ends_with<Part>(pos part: Part) -> bool
+        with(Part: TextPattern)
+    {
+        return internal std.bytes.finishes_with(self.bytes, part.into_pattern().as_slice());
+    }
+
+    /// Returns a copy with `new` in every place where `old` is.
+    func replace_all<Old, New>(pos old: Old, new: New) -> string
+        with(Old: TextPattern, New: TextPattern)
+    {
+        let wanted: PatternText = old.into_pattern();
+        let replacement: PatternText = new.into_pattern();
+
+        assert(wanted.as_slice().length() > 0, "a text to replace has at least one character");
+
+        let mut result: std.bytes.Buffer = std.bytes.Buffer.with_capacity(self.bytes.length());
+        let mut rest: &[u8] = self.bytes;
+
+        while let ?(before, after) = internal std.bytes.split_at_first(rest, wanted.as_slice())
+        {
+            result.append(before);
+            result.append(replacement.as_slice());
+            rest = after;
+        }
+
+        result.append(rest);
+
+        return internal text_of(result.as_slice());
+    }
+}
+
+/// Copies the bytes of a text into a text of its own.
+internal func text_of(pos bytes: &[u8]) -> string
+    borrows()
+{
+    match consume string.from_utf8(bytes)
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("a part of a text holds whole characters"); }
+    }
+}

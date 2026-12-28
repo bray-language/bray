@@ -36,7 +36,13 @@ trusted internal func scalar_count(pos data: DataPointer<u8>, length: usize) -> 
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
 {
-    let mut rest: &[u8] = trusted text_bytes(data, length = length);
+    return count_scalars(trusted text_bytes(data, length = length));
+}
+
+/// Returns how many scalars begin in the bytes of a text.
+internal func count_scalars(pos bytes: &[u8]) -> usize
+{
+    let mut rest: &[u8] = bytes;
     let mut count: usize = 0;
 
     while rest.length() >= TEXT_BLOCK
@@ -202,27 +208,6 @@ trusted internal func scalar_at(pos data: DataPointer<u8>, length: usize, index:
     }
 
     return none;
-}
-
-trusted internal func scalar_slice(pos data: DataPointer<u8>, length: usize, start: usize, end: usize) -> OwnedText
-    requires(
-        trusted core.memory.valid_read<u8>(pointer = data, count = length),
-        trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
-    )
-{
-    assert(start <= end, "string scalar slice start must not exceed its end");
-
-    let bytes: &[u8] = trusted text_bytes(data, length = length);
-
-    if let ?first = scalar_offset(bytes, from = 0, count = start)
-    {
-        if let ?last = scalar_offset(bytes, from = first, count = end - start)
-        {
-            return copy_text(&bytes[first..last]);
-        }
-    }
-
-    panic("string scalar slice bounds must identify existing scalar boundaries");
 }
 
 /// Returns where the scalar begins that comes `count` scalars after the one at `from`, or `none` if the text has fewer

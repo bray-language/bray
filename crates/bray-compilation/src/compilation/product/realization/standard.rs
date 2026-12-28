@@ -214,7 +214,6 @@ fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str
         MirStandardLibraryHelper::StringEquals => "StandardRuntimeStringEquals",
         MirStandardLibraryHelper::StringCompare => "StandardRuntimeStringCompare",
         MirStandardLibraryHelper::StringScalarAt => "StandardRuntimeStringScalarAt",
-        MirStandardLibraryHelper::StringScalarSlice => "StandardRuntimeStringScalarSlice",
         MirStandardLibraryHelper::StringFromUtf8 => "StandardRuntimeStringFromUtf8",
         MirStandardLibraryHelper::CharacterScalarValue => "StandardRuntimeCharacterScalarValue",
         MirStandardLibraryHelper::CharacterFromScalarValue => "StandardRuntimeCharacterFromScalarValue",

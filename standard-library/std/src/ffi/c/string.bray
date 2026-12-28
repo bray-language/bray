@@ -95,7 +95,7 @@ internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowStr
         return Error(StringError.MissingTerminator);
     }
 
-    if std.bytes.find(&units[0..count - 1], 0) matches ?_
+    if units[0..count - 1].contains(b"\0"[0])
     {
         return Error(StringError.InteriorNul);
     }
@@ -115,7 +115,7 @@ struct OwnedNarrowString
     /// Copies bytes into an owned NUL-terminated narrow C string.
     trusted construct from_bytes(pos bytes: &[u8]) -> Result<Self, StringError>
     {
-        if std.bytes.find(bytes, 0) matches ?_
+        if bytes.contains(b"\0"[0])
         {
             return Error(StringError.InteriorNul);
         }

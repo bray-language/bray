@@ -177,7 +177,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         ("length", ImplementationHook::StringScalarCount),
         ("is_empty", ImplementationHook::StringIsEmpty),
         ("get", ImplementationHook::StringScalarAt),
-        ("slice", ImplementationHook::StringScalarSlice),
         ("as_bytes", ImplementationHook::StringUtf8),
         ("from_utf8", ImplementationHook::StringFromUtf8),
     ];
@@ -224,7 +223,6 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
             ImplementationHook::StringScalarCount,
             ImplementationHook::StringIsEmpty,
             ImplementationHook::StringScalarAt,
-            ImplementationHook::StringScalarSlice,
             ImplementationHook::StringUtf8,
             ImplementationHook::StringFromUtf8,
             ImplementationHook::CharacterScalarValue,

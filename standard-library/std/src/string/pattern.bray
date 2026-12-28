@@ -1,0 +1,54 @@
+module std.string;
+
+using std.character;
+
+/// What a search in a text can look for: a text, a part of a text, or a character.
+trait TextPattern
+{
+    /// Makes the form that the search uses.
+    consume func into_pattern() -> PatternText;
+}
+
+/// The text that a search looks for.
+@copy
+union PatternText
+{
+    Whole(pos text: string);
+    Part(pos text: TextSlice);
+    Character(pos encoding: std.character.Utf8Encoding);
+
+    /// Views the text as UTF-8.
+    func as_slice() -> &[u8]
+    {
+        match &self
+        {
+            case Whole(text) { return text.as_bytes(); }
+            case Part(text) { return text.as_bytes(); }
+            case Character(encoding) { return encoding.as_slice(); }
+        }
+    }
+}
+
+impl StringTextPattern = string(TextPattern)
+{
+    consume func into_pattern() -> PatternText
+    {
+        return PatternText.Whole(self);
+    }
+}
+
+impl SliceTextPattern = TextSlice(TextPattern)
+{
+    consume func into_pattern() -> PatternText
+    {
+        return PatternText.Part(self);
+    }
+}
+
+impl CharacterTextPattern = char(TextPattern)
+{
+    consume func into_pattern() -> PatternText
+    {
+        return PatternText.Character(self.to_utf8());
+    }
+}

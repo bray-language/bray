@@ -3,11 +3,100 @@ trusted module std.bytes;
 using std.numeric;
 using std.simd;
 
+/// Searches bytes for one byte or for several in a row, and takes them apart. Positions count bytes.
+trait ByteSearch
+{
+    /// Returns where `part` first is. Nothing is at the start of all bytes.
+    func find<Part>(pos part: Part) -> usize?
+        with(Part: BytePattern);
+
+    /// Reports whether `part` is somewhere in the bytes.
+    func contains<Part>(pos part: Part) -> bool
+        with(Part: BytePattern);
+
+    /// Reports whether the bytes begin with `part`.
+    func starts_with<Part>(pos part: Part) -> bool
+        with(Part: BytePattern);
+
+    /// Reports whether the bytes end with `part`.
+    func ends_with<Part>(pos part: Part) -> bool
+        with(Part: BytePattern);
+
+    /// Goes through the parts between the separators. Two separators in a row have an empty part between them.
+    func split<Separator>(pos separator: Separator) -> Split
+        with(Separator: BytePattern);
+
+    /// Returns what comes before and after the first separator, or `none` when there is no separator.
+    func split_first<Separator>(pos separator: Separator) -> (&[u8], &[u8])?
+        with(Separator: BytePattern)
+        borrows(&self);
+
+    /// Goes through the lines. Both `\n` and `\r\n` end a line and aren't part of it.
+    func lines() -> Lines;
+}
+
+impl SliceByteSearch = [u8](ByteSearch)
+{
+    func find<Part>(pos part: Part) -> usize?
+        with(Part: BytePattern)
+    {
+        return internal find_bytes(&self, part.into_pattern().as_slice());
+    }
+
+    func contains<Part>(pos part: Part) -> bool
+        with(Part: BytePattern)
+    {
+        return internal find_bytes(&self, part.into_pattern().as_slice()) matches ?_;
+    }
+
+    func starts_with<Part>(pos part: Part) -> bool
+        with(Part: BytePattern)
+    {
+        return internal begins_with(&self, part.into_pattern().as_slice());
+    }
+
+    func ends_with<Part>(pos part: Part) -> bool
+        with(Part: BytePattern)
+    {
+        return internal finishes_with(&self, part.into_pattern().as_slice());
+    }
+
+    func split<Separator>(pos separator: Separator) -> Split
+        with(Separator: BytePattern)
+    {
+        let pattern: PatternBytes = separator.into_pattern();
+
+        assert(pattern.as_slice().length() > 0, "a separator has at least one byte");
+
+        return
+        {
+            source = &self,
+            separator = pattern,
+        };
+    }
+
+    func split_first<Separator>(pos separator: Separator) -> (&[u8], &[u8])?
+        with(Separator: BytePattern)
+        borrows(&self)
+    {
+        let pattern: PatternBytes = separator.into_pattern();
+
+        assert(pattern.as_slice().length() > 0, "a separator has at least one byte");
+
+        return internal split_at_first(&self, pattern.as_slice());
+    }
+
+    func lines() -> Lines
+    {
+        return
+        {
+            source = &self,
+        };
+    }
+}
+
 /// Returns the position of the first byte equal to `value`, or `none` if `source` doesn't contain it.
-///
-/// `std.order.OrderedSequence.find` returns the same for a slice of any ordered type, but compares one element at a
-/// time. This function compares many bytes at once, so prefer it for bytes.
-const func find(pos source: &[u8], pos value: u8) -> usize?
+internal func find_byte(pos source: &[u8], pos value: u8) -> usize?
 {
     let wanted = std.simd.Simd<u8, BLOCK_BYTES>.splat(value);
     let length: usize = source.length();

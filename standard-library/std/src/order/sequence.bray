@@ -22,7 +22,7 @@ trait OrderedSequence
 
     /// Finds the first element equal to the supplied value.
     ///
-    /// `std.bytes.find` is faster for a byte in a slice of bytes.
+    /// `std.bytes.ByteSearch.find` is faster for a byte in a slice of bytes.
     func find(pos value: &Element) -> usize?
     {
         let count: usize = self.order_length();

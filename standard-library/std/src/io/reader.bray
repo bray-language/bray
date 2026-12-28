@@ -257,7 +257,7 @@ internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, li
 {
     let staged: &[u8] = &reader.storage.as_slice()[reader.start..reader.length];
 
-    match std.bytes.find(staged, 10)
+    match staged.find(b"\n"[0])
     {
         case ?end
         {

@@ -1558,3 +1558,25 @@ trusted func hash_collections_that_no_allocation_can_hold_panic()
 
     _ = std.testing.assert_error<unit, PanicReport>(set_growth);
 }
+
+@test
+func the_elements_of_a_slice_are_read_without_a_panic()
+{
+    let mut values: [i32; 3] = [4, 5, 6];
+    let empty: &[i32] = &values[..0];
+
+    assert(empty.first() matches none);
+    assert(empty.last() matches none);
+    assert(empty.get(0) matches none);
+
+    if let ?value = values[..].get_mut(1)
+    {
+        value.* = 7;
+    }
+
+    assert(values[..].first() == &4);
+    assert(values[..].last() == &6);
+    assert(values[..].get(1) == &7);
+    assert(values[..].get(3) matches none);
+    assert(values[..].get_mut(3) matches none);
+}

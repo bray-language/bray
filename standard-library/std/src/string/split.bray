@@ -1,0 +1,144 @@
+module std.string;
+
+using internal std.bytes;
+
+/// Goes through the parts of a text between the separators.
+@copy
+struct TextSplit
+{
+    internal source: &[u8];
+    /// Where the next part starts. It's behind the end of the source after the last part.
+    internal mut start: usize = 0;
+    internal separator: PatternText;
+}
+
+impl TextSplitIterator = TextSplit(Iterator)
+{
+    type Element = TextSlice;
+
+    mut func next() -> TextSlice?
+        borrows(self)
+    {
+        if self.start > self.source.length()
+        {
+            return none;
+        }
+
+        let rest: &[u8] = &self.source[self.start..];
+        let separator: &[u8] = self.separator.as_slice();
+
+        self.start += 1;
+
+        if let ?end = internal std.bytes.find_bytes(rest, separator)
+        {
+            self.start += end + separator.length() - 1;
+
+            return TextSlice
+            {
+                bytes = &rest[0..end],
+            };
+        }
+
+        self.start += rest.length();
+
+        return TextSlice
+        {
+            bytes = rest,
+        };
+    }
+}
+
+impl TextSplitFinite = TextSplit(FiniteIterator) {}
+
+/// Goes through what is left. The value itself stays where it is.
+impl TextSplitReadIterable = &TextSplit(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextSplit;
+
+    consume func iterate() -> TextSplit
+    {
+        return self.*;
+    }
+}
+
+impl TextSplitMoveIterable = TextSplit(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextSplit;
+
+    consume func iterate() -> TextSplit
+    {
+        return self;
+    }
+}
+
+/// Goes through the lines of a text, without their ends.
+@copy
+struct TextLines
+{
+    internal source: &[u8];
+    /// Where the next line starts.
+    internal mut start: usize = 0;
+}
+
+impl TextLinesIterator = TextLines(Iterator)
+{
+    type Element = TextSlice;
+
+    mut func next() -> TextSlice?
+        borrows(self)
+    {
+        if self.start >= self.source.length()
+        {
+            return none;
+        }
+
+        let rest: &[u8] = &self.source[self.start..];
+        let mut end: usize = rest.length();
+
+        self.start += 1;
+
+        if let ?found = internal std.bytes.find_byte(rest, b"\n"[0])
+        {
+            end = found;
+        }
+
+        self.start += end;
+
+        if end < rest.length() && end > 0 && rest[end - 1] == b"\r"[0]
+        {
+            end -= 1;
+        }
+
+        return TextSlice
+        {
+            bytes = &rest[0..end],
+        };
+    }
+}
+
+impl TextLinesFinite = TextLines(FiniteIterator) {}
+
+/// Goes through what is left. The value itself stays where it is.
+impl TextLinesReadIterable = &TextLines(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextLines;
+
+    consume func iterate() -> TextLines
+    {
+        return self.*;
+    }
+}
+
+impl TextLinesMoveIterable = TextLines(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextLines;
+
+    consume func iterate() -> TextLines
+    {
+        return self;
+    }
+}

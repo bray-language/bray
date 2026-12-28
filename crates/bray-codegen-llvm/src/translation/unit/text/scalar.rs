@@ -89,31 +89,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         )
     }
 
-    pub(super) fn text_scalar_slice(
-        &mut self,
-        operation_id: MirOperationId,
-        operation: &MirTextOperation,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let operands = self.text_operands(operation)?;
-
-        let [(text, text_type), (start, _), (end, _)] = operands.as_slice() else {
-            panic!("checked MIR text translation violated an established compiler contract");
-        };
-
-        let (data, length, _) = self.string_view_parts(*text, *text_type)?;
-
-        let start = self.pointer_sized_integer(*start)?;
-        let end = self.pointer_sized_integer(*end)?;
-
-        let (text, text_type) = self.invoke_text_helper_result(
-            operation_id,
-            MirStandardLibraryHelper::StringScalarSlice,
-            &[data.into(), length.into(), start.into(), end.into()],
-        )?;
-
-        self.owned_text(operation, text, text_type)
-    }
-
     pub(super) fn invoke_text_helper(
         &mut self,
         operation_id: MirOperationId,

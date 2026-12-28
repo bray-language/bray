@@ -1,0 +1,59 @@
+trusted module std.collection;
+
+/// Reaches the elements of a slice without a panic for a position that it doesn't have.
+trait SliceElements
+{
+    type Element;
+
+    /// Returns the first element, or `none` for an empty slice.
+    func first() -> (&Element)?;
+
+    /// Returns the last element, or `none` for an empty slice.
+    func last() -> (&Element)?;
+
+    /// Returns the element at `index`, or `none` when no element has that index.
+    func get(pos index: usize) -> (&Element)?;
+
+    /// Returns the element at `index` for a change, or `none` when no element has that index.
+    mut func get_mut(pos index: usize) -> (&mut Element)?;
+}
+
+impl SliceElementAccess = [T](SliceElements)
+{
+    type Element = T;
+
+    func first() -> (&T)?
+    {
+        return self.get(0);
+    }
+
+    func last() -> (&T)?
+    {
+        if self.length() == 0
+        {
+            return none;
+        }
+
+        return &self[self.length() - 1];
+    }
+
+    func get(pos index: usize) -> (&T)?
+    {
+        if index >= self.length()
+        {
+            return none;
+        }
+
+        return &self[index];
+    }
+
+    mut func get_mut(pos index: usize) -> (&mut T)?
+    {
+        if index >= self.length()
+        {
+            return none;
+        }
+
+        return &mut self[index];
+    }
+}

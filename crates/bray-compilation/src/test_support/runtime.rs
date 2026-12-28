@@ -87,16 +87,6 @@ trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, po
     return none;
 }
 
-trusted internal func scalar_slice(
-    pos data: DataPointer<u8>,
-    pos length: usize,
-    pos start: usize,
-    pos end: usize,
-) -> OwnedText
-{
-    return empty_text();
-}
-
 trusted internal func from_utf8(pos data: DataPointer<u8>, pos length: usize) -> ValidatedText
 {
     return
