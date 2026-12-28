@@ -144,7 +144,7 @@ impl<C: InliningContext> Inliner<'_, C> {
 
                 let cost = (base.operations().len().max(base.blocks().len()) + call.arguments().len()).max(1);
 
-                if cost > *remaining {
+                if cost > *remaining || !self.may_replace_calls(&callee, &base)? {
                     continue;
                 }
 
@@ -209,6 +209,29 @@ impl<C: InliningContext> Inliner<'_, C> {
         }
 
         Ok((body, changed))
+    }
+
+    /// Returns whether a body can take the place of a call at all, whatever remains of it once its own calls are
+    /// expanded. Expansion changes neither the generic arguments of an instance nor its parameters.
+    fn may_replace_calls(&self, instance: &C::Instance, body: &MirUnit) -> Result<bool, C::Error> {
+        if !self.context.has_substitution_bindings(instance) {
+            return Ok(true);
+        }
+
+        if matches!(body.kind(), MirUnitKind::ProtectedAsyncFrame(_)) {
+            return Ok(false);
+        }
+
+        // Only a scalar body can use other types than its instance.
+        for storage in body.storages() {
+            if matches!(storage.kind(), MirStorageKind::Parameter(_))
+                && self.concrete_scalar_type(storage.ty(), instance)?.is_none()
+            {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
     }
 
     /// Puts the body of a callee where one operation calls it. Returns `None` when the body does not fit there.
@@ -306,10 +329,6 @@ impl<C: InliningContext> Inliner<'_, C> {
         instance: &C::Instance,
         body: &MirUnit,
     ) -> Result<Option<BTreeMap<TypeId, TypeId>>, C::Error> {
-        if self.context.has_substitution_bindings(instance) {
-            return Ok(None);
-        }
-
         let mut types = BTreeMap::new();
 
         for ty in body.referenced_types() {
