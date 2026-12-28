@@ -269,11 +269,11 @@ internal struct TemporalReader
     bytes: &[u8];
     mut position: usize;
 
-    construct(pos text: &string) -> Self
+    construct(pos bytes: &[u8]) -> Self
     {
         return
         {
-            bytes = text.as_bytes(),
+            bytes = bytes,
             position = 0,
         };
     }

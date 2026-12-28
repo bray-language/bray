@@ -279,7 +279,8 @@ impl super::super::Compilation {
         cancellation.check()?;
 
         let decoded = match validated.decode_selected_semantic_graph(surface, key.owner(), key.kind()) {
-            Ok(decoded) => decoded,
+            Ok(Some(decoded)) => decoded,
+            Ok(None) => return Ok(DiagnosticResult::without_diagnostics(None)),
             Err(error) => {
                 return Ok(DiagnosticResult::new(None, validation_diagnostics(error, input)));
             }

@@ -119,6 +119,11 @@ let ordered = first < 7;
 
 `is_equal` is `true`. `ordered` is `true`, because an absent value comes before a present one.
 
+### Iterators
+
+Each type `I` that implements `Iterator` has the implementation `I(Iterable)`, which makes the iterator
+[its own cursor](../types/implementations.md#iteration-traits).
+
 ## Navigation
 
 - [Language index](../index.md)

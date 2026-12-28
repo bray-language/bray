@@ -56,14 +56,6 @@ const COUNTER: &str = "
 
     impl CountdownFinite = Countdown(FiniteIterator) {}
 
-    impl CountdownIterable = Countdown(Iterable)
-    {
-        type Element = usize;
-        type Cursor = Countdown;
-
-        const consume func iterate() -> Countdown { return self; }
-    }
-
     const func raise(pos values: &mut [usize]) { for value in mut values.* { value.* += 3; } }
 
     const func later(pos first: &mut usize, pos second: &mut usize) -> &mut usize { return second; }

@@ -310,14 +310,6 @@ fn a_loop_over_a_finite_cursor_ends() {
             struct Countdown { mut left: u32; }
             struct Forever { mut seen: u32; }
 
-            impl CountdownIterable = Countdown(Iterable)
-            {
-                type Element = u32;
-                type Cursor = Countdown;
-
-                consume func iterate() -> Countdown executes(pure, total) { return self; }
-            }
-
             impl CountdownIterator = Countdown(Iterator)
             {
                 type Element = u32;
@@ -333,14 +325,6 @@ fn a_loop_over_a_finite_cursor_ends() {
             }
 
             impl CountdownFinite = Countdown(FiniteIterator) {}
-
-            impl ForeverIterable = Forever(Iterable)
-            {
-                type Element = u32;
-                type Cursor = Forever;
-
-                consume func iterate() -> Forever executes(pure, total) { return self; }
-            }
 
             impl ForeverIterator = Forever(Iterator)
             {

@@ -1,10 +1,9 @@
-use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget};
+use bray_bound_tree::{BoundExpression, BoundExpressionId};
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticSelectionCandidates,
     DiagnosticSelectionKind, DiagnosticSelectionRejections, SeverityKind,
 };
-use bray_symbols::AnySymbolId;
 
 use super::candidate::{diagnostic_candidate, selection_candidate_locations};
 use super::rejection::{diagnostic_rejection, failure_candidates};
@@ -143,11 +142,6 @@ where
         SelectionFailure::Ambiguous(_) => {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::SelectionMustBeDisambiguated));
         }
-        SelectionFailure::Unavailable | SelectionFailure::Incompatible(_)
-            if calls_local_with_generic_arguments(request, expression) =>
-        {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ParenthesizeComparison));
-        }
         SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) if let Some(note) = note => {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(note));
         }
@@ -207,26 +201,6 @@ where
     }
 
     Ok(Some(diagnostic))
-}
-
-/// Whether `expression` passes generic arguments to a local value or a parameter, as `a < b || c > (d)` does when it
-/// was meant as two comparisons.
-fn calls_local_with_generic_arguments<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
-        return false;
-    };
-
-    !call.generic_arguments().is_empty()
-        && matches!(
-            request.view().expression(call.callee()),
-            Some(BoundExpression::Name(name)) if matches!(
-                name.target().declared(),
-                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(_))
-            )
-        )
 }
 
 const fn failure_diagnostic_kind(failure: &SelectionFailure) -> Option<DiagnosticKind> {

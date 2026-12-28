@@ -5,7 +5,9 @@ using std.string;
 using std.bytes;
 using std.format;
 using std.hash;
+using std.numeric;
 using std.testing;
+using std.time;
 
 func generically_equal<T>(pos left: T, pos right: T) -> bool
     with(T: Equatable<T>, disposable<T>())
@@ -478,4 +480,29 @@ func an_empty_part_of_a_text_separates_nothing()
     _ = std.testing.assert_error<bool, PanicReport>(catch ("a".split("") matches _));
     _ = std.testing.assert_error<bool, PanicReport>(catch ("a".split_first("") matches ?_));
     _ = std.testing.assert_error<string, PanicReport>(catch "a".replace_all("", new = "b"));
+}
+
+@test
+func values_are_read_from_a_part_of_a_text()
+{
+    let numbers: string = "12, x,-7";
+    let mut sum: i32 = 0;
+
+    for part in numbers.split(',')
+    {
+        if let Ok(number) = i32.parse(part.trim())
+        {
+            sum += number;
+        }
+    }
+
+    assert(sum == 5);
+    assert(u8.parse(numbers.slice(start = 0, end = 2), radix = 16) matches Ok(0x12));
+    assert(r64.parse("a=2.5".slice(start = 2, end = 5)) matches Ok(2.5));
+
+    let date: std.time.Date = std.testing.assert_ok<std.time.Date, std.time.ParseError>(
+        std.time.Date.parse("on 2026-12-28".slice(start = 3, end = 13))
+    );
+
+    assert(date.month() == 12 && date.day() == 28);
 }

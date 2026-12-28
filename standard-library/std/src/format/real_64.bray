@@ -12,9 +12,9 @@ internal func real64_from_bits(pos bits: u64) -> r64
     return same_bits<r64, u64>(bits);
 }
 
-internal func read_real64(pos text: &string) -> Result<r64, std.numeric.ParseError>
+internal func read_real64(pos bytes: &[u8]) -> Result<r64, std.numeric.ParseError>
 {
-    let bits: u128 = try read_real_bits<52, 11, REAL_64_WORDS>(text);
+    let bits: u128 = try read_real_bits<52, 11, REAL_64_WORDS>(bytes);
 
     return Ok(real64_from_bits(std.numeric.truncate_to<u64>(bits)));
 }

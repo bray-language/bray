@@ -3,6 +3,7 @@ module std.numeric;
 using std.format;
 using std.memory;
 using std.order;
+using std.string;
 
 /// Why a text isn't a number of the requested type.
 @copy
@@ -64,10 +65,9 @@ impl ParseErrorFormat = ParseError(std.format.Format<Destination>)
 }
 
 /// Reads digits, which can follow a `+`, or a `-` if the type has negative numbers.
-internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseError>
+internal func parse_integer<T>(pos bytes: &[u8], radix: u8) -> Result<T, ParseError>
     with(T: Copyable, integer<T>())
 {
-    let bytes: &[u8] = text.as_bytes();
     let count: usize = bytes.length();
     let is_negative: bool = count > 0 && bytes[0] == b"-"[0] && is_signed<T>();
     let has_sign: bool = is_negative || count > 0 && bytes[0] == b"+"[0];
@@ -217,144 +217,444 @@ internal func digit_value(pos byte: u8, radix: u8) -> u8?
 
 impl u8
 {
-    /// Reads an integer, which can start with a `+`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<u8, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<u8, ParseError>
+    {
+        return parse_integer<u8>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<u8, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<u8>(text, radix = radix);
+        return parse_integer<u8>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<u8, ParseError>
+    {
+        return parse_integer<u8>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<u8, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<u8>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl u16
 {
-    /// Reads an integer, which can start with a `+`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<u16, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<u16, ParseError>
+    {
+        return parse_integer<u16>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<u16, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<u16>(text, radix = radix);
+        return parse_integer<u16>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<u16, ParseError>
+    {
+        return parse_integer<u16>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<u16, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<u16>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl u32
 {
-    /// Reads an integer, which can start with a `+`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<u32, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<u32, ParseError>
+    {
+        return parse_integer<u32>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<u32, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<u32>(text, radix = radix);
+        return parse_integer<u32>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<u32, ParseError>
+    {
+        return parse_integer<u32>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<u32, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<u32>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl u64
 {
-    /// Reads an integer, which can start with a `+`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<u64, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<u64, ParseError>
+    {
+        return parse_integer<u64>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<u64, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<u64>(text, radix = radix);
+        return parse_integer<u64>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<u64, ParseError>
+    {
+        return parse_integer<u64>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<u64, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<u64>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl u128
 {
-    /// Reads an integer, which can start with a `+`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<u128, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<u128, ParseError>
+    {
+        return parse_integer<u128>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<u128, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<u128>(text, radix = radix);
+        return parse_integer<u128>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<u128, ParseError>
+    {
+        return parse_integer<u128>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<u128, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<u128>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl i8
 {
-    /// Reads an integer, which can start with a `+` or `-`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<i8, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<i8, ParseError>
+    {
+        return parse_integer<i8>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<i8, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<i8>(text, radix = radix);
+        return parse_integer<i8>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<i8, ParseError>
+    {
+        return parse_integer<i8>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<i8, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<i8>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+` or `-`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl i16
 {
-    /// Reads an integer, which can start with a `+` or `-`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<i16, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<i16, ParseError>
+    {
+        return parse_integer<i16>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<i16, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<i16>(text, radix = radix);
+        return parse_integer<i16>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<i16, ParseError>
+    {
+        return parse_integer<i16>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<i16, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<i16>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+` or `-`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl i32
 {
-    /// Reads an integer, which can start with a `+` or `-`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<i32, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<i32, ParseError>
+    {
+        return parse_integer<i32>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<i32, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<i32>(text, radix = radix);
+        return parse_integer<i32>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<i32, ParseError>
+    {
+        return parse_integer<i32>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<i32, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<i32>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+` or `-`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl i64
 {
-    /// Reads an integer, which can start with a `+` or `-`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<i64, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<i64, ParseError>
+    {
+        return parse_integer<i64>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<i64, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<i64>(text, radix = radix);
+        return parse_integer<i64>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<i64, ParseError>
+    {
+        return parse_integer<i64>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<i64, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<i64>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+` or `-`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl i128
 {
-    /// Reads an integer, which can start with a `+` or `-`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<i128, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<i128, ParseError>
+    {
+        return parse_integer<i128>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<i128, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<i128>(text, radix = radix);
+        return parse_integer<i128>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<i128, ParseError>
+    {
+        return parse_integer<i128>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<i128, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<i128>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+` or `-`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl usize
 {
-    /// Reads an integer, which can start with a `+`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<usize, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<usize, ParseError>
+    {
+        return parse_integer<usize>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<usize, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<usize>(text, radix = radix);
+        return parse_integer<usize>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<usize, ParseError>
+    {
+        return parse_integer<usize>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<usize, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<usize>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }
 
 impl isize
 {
-    /// Reads an integer, which can start with a `+` or `-`.
-    ///
-    /// A digit above 9 is a letter in either case. The radix is from 2 to 36, and any other one is a bug that panics.
-    static func parse(pos text: &string, radix: u8 = 10) -> Result<isize, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<isize, ParseError>
+    {
+        return parse_integer<isize>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_string_with_radix(pos text: &string, radix: u8) -> Result<isize, ParseError>
         requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
     {
-        return parse_integer<isize>(text, radix = radix);
+        return parse_integer<isize>(text.as_bytes(), radix = radix);
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<isize, ParseError>
+    {
+        return parse_integer<isize>(text.as_bytes(), radix = 10);
+    }
+
+    internal static func parse_slice_with_radix(pos text: std.string.TextSlice, radix: u8) -> Result<isize, ParseError>
+        requires(assert(radix >= 2 && radix <= 36, "the radix is from 2 to 36"))
+    {
+        return parse_integer<isize>(text.as_bytes(), radix = radix);
+    }
+
+    /// Reads an integer, which can start with a `+` or `-`.
+    ///
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
+    overload parse =
+    {
+        parse_string,
+        parse_string_with_radix,
+        parse_slice,
+        parse_slice_with_radix,
     }
 }

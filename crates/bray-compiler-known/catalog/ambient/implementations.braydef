@@ -140,27 +140,27 @@ scope Ambient at ambient {
         surface { consume func iterate() -> Range<T> {} }
     }
 
-    declaration RangeMoveIterableImplementation {
-        surface { impl RangeMoveIterable = Range<T>(Iterable) with(T: RangeElement) {} }
+    declaration IteratorIterableImplementation {
+        surface { impl IteratorIterable = I(Iterable) with(I: Iterator) {} }
     }
 
-    declaration RangeMoveIterableElement {
-        owner RangeMoveIterableImplementation;
+    declaration IteratorIterableElement {
+        owner IteratorIterableImplementation;
 
-        surface { type Element = T; }
+        surface { type Element = I(Iterator).Element; }
     }
 
-    declaration RangeMoveIterableCursor {
-        owner RangeMoveIterableImplementation;
+    declaration IteratorIterableCursor {
+        owner IteratorIterableImplementation;
 
-        surface { type Cursor = Range<T>; }
+        surface { type Cursor = I; }
     }
 
-    declaration RangeMoveIterableIterate {
-        owner RangeMoveIterableImplementation;
-        implementation RangeMoveIterate;
+    declaration IteratorIterableIterate {
+        owner IteratorIterableImplementation;
+        implementation IteratorIterate;
 
-        surface { consume func iterate() -> Range<T> {} }
+        surface { const consume func iterate() -> I executes(pure, total) {} }
     }
 
     declaration IntegerCheckedConversionImplementation {

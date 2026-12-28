@@ -76,7 +76,7 @@ impl ImplementationHook {
         matches!(
             self,
             Self::RangeSharedIterate
-                | Self::RangeMoveIterate
+                | Self::IteratorIterate
                 | Self::RangeNext
                 | Self::RangeRemaining
                 | Self::UnknownRemaining
@@ -355,7 +355,7 @@ mod tests {
             ImplementationHook::TupleElements,
             ImplementationHook::IntegerCheckedConvert,
             ImplementationHook::RangeSharedIterate,
-            ImplementationHook::RangeMoveIterate,
+            ImplementationHook::IteratorIterate,
             ImplementationHook::RangeNext,
             ImplementationHook::RangeRemaining,
             ImplementationHook::UnknownRemaining,

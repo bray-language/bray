@@ -66,17 +66,6 @@ impl SplitReadIterable = &Split(Iterable)
     }
 }
 
-impl SplitMoveIterable = Split(Iterable)
-{
-    type Element = &[u8];
-    type Cursor = Split;
-
-    consume func iterate() -> Split
-    {
-        return self;
-    }
-}
-
 /// Goes through the lines of some bytes, without their ends.
 @copy
 struct Lines
@@ -130,16 +119,5 @@ impl LinesReadIterable = &Lines(Iterable)
     consume func iterate() -> Lines
     {
         return self.*;
-    }
-}
-
-impl LinesMoveIterable = Lines(Iterable)
-{
-    type Element = &[u8];
-    type Cursor = Lines;
-
-    consume func iterate() -> Lines
-    {
-        return self;
     }
 }

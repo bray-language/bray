@@ -123,7 +123,7 @@ func wrong_texts_have_the_position_of_the_wrong_byte()
 func read_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(pos text: &string) -> u128
 {
     return std.testing.assert_ok<u128, std.numeric.ParseError>(
-        internal std.format.read_real_bits<FRACTION_BITS, EXPONENT_BITS, WORDS>(text)
+        internal std.format.read_real_bits<FRACTION_BITS, EXPONENT_BITS, WORDS>(text.as_bytes())
     );
 }
 
@@ -176,11 +176,12 @@ func every_format_rounds_at_its_own_limits()
     assert(read_bits<10, 5, std.format.REAL_16_WORDS>(&"65519.99999999999999999999999999999999999999999") == 31743);
 
     assert(
-        internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>(&"65520") matches Error(ParseError.Overflow)
+        internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>("65520".as_bytes()) matches
+            Error(ParseError.Overflow)
     );
 
     assert(
-        internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>(&"1e4000") matches
+        internal std.format.read_real_bits<10, 5, std.format.REAL_16_WORDS>("1e4000".as_bytes()) matches
             Error(ParseError.Overflow)
     );
 
@@ -205,7 +206,7 @@ func every_format_rounds_at_its_own_limits()
     );
 
     assert(
-        internal std.format.read_real_bits<112, 15, std.format.REAL_128_WORDS>(&"1.19e4932") matches
+        internal std.format.read_real_bits<112, 15, std.format.REAL_128_WORDS>("1.19e4932".as_bytes()) matches
             Error(ParseError.Overflow)
     );
 }

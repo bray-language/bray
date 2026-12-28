@@ -99,7 +99,7 @@ pub(crate) fn decode_selected_semantic_graph(
     owner: bray_symbols::InterfaceSymbolId,
     kind: crate::InterfaceSemanticRecordKind,
     context: SemanticDecodeContext,
-) -> Result<InterfaceSemantics, InterfaceValidationError> {
+) -> Result<Option<InterfaceSemantics>, InterfaceValidationError> {
     let limits = context.limits();
     let required_tags = selected_semantic_sections(kind);
 
@@ -351,7 +351,7 @@ mod tests {
             );
         }
 
-        expected
+        expected.map(|semantics| semantics.expect("the owner must have a requested record"))
     }
 
     #[test]
@@ -868,7 +868,7 @@ mod tests {
     }
 
     #[test]
-    fn absent_generic_declarations_decode_as_empty_semantics() {
+    fn absent_generic_declarations_decode_as_no_semantics() {
         let bundle = package_interface_export_bundle();
         let surface = bundle.surface().clone();
 
@@ -879,17 +879,15 @@ mod tests {
         let sections = semantic_sections(bundle.semantics(), &surface);
         let sections = owned_section_views(&sections);
 
-        let decoded = decode_semantic_graph(
+        let decoded = decode_selected_semantic_graph(
             &sections,
             &surface,
             owner,
             InterfaceSemanticRecordKind::GenericDeclaration,
-            InterfaceValidationLimits::default(),
-        )
-        .unwrap_or_else(|error| panic!("absent generic declaration must decode: {error:?}"));
+            SemanticDecodeContext::new(InterfaceValidationLimits::default()),
+        );
 
-        assert!(decoded.generic_declarations().is_empty());
-        assert!(decoded.constraints().is_empty());
+        assert_eq!(decoded, Ok(None));
     }
 
     #[test]

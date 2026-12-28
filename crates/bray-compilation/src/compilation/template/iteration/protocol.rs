@@ -4,6 +4,7 @@ use bray_bound_tree::{
     CheckedTemplateDispatch, CheckedTemplateLoopBody, CheckedTemplateNodeId, CheckedTemplateOperation,
     IterationSourceMode, SelectedIterationProtocolOperation, SemanticSelection, StorageIdentityId,
 };
+use bray_compiler_known::ImplementationHook;
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
 use super::super::build::{SourceTemplateBuilder, index};
@@ -55,21 +56,18 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let (source, mode, iterable, ty) =
             (selected.source(), selected.mode(), selected.iterable(), selected.cursor_type());
 
-        let primitive = matches!(
-            self.context
-                .compilation()
-                .available_compiler_known_symbols()
-                .symbol_implementation(iterable.callable().definition().symbol()),
-            Some(
-                bray_compiler_known::ImplementationHook::RangeSharedIterate
-                    | bray_compiler_known::ImplementationHook::RangeMoveIterate
-            )
-        );
+        let symbols = self.context.compilation().available_compiler_known_symbols();
+        let iterate_hook = symbols.symbol_implementation(iterable.callable().definition().symbol());
+        let next_hook = symbols.symbol_implementation(selected.next().definition().symbol());
 
-        let cursor = if primitive {
-            let argument = self.operand(source)?;
+        let source_as_cursor = match iterate_hook {
+            Some(ImplementationHook::RangeSharedIterate) => Some(self.operand(source)?),
+            Some(ImplementationHook::IteratorIterate) => Some(self.expression(source)?),
+            _ => None,
+        };
 
-            self.push_node(CheckedTemplateOperation::Convert { value: argument, target: ty }, ty)
+        let cursor = if let Some(value) = source_as_cursor {
+            self.push_node(CheckedTemplateOperation::Convert { value, target: ty }, ty)
         } else {
             let argument = self.iteration_source(source, mode)?;
 
@@ -90,7 +88,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .expect("iteration cursor has its own storage identity");
 
         // The cursor of a range is advanced in place. Any other cursor is changed by its `next` through a borrow.
-        if primitive {
+        if next_hook == Some(ImplementationHook::RangeNext) {
             self.borrowed.remove(&root);
         } else {
             self.borrowed.insert(root);
@@ -149,7 +147,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .compilation()
                 .available_compiler_known_symbols()
                 .symbol_implementation(iterator.callable().definition().symbol())
-                == Some(bray_compiler_known::ImplementationHook::RangeNext)
+                == Some(ImplementationHook::RangeNext)
             {
                 self.range_step(cursor, cursor_type, result_type)?
             } else {

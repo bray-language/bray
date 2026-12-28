@@ -123,39 +123,3 @@ impl EnumerateIterator = Enumerate<I, E>(Iterator)
 
 impl EnumerateFinite = Enumerate<I, E>(FiniteIterator)
     with(I: Iterator, I: FiniteIterator, I(Iterator).Element == E) {}
-
-impl TakeMoveIterable = Take<I, E>(Iterable)
-    with(I: Iterator, I(Iterator).Element == E)
-{
-    type Element = E;
-    type Cursor = Take<I, E>;
-
-    consume func iterate() -> Take<I, E>
-    {
-        return self;
-    }
-}
-
-impl SkipMoveIterable = Skip<I, E>(Iterable)
-    with(I: Iterator, I(Iterator).Element == E, disposable<E>())
-{
-    type Element = E;
-    type Cursor = Skip<I, E>;
-
-    consume func iterate() -> Skip<I, E>
-    {
-        return self;
-    }
-}
-
-impl EnumerateMoveIterable = Enumerate<I, E>(Iterable)
-    with(I: Iterator, I(Iterator).Element == E)
-{
-    type Element = (usize, E);
-    type Cursor = Enumerate<I, E>;
-
-    consume func iterate() -> Enumerate<I, E>
-    {
-        return self;
-    }
-}

@@ -159,6 +159,7 @@ define_diagnostic_categories! {
     UnconstrainedExpression,
     /// Argument that lacks the name of its parameter or field.
     UnnamedArgument,
+    UncallableCallee,
     /// Label for a standalone expression whose result is ignored.
     IgnoredExpressionResult,
     /// Label for a half-open range whose bound type is not an integer type.
@@ -397,6 +398,7 @@ impl DiagnosticLabelKind {
             Self::TraitFulfillment => "trait_fulfillment",
             Self::UnconstrainedExpression => "unconstrained_expression",
             Self::UnnamedArgument => "unnamed_argument",
+            Self::UncallableCallee => "uncallable_callee",
             Self::IgnoredExpressionResult => "ignored_expression_result",
             Self::InvalidRangeElementType => "invalid_range_element_type",
             Self::RepeatedArrayElement => "repeated_array_element",

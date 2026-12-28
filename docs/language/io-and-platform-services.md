@@ -391,7 +391,7 @@ let parsed = try std.time.Timestamp.parse(&"2026-08-30T14:45:00.125Z");
 ```
 
 `Date`, `TimeOfDay`, `LocalDateTime`, and `Timestamp` use primary constructors for component values. Defaulted
-nanosecond parameters remove redundant arity variants. Their `parse` constructors keep strict ISO 8601 and RFC 3339 text
+nanosecond parameters remove redundant arity variants. Their `parse` functions keep strict ISO 8601 and RFC 3339 text
 parsing visible at call sites.
 
 Durations and timestamps have nanosecond precision. Timestamp identity is relative to the Unix epoch and independent of

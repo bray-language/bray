@@ -135,8 +135,6 @@ define_diagnostic_categories! {
     StoreValueBeforeLoop,
     /// Write `move` before the source of a loop, because only the value itself is `Iterable`, not its borrow.
     MoveIterationSource,
-    /// Implement `Iterable` for a type that already implements `Iterator`, with the type as its own cursor.
-    MakeIteratorIterable,
     /// A `using` declaration makes a named implementation of another package count.
     ImportImplementation,
     /// A receiver that names the trait with its arguments determines every parameter of the implementation.
@@ -193,6 +191,12 @@ define_diagnostic_categories! {
     StoredTypeRequiresIndirection,
     /// `as` only converts numbers where every value fits, and the standard library has the other conversions.
     ConvertNumberByRule,
+    /// Write the values of the fields in braces, because the struct has no constructor without a name.
+    ConstructFromFields,
+    /// Name a variant, because a union is constructed through one of its variants.
+    ConstructVariant,
+    /// Write `.*` before the arguments, because the callable lies behind a borrow or in a box.
+    DereferenceCallable,
     /// A type gets a conversion through an implementation.
     ImplementConversion,
     /// A module or an imported declaration already has a name, and a declaration can't hide it.
@@ -533,7 +537,6 @@ impl DiagnosticNoteKind {
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
             Self::StoreValueBeforeLoop => "store_value_before_loop",
             Self::MoveIterationSource => "move_iteration_source",
-            Self::MakeIteratorIterable => "make_iterator_iterable",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
             Self::WriteViewOfTrait => "write_view_of_trait",
             Self::ConsumeOwnedView => "consume_owned_view",
@@ -559,6 +562,9 @@ impl DiagnosticNoteKind {
             Self::PredicateControlFlowRequiresConstHelper => "predicate_control_flow_requires_const_helper",
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
             Self::ConvertNumberByRule => "convert_number_by_rule",
+            Self::ConstructFromFields => "construct_from_fields",
+            Self::ConstructVariant => "construct_variant",
+            Self::DereferenceCallable => "dereference_callable",
             Self::ImplementConversion => "implement_conversion",
             Self::NameBelongsOutsideFile => "name_belongs_outside_file",
             Self::PropagateNullableValue => "propagate_nullable_value",
