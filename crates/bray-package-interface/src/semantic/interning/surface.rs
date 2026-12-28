@@ -18,13 +18,13 @@ use crate::semantic::model::{ImportedConstraint, ImportedTargetProperty};
 impl InternState<'_> {
     pub(super) fn finish(
         self,
-        semantics: &InterfaceSemantics,
+        semantics: InterfaceSemantics,
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<ImportedSemantics, InterfaceSemanticInternError> {
         let constraints = self.convert_records(&semantics.constraints, symbols)?;
         let callable_signatures = self.convert_records(&semantics.callable_signatures, symbols)?;
 
-        let generic_declarations = self.convert_generic_declarations(semantics, symbols, &constraints)?;
+        let generic_declarations = self.convert_generic_declarations(&semantics, symbols, &constraints)?;
 
         let callable_parameter_defaults = self.convert_records(&semantics.callable_parameter_defaults, symbols)?;
 
@@ -39,14 +39,14 @@ impl InternState<'_> {
         let generic_needs = self.convert_records(&semantics.generic_needs, symbols)?;
         let target_dependencies = self.convert_records(&semantics.target_dependencies, symbols)?;
 
-        let implementations = self.convert_implementations(semantics, symbols, &constraints, &target_dependencies)?;
+        let implementations = self.convert_implementations(&semantics, symbols, &constraints, &target_dependencies)?;
 
         let abi_dependencies = self.convert_records(&semantics.abi_dependencies, symbols)?;
-        let runtime_requirements = self.convert_runtime_requirements(semantics, symbols)?;
-        let declaration_templates = self.convert_declaration_templates(semantics, symbols)?;
+        let runtime_requirements = self.convert_runtime_requirements(&semantics, symbols)?;
+        let declaration_templates = self.convert_declaration_templates(&semantics, symbols)?;
 
         Ok(ImportedSemantics {
-            interface_semantics: std::sync::Arc::new(semantics.clone()),
+            interface_semantics: semantics,
             types: finish_table(self.types)?,
             constant_values: finish_table(self.constant_values)?,
             constant_terms: finish_table(self.constant_terms)?,
@@ -54,23 +54,23 @@ impl InternState<'_> {
             substitutions: finish_table(self.substitutions)?,
             implementation_instances: finish_table(self.implementation_instances)?,
             callable_instances: finish_table(self.callable_instances)?,
-            callable_signatures: callable_signatures.into(),
-            generic_declarations: generic_declarations.into(),
-            callable_parameter_defaults: callable_parameter_defaults.into(),
-            predicate_definitions: predicate_definitions.into(),
-            declared_types: declared_types.into(),
-            type_representations: type_representations.into(),
-            declaration_templates: declaration_templates.into(),
-            constraints: constraints.into(),
-            callable_contracts: callable_contracts.into(),
-            call_facts: call_facts.into(),
-            type_requirements: type_requirements.into(),
-            trait_refinements: trait_refinements.into(),
-            generic_needs: generic_needs.into(),
-            implementations: implementations.into(),
-            target_dependencies: target_dependencies.into(),
-            abi_dependencies: abi_dependencies.into(),
-            runtime_requirements: runtime_requirements.into(),
+            callable_signatures,
+            generic_declarations,
+            callable_parameter_defaults,
+            predicate_definitions,
+            declared_types,
+            type_representations,
+            declaration_templates,
+            constraints,
+            callable_contracts,
+            call_facts,
+            type_requirements,
+            trait_refinements,
+            generic_needs,
+            implementations,
+            target_dependencies,
+            abi_dependencies,
+            runtime_requirements,
         })
     }
 

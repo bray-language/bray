@@ -135,7 +135,7 @@ impl super::super::Compilation {
         &self,
         interface: ImportedInterfaceId,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<[bray_package_interface::InterfaceSourceProvenance]>, crate::CodegenPreparationError> {
+    ) -> Result<Vec<bray_package_interface::InterfaceSourceProvenance>, crate::CodegenPreparationError> {
         let loaded = self
             .loaded_dependency_interface_with_cancellation(interface, cancellation)?
             .unwrap_or_else(|| panic!("an imported declaration has its loaded interface: {interface:?}"));
@@ -228,7 +228,7 @@ impl super::super::Compilation {
     fn imported_semantics_from_graph(
         &self,
         key: ImportedSemanticRecordKey,
-        graph: &DiagnosticResult<Option<Arc<ImportedSemantics>>>,
+        graph: &DiagnosticResult<Option<ImportedSemantics>>,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Arc<[ImportedSemanticRecord]>>, FactQueryError> {
         let Some(graph) = graph.value() else {
@@ -257,7 +257,7 @@ impl super::super::Compilation {
         &self,
         key: ImportedSemanticRecordKey,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<Arc<ImportedSemantics>>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<ImportedSemantics>>, FactQueryError> {
         let loaded = self
             .loaded_dependency_interface_with_cancellation(key.interface(), cancellation)?
             .unwrap_or_else(|| panic!("imported publication invariant MissingLoadedInterface: {:?}", key.interface()));

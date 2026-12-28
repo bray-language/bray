@@ -9,9 +9,9 @@ use crate::{InterfaceIds, InterfaceValidationError};
 pub(super) fn remap_selected_template_values(
     records: SelectedRecords,
 ) -> Result<(InterfaceSemantics, crate::ExecutableTemplateSlots), InterfaceValidationError> {
-    let slots = RecordMaps::new(&records).template_slots();
+    let maps = RecordMaps::new(&records);
 
-    Ok((remap_selected_records(records)?, slots))
+    Ok((remap_records(records, &maps)?, maps.into_template_slots()))
 }
 
 /// Remaps a checked template together with the values that it refers to.
@@ -19,40 +19,45 @@ pub(super) fn remap_selected_checked_template(
     records: SelectedRecords,
     template: &InterfaceCheckedTemplate,
 ) -> Result<(InterfaceSemantics, InterfaceCheckedTemplate), InterfaceValidationError> {
-    let template = template.map_ids(&mut Renumber(&RecordMaps::new(&records)))?;
+    let maps = RecordMaps::new(&records);
+    let template = template.map_ids(&mut Renumber(&maps))?;
 
-    Ok((remap_selected_records(records)?, template))
+    Ok((remap_records(records, &maps)?, template))
 }
 
 pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<InterfaceSemantics, InterfaceValidationError> {
     let maps = RecordMaps::new(&records);
 
-    let substitutions = renumber(records.substitutions, &maps)?;
-    let trait_applications = renumber(records.trait_applications, &maps)?;
-    let callable_instances = renumber(records.callable_instances, &maps)?;
-    let implementation_instances = renumber(records.implementation_instances, &maps)?;
-    let types = renumber(records.types, &maps)?;
+    remap_records(records, &maps)
+}
 
-    let constant_values = renumber(records.constant_values, &maps)?;
-    let constant_terms = renumber(records.constant_terms, &maps)?;
+fn remap_records(records: SelectedRecords, maps: &RecordMaps) -> Result<InterfaceSemantics, InterfaceValidationError> {
+    let substitutions = renumber(records.substitutions, maps)?;
+    let trait_applications = renumber(records.trait_applications, maps)?;
+    let callable_instances = renumber(records.callable_instances, maps)?;
+    let implementation_instances = renumber(records.implementation_instances, maps)?;
+    let types = renumber(records.types, maps)?;
 
-    let constraints = renumber(records.constraints, &maps)?;
-    let callable_signatures = renumber(records.callable_signatures, &maps)?;
-    let callable_contracts = renumber(records.callable_contracts, &maps)?;
-    let call_facts = renumber(records.call_facts, &maps)?;
-    let type_requirements = renumber(records.type_requirements, &maps)?;
-    let trait_refinements = renumber(records.trait_refinements, &maps)?;
-    let generic_needs = renumber(records.generic_needs, &maps)?;
+    let constant_values = renumber(records.constant_values, maps)?;
+    let constant_terms = renumber(records.constant_terms, maps)?;
+
+    let constraints = renumber(records.constraints, maps)?;
+    let callable_signatures = renumber(records.callable_signatures, maps)?;
+    let callable_contracts = renumber(records.callable_contracts, maps)?;
+    let call_facts = renumber(records.call_facts, maps)?;
+    let type_requirements = renumber(records.type_requirements, maps)?;
+    let trait_refinements = renumber(records.trait_refinements, maps)?;
+    let generic_needs = renumber(records.generic_needs, maps)?;
     let generic_declarations = records.generic_declarations.into_values();
     let callable_parameter_defaults = records.callable_parameter_defaults.into_values();
-    let predicate_definitions = renumber(records.predicate_definitions, &maps)?;
-    let declared_types = renumber(records.declared_types, &maps)?;
-    let implementations = renumber(records.implementations, &maps)?;
-    let target_dependencies = renumber(records.target_dependencies, &maps)?;
-    let abi_dependencies = renumber(records.abi_dependencies, &maps)?;
+    let predicate_definitions = renumber(records.predicate_definitions, maps)?;
+    let declared_types = renumber(records.declared_types, maps)?;
+    let implementations = renumber(records.implementations, maps)?;
+    let target_dependencies = renumber(records.target_dependencies, maps)?;
+    let abi_dependencies = renumber(records.abi_dependencies, maps)?;
     let runtime_requirements = records.runtime_requirements.into_values();
-    let type_representations = renumber(records.type_representations, &maps)?;
-    let declaration_templates = renumber(records.declaration_templates, &maps)?;
+    let type_representations = renumber(records.type_representations, maps)?;
+    let declaration_templates = renumber(records.declaration_templates, maps)?;
 
     Ok(InterfaceSemantics::new()
         .with_templates(declaration_templates)
