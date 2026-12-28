@@ -31,7 +31,8 @@ pub struct ImplementationParticipationEvidence(ImplementationParticipationEviden
 pub enum ImplementationParticipationKind {
     /// The implementation is declared by the coherence domain.
     Declared,
-    /// The implementation belongs to the ambient compiler-known environment.
+    /// The implementation belongs to the ambient compiler-known environment, or the language recognizes it in the
+    /// standard library.
     CompilerKnown,
     /// One or more `using` declarations cover the implementation.
     Using,
@@ -50,7 +51,7 @@ impl ImplementationParticipationEvidence {
         Self(ImplementationParticipationEvidenceData::Declared)
     }
 
-    /// Creates evidence for an ambient compiler-known implementation.
+    /// Creates evidence for an ambient compiler-known implementation or a recognized one of the standard library.
     pub const fn compiler_known() -> Self {
         Self(ImplementationParticipationEvidenceData::CompilerKnown)
     }

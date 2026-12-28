@@ -23,6 +23,7 @@ blake3 = "1"
 tempfile = "3"
 blake3 = "1"
 bray-parser = { path = "../bray-parser" }
+bray-testing = { path = "../bray-testing" }
 
 [lints]
 workspace = true

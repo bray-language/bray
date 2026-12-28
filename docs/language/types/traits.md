@@ -11,7 +11,7 @@ Traits are declared with `trait`.
 ```bray
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 }
 ```
 
@@ -24,7 +24,7 @@ A trait can be generic.
 ```bray
 trait Comparable<Other>
 {
-    func compare(pos other: &Other) -> Ordering;
+    func compare(pos rhs: &Other) -> Ordering;
 }
 ```
 
@@ -47,7 +47,7 @@ A trait declaration can be `public` or `internal`.
 ```bray
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 }
 
 internal trait ParserReports
@@ -68,7 +68,7 @@ The grammar excludes `public` and `internal` modifiers on individual trait membe
 ```bray
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 }
 ```
 
@@ -89,7 +89,7 @@ The trait member forms are:
 ```bray
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 }
 ```
 
@@ -100,7 +100,7 @@ A required callable trait member has no body and ends with a semicolon.
 ```bray
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 }
 ```
 
@@ -109,9 +109,9 @@ A defaulted callable trait member has a body.
 ```bray
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 
-    func not_equals(pos other: &Other) -> bool
+    func not_equals(pos rhs: &Other) -> bool
     {
         ...
     }
@@ -672,7 +672,7 @@ Ordinary parameters may still use `Self` as a type when `Self` is in scope.
 ```bray
 trait Comparable<Other>
 {
-    func compare(pos other: &Other) -> Ordering;
+    func compare(pos rhs: &Other) -> Ordering;
 }
 ```
 
@@ -756,7 +756,7 @@ Trait member declarations can have callable contracts.
 ```bray
 trait Comparable<Other>
 {
-    func compare(pos other: &Other) -> Ordering
+    func compare(pos rhs: &Other) -> Ordering
         requires(
             ...
         )

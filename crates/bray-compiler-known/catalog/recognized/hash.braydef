@@ -1,0 +1,93 @@
+catalog recognized_standard_library revision 1;
+
+scope StandardHash at std.hash {
+    declaration StandardBooleanHashable {
+        identity name BooleanHashable;
+
+        surface { impl BooleanHashable = bool(Hashable<Sink>) {} }
+    }
+
+    declaration StandardCharacterHashable {
+        identity name CharacterHashable;
+
+        surface { impl CharacterHashable = char(Hashable<Sink>) {} }
+    }
+
+    declaration StandardU8Hashable {
+        identity name U8Hashable;
+
+        surface { impl U8Hashable = u8(Hashable<Sink>) {} }
+    }
+
+    declaration StandardU16Hashable {
+        identity name U16Hashable;
+
+        surface { impl U16Hashable = u16(Hashable<Sink>) {} }
+    }
+
+    declaration StandardU32Hashable {
+        identity name U32Hashable;
+
+        surface { impl U32Hashable = u32(Hashable<Sink>) {} }
+    }
+
+    declaration StandardU64Hashable {
+        identity name U64Hashable;
+
+        surface { impl U64Hashable = u64(Hashable<Sink>) {} }
+    }
+
+    declaration StandardU128Hashable {
+        identity name U128Hashable;
+
+        surface { impl U128Hashable = u128(Hashable<Sink>) {} }
+    }
+
+    declaration StandardUsizeHashable {
+        identity name UsizeHashable;
+
+        surface { impl UsizeHashable = usize(Hashable<Sink>) {} }
+    }
+
+    declaration StandardI8Hashable {
+        identity name I8Hashable;
+
+        surface { impl I8Hashable = i8(Hashable<Sink>) {} }
+    }
+
+    declaration StandardI16Hashable {
+        identity name I16Hashable;
+
+        surface { impl I16Hashable = i16(Hashable<Sink>) {} }
+    }
+
+    declaration StandardI32Hashable {
+        identity name I32Hashable;
+
+        surface { impl I32Hashable = i32(Hashable<Sink>) {} }
+    }
+
+    declaration StandardI64Hashable {
+        identity name I64Hashable;
+
+        surface { impl I64Hashable = i64(Hashable<Sink>) {} }
+    }
+
+    declaration StandardI128Hashable {
+        identity name I128Hashable;
+
+        surface { impl I128Hashable = i128(Hashable<Sink>) {} }
+    }
+
+    declaration StandardIsizeHashable {
+        identity name IsizeHashable;
+
+        surface { impl IsizeHashable = isize(Hashable<Sink>) {} }
+    }
+
+    declaration StandardStringHashable {
+        identity name StringHashable;
+
+        surface { impl StringHashable = string(Hashable<Sink>) {} }
+    }
+}

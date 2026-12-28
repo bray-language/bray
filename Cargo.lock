@@ -323,6 +323,7 @@ dependencies = [
  "bray-parser",
  "bray-source",
  "bray-syntax",
+ "bray-testing",
  "tempfile",
 ]
 

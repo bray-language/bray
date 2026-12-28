@@ -1,7 +1,8 @@
 # Editing the compiler-known catalog
 
-Edit `.braydef` inputs under `crates/bray-compiler-known/catalog/`, and add new files to its source manifest. Use nearby
-entries for the private wrapper syntax. Embedded declaration and type fragments use the ordinary Bray grammar.
+Edit `.braydef` inputs under `crates/bray-compiler-known/catalog/`. Add new files to its source manifest and to the list
+of sources in `crates/bray-compiler-known/src/catalog/source.rs`. Use nearby entries for the private wrapper syntax.
+Embedded declaration and type fragments use the ordinary Bray grammar.
 
 Keep keys explicit and stable. Give independently identified members an `owner`, and recognized standard-library entries
 an explicit owner-relative `identity`. Representation, implementation, operation, and availability fields name closed

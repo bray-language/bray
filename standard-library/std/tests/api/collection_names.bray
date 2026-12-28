@@ -1,7 +1,6 @@
 module bray.standard_library_tests.collection_names;
 
 using std.collection;
-using std.hash;
 using std.testing;
 
 /// Hides an index from the compiler, so that the program decides when it runs whether the index is out of range.

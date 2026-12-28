@@ -3,7 +3,6 @@ module bray.standard_library_tests.format_real128;
 
 using std.bytes;
 using std.format;
-using std.string;
 using std.testing;
 
 @test
