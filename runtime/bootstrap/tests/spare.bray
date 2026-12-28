@@ -1,0 +1,84 @@
+@target(target.platform.native_threads)
+trusted module bray.runtime.bootstrap.tests.spare;
+
+using core.atomic;
+using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare;
+
+@test
+func a_claim_takes_all_of_its_records_or_none()
+{
+    let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 3);
+
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 4));
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 3));
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
+}
+
+@test
+func a_claim_can_collect_the_records_of_every_other_thread()
+{
+    let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
+
+    for index in 0..spare.shares.length()
+    {
+        core.atomic.store<usize, 0>(&spare.shares[index].records, 5);
+    }
+
+    let all = spare.shares.length() * 5;
+
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, all + 1));
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, all));
+}
+
+@test
+func a_small_claim_leaves_records_to_the_other_threads()
+{
+    let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
+
+    for index in 0..spare.shares.length()
+    {
+        core.atomic.store<usize, 0>(&spare.shares[index].records, 8);
+    }
+
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, 9));
+
+    for index in 0..spare.shares.length()
+    {
+        assert(core.atomic.load<usize, 0>(&spare.shares[index].records) >= 3);
+    }
+}
+
+// The claim of an owner whose record has left the pool no longer stands for a record.
+@test
+func a_returned_claim_makes_up_for_a_record_that_left_the_pool()
+{
+    let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 2);
+
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 2));
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.owe(&spare);
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 2);
+
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 2));
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
+}
+
+@test
+func records_retire_only_without_claims()
+{
+    let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 4);
+
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.retire(&spare, total = 4));
+
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 1);
+
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.retire(&spare, total = 4));
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
+}

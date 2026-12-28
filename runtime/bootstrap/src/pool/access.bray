@@ -9,6 +9,7 @@ using internal std.sync;
 using internal std.sync.spin_lock;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.domain;
+using internal bray.runtime.bootstrap.pool.spare;
 
 // Native protocol callers retain exclusive record ownership and the linked provider.
 // A source acknowledgement or a well-formed numeric header supplies no such authority.
@@ -19,9 +20,7 @@ trusted internal predicate protocol_access();
 internal struct ReportDomain
 {
     pool: std.sync.SpinLock<bray.runtime.bootstrap.ReportPool>;
-    // How many free records no owner has secured. An owner whose record already left the pool counts twice until it
-    // ends, so the number can be negative.
-    spare: core.atomic.Atomic<isize>;
+    spare: bray.runtime.bootstrap.pool.spare.Spare;
     constructed: core.atomic.Atomic<u64>;
     consumed: core.atomic.Atomic<u64>;
 }
@@ -37,7 +36,7 @@ internal static STORAGE: Uninit<ReportDomain> = internal std.memory.store_withou
                 classes = [bray.runtime.bootstrap.storage.empty_class(); bray.runtime.bootstrap.storage.CLASS_COUNT],
             }
         ),
-        spare = core.atomic.initialize<isize>(0),
+        spare = bray.runtime.bootstrap.pool.spare.empty(),
         constructed = core.atomic.initialize<u64>(0),
         consumed = core.atomic.initialize<u64>(0)
     }
@@ -94,9 +93,10 @@ trusted internal func release() -> bool
         {
             let mut guard = trusted lock();
             let pool = guard.get_mut();
+            let spare = &(trusted domain()).spare;
 
             if !bray.runtime.bootstrap.storage.blocks_released(&pool.*) ||
-                !(trusted bray.runtime.bootstrap.retire_spare(total = pool.total))
+                !bray.runtime.bootstrap.pool.spare.retire(spare, total = pool.total)
             {
                 return false;
             }

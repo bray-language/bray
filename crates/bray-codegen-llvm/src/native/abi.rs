@@ -434,7 +434,7 @@ mod tests {
             let target = CodegenTarget::for_native(native);
 
             for (role, outcome) in [
-                (RuntimeAbiRole::OutgoingAdmission, 1),
+                (RuntimeAbiRole::OutgoingAdmission, 2),
                 (RuntimeAbiRole::TaskStart, 2),
             ] {
                 let function = declare_runtime_function(&module, &context, &target, role)

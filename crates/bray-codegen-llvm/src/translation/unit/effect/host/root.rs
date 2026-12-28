@@ -43,7 +43,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             llvm(self.builder.build_store(root_storage, root_type.const_zero()))?;
 
-            let backing = self.admit_root_frame(root, outcome)?;
+            let secured = self.admit_root_frame(root, outcome)?;
 
             let admission = llvm(self.builder.build_load(outcome_type, outcome, "root.admission"))?;
 
@@ -63,7 +63,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             self.builder.position_at_end(construct);
 
-            let start = self.start_admitted_root(root, runtime, backing, outcome)?;
+            let start = self.start_admitted_root(root, runtime, secured, outcome)?;
 
             let status = crate::translation::unit::support::extract_value(&self.builder, start.into(), 0)?;
 
@@ -132,7 +132,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         root: &BoundUnitKey,
         runtime: bray_ir::MirRuntimeReference,
-        backing: inkwell::values::PointerValue<'context>,
+        secured: [BasicValueEnum<'context>; 2],
         outcome: inkwell::values::PointerValue<'context>,
     ) -> Result<inkwell::values::StructValue<'context>, CodegenFailure> {
         let (constructor, signature) = self.root_entry(root, RootExecution::Synchronous)?;
@@ -146,7 +146,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 bray_runtime_interface::RuntimeAbiRole::OutgoingDischarge,
                 self.unit.target().runtime_abi(),
             ),
-            &[backing.into()],
+            &secured,
         )?;
 
         let bray_codegen::CodegenResultMapping::Direct { ty: future, .. } = signature.result() else {

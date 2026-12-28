@@ -361,27 +361,48 @@ static uint32_t shutdown_product(void)
 
 typedef struct
 {
-    uintptr_t records;
     const void* descriptors;
     uintptr_t count;
+} FrameSlice;
+
+typedef struct
+{
+    uintptr_t records;
+    FrameSlice frames;
 } CleanupBundle;
 
-extern void bray_runtime_outgoing_admission(const CleanupBundle* bundle, RunOutcome* outcome);
+// An owner without a frame passes no slice.
+extern void bray_runtime_outgoing_admission(uintptr_t records, const FrameSlice* frames, RunOutcome* outcome);
 extern void bray_runtime_outgoing_retention(RunOutcome* outcome);
-extern void bray_runtime_outgoing_discharge(const CleanupBundle* bundle);
+extern void bray_runtime_outgoing_discharge(uintptr_t records, const FrameSlice* frames);
+
+static const FrameSlice* bundle_frames(const CleanupBundle* bundle)
+{
+    return bundle->frames.count == 0 ? NULL : &bundle->frames;
+}
+
+static void admit_bundle(const CleanupBundle* bundle, RunOutcome* outcome)
+{
+    bray_runtime_outgoing_admission(bundle->records, bundle_frames(bundle), outcome);
+}
+
+static void discharge_bundle(const CleanupBundle* bundle)
+{
+    bray_runtime_outgoing_discharge(bundle->records, bundle_frames(bundle));
+}
 
 static void reenter_pool_on_release(void)
 {
     CleanupBundle empty = {0};
     RunOutcome outcome = {0};
 
-    bray_runtime_outgoing_admission(&empty, &outcome);
+    admit_bundle(&empty, &outcome);
 
     deallocation_reentries += 1;
     deallocation_reentry_status = outcome.state;
 
     if (outcome.state == 0)
-        bray_runtime_outgoing_discharge(&empty);
+        discharge_bundle(&empty);
 }
 
 // Attaches the incident to the primary report in place and leaves the incident empty.
@@ -407,13 +428,13 @@ static void reentrant_release(uintptr_t message, uintptr_t length, RunOutcome* o
 
     RunOutcome admitted = {0};
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){1, NULL, 0}, &admitted);
+    admit_bundle(&(CleanupBundle){1, {NULL, 0}}, &admitted);
 
     if (admitted.state != 0)
         abort();
 
     bray_runtime_outgoing_retention(&admitted);
-    bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
+    discharge_bundle(&(CleanupBundle){1, {NULL, 0}});
 }
 
 static PanicReport panic_report(void)
@@ -495,7 +516,7 @@ static int consume_after_allocator_failure(void)
 {
     RunOutcome admission = {0};
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){2, NULL, 0}, &admission);
+    admit_bundle(&(CleanupBundle){2, {NULL, 0}}, &admission);
 
     if (admission.state != 0)
         return 10;
@@ -509,7 +530,7 @@ static int consume_after_allocator_failure(void)
         // Earlier attachment cases can leave reusable report capacity. Force
         // growth and prove that this case actually exercises allocator refusal.
         unsigned attempts = atomic_load(&allocation_attempts);
-        bray_runtime_outgoing_admission(&(CleanupBundle){1024 * 1024, NULL, 0}, &rejected);
+        admit_bundle(&(CleanupBundle){1024 * 1024, {NULL, 0}}, &rejected);
 
         if (rejected.state != 2 || rejected.report.cause != 4 || atomic_load(&allocation_attempts) == attempts)
         {
@@ -536,7 +557,7 @@ static int consume_after_allocator_failure(void)
 
     bray_runtime_outgoing_retention(&primary);
     bray_runtime_outgoing_retention(&incident);
-    bray_runtime_outgoing_discharge(&(CleanupBundle){2, NULL, 0});
+    discharge_bundle(&(CleanupBundle){2, {NULL, 0}});
 
     bray_runtime_panic_report_suppression(&primary.report, &incident.report);
 
@@ -582,10 +603,10 @@ static void release_nested_report(uintptr_t message, uintptr_t length, RunOutcom
 
 static PanicReport nested_report(uintptr_t message)
 {
-    const CleanupBundle bundle = {1, NULL, 0};
+    const CleanupBundle bundle = {1, {NULL, 0}};
     RunOutcome outcome = {0};
 
-    bray_runtime_outgoing_admission(&bundle, &outcome);
+    admit_bundle(&bundle, &outcome);
 
     if (outcome.state != 0)
         abort();
@@ -601,7 +622,7 @@ static PanicReport nested_report(uintptr_t message)
     };
 
     bray_runtime_outgoing_retention(&outcome);
-    bray_runtime_outgoing_discharge(&bundle);
+    discharge_bundle(&bundle);
 
     return outcome.report;
 }
@@ -814,14 +835,14 @@ static int check_primitive_attachment(void)
         atomic_load(&live_keys) != 0)
         return 33;
 
-    CleanupBundle reserved = {1, NULL, 0};
+    CleanupBundle reserved = {1, {NULL, 0}};
     RunOutcome admitted = {0};
-    bray_runtime_outgoing_admission(&reserved, &admitted);
+    admit_bundle(&reserved, &admitted);
 
     if (admitted.state != 0)
         return 33;
 
-    bray_runtime_outgoing_discharge(&reserved);
+    discharge_bundle(&reserved);
 
     // Free pool capacity remains reusable until shutdown, which must reclaim it without allocating.
     unsigned rollback_allocations = atomic_load(&allocation_attempts);
@@ -902,14 +923,14 @@ static int check_primitive_attachment(void)
     atomic_store(&reenter_allocation, 1);
 
     // An allocation can attach its thread once the host has formed.
-    CleanupBundle growth = {1024, NULL, 0};
+    CleanupBundle growth = {1024, {NULL, 0}};
     RunOutcome grown = {0};
-    bray_runtime_outgoing_admission(&growth, &grown);
+    admit_bundle(&growth, &grown);
 
     if (grown.state != 0 || atomic_load(&reenter_allocation) != 0)
         return 34;
 
-    bray_runtime_outgoing_discharge(&growth);
+    discharge_bundle(&growth);
 
     int status = attach_new_thread();
 
@@ -1086,7 +1107,7 @@ static int check_pool_retirement(void)
 
     RunOutcome outcome = {0};
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){1, NULL, 0}, &outcome);
+    admit_bundle(&(CleanupBundle){1, {NULL, 0}}, &outcome);
 
     if (outcome.state != 0)
         return 43;
@@ -1098,7 +1119,7 @@ static int check_pool_retirement(void)
     if (shutdown_product() != 4)
         return 44;
 
-    bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
+    discharge_bundle(&(CleanupBundle){1, {NULL, 0}});
 
     uint32_t shutdown_status = shutdown_product();
     unsigned after = atomic_load(&allocation_attempts);
@@ -1123,12 +1144,12 @@ static int check_pool_retirement(void)
     if (bray_runtime_initialization() != 0)
         return 46;
 
-    bray_runtime_outgoing_admission(&(CleanupBundle){1, NULL, 0}, &outcome);
+    admit_bundle(&(CleanupBundle){1, {NULL, 0}}, &outcome);
 
     if (outcome.state != 0)
         return 47;
 
-    bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
+    discharge_bundle(&(CleanupBundle){1, {NULL, 0}});
 
     if (shutdown_product() != 0 || atomic_load(&live_allocations) != 0)
         return 48;
@@ -1148,10 +1169,10 @@ static int check_cleanup_bundle(void)
     size_t admission_bytes = atomic_load(&allocated_bytes);
 
     FrameStorage frames[2] = {{65537, 4096}, {65537, 4096}};
-    CleanupBundle bundle = {2, frames, 2};
+    CleanupBundle bundle = {2, {frames, 2}};
     RunOutcome outcome = {0};
 
-    bray_runtime_outgoing_admission(&bundle, &outcome);
+    admit_bundle(&bundle, &outcome);
 
     if (outcome.state != 0)
         return 68;
@@ -1168,32 +1189,32 @@ static int check_cleanup_bundle(void)
 
     unsigned attempts = atomic_load(&allocation_attempts);
 
-    bray_runtime_outgoing_discharge(&bundle);
+    discharge_bundle(&bundle);
 
     // The same storage serves the next owner without another allocation.
-    bray_runtime_outgoing_admission(&bundle, &outcome);
+    admit_bundle(&bundle, &outcome);
 
     if (outcome.state != 0 || atomic_load(&allocation_attempts) != attempts)
         return 69;
 
-    bray_runtime_outgoing_discharge(&bundle);
+    discharge_bundle(&bundle);
 
     // A frame that no memory can hold fails the whole bundle and keeps nothing of it.
     FrameStorage oversized[2] = {frames[0], {UINTPTR_MAX / 2, 64}};
-    CleanupBundle rejected = {2, oversized, 2};
+    CleanupBundle rejected = {2, {oversized, 2}};
 
-    bray_runtime_outgoing_admission(&rejected, &outcome);
+    admit_bundle(&rejected, &outcome);
 
     if (outcome.state != 2 || outcome.report.cause != 4)
         return 70;
 
     outcome = (RunOutcome){0};
-    bray_runtime_outgoing_admission(&bundle, &outcome);
+    admit_bundle(&bundle, &outcome);
 
     if (outcome.state != 0 || atomic_load(&allocation_attempts) != attempts)
         return 71;
 
-    bray_runtime_outgoing_discharge(&bundle);
+    discharge_bundle(&bundle);
     atomic_store(&reject_allocations, 0);
 
     return 0;

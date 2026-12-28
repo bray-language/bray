@@ -6,51 +6,88 @@ using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap;
 
+// Secures `records` records and the frames of an owner before it exists. An owner without a frame passes no address, and
+// most of those find their records at hand.
 @abi(c)
 trusted internal func admission(
-    pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>,
+    pos records: usize,
+    frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>,
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer, count = 1),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
+        trusted secured_frames(frames = frames),
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
     )
-    ensures(trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer))
-    uses(raw_memory, unchecked_init)
 {
-    let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
-
-    if trusted accept(bundle)
+    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames) && trusted bray.runtime.bootstrap.take_spare(
+        records
+    )
     {
         return;
     }
 
+    if !trusted accept(records, frames = frames)
+    {
+        trusted refuse(outcome);
+    }
+}
+
+// The address of the descriptors of an owner's frames, or null for an owner without a frame.
+trusted internal predicate secured_frames(frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>);
+
+trusted internal func refuse(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+    requires(
+        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
+        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
+    )
+    uses(raw_memory, unchecked_init)
+{
     trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
         outcome,
         bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
     );
 }
 
-trusted internal func accept(pos bundle: bray.runtime.bootstrap.storage.Bundle) -> bool
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+trusted internal func accept(pos records: usize, frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
 {
-    if !trusted bray.runtime.bootstrap.reserve_records(bundle.records)
+    if !trusted bray.runtime.bootstrap.reserve_records(records)
     {
         return false;
     }
 
-    if bundle.descriptors.length() == 0 || trusted accept_frames(bundle.descriptors)
+    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames) || trusted accept_frames(
+        trusted descriptors(frames)
+    )
     {
         return true;
     }
 
-    trusted bray.runtime.bootstrap.return_records(bundle.records);
+    trusted bray.runtime.bootstrap.return_records(records);
 
     return false;
+}
+
+trusted func descriptors(
+    pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>
+) -> &[bray.runtime.bootstrap.storage.Descriptor]
+    requires(trusted secured_frames(frames = frames), !core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames))
+    uses(raw_memory)
+{
+    let authorize = trusted lambda(pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
+        requires(trusted secured_frames(frames = frames))
+        ensures(
+            trusted core.memory.valid_read<&[bray.runtime.bootstrap.storage.Descriptor]>(pointer = frames, count = 1),
+            trusted core.memory.initialized_as<&[bray.runtime.bootstrap.storage.Descriptor]>(pointer = frames),
+            trusted core.memory.aligned_for<&[bray.runtime.bootstrap.storage.Descriptor]>(pointer = frames),
+        )
+        executes(pure, total) {};
+
+    trusted authorize(frames);
+
+    return trusted std.memory.read<&[bray.runtime.bootstrap.storage.Descriptor]>(frames);
 }
 
 trusted func accept_frames(pos descriptors: &[bray.runtime.bootstrap.storage.Descriptor]) -> bool
@@ -83,27 +120,27 @@ trusted func accept_frames(pos descriptors: &[bray.runtime.bootstrap.storage.Des
 }
 
 @abi(c)
-trusted internal func discharge(pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer, count = 1),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
-    )
-    uses(raw_memory)
+trusted internal func discharge(pos records: usize, frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
 {
-    let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
+    trusted discharge_frames(frames);
+    trusted bray.runtime.bootstrap.return_records(records);
+}
 
-    if bundle.descriptors.length() != 0
+trusted internal func discharge_frames(pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
+{
+    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames)
     {
-        let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-
-        bray.runtime.bootstrap.storage.discharge_bundle(
-            guard.get_mut(),
-            bundle.descriptors,
-            acquired = bundle.descriptors.length()
-        );
+        return;
     }
 
-    trusted bray.runtime.bootstrap.return_records(bundle.records);
+    let secured = trusted descriptors(frames);
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+
+    bray.runtime.bootstrap.storage.discharge_bundle(
+        guard.get_mut(),
+        secured,
+        acquired = secured.length()
+    );
 }
