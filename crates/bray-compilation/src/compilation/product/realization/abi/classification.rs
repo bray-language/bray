@@ -898,7 +898,7 @@ mod tests {
                 [
                     vec![integer(8), integer(32)],
                     vec![integer(8), CodegenAbiScalar::Float32],
-                    vec![integer(8), integer(16)],
+                    vec![integer(16), integer(16)],
                     vec![integer(48)],
                     vec![integer(32)],
                 ],
