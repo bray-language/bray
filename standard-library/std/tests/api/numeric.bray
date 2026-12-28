@@ -289,7 +289,7 @@ func only_digits_and_letters_of_the_radix_are_digits()
     // These bytes are next to the digits and the letters.
     for text in ["1/", "1:", "1@", "1[", "1`", "1{", "1\0", "1é", "1a"]
     {
-        assert(u64.parse(text) matches Error(std.numeric.ParseError.InvalidDigit(1)));
+        assert(u64.parse(&text) matches Error(std.numeric.ParseError.InvalidDigit(1)));
     }
 
     assert(u64.parse(&"1g", radix = 16) matches Error(std.numeric.ParseError.InvalidDigit(1)));

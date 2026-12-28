@@ -52,7 +52,7 @@ impl ExpressionBinder {
     {
         let source = self.bind_expression(binder, scope, Some(&syntax.iteration_source().expression()))?;
 
-        let source_mode = iteration_source_mode(&syntax.iteration_source());
+        let source_mode = iteration_source_mode(binder.unit_view(), &syntax.iteration_source(), source);
 
         let pattern_syntax = syntax.irrefutable_pattern();
 

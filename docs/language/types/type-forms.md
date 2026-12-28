@@ -853,8 +853,8 @@ for count in move counts
 Consuming iteration moves the array into the cursor, which gives up one element at each step. The elements that the
 iteration doesn't reach end with the cursor, in reverse index order.
 
-[Iteration source resolution](../expressions/iteration-source-resolution.md) borrows an unmarked source. A source that
-already is a borrow is therefore dereferenced, or moved into the iteration:
+[Iteration source resolution](../expressions/iteration-source-resolution.md) borrows a source that is an access path. A
+variable that already holds a borrow is therefore dereferenced, or moved into the iteration:
 
 ```bray
 func sum(pos values: &[i32]) -> i32

@@ -76,7 +76,8 @@ current value is less than the end bound. At exhaustion, `next` returns `none` a
 `&Range<T>(Iterable)` copies the range value into its cursor. `Range<T>(Iterable)` consumes the range value as its
 cursor. Both implementations use `Range<T>` as `Cursor`, produce elements in ascending order, and are finite.
 
-These contracts make an unmarked range source use shared iteration and a `move` range source use consuming iteration:
+A written range is therefore consumed as its own cursor. A range in a variable is copied into the cursor, or consumed
+with `move`:
 
 ```bray
 for index in 0..4

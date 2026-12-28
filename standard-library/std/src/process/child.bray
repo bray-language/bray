@@ -403,7 +403,7 @@ internal func inherited_environment() -> std.collection.List<EnvironmentEntry>
 {
     let mut entries: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
 
-    for entry in environment().entries().*
+    for entry in environment().entries()
     {
         entries.push(entry.clone());
     }

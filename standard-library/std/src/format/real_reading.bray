@@ -268,10 +268,11 @@ internal func read_real_exponent(pos bytes: &[u8], marker: usize) -> Result<i64,
     return Ok(value);
 }
 
-/// Returns the bits of the value that is closest to a number, or at least those of infinity if the number is too large.
+/// Returns the bits of the value that is closest to a number, or at least those of infinity for a number that is too
+/// large.
 ///
-/// The product with the first bits of a power of ten decides almost every number. Only a number that is very close to the
-/// middle between two values needs all its digits.
+/// The product with the first bits of a power of ten decides almost every number. Only a number that is very close to
+/// the middle between two values needs all its digits.
 internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos bytes: &[u8],
     numeral: &RealNumeral,
