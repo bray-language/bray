@@ -247,8 +247,11 @@ impl DependencyInterfaceInput {
         self.implementation.as_ref()
     }
 
-    pub(crate) fn shared_bytes(&self) -> Result<Arc<[u8]>, bray_package_interface::PackageArtifactLoadError> {
-        self.source.read()
+    pub(crate) fn load(
+        &self,
+    ) -> Result<bray_package_interface::ValidatedPackageInterface, bray_package_interface::PackageArtifactLoadError>
+    {
+        self.source.load_interface(self.validation_policy)
     }
 
     pub(crate) fn shared_implementation_artifact(

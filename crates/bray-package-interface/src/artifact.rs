@@ -388,7 +388,6 @@ mod tests {
 
         let section = interface
             .section(InterfaceSectionTag::Strings)
-            .unwrap_or_else(|error| panic!("section must be readable: {error:?}"))
             .unwrap_or_else(|| panic!("section must be present"));
 
         assert_eq!(section.bytes(), payload);

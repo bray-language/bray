@@ -35,7 +35,7 @@ fn packed_file_reads_only_metadata_and_demanded_bodies_and_shares_parallel_cache
 
     std::fs::write(&path, &bytes).expect("fixture contents must be written");
 
-    let input = crate::PackageArtifactInput::packed_file(
+    let input = crate::PackageArtifactInput::committed_file(
         &path,
         PackageImplementationArtifact::metadata_digest(&bytes)
             .expect("fixture `PackageImplementationArtifact::metadata_digest` call must succeed"),
@@ -249,13 +249,13 @@ fn complete_reads_enforce_metadata_promises_and_share_their_immutable_snapshot()
     std::fs::write(&path, &bytes).expect("fixture contents must be written");
 
     assert!(matches!(
-        crate::PackageArtifactInput::packed_file(&path, [0; 32]).read(),
+        crate::PackageArtifactInput::committed_file(&path, [0; 32]).load_implementation(),
         Err(crate::PackageArtifactLoadError::Validation(
             InterfaceValidationError::ArtifactHashMismatch { .. }
         ))
     ));
 
-    let input = crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash());
+    let input = crate::PackageArtifactInput::committed_file(&path, *artifact.artifact_hash());
 
     assert_eq!(input.read().expect("fixture contents must be readable"), bytes);
 
@@ -277,7 +277,7 @@ fn complete_reads_enforce_metadata_promises_and_share_their_immutable_snapshot()
     );
 
     assert!(
-        crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash())
+        crate::PackageArtifactInput::committed_file(&path, *artifact.artifact_hash())
             .load_implementation()
             .is_err()
     );
