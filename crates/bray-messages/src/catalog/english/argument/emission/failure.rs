@@ -393,7 +393,7 @@ const fn format_english_interface_capacity(capacity: bray_diagnostics::Diagnosti
             Table::ConstantValue => "constant values",
             Table::ConstantTerm => "constant terms",
             Table::Implementation => "implementations",
-            Table::Coherence => "coherence records",
+            Table::ConditionalOverlap => "conditional overlap records",
             Table::TargetDependency => "target dependencies",
             Table::AbiDependency => "ABI dependencies",
             Table::RuntimeRequirement => "runtime requirements",

@@ -140,14 +140,11 @@ impl Compilation {
         definition: TraitSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Vec<(ImplementationHeader, SourceSpan)>, FactQueryError> {
-        let values = self.semantic_value_store()?;
-        let headers = self.implementation_header_index(cancellation)?;
+        let headers = self.implementation_header_index(definition, cancellation)?;
         let mut declared = Vec::new();
 
         for header in headers.value().headers() {
-            if values.trait_application_data(header.trait_application()).definition() == definition
-                && let Some(span) = self.implementation_span(header)?
-            {
+            if let Some(span) = self.implementation_span(header)? {
                 declared.push((header.clone(), span));
             }
         }

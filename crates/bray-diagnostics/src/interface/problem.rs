@@ -536,7 +536,6 @@ pub enum DiagnosticInterfaceSemanticProblem {
         actual: DiagnosticGenericArgumentKind,
     },
     SubstitutionOrdinalOverflow,
-    ConflictingCoherenceParticipant,
     SemanticContent(DiagnosticSemanticContentProblem),
 }
 

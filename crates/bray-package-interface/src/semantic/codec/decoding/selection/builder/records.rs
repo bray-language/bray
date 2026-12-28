@@ -6,14 +6,14 @@ use crate::semantic::codec::decoding::surface;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{
     InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableParameterDefault,
-    InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint, InterfaceDeclarationTemplate,
-    InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfacePredicateDefinition,
+    InterfaceCallableSignature, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
+    InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceImplementationRecord, InterfacePredicateDefinition,
     InterfaceSemanticRecordKind, InterfaceTargetPropertyDependency, InterfaceTraitRefinement,
     InterfaceTypeRequirements,
 };
 use crate::{InterfaceSymbolReference, InterfaceValidationError};
 
-use super::build::{PendingRecord, SelectionBuilder, directory_rule};
+use super::build::{SelectionBuilder, directory_rule};
 
 impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
     pub(super) fn include_callable_contract(
@@ -256,41 +256,15 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             .as_ref()
             .expect("selections that reach this record load its table");
 
-        let decoded = tables.implementations.decode(index, &mut self.context, |reader, context| {
-            surface::decode_implementation_record(reader, context.limits(), context)
-        })?;
+        let implementation: InterfaceImplementationRecord =
+            tables.implementations.decode(index, &mut self.context, decode_value)?;
 
-        if decoded.implementation.implementation != self.owner {
+        if implementation.implementation != self.owner {
             return Err(self.directory_rule(Rule::DirectoryRecordOwner));
         }
 
-        self.include_value(&decoded.implementation);
-
-        for coherence in decoded.coherence {
-            self.enqueue(PendingRecord::Coherence(coherence));
-        }
-
-        self.records.implementations.insert(index, decoded.implementation);
-
-        Ok(())
-    }
-
-    pub(super) fn include_coherence(&mut self, index: u32) -> Result<(), InterfaceValidationError> {
-        let tables = self
-            .tables
-            .implementations
-            .as_ref()
-            .expect("selections that reach this record load its table");
-
-        let coherence: InterfaceCoherenceRecord = tables.coherence.decode(index, &mut self.context, decode_value)?;
-
-        // The implementation record named this coherence record, which must list it in return.
-        if !coherence.implementations.contains(&self.owner) {
-            return Err(self.directory_rule(Rule::CoherenceOmitsImplementation));
-        }
-
-        self.include_value(&coherence);
-        self.records.coherence.insert(index, coherence);
+        self.include_value(&implementation);
+        self.records.implementations.insert(index, implementation);
 
         Ok(())
     }

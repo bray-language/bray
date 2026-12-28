@@ -168,8 +168,8 @@ pub enum InterfaceInspectionRecordKind {
     DeclarationTemplates,
     /// Public implementation records.
     Implementations,
-    /// Implementation coherence records.
-    Coherence,
+    /// Implementations that overlap apart from a constraint.
+    ConditionalOverlap,
     /// Required target semantics.
     TargetProperties,
     /// Required callable ABIs.
@@ -211,7 +211,7 @@ impl InterfaceInspectionRecordKind {
             Self::TypeRepresentations => "type_representations",
             Self::DeclarationTemplates => "declaration_templates",
             Self::Implementations => "implementations",
-            Self::Coherence => "coherence",
+            Self::ConditionalOverlap => "conditional_overlap",
             Self::TargetProperties => "target_properties",
             Self::AbiDependencies => "abi_dependencies",
             Self::RuntimeRequirements => "runtime_requirements",

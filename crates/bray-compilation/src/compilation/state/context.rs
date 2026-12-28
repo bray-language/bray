@@ -19,7 +19,7 @@ use bray_symbols::{
     ImplementationParticipationQuery, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
     ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity,
     ProductSemantics, ProofOutcome, SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
-    TraitImplementationConformanceQuery, TypeAssociatedSurface, TypeId,
+    TraitImplementationConformanceQuery, TraitSymbolId, TypeAssociatedSurface, TypeId,
 };
 use bray_syntax::SyntaxTree;
 
@@ -109,7 +109,7 @@ pub(in crate::compilation) struct CompilationState {
         ImplementationCoherenceDomainKey,
         Arc<DiagnosticResult<<ImplementationParticipationQuery as bray_symbols::SemanticQueryContract>::Value>>,
     >,
-    pub(in crate::compilation) implementation_coherence: FactCell<DiagnosticBag>,
+    pub(in crate::compilation) implementation_coherence: FactCell<DiagnosticResult<Vec<[ImplementationSymbolId; 2]>>>,
     pub(in crate::compilation) callable_overload_validation: FactCell<DiagnosticBag>,
     pub(in crate::compilation) foreign_callable_contracts:
         FactCellMap<FunctionSymbolId, Arc<DiagnosticResult<Option<ForeignCallableContract>>>>,
@@ -133,8 +133,12 @@ pub(in crate::compilation) struct CompilationState {
         Mutex<BTreeMap<TypeId, crate::compilation::product::CodegenLifecycleNeeds>>,
     pub(in crate::compilation) type_associated_implementation_index:
         FactCell<crate::compilation::type_surface::InherentImplementationAssociationIndex>,
-    pub(in crate::compilation) implementation_index:
-        FactCell<DiagnosticResult<Arc<crate::compilation::implementation::ImplementationHeaderIndex>>>,
+    pub(in crate::compilation) implemented_traits:
+        FactCell<DiagnosticResult<crate::compilation::implementation::ImplementedTraits>>,
+    pub(in crate::compilation) implementation_indexes: FactCellMap<
+        TraitSymbolId,
+        Arc<DiagnosticResult<crate::compilation::implementation::ImplementationHeaderIndex>>,
+    >,
     pub(in crate::compilation) implementation_candidate_sets:
         FactCellMap<ImplementationRequirementKey, Arc<DiagnosticResult<ImplementationCandidateSet>>>,
     pub(in crate::compilation) trait_implementation_conformance: FactCellMap<

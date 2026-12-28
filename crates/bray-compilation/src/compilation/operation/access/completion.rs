@@ -7,13 +7,14 @@ use bray_bound_tree::{
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, CheckedConstraintKind, MemberEntry, NamedTypeSymbolId, SelfTypeContext, SymbolName, TypeData, TypeId,
+    AnySymbolId, CheckedConstraintKind, MemberEntry, NamedTypeSymbolId, SelfTypeContext, SymbolName, TraitSymbolId,
+    TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::trait_refinement::{applied_refined_trait_application, refined_trait_application};
-use crate::fact::FactQueryError;
+use crate::fact::{CancellationToken, FactQueryError};
 
 use super::super::constraint::unit_generic_constraints;
 use super::super::model::OperationSite;
@@ -182,33 +183,46 @@ impl Compilation {
         receiver_types: &[TypeId],
         candidates: &mut BTreeMap<SymbolName, AnySymbolId>,
     ) -> Result<(), FactQueryError> {
-        let index = self.implementation_header_index(binding_context.cancellation())?;
-        let values = binding_context.semantic_values();
+        let cancellation = binding_context.cancellation();
 
-        for header in index.value().headers() {
-            for receiver_type in receiver_types.iter().copied() {
-                let matched = self.match_implementation_subject(
-                    header.implementation(),
-                    header.parameters(),
-                    header.subject(),
-                    receiver_type,
-                    binding_context.cancellation(),
-                )?;
-
-                if matched.is_some() {
-                    let definition = values.trait_application_data(header.trait_application()).definition();
-
-                    add_members(
-                        candidates,
-                        binding_context.members(definition.into()).map_err(binding_query_error)?,
-                    );
-
-                    break;
-                }
+        for definition in self.implemented_traits(cancellation)?.value().traits() {
+            if self.implements_trait(definition, receiver_types, cancellation)? {
+                add_members(
+                    candidates,
+                    binding_context.members(definition.into()).map_err(binding_query_error)?,
+                );
             }
         }
 
         Ok(())
+    }
+
+    /// Whether the header of an implementation of a trait matches one of the types.
+    fn implements_trait(
+        &self,
+        definition: TraitSymbolId,
+        types: &[TypeId],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let index = self.implementation_header_index(definition, cancellation)?;
+
+        for header in index.value().headers() {
+            for ty in types.iter().copied() {
+                let matched = self.match_implementation_subject(
+                    header.implementation(),
+                    header.parameters(),
+                    header.subject(),
+                    ty,
+                    cancellation,
+                )?;
+
+                if matched.is_some() {
+                    return Ok(true);
+                }
+            }
+        }
+
+        Ok(false)
     }
 }
 

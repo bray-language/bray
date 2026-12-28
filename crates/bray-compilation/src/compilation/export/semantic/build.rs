@@ -19,7 +19,7 @@ use super::context::SemanticExporter;
 use super::defaults::target_dependencies;
 use super::executable::{executable_templates, prepare_executable_bodies};
 use super::fragment::SemanticFragment;
-use super::implementation::implementation_semantics;
+use super::implementation::{conditional_overlaps, implementation_semantics};
 
 type ExportedSemantics = (
     InterfaceSemantics,
@@ -66,7 +66,8 @@ pub(in crate::compilation::export) fn build_semantics(
         crate::profile::result_outcome,
     )?;
 
-    let (implementations, coherence) = implementation_semantics(&mut export, &binder, selected)?;
+    let implementations = implementation_semantics(&mut export, &binder, selected)?;
+    let conditional_overlaps = conditional_overlaps(compilation, &mut export, selected)?;
 
     let target_dependencies = target_dependencies(compilation, graph, selected, &mut export)?;
 
@@ -107,7 +108,7 @@ pub(in crate::compilation::export) fn build_semantics(
             export.implementation_instances,
         )
         .with_values(export.types, export.constant_values, export.constant_terms)
-        .with_implementations(implementations, coherence)
+        .with_implementations(implementations, conditional_overlaps)
         .with_target_dependencies(target_dependencies, [])
         .with_runtime_requirements(runtime_requirements)
         .with_provenance(provenance);

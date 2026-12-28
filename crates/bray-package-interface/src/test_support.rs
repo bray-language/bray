@@ -20,11 +20,11 @@ use crate::{
     ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ExportedLookupKind,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
     InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord, InterfaceConstantTerm, InterfaceConstantTermId,
-    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
-    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
-    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceProductKind,
-    InterfaceSemantics, InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
+    InterfaceCheckedTemplateOperation, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
+    InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate, InterfaceGenericSubstitution,
+    InterfaceGenericSubstitutionId, InterfaceImplementationRecord, InterfaceLanguageRevision,
+    InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
+    InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
     InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
     PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationshipKind,
     build_package_interface_surface, encode_package_interface,
@@ -474,11 +474,7 @@ fn template_semantics(
                 ),
                 InterfaceImplementationRecord::new(inherent_implementation, InterfaceTypeId::new(1), None),
             ],
-            [InterfaceCoherenceRecord::new(
-                InterfaceTypeId::new(1),
-                InterfaceTraitApplicationId::new(0),
-                [implementation.clone()],
-            )],
+            [],
         )
         .with_target_dependencies(
             [

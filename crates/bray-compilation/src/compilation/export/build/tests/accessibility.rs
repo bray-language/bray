@@ -862,49 +862,18 @@ fn available_internal_metadata_does_not_root_unused_executable_templates() {
 
 #[test]
 fn dependency_reexports_keep_the_defining_visibility_and_identity() {
-    use crate::{
-        Compilation, CompilationOptions, CompilationRequest, PackageInterfaceExportRequest, SelectedTarget,
-        WorkerBudget,
-    };
-
-    use bray_package_interface::{
-        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
-    };
-
-    use bray_symbols::{PackageIdentity, ProductKind};
-
     let provider = compilation(INTERNAL_HIDDEN_PROVIDER);
 
-    let package = PackageIdentity::try_new("proxy.package").expect("fixture package identity must be valid");
-
-    let identity = PackageInterfaceIdentity::try_new(
-        package.clone(),
-        crate::test_support::package_version(),
-        InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
-        InterfaceProductKind::Library,
-        "public",
-    )
-    .expect("fixture package interface identity must be valid");
-
-    let request = CompilationRequest::with_options(
-        package,
-        bray_testing::test_source_inputs(
-            "proxy",
-            [r#"
+    let proxy = super::fixtures::named_library(
+        "proxy.package",
+        r#"
             module api;
 
             using internal example.package.api.hidden;
             export example.package.api.hidden;
-            "#],
-        ),
-        CompilationOptions::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::default()),
-    )
-    .with_dependency_interfaces([super::fixtures::execution_dependency(&provider)])
-    .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
-
-    let proxy = Compilation::load(request);
-
-    assert!(proxy.check_diagnostics().is_empty(), "{:?}", proxy.check_diagnostics());
+        "#,
+        [super::fixtures::execution_dependency(&provider)],
+    );
 
     let proxy_bundle = super::fixtures::export(&proxy);
 

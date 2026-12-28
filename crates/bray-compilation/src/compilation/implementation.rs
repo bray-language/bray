@@ -14,6 +14,7 @@ mod participation;
 mod query;
 mod requirements;
 mod selection;
+mod traits;
 mod tuple;
 mod type_form;
 
@@ -31,3 +32,4 @@ pub(super) use index::ImplementationHeader;
 pub(in crate::compilation) use index::ImplementationHeaderIndex;
 pub(in crate::compilation) use optionality::presents_optional_trait_result;
 pub(super) use requirements::ConstraintRequirement;
+pub(in crate::compilation) use traits::ImplementedTraits;

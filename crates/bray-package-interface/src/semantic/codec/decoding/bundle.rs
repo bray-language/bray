@@ -1,8 +1,14 @@
+use std::collections::BTreeMap;
+
+use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject};
+
 use super::{contract, declaration, directory, selection, surface, template, value};
 
-use crate::semantic::codec::common::SemanticDecodeContext;
+use crate::semantic::codec::common::{SemanticDecodeContext, broken_declaration_rule};
+use crate::semantic::codec::traversal::decode_value;
 use crate::{
-    InterfaceSectionTag, InterfaceSemantics, InterfaceValidationError, InterfaceValidationLimits,
+    ImplementationOutline, InterfaceImplementationRecord, InterfaceSectionTag, InterfaceSemantics,
+    InterfaceSymbolReference, InterfaceTraitApplication, InterfaceValidationError, InterfaceValidationLimits,
     PackageInterfaceSurface, ValidatedInterfaceSection,
 };
 
@@ -51,7 +57,7 @@ pub(crate) fn decode_semantics_with_context(
     contract::decode_contracts(contracts, &mut context, &mut semantics)?;
     declaration::decode_declarations(declarations, &mut context, &mut semantics)?;
     template::decode_templates(templates, &mut context, &mut semantics)?;
-    surface::decode_implementations(implementations, limits, &mut context, &mut semantics)?;
+    surface::decode_implementations(implementations, &mut context, &mut semantics)?;
     surface::decode_target_dependencies(targets, limits, &mut context, &mut semantics)?;
 
     if let Some(provenance) = provenance {
@@ -106,6 +112,48 @@ pub(crate) fn decode_selected_semantic_graph(
     validate_decode_allocation(&selected_sections, limits)?;
 
     selection::decode_selected_record_graph(sections, surface, owner, kind, context)
+}
+
+/// Decodes the traits that some implementations implement, and which implementations overlap apart from a constraint.
+pub(crate) fn decode_implementation_outline(
+    types: ValidatedInterfaceSection<'_>,
+    implementations: ValidatedInterfaceSection<'_>,
+    owners: &[bray_symbols::InterfaceSymbolId],
+    mut context: SemanticDecodeContext,
+) -> Result<ImplementationOutline, InterfaceValidationError> {
+    validate_decode_allocation(&[types, implementations], context.limits())?;
+
+    let trait_applications = value::decode_type_tables(types, &mut context)?.trait_applications;
+    let tables = surface::decode_implementation_tables(implementations, &mut context)?;
+
+    let records = tables
+        .implementations
+        .decode_all(&mut context, decode_value::<InterfaceImplementationRecord>)?;
+
+    let applications = records
+        .iter()
+        .map(|record| (&record.implementation, record.trait_application))
+        .collect::<BTreeMap<_, _>>();
+
+    let mut traits = Vec::with_capacity(owners.len());
+
+    for owner in owners {
+        let Some(Some(application)) = applications.get(&InterfaceSymbolReference::Local(*owner)) else {
+            return Err(broken_declaration_rule(
+                Rule::DirectoryRecordMissing,
+                Some(DiagnosticInterfaceSemanticSubject::Declaration(owner.raw())),
+            ));
+        };
+
+        let application: InterfaceTraitApplication =
+            trait_applications.decode(application.raw(), &mut context, decode_value)?;
+
+        traits.push(application.definition().clone());
+    }
+
+    let conditional_overlaps = tables.conditional_overlaps.decode_all(&mut context, decode_value)?;
+
+    Ok(ImplementationOutline { traits, conditional_overlaps })
 }
 
 /// Decodes the interface values that one executable template references.
@@ -323,7 +371,6 @@ mod tests {
 
         assert_eq!(decoded.implementations().len(), 1);
         assert_eq!(decoded.constraints().len(), 1);
-        assert_eq!(decoded.coherence().len(), 1);
         assert_eq!(decoded.target_dependencies().len(), 1);
 
         assert_eq!(
@@ -368,7 +415,6 @@ mod tests {
             assert_eq!(decoded.constant_values().len(), 1);
             assert_eq!(decoded.constraints().len(), 1);
             assert_eq!(decoded.implementations().len(), 1);
-            assert_eq!(decoded.coherence().len(), 1);
 
             assert!(
                 decode_semantics(&owned_section_views(&sections), &surface, InterfaceValidationLimits::default(),)

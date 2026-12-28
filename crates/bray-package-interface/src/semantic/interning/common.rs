@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use bray_symbols::{AnySymbolId, SemanticSymbol, SymbolKey};
+use bray_symbols::{AnySymbolId, SemanticSymbol};
 
 use crate::{InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceSymbolResolver};
 
@@ -11,16 +11,6 @@ pub(super) fn resolve_symbol(
     // Resolution errors own an Arc-backed reference so they can cross the loading boundary.
     symbols
         .resolve(reference)
-        .ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
-}
-
-pub(super) fn resolve_symbol_key(
-    symbols: &impl InterfaceSymbolResolver,
-    reference: &InterfaceSymbolReference,
-) -> Result<SymbolKey, InterfaceSemanticInternError> {
-    // Interface references are Arc-backed and errors own their stable reference.
-    symbols
-        .symbol_key(reference)
         .ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
 }
 

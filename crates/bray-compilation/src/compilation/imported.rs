@@ -8,7 +8,9 @@ mod query;
 pub use diagnostic::diagnostic_native_artifact_cause;
 
 pub(in crate::compilation) use body::LoadedImplementation;
+pub(in crate::compilation) use construction::semantic_content_diagnostics;
 pub(in crate::compilation) use diagnostic::{
     implementation_validation_diagnostics, native_artifact_diagnostics, standard_library_diagnostics,
+    validation_diagnostics,
 };
 pub(super) use model::LoadedDependencyInterface;
