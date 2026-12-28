@@ -426,3 +426,83 @@ fn assert_member_call_selections(compilation: &Compilation) {
             .any(|entry| matches!(entry.selection(), SemanticSelection::Call(_)))
     );
 }
+
+const SHAPES: &str = r#"module app;
+
+union Shape
+{
+    Circle(center: i32, radius: i64);
+    Label(pos text: i32, size: i64);
+    Dot;
+}
+"#;
+
+#[test]
+fn a_bare_name_matches_the_payload_field_with_that_name() {
+    for subject in ["Shape", "&Shape"] {
+        let compilation = compilation(&format!(
+            r#"{SHAPES}
+func describe(pos shape: {subject}) -> i64
+{{
+    match shape
+    {{
+        case Circle(radius, center)
+        {{
+            let first: i32 = center;
+
+            return radius + first as i64;
+        }}
+        case Shape.Label(name, size)
+        {{
+            let second: i32 = name;
+
+            return size + second as i64;
+        }}
+        case Dot {{ return 0; }}
+    }}
+}}
+
+func radius_of(pos shape: {subject}) -> i64?
+{{
+    if let Circle(radius, ..) = shape
+    {{
+        return radius;
+    }}
+
+    return none;
+}}
+"#
+        ));
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{subject}: {:#?}",
+            compilation.check_diagnostics()
+        );
+    }
+}
+
+#[test]
+fn payload_patterns_without_a_matching_field_are_rejected() {
+    for pattern in [
+        "Circle(center, size)",
+        "Circle(center, center = other, ..)",
+        "Circle(mut center, ..)",
+        "Circle(_, ..)",
+        "Circle(center)",
+    ] {
+        let compilation = compilation(&format!(
+            "{SHAPES}\nfunc test(pos shape: Shape)\n{{\n    match shape\n    {{\n        case {pattern} {{}}\n        \
+             case _ {{}}\n    }}\n}}\n"
+        ));
+
+        let errors = compilation
+            .check_diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
+            .map(bray_diagnostics::Diagnostic::kind)
+            .collect::<Vec<_>>();
+
+        assert_eq!(errors, [DiagnosticKind::CheckingIncompatiblePattern], "{pattern}");
+    }
+}
