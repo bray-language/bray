@@ -244,6 +244,24 @@ fn an_isolation_postcondition_holds_from_a_value_without_borrows() {
 }
 
 #[test]
+fn an_isolation_postcondition_needs_evidence_about_memory_that_others_share() {
+    let store = |owner: &str| {
+        format!(
+            "struct Handle {{ number: core.memory.{owner}<Number>; }}
+
+            func store(pos slot: &mut Handle, pos item: &Number, pos handle: Handle)
+                requires(isolated(storage = item.*, from = slot))
+                ensures(isolated(storage = item.*, from = slot)) {{ slot.* = handle; }}"
+        )
+    };
+
+    // Another handle to the same memory can lead to the item.
+    assert_unproven(&store("SharedOwner"));
+
+    assert_accepted(&store("OwnedPointer"));
+}
+
+#[test]
 fn a_store_behind_a_reference_in_an_owned_input_ends_its_isolation() {
     for (ty, store) in [
         ("Lent", "lent.holder.item = other;"),

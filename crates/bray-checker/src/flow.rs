@@ -102,7 +102,7 @@ pub use recursion::{
     CallSizes, CalledWith, InputChanges, InputSize, RecursiveCall, RemainingFunction, endless_call, input_sizes,
 };
 pub use suspension::{KeptValue, kept_values};
-pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches, written_value};
+pub use terminal::{TerminalBreach, TerminalTypes, terminal_breaches};
 pub use terms::{BodyTerms, BodyValueName, PredicateCondition, TermAnalysis, TermState};
 pub use types::{BodyTypes, ContainedParts};
 pub use unproven::{

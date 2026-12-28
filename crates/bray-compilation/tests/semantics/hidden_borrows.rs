@@ -7,12 +7,15 @@ use crate::test_support::compilation;
 const DECLARATIONS: &str = r#"
     module app;
 
+    using core.memory;
+
     struct Node { mut link: (&u32)?; mut value: u32; }
     struct Cell<E> { mut item: E?; }
 
     trait Combine { consume func combine(pos other: Self); }
     trait Copying { mut func copy_part(); }
     trait Sink<E> { mut func put(pos item: E); }
+    trait Render<D> { func render(pos destination: &mut D); }
 "#;
 
 /// Checks declarations and compares the source of each borrow that they store behind a borrow that a trait hides.
@@ -124,6 +127,13 @@ fn an_implementation_cannot_store_a_borrow_behind_one_that_its_trait_hides() {
              }",
             "self.first[1] = moved",
         ),
+        // Memory that the destination owns can hold borrows, which could end up in guarded storage of the value.
+        (
+            "struct Names { items: core.memory.OwnedPointer<&u32>; }
+             impl &V(Render<Names>) with(V: Render<Names>)
+             { func render(pos destination: &mut Names) { self.*(Render<Names>).render(destination); } }",
+            "self.*(Render<Names>).render(destination)",
+        ),
     ] {
         assert_hidden(declarations, &[store]);
     }
@@ -170,6 +180,10 @@ fn an_implementation_can_store_what_generic_code_sees_or_what_holds_no_borrow() 
          struct Attacher {}
          impl Attacher(Attach<&u32>)
          { func attach(pos cell: &mut Cell<&u32>, pos holder: Holder<&u32>) { cell.item = holder.item; } }",
+        // Nobody lends the memory that the destination owns, and the bytes in it hold no borrow.
+        "struct Text { bytes: core.memory.OwnedPointer<u8>; mut count: usize; }
+         impl &V(Render<Text>) with(V: Render<Text>)
+         { func render(pos destination: &mut Text) { self.*(Render<Text>).render(destination); } }",
         // This function doesn't implement a trait member, so its callers see its types.
         "struct Holder { node: &mut Node; other: &mut Node; }
          func link(pos holder: Holder) { holder.node.link = &holder.other.value; }",
