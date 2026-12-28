@@ -547,9 +547,7 @@ impl Compilation {
             .map_err(FactQueryError::SemanticValueStore)?;
 
         // A condition can name a type member, which the implementation gives a type.
-        let checker = self
-            .checker_context(cancellation)?
-            .with_implementation_witnesses([instance]);
+        let checker = self.checker_context(cancellation)?.with_implementation_witnesses([instance]);
 
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
         let promised = self.declared_constraints(&BTreeSet::from([owner]), cancellation)?;

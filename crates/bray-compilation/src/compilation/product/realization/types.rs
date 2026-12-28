@@ -268,6 +268,7 @@ impl Compilation {
         }
 
         let binding_context = self.binding_context(cancellation)?;
+
         let contextual_self = self
             .codegen_instance_contextual_self(owner, cancellation)?
             .and_then(|substitution| values.generic_substitution_data(substitution).contextual_self());

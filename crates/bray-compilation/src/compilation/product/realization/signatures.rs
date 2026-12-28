@@ -14,7 +14,7 @@ use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::super::checker::CompilationCheckerContext;
 use super::super::specialization::ConcreteCodegenInstance;
-use super::contextual_self::{substitute_contextual_self};
+use super::contextual_self::substitute_contextual_self;
 use super::support::{
     callable_type_signature, codegen_checker_error, invocation_signature, is_void_result, void_signature,
 };

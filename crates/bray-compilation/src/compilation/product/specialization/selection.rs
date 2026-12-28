@@ -10,8 +10,8 @@ use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
 use crate::compilation::implementation::{implementation_callable_instance, implementation_fulfillments};
 use crate::compilation::product::realization::{
-    substitute_callable_instance, substitute_contextual_self,
-    substitute_contextual_self_in_application, substitute_contextual_self_in_substitution,
+    substitute_callable_instance, substitute_contextual_self, substitute_contextual_self_in_application,
+    substitute_contextual_self_in_substitution,
 };
 use crate::compilation::product::specialization::identity::encoding::structural_type_identity;
 use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
