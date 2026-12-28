@@ -2946,6 +2946,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::ConvertNumberByRule
+        | DiagnosticNoteKind::ConstructFromFields
+        | DiagnosticNoteKind::ConstructVariant
+        | DiagnosticNoteKind::DereferenceCallable
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::NameBelongsOutsideFile
         | DiagnosticNoteKind::PropagateNullableValue
@@ -3602,6 +3605,14 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingAmbiguousCandidate => MessageTemplate::new(CHECKING_AMBIGUOUS_CANDIDATE),
         DiagnosticKind::CheckingIncompatibleCandidate => MessageTemplate::new(CHECKING_INCOMPATIBLE_CANDIDATE),
         DiagnosticKind::CheckingUnnamedArgument => MessageTemplate::new(CHECKING_UNNAMED_ARGUMENT),
+        DiagnosticKind::CheckingNoUnnamedConstructor => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this type has no constructor without a name",
+        )]),
+        DiagnosticKind::CheckingUncallableValue => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a value of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" can't be called"),
+        ]),
         DiagnosticKind::CheckingTargetRepresentationUnavailable => {
             MessageTemplate::new(CHECKING_TARGET_REPRESENTATION_UNAVAILABLE)
         }
@@ -3970,6 +3981,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::PropagateNullableValue
         | DiagnosticNoteKind::PropagateResult
         | DiagnosticNoteKind::ConvertNumberByRule
+        | DiagnosticNoteKind::ConstructFromFields
+        | DiagnosticNoteKind::ConstructVariant
+        | DiagnosticNoteKind::DereferenceCallable
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection => expression_note_template(kind),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
@@ -4053,7 +4067,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ExternalToolExitRequiresCorrection
         | DiagnosticNoteKind::RuntimeArtifactMustBeUsable
         | DiagnosticNoteKind::ExecutableEntrypointRequired
-        | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => product_note_template(kind),
+        | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
+        | DiagnosticNoteKind::DocumentFailureLocation
+        | DiagnosticNoteKind::RebuildRetainedProduct => product_note_template(kind),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
@@ -4067,15 +4083,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TestDirectiveRequirements => MessageTemplate::new(NOTE_TEST_DIRECTIVE_REQUIREMENTS),
         DiagnosticNoteKind::UniqueTestIdentityRequired => MessageTemplate::new(NOTE_UNIQUE_TEST_IDENTITY_REQUIRED),
         DiagnosticNoteKind::PublicDependencyRequired => MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED),
-        DiagnosticNoteKind::DocumentFailureLocation => MessageTemplate::new(&[
-            MessageTemplatePart::Text("the document parser reported line "),
-            MessageTemplatePart::Arg(DiagnosticArgName::DocumentLine),
-            MessageTemplatePart::Text(", column "),
-            MessageTemplatePart::Arg(DiagnosticArgName::DocumentColumn),
-        ]),
-        DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "build the selected product again before requesting a no-build run",
-        )]),
         DiagnosticNoteKind::RequireDisposableType => MessageTemplate::new(NOTE_REQUIRE_DISPOSABLE_TYPE),
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
@@ -4177,6 +4184,15 @@ const fn product_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => {
             MessageTemplate::new(NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT)
         }
+        DiagnosticNoteKind::DocumentFailureLocation => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the document parser reported line "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DocumentLine),
+            MessageTemplatePart::Text(", column "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DocumentColumn),
+        ]),
+        DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "build the selected product again before requesting a no-build run",
+        )]),
         _ => panic!("only a note about a product has a template here"),
     }
 }
@@ -4235,6 +4251,15 @@ const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PropagateResult => MessageTemplate::new(NOTE_PROPAGATE_RESULT),
         DiagnosticNoteKind::ConvertNumberByRule => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`as` converts a number only when every value of its type fits. `std.convert` returns an error for an integer that doesn't fit, and `std.numeric` has `round_to`, `truncate_to`, `saturate_to` and `wrap_to`.",
+        )]),
+        DiagnosticNoteKind::ConstructFromFields => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "write the values of the fields in braces after the name of the type, as in `Point { x = 1, y = 2 }`, or call a constructor with a name.",
+        )]),
+        DiagnosticNoteKind::ConstructVariant => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a value of a union is one of its variants. Name the variant, as in `Shape.Circle(radius = 2)`.",
+        )]),
+        DiagnosticNoteKind::DereferenceCallable => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the callable is behind a borrow or in a box. Write `.*` before the arguments, as in `action.*(1)`.",
         )]),
         _ => panic!("only a note about an expression has a template here"),
     }

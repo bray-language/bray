@@ -690,12 +690,12 @@ fn a_comparison_read_as_generic_arguments_suggests_parentheses() {
     let compilation = compilation(source);
     let diagnostics = compilation.check_diagnostics();
 
-    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUncallableValue);
 
     let selection = diagnostics
-        .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+        .by_kind(DiagnosticKind::CheckingUncallableValue)
         .next()
-        .expect("the call of a local value has no candidate");
+        .expect("a number can't be called");
 
     assert!(
         selection

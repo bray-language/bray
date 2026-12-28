@@ -193,6 +193,12 @@ define_diagnostic_categories! {
     StoredTypeRequiresIndirection,
     /// `as` only converts numbers where every value fits, and the standard library has the other conversions.
     ConvertNumberByRule,
+    /// Write the values of the fields in braces, because the struct has no constructor without a name.
+    ConstructFromFields,
+    /// Name a variant, because a union is constructed through one of its variants.
+    ConstructVariant,
+    /// Write `.*` before the arguments, because the callable lies behind a borrow or in a box.
+    DereferenceCallable,
     /// A type gets a conversion through an implementation.
     ImplementConversion,
     /// A module or an imported declaration already has a name, and a declaration can't hide it.
@@ -559,6 +565,9 @@ impl DiagnosticNoteKind {
             Self::PredicateControlFlowRequiresConstHelper => "predicate_control_flow_requires_const_helper",
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
             Self::ConvertNumberByRule => "convert_number_by_rule",
+            Self::ConstructFromFields => "construct_from_fields",
+            Self::ConstructVariant => "construct_variant",
+            Self::DereferenceCallable => "dereference_callable",
             Self::ImplementConversion => "implement_conversion",
             Self::NameBelongsOutsideFile => "name_belongs_outside_file",
             Self::PropagateNullableValue => "propagate_nullable_value",

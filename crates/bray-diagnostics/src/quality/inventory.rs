@@ -909,6 +909,8 @@ impl DiagnosticKind {
                 &[SelectionKind, SelectionRejections],
                 primary_components!(&[SelectionKind, SelectionRejections]),
             ),
+            Self::CheckingNoUnnamedConstructor => Self::quality_source(&[], primary_components!(&[])),
+            Self::CheckingUncallableValue => Self::quality_source(&[ActualType], primary_components!(&[ActualType])),
             Self::CheckingUnnamedArgument => Self::quality_source(
                 &[ReferencedName],
                 &[

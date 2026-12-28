@@ -175,6 +175,7 @@ mod type_conditions;
 mod type_cycles;
 mod type_members;
 mod type_requirements;
+mod uncallable_callees;
 mod unfinished_programs;
 mod unfinished_values;
 mod unread_variables;
