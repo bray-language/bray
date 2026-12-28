@@ -108,24 +108,33 @@ impl Compilation {
         Ok(bodies)
     }
 
+    /// Whether a body has to end normally: it promises so, or it computes a value that the program needs to start.
+    pub(in crate::compilation::lowering) fn has_to_end(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        if key.is_static_initializer() || key.computes_constant() {
+            return Ok(true);
+        }
+
+        if key.kind() == BoundUnitKind::RuntimeDefault {
+            let body = self.visible_body_with_cancellation(key, cancellation)?;
+            let body = body.value().as_ref();
+
+            return Ok(body.is_some_and(|body| body.facts().keeps_apart_from_capacity(ExecutionProperty::Total)));
+        }
+
+        Ok(!self.total_scopes(key, cancellation)?.is_empty())
+    }
+
     /// Returns what a body can run, unless it doesn't promise to end normally or has errors.
     fn reached_bodies(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<Option<BTreeSet<BoundUnitKey>>, FactQueryError> {
-        let is_total = if key.is_static_initializer() || key.computes_constant() {
-            true
-        } else if key.kind() == BoundUnitKind::RuntimeDefault {
-            let body = self.visible_body_with_cancellation(key, cancellation)?;
-            let body = body.value().as_ref();
-
-            body.is_some_and(|body| body.facts().keeps_apart_from_capacity(ExecutionProperty::Total))
-        } else {
-            !self.total_scopes(key, cancellation)?.is_empty()
-        };
-
-        if !is_total {
+        if !self.has_to_end(key, cancellation)? {
             return Ok(None);
         }
 
@@ -434,5 +443,52 @@ impl Compilation {
         self.add_constants(mir, reached, cancellation)?;
 
         self.add_relied_requirements(key, mir, reached, cancellation)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_profile::ProfileQueryKind;
+    use bray_symbols::ProductKind;
+
+    use crate::test_support::{package_identity, source_input};
+    use crate::{
+        Compilation, CompilationOptions, CompilationProfileConfiguration, CompilationProfileMode, CompilationRequest,
+        SelectedTarget, WorkerBudget,
+    };
+
+    #[test]
+    fn a_body_that_has_to_end_is_checked_once() {
+        let source = "module app;
+            static LIMIT: i32 = 4;
+            const func limit() -> i32 { return 3; }
+            func double(pos value: i32 = limit()) -> i32 executes(total) { return value; }
+            func main() { let _ = double(); let _ = LIMIT; }";
+
+        let options =
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline());
+
+        let request = CompilationRequest::with_options(package_identity(), vec![source_input(source, 0)], options)
+            .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
+
+        let compilation = Compilation::load(request);
+
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
+
+        let report = compilation.profile_report().expect("the compilation must have a profile");
+
+        let evaluations = |kind: ProfileQueryKind| {
+            let query = report.queries.iter().find(|query| query.id == kind.id());
+
+            query.map(|query| query.evaluations)
+        };
+
+        // Only `main` doesn't have to end. The others are `double`, its default value, `limit` and the start of `LIMIT`.
+        assert_eq!(evaluations(ProfileQueryKind::LoweredUnit), Some(4));
+        assert_eq!(evaluations(ProfileQueryKind::UnitCheck), Some(1));
     }
 }
