@@ -5,7 +5,9 @@ use bray_symbols::{
     ExternalSymbolKey, SymbolKey, SymbolKeyData, SymbolKind, SymbolOrdinal, SynthesizedSymbolKey, SynthesizedSymbolRole,
 };
 
-use crate::decode::{DecodeBudget, read_number as decode_number, read_optional_number as decode_optional_number, wire_error};
+use crate::decode::{
+    DecodeBudget, read_number as decode_number, read_optional_number as decode_optional_number, wire_error,
+};
 pub(super) use crate::external_key::write_external_key;
 use crate::tag::WireTag;
 use crate::{
@@ -44,10 +46,9 @@ pub(crate) fn read_symbol_reference(
     let shape = read_number(reader, InterfaceValidationField::SymbolReferenceShape)?;
 
     match shape {
-        1 => Ok(InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(read_number(
-            reader,
-            InterfaceValidationField::Declaration,
-        )?))),
+        1 => Ok(InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(
+            read_number(reader, InterfaceValidationField::Declaration)?,
+        ))),
         2 => Ok(InterfaceSymbolReference::Dependency {
             dependency: DependencyInterfaceId::new(read_number(reader, InterfaceValidationField::Dependency)?),
             key: read_external_key(reader, context)?,

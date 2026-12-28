@@ -73,8 +73,8 @@ mod tests {
 
     use super::super::decode_semantics;
     use super::super::test_support::{
-        Resolver, interface_surface, local_by_kind as symbol_reference, owned_section_views, owned_sections, UNKNOWN_TAG,
-        record_range,
+        Resolver, UNKNOWN_TAG, interface_surface, local_by_kind as symbol_reference, owned_section_views,
+        owned_sections, record_range,
     };
     use crate::semantic::codec::encode_semantics;
     use crate::test_support::{module_key as test_module_key, named_key};

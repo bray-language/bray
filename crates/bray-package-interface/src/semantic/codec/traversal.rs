@@ -4,8 +4,8 @@ use std::sync::Arc;
 use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisitor};
 
 use super::common::{
-    SemanticDecodeContext, invalid_discriminant, invalid_semantic_value, map_wire_error, read_count, read_string,
-    read_symbol_reference, read_number, write_count, write_symbol_reference,
+    SemanticDecodeContext, invalid_discriminant, invalid_semantic_value, map_wire_error, read_count, read_number,
+    read_string, read_symbol_reference, write_count, write_symbol_reference,
 };
 use crate::validation::is_strictly_sorted;
 use crate::{

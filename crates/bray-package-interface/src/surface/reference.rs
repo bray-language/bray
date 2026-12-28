@@ -7,7 +7,7 @@ use bray_symbols::{
 
 use super::decoding::{invalid_discriminant, malformed, package_identity, read_string, read_tag, symbol_name};
 use super::model::MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS;
-use crate::decode::{DecodeBudget, read_optional_number, read_number};
+use crate::decode::{DecodeBudget, read_number, read_optional_number};
 use crate::{
     InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField,

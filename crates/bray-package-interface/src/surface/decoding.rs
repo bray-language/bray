@@ -7,7 +7,7 @@ use super::{
     DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency, InterfaceProductIdentity,
     InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
 };
-use crate::decode::{DecodeBudget, read_optional_number, read_number, wire_error};
+use crate::decode::{DecodeBudget, read_number, read_optional_number, wire_error};
 use crate::semantic::decode_variant;
 use crate::tag::WireTag;
 use crate::validation::is_strictly_sorted;

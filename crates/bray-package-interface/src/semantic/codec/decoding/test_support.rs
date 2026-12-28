@@ -76,6 +76,7 @@ pub(super) fn owned_sections(sections: &[EncodedSemanticSection]) -> Vec<OwnedSe
 
 pub(super) fn record_range(payload: &[u8], table_index: usize, record_index: usize) -> Range<usize> {
     let table = table_range(payload, table_index);
+
     let (count, directory_start) = table_count(payload, table.start);
 
     if record_index >= count {
@@ -96,6 +97,7 @@ pub(super) fn record_range_with_local_owner(
     owner: bray_symbols::InterfaceSymbolId,
 ) -> Range<usize> {
     let table = table_range(payload, table_index);
+
     let (count, _) = table_count(payload, table.start);
 
     (0..count)
@@ -110,7 +112,9 @@ pub(super) fn record_range_with_local_owner(
 
 pub(super) fn append_record(payload: &mut Vec<u8>, table_index: usize, record: &[u8]) {
     let table = table_range(payload, table_index);
+
     let (count, directory_start) = table_count(payload, table.start);
+
     let payload_start = directory_start + count * 8;
     let payload_length = table.end - payload_start;
 
@@ -142,6 +146,7 @@ pub(super) fn append_record(payload: &mut Vec<u8>, table_index: usize, record: &
 
 pub(super) fn record_directory_entry(payload: &[u8], table_index: usize, record_index: usize) -> Range<usize> {
     let table = table_range(payload, table_index);
+
     let (count, directory_start) = table_count(payload, table.start);
 
     if record_index >= count {
@@ -158,6 +163,7 @@ fn table_range(payload: &[u8], table_index: usize) -> Range<usize> {
 
     for current_table in 0..=table_index {
         let (count, directory_start) = table_count(payload, table_start);
+
         let payload_start = directory_start + count * 8;
 
         let payload_length = if count == 0 {

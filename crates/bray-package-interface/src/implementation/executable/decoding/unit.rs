@@ -15,7 +15,7 @@ use bray_base::WireReader;
 
 use super::super::support::{
     ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, broken_rule, malformed, read_count,
-    read_optional, read_number, slot_index, unknown_tag, wire_error,
+    read_number, read_optional, slot_index, unknown_tag, wire_error,
 };
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
@@ -946,7 +946,7 @@ mod tests {
             assert!(matches!(
                 decode_projection(&bytes[..bytes.len() - 1], &symbols),
                 Err(ExecutableTemplateDecodeError::Validation(
-                    crate::InterfaceValidationError::Truncated { ..  }
+                    crate::InterfaceValidationError::Truncated { .. }
                 ))
             ));
 

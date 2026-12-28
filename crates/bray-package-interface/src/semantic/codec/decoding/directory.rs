@@ -1,4 +1,4 @@
-use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference, read_number};
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_number, read_symbol_reference};
 use crate::tag::WireTag;
 use crate::{
     InterfaceLimit, InterfaceSectionTag, InterfaceSemanticRecord, InterfaceSemanticRecordKind,

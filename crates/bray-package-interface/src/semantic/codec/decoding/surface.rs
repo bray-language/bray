@@ -1,6 +1,6 @@
 use super::common::{decode_tag, validate_record_count};
 use crate::semantic::codec::common::{
-    SemanticDecodeContext, map_wire_error, read_count, read_string, read_symbol_reference, read_number,
+    SemanticDecodeContext, map_wire_error, read_count, read_number, read_string, read_symbol_reference,
 };
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;

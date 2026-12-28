@@ -5,7 +5,7 @@ use bray_runtime_interface::{ExecutionLaneRequirement, ProtectedFrameAbiOperatio
 
 use crate::{ExecutableTemplateField, InterfaceMalformedCause, InterfaceSymbolResolver};
 
-use super::super::support::{malformed, read_bool, read_optional, read_number, slot_index, unknown_tag};
+use super::super::support::{malformed, read_bool, read_number, read_optional, slot_index, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
@@ -48,7 +48,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }),
             2 => Ok(Operation::ResumeFrame {
                 frame: self.frame_id()?,
-                state: bray_ir::MirFrameStateId::new(read_number(&mut self.reader, ExecutableTemplateField::FrameState)?),
+                state: bray_ir::MirFrameStateId::new(read_number(
+                    &mut self.reader,
+                    ExecutableTemplateField::FrameState,
+                )?),
                 storage: self.storage_id()?,
                 runtime: self.runtime_reference()?,
             }),
@@ -171,23 +174,25 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
                 let optional_result = read_bool(&mut self.reader, ExecutableTemplateField::FrameOptionalResult)?;
 
-                let completion_state = match read_number(&mut self.reader, ExecutableTemplateField::FrameCompletionState)?
-                {
-                    0 => None,
-                    1 => Some(bray_ir::MirFrameStateId::new(read_number(
-                        &mut self.reader,
-                        ExecutableTemplateField::FrameCompletionState,
-                    )?)),
-                    other => return Err(unknown_tag(ExecutableTemplateField::FrameCompletionState, other)),
-                };
+                let completion_state =
+                    match read_number(&mut self.reader, ExecutableTemplateField::FrameCompletionState)? {
+                        0 => None,
+                        1 => Some(bray_ir::MirFrameStateId::new(read_number(
+                            &mut self.reader,
+                            ExecutableTemplateField::FrameCompletionState,
+                        )?)),
+                        other => return Err(unknown_tag(ExecutableTemplateField::FrameCompletionState, other)),
+                    };
 
                 let synchronous_disposal = self.synchronous_disposal()?;
                 let state_count = self.count(ExecutableTemplateField::FrameStateCount)?;
                 let mut states = self.items(state_count)?;
 
                 for _ in 0..state_count {
-                    let state =
-                        bray_ir::MirFrameStateId::new(read_number(&mut self.reader, ExecutableTemplateField::FrameState)?);
+                    let state = bray_ir::MirFrameStateId::new(read_number(
+                        &mut self.reader,
+                        ExecutableTemplateField::FrameState,
+                    )?);
 
                     let entry = self.block_id()?;
 
@@ -213,10 +218,8 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn synchronous_disposal(&mut self) -> Result<Option<bray_ir::MirFrameStateId>, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::FrameSynchronousDisposal;
 
-        Ok(
-            read_optional(&mut self.reader, field, |reader| read_number(reader, field))?
-                .map(bray_ir::MirFrameStateId::new),
-        )
+        Ok(read_optional(&mut self.reader, field, |reader| read_number(reader, field))?
+            .map(bray_ir::MirFrameStateId::new))
     }
 }
 
