@@ -70,6 +70,7 @@ pub enum DiagnosticArgName {
     ActualType,
     /// Type of the first of several values that need one type.
     FirstValueType,
+    ConflictingType,
     /// Byte that participates in the diagnostic.
     Byte,
     /// Number of bytes that participate in the diagnostic.
@@ -336,6 +337,7 @@ impl DiagnosticArgName {
             Self::ActualTargetValue => "actual_target_value",
             Self::ActualType => "actual_type",
             Self::FirstValueType => "first_value_type",
+            Self::ConflictingType => "conflicting_type",
             Self::Byte => "byte",
             Self::ByteCount => "byte_count",
             Self::Character => "character",

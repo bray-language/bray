@@ -1,28 +1,8 @@
 trusted module bray.standard_library_tests.format;
 
 using std.format;
-using std.format.BooleanFormat;
-using std.format.ByteSinkFormatting;
-using std.format.CharacterFormat;
-using std.format.CountingSinkFormatting;
-using std.format.FixedSinkFormatting;
-using std.format.I8Format;
-using std.format.I16Format;
-using std.format.I128Format;
-using std.format.I32Format;
-using std.format.I64Format;
-using std.format.IsizeFormat;
-using std.format.StringFormat;
-using std.format.TextSinkFormatting;
-using std.format.U8Format;
-using std.format.U16Format;
-using std.format.U128Format;
-using std.format.U32Format;
-using std.format.U64Format;
-using std.format.UsizeFormat;
 using std.bytes;
 using std.io;
-using std.io.WriterFormattingSink;
 using std.string;
 using std.testing;
 

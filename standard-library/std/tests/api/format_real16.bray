@@ -3,9 +3,6 @@ module bray.standard_library_tests.format_real16;
 
 using std.bytes;
 using std.format;
-using std.format.C32Format;
-using std.format.FixedSinkFormatting;
-using std.format.R16Format;
 using std.string;
 using std.testing;
 

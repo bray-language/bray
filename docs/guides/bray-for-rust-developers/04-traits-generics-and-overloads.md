@@ -175,9 +175,9 @@ Run `bray run` to add:
 Keep dry
 ```
 
-`NoticeLabel` is a name for the implementation. It isn't another type or a wrapper around `Notice`, and we still pass a `Notice` to `print_label`. Our earlier `impl Item(Label)` is unnamed. Both forms fulfill a trait application, but a named implementation can be imported by name or listed in an implementation overload family.
+`NoticeLabel` is a name for the implementation. It isn't another type or a wrapper around `Notice`, and we still pass a `Notice` to `print_label`. Our earlier `impl Item(Label)` is unnamed. Both forms fulfill a trait application, but a named implementation can also have a `using` declaration of its own or be listed in an implementation overload family.
 
-All of these declarations are in `app`, so both implementations already participate here. Across modules or packages, trait implementations participate through explicit `using` declarations or re-exports. That explains the imports from part 3, such as `using std.collection.ListReadIterable;`. Depending on the package alone doesn't silently bring all its implementations into play. Inherent implementations follow the owning-package rule from the previous section instead.
+All of these declarations are in `app`, so both implementations already participate here. An implementation of another package participates when a `using` declaration covers it. A `using` of a module covers all implementations in it, so `using std.collection;` from part 3 also let us loop over a list. Depending on the package alone doesn't silently bring its implementations into play. Inherent implementations follow the owning-package rule from the previous section instead.
 
 ## Return the implementation's associated type
 

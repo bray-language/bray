@@ -11,8 +11,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceId;
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ModuleSurfaceQuery, ModuleSymbolId, SymbolGraph, SymbolOrigin,
-    SymbolQueryRequest,
+    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationSymbolId, ModuleSurfaceQuery, ModuleSymbolId,
+    SymbolGraph, SymbolOrigin, SymbolQueryRequest,
 };
 use bray_syntax::{AccessExpressionSyntax, PathSyntax, SyntaxKind};
 
@@ -20,13 +20,15 @@ use crate::compilation::Compilation;
 use crate::compilation::tooling::{VisitEnd, declaration_containers};
 use crate::fact::{CancellationToken, FactQueryError, QueryPriority};
 
-/// A `using` declaration that only names can use.
+/// A `using` declaration that can be unused.
 struct UsingCandidate<'declarations> {
     module: ModuleSymbolId,
     declaration: &'declarations DeclarationRecord,
     target: AnySymbolId,
     /// Whether the declaration also makes internal names of its target available.
     internal_scope: bool,
+    /// The implementations of other packages that the declaration brings in.
+    implementations: BTreeSet<ImplementationSymbolId>,
 }
 
 impl Compilation {
@@ -52,12 +54,13 @@ impl Compilation {
 
         let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
 
-        let activating_usings = participation
-            .value()
-            .implementations()
-            .iter()
-            .flat_map(|implementation| implementation.evidence().using_declarations().iter().copied())
-            .collect::<BTreeSet<_>>();
+        let mut implementations = BTreeMap::<SyntaxAnchor, BTreeSet<ImplementationSymbolId>>::new();
+
+        for participant in participation.value().implementations() {
+            for using in participant.evidence().using_declarations() {
+                implementations.entry(*using).or_default().insert(participant.implementation());
+            }
+        }
 
         let mut candidates = Vec::new();
 
@@ -77,10 +80,6 @@ impl Compilation {
                     .declaration(using.declaration())
                     .expect("validated using has a declaration");
 
-                if activating_usings.contains(&declaration.syntax_anchor()) {
-                    continue;
-                }
-
                 let internal_scope = using.permits_internal_access()
                     && !matches!(using.target(), AnySymbolId::Package(_))
                     && symbols
@@ -92,11 +91,15 @@ impl Compilation {
                     declaration,
                     target: using.target(),
                     internal_scope,
+                    implementations: implementations.remove(&declaration.syntax_anchor()).unwrap_or_default(),
                 });
             }
         }
 
-        let used = self.used_candidates(&candidates, symbols, declarations, cancellation)?;
+        let mut used = self.used_candidates(&candidates, symbols, declarations, cancellation)?;
+
+        add_needed_for_implementations(&candidates, &mut used);
+
         let mut diagnostics = DiagnosticBag::new();
 
         for UsingCandidate { declaration, .. } in candidates
@@ -259,5 +262,29 @@ impl Compilation {
         };
 
         path.identifier_tokens().map(|token| token.text().to_owned()).collect()
+    }
+}
+
+/// Adds the positions of the candidates that no name uses, but that bring in implementations which no other `using` of
+/// their module brings in. Whether the package needs an implementation isn't known here, so such a `using` counts as
+/// used.
+fn add_needed_for_implementations(candidates: &[UsingCandidate<'_>], used: &mut BTreeSet<usize>) {
+    let mut unnamed = (0..candidates.len())
+        .filter(|index| !used.contains(index) && !candidates[*index].implementations.is_empty())
+        .collect::<Vec<_>>();
+
+    // A `using` that brings in more makes a narrower one unnecessary.
+    unnamed.sort_by_key(|index| std::cmp::Reverse(candidates[*index].implementations.len()));
+
+    for index in unnamed {
+        let candidate = &candidates[index];
+
+        let is_covered = used.iter().map(|other| &candidates[*other]).any(|other| {
+            other.module == candidate.module && candidate.implementations.is_subset(&other.implementations)
+        });
+
+        if !is_covered {
+            used.insert(index);
+        }
     }
 }

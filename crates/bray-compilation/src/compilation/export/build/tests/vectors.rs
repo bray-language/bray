@@ -51,7 +51,7 @@ fn a_constant_reports_a_division_of_a_vector_by_zero() {
 fn a_vector_converts_only_with_a_built_in_conversion_of_its_elements() {
     let converted = |target| {
         errors(&format!(
-            "using std.simd.SimdConvert;
+            "using std.simd;
              impl ByteConvert = u8(ConvertTo<i8>) {{ consume func convert() -> i8 {{ return 42; }} }}
              func check() {{ let value = std.simd.Simd<u8, 4>.splat(200) as std.simd.Simd<{target}, 4>; }}"
         ))
@@ -66,7 +66,7 @@ fn generic_code_converts_a_vector_whose_constraints_it_states() {
     let widened = |constraints| {
         errors(&format!(
             "using std.numeric;
-             using std.simd.SimdConvert;
+             using std.simd;
              func widened<T>(pos values: std.simd.Simd<T, 4>) -> std.simd.Simd<i64, 4>
                  with(T: Copyable, vector_element<T>(){constraints})
              {{ return values as std.simd.Simd<i64, 4>; }}"

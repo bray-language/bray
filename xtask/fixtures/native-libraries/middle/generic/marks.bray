@@ -1,8 +1,13 @@
 module marks;
 
-using fixture.base.marks;
+using fixture.base.marks.Holder;
+using fixture.base.marks.Key;
+using fixture.base.marks.Marked;
+using fixture.base.marks.hold;
+using fixture.base.marks.hold_key;
+using fixture.base.marks.shared_mark;
 
-// The base package has another implementation, which doesn't take part here.
+// The base package has another implementation, which no `using` brings in here.
 impl OtherMark = fixture.base.marks.Key(fixture.base.marks.Marked)
 {
     func mark() -> i32

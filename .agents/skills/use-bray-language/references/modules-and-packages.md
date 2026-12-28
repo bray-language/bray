@@ -158,6 +158,8 @@ local `internal` and `trusted` do not supply a dependency. Enabled split contrib
 dependencies. Independent block modules do not inherit them. Same-module references need no self-import.
 Built-in ambient names and `target` properties remain ambient. Named core modules require `using`.
 
+A `using` also brings in the trait implementations that its path covers, for the whole package. Write `using std.collection;` to loop over a list or compare it, instead of a `using` for each implementation. When two implementations of the same trait for the same type would be brought in, use a narrower path to keep one of them out.
+
 
 [`using`](https://github.com/lejmer/bray/blob/develop/docs/language/modules-and-packages/using-declarations.md) records that the current module intentionally depends on a visible package, module, or declaration path. References remain qualified because `using` participates in checking and tooling without changing unqualified name lookup.
 

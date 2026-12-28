@@ -5,7 +5,6 @@ using core.memory;
 using std.bytes;
 using std.channel;
 using std.io;
-using std.io.StandardErrorWriter;
 using std.memory;
 using std.run;
 using std.string;

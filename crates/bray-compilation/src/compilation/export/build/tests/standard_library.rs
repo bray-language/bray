@@ -3130,12 +3130,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             trusted module app;
 
             using std.format;
-            using std.format.ByteSinkFormatting;
-            using std.format.StringFormat;
-            using std.format.I32Format;
-            using std.format.U32Format;
             using std.io;
-            using std.io.WriterFormattingSink;
 
             struct RecordingWriter
             {

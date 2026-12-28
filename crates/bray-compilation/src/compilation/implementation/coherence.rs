@@ -10,8 +10,8 @@ use bray_diagnostics::{
 };
 use bray_symbols::{
     AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSymbolId,
-    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, SemanticValueStore,
-    SemanticValueStoreError, SymbolGraph, SymbolOrigin, diagnostic_symbol_kind,
+    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, ParticipatingImplementation,
+    SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -62,8 +62,7 @@ impl Compilation {
 
         let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
 
-        // The published coherence result owns its merged diagnostic bag.
-        let mut diagnostics = participation.diagnostics().clone();
+        let mut diagnostics = DiagnosticBag::new();
 
         let families = self.resolve_implementation_families(&binding_context, imported, index.value(), cancellation)?;
 
@@ -133,9 +132,9 @@ impl Compilation {
                             self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
 
                         // A source implementation with the key of a built-in one adds nothing.
-                        let hint = |participant: Option<&bray_symbols::ParticipatingImplementation>| {
-                            if participant.is_some_and(|participant| {
-                                participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
+                        let note = |other: Option<&ParticipatingImplementation>| {
+                            if other.is_some_and(|other| {
+                                other.evidence().kind() == ImplementationParticipationKind::CompilerKnown
                             }) {
                                 DiagnosticNoteKind::UseBuiltInImplementation
                             } else {
@@ -143,24 +142,14 @@ impl Compilation {
                             }
                         };
 
-                        add_participant_diagnostic(
+                        add_conflict(
                             &mut diagnostics,
-                            left_participant,
                             symbols,
                             DiagnosticKind::CheckingOverlappingImplementation,
-                            &left_context,
-                            right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                            hint(right_participant),
-                        );
-
-                        add_participant_diagnostic(
-                            &mut diagnostics,
-                            right_participant,
-                            symbols,
-                            DiagnosticKind::CheckingOverlappingImplementation,
-                            &right_context,
-                            left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                            hint(left_participant),
+                            [
+                                (left_participant, &left_context, note(right_participant)),
+                                (right_participant, &right_context, note(left_participant)),
+                            ],
                         );
 
                         continue;
@@ -179,8 +168,7 @@ impl Compilation {
 
             // The two subjects overlap, so both implementations belong to the family of the shared subject and trait.
             // A built-in implementation is always a member, and a declared one is a member once a family lists it.
-            let member = |header: &ImplementationHeader,
-                          participant: Option<&bray_symbols::ParticipatingImplementation>| {
+            let member = |header: &ImplementationHeader, participant: Option<&ParticipatingImplementation>| {
                 families.listed.contains(&header.implementation())
                     || participant.is_some_and(|participant| {
                         participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
@@ -195,24 +183,16 @@ impl Compilation {
 
             let right_context = self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
 
-            add_participant_diagnostic(
-                &mut diagnostics,
-                left_participant,
-                symbols,
-                DiagnosticKind::CheckingUngroupedImplementationOverloads,
-                &left_context,
-                right_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                DiagnosticNoteKind::GroupImplementationOverloads,
-            );
+            let note = DiagnosticNoteKind::GroupImplementationOverloads;
 
-            add_participant_diagnostic(
+            add_conflict(
                 &mut diagnostics,
-                right_participant,
                 symbols,
                 DiagnosticKind::CheckingUngroupedImplementationOverloads,
-                &right_context,
-                left_participant.and_then(|participant| participant_source_anchor(participant, symbols)),
-                DiagnosticNoteKind::GroupImplementationOverloads,
+                [
+                    (left_participant, &left_context, note),
+                    (right_participant, &right_context, note),
+                ],
             );
         }
 
@@ -604,39 +584,41 @@ fn bind_surface_path(
     }
 }
 
-fn add_participant_diagnostic(
+/// Reports a conflict at the place of each implementation: its declaration, or the first `using` that brings it in.
+fn add_conflict(
     diagnostics: &mut DiagnosticBag,
-    participant: Option<&bray_symbols::ParticipatingImplementation>,
-    symbols: &bray_symbols::SymbolGraph,
+    symbols: &SymbolGraph,
     kind: DiagnosticKind,
-    context: &ImplementationDiagnosticContext,
-    related: Option<SyntaxAnchor>,
-    note: DiagnosticNoteKind,
+    sides: [(
+        Option<&ParticipatingImplementation>,
+        &ImplementationDiagnosticContext,
+        DiagnosticNoteKind,
+    ); 2],
 ) {
-    let Some(participant) = participant else {
-        return;
-    };
+    let places = sides
+        .map(|(participant, ..)| participant.and_then(|participant| participant_source_anchor(participant, symbols)));
 
-    let participant_diagnostic =
-        |anchor| participant_diagnostic(anchor, kind, context, related).with_note(DiagnosticNote::new(note));
+    let is_same_using = places[0] == places[1];
 
-    match participant.evidence().kind() {
-        ImplementationParticipationKind::Declared => {
-            if let Some(anchor) = symbols.declaration_syntax_anchor(participant.implementation().into_any()) {
-                diagnostics.add(participant_diagnostic(anchor));
-            }
+    for (index, (_, context, note)) in sides.iter().enumerate() {
+        let Some(place) = places[index] else {
+            continue;
+        };
+
+        let (_, other_context, _) = sides[1 - index];
+
+        let other_place = places[1 - index].filter(|_| !is_same_using);
+
+        diagnostics.add(
+            participant_diagnostic(place, kind, context, other_place)
+                .with_arg(DiagnosticArg::conflicting_type(other_context.subject.clone()))
+                .with_note(DiagnosticNote::new(*note)),
+        );
+
+        // One `using` can bring in both, which is one problem.
+        if is_same_using {
+            break;
         }
-        ImplementationParticipationKind::ExplicitUsing => {
-            diagnostics.add_range(
-                participant
-                    .evidence()
-                    .using_declarations()
-                    .iter()
-                    .copied()
-                    .map(participant_diagnostic),
-            );
-        }
-        ImplementationParticipationKind::CompilerKnown => {}
     }
 }
 

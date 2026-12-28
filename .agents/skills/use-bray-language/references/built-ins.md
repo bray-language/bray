@@ -111,7 +111,7 @@ func same_ticket(pos left: Ticket, pos right: Ticket) -> bool
 
 The `==` operator selects the exact built-in `Equatable<Ticket>` trait and its exact `equals` member identity. A different trait or member with the same spelling does not participate. The overloadable operator surface and its trait mappings form a closed built-in set.
 
-A package dependency does not silently activate implementations of built-in traits. External implementations participate only when the implementation coherence rules make them available in the current domain.
+A package dependency does not silently activate implementations of built-in traits. An implementation of another package participates only when a `using` declaration covers it. A `using` of a module covers all its implementations.
 
 See [built-in trait implementations](https://github.com/lejmer/bray/blob/develop/docs/language/built-ins-and-standard-library/built-in-trait-implementations.md) and the [trait conversion and operator contracts](https://github.com/lejmer/bray/blob/develop/docs/language/types/traits.md).
 

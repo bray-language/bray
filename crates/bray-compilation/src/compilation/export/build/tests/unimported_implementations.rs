@@ -65,7 +65,20 @@ const API: &str = r#"
     func plain() -> Plain { return {}; }
 "#;
 
-/// Checks the body of a function that uses the module [`API`] of another package, and returns its errors.
+/// What the tests name of [`API`]. A `using` for the whole module would bring in its implementations.
+const NAMES: &str = "
+    using example.package.api.Converts;
+    using example.package.api.Fails;
+    using example.package.api.Labels;
+    using example.package.api.Limited;
+    using example.package.api.Pairs;
+    using example.package.api.Widget;
+    using example.package.api.Wrapper;
+    using example.package.api.plain;
+    using example.package.api.widget;
+";
+
+/// Checks the body of a function that uses [`API`] in another package, and returns its errors.
 fn errors(usings: &str, body: &str) -> Vec<(DiagnosticKind, String)> {
     let provider = compilation(API);
 
@@ -73,7 +86,7 @@ fn errors(usings: &str, body: &str) -> Vec<(DiagnosticKind, String)> {
 
     let source = format!(
         "module app;
-        using example.package.api;
+        {NAMES}
         {usings}
         func f() -> Result<i32, i32> {{ {body} return Ok(1); }}"
     );
@@ -169,8 +182,6 @@ fn a_loop_over_the_borrow_of_a_value_says_that_the_loop_borrows_it() {
         &provider,
         "module app;
         using example.package.api;
-        using example.package.api.WidgetCounts;
-        using example.package.api.CounterCounts;
         func f() { let widget = example.package.api.widget(); for count in &widget { _ = count; } }",
     );
 
@@ -209,7 +220,7 @@ fn the_constraints_of_generic_code_count_for_an_implementation_that_is_not_impor
     ] {
         let source = format!(
             "module app;
-            using example.package.api;
+            {NAMES}
             func f<T>(pos value: &example.package.api.Wrapper<T>){constraints} {{
                 _ = value(example.package.api.Labels).label();
                 _ = value.label();
@@ -260,7 +271,7 @@ fn an_implementation_that_is_not_imported_has_a_goal_state_diagnostic() {
 
     let consumer = execution_consumer(
         &provider,
-        "module app; using example.package.api; func f() { _ = example.package.api.widget().label(); }",
+        "module app; using example.package.api.widget; func f() { _ = example.package.api.widget().label(); }",
     );
 
     bray_testing::assert_goal_state_diagnostic_kind(

@@ -2,7 +2,6 @@ module same_thread_worker_task;
 
 using std.task;
 using std.thread;
-using std.thread.IdEquatable;
 
 async func pinned() -> bool
     requires(same_thread_execution())

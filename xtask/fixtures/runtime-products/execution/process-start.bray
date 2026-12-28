@@ -2,13 +2,11 @@
 trusted module process_start;
 
 using std.collection;
-using std.collection.ListElementIndex;
 using std.fs;
 using std.io;
 using std.path;
 using std.process;
 using std.testing;
-using std.path.PathEquatable;
 
 @abi(c)
 @symbol(name = "bray_process_state_change")

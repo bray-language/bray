@@ -35,5 +35,6 @@ mod trait_refinements;
 mod type_forms;
 mod unimported_implementations;
 mod unused_imports;
+mod used_implementations;
 mod vectors;
 mod witnesses;

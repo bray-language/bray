@@ -3,8 +3,6 @@ module bray.standard_library_tests.io_async;
 using std.bytes;
 using std.io;
 using std.numeric;
-using internal std.io.BufferedReaderSourceAsyncReader;
-using internal std.io.BufferedWriterSinkAsyncWriter;
 using std.testing;
 
 struct AsyncCountingWriter

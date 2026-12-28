@@ -4,8 +4,8 @@ Built-in traits can be implemented by ordinary packages when the trait contract 
 
 An implementation of a built-in trait is still an ordinary implementation declaration.
 
-It participates in a coherence domain only when it is declared in that domain or explicitly imported into it according
-to implementation coherence rules.
+It participates in a coherence domain only when it is declared in that domain or
+[brought in](../modules-and-packages/using-declarations.md#trait-implementations) by a `using` declaration of that domain.
 
 A package dependency does not silently activate dependency implementations for built-in traits.
 

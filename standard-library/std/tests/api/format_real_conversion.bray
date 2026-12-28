@@ -2,8 +2,6 @@ trusted module bray.standard_library_tests.format_real_conversion;
 
 using std.bytes;
 using std.format;
-using std.format.FixedSinkFormatting;
-using std.format.CountingSinkFormatting;
 using std.numeric;
 using std.testing;
 using internal std.format;

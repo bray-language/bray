@@ -14,7 +14,7 @@
       "diagnostic_source_tests": ["failed_lookup_preserves_shape_and_emits_structured_diagnostics"],
       "valid_source_tests": ["typed_paths_resolve_modules_declarations_overloads_and_members"],
       "boundary_tests": [
-        "direct_imported_declarations_bind_through_their_package_path",
+        "imported_packages_modules_and_named_implementations_use_typed_path_lookup",
         "source_modules_resolve_compiler_known_module_paths"
       ],
       "published": [{ "path": "crates/bray-bound-tree/src/bound_unit.rs", "item": "BoundUnit" }]
@@ -60,7 +60,7 @@
     {
       "name": "implementation-selection",
       "production": [{ "path": "crates/bray-compilation/src/compilation/implementation/selection.rs", "item": "Compilation::implementation_selection_result_with_cancellation" }],
-      "diagnostic_source_tests": ["ambiguous_implementation_usings_publish_structured_binding_diagnostics"],
+      "diagnostic_source_tests": ["two_implementations_that_are_brought_in_conflict_until_a_path_is_narrower"],
       "valid_source_tests": ["exact_queries_are_independently_cached_and_concurrently_stable"],
       "boundary_tests": ["compiler_known_participants_follow_the_selected_target"],
       "published": [{ "path": "crates/bray-symbols/src/semantic/implementation/requirement.rs", "item": "ImplementationRequirementKey" }]

@@ -2,13 +2,8 @@
 module bray.standard_library_tests.failure_text;
 
 using std.collection;
-using std.hash.StableHasherSink;
+using std.hash;
 using std.thread;
-using std.thread.IdEquatable;
-using std.thread.IdFormat;
-using std.thread.IdHashable;
-using std.thread.ThreadErrorFormat;
-using std.thread.ThreadNameErrorFormat;
 
 @test
 func thread_errors_name_the_code_of_the_system() -> Result<unit, std.memory.MemoryLayoutError>

@@ -78,9 +78,7 @@ async func main() -> Result<unit, std.io.IoError>
 pub(super) const FILE_OUTPUT: &str = r#"module file_output;
 
 using std.fs;
-using std.fs.FileWriter;
 using std.io;
-using std.io.BufferedWriterSinkWriter;
 using std.path;
 using std.testing;
 
@@ -241,10 +239,8 @@ pub(super) const PROCESS_PIPE_TRANSFER: &str = r#"module process_pipe_transfer;
 
 using std.collection;
 using std.io;
-using internal std.io.StandardInputReader;
 using std.path;
 using std.process;
-using internal std.process.ChildInputWriter;
 using std.testing;
 
 func main() -> Result<unit, std.io.IoError>

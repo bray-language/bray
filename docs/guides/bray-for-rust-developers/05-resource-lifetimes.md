@@ -128,11 +128,10 @@ Leave out the `sync_all` line, return `Ok(())` instead, and the Rust function st
 
 ```bray
 using std.fs;
-using std.fs.FileWriter;
 using std.path;
 ```
 
-`FileWriter` is the implementation of `std.io.Writer` for files. As we saw in part 4, a trait implementation from another package takes part only after we import it.
+As we saw in part 4, `using std.fs;` also brings in the implementation of `std.io.Writer` for files.
 
 Now add a packing slip that owns its file, and a function that writes one:
 

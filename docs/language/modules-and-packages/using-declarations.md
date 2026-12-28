@@ -13,9 +13,9 @@ using std.convert;
 A named cross-module reference requires a matching dependency declaration and appropriate access to its target. An
 internal path also requires acknowledgement under [accessibility and ambient names](#accessibility-and-ambient-names).
 
-A `using` declaration creates neither unqualified names nor aliases. It does not silently extend overload sets,
-implementation overload families, operators, conversions, behavioral contracts, or other polymorphic behavior.
-Declaring the dependency executes no code and initializes no module.
+A `using` declaration creates neither unqualified names nor aliases, and it does not extend function overload sets. It
+brings in the [trait implementations](#trait-implementations) that its path covers. Declaring the dependency executes no
+code and initializes no module.
 
 Use of an internal module or declaration path from a consuming package requires `using internal` or a local `internal`
 access acknowledgement.
@@ -48,10 +48,46 @@ An imported module's own dependencies remain its dependencies. Checked definitio
 dependencies when used by a consumer.
 
 Selecting members of an obtained value does not itself spell a provider module path. It does not require inventing
-a dependency on a module hidden behind an API. Explicit trait implementation participation retains its own rules.
+a dependency on a module hidden behind an API. An implementation of another package that a member comes from has to be
+[brought in](#trait-implementations).
 
 A `using` declaration binds its own target without requiring an earlier dependency declaration. Its target must
 still exist, have the appropriate accessibility, and satisfy the ordinary name-collision rules.
+
+## Trait implementations
+
+A `using` declaration also brings trait implementations of other packages into the
+[coherence domain](../types/implementations.md#trait-coherence) of the current package:
+
+- A path to a module brings in the trait implementations that the module and its descendants declare or re-export.
+- A path to a package brings in those of all its modules.
+- A path to a named implementation brings in only that implementation.
+- A path to any other declaration brings in no implementations.
+
+The implementations of an internal descendant and those behind an internal re-export need `using internal`.
+
+```bray
+module application;
+
+using std.collection;
+
+func total_length(pos names: &std.collection.List<string>) -> usize
+{
+    let mut length: usize = 0;
+
+    for name in names.*
+    {
+        length = length + name.length();
+    }
+
+    return length;
+}
+```
+
+The `using` declaration makes `List` available, and also the implementation that lets a loop go through a list.
+
+When two implementations of the same trait for the same type would both be brought in, the program is rejected. A `using`
+declaration with a narrower path keeps one of them out.
 
 ## Logical module scope
 

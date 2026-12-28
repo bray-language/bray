@@ -33,15 +33,15 @@ pub enum ImplementationParticipationKind {
     Declared,
     /// The implementation belongs to the ambient compiler-known environment.
     CompilerKnown,
-    /// The implementation is named by one or more explicit `using` declarations.
-    ExplicitUsing,
+    /// One or more `using` declarations cover the implementation.
+    Using,
 }
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum ImplementationParticipationEvidenceData {
     Declared,
     CompilerKnown,
-    ExplicitUsing(Arc<[SyntaxAnchor]>),
+    Using(Arc<[SyntaxAnchor]>),
 }
 
 impl ImplementationParticipationEvidence {
@@ -55,15 +55,15 @@ impl ImplementationParticipationEvidence {
         Self(ImplementationParticipationEvidenceData::CompilerKnown)
     }
 
-    /// Creates evidence from one or more explicit `using` declarations.
-    pub fn explicit_using(using_declarations: impl IntoIterator<Item = SyntaxAnchor>) -> Option<Self> {
+    /// Creates evidence from one or more `using` declarations.
+    pub fn using(using_declarations: impl IntoIterator<Item = SyntaxAnchor>) -> Option<Self> {
         let using_declarations = shared_slice(using_declarations);
 
         if using_declarations.is_empty() || !using_declarations.windows(2).all(|pair| pair[0] < pair[1]) {
             return None;
         }
 
-        Some(Self(ImplementationParticipationEvidenceData::ExplicitUsing(using_declarations)))
+        Some(Self(ImplementationParticipationEvidenceData::Using(using_declarations)))
     }
 
     /// Returns how this implementation became visible.
@@ -71,14 +71,14 @@ impl ImplementationParticipationEvidence {
         match &self.0 {
             ImplementationParticipationEvidenceData::Declared => ImplementationParticipationKind::Declared,
             ImplementationParticipationEvidenceData::CompilerKnown => ImplementationParticipationKind::CompilerKnown,
-            ImplementationParticipationEvidenceData::ExplicitUsing(_) => ImplementationParticipationKind::ExplicitUsing,
+            ImplementationParticipationEvidenceData::Using(_) => ImplementationParticipationKind::Using,
         }
     }
 
-    /// Returns the explicit `using` declarations that made the implementation visible.
+    /// Returns the `using` declarations that cover the implementation.
     pub fn using_declarations(&self) -> &[SyntaxAnchor] {
         match &self.0 {
-            ImplementationParticipationEvidenceData::ExplicitUsing(declarations) => declarations,
+            ImplementationParticipationEvidenceData::Using(declarations) => declarations,
             ImplementationParticipationEvidenceData::Declared
             | ImplementationParticipationEvidenceData::CompilerKnown => &[],
         }
@@ -262,7 +262,7 @@ mod tests {
     }
 
     #[test]
-    fn explicit_using_evidence_retains_ordered_source_anchors() {
+    fn using_evidence_retains_ordered_source_anchors() {
         let sources = test_source_store([concat!(
             "module app;\n",
             "using dependency.First;\n",
@@ -277,10 +277,10 @@ mod tests {
             .map(|declaration| SyntaxAnchor::from_node(&declaration))
             .collect::<Vec<_>>();
 
-        let evidence = ImplementationParticipationEvidence::explicit_using(anchors.clone())
+        let evidence = ImplementationParticipationEvidence::using(anchors.clone())
             .unwrap_or_else(|| panic!("ordered using declarations must produce evidence"));
 
-        assert_eq!(evidence.kind(), ImplementationParticipationKind::ExplicitUsing);
+        assert_eq!(evidence.kind(), ImplementationParticipationKind::Using);
 
         assert_eq!(evidence.using_declarations(), anchors);
     }

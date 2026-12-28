@@ -3,9 +3,6 @@ module bray.standard_library_tests.format_real128;
 
 using std.bytes;
 using std.format;
-using std.format.C256Format;
-using std.format.FixedSinkFormatting;
-using std.format.R128Format;
 using std.string;
 using std.testing;
 

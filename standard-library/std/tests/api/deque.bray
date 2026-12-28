@@ -1,14 +1,6 @@
 module bray.standard_library_tests.deque;
 
 using std.collection;
-using std.collection.DequeElementIndex;
-using std.collection.DequeMutableElementIndex;
-using std.collection.DequeReadCursorFinite;
-using std.collection.DequeReadCursorIterator;
-using std.collection.DequeReadIterable;
-using std.collection.DequeWriteCursorFinite;
-using std.collection.DequeWriteCursorIterator;
-using std.collection.DequeWriteIterable;
 using std.numeric;
 using std.testing;
 
