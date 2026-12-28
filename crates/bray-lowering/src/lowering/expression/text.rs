@@ -14,7 +14,6 @@ pub(crate) const fn text_operation_kind(hook: ImplementationHook) -> Option<MirT
         ImplementationHook::StringIsEmpty => Some(MirTextOperationKind::IsEmpty),
         ImplementationHook::StringEquals => Some(MirTextOperationKind::Equals),
         ImplementationHook::StringScalarAt => Some(MirTextOperationKind::ScalarAt),
-        ImplementationHook::StringScalarSlice => Some(MirTextOperationKind::ScalarSlice),
         ImplementationHook::StringUtf8 => Some(MirTextOperationKind::Utf8),
         ImplementationHook::StringFromUtf8 => Some(MirTextOperationKind::FromUtf8),
         ImplementationHook::CharacterScalarValue => Some(MirTextOperationKind::CharacterScalarValue),
@@ -163,7 +162,6 @@ mod tests {
             (ImplementationHook::StringIsEmpty, MirTextOperationKind::IsEmpty),
             (ImplementationHook::StringEquals, MirTextOperationKind::Equals),
             (ImplementationHook::StringScalarAt, MirTextOperationKind::ScalarAt),
-            (ImplementationHook::StringScalarSlice, MirTextOperationKind::ScalarSlice),
             (ImplementationHook::StringUtf8, MirTextOperationKind::Utf8),
             (ImplementationHook::StringFromUtf8, MirTextOperationKind::FromUtf8),
             (

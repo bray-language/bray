@@ -262,9 +262,9 @@ The recognized declarations under `std.string` are:
 
 - `Utf8Error`,
 - `Utf8Error.InvalidEncoding`,
-- the inherent `impl string` and its `length`, `is_empty`, `get`, `slice`, `characters`, `as_bytes`, and static
-  `from_utf8` members,
-- the internal primitives `scalar_count`, `empty`, `scalar_at`, `scalar_slice`, `utf8`, and `decode_utf8`,
+- the inherent `impl string` and its `length`, `is_empty`, `characters`, `as_bytes`, and static `from_utf8`
+  members,
+- the internal primitives `scalar_count`, `empty`, `scalar_at`, `utf8`, and `decode_utf8`,
 - `Characters`, `impl CharactersIterator = Characters(Iterator)`, and its `next` fulfillment.
 
 `Utf8Error.InvalidEncoding` has ordinal zero.

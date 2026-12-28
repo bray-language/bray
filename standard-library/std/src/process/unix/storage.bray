@@ -1,7 +1,6 @@
 @target(target.identity.SYSTEM == "linux" || target.identity.SYSTEM == "darwin")
 trusted module std.process;
 
-using std.bytes;
 using std.memory;
 using std.numeric;
 using internal std.platform;
@@ -108,7 +107,7 @@ trusted internal func native_text_length(
         return Error(internal std.platform.invalid_input_status());
     }
 
-    if std.bytes.find(text, 0) matches ?_
+    if text.contains(b"\0"[0])
     {
         return Error(internal std.platform.invalid_input_status());
     }
@@ -120,7 +119,7 @@ trusted internal func environment_key_length(pos text: &[u8]) -> Result<usize, s
 {
     let length: usize = try internal native_text_length(text, allow_empty = false);
 
-    if std.bytes.find(text, b"="[0]) matches ?_
+    if text.contains(b"="[0])
     {
         return Error(internal std.platform.invalid_input_status());
     }

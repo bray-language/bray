@@ -256,7 +256,6 @@ mod tests {
             ImplementationHook::StringEquals,
             ImplementationHook::StringCompare,
             ImplementationHook::StringScalarAt,
-            ImplementationHook::StringScalarSlice,
             ImplementationHook::StringUtf8,
             ImplementationHook::StringFromUtf8,
             ImplementationHook::CharacterScalarValue,

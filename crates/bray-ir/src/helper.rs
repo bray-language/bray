@@ -269,7 +269,6 @@ fn collect_text_helpers(operation: &crate::MirTextOperation, helpers: &mut Vec<M
         crate::MirTextOperationKind::Equals => Some(MirStandardLibraryHelper::StringEquals),
         crate::MirTextOperationKind::Compare => Some(MirStandardLibraryHelper::StringCompare),
         crate::MirTextOperationKind::ScalarAt => Some(MirStandardLibraryHelper::StringScalarAt),
-        crate::MirTextOperationKind::ScalarSlice => Some(MirStandardLibraryHelper::StringScalarSlice),
         crate::MirTextOperationKind::FromUtf8 => Some(MirStandardLibraryHelper::StringFromUtf8),
         crate::MirTextOperationKind::CharacterScalarValue => Some(MirStandardLibraryHelper::CharacterScalarValue),
         crate::MirTextOperationKind::CharacterFromScalarValue => {
@@ -308,8 +307,6 @@ pub enum MirStandardLibraryHelper {
     StringCompare,
     /// Select one Unicode scalar from UTF-8 text.
     StringScalarAt,
-    /// Copy one Unicode scalar range into owned text.
-    StringScalarSlice,
     /// Validate and copy one UTF-8 byte sequence.
     StringFromUtf8,
     /// Return one character's Unicode scalar value.
@@ -330,7 +327,7 @@ pub enum MirStandardLibraryHelper {
 
 impl MirStandardLibraryHelper {
     /// Every standard-library helper in stable order.
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::MemoryAllocate,
         Self::MemoryReallocate,
         Self::MemoryDeallocate,
@@ -339,7 +336,6 @@ impl MirStandardLibraryHelper {
         Self::StringEquals,
         Self::StringCompare,
         Self::StringScalarAt,
-        Self::StringScalarSlice,
         Self::StringFromUtf8,
         Self::CharacterScalarValue,
         Self::CharacterFromScalarValue,

@@ -1,0 +1,96 @@
+module std.string;
+
+using std.bytes;
+using internal std.bytes;
+
+/// Goes through the parts of a text between the separators.
+@copy
+struct TextSplit
+{
+    internal mut parts: std.bytes.Split;
+}
+
+impl TextSplitIterator = TextSplit(Iterator)
+{
+    type Element = TextSlice;
+
+    mut func next() -> TextSlice?
+        borrows(self.parts.source)
+    {
+        return TextSlice
+        {
+            bytes = self.parts.next()?,
+        };
+    }
+}
+
+impl TextSplitFinite = TextSplit(FiniteIterator) {}
+
+/// Goes through what is left. The value itself stays where it is.
+impl TextSplitReadIterable = &TextSplit(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextSplit;
+
+    consume func iterate() -> TextSplit
+    {
+        return self.*;
+    }
+}
+
+impl TextSplitMoveIterable = TextSplit(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextSplit;
+
+    consume func iterate() -> TextSplit
+    {
+        return self;
+    }
+}
+
+/// Goes through the lines of a text, without their ends.
+@copy
+struct TextLines
+{
+    internal mut lines: std.bytes.Lines;
+}
+
+impl TextLinesIterator = TextLines(Iterator)
+{
+    type Element = TextSlice;
+
+    mut func next() -> TextSlice?
+        borrows(self.lines.source)
+    {
+        return TextSlice
+        {
+            bytes = self.lines.next()?,
+        };
+    }
+}
+
+impl TextLinesFinite = TextLines(FiniteIterator) {}
+
+/// Goes through what is left. The value itself stays where it is.
+impl TextLinesReadIterable = &TextLines(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextLines;
+
+    consume func iterate() -> TextLines
+    {
+        return self.*;
+    }
+}
+
+impl TextLinesMoveIterable = TextLines(Iterable)
+{
+    type Element = TextSlice;
+    type Cursor = TextLines;
+
+    consume func iterate() -> TextLines
+    {
+        return self;
+    }
+}

@@ -31,16 +31,25 @@ impl string
         return internal empty(&self);
     }
 
-    /// Returns the character at `index`, or `none` when the text has fewer characters.
-    func get(index: usize) -> char?
+    internal func get_character(pos index: usize) -> char?
     {
         return internal scalar_at(&self, index = index);
     }
 
-    /// Copies the characters from `start` up to `end`, without the one at `end`.
-    func slice(start: usize, end: usize) -> string
+    internal func get_character_or(pos index: usize, default: char) -> char
     {
-        return internal scalar_slice(&self, start = start, end = end);
+        return match self.get_character(index)
+        {
+            case ?character { yield character; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the character at `index`. When the text has fewer characters, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_character,
+        get_character_or,
     }
 
     /// Goes through the characters from the first to the last.
@@ -70,9 +79,6 @@ extern internal func scalar_count(pos value: &string) -> usize;
 extern internal func empty(pos value: &string) -> bool;
 
 extern internal func scalar_at(pos value: &string, index: usize) -> char?;
-
-extern internal func scalar_slice(pos value: &string, start: usize, end: usize) -> string
-    borrows();
 
 extern internal func utf8(pos value: &string) -> &[u8];
 

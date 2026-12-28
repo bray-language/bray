@@ -262,8 +262,6 @@ define_catalog_enum! {
         StringCompare => "StringCompare",
         /// Returns one Unicode scalar by scalar index.
         StringScalarAt => "StringScalarAt",
-        /// Copies one half-open Unicode scalar range into owned text.
-        StringScalarSlice => "StringScalarSlice",
         /// Borrows the UTF-8 bytes of text.
         StringUtf8 => "StringUtf8",
         /// Validates UTF-8 bytes and copies them into owned text.

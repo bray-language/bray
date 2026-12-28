@@ -25,7 +25,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 self.text_comparison(operation_id, operation, MirStandardLibraryHelper::StringCompare)?
             }
             MirTextOperationKind::ScalarAt => self.text_scalar_at(operation_id, operation)?,
-            MirTextOperationKind::ScalarSlice => self.text_scalar_slice(operation_id, operation)?,
             MirTextOperationKind::Utf8 => self.text_utf8(operation)?,
             MirTextOperationKind::FromUtf8 => self.text_from_utf8(operation_id, operation)?,
             MirTextOperationKind::CharacterScalarValue => self.character_scalar_value(operation_id, operation)?,

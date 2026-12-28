@@ -5,10 +5,26 @@ memory contracts. This chapter collects caller-visible behavior that is specific
 
 ## Text and characters
 
-Text positions count Unicode scalars unless an operation explicitly accepts UTF-8 byte offsets. `string.get` returns
-`none` outside the scalar sequence. `string.slice` returns an owning string for a half-open scalar range and panics for
-reversed or out-of-bounds ranges. `as_bytes` returns a dependent view, while `from_utf8` validates external bytes and
-returns an owning string or `Utf8Error.InvalidEncoding`.
+Text positions count Unicode scalars unless an operation explicitly accepts UTF-8 byte offsets. `string.get` returns its
+`default`, or `none` without one, outside the scalar sequence. `as_bytes` returns a dependent view, while `from_utf8`
+validates external bytes and returns an owning string or `Utf8Error.InvalidEncoding`.
+
+A `std.string.TextSlice` is a view of a part of a text and holds whole scalars. It depends on that text and copies
+nothing. `to_string` returns a string of its own with the same scalars. A text slice has every method that this
+section describes for a string. `==` compares the scalars of a text slice on the left with those of a string or a text
+slice on the right.
+
+`slice` views a half-open range of scalars and panics for reversed or out-of-bounds ranges. `trim`, `trim_start` and
+`trim_end` view the text without the scalars at its ends for which `char.is_whitespace` returns `true`.
+
+The other functions look for a part, which is a `string`, a `TextSlice` or a `char`. `find` returns the position of the
+first scalar of the first match, or `none`. An empty part matches at the start. `contains`, `starts_with` and
+`ends_with` report whether the text has the part at any place, at its start or at its end. `split` goes through the
+parts between the separators, so a text with `n` separators has `n + 1` parts and two neighboring separators have an
+empty part between them. `split_first` returns the parts before and after the first separator, or `none` without one.
+`replace_all` returns a string with every match replaced. `split`, `split_first` and `replace_all` go through the matches
+from the start, let no two of them overlap, and panic for an empty part. `lines` goes through the lines. `\n` and
+`\r\n` end a line and don't belong to it. A text that ends with one of them has no empty line behind it.
 
 Scalar cursors preserve scalar order and remain exhausted after returning `none`. Byte traversal uses the ordinary byte
 slice contract. Basic equality and ordering do not implicitly normalize text or apply locale-sensitive collation.
@@ -49,6 +65,13 @@ and appends the supplied fill byte when growing. Truncating to a length no small
 nothing. `pop` returns `none` for an empty buffer. Mutation and reallocation require the ordinary exclusive access, so
 a live view that overlaps the buffer storage cannot be used as its append source under
 [borrow rules](ownership-and-borrowing/borrow-rules.md).
+
+Every slice of bytes has `find`, `contains`, `starts_with`, `ends_with`, `split`, `split_first` and `lines` too. The
+part is a `u8` or a slice of bytes, and positions count bytes. The other rules are the ones for
+[texts](#text-and-characters). The trait `std.bytes.ByteSearch` holds these functions.
+
+Every slice has `first`, `last`, `get` and `get_mut` through the trait `std.collection.SliceElements`. They return
+`none` for an element that doesn't exist.
 
 Every collection is created with `from` and extended with `append`. Both take each value that a `for` loop can go
 through and whose cursor implements [`FiniteIterator`](types/implementations.md#finite-iteration). They keep the values

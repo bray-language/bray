@@ -549,7 +549,7 @@ mod tests {
             render_catalog(&COMPILER_KNOWN_CATALOG, output.grammar_revision(), output.source_digest(),)
         );
 
-        assert_eq!(generator_input_inventory().sources().len(), 26);
+        assert_eq!(generator_input_inventory().sources().len(), 27);
 
         let Some(declaration) = COMPILER_KNOWN_CATALOG
             .compiler_known_declarations()
@@ -906,7 +906,6 @@ mod tests {
             "StandardRuntimeStringFromUtf8",
             "StandardRuntimeStringScalarAt",
             "StandardRuntimeStringScalarCount",
-            "StandardRuntimeStringScalarSlice",
             "StandardRuntimeValidatedText",
             "StandardRuntimeValidatedTextText",
             "StandardRuntimeValidatedTextValid",
@@ -928,14 +927,14 @@ mod tests {
             "StandardStringDecodeUtf8Primitive",
             "StandardStringEmptyPrimitive",
             "StandardStringFromUtf8",
-            "StandardStringGet",
             "StandardStringGetPrimitive",
             "StandardStringImplementation",
+            "StandardStringTextPattern",
+            "StandardCharacterTextPattern",
+            "StandardByteBytePattern",
             "StandardStringIsEmpty",
             "StandardStringLength",
             "StandardStringLengthPrimitive",
-            "StandardStringSlice",
-            "StandardStringSlicePrimitive",
             "StandardTaskCancel",
             "StandardTaskEventCreation",
             "StandardTaskEventDeadlineRegistration",
