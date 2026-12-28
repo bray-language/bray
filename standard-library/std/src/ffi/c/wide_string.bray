@@ -6,6 +6,7 @@ using std.character;
 using std.collection;
 using std.memory;
 
+/// A C string of wide characters that something else owns. It ends with a NUL and has none before.
 @copy
 struct BorrowedWideString
 {
@@ -25,6 +26,7 @@ struct BorrowedWideString
         return self.units_value;
     }
 
+    /// Returns the address to pass to C.
     func pointer() -> DataPointer<WideChar>
     {
         return std.memory.address_of<WideChar>(&self.units_value[0]);
@@ -63,6 +65,7 @@ internal func borrow_wide_string(pos units: &[WideChar]) -> Result<BorrowedWideS
     );
 }
 
+/// A C string of wide characters in memory of its own.
 struct OwnedWideString
 {
     internal storage: std.collection.List<WideChar>;
@@ -75,6 +78,9 @@ struct OwnedWideString
         return encode_wide_string(value);
     }
 
+    /// Copies wide units into an owned C string and adds the NUL.
+    ///
+    /// Returns `StringError.InteriorNul` when the units contain a NUL.
     trusted construct from_units(pos units: &[WideChar]) -> Result<Self, StringError>
     {
         if wide_contains_nul(units)
@@ -87,7 +93,7 @@ struct OwnedWideString
         let mut storage: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(count + 1);
 
         storage.append(units);
-        storage.push(wide_char_exact(0));
+        storage.push(WideChar(0));
 
         return Ok(
             {
@@ -135,7 +141,7 @@ trusted internal func append_wide_decoded_scalar(
         case none { return Error(StringError.InvalidEncoding); }
     };
 
-    let encoding: std.character.Utf8Encoding = character.encode_utf8();
+    let encoding: std.character.Utf8Encoding = character.to_utf8();
 
     bytes.append(encoding.as_slice());
 

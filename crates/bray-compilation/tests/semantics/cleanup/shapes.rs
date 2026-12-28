@@ -78,6 +78,78 @@ fn values_of_types_that_grow_in_a_constant_are_reported() {
     }
 }
 
+/// A trait implementation selects the type of the part, so the declaration doesn't show that the types grow. No larger
+/// version contains an earlier one.
+#[test]
+fn values_of_types_that_grow_in_every_argument_are_reported() {
+    let application = compilation(
+        r#"
+        module app;
+
+        trait Kind { type Child; }
+
+        struct Pair<X, Y> {}
+        impl PairKind = Pair<X, Y>(Kind) { type Child = Tree<Pair<(X,), (Y,)>>; }
+        struct Tree<K> with(K: Kind) { next: (box K(Kind).Child)?; }
+
+        func has_next(pos tree: &Tree<Pair<i32, u32>>) -> bool
+        {
+            return tree.next matches ?_;
+        }
+
+        func main()
+        {
+            let tree: Tree<Pair<i32, u32>> =
+            {
+                next = none
+            };
+        }
+        "#,
+    );
+
+    let diagnostics = application.check_diagnostics();
+
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingEndlessType),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_body_can_read_a_type_with_two_parts_that_grow_endlessly() {
+    let application = compilation(
+        r#"
+        module app;
+
+        trait Kind { type Item; type Child; }
+
+        struct Left<X, Y> {}
+        struct Right<X, Y> {}
+
+        impl LeftKind = Left<X, Y>(Kind)
+        {
+            type Item = u32;
+            type Child = (Tree<Left<Left<X, Y>, Y>>, Tree<Left<Right<X, Y>, Y>>);
+        }
+
+        struct Tree<K> with(K: Kind)
+        {
+            item: K(Kind).Item;
+            next: (box K(Kind).Child)?;
+        }
+
+        func first(pos tree: &Tree<Left<i32, i32>>) -> &u32
+        {
+            return &tree.item;
+        }
+        "#,
+    );
+
+    bray_testing::assert_diagnostic_free(application.check_diagnostics(), true, "");
+}
+
 #[test]
 fn exact_recursive_cleanup_shapes_close_without_expanding_forever() {
     let application = compilation(

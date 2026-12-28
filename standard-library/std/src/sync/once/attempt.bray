@@ -6,6 +6,7 @@ using std.memory;
 using internal std.memory;
 using std.sync;
 
+/// The right to initialize a `Once`. When it ends without a value, another thread can try.
 struct Attempt<T>
     requires(trusted acquired(&self.acquisition))
 {
@@ -32,6 +33,7 @@ struct Attempt<T>
         }
     }
 
+    /// Stores the value and lets every thread read it.
     trusted consume func publish(pos value: T) -> &T
         uses(raw_memory, unchecked_alias, unchecked_init)
     {

@@ -71,12 +71,12 @@ pub(super) fn decode_contracts(
 
     let generic_needs = tables.generic_needs.decode_all(context, decode_value)?;
 
-    semantics.constraints = constraints.into();
-    semantics.callable_contracts = callables.into();
-    semantics.call_facts = call_facts.into();
-    semantics.type_requirements = type_requirements.into();
-    semantics.trait_refinements = trait_refinements.into();
-    semantics.generic_needs = generic_needs.into();
+    semantics.constraints = constraints;
+    semantics.callable_contracts = callables;
+    semantics.call_facts = call_facts;
+    semantics.type_requirements = type_requirements;
+    semantics.trait_refinements = trait_refinements;
+    semantics.generic_needs = generic_needs;
 
     Ok(())
 }

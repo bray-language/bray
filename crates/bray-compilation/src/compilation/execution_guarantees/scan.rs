@@ -769,10 +769,7 @@ mod tests {
 
             let checked = compilation(&source);
 
-            assert_goal_state_diagnostic_kind(
-                checked.check_diagnostics(),
-                DiagnosticKind::CheckingNoApplicableCandidate,
-            );
+            assert_goal_state_diagnostic_kind(checked.check_diagnostics(), DiagnosticKind::CheckingNoConversion);
         }
     }
 

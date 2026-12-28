@@ -24,6 +24,7 @@ const STANDARD_BUFFER_FIXTURES: &[&str] = &[
 const STANDARD_ROOT_SOURCE: &str = "standard-library/std/src/std.bray";
 const STANDARD_BYTES_ROOT_SOURCE: &str = "standard-library/std/src/bytes.bray";
 const STANDARD_BYTES_SOURCE: &str = "standard-library/std/src/bytes/buffer.bray";
+const STANDARD_BYTES_COMPARISON_SOURCE: &str = "standard-library/std/src/bytes/comparison.bray";
 const STANDARD_NUMERIC_LIMITS_SOURCE: &str = "standard-library/std/src/numeric/limits.bray";
 const STANDARD_FORMAT_ROOT_SOURCE: &str = "standard-library/std/src/format.bray";
 const STANDARD_FORMAT_OPTIONS_SOURCE: &str = "standard-library/std/src/format/options.bray";
@@ -56,6 +57,7 @@ const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
 const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
     STANDARD_BYTES_ROOT_SOURCE,
     STANDARD_BYTES_SOURCE,
+    STANDARD_BYTES_COMPARISON_SOURCE,
     "standard-library/std/src/runtime/text.bray",
     "standard-library/std/src/runtime/character/scalar_value.bray",
     "standard-library/std/src/runtime/character/unicode_tables.bray",
@@ -68,6 +70,7 @@ pub(super) fn audit_standard_buffer(native: NativeAuditTarget<'_>) -> Result<(),
             STANDARD_MEMORY_SOURCE,
             STANDARD_BYTES_ROOT_SOURCE,
             STANDARD_BYTES_SOURCE,
+            STANDARD_BYTES_COMPARISON_SOURCE,
             fixture,
         ];
 
@@ -124,6 +127,7 @@ pub(super) fn standard_library_compilation(
 
     for source in [
         STANDARD_ROOT_SOURCE,
+        "standard-library/std/src/iteration/count.bray",
         "standard-library/std/src/numeric/policy.bray",
         "standard-library/std/src/simd/elements.bray",
         "standard-library/std/src/simd/mask.bray",

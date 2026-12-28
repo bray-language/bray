@@ -48,7 +48,11 @@ where
         context.generic_constraint_scope(semantic_context, owner)
     })?;
 
-    for constraint in context.placement_constraints(semantic_context)? {
+    let (placed, reported) = context.placement_constraints(semantic_context)?.into_parts();
+
+    diagnostics.extend(reported);
+
+    for constraint in placed {
         active.insert(normalizer.normalize_constraint(constraint)?.kind());
     }
 
@@ -136,7 +140,11 @@ where
         Ok(DiagnosticResult::without_diagnostics(crate::GenericConstraintScope::Complete))
     })?;
 
-    for constraint in context.declaration_placement_constraints(declaration)? {
+    let (placed, reported) = context.declaration_placement_constraints(declaration)?.into_parts();
+
+    diagnostics.extend(reported);
+
+    for constraint in placed {
         active.insert(normalizer.normalize_constraint(constraint)?.kind());
     }
 

@@ -189,14 +189,14 @@ pub use value::{
     CallablePosition, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantCallable, ConstantCode,
     ConstantPlaceStep, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
     ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind, ConstraintChoice,
-    ConstraintReference, ConstraintSubject, ENDLESS_REPETITIONS, GenericArgument, GenericArgumentKind, GenericBinding,
-    GenericOwnerId, GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError, IdMap,
-    ImplementationInstanceData, ImplementationInstanceId, InferredChoices, IntegerConstant, IntegerSign, NumericDomain,
-    NumericTruncation, PredicateInstanceData, RealConstantBits, RealRange, SatisfiedConstraint, SelfTypeContext,
-    SemanticDecoder, SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue, SemanticValueKind,
-    SemanticValueStore, SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor,
-    StaticReferenceId, SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId,
-    TypeWalk, UncheckedIds, integer_policy_representation, real_power_of_two,
+    ConstraintReference, ConstraintSubject, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId,
+    GenericSubstitutionData, GenericSubstitutionId, GenericSubstitutionShapeError, IdMap, ImplementationInstanceData,
+    ImplementationInstanceId, InferredChoices, IntegerConstant, IntegerSign, NumericDomain, NumericTruncation,
+    PredicateInstanceData, RealConstantBits, RealRange, SatisfiedConstraint, SelfTypeContext, SemanticDecoder,
+    SemanticFamily, SemanticId, SemanticIds, SemanticReference, SemanticValue, SemanticValueKind, SemanticValueStore,
+    SemanticValueStoreCreateError, SemanticValueStoreError, SemanticValueStoreId, SemanticVisitor, StaticReferenceId,
+    SymbolIds, TargetSizedIntegerType, TraitApplicationData, TraitApplicationId, TypeData, TypeId, TypeWalk,
+    UncheckedIds, WrittenArguments, integer_policy_representation, real_power_of_two,
 };
 pub use version::PackageVersion;
 

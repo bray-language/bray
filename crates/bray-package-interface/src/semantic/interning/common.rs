@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use bray_symbols::{AnySymbolId, SemanticSymbol};
 
 use crate::{InterfaceSemanticInternError, InterfaceSymbolReference, InterfaceSymbolResolver};
@@ -32,10 +30,9 @@ pub(super) fn lookup<I: Copy>(table: &[Option<I>], index: Option<usize>) -> Opti
     table.get(index?)?.as_ref().copied()
 }
 
-pub(super) fn finish_table<I>(table: Vec<Option<I>>) -> Result<Arc<[I]>, InterfaceSemanticInternError> {
+pub(super) fn finish_table<I>(table: Vec<Option<I>>) -> Result<Vec<I>, InterfaceSemanticInternError> {
     table
         .into_iter()
-        .collect::<Option<Vec<_>>>()
-        .map(Arc::from)
+        .collect::<Option<_>>()
         .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
 }

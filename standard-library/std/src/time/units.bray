@@ -1,5 +1,6 @@
 trusted module std.time;
 
+/// How many nanoseconds a second has.
 const NANOSECONDS_PER_SECOND: u32 = 1_000_000_000;
 
 internal const SECONDS_PER_DAY: i64 = 86_400;

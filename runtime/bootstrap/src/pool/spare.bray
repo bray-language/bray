@@ -1,0 +1,167 @@
+@target(target.platform.native_threads)
+trusted internal module bray.runtime.bootstrap.pool.spare;
+
+using core.atomic;
+using core.target;
+using std.memory;
+using std.numeric;
+
+// How many records the owners can still secure. Threads secure and return records all the time, so each one mostly
+// uses a share of its own. A record belongs to no particular share, and an owner can return one to another share than
+// it took it from.
+internal struct Spare
+{
+    shares: [Share; SHARES];
+    // How many owners still claim a record that has already left the pool. The next returned records make up for them,
+    // so the shares never have more records than the pool. It only changes under the lock of the pool.
+    owed: core.atomic.Atomic<usize>;
+}
+
+// Threads that use different shares must not share a cache line. A line has up to 128 bytes.
+@layout(stable, align = 128)
+internal struct Share
+{
+    records: core.atomic.Atomic<usize>;
+}
+
+const SHARES: usize = 32;
+
+internal const func empty() -> Spare
+{
+    return
+    {
+        shares = [
+            each _ in 0..SHARES
+            {
+                yield Share
+                {
+                    records = core.atomic.initialize<usize>(0)
+                };
+            }
+        ],
+        owed = core.atomic.initialize<usize>(0)
+    };
+}
+
+// Takes `count` records from the share of this thread, or none.
+internal func take(pos spare: &Spare, pos count: usize) -> bool
+{
+    let share = &spare.shares[own_share()];
+    let mut records = core.atomic.load<usize, 0>(&share.records);
+
+    while records >= count
+    {
+        // Whoever returned the records put them into the pool before.
+        let (previous, taken) = core.atomic.compare_exchange<usize, 3, 0>(
+            &share.records,
+            expected = records,
+            desired = records - count
+        );
+
+        if taken
+        {
+            return true;
+        }
+
+        records = previous;
+    }
+
+    return false;
+}
+
+// Takes `count` records from the shares of all threads, or none. The caller holds the lock of the pool, so only one
+// thread collects at a time.
+//
+// Each step leaves half of a share behind. Busy threads then don't take the same records from each other all the time.
+internal func collect(pos spare: &Spare, pos count: usize) -> bool
+{
+    let mut collected: usize = 0;
+    let mut remain = true;
+
+    while remain && collected < count
+    {
+        remain = false;
+
+        for index in 0..SHARES
+        {
+            let share = &spare.shares[index];
+            let records = core.atomic.exchange<usize, 3>(&share.records, value = 0);
+
+            if records != 0
+            {
+                _ = core.atomic.fetch_add<usize, 2>(&share.records, value = records / 2);
+
+                collected += records - records / 2;
+                remain = true;
+            }
+
+            if collected >= count
+            {
+                break;
+            }
+        }
+    }
+
+    let suffices = collected >= count;
+
+    let rest = if suffices
+    {
+        yield collected - count;
+    }
+    else
+    {
+        yield collected;
+    };
+
+    add(spare, rest);
+
+    return suffices;
+}
+
+// Adds `count` records that no owner claims.
+internal func add(pos spare: &Spare, pos count: usize)
+{
+    _ = core.atomic.fetch_add<usize, 2>(&spare.shares[own_share()].records, value = count);
+}
+
+// Whether returned records have to make up for others first. An owner sees at least what it owes itself.
+internal func is_owed(pos spare: &Spare) -> bool
+{
+    return core.atomic.load<usize, 0>(&spare.owed) != 0;
+}
+
+// Accounts for a record that leaves the pool while its owner still claims it.
+internal func owe(pos spare: &Spare)
+{
+    _ = core.atomic.fetch_add<usize, 0>(&spare.owed, value = 1);
+}
+
+// Adds what is left of `count` returned records after they have made up for the owed ones.
+internal func settle(pos spare: &Spare, pos count: usize)
+{
+    let owed = core.atomic.load<usize, 0>(&spare.owed);
+
+    let settled = if owed < count
+    {
+        yield owed;
+    }
+    else
+    {
+        yield count;
+    };
+
+    core.atomic.store<usize, 0>(&spare.owed, owed - settled);
+    add(spare, count - settled);
+}
+
+// The stacks of two threads are far apart, so the address of a local value tells threads apart without any storage. A
+// thread can use another share deeper in its stack.
+trusted func own_share() -> usize
+    ensures(result < SHARES)
+    uses(intrinsic)
+{
+    let local: u8 = 0;
+    let address = trusted core.target.expose_address<u8>(std.memory.address_of<u8>(&local));
+
+    return (std.numeric.wrapping_multiply<usize>(address >> 16, 0x9e3779b97f4a7c15) >> 59) % SHARES;
+}

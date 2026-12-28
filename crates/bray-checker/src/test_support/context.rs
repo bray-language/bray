@@ -3,6 +3,7 @@ use crate::{
     RepresentationTypes, SemanticUnitContext,
 };
 use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSnapshot;
 use bray_symbols::testing::available_compiler_known_symbols;
 use bray_symbols::{AnySymbolId, GenericOwnerId, SemanticValueStore, SymbolGraph, TypeId};
@@ -100,23 +101,22 @@ impl CheckerRequestContext for TestCheckerContext {
     fn placement_constraints(
         &self,
         _context: &SemanticUnitContext,
-    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError> {
-        Ok(Vec::new())
+    ) -> CheckerQueryResult<DiagnosticResult<Vec<bray_symbols::CheckedConstraint>>, Self::UpstreamError> {
+        Ok(DiagnosticResult::without_diagnostics(Vec::new()))
     }
 
     fn declaration_placement_constraints(
         &self,
         _declaration: bray_symbols::AnySymbolId,
-    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError> {
-        Ok(Vec::new())
+    ) -> CheckerQueryResult<DiagnosticResult<Vec<bray_symbols::CheckedConstraint>>, Self::UpstreamError> {
+        Ok(DiagnosticResult::without_diagnostics(Vec::new()))
     }
 
     fn generic_constraint_scope(
         &self,
         context: &SemanticUnitContext,
         owner: GenericOwnerId,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<crate::GenericConstraintScope>, Self::UpstreamError>
-    {
+    ) -> CheckerQueryResult<DiagnosticResult<crate::GenericConstraintScope>, Self::UpstreamError> {
         let scope = if context.key().kind() == bray_bound_tree::BoundUnitKind::Constraint
             && self.symbols().symbol_key(owner.symbol()) == Some(context.key().declared_owner())
         {
@@ -125,7 +125,7 @@ impl CheckerRequestContext for TestCheckerContext {
             crate::GenericConstraintScope::Complete
         };
 
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(scope))
+        Ok(DiagnosticResult::without_diagnostics(scope))
     }
 
     fn differing_implementations(
@@ -156,19 +156,15 @@ impl CheckerRequestContext for TestCheckerContext {
     fn inherited_callable_substitution(
         &self,
         instance: bray_symbols::CallableInstanceData,
-    ) -> crate::CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>,
-        Self::UpstreamError,
-    > {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(
-            instance.substitution(),
-        )))
+    ) -> crate::CheckerQueryResult<DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>, Self::UpstreamError>
+    {
+        Ok(DiagnosticResult::without_diagnostics(Some(instance.substitution())))
     }
 
     fn implementation_subject_type(
         &self,
         _implementation: bray_symbols::ImplementationSymbolId,
-    ) -> crate::CheckerQueryResult<bray_diagnostics::DiagnosticResult<TypeId>, Self::UpstreamError> {
+    ) -> crate::CheckerQueryResult<DiagnosticResult<TypeId>, Self::UpstreamError> {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in implementation_subject_type"
         )
@@ -210,14 +206,14 @@ impl CheckerRequestContext for TestCheckerContext {
         _reference: bray_bound_tree::AnyBoundNodeId,
         _owner: AnySymbolId,
         member: AnySymbolId,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bool>, Self::UpstreamError> {
+    ) -> CheckerQueryResult<DiagnosticResult<bool>, Self::UpstreamError> {
         assert_ne!(
             self.symbols().symbol_origin(member),
             Some(bray_symbols::SymbolOrigin::Imported),
             "checker fixtures contain only definition-site source and compiler-known declarations"
         );
 
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(true))
+        Ok(DiagnosticResult::without_diagnostics(true))
     }
 
     fn symbols(&self) -> &SymbolGraph {
@@ -248,7 +244,7 @@ impl CheckerRequestContext for TestCheckerContext {
     fn checked_constant_expression(
         &self,
         _occurrence: &bray_symbols::ConstantExpressionOccurrence,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
         panic!(
             "Canonical semantic value construction or lookup failed without an available store cause. in checked_constant_expression"
         )
@@ -258,8 +254,8 @@ impl CheckerRequestContext for TestCheckerContext {
         &self,
         term: bray_symbols::ConstantTermId,
         _: Option<bray_source::SourceSpan>,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
+        Ok(DiagnosticResult::without_diagnostics(term))
     }
 
     fn normalize_constant_argument(
@@ -268,7 +264,7 @@ impl CheckerRequestContext for TestCheckerContext {
         _substitution: bray_symbols::GenericSubstitutionId,
         _contextual_self: Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>,
         term: bray_symbols::ConstantTermId,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ConstantTermId>> {
         assert!(
             matches!(
                 self.semantic_values().constant_term_data(term),
@@ -277,43 +273,37 @@ impl CheckerRequestContext for TestCheckerContext {
             "this test context requires pre-evaluated closed generic arguments"
         );
 
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(term))
+        Ok(DiagnosticResult::without_diagnostics(term))
     }
 
     fn generic_constraint(
         &self,
         _obligation: bray_symbols::GenericConstraintObligationKey,
         _ordinal: bray_symbols::SymbolOrdinal,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ProofOutcome>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            bray_symbols::ProofOutcome::Unknown,
-        ))
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ProofOutcome>> {
+        Ok(DiagnosticResult::without_diagnostics(bray_symbols::ProofOutcome::Unknown))
     }
 
     fn generic_constraints(
         &self,
         _obligation: bray_symbols::GenericConstraintObligationKey,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ProofOutcome>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            bray_symbols::ProofOutcome::Proven,
-        ))
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::ProofOutcome>> {
+        Ok(DiagnosticResult::without_diagnostics(bray_symbols::ProofOutcome::Proven))
     }
 
     fn raw_place_callable(
         &self,
         pointee: TypeId,
         key: &bray_compiler_known::CompilerKnownDeclarationKey,
-    ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>,
-    > {
+    ) -> CheckerQueryResult<DiagnosticResult<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>
+    {
         panic!("checker test units use no raw places, pointee: {pointee:?}, key: {key:?}")
     }
 
     fn storage_declaration_type(
         &self,
         member: AnySymbolId,
-    ) -> CheckerQueryResult<std::sync::Arc<bray_diagnostics::DiagnosticResult<bray_symbols::TypeExpressionTemplate>>>
-    {
+    ) -> CheckerQueryResult<std::sync::Arc<DiagnosticResult<bray_symbols::TypeExpressionTemplate>>> {
         match member {
             AnySymbolId::StructField(field) => self.resolve_symbol_query(bray_symbols::SymbolQueryRequest::<
                 bray_symbols::StructFieldTypeQuery,
@@ -331,8 +321,8 @@ impl CheckerRequestContext for TestCheckerContext {
     fn declared_type_representation(
         &self,
         subject: bray_symbols::NamedTypeSymbolId,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::DeclaredTypeRepresentation>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::DeclaredTypeRepresentation>> {
+        Ok(DiagnosticResult::without_diagnostics(
             bray_symbols::DeclaredTypeRepresentation::new(subject),
         ))
     }
@@ -350,12 +340,10 @@ impl CheckerRequestContext for TestCheckerContext {
         _ty: TypeId,
         _slot: bray_symbols::TypeAssociatedLifecycleSlot,
     ) -> CheckerQueryResult<
-        bray_diagnostics::DiagnosticResult<
-            Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>,
-        >,
+        DiagnosticResult<Option<(bray_symbols::CallableInstanceData, bray_symbols::CallableSignature)>>,
         Self::UpstreamError,
     > {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(None))
+        Ok(DiagnosticResult::without_diagnostics(None))
     }
 
     fn finalizer_always_completes(
@@ -369,10 +357,8 @@ impl CheckerRequestContext for TestCheckerContext {
     fn declared_type_lifecycle(
         &self,
         _subject: bray_symbols::NamedTypeSymbolId,
-    ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::TypeLifecycle>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
-            bray_symbols::TypeLifecycle::None,
-        ))
+    ) -> CheckerQueryResult<DiagnosticResult<bray_symbols::TypeLifecycle>> {
+        Ok(DiagnosticResult::without_diagnostics(bray_symbols::TypeLifecycle::None))
     }
 
     fn statically_establishes_copyability(
@@ -410,9 +396,7 @@ where
     fn resolve_symbol_query(
         &self,
         request: bray_symbols::SymbolQueryRequest<C>,
-    ) -> CheckerQueryResult<
-        std::sync::Arc<bray_diagnostics::DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>,
-    > {
+    ) -> CheckerQueryResult<std::sync::Arc<DiagnosticResult<<C as bray_symbols::SymbolQueryContract>::Value>>> {
         panic!(
             "A required semantic query could not be supplied. in resolve_symbol_query, symbol: {:?}, kind: {:?}",
             request.symbol(),

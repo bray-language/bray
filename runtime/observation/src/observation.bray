@@ -3,8 +3,8 @@ trusted internal module bray.runtime.observation;
 using core.target;
 using core.atomic;
 using std.fs;
-using std.bytes;
 using std.io;
+using std.numeric;
 using std.path;
 using std.process;
 using std.sync;
@@ -116,7 +116,7 @@ trusted internal func record(pos kind: u8, pos value: u64)
     }
 
     let mut bytes: bytes<9> = [0; 9];
-    let value_bytes: bytes<8> = std.bytes.u64_little_endian(value);
+    let value_bytes: bytes<8> = value.to_little_endian_bytes();
 
     bytes[0] = kind;
 

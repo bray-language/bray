@@ -500,7 +500,7 @@ impl Compilation {
         let (requirements, helper_requirements) =
             self.frame_execution_requirements(instances.iter().copied(), cancellation)?;
 
-        let cancellation_free = crate::compilation::product::realization::cancellation_free_lifecycles(
+        let cancellation_free = crate::compilation::product::realization::cancellation_free_instances(
             instances,
             self.semantic_value_store()?,
         );

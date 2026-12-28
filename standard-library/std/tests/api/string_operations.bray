@@ -1,5 +1,6 @@
 module bray.standard_library_tests.string_operations;
 
+using std.collection;
 using std.string;
 using std.bytes;
 using std.testing;
@@ -207,7 +208,7 @@ func a_character_cursor_returns_every_character_once()
     let value: string = "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{ffff}\u{10000}\u{10ffff}";
 
     let expected: [u32; 8] = [0x0, 0x7f, 0x80, 0x7ff, 0x800, 0xffff, 0x10000, 0x10ffff];
-    let mut cursor: std.string.ScalarCursor = value.characters();
+    let mut cursor: std.string.Characters = value.characters();
 
     for code_point in expected
     {
@@ -220,9 +221,53 @@ func a_character_cursor_returns_every_character_once()
     std.testing.assert_absent<char>(cursor(Iterator).next());
 
     let empty: string = "";
-    let mut nothing: std.string.ScalarCursor = empty.characters();
+    let mut nothing: std.string.Characters = empty.characters();
 
     std.testing.assert_absent<char>(nothing(Iterator).next());
+}
+
+@test
+func a_loop_goes_through_the_characters_of_a_text()
+{
+    let mut count: usize = 0;
+
+    for character in "aé€".characters()
+    {
+        assert(character != 'b');
+
+        count += 1;
+    }
+
+    assert(count == 3);
+
+    let mut rest: std.string.Characters = "aé€".characters();
+
+    _ = rest(Iterator).next();
+
+    // A loop starts where the cursor stands, and leaves it there.
+    for _ in 0..2 as i32
+    {
+        let mut last: char = 'a';
+
+        for character in rest
+        {
+            last = character;
+        }
+
+        assert(last == '€');
+    }
+
+    count = 0;
+
+    for character in move rest
+    {
+        assert(character != 'a');
+
+        count += 1;
+    }
+
+    assert(count == 2);
+    assert(std.collection.List<char>.from("aé€".characters()) == std.collection.List<char>.from(['a', 'é', '€']));
 }
 
 @test

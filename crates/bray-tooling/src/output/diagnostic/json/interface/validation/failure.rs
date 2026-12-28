@@ -1,3 +1,5 @@
+use bray_base::lowercase_hex;
+
 use super::super::super::DiagnosticProblemJson;
 use super::super::identity::{DiagnosticProblemFieldJson, DiagnosticProblemFieldValueJson};
 use super::problem::{interface_symbol_graph_problem_json, problem, problem_count_u64, problem_text};
@@ -8,7 +10,7 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
     use bray_diagnostics::DiagnosticInterfaceValidationFailure as Failure;
 
     match failure {
-        Failure::InvalidMagic { actual } => problem(failure.as_str(), [problem_text("actual", hex_bytes(actual))]),
+        Failure::InvalidMagic { actual } => problem(failure.as_str(), [problem_text("actual", lowercase_hex(actual))]),
         Failure::UnsupportedFormatRevision { expected, actual }
         | Failure::UnsupportedLanguageRevision { expected, actual } => problem(
             failure.as_str(),
@@ -110,8 +112,8 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
         | Failure::ExecutableTemplateTargetMismatch { expected, actual } => problem(
             failure.as_str(),
             [
-                problem_text("expected", hex_bytes(expected)),
-                problem_text("actual", hex_bytes(actual)),
+                problem_text("expected", lowercase_hex(expected)),
+                problem_text("actual", lowercase_hex(actual)),
             ],
         ),
         Failure::ImplementationCpuMismatch { selected, required } => problem(
@@ -162,15 +164,15 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
             let mut fields = vec![problem_text("cause", cause.as_str())];
 
             if let Some(unit) = unit {
-                fields.push(problem_text("unit", hex_bytes(unit)));
+                fields.push(problem_text("unit", lowercase_hex(unit)));
             }
 
             if let Some(expected) = expected {
-                fields.push(problem_text("expected", hex_bytes(expected)));
+                fields.push(problem_text("expected", lowercase_hex(expected)));
             }
 
             if let Some(actual) = actual {
-                fields.push(problem_text("actual", hex_bytes(actual)));
+                fields.push(problem_text("actual", lowercase_hex(actual)));
             }
 
             if let Some(owner) = owner {
@@ -267,7 +269,7 @@ fn interface_dependency_json(
         [
             problem_text("package", (dependency.package()).as_str()),
             problem_text("product", (dependency.product()).as_str()),
-            problem_text("content", hex_bytes(dependency.content())),
+            problem_text("content", lowercase_hex(dependency.content())),
         ],
     )
 }
@@ -442,19 +444,7 @@ fn digest_fields(
 }
 
 fn digest_text(digest: &bray_diagnostics::DiagnosticArtifactDigest) -> String {
-    format!("{}:{}", digest.algorithm().as_str(), hex_bytes(digest.bytes()))
-}
-
-fn hex_bytes(bytes: &[u8]) -> String {
-    let mut text = String::with_capacity(bytes.len() * 2);
-
-    for byte in bytes {
-        use std::fmt::Write;
-
-        let _ = write!(text, "{byte:02x}");
-    }
-
-    text
+    format!("{}:{}", digest.algorithm().as_str(), lowercase_hex(digest.bytes()))
 }
 
 #[cfg(test)]

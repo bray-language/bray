@@ -67,6 +67,42 @@ macro_rules! define_symbol_key_from_provider {
                 AnySymbolId::CompilerKnownEnvironment(_) => None,
             }
         }
+
+        /// Returns the immediate semantic container of one symbol when it has one.
+        pub(crate) fn containing_symbol_from_provider<P>(
+            provider: &P,
+            symbol: AnySymbolId,
+        ) -> Option<AnySymbolId>
+        where
+            P: SymbolProvider<ModuleSymbolId>
+                + SymbolProvider<CallableParameterDefaultProviderSymbolId>
+                + SymbolProvider<StructFieldDefaultProviderSymbolId>
+                + SymbolProvider<UnionPayloadDefaultProviderSymbolId>
+                + SymbolProvider<ReceiverParameterSymbolId>
+                $(+ SymbolProvider<crate::$id>)+
+                + ?Sized,
+        {
+            match symbol {
+                AnySymbolId::CompilerKnownEnvironment(_) | AnySymbolId::Package(_) => None,
+                AnySymbolId::Module(id) => SymbolProvider::<ModuleSymbolId>::symbol(provider, id)
+                    .map(|module| module.owner().into_any()),
+                AnySymbolId::CallableParameterDefaultProvider(id) =>
+                    SymbolProvider::<CallableParameterDefaultProviderSymbolId>::symbol(provider, id)
+                        .map(CallableParameterDefaultProviderSymbol::containing_symbol),
+                AnySymbolId::StructFieldDefaultProvider(id) =>
+                    SymbolProvider::<StructFieldDefaultProviderSymbolId>::symbol(provider, id)
+                        .map(StructFieldDefaultProviderSymbol::containing_symbol),
+                AnySymbolId::UnionPayloadDefaultProvider(id) =>
+                    SymbolProvider::<UnionPayloadDefaultProviderSymbolId>::symbol(provider, id)
+                        .map(UnionPayloadDefaultProviderSymbol::containing_symbol),
+                AnySymbolId::ReceiverParameter(id) =>
+                    SymbolProvider::<ReceiverParameterSymbolId>::symbol(provider, id)
+                        .map(|receiver| receiver.owner().into_any()),
+                $(AnySymbolId::$variant(id) =>
+                    SymbolProvider::<crate::$id>::symbol(provider, id).map(crate::$record::containing_symbol),)+
+            }
+        }
+
         pub(crate) fn symbol_visibility_from_provider<P>(
             provider: &P,
             symbol: AnySymbolId,

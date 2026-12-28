@@ -52,7 +52,8 @@ struct ByteSink
 {
     internal mut buffer: std.bytes.Buffer;
 
-    construct(capacity: usize) -> Self
+    /// Creates an empty destination with room for `capacity` bytes.
+    construct(capacity: usize = 0) -> Self
     {
         return
         {
@@ -100,6 +101,7 @@ impl ByteSinkFormatting = ByteSink(Sink)
 }
 
 /// Describes a counting destination failure.
+@copy
 union CountingSinkError
 {
     /// The formatted length cannot be represented by `usize`.
@@ -111,6 +113,7 @@ struct CountingSink
 {
     internal mut count: usize;
 
+    /// Creates a destination that has counted nothing yet.
     const construct() -> Self
     {
         return
@@ -167,6 +170,7 @@ internal func checked_count(length: usize, additional: usize) -> Result<usize, C
 }
 
 /// Describes a borrowed fixed destination failure.
+@copy
 union FixedSinkError
 {
     /// The remaining destination cannot hold the requested output.
@@ -180,6 +184,7 @@ struct FixedSink
     internal capacity: usize;
     internal mut length: usize;
 
+    /// Creates a destination that writes into `destination` from its start.
     construct(pos destination: &mut [u8]) -> Self
     {
         let capacity: usize = destination.length();
@@ -259,7 +264,8 @@ struct TextSink
 {
     internal mut bytes: ByteSink;
 
-    construct(capacity: usize) -> Self
+    /// Creates an empty destination with room for `capacity` bytes.
+    construct(capacity: usize = 0) -> Self
     {
         return
         {

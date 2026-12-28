@@ -44,7 +44,7 @@ pub(crate) fn decode_inspection_records(
 pub(crate) fn decode_source_provenance(
     section: ValidatedInterfaceSection<'_>,
     limits: InterfaceValidationLimits,
-) -> Result<std::sync::Arc<[InterfaceSourceProvenance]>, InterfaceValidationError> {
+) -> Result<Vec<InterfaceSourceProvenance>, InterfaceValidationError> {
     bundle::validate_decode_allocation(&[section], limits)?;
 
     let mut decoded = InterfaceSemantics::new();

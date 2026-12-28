@@ -36,14 +36,12 @@ pub(super) fn declare<'context>(
         return Ok(callback);
     }
 
-    let (descriptors, count) = super::super::cleanup::descriptors(module, &builder, requirements, types)?;
+    let frames = super::super::cleanup::frames(module, &builder, requirements, types)?;
 
     let records = crate::native::pointer_integer_type(context, types.target()).const_int(
         u64::try_from(requirements.len()).expect("static record count fits native ABI"),
         false,
     );
-
-    let bundle = super::super::cleanup::bundle(&builder, descriptors, count, records, types)?;
 
     let admit = context.append_basic_block(callback, "static.admit");
     let rollback = context.append_basic_block(callback, "static.rollback");
@@ -69,7 +67,8 @@ pub(super) fn declare<'context>(
         .build_call(
             admission,
             &[
-                bundle.into(),
+                records.into(),
+                frames.into(),
                 callback.get_nth_param(1).expect("static outcome parameter").into(),
             ],
             "",
@@ -84,7 +83,7 @@ pub(super) fn declare<'context>(
         crate::native::declare_runtime_function(module, context, types.target(), RuntimeAbiRole::OutgoingDischarge)?;
 
     builder
-        .build_call(retirement, &[bundle.into()], "")
+        .build_call(retirement, &[records.into(), frames.into()], "")
         .map_err(CodegenFailure::backend_library)?;
 
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;

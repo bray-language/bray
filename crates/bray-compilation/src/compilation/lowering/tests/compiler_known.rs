@@ -190,14 +190,14 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         ("is_whitespace", ImplementationHook::CharacterIsWhitespace),
     ];
 
-    let encode_utf8_hooks = implementation_hooks_for_key(
+    let to_utf8_hooks = implementation_hooks_for_key(
         &compilation,
-        "encode_utf8",
-        source_type_callable_member_body_key(&compilation, "encode_utf8"),
+        "to_utf8",
+        source_type_callable_member_body_key(&compilation, "to_utf8"),
     );
 
     assert_eq!(
-        encode_utf8_hooks,
+        to_utf8_hooks,
         [
             ImplementationHook::CharacterUtf8Length,
             ImplementationHook::CharacterUtf8Byte,
@@ -215,7 +215,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
 
             hooks
         })
-        .chain(encode_utf8_hooks)
+        .chain(to_utf8_hooks)
         .collect::<BTreeSet<_>>();
 
     assert_eq!(

@@ -58,14 +58,17 @@ impl Compilation {
 
     /// Returns whether a unit can be lowered, with everything that its lowering reports.
     ///
-    /// A compilation that generates code lowers each unit that it checks, so there the check shares that work. The others
-    /// leave out what only the code needs, such as which of its checks never fail.
+    /// A compilation that generates code lowers each unit that it checks, and the search for endless recursion lowers the
+    /// bodies that have to end and that it reaches. The check of these units shares that work. The other checks leave out
+    /// what only the code needs, such as which of its checks never fail.
     pub(in crate::compilation) fn unit_check_with_cancellation(
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<bool>, FactQueryError> {
-        if self.state.codegen.is_some() && CompileTimeUnit::try_new(key.clone()).is_none() {
+        if CompileTimeUnit::try_new(key.clone()).is_none()
+            && (self.state.codegen.is_some() || self.has_to_end(key, cancellation)?)
+        {
             let lowered = self.lowered_unit_with_cancellation(key.clone(), cancellation)?;
 
             return Ok(DiagnosticResult::new(lowered.value().is_some(), lowered.diagnostics().clone()));

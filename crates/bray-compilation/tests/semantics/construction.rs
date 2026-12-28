@@ -2,7 +2,9 @@ use super::support::fixtures::{assert_source_errors, source_errors};
 use super::support::selection::selection_rejections;
 use crate::test_support::{compilation, source_callable_body_key};
 use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
-use bray_diagnostics::{DiagnosticConstructionInputRejection, DiagnosticKind, DiagnosticSelectionRejectionReason};
+use bray_diagnostics::{
+    DiagnosticConstructionInputRejection, DiagnosticKind, DiagnosticNoteKind, DiagnosticSelectionRejectionReason,
+};
 use bray_messages::DiagnosticRenderer;
 use bray_testing::assert_goal_state_diagnostic_kind;
 
@@ -147,27 +149,38 @@ func convert(pos value: Value) -> i32
 }
 
 #[test]
-fn narrowing_integer_conversions_reach_the_user_as_conversion_diagnostics() {
-    let compilation = compilation(concat!(
-        "module app;\n",
-        "func narrow(pos value: u64) -> u8\n",
-        "{\n",
-        "    return value as u8;\n",
-        "}\n",
-    ));
+fn a_missing_conversion_names_both_types_and_the_way_to_convert() {
+    for (source, target, note) in [
+        ("u64", "u8", Some(DiagnosticNoteKind::ConvertNumberByRule)),
+        ("usize", "u32", Some(DiagnosticNoteKind::ConvertNumberByRule)),
+        ("r64", "i32", Some(DiagnosticNoteKind::ConvertNumberByRule)),
+        ("i32", "bool", None),
+        ("Port", "u16", Some(DiagnosticNoteKind::ImplementConversion)),
+        ("u16", "Port", Some(DiagnosticNoteKind::ImplementConversion)),
+    ] {
+        let compilation = compilation(&format!(
+            "module app;
+            @copy struct Port {{ value: u16; }}
+            func changed(pos value: {source}) -> {target} {{ return value as {target}; }}"
+        ));
 
-    let diagnostic = compilation
-        .check_diagnostics()
-        .iter()
-        .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate)
-        .unwrap_or_else(|| panic!("narrowing conversion diagnostic must be published"));
+        let diagnostics = compilation.check_diagnostics();
 
-    assert_eq!(
-        DiagnosticRenderer::english().render(diagnostic).message(),
-        "no applicable conversion candidate"
-    );
+        let [diagnostic] = diagnostics.iter().collect::<Vec<_>>()[..] else {
+            panic!("one conversion is wrong, so there is one error: {diagnostics:#?}");
+        };
 
-    assert!(diagnostic.primary_span().is_some());
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoConversion);
+
+        assert_eq!(
+            DiagnosticRenderer::english().render(diagnostic).message(),
+            format!("`as` can't convert {source} to {target}").replace("Port", "app.Port")
+        );
+
+        let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+
+        assert_eq!(notes, Vec::from_iter(note), "{source} as {target}");
+    }
 }
 
 #[test]

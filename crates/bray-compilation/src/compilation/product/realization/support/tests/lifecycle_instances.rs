@@ -317,7 +317,7 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
     let leaf = realize(structure(true), Vec::new());
     let holder = realize(structure(false), vec![leaf.0.key().clone()]);
 
-    let free = crate::compilation::product::realization::cancellation_free_lifecycles(
+    let free = crate::compilation::product::realization::cancellation_free_instances(
         [(&leaf.0, &leaf.1), (&holder.0, &holder.1)],
         values,
     );

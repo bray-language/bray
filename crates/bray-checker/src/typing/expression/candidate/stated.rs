@@ -248,6 +248,13 @@ where
         }
 
         if is_open {
+            let is_value = takes_stated_type(self.request, expression) && !is_borrow(self.request, expression);
+
+            // A number or a container isn't a borrow, whatever the open part of the parameter type is.
+            if is_value && matches!(data, TypeData::Borrow { .. }) {
+                return Ok(Fit::Never);
+            }
+
             return Ok(Fit::Unknown);
         }
 
@@ -492,4 +499,14 @@ where
     };
 
     is_container || contextual_numeric_kind(request, expression).is_some()
+}
+
+fn is_borrow<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(
+        request.view().expression(expression),
+        Some(BoundExpression::Structured(structured)) if structured.kind() == BoundStructuredExpressionKind::Borrow
+    )
 }

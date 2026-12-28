@@ -291,10 +291,20 @@ fn format_named_declaration(identity: &DiagnosticInterfaceSymbolIdentity) -> Str
 }
 
 fn format_selection_declaration_identity(identity: &DiagnosticInterfaceSymbolIdentity) -> String {
+    use bray_diagnostics::DiagnosticInterfaceDeclarationIdentity as DeclarationIdentity;
     use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
+
+    let is_numbered =
+        |owner: &Identity| matches!(owner, Identity::Declaration { identity: DeclarationIdentity::Ordinal(_), .. });
 
     match identity {
         Identity::SourceDeclaration { .. } => format_named_declaration(identity),
+        // A number of the owner means nothing to a reader.
+        Identity::Declaration {
+            owner, identity: DeclarationIdentity::Name(name), ..
+        } if is_numbered(owner) => {
+            format!("{name} ({})", format_named_declaration(identity))
+        }
         _ => format_english_interface_symbol_identity(identity),
     }
 }

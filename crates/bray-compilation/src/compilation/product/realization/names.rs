@@ -1,7 +1,6 @@
-use std::fmt::Write;
 use std::hash::{Hash, Hasher};
 
-use bray_base::StableDigestHasher;
+use bray_base::{StableDigestHasher, lowercase_hex};
 use bray_codegen::{CodegenLinkage, CodegenTarget};
 use bray_ir::MirUnitKey;
 use bray_runtime_interface::{BinarySymbolName, ProtectedFrameOperation};
@@ -67,11 +66,7 @@ pub(super) fn binary_symbol_name(
         target.symbols().global_prefix()
     };
 
-    let mut name = format!("{prefix}bray_{category}_");
-
-    for byte in digest {
-        let _ = write!(name, "{byte:02x}");
-    }
+    let name = format!("{prefix}bray_{category}_{}", lowercase_hex(&digest));
 
     BinarySymbolName::try_new(name).ok_or_else(|| panic!("checked native InvalidSymbolName contract failed"))
 }

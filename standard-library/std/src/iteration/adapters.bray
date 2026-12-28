@@ -1,17 +1,20 @@
 module std.iteration;
 
+/// Gives the first elements of an iterator. `take` creates it.
 struct Take<I, E>
 {
     internal mut source: I;
     internal mut remaining: usize;
 }
 
+/// Leaves out the first elements of an iterator. `skip` creates it.
 struct Skip<I, E>
 {
     internal mut source: I;
     internal mut remaining: usize;
 }
 
+/// Gives each element of an iterator with its index. `enumerate` creates it.
 struct Enumerate<I, E>
 {
     internal mut source: I;
@@ -120,3 +123,39 @@ impl EnumerateIterator = Enumerate<I, E>(Iterator)
 
 impl EnumerateFinite = Enumerate<I, E>(FiniteIterator)
     with(I: Iterator, I: FiniteIterator, I(Iterator).Element == E) {}
+
+impl TakeMoveIterable = Take<I, E>(Iterable)
+    with(I: Iterator, I(Iterator).Element == E)
+{
+    type Element = E;
+    type Cursor = Take<I, E>;
+
+    consume func iterate() -> Take<I, E>
+    {
+        return self;
+    }
+}
+
+impl SkipMoveIterable = Skip<I, E>(Iterable)
+    with(I: Iterator, I(Iterator).Element == E, disposable<E>())
+{
+    type Element = E;
+    type Cursor = Skip<I, E>;
+
+    consume func iterate() -> Skip<I, E>
+    {
+        return self;
+    }
+}
+
+impl EnumerateMoveIterable = Enumerate<I, E>(Iterable)
+    with(I: Iterator, I(Iterator).Element == E)
+{
+    type Element = (usize, E);
+    type Cursor = Enumerate<I, E>;
+
+    consume func iterate() -> Enumerate<I, E>
+    {
+        return self;
+    }
+}

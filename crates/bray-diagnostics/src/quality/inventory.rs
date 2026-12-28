@@ -1103,6 +1103,9 @@ impl DiagnosticKind {
                     [DiagnosticNoteKind::NeedTraitForSmallerTypes]
                 ),
             ),
+            Self::CheckingNoConversion => {
+                Self::quality_source(&[ActualType, ExpectedType], primary_components!(&[ActualType, ExpectedType]))
+            }
             Self::CheckingTriedValueNotResult | Self::CheckingPropagatedValueNotNullable => {
                 Self::quality_source(&[ActualType], primary_components!(&[ActualType]))
             }

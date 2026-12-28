@@ -69,7 +69,7 @@ internal struct Encoding
 
     mut func number(pos value: u64, pos width: usize)
     {
-        let encoded = std.bytes.u64_little_endian(value);
+        let encoded = value.to_little_endian_bytes();
 
         self.append(&encoded[0..width]);
     }

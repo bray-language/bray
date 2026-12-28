@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AccessClauses, CallableParameterData, CallableSignature, CallableTypeData, ConstantTermData, ConstantTermId,
-    ConstantValueKind, GenericArgument, GenericSubstitutionId, SemanticValueStore, TraitApplicationData,
-    TraitApplicationId, TypeData, TypeId,
+    ConstantValueKind, GenericArgument, GenericSubstitutionId, SemanticReference, SemanticValueStore,
+    TraitApplicationData, TraitApplicationId, TraitTypeMemberSymbolId, TypeData, TypeId,
 };
 
 use crate::{CheckerQueryError, CheckerRequestContext};
@@ -54,6 +54,8 @@ where
     equalities: BTreeMap<TypeId, TypeId>,
     normalized: BTreeMap<TypeId, TypeId>,
     active: BTreeSet<TypeId>,
+    /// The type members that lead to the current type, from the outermost one on.
+    followed_members: Vec<(TraitTypeMemberSymbolId, TypeId)>,
     keeps_type_members: bool,
 }
 
@@ -75,6 +77,7 @@ where
             equalities: representatives,
             normalized: BTreeMap::new(),
             active: BTreeSet::new(),
+            followed_members: Vec::new(),
             keeps_type_members: false,
         }
     }
@@ -271,7 +274,7 @@ where
                 };
 
                 match selected {
-                    Some(selected) if selected != ty => self.normalize_type(selected)?,
+                    Some(selected) if selected != ty => self.follow_member(*member, ty, selected)?,
                     Some(_) | None => self.rebuilt(
                         ty,
                         TypeData::TypeValuedMemberProjection { subject, application, member: *member },
@@ -351,6 +354,35 @@ where
         self.normalized.insert(ty, normalized);
 
         Ok(normalized)
+    }
+
+    /// Normalizes the type `selected` that an implementation gives the type member `named`. An implementation with an error can lead
+    /// from one member to ever larger ones, which have no type.
+    fn follow_member(
+        &mut self,
+        member: TraitTypeMemberSymbolId,
+        named: TypeId,
+        selected: TypeId,
+    ) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {
+        let values = self.request.semantic_values();
+
+        let earlier = self
+            .followed_members
+            .iter()
+            .filter(|(earlier, _)| *earlier == member)
+            .map(|(_, earlier)| SemanticReference::Type(*earlier));
+
+        if values.grows_endlessly(earlier, &SemanticReference::Type(named)) {
+            return self.rebuilt(named, TypeData::Error);
+        }
+
+        self.followed_members.push((member, named));
+
+        let normalized = self.normalize_type(selected);
+
+        self.followed_members.pop();
+
+        normalized
     }
 
     fn normalize_callable_type(

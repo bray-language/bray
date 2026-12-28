@@ -8,7 +8,7 @@ using std.memory;
 using std.numeric;
 using internal std.platform;
 
-const REPLACEMENT: char = '\u{FFFD}';
+internal const REPLACEMENT: char = '\u{FFFD}';
 
 /// Text as the operating system stores it, such as a file name, a program argument or an environment variable. It can
 /// have parts that are not valid Unicode.
@@ -25,7 +25,7 @@ struct NativeText
 
         if native_unit_bytes() == 1
         {
-            return native_text_from_buffer(std.bytes.Buffer.from_slice(encoded));
+            return native_text_from_buffer(std.bytes.Buffer.from(encoded));
         }
 
         let mut buffer: std.bytes.Buffer = std.bytes.Buffer.with_capacity(utf16_byte_length(encoded));
@@ -38,7 +38,7 @@ struct NativeText
     /// Copies the text into a value of its own.
     func clone() -> NativeText
     {
-        return native_text_from_buffer(std.bytes.Buffer.from_slice(native_bytes(&self)));
+        return native_text_from_buffer(std.bytes.Buffer.from(native_bytes(&self)));
     }
 
     /// Converts the text, or returns `none` if it has a part that is not valid Unicode.
@@ -142,7 +142,7 @@ internal func native_bytes(pos value: &NativeText) -> &[u8]
 
 trusted internal func native_text_from_bytes(pos bytes: &[u8]) -> NativeText?
 {
-    let native: NativeText = native_text_from_buffer(std.bytes.Buffer.from_slice(bytes));
+    let native: NativeText = native_text_from_buffer(std.bytes.Buffer.from(bytes));
 
     if !valid_native_text(&native)
     {
@@ -242,7 +242,7 @@ internal func joined_path(pos base: &[u8], pos child: &[u8]) -> Path
 {
     if path_replaces_base(child)
     {
-        return path_from_valid_text(native_text_from_buffer(std.bytes.Buffer.from_slice(child)));
+        return path_from_valid_text(native_text_from_buffer(std.bytes.Buffer.from(child)));
     }
 
     let child_has_root: bool = path_has_root(child);
@@ -434,7 +434,7 @@ internal func replaced_utf8(pos bytes: &[u8]) -> string
         }
         else
         {
-            utf8.append(REPLACEMENT.encode_utf8().as_slice());
+            utf8.append(REPLACEMENT.to_utf8().as_slice());
             index += 1;
         }
     }
@@ -486,7 +486,7 @@ internal func decoded_utf16(pos bytes: &[u8]) -> (string, bool)
             }
         };
 
-        utf8.append(character.encode_utf8().as_slice());
+        utf8.append(character.to_utf8().as_slice());
 
         index += 2;
     }

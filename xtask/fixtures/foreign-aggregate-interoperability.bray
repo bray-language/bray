@@ -328,31 +328,31 @@ trusted func audit_scalar_abi()
 {
     assert(
         trusted native_wrapped_scalars(
-            std.ffi.c.int_exact(1),
-            std.ffi.c.int_exact(2),
-            std.ffi.c.int_exact(3),
-            std.ffi.c.int_exact(4),
-            std.ffi.c.int_exact(5),
-            std.ffi.c.int_exact(6),
-            std.ffi.c.int_exact(7),
-            std.ffi.c.int_exact(8),
-            std.ffi.c.int_exact(9),
-            std.ffi.c.int_exact(-10),
-            std.ffi.c.signed_char_exact(-11),
-            std.ffi.c.unsigned_short_exact(65524),
-            std.ffi.c.double_exact(13.5)
+            std.ffi.c.Int(1),
+            std.ffi.c.Int(2),
+            std.ffi.c.Int(3),
+            std.ffi.c.Int(4),
+            std.ffi.c.Int(5),
+            std.ffi.c.Int(6),
+            std.ffi.c.Int(7),
+            std.ffi.c.Int(8),
+            std.ffi.c.Int(9),
+            std.ffi.c.Int(-10),
+            std.ffi.c.SignedChar(-11),
+            std.ffi.c.UnsignedShort(65524),
+            std.ffi.c.Double(13.5)
         ) == 1
     );
 
-    assert((trusted native_wrapped_double(std.ffi.c.double_exact(2.5))).value() == 3.5);
+    assert((trusted native_wrapped_double(std.ffi.c.Double(2.5))).value() == 3.5);
 
     // Each flag is one bit of a value whose other bits C must not see.
     let even: i32 = trusted native_widened(-3, 65535);
 
     let odd: i32 = trusted native_widened(-2, 65535);
 
-    assert(trusted native_wrapped_flag(std.ffi.c.boolean_exact(even & 1 == 1)) == 0);
-    assert(trusted native_wrapped_flag(std.ffi.c.boolean_exact(odd & 1 == 1)) == 1);
+    assert(trusted native_wrapped_flag(std.ffi.c.Boolean(even & 1 == 1)) == 0);
+    assert(trusted native_wrapped_flag(std.ffi.c.Boolean(odd & 1 == 1)) == 1);
 
     assert(trusted native_widened(-3, 65535) == 65532);
 
@@ -367,9 +367,9 @@ trusted func audit_variadic_abi(
 )
     uses(foreign_call)
 {
-    let real: std.ffi.c.Float = std.ffi.c.float_exact(1.5);
-    let narrow: std.ffi.c.SignedChar = std.ffi.c.signed_char_exact(-3);
-    let unsigned: std.ffi.c.UnsignedShort = std.ffi.c.unsigned_short_exact(65535);
+    let real: std.ffi.c.Float = std.ffi.c.Float(1.5);
+    let narrow: std.ffi.c.SignedChar = std.ffi.c.SignedChar(-3);
+    let unsigned: std.ffi.c.UnsignedShort = std.ffi.c.UnsignedShort(65535);
 
     let floats: NativeFloatPair =
     {

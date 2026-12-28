@@ -498,7 +498,7 @@ internal func write_character_value<Destination>(
     with(Destination: Sink)
 {
     let scalar: u32 = value.code_point();
-    let encoding: std.character.Utf8Encoding = value.encode_utf8();
+    let encoding: std.character.Utf8Encoding = value.to_utf8();
     let mut quoted: bool = false;
 
     match options.escaping

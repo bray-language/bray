@@ -45,29 +45,23 @@ pub(in crate::compilation) fn mir_content_identity(
     digest.write_u64(u64::try_from(payload.len()).expect("encoded MIR length must fit u64"));
     digest.write(&payload);
 
-    digest.write_u64(u64::try_from(context.references.len()).expect("MIR reference count must fit u64"));
-
-    for identity in &context.references {
-        digest.write(identity);
-    }
-
-    hash_source_origin(mir.source(), mir, &context, &mut digest)?;
+    hash_source_origin(mir.source(), mir, &mut context, &mut digest)?;
 
     for block in mir.blocks() {
-        hash_source_anchor(block.source(), mir, &context, &mut digest)?;
-        hash_source_anchor(block.terminator().source(), mir, &context, &mut digest)?;
+        hash_source_anchor(block.source(), mir, &mut context, &mut digest)?;
+        hash_source_anchor(block.terminator().source(), mir, &mut context, &mut digest)?;
     }
 
     for operation in mir.operations() {
-        hash_source_anchor(operation.source(), mir, &context, &mut digest)?;
+        hash_source_anchor(operation.source(), mir, &mut context, &mut digest)?;
     }
 
     for storage in mir.storages() {
-        hash_source_anchor(storage.source(), mir, &context, &mut digest)?;
+        hash_source_anchor(storage.source(), mir, &mut context, &mut digest)?;
     }
 
     for value in mir.values() {
-        hash_source_anchor(value.source(), mir, &context, &mut digest)?;
+        hash_source_anchor(value.source(), mir, &mut context, &mut digest)?;
     }
 
     if let MirUnitKind::ExecutableHost(host) = mir.kind() {
@@ -76,22 +70,27 @@ pub(in crate::compilation) fn mir_content_identity(
         })?;
     }
 
+    // The sources name their functions by position in this table too, so it comes last.
+    digest.write_u64(u64::try_from(context.references.len()).expect("MIR reference count must fit u64"));
+
+    for identity in &context.references {
+        digest.write(identity);
+    }
+
     Ok(digest.finalize())
 }
 
 fn hash_source_origin(
     source: &MirSourceOrigin,
     mir: &MirUnit,
-    context: &MirContentContext<'_, '_>,
+    context: &mut MirContentContext<'_, '_>,
     digest: &mut StableDigestHasher,
 ) -> Result<(), FactQueryError> {
     match source {
         MirSourceOrigin::CompilerProvidedCallable(id) => {
             digest.write_u8(0);
 
-            context
-                .semantic_identity(StructuralSemanticValue::Symbol(id.symbol()))?
-                .hash(digest);
+            digest.write_u32(context.intern_semantic(StructuralSemanticValue::Symbol(id.symbol()))?);
         }
         MirSourceOrigin::Source(anchor) => {
             digest.write_u8(1);
@@ -117,16 +116,14 @@ fn hash_source_origin(
 fn hash_source_anchor(
     source: &MirSourceAnchor,
     mir: &MirUnit,
-    context: &MirContentContext<'_, '_>,
+    context: &mut MirContentContext<'_, '_>,
     digest: &mut StableDigestHasher,
 ) -> Result<(), FactQueryError> {
     match source {
         MirSourceAnchor::CompilerProvidedCallable(id) => {
             digest.write_u8(0);
 
-            context
-                .semantic_identity(StructuralSemanticValue::Symbol(id.symbol()))?
-                .hash(digest);
+            digest.write_u32(context.intern_semantic(StructuralSemanticValue::Symbol(id.symbol()))?);
         }
         MirSourceAnchor::Source(anchor) => {
             digest.write_u8(1);
@@ -166,12 +163,10 @@ fn hash_generated_helper_key(mir: &MirUnit, digest: &mut StableDigestHasher) {
 
 fn hash_imported_key(
     key: &MirImportedExecutableKey,
-    context: &MirContentContext<'_, '_>,
+    context: &mut MirContentContext<'_, '_>,
     digest: &mut StableDigestHasher,
 ) -> Result<(), FactQueryError> {
-    context
-        .semantic_identity(StructuralSemanticValue::Symbol(key.owner()))?
-        .hash(digest);
+    digest.write_u32(context.intern_semantic(StructuralSemanticValue::Symbol(key.owner()))?);
 
     key.template().hash(digest);
     key.platform_service().hash(digest);

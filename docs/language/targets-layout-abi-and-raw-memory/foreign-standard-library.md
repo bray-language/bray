@@ -7,13 +7,12 @@ facilities. None of these modules is ambient.
 ## C values and strings
 
 Each C scalar wrapper uses its own exact `target.c` mapping. Available wrappers have transparent layout and expose the
-selected Bray scalar through `value()`. An `*_exact` constructor accepts that representation. Integer wrappers also
-provide explicit checked and wrapping conversions from the corresponding signed or unsigned wide integer domain.
-Checked range failure is `ConversionError.OutOfRange`. Boolean and real wrappers have no wrapping conversion. An
-unavailable C mapping contributes no approximate replacement type.
+selected Bray scalar through `value()`. The constructor accepts that representation, as in `Int(7)`. Integer wrappers
+also convert from the widest signed or unsigned integer. `from_integer` returns `ConversionError.OutOfRange` when the
+value doesn't fit, and `wrap_integer` wraps it. An unavailable C mapping contributes no approximate replacement type.
 
 Borrowed and owned C strings have separate types. Narrow strings preserve raw byte units and do not assume UTF-8 until
-text conversion is requested. `OwnedNarrowString.from_bytes` copies raw units, `from_utf8` names text encoding, and
+text conversion is requested. `OwnedNarrowString.from_bytes` copies raw units, `from_string` copies text as UTF-8, and
 `BorrowedNarrowString.to_string` decodes UTF-8. The wide forms use the target's `WCHAR` representation to choose UTF-16
 or UTF-32 for text conversion. Invalid encoding and interior NUL units produce `StringError` rather than replacement
 text.
@@ -29,7 +28,7 @@ Concrete foreign owners retain their resource kind, release operation, thread af
 representation does not establish ownership. Duplication and foreign reference retention are explicit operations that
 create a new obligation only on success.
 
-`ForeignError` carries a stable category and optional numeric native code. Host-authored prose is not semantic data.
+`ForeignError` carries a stable `kind` and an optional `native_code`. Host-authored prose is not semantic data.
 Declaration-specific wrappers adapt sentinels, status records, out parameters, and other foreign conventions into typed
 results. Normal completion follows the owner's explicit finalization and completion contract.
 

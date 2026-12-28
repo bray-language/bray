@@ -1,4 +1,5 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
+use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, GenericConstraintsQuery, GenericOwnerId, GenericSubstitutionId,
     GenericTypeConstraintsQuery, ImplementationCoherenceQuery, ImplementationSymbolId, SemanticValueStore,
@@ -21,33 +22,37 @@ enum HeaderClauses {
 /// Returns what the types in the header of the implementation around a declaration require of their arguments.
 ///
 /// A value of such a type exists only where its `with(...)` clause holds, so the members of the implementation can rely
-/// on it. The header itself can't: its constant arguments say which type is meant.
+/// on it. The header itself can't: its constant arguments say which type is meant. Clauses with errors are left out, and
+/// the diagnostics are the ones that they and the header have where they are written.
 pub(in crate::compilation) fn enclosing_header_constraints(
     context: &CompilationBindingContext<'_>,
     declaration: AnySymbolId,
-) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
+) -> Result<DiagnosticResult<Vec<CheckedConstraintKind>>, FactQueryError> {
     match enclosing_implementation(context, declaration) {
         Some(implementation) => implementation_header_constraints(context, implementation),
-        None => Ok(Vec::new()),
+        None => Ok(DiagnosticResult::without_diagnostics(Vec::new())),
     }
 }
 
-/// Returns the part of [`enclosing_header_constraints`] that says something about types.
+/// Returns the part of [`enclosing_header_constraints`] that says something about types, without the diagnostics.
 pub(in crate::compilation) fn enclosing_header_type_constraints(
     context: &CompilationBindingContext<'_>,
     declaration: AnySymbolId,
 ) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
     match enclosing_implementation(context, declaration) {
-        Some(implementation) => header_constraints(context, implementation, HeaderClauses::Types),
+        Some(implementation) => Ok(header_constraints(context, implementation, HeaderClauses::Types)?
+            .into_parts()
+            .0),
         None => Ok(Vec::new()),
     }
 }
 
-/// Returns what the types in the header of an implementation require of their arguments.
+/// Returns what the types in the header of an implementation require of their arguments, as
+/// [`enclosing_header_constraints`] does.
 pub(in crate::compilation) fn implementation_header_constraints(
     context: &CompilationBindingContext<'_>,
     implementation: ImplementationSymbolId,
-) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
+) -> Result<DiagnosticResult<Vec<CheckedConstraintKind>>, FactQueryError> {
     match header_constraints(context, implementation, HeaderClauses::All) {
         // A predicate of the type can use a member of the implementation, as in `with(N == Loop<1>.SIZE)`.
         Err(FactQueryError::Cycle(_)) => header_constraints(context, implementation, HeaderClauses::Types),
@@ -69,14 +74,15 @@ fn header_constraints(
     context: &CompilationBindingContext<'_>,
     implementation: ImplementationSymbolId,
     clauses: HeaderClauses,
-) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
+) -> Result<DiagnosticResult<Vec<CheckedConstraintKind>>, FactQueryError> {
     let header = context
         .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
         .map_err(binding_query_error)?;
 
-    // A header with errors was reported where it is written.
-    if header.diagnostics().has_errors() {
-        return Ok(Vec::new());
+    let mut diagnostics = header.diagnostics().clone();
+
+    if diagnostics.has_errors() {
+        return Ok(DiagnosticResult::new(Vec::new(), diagnostics));
     }
 
     let values = context.semantic_values();
@@ -97,6 +103,8 @@ fn header_constraints(
         }
         .map_err(binding_query_error)?;
 
+        diagnostics = diagnostics.merged(constraints.diagnostics());
+
         if constraints.diagnostics().has_errors() {
             continue;
         }
@@ -110,7 +118,7 @@ fn header_constraints(
         }
     }
 
-    Ok(found)
+    Ok(DiagnosticResult::new(found, diagnostics))
 }
 
 fn substitute_constraint(

@@ -14,7 +14,7 @@ func main()
         index += 1;
     }
 
-    let copied: std.bytes.Buffer = std.bytes.Buffer.from_slice(buffer.as_slice());
+    let copied: std.bytes.Buffer = std.bytes.Buffer.from(buffer.as_slice());
 
     assert(copied.length() == 64);
 }

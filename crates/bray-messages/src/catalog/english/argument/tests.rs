@@ -2,7 +2,9 @@ use bray_diagnostics::{
     DiagnosticArgValue, DiagnosticArtifactKind, DiagnosticCallableOverloadArm, DiagnosticCallableOverloadProblem,
     DiagnosticInterfaceDeclarationIdentity, DiagnosticInterfaceLimit, DiagnosticInterfaceSymbolIdentity,
     DiagnosticInterfaceSymbolKind, DiagnosticInterfaceSynthesizedIdentity, DiagnosticIoErrorKind,
-    DiagnosticLinkInputKind, DiagnosticLinkRequirement, DiagnosticType,
+    DiagnosticLinkInputKind, DiagnosticLinkRequirement, DiagnosticSelectionCandidate,
+    DiagnosticSelectionCandidateIdentity, DiagnosticSelectionCandidateSignature, DiagnosticSelectionCandidates,
+    DiagnosticType,
 };
 use bray_source::{
     SourceId, SourceIdentity, SourceInputKind, SourceLocation, SourceOrigin, SourceSnapshot, SourceSpan, SourceVersion,
@@ -116,4 +118,32 @@ fn source_locations_format_as_line_column_ranges() {
     };
 
     assert_eq!(super::format_source_location(location), "main.bray:2:1..2:1");
+}
+
+#[test]
+fn imported_candidates_show_their_name_without_the_number_of_their_owner() {
+    let candidate = DiagnosticSelectionCandidate::new(
+        DiagnosticSelectionCandidateIdentity::Declaration(DiagnosticInterfaceSymbolIdentity::Declaration {
+            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
+                owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name(
+                    "example.math",
+                ))),
+                kind: DiagnosticInterfaceSymbolKind::InherentImplementation,
+                identity: DiagnosticInterfaceDeclarationIdentity::Ordinal(5),
+            }),
+            kind: DiagnosticInterfaceSymbolKind::TypeCallableMember,
+            identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
+        }),
+        DiagnosticSelectionCandidateSignature::Callable {
+            parameter_types: Box::new([DiagnosticType::I32]),
+            result_type: DiagnosticType::I32,
+        },
+    );
+
+    assert_eq!(
+        format_value(&DiagnosticArgValue::SelectionCandidates(DiagnosticSelectionCandidates::new([
+            candidate
+        ]))),
+        "sum (type callable member) with signature (i32) -> i32"
+    );
 }

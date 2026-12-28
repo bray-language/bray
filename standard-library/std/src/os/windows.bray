@@ -1,22 +1,25 @@
 @target(target.identity.NAME == "x86_64-pc-windows-msvc" || target.identity.NAME == "aarch64-pc-windows-msvc")
 trusted module std.os.windows;
 
+/// The value by which the system knows an open object. It doesn't close the object.
 @copy
 @layout(transparent)
 struct Handle
 {
     internal raw: usize;
 
+    /// Creates a value from the raw one of the system.
+    construct(pos raw: usize) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Returns the raw value.
     func value() -> usize
     {
         return self.raw;
     }
-}
-
-func handle(pos raw: usize) -> Handle
-{
-    return
-    {
-        raw = raw,
-    };
 }

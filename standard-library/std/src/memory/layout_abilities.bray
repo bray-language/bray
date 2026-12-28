@@ -1,0 +1,86 @@
+trusted module std.memory;
+
+using std.format;
+using std.hash;
+
+impl MemoryLayoutEquatable = MemoryLayout(Equatable<MemoryLayout>)
+{
+    func equals(pos rhs: &MemoryLayout) -> bool
+    {
+        return self.bytes == rhs.bytes && self.align == rhs.align;
+    }
+}
+
+impl MemoryLayoutHashable = MemoryLayout(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.bytes(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.align(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+    }
+}
+
+impl MemoryLayoutErrorEquatable = MemoryLayoutError(Equatable<MemoryLayoutError>)
+{
+    func equals(pos rhs: &MemoryLayoutError) -> bool
+    {
+        return (self matches MemoryLayoutError.SizeOverflow) == (rhs matches MemoryLayoutError.SizeOverflow);
+    }
+}
+
+impl MemoryLayoutErrorHashable = MemoryLayoutError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self matches MemoryLayoutError.SizeOverflow)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl MemoryLayoutErrorFormat = MemoryLayoutError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let description: string = match self
+        {
+            case MemoryLayoutError.SizeOverflow { yield "the elements need more bytes than an allocation can have"; }
+            case MemoryLayoutError.UnsupportedAlignment { yield "the target can't align memory for the elements"; }
+        };
+
+        return internal std.format.write_failure<Destination>(destination, description, options = options);
+    }
+}
+
+internal func layout_text(pos value: &MemoryLayout) -> std.format.ByteSink
+{
+    let mut text: std.format.ByteSink = std.format.ByteSink();
+    let plain: std.format.Options = std.format.Options();
+
+    _ = value.bytes(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+    _ = text.write(" bytes aligned to ".as_bytes());
+    _ = value.align(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+
+    return text;
+}
+
+/// Prints for example `16 bytes aligned to 8`.
+impl MemoryLayoutFormat = MemoryLayout(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_aligned<Destination>(
+            destination,
+            layout_text(&self).as_bytes(),
+            options = options
+        );
+    }
+}

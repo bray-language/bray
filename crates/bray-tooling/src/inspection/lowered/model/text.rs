@@ -1,10 +1,10 @@
+use bray_base::lowercase_hex;
 use bray_bound_tree::{ConversionTarget, PatternOperation};
 use bray_ir::{
     MirAggregateKind, MirBinaryOperator, MirBlockKind, MirCleanupPhase, MirElementOperation, MirImmediateValue,
     MirRuntimeReference, MirStorageKind, MirStoreKind, MirUnaryOperator, MirUnitKind,
 };
 use bray_symbols::{BorrowKind, CallableAbi, SemanticValueStore};
-use std::fmt::Write;
 
 pub(super) fn constant_text(value: bray_symbols::ConstantValueId, semantic_values: &SemanticValueStore) -> String {
     use bray_symbols::ConstantValueKind;
@@ -43,14 +43,12 @@ fn integer_text(value: &bray_symbols::IntegerConstant) -> String {
         return value.to_string();
     }
 
-    let mut text = match value.sign() {
-        IntegerSign::Negative => String::from("-0x"),
-        IntegerSign::NonNegative => String::from("0x"),
+    let prefix = match value.sign() {
+        IntegerSign::Negative => "-0x",
+        IntegerSign::NonNegative => "0x",
     };
 
-    push_hex_bytes(&mut text, value.magnitude().iter().copied());
-
-    text
+    format!("{prefix}{}", lowercase_hex(value.magnitude()))
 }
 
 fn real_bits_text(value: bray_symbols::RealConstantBits) -> String {
@@ -58,13 +56,7 @@ fn real_bits_text(value: bray_symbols::RealConstantBits) -> String {
         bray_symbols::RealConstantBits::Binary16(bits) => format!("f16:0x{bits:04x}"),
         bray_symbols::RealConstantBits::Binary32(bits) => format!("f32:0x{bits:08x}"),
         bray_symbols::RealConstantBits::Binary64(bits) => format!("f64:0x{bits:016x}"),
-        bray_symbols::RealConstantBits::Binary128(bits) => {
-            let mut text = String::from("f128:0x");
-
-            push_hex_bytes(&mut text, bits);
-
-            text
-        }
+        bray_symbols::RealConstantBits::Binary128(bits) => format!("f128:0x{}", lowercase_hex(&bits)),
     }
 }
 
@@ -265,20 +257,6 @@ pub(super) fn runtime_abi_text(reference: MirRuntimeReference) -> String {
     let version = reference.abi_version();
 
     format_abi(version.major(), version.minor())
-}
-
-pub(super) fn digest_text(digest: [u8; 32]) -> String {
-    let mut text = String::with_capacity(64);
-
-    push_hex_bytes(&mut text, digest);
-
-    text
-}
-
-fn push_hex_bytes(text: &mut String, bytes: impl IntoIterator<Item = u8>) {
-    for byte in bytes {
-        let _ = write!(text, "{byte:02x}");
-    }
 }
 
 pub(super) fn compact_id(index: usize) -> u32 {

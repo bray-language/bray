@@ -27,6 +27,7 @@ struct Path
         return Path.from_native(NativeText.from_string(value));
     }
 
+    /// Returns the path in the form that the system uses.
     func as_native() -> &NativeText
         executes(pure, total)
     {
@@ -39,11 +40,13 @@ struct Path
         return self.native.to_string();
     }
 
+    /// Returns the path of `child` inside this path. An absolute `child` replaces this path.
     func join(pos child: &Path) -> Path
     {
         return joined_path(native_bytes(&self.native), native_bytes(&child.native));
     }
 
+    /// Returns the path without parts that change nothing, such as `.` and repeated separators.
     func normalize() -> Path
     {
         let source: &[u8] = native_bytes(&self.native);

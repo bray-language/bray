@@ -34,7 +34,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
 {
     let mut units: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(value.length());
 
-    let mut scalars: std.string.ScalarCursor = value.characters();
+    let mut scalars: std.string.Characters = value.characters();
 
     loop
     {
@@ -51,7 +51,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
             return Error(StringError.InteriorNul);
         }
 
-        units.push(wide_char_wrapping(scalar as i128));
+        units.push(WideChar.wrap_integer(scalar as i128));
     }
 
     return OwnedWideString.from_units(units.as_slice());

@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    BorrowKind, CallableAbi, ENDLESS_REPETITIONS, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
+    BorrowKind, CallableAbi, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SemanticReference,
     SemanticValueStore, TypeCondition, TypeData, TypeId,
 };
 
@@ -437,15 +437,7 @@ impl Compilation {
                                 )
                             }))
             }
-            TypeData::Tuple(elements) => {
-                let mut contains = false;
-
-                for element in elements.iter() {
-                    contains |= self.may_contain_within(*element, visiting, known)?;
-                }
-
-                contains
-            }
+            TypeData::Tuple(elements) => self.any_may_contain(elements.iter().copied(), visiting, known)?,
             TypeData::Array { element, .. }
             | TypeData::FlexibleArray(element)
             | TypeData::Slice(element)
@@ -710,13 +702,13 @@ impl Compilation {
             return Ok(false);
         }
 
-        let smaller_versions = visiting
+        let earlier = visiting
             .around
             .iter()
-            .filter(|(around, smaller)| *around == definition && values.enlarges(*smaller, substitution))
-            .count();
+            .filter(|(around, _)| *around == definition)
+            .map(|(_, earlier)| SemanticReference::Substitution(*earlier));
 
-        if smaller_versions >= ENDLESS_REPETITIONS {
+        if values.grows_endlessly(earlier, &SemanticReference::Substitution(substitution)) {
             return Ok(true);
         }
 
@@ -756,8 +748,19 @@ impl Compilation {
             return Ok(true);
         };
 
-        for field in fields.iter() {
-            if self.may_contain_within(field.ty, visiting, known)? {
+        self.any_may_contain(fields.iter().map(|field| field.ty), visiting, known)
+    }
+
+    /// Returns whether one of the types can contain what a search looks for. It stops at the first one, because each part
+    /// can itself have several parts that grow endlessly.
+    fn any_may_contain(
+        &self,
+        types: impl IntoIterator<Item = TypeId>,
+        visiting: &mut Visiting,
+        known: &mut TypeContents,
+    ) -> Result<bool, FactQueryError> {
+        for ty in types {
+            if self.may_contain_within(ty, visiting, known)? {
                 return Ok(true);
             }
         }

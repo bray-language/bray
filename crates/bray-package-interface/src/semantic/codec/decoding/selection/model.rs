@@ -23,6 +23,11 @@ impl<T> RecordSet<T> {
         self.values.insert(index, value);
     }
 
+    /// The file indexes of the records in ascending order.
+    pub(super) fn indexes(&self) -> Vec<u32> {
+        self.values.keys().copied().collect()
+    }
+
     pub(super) const fn values(&self) -> &BTreeMap<u32, T> {
         &self.values
     }

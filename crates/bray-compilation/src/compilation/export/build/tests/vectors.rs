@@ -58,7 +58,7 @@ fn a_vector_converts_only_with_a_built_in_conversion_of_its_elements() {
     };
 
     assert_eq!(converted("i16"), []);
-    assert_eq!(converted("i8"), [DiagnosticKind::CheckingNoApplicableCandidate]);
+    assert_eq!(converted("i8"), [DiagnosticKind::CheckingNoConversion]);
 }
 
 #[test]
@@ -75,5 +75,5 @@ fn generic_code_converts_a_vector_whose_constraints_it_states() {
 
     // The constraints about `i64` hold without being stated.
     assert_eq!(widened(", std.numeric.converts_losslessly<i64, T>()"), []);
-    assert_eq!(widened(""), [DiagnosticKind::CheckingNoApplicableCandidate]);
+    assert_eq!(widened(""), [DiagnosticKind::CheckingNoConversion]);
 }

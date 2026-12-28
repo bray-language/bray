@@ -582,7 +582,7 @@ mod tests {
                 // The retained report is passed in place, never copied through a temporary.
                 if owner.is_some() {
                     assert!(
-                        body.contains("@bray_runtime_panic_report_suppression(ptr %0,"),
+                        body.contains("@bray_runtime_panic_report_suppression(ptr captures(none) %0,"),
                         "{native:?} {owner:?}: {body}"
                     );
                 }

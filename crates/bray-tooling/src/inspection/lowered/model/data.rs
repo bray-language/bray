@@ -6,7 +6,7 @@ use serde::Serialize;
 use super::operation::inspection_operation;
 use super::source::{inspection_source_anchor, inspection_source_origin, inspection_unit_key};
 use super::terminator::inspection_terminator;
-use super::text::{block_kind, compact_id, digest_text, format_abi, mir_unit_kind, storage_kind};
+use super::text::{block_kind, compact_id, format_abi, mir_unit_kind, storage_kind};
 use crate::inspection::{InspectionSymbolIdentity, InspectionSyntaxAnchor, InspectionType, TypeInspectionError};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -133,7 +133,7 @@ impl InspectionMirUnit {
                     .collect();
 
                 Ok::<_, MirInspectionModelError>(InspectionMirFrame {
-                    id: digest_text(frame.frame().digest()),
+                    id: bray_base::lowercase_hex(&frame.frame().digest()),
                     abi: format_abi(frame.abi_version().major(), frame.abi_version().minor()),
                     result_type: InspectionType::from_type(semantic_values, symbols, frame.result_type())?,
                     completion_state: frame.completion_state().map(|state| state.raw()),

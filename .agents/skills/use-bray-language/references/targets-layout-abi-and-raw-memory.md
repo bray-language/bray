@@ -72,7 +72,7 @@ The two `counter_backend` blocks contribute to the same module identity for disj
 
 Target properties cover identity, pointer width, scalar support, endianness, alignment, callable ABI, exact C scalar mappings, atomics, address spaces, allocation, platform services, and linkage. Public signatures, constants, layouts, implementations, and availability that depend on them retain the relevant target dependencies in compiled interfaces.
 
-Every `target.c` property is independent. Gate each `std.ffi.c` wrapper against its own exact scalar spelling, omit only a wrapper whose property is `"unavailable"`, and never infer one C mapping from a neighboring mapping or from the compiler host. The selected scalar must be available, accepted by the C callable ABI, and valid through a transparent wrapper. Use `*_exact`, `*_checked`, or `*_wrapping` according to the conversion policy. C string text conversion must also name UTF-8, UTF-16, or UTF-32 explicitly. See [target profiles and properties](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md) and [foreign and platform interoperability](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#c-values-and-strings).
+Every `target.c` property is independent. Gate each `std.ffi.c` wrapper against its own exact scalar spelling, omit only a wrapper whose property is `"unavailable"`, and never infer one C mapping from a neighboring mapping or from the compiler host. The selected scalar must be available, accepted by the C callable ABI, and valid through a transparent wrapper. Use the constructor for the exact scalar, `from_integer` for a checked conversion, and `wrap_integer` for a wrapping one. C string text conversion must also name UTF-8, UTF-16, or UTF-32 explicitly. See [target profiles and properties](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md) and [foreign and platform interoperability](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/foreign-standard-library.md#c-values-and-strings).
 
 See [target profiles and properties](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-profiles-and-properties.md), [target constraints and gates](https://github.com/lejmer/bray/blob/develop/docs/language/targets-layout-abi-and-raw-memory/target-constraints-and-gates.md), and [static storage declarations](https://github.com/lejmer/bray/blob/develop/docs/language/declarations/static-storage-declarations.md).
 
@@ -359,7 +359,7 @@ trusted func construct_in_place<T>(pos value: T) -> T
     let mut storage: Uninit<T> = std.memory.uninit<T>();
 
     {
-        let mut placement: std.memory.InPlace<T> = std.memory.in_place<T>(&mut storage);
+        let mut placement: std.memory.InPlace<T> = std.memory.InPlace<T>(&mut storage);
         _ = placement.write(value);
     };
 
@@ -381,7 +381,7 @@ trusted func anchored_read<T, Owner>(
         trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
-    return trusted std.memory.anchored_view<T, Owner>(owner, pointer);
+    return trusted std.memory.AnchoredView<T, Owner>(owner, pointer);
 }
 
 trusted func anchored_write<T, Capability>(
@@ -399,7 +399,7 @@ trusted func anchored_write<T, Capability>(
         trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
     )
 {
-    return trusted std.memory.anchored_view_mut<T, Capability>(capability, pointer);
+    return trusted std.memory.AnchoredViewMut<T, Capability>(capability, pointer);
 }
 
 trusted func allocate_words(count: usize) -> std.memory.RawBuffer<u32>
@@ -409,7 +409,7 @@ trusted func allocate_words(count: usize) -> std.memory.RawBuffer<u32>
 }
 ```
 
-Trusted code turns raw memory into a borrow by borrowing a raw place. A trusted declaration that returns it gives the borrow the dependency that its result contract states, so the owner or scoped capability it depends on stays borrowed. `anchored_view` and `anchored_view_mut` store such a borrow with its exact authority.
+Trusted code turns raw memory into a borrow by borrowing a raw place. A trusted declaration that returns it gives the borrow the dependency that its result contract states, so the owner or scoped capability it depends on stays borrowed. `AnchoredView` and `AnchoredViewMut` keep such a borrow together with what it depends on.
 
 `core.memory.allocate` returns owned writable storage or panics, and deallocation requires the exact pointer, byte count, alignment, and ownership condition. `RawAllocation` is the untyped linear owner. `RawBuffer<T>` is a linear typed-storage owner with a checked initialized prefix. Moving either owner transfers its obligations, while copying an exposed pointer does not.
 

@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use bray_symbols::SemanticValue;
 
 use super::super::model::{InterfaceIds, InterfaceSemanticRecordKind, InterfaceSemantics, Renumber};
@@ -32,7 +30,7 @@ pub(super) fn commit_fragment(
 }
 
 fn renumber<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
-    records: &mut Arc<[T]>,
+    records: &mut Vec<T>,
     remap: &InterfaceSemanticIdRemap,
 ) -> Result<(), InterfaceSemanticCommitError> {
     *records = records
@@ -66,36 +64,25 @@ fn unexpected_package_table(fragment: &InterfaceSemantics) -> Option<InterfaceSe
 }
 
 pub(super) fn normalize_records<T>(
-    records: &mut Arc<[T]>,
+    records: &mut Vec<T>,
     kind: InterfaceSemanticRecordKind,
     same_key: impl Fn(&T, &T) -> bool,
     owner: impl Fn(&T) -> InterfaceSymbolReference,
 ) -> Result<(), InterfaceSemanticCommitError>
 where
-    T: Clone + Ord,
+    T: Ord,
 {
-    let mut normalized = records.iter().cloned().collect::<Vec<_>>();
+    records.sort_unstable();
 
-    normalized.sort_unstable();
-
-    for pair in normalized.windows(2) {
+    for pair in records.windows(2) {
         if same_key(&pair[0], &pair[1]) && pair[0] != pair[1] {
             return Err(InterfaceSemanticCommitError::ConflictingRecord { owner: owner(&pair[1]), kind });
         }
     }
 
-    normalized.dedup();
-    *records = normalized.into();
+    records.dedup();
 
     Ok(())
-}
-
-pub(super) fn extend_records<T: Clone>(records: &mut Arc<[T]>, additions: impl IntoIterator<Item = T>) {
-    let mut combined = Vec::with_capacity(records.len());
-
-    combined.extend(records.iter().cloned());
-    combined.extend(additions);
-    *records = combined.into();
 }
 
 #[cfg(test)]

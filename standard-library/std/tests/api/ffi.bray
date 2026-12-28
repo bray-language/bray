@@ -7,12 +7,12 @@ using std.memory;
 using std.testing;
 using internal std.platform.PlatformStatus;
 
-static C_INT_EXACT: std.ffi.c.Int = std.ffi.c.int_exact(7);
+static C_INT_EXACT: std.ffi.c.Int = std.ffi.c.Int(7);
 
 @abi(c)
 func c_increment(pos value: std.ffi.c.Int) -> std.ffi.c.Int
 {
-    return std.ffi.c.int_wrapping(value.value() as i128 + 1);
+    return std.ffi.c.Int.wrap_integer(value.value() as i128 + 1);
 }
 
 @symbol(name = "bray_test_stateful_callback")
@@ -28,12 +28,12 @@ trusted func stateful_callback(pos context: DataPointer<i32>, pos value: i32) ->
 @test
 func c_scalar_wrappers_preserve_values_and_layouts()
 {
-    let value: std.ffi.c.Int = c_increment(std.ffi.c.int_wrapping(41));
-    let checked: std.ffi.c.Int = std.testing.assert_ok<std.ffi.c.Int, ConversionError>(std.ffi.c.int_checked(42));
+    let value: std.ffi.c.Int = c_increment(std.ffi.c.Int.wrap_integer(41));
+    let checked: std.ffi.c.Int = std.testing.assert_ok<std.ffi.c.Int, ConversionError>(std.ffi.c.Int.from_integer(42));
 
-    _ = std.testing.assert_error<std.ffi.c.Int, ConversionError>(std.ffi.c.int_checked(2_147_483_648));
+    _ = std.testing.assert_error<std.ffi.c.Int, ConversionError>(std.ffi.c.Int.from_integer(2_147_483_648));
 
-    let wrapped: std.ffi.c.Int = std.ffi.c.int_wrapping(4_294_967_297);
+    let wrapped: std.ffi.c.Int = std.ffi.c.Int.wrap_integer(4_294_967_297);
 
     assert(value.value() == 42);
     assert(C_INT_EXACT.value() == 7);
@@ -41,8 +41,8 @@ func c_scalar_wrappers_preserve_values_and_layouts()
     assert(wrapped.value() == 1);
     assert(std.memory.size_of<std.ffi.c.Int>() == std.memory.size_of<i32>());
     assert(std.memory.align_of<std.ffi.c.Int>() == std.memory.align_of<i32>());
-    assert(std.ffi.c.boolean_exact(true).value());
-    assert(!std.ffi.c.boolean_exact(false).value());
+    assert(std.ffi.c.Boolean(true).value());
+    assert(!std.ffi.c.Boolean(false).value());
 }
 
 @test
@@ -53,7 +53,7 @@ trusted func callback_bindings_preserve_state_ownership()
     let entry: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
 
-    let callback = std.ffi.borrow_callback(&context, entry);
+    let callback = context.callback(entry);
 
     assert(!std.memory.is_null<i32>(callback.context()));
 }
@@ -67,7 +67,7 @@ trusted func callback_entries_recover_state()
     let exported: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = stateful_callback;
 
-    let callback = std.ffi.borrow_callback(&context, exported);
+    let callback = context.callback(exported);
 
     let entry: @abi(c) trusted func(pos context: DataPointer<i32>, pos value: i32) -> bool
         uses(raw_memory) = callback.entry();
@@ -82,7 +82,7 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
 {
     let input: bytes = b"ABC";
     let owned: std.ffi.c.OwnedNarrowString = try std.ffi.c.OwnedNarrowString.from_bytes(&input[..]);
-    let owned_text: std.ffi.c.OwnedNarrowString = try std.ffi.c.OwnedNarrowString.from_utf8(&"ABC");
+    let owned_text: std.ffi.c.OwnedNarrowString = try std.ffi.c.OwnedNarrowString.from_string(&"ABC");
     let borrowed: std.ffi.c.BorrowedNarrowString = owned.as_borrowed();
     let bytes: &[u8] = borrowed.as_bytes();
     let terminated: &[u8] = borrowed.as_bytes_with_nul();
@@ -102,7 +102,10 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
 
     assert(decoded == "A");
 
-    let wide_units: [std.ffi.c.WideChar; 2] = [std.ffi.c.wide_char_wrapping(65), std.ffi.c.wide_char_wrapping(66)];
+    let wide_units: [std.ffi.c.WideChar; 2] = [
+        std.ffi.c.WideChar.wrap_integer(65),
+        std.ffi.c.WideChar.wrap_integer(66)
+    ];
 
     let wide_owned: std.ffi.c.OwnedWideString = try std.ffi.c.OwnedWideString.from_units(&wide_units[..]);
     let wide_borrowed: std.ffi.c.BorrowedWideString = wide_owned.as_borrowed();
@@ -145,7 +148,7 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
         ) matches std.ffi.c.StringError.MissingTerminator
     );
 
-    let wide_unterminated: [std.ffi.c.WideChar; 1] = [std.ffi.c.wide_char_wrapping(65)];
+    let wide_unterminated: [std.ffi.c.WideChar; 1] = [std.ffi.c.WideChar.wrap_integer(65)];
 
     assert(
         std.testing.assert_error<std.ffi.c.BorrowedWideString, std.ffi.c.StringError>(
@@ -154,9 +157,9 @@ trusted func c_strings_reject_invalid_contents() -> Result<unit, std.ffi.c.Strin
     );
 
     let wide_interior: [std.ffi.c.WideChar; 3] = [
-        std.ffi.c.wide_char_wrapping(65),
-        std.ffi.c.wide_char_wrapping(0),
-        std.ffi.c.wide_char_wrapping(66),
+        std.ffi.c.WideChar.wrap_integer(65),
+        std.ffi.c.WideChar.wrap_integer(0),
+        std.ffi.c.WideChar.wrap_integer(66),
     ];
 
     assert(
@@ -173,14 +176,14 @@ func foreign_errors_preserve_structured_categories_and_codes()
 {
     let code: i64? = 13;
 
-    let error: std.ffi.ForeignError = std.ffi.foreign_error(
-        kind = std.ffi.ForeignErrorKind.PermissionDenied,
+    let error: std.ffi.ForeignError = std.ffi.ForeignError(
+        std.ffi.ForeignErrorKind.PermissionDenied,
         native_code = code,
     );
 
-    assert(error.kind() matches std.ffi.ForeignErrorKind.PermissionDenied);
+    assert(error.kind matches std.ffi.ForeignErrorKind.PermissionDenied);
 
-    let reported_code: i64 = std.testing.assert_present<i64>(error.native_code());
+    let reported_code: i64 = std.testing.assert_present<i64>(error.native_code);
 
     assert(reported_code == 13);
 }
@@ -199,9 +202,9 @@ func foreign_platform_statuses_preserve_stable_failures()
         internal std.ffi.checked_foreign_status(denied),
     );
 
-    assert(denied_error.kind() matches std.ffi.ForeignErrorKind.PermissionDenied);
+    assert(denied_error.kind matches std.ffi.ForeignErrorKind.PermissionDenied);
 
-    let denied_code: i64 = std.testing.assert_present<i64>(denied_error.native_code());
+    let denied_code: i64 = std.testing.assert_present<i64>(denied_error.native_code);
 
     assert(denied_code == 13);
 
@@ -216,7 +219,7 @@ func foreign_platform_statuses_preserve_stable_failures()
         internal std.ffi.checked_foreign_status(malformed),
     );
 
-    assert(malformed_error.kind() matches std.ffi.ForeignErrorKind.IncompatibleAbi);
+    assert(malformed_error.kind matches std.ffi.ForeignErrorKind.IncompatibleAbi);
 
     let missing: std.platform.PlatformStatus =
     {
@@ -229,9 +232,9 @@ func foreign_platform_statuses_preserve_stable_failures()
         internal std.ffi.checked_foreign_library_status(missing),
     );
 
-    assert(library_error.kind() matches std.ffi.ForeignErrorKind.UnavailableLibrary);
+    assert(library_error.kind matches std.ffi.ForeignErrorKind.UnavailableLibrary);
 
-    let library_code: i64 = std.testing.assert_present<i64>(library_error.native_code());
+    let library_code: i64 = std.testing.assert_present<i64>(library_error.native_code);
 
     assert(library_code == 126);
 
@@ -246,5 +249,5 @@ func foreign_platform_statuses_preserve_stable_failures()
         internal std.ffi.checked_foreign_symbol_status(missing_symbol),
     );
 
-    assert(symbol_error.kind() matches std.ffi.ForeignErrorKind.UnavailableSymbol);
+    assert(symbol_error.kind matches std.ffi.ForeignErrorKind.UnavailableSymbol);
 }

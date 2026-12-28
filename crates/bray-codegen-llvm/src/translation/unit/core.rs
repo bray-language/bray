@@ -105,6 +105,45 @@ pub(crate) fn translate_instances<'context, 'request>(
     Ok(())
 }
 
+/// Returns whether no function that an operation runs can observe the cancellation of the current run.
+fn cancellation_free(
+    mappings: &bray_codegen::CodegenMappings,
+    owner: &bray_codegen::CodegenInstanceKey,
+    unit: &bray_ir::MirUnit,
+    operation: bray_ir::MirOperationId,
+) -> bool {
+    let free = |function| {
+        mappings
+            .instance_symbol(function)
+            .is_some_and(bray_codegen::CodegenSymbolMapping::cancellation_free)
+    };
+
+    let kind = unit.operation(operation).expect("MIR block retains its operations").kind();
+
+    if let bray_ir::MirOperationKind::Call(call) = kind {
+        match call.target() {
+            bray_ir::MirCallTarget::Direct(_) => {
+                return mappings
+                    .callable(owner, bray_codegen::CodegenCallSite::Operation(operation))
+                    .and_then(bray_codegen::CodegenCallableMapping::instance)
+                    .is_some_and(free);
+            }
+            bray_ir::MirCallTarget::Runtime(_) | bray_ir::MirCallTarget::Indirect { .. } => return false,
+            bray_ir::MirCallTarget::Lifecycle { .. }
+            | bray_ir::MirCallTarget::DefaultValue { .. }
+            | bray_ir::MirCallTarget::Predicate(_) => {}
+        }
+    }
+
+    mappings.operation(owner, operation).is_some_and(|mapping| {
+        mapping.helpers().iter().all(|helper| match helper.symbol() {
+            Some(bray_codegen::CodegenSymbolKey::Instance(function)) => free(function),
+            Some(_) => false,
+            None => helper.runs_nothing(),
+        })
+    })
+}
+
 fn instance_function<'context, 'request>(
     module: &Module<'context>,
     request: CodegenRequest<'request>,
@@ -399,12 +438,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let unobservable_shields = bray_ir::unobservable_shields(unit, |operation| {
-            request.mappings().operation(instance.key(), operation).is_some_and(|mapping| {
-                mapping
-                    .helpers()
-                    .iter()
-                    .all(|helper| helper.runs_nothing() || helper.cancellation_free())
-            })
+            cancellation_free(request.mappings(), instance.key(), unit, operation)
         });
 
         let panic_report_context = super::panic::incoming_panic_report_context(function, signature);

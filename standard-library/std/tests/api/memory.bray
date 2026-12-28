@@ -180,7 +180,7 @@ trusted func protected_output_and_in_place_construction()
     let mut storage: Uninit<u32> = std.memory.uninit<u32>();
 
     {
-        let mut placement: std.memory.InPlace<u32> = std.memory.in_place<u32>(&mut storage);
+        let mut placement: std.memory.InPlace<u32> = std.memory.InPlace<u32>(&mut storage);
         let value: u32 = 42;
 
         let take_over = trusted lambda(pos value: &u32)

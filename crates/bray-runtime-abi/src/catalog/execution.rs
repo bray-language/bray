@@ -681,40 +681,40 @@ macro_rules! runtime_role_catalog {
             }
             OutgoingAdmission {
                 "Reserve local outgoing records before accepting an owner.", "outgoing_admission",
-                native: (OUTGOING_ADMISSION_SYMBOL = "bray_runtime_outgoing_admission", [Pointer, OutcomePointer] -> Void),
+                native: (OUTGOING_ADMISSION_SYMBOL = "bray_runtime_outgoing_admission", [Usize, Pointer, OutcomePointer] -> Void),
                 service: Report,
                 call_hook: (),
-                compiler: C [Pointer, Pointer] -> Void,
+                compiler: C [Usize, Pointer, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("outgoing.admission"), host_control: false,
                 capabilities: [],
                 effects: [ConstructPanicReport]
             }
             OutgoingDischarge {
                 "Discharge a consumed owner without reclaiming transferred records.", "outgoing_discharge",
-                native: (OUTGOING_DISCHARGE_SYMBOL = "bray_runtime_outgoing_discharge", [Pointer] -> Void),
+                native: (OUTGOING_DISCHARGE_SYMBOL = "bray_runtime_outgoing_discharge", [Usize, Pointer] -> Void),
                 service: Report,
                 call_hook: (),
-                compiler: C [Pointer] -> Void,
+                compiler: C [Usize, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("outgoing.discharge"), host_control: false,
                 capabilities: [],
                 effects: [DestroyPanicReport]
             }
             WaitingAdmission {
                 "Reserve local outgoing records and a secured wait before accepting an owner whose end can wait.", "waiting_admission",
-                native: (WAITING_ADMISSION_SYMBOL = "bray_runtime_waiting_admission", [Pointer, Usize, OutcomePointer] -> Void),
+                native: (WAITING_ADMISSION_SYMBOL = "bray_runtime_waiting_admission", [Usize, Pointer, Usize, OutcomePointer] -> Void),
                 service: Execution,
                 call_hook: (),
-                compiler: C [Pointer, Usize, Pointer] -> Void,
+                compiler: C [Usize, Pointer, Usize, Pointer] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("execution.waiting_admission"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [ConstructPanicReport]
             }
             WaitingDischarge {
                 "Discharge a consumed owner together with its secured wait.", "waiting_discharge",
-                native: (WAITING_DISCHARGE_SYMBOL = "bray_runtime_waiting_discharge", [Pointer, Usize] -> Void),
+                native: (WAITING_DISCHARGE_SYMBOL = "bray_runtime_waiting_discharge", [Usize, Pointer, Usize] -> Void),
                 service: Execution,
                 call_hook: (),
-                compiler: C [Pointer, Usize] -> Void,
+                compiler: C [Usize, Pointer, Usize] -> Void,
                 owner: Bootstrap, availability: All, bootstrap: ("execution.waiting_discharge"), host_control: false,
                 capabilities: [CooperativeExecution],
                 effects: [DestroyPanicReport]

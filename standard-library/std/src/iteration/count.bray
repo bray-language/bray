@@ -1,0 +1,32 @@
+module std.iteration;
+
+/// Returns how many elements a collection should make room for before it takes all elements of a cursor.
+internal func expected_count<Cursor>(pos cursor: &Cursor) -> usize
+    with(Cursor: FiniteIterator)
+{
+    return match cursor.remaining()
+    {
+        case ?count { yield count; }
+        case none { yield 0; }
+    };
+}
+
+/// Returns the index of the first element that a range of a slice expression covers.
+internal func slice_start(pos start: usize?) -> usize
+{
+    return match start
+    {
+        case ?value { yield value; }
+        case none { yield 0; }
+    };
+}
+
+/// Returns the index behind the last element that a range of a slice expression covers.
+internal func slice_end(pos end: usize?, length: usize) -> usize
+{
+    return match end
+    {
+        case ?value { yield value; }
+        case none { yield length; }
+    };
+}

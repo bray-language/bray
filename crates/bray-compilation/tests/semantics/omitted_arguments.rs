@@ -242,10 +242,14 @@ fn an_argument_that_needs_its_name_is_reported_with_the_name() {
     let declarations = "module app;
         struct Point { x: i32; }
         impl Point { construct made(x: i32) -> Self { return { x = x }; } func moved(by: i32) -> i32 { return by; } }
-        union Token { Number(value: i64); Pair(pos first: i64, second: i64); Twin(x: i64, y: i64); }
+        union Token {
+            Number(value: i64); Pair(pos first: i64, second: i64); Twin(x: i64, y: i64);
+            Filled(x: i64, y: i64 = 1, z: i64);
+        }
         func take(value: i32) {}
         func both(pos first: i32, second: i32) {}
         func pair(x: i32, y: i32) {}
+        func filled(x: i32, y: i32 = 1, z: i32) {}
         trait Sized { func sized(by: i32) -> i32; }
         impl PointSized = Point(Sized) { func sized(by: i32) -> i32 { return by; } }
         func generic<T>(value: T) with(disposable<T>()) {}";
@@ -319,12 +323,19 @@ fn an_argument_that_needs_its_name_is_reported_with_the_name() {
             "write `value = 5`",
         ),
         ("pair(1, y = 2);", "1", "the argument for 'x' needs its name", "write `x = 1`"),
+        ("filled(1, x = 2);", "1", "the argument for 'z' needs its name", "write `z = 1`"),
         ("pair(1, x = 2);", "1", "the argument for 'y' needs its name", "write `y = 1`"),
         (
             "let token = Token.Twin(1, x = 2);",
             "1",
             "the argument for 'y' needs its name",
             "write `y = 1`",
+        ),
+        (
+            "let token = Token.Filled(1, x = 2);",
+            "1",
+            "the argument for 'z' needs its name",
+            "write `z = 1`",
         ),
         (
             "generic(5);",

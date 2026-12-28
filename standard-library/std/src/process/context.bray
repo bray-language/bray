@@ -45,6 +45,7 @@ impl IdFormat = Id(std.format.Format<Destination>)
     }
 }
 
+/// An environment variable.
 struct EnvironmentEntry
 {
     key: std.path.NativeText;
@@ -88,7 +89,7 @@ impl EnvironmentEntryFormat = EnvironmentEntry(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+        let mut text: std.format.ByteSink = std.format.ByteSink();
         let plain: std.format.Options = std.format.Options();
 
         _ = self.key(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
@@ -172,12 +173,7 @@ func current_environment_value(pos key: &std.path.NativeText) -> Result<std.path
         {
             match internal std.io.checked_status(status)
             {
-                case Ok(_)
-                {
-                    return Error(
-                        internal std.io.io_error(kind = std.io.IoErrorKind.Other, native_code = 0, transferred = 0)
-                    );
-                }
+                case Ok(_) { return Error(std.io.IoError(std.io.IoErrorKind.Other)); }
                 case Error(error) { return Error(error); }
             }
         }
@@ -199,6 +195,7 @@ func current_environment_value(pos key: &std.path.NativeText) -> Result<std.path
     return Ok(none);
 }
 
+/// Returns the id of this process.
 func current_id() -> Id
 {
     return
@@ -213,6 +210,7 @@ func arguments() -> &std.collection.List<std.path.NativeText>
     return internal argument_context();
 }
 
+/// Returns the environment variables that this program had at its start.
 func environment() -> Environment
 {
     return
@@ -221,6 +219,7 @@ func environment() -> Environment
     };
 }
 
+/// Returns the directory in which this program started.
 func current_directory() -> std.path.Path
 {
     let bytes: &[u8] = internal directory_context();

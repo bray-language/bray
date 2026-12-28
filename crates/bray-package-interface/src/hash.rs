@@ -33,11 +33,7 @@ macro_rules! interface_hash {
 
         impl fmt::Display for $name {
             fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                for byte in self.as_bytes() {
-                    write!(formatter, "{byte:02x}")?;
-                }
-
-                Ok(())
+                formatter.write_str(&bray_base::lowercase_hex(self.as_bytes()))
             }
         }
     };

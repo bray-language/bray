@@ -588,14 +588,7 @@ internal func read_length() -> usize?
         return none;
     }
 
-    let mut length: usize = 0;
-
-    for index in 0..prefix.length()
-    {
-        length |= prefix[index] as usize << index * 8;
-    }
-
-    return length;
+    return u32.from_little_endian_bytes(&prefix) as usize;
 }
 
 internal func reject_reader(

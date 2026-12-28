@@ -15,7 +15,7 @@ trusted internal func resolve_dynamic_symbol<T>(
 {
     if !valid_symbol_name(name)
     {
-        return Error(std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidInput));
+        return Error(std.ffi.ForeignError(std.ffi.ForeignErrorKind.InvalidInput));
     }
 
     let mut address: DataPointer<u8> = std.memory.null<u8>();
@@ -33,7 +33,7 @@ trusted internal func resolve_dynamic_symbol<T>(
 
     if std.memory.is_null<u8>(address)
     {
-        return Error(std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.IncompatibleAbi));
+        return Error(std.ffi.ForeignError(std.ffi.ForeignErrorKind.IncompatibleAbi));
     }
 
     return Ok(

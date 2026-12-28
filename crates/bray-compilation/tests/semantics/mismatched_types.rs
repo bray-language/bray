@@ -305,6 +305,28 @@ fn a_function_that_only_promises_more_than_its_place_can_be_converted() {
 }
 
 #[test]
+fn a_question_mark_inside_a_box_or_a_borrow_does_not_make_the_whole_type_nullable() {
+    for (ty, suggestion) in [
+        ("box usize?", "(box usize)?"),
+        ("&usize?", "(&usize)?"),
+        ("box usize", "(box usize)?"),
+    ] {
+        let compilation = compilation(&format!("module app; func missing() -> {ty} {{ return none; }}"));
+        let diagnostics = compilation.check_diagnostics();
+        let diagnostic = diagnostics.errors().next().expect("the function has an error");
+        let rendered = DiagnosticRenderer::english().render(diagnostic);
+
+        assert!(
+            rendered
+                .notes()
+                .iter()
+                .any(|note| note.message().contains(&format!("Write {suggestion} as the type"))),
+            "{rendered:?}"
+        );
+    }
+}
+
+#[test]
 fn none_needs_a_place_whose_type_can_be_absent() {
     assert_messages(
         r#"

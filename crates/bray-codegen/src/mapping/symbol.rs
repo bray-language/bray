@@ -82,6 +82,7 @@ pub struct CodegenSymbolMapping {
     signature: CodegenCallableSignature,
     native_entry: Option<CodegenNativeEntryMapping>,
     growth: Option<MirGrowth>,
+    cancellation_free: bool,
 }
 
 impl CodegenSymbolMapping {
@@ -99,6 +100,7 @@ impl CodegenSymbolMapping {
             signature,
             native_entry: None,
             growth: None,
+            cancellation_free: false,
         }
     }
 
@@ -119,6 +121,13 @@ impl CodegenSymbolMapping {
     /// Tells the callers of the function in every unit which growth it is, if it is one.
     pub const fn with_growth(mut self, growth: Option<MirGrowth>) -> Self {
         self.growth = growth;
+
+        self
+    }
+
+    /// Tells the callers of the function in every unit whether it can observe the cancellation of the current run.
+    pub const fn with_cancellation_free(mut self, cancellation_free: bool) -> Self {
+        self.cancellation_free = cancellation_free;
 
         self
     }
@@ -170,6 +179,12 @@ impl CodegenSymbolMapping {
     /// Returns the growth that the function is, if it is one.
     pub const fn growth(&self) -> Option<MirGrowth> {
         self.growth
+    }
+
+    /// Returns whether the function can never observe the cancellation of the current run, so that a cleanup shield
+    /// around a call of it has no effect.
+    pub const fn cancellation_free(&self) -> bool {
+        self.cancellation_free
     }
 
     /// Returns the symbol whose address crosses a native callable boundary.

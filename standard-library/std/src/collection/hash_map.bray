@@ -2,6 +2,7 @@ trusted module std.collection;
 
 using std.memory;
 using std.hash;
+using internal std.iteration;
 
 internal struct MapItem<Key, Value>
 {
@@ -247,7 +248,7 @@ struct HashMap<Key, Value>
     {
         let mut cursor = values.iterate();
 
-        self.reserve(additional = expected_count(&cursor));
+        self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
         while let ?(key, value) = cursor.next()
         {
@@ -272,7 +273,7 @@ struct HashMap<Key, Value>
     {
         let mut cursor = values.iterate();
 
-        self.reserve(additional = expected_count(&cursor));
+        self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
         while let ?(key, value) = cursor.next()
         {
