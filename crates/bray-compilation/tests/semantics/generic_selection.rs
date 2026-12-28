@@ -122,6 +122,34 @@ fn missing_generic_constraint_evidence_remains_anchored_to_the_call() {
 }
 
 #[test]
+fn an_unresolved_name_or_an_endless_implementation_ends_the_search_for_a_missing_trait() {
+    let kinds = |declarations: &str, argument: &str| {
+        let source = format!(
+            "
+                module app;
+
+                trait Shown {{ func show(); }}
+
+                struct Loop<T> {{ value: T; }}
+
+                {declarations}
+
+                func shown<T>(pos value: &T) with(T: Shown) {{}}
+                func caller(pos value: &Loop<{argument}>) {{ shown(value); }}
+            "
+        );
+
+        diagnostic_kinds(compilation(&source).check_diagnostics())
+    };
+
+    assert_eq!(kinds("", "Missing"), [DiagnosticKind::BindingUnresolvedName]);
+
+    let endless = "impl LoopShown = Loop<T>(Shown) with(Loop<Loop<T>>: Shown) { func show() {} }";
+
+    assert!(kinds(endless, "u32").contains(&DiagnosticKind::CheckingTypeLacksTrait));
+}
+
+#[test]
 fn a_call_names_the_trait_that_a_type_lacks() {
     let source = |call: &str| {
         format!(
@@ -139,11 +167,17 @@ fn a_call_names_the_trait_that_a_type_lacks() {
                 @copy
                 struct Pair<T> {{ value: T; }}
 
+                impl WrapEquals = Wrap<T>(Equatable<Wrap<T>>) with(T: Equatable<T>)
+                {{
+                    func equals(pos rhs: &Wrap<T>) -> bool {{ return self.value == rhs.value; }}
+                }}
+
                 impl PlainNamed = Plain(Named) {{ func name() {{}} }}
                 impl WrapNamed = Wrap<T>(Named) with(T: Named) {{ func name() {{}} }}
 
                 func both<T>(pos value: &T) with(T: Named, T: Shown<u32>) {{}}
                 func named<T>(pos value: &T) with(T: Named) {{}}
+                func equal<T>(pos value: &T) with(T: Equatable<T>) {{}}
                 func copied<T>(pos value: &T) with(T: Copyable) {{}}
 
                 func call<T, S>(
@@ -153,6 +187,8 @@ fn a_call_names_the_trait_that_a_type_lacks() {
                     pos source: &S,
                     pos labels: &Wrap<Wrap<Labeled>>,
                     pos wrapped: &Wrap<T>,
+                    pos plains: &Wrap<Plain>,
+                    pos several: &[Plain; 2],
                     pos pair: &Pair<(u32, Plain)>,
                     pos open_pair: &Pair<T>,
                     pos absent: &T?,
@@ -178,6 +214,10 @@ fn a_call_names_the_trait_that_a_type_lacks() {
         // The part of a type that lacks the trait is what the program has to change.
         ("named(labels)", "app.Named", "app.Labeled", implement),
         ("named(wrapped)", "app.Named", "T", constrain),
+        // The built-in implementation for every type that is a range element says nothing about these.
+        ("equal(plain)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(plains)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(several)", "Equatable<app.Plain>", "app.Plain", implement),
         ("copied(plain)", "Copyable", "app.Plain", mark),
         ("copied(pair)", "Copyable", "app.Plain", mark),
         ("copied(open_pair)", "Copyable", "T", constrain),
@@ -201,6 +241,25 @@ fn a_call_names_the_trait_that_a_type_lacks() {
 
         assert_eq!(diagnostic.notes().first().map(|note| note.kind()), note, "{call}");
     }
+
+    // A default member can only ask for the trait.
+    let default = "
+        module app;
+
+        trait Named { func name(); }
+        trait Default { func go() { named(&self); } }
+
+        func named<T>(pos value: &T) with(T: Named) {}
+    ";
+
+    let application = compilation(default);
+
+    let [diagnostic] = application.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
+        panic!("{:#?}", application.check_diagnostics());
+    };
+
+    assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTypeLacksTrait);
+    assert_eq!(diagnostic.notes().first().map(|note| note.kind()), constrain);
 
     // The type of the argument is wrong here, so a missing trait isn't the reason.
     let kinds = diagnostic_kinds(compilation(&source("both(3, 4)")).check_diagnostics());

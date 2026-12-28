@@ -9,7 +9,7 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     CallableSignatureQuery, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery,
     GenericSubstitutionId, GenericTypeConstraintsQuery, ImplementationRequirementKey, ProofOutcome, SemanticReference,
-    SemanticValueStore, SymbolQueryRequest, TraitApplicationId, TypeData, TypeId,
+    SemanticValueStore, SymbolKeyData, SymbolQueryRequest, TraitApplicationId, TypeData, TypeId,
 };
 
 use super::constraints::{constrains_implementing_type, constraint_follows, copyable_subjects, copyable_trait};
@@ -124,7 +124,8 @@ where
 /// Returns the part of a type that keeps the type from implementing a trait, with the trait that this part lacks.
 ///
 /// `List<Plain>` implements what its implementation gives it only when `Plain` meets the constraints of that
-/// implementation. The type itself is the answer when nothing about its parts explains the lack.
+/// implementation. The type itself is the answer when nothing about its parts explains the lack. Each step goes to a
+/// strict part of the type, so the search ends for every implementation.
 fn innermost_lack<C>(
     request: CheckerUnitView<'_, C>,
     subject: TypeId,
@@ -138,15 +139,12 @@ where
         + ?Sized,
 {
     let context = request.context();
-    let mut lack = (subject, application);
-    let mut visited = BTreeSet::new();
+    let values = context.semantic_values();
 
-    while visited.insert(lack) {
-        let (subject, application) = lack;
+    let (mut subject, mut application) = (subject, application);
 
-        let definition = context.semantic_values().trait_application_data(application).definition();
-
-        if Some(definition) == copyable_trait(context) {
+    loop {
+        if Some(values.trait_application_data(application).definition()) == copyable_trait(context) {
             let known = copyable_subjects(context, active).collect::<Vec<_>>();
 
             return Ok((uncopyable_part(context, &known, subject)?, application));
@@ -156,20 +154,18 @@ where
         let requirement = ImplementationRequirementKey::new(subject, implemented);
 
         let Some(substitution) = context.fitting_implementation(requirement)? else {
-            return Ok(lack);
+            return Ok((subject, application));
         };
 
         let inner = lacked_constraints(request, substitution, active)?
-            .and_then(|lacked| lacked.missing.iter().chain(&lacked.open_members).next().copied());
+            .and_then(|lacked| lacked.missing.iter().chain(&lacked.open_members).next().copied())
+            .filter(|(part, _)| *part != subject && names_type(values, subject, |ty, _| ty == *part));
 
         match inner {
-            Some(inner) => lack = inner,
-            None => return Ok(lack),
+            Some(inner) => (subject, application) = inner,
+            None => return Ok((subject, application)),
         }
     }
-
-    // The implementations need each other.
-    Ok((subject, application))
 }
 
 /// Says that a type lacks a trait that the call at `span` needs, and how the type can get it.
@@ -188,12 +184,19 @@ where
 
     let note = if matches!(
         subject_data,
-        TypeData::TypeParameter(_) | TypeData::TypeValuedMemberProjection { .. }
+        TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. }
     ) {
         Some(DiagnosticNoteKind::ConstrainTypeParameter)
     } else if Some(definition) == copyable_trait(context) {
-        // Only a declared type can get the directive.
-        matches!(subject_data, TypeData::Named { .. }).then_some(DiagnosticNoteKind::DeclareCopyDirective)
+        // The program can only change its own declarations.
+        let is_own = match subject_data {
+            TypeData::Named { definition, .. } => context
+                .symbol_key(definition.into_any())?
+                .is_some_and(|key| matches!(key.data(), SymbolKeyData::SourceDeclaration { .. })),
+            _ => false,
+        };
+
+        is_own.then_some(DiagnosticNoteKind::DeclareCopyDirective)
     } else if context.refined_trait_application(application)?.is_some() {
         Some(DiagnosticNoteKind::ImplementRefinedTrait)
     } else {
@@ -314,11 +317,22 @@ where
 
 /// Whether a normalized type names a member of a trait that no implementation gives.
 fn names_open_member(values: &SemanticValueStore, ty: TypeId) -> bool {
+    names_type(values, ty, |_, data| {
+        matches!(data, TypeData::TypeValuedMemberProjection { .. })
+    })
+}
+
+/// Whether a type is or names a type that passes a test.
+pub(super) fn names_type(
+    values: &SemanticValueStore,
+    ty: TypeId,
+    is_match: impl Fn(TypeId, &TypeData) -> bool,
+) -> bool {
     let mut pending = vec![SemanticReference::Type(ty)];
 
     while let Some(reference) = pending.pop() {
         if let SemanticReference::Type(ty) = &reference
-            && matches!(values.type_data(*ty), TypeData::TypeValuedMemberProjection { .. })
+            && is_match(*ty, values.type_data(*ty))
         {
             return true;
         }

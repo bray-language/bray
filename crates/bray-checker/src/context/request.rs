@@ -203,7 +203,8 @@ pub trait CheckerRequestContext: Sync {
     ) -> CheckerQueryResult<Option<(bray_symbols::TypeId, bray_symbols::ImplementationSymbolId)>, Self::UpstreamError>;
 
     /// Returns the substitution of the only implementation whose header fits a requirement, whether or not the
-    /// constraints of that implementation hold. Returns nothing when no implementation or several ones fit.
+    /// constraints of that implementation hold. Returns nothing when no implementation or several ones fit. An
+    /// implementation for every type doesn't count, because it says nothing about this one.
     fn fitting_implementation(
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,

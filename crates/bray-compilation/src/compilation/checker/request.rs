@@ -79,16 +79,31 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,
     ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>> {
-        let candidates = self
-            .binding_context
-            .compilation()
-            .implementation_candidate_set_result_with_cancellation(requirement, self.binding_context.cancellation())
+        let compilation = self.binding_context.compilation();
+        let cancellation = self.binding_context.cancellation();
+        let values = self.semantic_values();
+        let definition = values.trait_application_data(requirement.trait_application()).definition();
+
+        let headers = compilation
+            .implementation_header_index(definition, cancellation)
             .map_err(checker_query_error)?;
 
-        Ok(match candidates.value().candidates() {
-            [candidate] => Some(candidate.substitution()),
-            _ => None,
-        })
+        let candidates = compilation
+            .implementation_candidate_set_result_with_cancellation(requirement, cancellation)
+            .map_err(checker_query_error)?;
+
+        let mut fitting = candidates.value().candidates().iter().filter(|candidate| {
+            headers
+                .value()
+                .header(candidate.implementation())
+                .is_some_and(|header| !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_)))
+        });
+
+        let first = fitting.next();
+
+        Ok(first
+            .filter(|_| fitting.next().is_none())
+            .map(|candidate| candidate.substitution()))
     }
 
     fn stated_implementation(
