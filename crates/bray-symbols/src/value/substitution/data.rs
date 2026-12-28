@@ -155,15 +155,29 @@ pub enum ConstraintChoice<I: SemanticIds = SymbolIds> {
         implementation: I::Symbol<ImplementationSymbolId>,
         /// The choices for the constraints of the implementation, in constraint order.
         nested: Arc<[SatisfiedConstraint<I>]>,
+        /// Whether the current package selects this implementation too, so that only `nested` can differ from what it
+        /// selects. The package that reads an interface decides this for itself.
+        is_own: bool,
     },
     /// The same as what satisfies a constraint of the generic declaration that contains the instance.
     #[semantic(tag = 2)]
     Constraint {
         /// The constraint of the containing declaration.
         constraint: ConstraintReference<I>,
-        /// A generic parameter that the constraint is about. An argument for it decides what satisfies the constraint.
-        parameter: I::Symbol<GenericParameterSymbolId>,
+        /// Something open that the constraint is about. What replaces it decides what satisfies the constraint.
+        subject: ConstraintSubject<I>,
     },
+}
+
+/// An open part of a type that a constraint says something about.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum ConstraintSubject<I: SemanticIds = SymbolIds> {
+    /// A generic parameter.
+    #[semantic(tag = 1)]
+    Parameter(I::Symbol<GenericParameterSymbolId>),
+    /// The `Self` of the declaration.
+    #[semantic(tag = 2)]
+    ContextualSelf(I::Symbol<SelfTypeContext>),
 }
 
 fn find_choice<'choices, I: SemanticIds>(
@@ -194,9 +208,15 @@ impl InferredChoices {
 
             let matches = match (&satisfied.choice, actual) {
                 (ConstraintChoice::Constraint { constraint, .. }, actual) => self.record(*constraint, actual),
+                // An instance leaves out a choice of the current package that says nothing more.
+                (ConstraintChoice::Implementation { nested, is_own: true, .. }, None) => {
+                    self.match_choices(nested, &[])
+                }
                 (
-                    ConstraintChoice::Implementation { implementation: pattern, nested: pattern_nested },
-                    Some(ConstraintChoice::Implementation { implementation, nested }),
+                    ConstraintChoice::Implementation {
+                        implementation: pattern, nested: pattern_nested, ..
+                    },
+                    Some(ConstraintChoice::Implementation { implementation, nested, .. }),
                 ) => pattern == implementation && self.match_choices(pattern_nested, nested),
                 (ConstraintChoice::Implementation { .. }, _) => false,
             };

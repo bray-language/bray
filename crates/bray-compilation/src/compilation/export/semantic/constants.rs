@@ -1,7 +1,9 @@
 use bray_package_interface::{
     DependencyInterfaceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceSymbolReference,
 };
-use bray_symbols::{AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, SymbolKeyData};
+use bray_symbols::{
+    AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, SemanticReference, SymbolKeyData,
+};
 
 use super::super::PackageInterfaceExportError;
 
@@ -14,7 +16,9 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         id: ConstantTermId,
     ) -> Result<InterfaceConstantTermId, PackageInterfaceExportError> {
-        if let Some(id) = self.constant_term_ids.get(&id) {
+        let key = self.scoped(id, SemanticReference::ConstantTerm);
+
+        if let Some(id) = self.constant_term_ids.get(&key) {
             return Ok(*id);
         }
 
@@ -32,7 +36,7 @@ impl<'a> SemanticExporter<'a> {
                 let exported = InterfaceConstantTermId::new(index(self.constant_terms.len())?);
 
                 self.constant_terms.push(term);
-                self.constant_term_ids.insert(id, exported);
+                self.constant_term_ids.insert(key, exported);
 
                 Ok(exported)
             }
@@ -64,7 +68,9 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         id: ConstantValueId,
     ) -> Result<InterfaceConstantValueId, PackageInterfaceExportError> {
-        if let Some(id) = self.constant_value_ids.get(&id) {
+        let key = self.scoped(id, SemanticReference::ConstantValue);
+
+        if let Some(id) = self.constant_value_ids.get(&key) {
             return Ok(*id);
         }
 
@@ -89,7 +95,7 @@ impl<'a> SemanticExporter<'a> {
                 let exported = InterfaceConstantValueId::new(index(self.constant_values.len())?);
 
                 self.constant_values.push(value);
-                self.constant_value_ids.insert(id, exported);
+                self.constant_value_ids.insert(key, exported);
 
                 Ok(exported)
             }

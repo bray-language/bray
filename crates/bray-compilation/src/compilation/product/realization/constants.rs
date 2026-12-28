@@ -7,7 +7,6 @@ use super::super::super::checker::{CompilationCheckerContext, checker_result};
 use super::super::super::constant::CompilationConstantTemplateResolver;
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::ConcreteCodegenInstance;
-use super::contextual_self::codegen_instance_contextual_self;
 use crate::DependencyInterfaceInput;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -32,13 +31,13 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
 
         let contextual_self = instance
-            .map(|instance| codegen_instance_contextual_self(&binding_context, instance))
+            .map(|instance| self.codegen_instance_contextual_self(instance, cancellation))
             .transpose()?
             .flatten();
 
         let term = match contextual_self {
-            Some((context, subject)) => values
-                .substitute_contextual_self_in_constant_term(term, context, subject)
+            Some(contextual_self) => values
+                .substitute_constant_term(term, contextual_self)
                 .map_err(FactQueryError::SemanticValueStore)?,
             None => term,
         };

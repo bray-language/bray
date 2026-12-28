@@ -62,7 +62,7 @@ fn source_report_chain_requires_unchanged_exclusive_ownership() {
 fn production_report_pool_mutation_requires_protocol_authority() {
     for (operation, site) in [
         (
-            "let mut guard = bray.runtime.bootstrap.pool.lock(); let pool = guard.get_mut(); pool.credits = 0; pool.free = 1;",
+            "let mut guard = bray.runtime.bootstrap.pool.lock(); let pool = guard.get_mut(); pool.total = 0; pool.free = 1;",
             "bray.runtime.bootstrap.pool.lock()",
         ),
         (

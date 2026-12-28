@@ -134,6 +134,7 @@ impl InternState<'_> {
                     implementation,
                     subject,
                     trait_application,
+                    trait_conditions: record.trait_conditions,
                     constraints,
                     target_dependencies,
                 })

@@ -19,8 +19,8 @@ trusted internal predicate protocol_access();
 internal struct ReportDomain
 {
     pool: std.sync.SpinLock<bray.runtime.bootstrap.ReportPool>;
-    // How many free records no owner has secured. An owner whose record already left the pool counts twice until it ends,
-    // so the number can be negative.
+    // How many free records no owner has secured. An owner whose record already left the pool counts twice until it
+    // ends, so the number can be negative.
     spare: core.atomic.Atomic<isize>;
     constructed: core.atomic.Atomic<u64>;
     consumed: core.atomic.Atomic<u64>;

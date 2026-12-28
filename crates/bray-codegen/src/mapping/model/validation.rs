@@ -6,15 +6,16 @@ use bray_ir::{
 };
 use bray_runtime_interface::RuntimeAbiRole;
 
-/// Returns source anchors directly demanded by one code generation unit.
+/// Returns the source anchors whose locations a backend needs for one code generation unit.
+///
+/// Only operations and terminators become instructions. The first block stands for its whole function.
 pub fn demanded_debug_sources(unit: &CodegenUnit) -> BTreeSet<MirSourceAnchor> {
     unit.mir_units()
         .flat_map(|mir| {
             mir.blocks()
-                .iter()
+                .first()
                 .map(bray_ir::MirBlock::source)
-                .chain(mir.storages().iter().map(bray_ir::MirStorage::source))
-                .chain(mir.values().iter().map(bray_ir::MirValue::source))
+                .into_iter()
                 .chain(mir.operations().iter().map(bray_ir::MirOperation::source))
                 .chain(mir.blocks().iter().map(|block| block.terminator().source()))
         })

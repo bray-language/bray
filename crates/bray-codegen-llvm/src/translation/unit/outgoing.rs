@@ -150,8 +150,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let ty = crate::native::run_outcome_type(context, self.request.target());
         let state_pointer = llvm(self.builder.build_struct_gep(ty, outcome, 0, "cleanup.outcome.state"))?;
 
-        let state =
-            llvm(self.builder.build_load(context.i32_type(), state_pointer, "cleanup.outcome.state"))?.into_int_value();
+        let state = llvm(
+            self.builder
+                .build_load(context.i32_type(), state_pointer, "cleanup.outcome.state"),
+        )?
+        .into_int_value();
 
         let failed = super::native_run_failed(&self.builder, state)?;
         let keep = context.append_basic_block(self.function, "cleanup.record.keep");
