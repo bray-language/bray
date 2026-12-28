@@ -111,8 +111,8 @@ struct Buffer
 
     /// Creates a buffer from all bytes that a loop over the argument gives. Borrowed bytes are copied.
     ///
-    /// Borrowed bytes can come from a slice, from the borrow of a collection that can also be moved into a loop, or from
-    /// a cursor.
+    /// Borrowed bytes can come from a slice, from the borrow of a collection that can also be moved into a loop, or
+    /// from a cursor.
     overload from =
     {
         from_slice,
@@ -394,8 +394,8 @@ struct Buffer
 
     /// Appends one byte `count` times, or all bytes that a loop over the argument gives. Borrowed bytes are copied.
     ///
-    /// Borrowed bytes can come from a slice, from the borrow of a collection that can also be moved into a loop, or from
-    /// a cursor.
+    /// Borrowed bytes can come from a slice, from the borrow of a collection that can also be moved into a loop, or
+    /// from a cursor.
     overload append =
     {
         append_slice,
