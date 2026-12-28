@@ -11,7 +11,7 @@ use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, CheckedConstraintKind, DeclaredTypeRepresentation, GenericOwnerId,
     ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, MemberLookupResult,
     NamedTypeSymbolId, SemanticValueStore, StructSymbol, StructSymbolId, SymbolName, TraitApplicationId,
-    TraitTypeMemberSymbolId, TypeId, UnionSymbol, UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
+    TraitTypeMemberSymbolId, TypeData, TypeId, UnionSymbol, UnionSymbolId, UnionVariantSymbol, UnionVariantSymbolId,
 };
 use bray_target::{TargetAtomicRepresentation, TargetProfile};
 
@@ -20,7 +20,7 @@ use super::context::{
 };
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::{
-    TypeValuedMemberResolution, implementation_fulfillments, selected_type_valued_member,
+    TypeValuedMemberResolution, has_overlap, implementation_fulfillments, selected_type_valued_member,
 };
 use crate::fact::FactQueryError;
 
@@ -60,6 +60,18 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         self.binding_context
             .compilation()
             .differing_implementations(first, second, self.binding_context.cancellation())
+            .map_err(checker_query_error)
+    }
+
+    fn unimported_implementation(
+        &self,
+        context: &bray_checker::SemanticUnitContext,
+        missing: &[(TypeId, TraitApplicationId)],
+        dependent: &[CheckedConstraintKind],
+    ) -> CheckerQueryResult<Option<(TypeId, bray_symbols::ImplementationSymbolId)>> {
+        self.binding_context
+            .compilation()
+            .unimported_implementation_of_constraints(&self.binding_context, context.key(), missing, dependent)
             .map_err(checker_query_error)
     }
 
@@ -499,7 +511,12 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 let diagnostics = selection.diagnostics().clone();
 
                 let ImplementationSelection::Selected(instance) = selection.value() else {
-                    return Ok(DiagnosticResult::new(None, diagnostics));
+                    let error = has_overlap(&diagnostics)
+                        .then(|| self.semantic_values().intern_type(TypeData::Error))
+                        .transpose()
+                        .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
+
+                    return Ok(DiagnosticResult::new(error, diagnostics));
                 };
 
                 (*instance, diagnostics)

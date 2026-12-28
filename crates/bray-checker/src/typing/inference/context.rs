@@ -104,8 +104,6 @@ pub(super) struct TypeInferenceContext {
     own_types: BTreeMap<BoundExpressionId, TypeId>,
     /// Whether calls already see the own types of their arguments.
     shows_own_types: bool,
-    /// The calls whose arguments never get a type that they don't have by now.
-    final_calls: BTreeSet<BoundExpressionId>,
     /// Each with the variable that needs one type, when that is not one of the values.
     value_conflicts: BTreeSet<(ValueConflict, Option<InferenceTypeId>)>,
     /// Two elements of each array whose elements don't have one type, unless its place decides that type later.
@@ -123,7 +121,6 @@ impl TypeInferenceContext {
             place_conflicts: BTreeSet::new(),
             own_types: BTreeMap::new(),
             shows_own_types: false,
-            final_calls: BTreeSet::new(),
             value_conflicts: BTreeSet::new(),
             element_conflicts: BTreeMap::new(),
             revision: 0,
@@ -337,21 +334,6 @@ impl TypeInferenceContext {
         self.revision = self.revision.saturating_add(1);
 
         true
-    }
-
-    /// Lets some calls stop waiting for the types that their arguments don't have by now.
-    pub(super) fn make_final(&mut self, calls: impl IntoIterator<Item = BoundExpressionId>) {
-        let before = self.final_calls.len();
-
-        self.final_calls.extend(calls);
-
-        if self.final_calls.len() != before {
-            self.revision = self.revision.saturating_add(1);
-        }
-    }
-
-    pub(super) fn is_final(&self, call: BoundExpressionId) -> bool {
-        self.final_calls.contains(&call)
     }
 
     pub(super) fn shown_own_type(&self, expression: BoundExpressionId) -> Option<TypeId> {

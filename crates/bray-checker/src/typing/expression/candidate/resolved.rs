@@ -12,7 +12,7 @@ use super::super::template::{
     TemplateResolution, resolve_declaration_candidate_with_arguments, resolve_open_declaration_candidate,
     resolve_open_predicate_candidate, resolve_predicate_candidate_with_arguments,
 };
-use super::constraints::{CandidateRejection, admit_candidate};
+use super::constraints::{CandidateRejections, admit_candidate};
 use crate::{
     CallableCandidate, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
 };
@@ -38,8 +38,7 @@ pub(super) struct TemplateInstance {
     member: Option<MemberTarget>,
     /// The candidate, if its constraints hold.
     pub(super) candidate: Option<CallableCandidate>,
-    /// Why the candidate was left out, when that is known.
-    pub(super) rejection: Option<CandidateRejection>,
+    pub(super) rejections: CandidateRejections,
     pub(super) diagnostics: DiagnosticBag,
 }
 
@@ -177,12 +176,12 @@ impl ResolvedTemplate {
         };
 
         let mut admitted = Vec::new();
-        let mut rejection = None;
+        let mut rejections = CandidateRejections::default();
 
         if let Some(candidate) = resolved.and_then(TemplateResolution::resolved) {
             let candidate = with_member_selection(request, candidate, member);
 
-            admit_candidate(request, candidate, &mut admitted, &mut rejection, &mut diagnostics)?;
+            admit_candidate(request, candidate, &mut admitted, &mut rejections, &mut diagnostics)?;
         }
 
         Ok(TemplateInstance {
@@ -190,7 +189,7 @@ impl ResolvedTemplate {
             // Targets share their contents.
             member: member.cloned(),
             candidate: admitted.pop(),
-            rejection,
+            rejections,
             diagnostics,
         })
     }

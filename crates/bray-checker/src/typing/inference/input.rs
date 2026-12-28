@@ -73,6 +73,7 @@ pub struct ExpressionTypeInput {
     iteration_sources: Arc<[SelectedIterationSource]>,
     operation_selections: Arc<[SemanticSelectionEntry]>,
     callable_result_type: Option<TypeId>,
+    names_unimported: bool,
 }
 
 impl ExpressionTypeInput {
@@ -153,6 +154,18 @@ impl ExpressionTypeInput {
         self.iteration_sources = shared_slice(sources);
 
         self
+    }
+
+    /// Lets the error of a call that no candidate fits name an implementation that isn't imported. Finding one is
+    /// expensive, so only the check whose errors are reported asks for it.
+    pub const fn with_unimported_names(mut self) -> Self {
+        self.names_unimported = true;
+
+        self
+    }
+
+    pub(crate) const fn names_unimported(&self) -> bool {
+        self.names_unimported
     }
 
     /// Returns the declared types of some expressions, which have to be in ascending order.

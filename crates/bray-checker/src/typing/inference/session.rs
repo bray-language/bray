@@ -21,7 +21,9 @@ use super::constraints::{
 use super::context::{SourcedType, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
 use super::literal::AdaptableLiterals;
-use super::open_call::{calls_without_open_call, innermost_open_call_contents, open_calls_with_known_arguments};
+use super::open_call::{
+    CallProgress, calls_without_open_call, innermost_open_call_contents, open_calls_with_known_arguments,
+};
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
 use super::values::given_values;
@@ -71,6 +73,7 @@ where
     regions: ExpressionTypeRegions,
     types: ExpressionTypeDependencies,
     inference: TypeInferenceContext,
+    calls: CallProgress,
     callable_result_type: Option<TypeId>,
     /// The revision that the last propagation started from. It changes nothing more when the revision is still the same.
     propagated: Option<u64>,
@@ -131,6 +134,7 @@ where
             regions,
             types,
             inference,
+            calls: CallProgress::default(),
             callable_result_type: None,
             propagated: None,
         })
@@ -284,13 +288,13 @@ where
         }
     }
 
-    pub(crate) const fn revision(&self) -> u64 {
-        self.inference.revision()
+    pub(crate) fn revision(&self) -> u64 {
+        self.inference.revision() + self.calls.revision()
     }
 
     /// Whether the arguments of a call never get a type that they don't have by now.
     pub(crate) fn is_final(&self, call: BoundExpressionId) -> bool {
-        self.inference.is_final(call)
+        self.calls.is_final(call)
     }
 
     pub(crate) fn expressions(&self) -> &[BoundExpressionId] {
@@ -344,30 +348,40 @@ where
             }
         }
 
+        // What a final call selects is known by now.
+        if self.calls.fail_final_calls(&open_calls) {
+            return;
+        }
+
         if defaults.is_empty() {
-            open_calls.retain(|call| !self.inference.is_final(*call));
+            open_calls.retain(|call| !self.calls.is_final(*call));
 
             if open_calls.is_empty() {
                 self.apply_own_argument_types();
             } else {
                 let calls = calls_without_open_call(self.request, self.request.outermost_node(), &open_calls);
 
-                self.inference.make_final(calls);
+                self.calls.make_final(calls);
             }
 
             return;
         }
 
-        let waiting = open_calls.iter().copied().filter(|call| !self.inference.is_final(*call));
+        let waiting = open_calls.iter().copied().filter(|call| !self.calls.is_final(*call));
 
         let known = open_calls_with_known_arguments(self.request, &waiting.collect(), |expression| {
+            // A call that selects nothing has no type, and neither has its callee.
+            let view = self.request.view();
+            let callee_of = view.expression_parent(expression).filter(|_| view.is_callee(expression));
+
             self.variables
                 .get(expression)
                 .is_none_or(|variable| self.inference.evidence(variable).is_some())
+                || self.calls.has_failed(callee_of.unwrap_or(expression))
         });
 
         if !known.is_empty() {
-            self.inference.make_final(known);
+            self.calls.make_final(known);
 
             return;
         }
@@ -383,6 +397,31 @@ where
         }
 
         self.literals.apply_defaults(&defaults, &self.types, &mut self.inference);
+    }
+
+    /// Whether an expression has no type because of an error in it.
+    pub(crate) fn has_only_error(&mut self, expression: BoundExpressionId) -> bool {
+        self.variables.get(expression).is_some_and(|variable| {
+            self.inference.is_recovered(variable)
+                && self.inference.evidence(variable).is_none_or(|ty| ty == self.types.error)
+        })
+    }
+
+    pub(crate) fn mark_recovered(&mut self, expression: BoundExpressionId) {
+        if let Some(variable) = self.variables.get(expression) {
+            self.inference.mark_recovered(variable);
+        }
+    }
+
+    /// Whether an expression has no type because a call that gives its value selected no candidate.
+    pub(crate) fn lacks_call_type(&mut self, expression: BoundExpressionId) -> bool {
+        given_values(self.request.view(), expression).into_iter().any(|value| {
+            self.calls.has_failed(value)
+                && self
+                    .variables
+                    .get(value)
+                    .is_some_and(|variable| self.inference.evidence(variable).is_none())
+        })
     }
 
     fn apply_own_lambda_types(&mut self) -> bool {

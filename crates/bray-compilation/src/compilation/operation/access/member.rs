@@ -18,7 +18,7 @@ use super::super::model::OperationSite;
 use super::super::model::SemanticResolution;
 use super::super::query::{expression_contract_failure, symbol_contract_failure};
 use super::super::signature::member_callable_signature;
-use super::callable::{callable_member_value, recovered_member};
+use super::callable::callable_member_value;
 
 /// Finds the payload fields with this name in every variant of a union, each with its variant.
 pub(super) fn payload_fields(
@@ -296,7 +296,7 @@ impl Compilation {
                 receiver_type,
                 diagnostics,
             )? {
-                return recovered_member(site).map(Some);
+                return super::super::query::recovered(binding_context, expression).map(Some);
             }
 
             self.report_inapplicable_member(site, member, receiver_type, diagnostics)?;

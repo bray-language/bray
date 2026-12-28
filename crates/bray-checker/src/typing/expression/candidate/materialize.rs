@@ -6,7 +6,7 @@ use bray_symbols::{GenericConstraintsQuery, GenericParameterSymbolId, GenericTyp
 
 use super::super::generic_inference::{InferenceFailure, argument_parameters, infer_call_generic_arguments};
 use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_candidate_arguments};
-use super::constraints::CandidateRejection;
+use super::constraints::{CandidateRejection, CandidateRejections};
 use super::view::formed_views;
 use crate::typing::inference::SessionProgress;
 use crate::typing::selection::{InputMatch, argument_parameter_indices, construction_rejects_form, match_input};
@@ -23,9 +23,7 @@ use super::resolved::with_member_selection;
 pub(super) struct MaterializedCallCandidates<'prepared> {
     pub(super) candidates: Cow<'prepared, [CallableCandidate]>,
     pub(super) diagnostics: DiagnosticBag,
-    /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
-    /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
-    pub(super) rejection_hint: Option<CandidateRejection>,
+    pub(super) rejections: CandidateRejections,
     /// The generic candidates that were left out because their parameters don't go with the arguments of the call. They
     /// say nothing about its types.
     pub(super) unfit: Vec<CallableCandidate>,
@@ -43,7 +41,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
         expression: BoundExpressionId,
         candidates: Cow<'prepared, [CallableCandidate]>,
         mut diagnostics: DiagnosticBag,
-        rejection_hint: Option<CandidateRejection>,
+        rejections: CandidateRejections,
     ) -> Self {
         crate::diagnostic::anchor_diagnostics(
             &mut diagnostics,
@@ -54,7 +52,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
         Self {
             candidates,
             diagnostics,
-            rejection_hint,
+            rejections,
             unfit: Vec::new(),
             undecided: Vec::new(),
             is_incomplete: false,
@@ -171,7 +169,8 @@ where
     let mut member_templates = member.map(member_candidate_templates).unwrap_or_default();
     let from_member = member.is_some_and(bray_bound_tree::MemberTarget::is_overload) || !member_templates.is_empty();
 
-    let mut rejection_hint = prepared.rejection_hint;
+    // Candidates share their contents.
+    let mut rejections = prepared.rejections.clone();
 
     if prepared.generic_candidates.is_empty() && prepared.values.is_empty() && !from_member {
         return Ok(Some(MaterializedCallCandidates::new(
@@ -179,7 +178,7 @@ where
             prepared.expression,
             Cow::Borrowed(&prepared.candidates),
             DiagnosticBag::new(),
-            rejection_hint,
+            rejections,
         )));
     }
 
@@ -198,7 +197,7 @@ where
         if templates.is_empty() {
             let candidate = arm_candidate(request, arm);
 
-            admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
+            admit_candidate(request, candidate, &mut candidates, &mut rejections, &mut diagnostics)?;
         }
 
         generic_arms.extend(templates.iter().map(|_| arm));
@@ -248,6 +247,8 @@ where
 
         let mut is_undecided = false;
 
+        let mut unmet = Vec::new();
+
         let (candidate, rejection) =
             match infer_call_generic_arguments(request, prepared.expression, open, parameters, types, is_final) {
                 Ok(Some(inferred)) => {
@@ -256,7 +257,9 @@ where
                     diagnostics.add_range(instance.diagnostics.iter().cloned());
 
                     // The checks after this one use the same candidate, which shares its contents.
-                    (instance.candidate.as_ref().map(of_arm), instance.rejection)
+                    unmet.extend(instance.rejections.unmet.iter().map(of_arm));
+
+                    (instance.candidate.as_ref().map(of_arm), instance.rejections.hint)
                 }
                 Ok(None) => (None, None),
                 Err(failure) => {
@@ -278,7 +281,8 @@ where
                 && rejects_argument(request, types, prepared.expression, open, call.arguments())?;
 
         if !is_unfit {
-            rejection_hint = rejection_hint.or(rejection);
+            rejections.hint = rejections.hint.or(rejection);
+            rejections.unmet.extend(unmet);
 
             if is_undecided {
                 undecided.push((of_arm(open), resolved.omitted_parameters().to_vec()));
@@ -298,7 +302,7 @@ where
                 prepared.expression,
                 Cow::Owned(CallableCandidate::in_canonical_order(candidates)),
                 diagnostics,
-                rejection_hint,
+                rejections,
             )
         }));
     }
@@ -321,7 +325,7 @@ where
             prepared.expression,
             Cow::Owned(candidates),
             diagnostics,
-            rejection_hint,
+            rejections,
         )));
     };
 
@@ -376,7 +380,7 @@ where
 
         let candidate = with_member_selection(request, candidate, member);
 
-        admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
+        admit_candidate(request, candidate, &mut candidates, &mut rejections, &mut diagnostics)?;
     }
 
     Ok(Some(MaterializedCallCandidates::new(
@@ -384,7 +388,7 @@ where
         prepared.expression,
         Cow::Owned(CallableCandidate::in_canonical_order(candidates)),
         diagnostics,
-        rejection_hint,
+        rejections,
     )))
 }
 

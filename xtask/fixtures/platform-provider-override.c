@@ -361,15 +361,17 @@ Status bray_platform_child_dispose(uint64_t child)
 static uint32_t output_writes;
 static uint32_t output_flushes;
 static uint32_t output_length;
+static uint32_t output_first_request;
 static uint32_t output_fail_write;
 static uint32_t output_fail_flush;
-static uint8_t output_bytes[64];
+static uint8_t output_bytes[1024];
 
 void output_reset(uint32_t fail_write, uint32_t fail_flush)
 {
     output_writes = 0;
     output_flushes = 0;
     output_length = 0;
+    output_first_request = 0;
     output_fail_write = fail_write;
     output_fail_flush = fail_flush;
 }
@@ -386,6 +388,10 @@ uint32_t output_byte_count(void)
 {
     return output_length;
 }
+uint32_t output_first_request_length(void)
+{
+    return output_first_request;
+}
 uint8_t output_byte(uint32_t index)
 {
     return output_bytes[index];
@@ -395,6 +401,9 @@ Status bray_platform_standard_output_write(const uint8_t* source, uint64_t lengt
 {
     output_writes++;
     *transferred = 0;
+
+    if (output_writes == 1)
+        output_first_request = (uint32_t)length;
 
     if (output_writes == output_fail_write)
         return (Status){7, 0, 123};
