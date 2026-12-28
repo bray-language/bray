@@ -32,13 +32,11 @@ func imported_format_sinks_are_destroyed()
 func imported_buffered_streams_are_destroyed() -> Result<unit, std.io.IoError>
 {
     let input: std.io.BufferedReader<std.io.StandardInput> = std.io.BufferedReader<std.io.StandardInput>(
-        std.io.standard_input(),
-        capacity = 8,
+        std.io.standard_input()
     );
 
     let output: std.io.BufferedWriter<std.io.StandardOutput> = std.io.BufferedWriter<std.io.StandardOutput>(
-        std.io.standard_output(),
-        capacity = 8,
+        std.io.standard_output()
     );
 
     return Ok(unit);

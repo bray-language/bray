@@ -3,6 +3,10 @@ trusted module std.io;
 using std.bytes;
 using std.memory;
 
+/// The capacity of a buffer when the program names none.
+internal const BUFFER_CAPACITY: usize = 8192;
+
+/// Reads larger parts from its source than its user asks for, so that small reads are fast.
 struct BufferedReader<Source>
 {
     internal mut source: Source;
@@ -11,7 +15,7 @@ struct BufferedReader<Source>
     internal mut start: usize;
     internal mut length: usize;
 
-    construct(pos source: Source, capacity: usize) -> Self
+    construct(pos source: Source, capacity: usize = BUFFER_CAPACITY) -> Self
         requires(capacity > 0)
     {
         return
@@ -25,6 +29,7 @@ struct BufferedReader<Source>
     }
 }
 
+/// Collects small writes and passes them on together.
 struct BufferedWriter<Sink>
 {
     internal mut sink: Sink;
@@ -33,7 +38,7 @@ struct BufferedWriter<Sink>
     /// Whether the writer holds no staged bytes, so that its end can't return an error.
     predicate drained(writer: &BufferedWriter<Sink>) = StagedBytes.empty(bytes = &writer.staging);
 
-    construct(pos sink: Sink, capacity: usize) -> Self
+    construct(pos sink: Sink, capacity: usize = BUFFER_CAPACITY) -> Self
         requires(capacity > 0)
         ensures(result matches { staging = { length = 0, .. }, .. })
     {

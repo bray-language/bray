@@ -2,8 +2,8 @@ use std::collections::BTreeSet;
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes, CheckedLiteralValues,
-    CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, SelectedOperation,
-    SemanticSelection, SemanticSelectionEntry,
+    CheckedPatterns, CheckedSemanticSelections, DeclaredValueTypeTemplates, ExpressionCandidateSet, MemberTarget,
+    SelectedOperation, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
@@ -300,6 +300,46 @@ where
     }
 }
 
+/// Returns the selections of the members that several implementations provide. The call of each one selected its
+/// implementation. Without one, the member has no selection.
+fn provided_members<C>(
+    request: CheckerUnitView<'_, C>,
+    operations: &[SemanticSelectionEntry],
+    calls: &[SemanticSelectionEntry],
+) -> Vec<SemanticSelectionEntry>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    operations
+        .iter()
+        .filter_map(|entry| {
+            let member = member_with_arms(entry)?;
+            let call = request.view().expression_parent(entry.expression())?;
+
+            let selected = calls.iter().find_map(|entry| match entry.selection() {
+                SemanticSelection::Call(selected) if entry.expression() == call => Some(selected),
+                _ => None,
+            })?;
+
+            // The entry shares the contents of the member.
+            let member = member.provided_by(selected.implementation())?.clone();
+
+            Some(SemanticSelectionEntry::new(
+                entry.expression(),
+                SemanticSelection::Operation(SelectedOperation::Member(member)),
+            ))
+        })
+        .collect()
+}
+
+/// Returns the member that an operation selects when several implementations provide it.
+fn member_with_arms(entry: &SemanticSelectionEntry) -> Option<&MemberTarget> {
+    match entry.selection() {
+        SemanticSelection::Operation(SelectedOperation::Member(target)) if !target.arms().is_empty() => Some(target),
+        _ => None,
+    }
+}
+
 fn finish_expression_check<C>(
     request: CheckerUnitView<'_, C>,
     input: &ExpressionCheckInput,
@@ -360,12 +400,14 @@ where
 
     entries.retain(|entry| !operations.contains(&entry.expression()));
 
+    entries.extend(provided_members(request, operation_selections, &entries));
+
     // The operations selected since then can give a box the type that its context expects, or the operand of a
     // conversion its exact type. Discovery then selects the construction or the conversion again.
     entries.extend(
         operation_selections
             .iter()
-            .filter(|entry| fits_types(request, &types, entry))
+            .filter(|entry| member_with_arms(entry).is_none() && fits_types(request, &types, entry))
             .cloned(),
     );
 

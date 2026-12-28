@@ -1,3 +1,5 @@
+use std::cmp::Ordering;
+
 use bray_bound_tree::{CheckedExpressionTypes, SelectedCall};
 
 use crate::unit::assert_unit_inputs;
@@ -36,7 +38,7 @@ where
 
     let mode = callable_selection_mode(request, input);
 
-    if candidates.windows(2).any(|pair| pair[0].key() >= pair[1].key()) {
+    if candidates.windows(2).any(|pair| is_unordered(&pair[0], &pair[1])) {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in select: expression {:?}, candidate keys {:?}",
             input.expression,
@@ -123,6 +125,15 @@ where
             rejected.into(),
         )))),
         _ => Ok(Some(CandidateSelection::Failed(SelectionFailure::Unavailable))),
+    }
+}
+
+/// Whether two candidates that follow each other break the order of candidates, or are the same one.
+fn is_unordered(left: &CallableCandidate, right: &CallableCandidate) -> bool {
+    match left.key().cmp(right.key()) {
+        Ordering::Less => false,
+        Ordering::Equal => left.arm() == right.arm(),
+        Ordering::Greater => true,
     }
 }
 

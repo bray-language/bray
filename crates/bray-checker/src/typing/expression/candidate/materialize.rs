@@ -11,8 +11,8 @@ use super::view::formed_views;
 use crate::typing::inference::SessionProgress;
 use crate::typing::selection::{InputMatch, argument_parameter_indices, construction_rejects_form, match_input};
 use crate::{
-    CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
-    CheckerUnitView,
+    CallableCandidate, CallableCandidateState, CheckerQueryError, CheckerQueryResult, CheckerRequestContext,
+    CheckerSemanticQueryProvider, CheckerUnitView,
 };
 use bray_bound_tree::CallableCandidateTemplate;
 
@@ -166,7 +166,9 @@ where
 
     let member = member_targets.get(&call.callee());
 
-    let member_templates = member.map(member_candidate_templates).unwrap_or_default();
+    let arms = member.map(bray_bound_tree::MemberTarget::arms).unwrap_or_default();
+
+    let mut member_templates = member.map(member_candidate_templates).unwrap_or_default();
     let from_member = member.is_some_and(bray_bound_tree::MemberTarget::is_overload) || !member_templates.is_empty();
 
     let mut rejection_hint = prepared.rejection_hint;
@@ -188,6 +190,20 @@ where
     };
 
     let mut diagnostics = DiagnosticBag::new();
+    let mut generic_arms = Vec::new();
+
+    for arm in arms {
+        let templates = member_candidate_templates(&arm.member);
+
+        if templates.is_empty() {
+            let candidate = arm_candidate(request, arm);
+
+            admit_candidate(request, candidate, &mut candidates, &mut rejection_hint, &mut diagnostics)?;
+        }
+
+        generic_arms.extend(templates.iter().map(|_| arm));
+        member_templates.extend(templates);
+    }
 
     let templates = if from_member {
         &member_templates
@@ -196,11 +212,12 @@ where
     };
 
     // With several candidates, the reason of one of them doesn't say what is wrong with the call.
-    let is_only_candidate = templates.len() == 1 && candidates.is_empty() && prepared.values.is_empty();
+    let is_only_candidate =
+        templates.len() == 1 && arms.is_empty() && candidates.is_empty() && prepared.values.is_empty();
 
     let arguments = resolve_candidate_arguments(request, templates, &mut diagnostics)?;
 
-    let candidate_count = candidates.len() + templates.len();
+    let candidate_count = arms.len().max(candidates.len() + templates.len());
     let mut unfit = Vec::new();
     let mut undecided = Vec::new();
 
@@ -221,6 +238,13 @@ where
         };
 
         let parameters = resolved.omitted_parameters();
+        let arm = generic_arms.get(position).copied();
+        let member = arm.map(|arm| &arm.member).or(member);
+
+        let of_arm = |candidate: &CallableCandidate| match arm {
+            Some(arm) => candidate.clone().of_arm(arm),
+            None => candidate.clone(),
+        };
 
         let mut is_undecided = false;
 
@@ -232,7 +256,7 @@ where
                     diagnostics.add_range(instance.diagnostics.iter().cloned());
 
                     // The checks after this one use the same candidate, which shares its contents.
-                    (instance.candidate.clone(), instance.rejection)
+                    (instance.candidate.as_ref().map(of_arm), instance.rejection)
                 }
                 Ok(None) => (None, None),
                 Err(failure) => {
@@ -257,10 +281,10 @@ where
             rejection_hint = rejection_hint.or(rejection);
 
             if is_undecided {
-                undecided.push((open.clone(), resolved.omitted_parameters().to_vec()));
+                undecided.push((of_arm(open), resolved.omitted_parameters().to_vec()));
             }
         } else {
-            unfit.push(open.clone());
+            unfit.push(of_arm(open));
         }
     }
 
@@ -362,6 +386,32 @@ where
         diagnostics,
         rejection_hint,
     )))
+}
+
+/// Returns the candidate of an implementation whose member has no generic parameters of its own.
+fn arm_candidate<C>(request: CheckerUnitView<'_, C>, arm: &bray_bound_tree::MemberArm) -> CallableCandidate
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let member = &arm.member;
+    let signature = member.callable_signature().expect("an implementation provides a function");
+    let instance = member.callable_instance().expect("an implementation provides a function");
+
+    let TypeData::Callable(callable) = request.semantic_values().type_data(signature.callable_type()) else {
+        panic!("the type of a function must be callable: {signature:?}");
+    };
+
+    let result = call_result(request, callable, callable.result());
+
+    let candidate = CallableCandidate::new(
+        arm.key.clone(),
+        BoundResolvedCall::new(BoundCallableTarget::Declaration(instance), [], result),
+        signature.clone(),
+        member.callable_defaults().iter().copied(),
+        CallableCandidateState::Available,
+    );
+
+    with_member_selection(request, candidate, Some(member)).of_arm(arm)
 }
 
 fn member_call_target(

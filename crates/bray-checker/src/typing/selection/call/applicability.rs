@@ -46,6 +46,13 @@ pub(super) struct CandidateInput<'input> {
     pub(super) is_final: bool,
 }
 
+impl<'input> CandidateInput<'input> {
+    /// Returns the member that a candidate calls.
+    fn member(&self, candidate: &CallableCandidate) -> Option<&'input bray_bound_tree::MemberTarget> {
+        self.callee_member.and_then(|member| member.provided_by(candidate.arm()))
+    }
+}
+
 pub(super) fn check_candidate<C>(
     request: CheckerUnitView<'_, C>,
     input: CandidateInput<'_>,
@@ -70,12 +77,13 @@ where
             // The durable selection owns Arc-backed candidate data after the probe ends.
             let key = candidate.key().clone();
             let resolution = candidate.resolution().clone();
+            let member = input.member(candidate);
 
             let implementation_symbol = match resolution.target() {
                 BoundCallableTarget::Declaration(instance)
                 | BoundCallableTarget::TraitView { member: instance, .. } => Some(instance.definition().symbol()),
                 BoundCallableTarget::Predicate(instance) => Some(instance.definition().into_any()),
-                BoundCallableTarget::Indirect(_) => input.callee_member.map(|member| member.member()),
+                BoundCallableTarget::Indirect(_) => member.map(bray_bound_tree::MemberTarget::member),
                 BoundCallableTarget::Anonymous(_) => None,
             };
 
@@ -103,7 +111,7 @@ where
                     selected_arguments,
                     witnesses,
                 )
-                .with_member_dispatch(input.callee_member)
+                .with_member_dispatch(member)
                 .with_invocation(candidate.declaration_signature().map_or_else(
                     || bray_symbols::CallableInvocation::for_abi(abi),
                     bray_symbols::CallableSignature::invocation,
@@ -207,7 +215,7 @@ where
         input.types,
         input.receiver,
         input
-            .callee_member
+            .member(candidate)
             .and_then(bray_bound_tree::MemberTarget::receiver)
             .or_else(|| candidate.declaration_signature().and_then(CallableSignature::receiver)),
     ) {

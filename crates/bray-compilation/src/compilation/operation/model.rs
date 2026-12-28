@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    BoundExpressionId, BoundOperator, BoundUnit, BoundUnitKey, ConversionTarget, SelectedConversion, SelectedOperation,
-    SemanticSelection, SemanticSelectionEntry,
+    BoundExpressionId, BoundOperator, BoundUnit, BoundUnitKey, ConversionTarget, MemberTarget, SelectedConversion,
+    SelectedOperation, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_checker::{
     CompilerKnownOperationEvidence, ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState,
@@ -211,6 +211,22 @@ fn unique_conversion_evidence<T: Eq + std::fmt::Debug>(
 }
 
 impl SemanticResolution {
+    /// Returns the member that this resolution selects, if it is one.
+    pub(super) const fn member(&self) -> Option<&MemberTarget> {
+        match &self.selection {
+            Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => Some(member),
+            _ => None,
+        }
+    }
+
+    /// Turns this resolution into the member that it selects, if it is one.
+    pub(super) fn into_member(self) -> Option<MemberTarget> {
+        match self.selection {
+            Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => Some(member),
+            _ => None,
+        }
+    }
+
     pub(super) fn scoped_use(selection: bray_bound_tree::SelectedScopedUse) -> Self {
         Self {
             expression: selection.expression(),

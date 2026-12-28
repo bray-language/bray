@@ -11,38 +11,16 @@ using std.path;
 func read(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
 {
     let mut file: File = try File.open(path);
-    let mut content: std.bytes.Buffer = std.bytes.Buffer();
-    let mut filled: usize = 0;
 
-    // The size is only a hint, because the file can change meanwhile. Some files of the system claim to be empty and
-    // return their content only to the first read, so that read is never small. The room beyond the size shows the end
-    // of the file without another growth.
-    content.resize(new_length = (try file.metadata()).bytes as usize + MINIMUM_GROWTH);
+    // The size is only a guess, because the file can change meanwhile, and some files of the system claim to be empty.
+    let expected: usize = (try file.metadata()).bytes as usize;
 
-    loop
-    {
-        let count: usize = try file.read(&mut content.as_slice_mut()[filled..]);
+    let content: std.bytes.Buffer = try internal std.io.read_rest<File>(&mut file, expected = expected);
 
-        if count == 0
-        {
-            break;
-        }
-
-        filled += count;
-
-        if filled == content.length()
-        {
-            content.resize(new_length = filled + MINIMUM_GROWTH + filled / 2);
-        }
-    }
-
-    content.truncate(new_length = filled);
     try file.close();
 
     return Ok(content);
 }
-
-internal const MINIMUM_GROWTH: usize = 4096;
 
 /// Returns the content of a file.
 async func read_async(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
