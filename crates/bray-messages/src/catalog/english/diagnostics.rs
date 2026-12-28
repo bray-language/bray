@@ -1841,6 +1841,14 @@ const CHECKING_UNITERABLE_SOURCE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(", because the type does not implement `Iterable`"),
 ];
 
+const CHECKING_TYPE_LACKS_TRAIT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("this call needs a type that implements "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(", but "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(" doesn't implement it"),
+];
+
 const CHECKING_UNMET_VIEW_REFINEMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("a value of type "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2882,6 +2890,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
         | DiagnosticNoteKind::MakeIteratorIterable
+        | DiagnosticNoteKind::ImplementTraitForCall
+        | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::WriteViewOfTrait
@@ -3154,6 +3164,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
         DiagnosticKind::CheckingUniterableSource => MessageTemplate::new(CHECKING_UNITERABLE_SOURCE),
+        DiagnosticKind::CheckingTypeLacksTrait => MessageTemplate::new(CHECKING_TYPE_LACKS_TRAIT),
         DiagnosticKind::CheckingUnmetViewRefinement => MessageTemplate::new(CHECKING_UNMET_VIEW_REFINEMENT),
         DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
         DiagnosticKind::CheckingForeignInherentImplementation => {
@@ -4053,7 +4064,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ExternalToolExitRequiresCorrection
         | DiagnosticNoteKind::RuntimeArtifactMustBeUsable
         | DiagnosticNoteKind::ExecutableEntrypointRequired
-        | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => product_note_template(kind),
+        | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
+        | DiagnosticNoteKind::DocumentFailureLocation
+        | DiagnosticNoteKind::RebuildRetainedProduct => product_note_template(kind),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
@@ -4067,15 +4080,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TestDirectiveRequirements => MessageTemplate::new(NOTE_TEST_DIRECTIVE_REQUIREMENTS),
         DiagnosticNoteKind::UniqueTestIdentityRequired => MessageTemplate::new(NOTE_UNIQUE_TEST_IDENTITY_REQUIRED),
         DiagnosticNoteKind::PublicDependencyRequired => MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED),
-        DiagnosticNoteKind::DocumentFailureLocation => MessageTemplate::new(&[
-            MessageTemplatePart::Text("the document parser reported line "),
-            MessageTemplatePart::Arg(DiagnosticArgName::DocumentLine),
-            MessageTemplatePart::Text(", column "),
-            MessageTemplatePart::Arg(DiagnosticArgName::DocumentColumn),
-        ]),
-        DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "build the selected product again before requesting a no-build run",
-        )]),
         DiagnosticNoteKind::RequireDisposableType => MessageTemplate::new(NOTE_REQUIRE_DISPOSABLE_TYPE),
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
@@ -4144,6 +4148,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
         | DiagnosticNoteKind::MakeIteratorIterable
+        | DiagnosticNoteKind::ImplementTraitForCall
+        | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTraitConstraints
         | DiagnosticNoteKind::ConstrainRefinedTrait
@@ -4177,6 +4183,15 @@ const fn product_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => {
             MessageTemplate::new(NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT)
         }
+        DiagnosticNoteKind::DocumentFailureLocation => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the document parser reported line "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DocumentLine),
+            MessageTemplatePart::Text(", column "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DocumentColumn),
+        ]),
+        DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "build the selected product again before requesting a no-build run",
+        )]),
         _ => panic!("only a note about a product has a template here"),
     }
 }
@@ -4385,6 +4400,12 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::MakeIteratorIterable => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the type implements `Iterator`, so it can be its own cursor. Implement `Iterable` for it with an `iterate` function that returns `self`",
         )]),
+        DiagnosticNoteKind::ImplementTraitForCall => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Implement the trait for this type, or do without the call. An implementation with a `with(...)` clause only counts where its conditions hold.",
+        )]),
+        DiagnosticNoteKind::ConstrainTypeParameter => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Ask for the trait in the `with(...)` clause of the declaration that has this type parameter.",
+        )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),
         DiagnosticNoteKind::ConstrainRefinedTrait => MessageTemplate::new(NOTE_CONSTRAIN_REFINED_TRAIT),
@@ -4402,7 +4423,7 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
         DiagnosticNoteKind::RefineTraitItself => MessageTemplate::new(NOTE_REFINE_TRAIT_ITSELF),
         DiagnosticNoteKind::DeclareCopyDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Write `@copy` above the declaration of the struct or union instead. It can be copied when all of its parts can.",
+            "Write `@copy` above the declaration of your struct or union. It can be copied when all of its parts can.",
         )]),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
         DiagnosticNoteKind::ImplementConversion => MessageTemplate::new(&[MessageTemplatePart::Text(

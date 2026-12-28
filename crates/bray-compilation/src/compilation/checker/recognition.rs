@@ -268,7 +268,7 @@ func exercise(pos value: Missing) -> Result<u8, ConversionError>
 
         let diagnostic = selections
             .diagnostics()
-            .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+            .by_kind(DiagnosticKind::CheckingTypeLacksTrait)
             .next()
             .unwrap_or_else(|| panic!("missing conversion must reject the call"));
 

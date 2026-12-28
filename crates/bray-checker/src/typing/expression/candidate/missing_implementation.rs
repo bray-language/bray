@@ -1,33 +1,39 @@
 use std::collections::BTreeMap;
 
 use bray_bound_tree::{BoundExpressionId, CheckedExpressionTypes, MemberTarget};
-use bray_diagnostics::{Diagnostic, DiagnosticBag};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
+    DiagnosticNoteKind, SeverityKind,
+};
+use bray_source::SourceSpan;
 use bray_symbols::{
     CallableSignatureQuery, CheckedConstraintKind, GenericConstraintObligationKey, GenericConstraintsQuery,
     GenericTypeConstraintsQuery, ProofOutcome, SemanticReference, SemanticValueStore, SymbolQueryRequest,
     TraitApplicationId, TypeData, TypeId,
 };
 
-use super::constraints::{constrains_implementing_type, constraint_follows};
+use super::constraints::{constrains_implementing_type, constraint_follows, copyable_trait};
 use super::converge::select_prepared_call;
 use super::prepare::PreparedCall;
 use super::surrounding::active_generic_constraints;
-use crate::diagnostic::expression_span;
+use crate::diagnostic::{diagnostic_applied_trait, diagnostic_type, expression_span};
 use crate::{
     CallableCandidate, CandidateSelection, CheckerOutcome, CheckerQueryError, CheckerQueryResult,
     CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView, unimported_implementation_diagnostic,
 };
 
-/// Names an implementation of another package when the call would select one of the candidates with it. Every other
-/// trait that the candidate lacks an implementation of also needs one that an import brings in.
+/// Names a trait that a type of the call doesn't implement, when the call would select one of the candidates with it.
 ///
-/// This looks at every implementation of every dependency, so only an error asks for it.
-pub(super) fn unimported_implementation_error<C>(
+/// An implementation of another package comes first, when an import brings in every one that the candidate lacks.
+/// Otherwise the error is about the first trait of the first such candidate, unless `is_explained` says that the caller
+/// knows more. This looks at every implementation of every dependency, so only an error asks for it.
+pub(super) fn missing_implementation_error<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     prepared: &PreparedCall,
     member_targets: &BTreeMap<BoundExpressionId, MemberTarget>,
     unmet: &[CallableCandidate],
+    is_explained: bool,
 ) -> CheckerQueryResult<Option<Diagnostic>, C::UpstreamError>
 where
     C: CheckerRequestContext
@@ -36,6 +42,9 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
+    let span = expression_span(request, prepared.expression);
+    let mut lacked = None;
+
     for candidate in unmet {
         let candidates = std::slice::from_ref(candidate);
 
@@ -59,13 +68,48 @@ where
                 .unimported_implementation(request.semantic_context(), &missing, &dependent)?;
 
         if let Some((subject, implementation)) = unimported {
-            let span = expression_span(request, prepared.expression);
-
             return unimported_implementation_diagnostic(request.context(), span, implementation, subject).map(Some);
         }
+
+        lacked = lacked.or_else(|| missing.first().copied());
     }
 
-    Ok(None)
+    let Some((subject, application)) = lacked.filter(|_| !is_explained) else {
+        return Ok(None);
+    };
+
+    missing_trait_diagnostic(request.context(), span, subject, application).map(Some)
+}
+
+/// Says that a type lacks a trait that the call at `span` needs, and how the type can get it.
+fn missing_trait_diagnostic<C>(
+    context: &C,
+    span: SourceSpan,
+    subject: TypeId,
+    application: TraitApplicationId,
+) -> CheckerQueryResult<Diagnostic, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = context.semantic_values();
+    let definition = values.trait_application_data(application).definition();
+
+    let note = if matches!(values.type_data(subject), TypeData::TypeParameter(_)) {
+        DiagnosticNoteKind::ConstrainTypeParameter
+    } else if Some(definition) == copyable_trait(context) {
+        DiagnosticNoteKind::DeclareCopyDirective
+    } else if context.refined_trait_application(application)?.is_some() {
+        DiagnosticNoteKind::ImplementRefinedTrait
+    } else {
+        DiagnosticNoteKind::ImplementTraitForCall
+    };
+
+    Ok(Diagnostic::new(DiagnosticKind::CheckingTypeLacksTrait, SeverityKind::Error)
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+        .with_arg(DiagnosticArg::expected_type(diagnostic_applied_trait(context, application)?))
+        .with_arg(DiagnosticArg::actual_type(diagnostic_type(context, subject)?))
+        .with_note(DiagnosticNote::new(note)))
 }
 
 /// The constraints that an import could satisfy.

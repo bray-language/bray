@@ -23,9 +23,9 @@ use crate::{
 use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
+use super::missing_implementation::missing_implementation_error;
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
-use super::unimported::unimported_implementation_error;
 use super::view::formed_views;
 
 pub(in crate::typing::expression) fn converge<C>(
@@ -316,20 +316,21 @@ where
                         call_callee(request, prepared_call).chain(call_arguments(request, prepared_call)),
                     );
 
-                    let unimported = if is_mismatch && input.names_unimported() {
-                        unimported_implementation_error(
+                    let missing = if is_mismatch && input.names_unimported() {
+                        missing_implementation_error(
                             request,
                             types,
                             prepared_call,
                             &prepared.member_targets,
                             &materialized.rejections.unmet,
+                            !is_rejected || materialized.rejections.hint.is_some(),
                         )?
                     } else {
                         None
                     };
 
-                    diagnostics.add(match (unimported, materialized.rejections.hint) {
-                        (Some(unimported), _) => unimported,
+                    diagnostics.add(match (missing, materialized.rejections.hint) {
+                        (Some(missing), _) => missing,
                         (None, Some(rejection)) => explained(request, diagnostic, rejection)?,
                         (None, None) => diagnostic,
                     });

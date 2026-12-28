@@ -137,6 +137,10 @@ define_diagnostic_categories! {
     MoveIterationSource,
     /// Implement `Iterable` for a type that already implements `Iterator`, with the type as its own cursor.
     MakeIteratorIterable,
+    /// Implement the trait that a call needs, or call it with a type that has it.
+    ImplementTraitForCall,
+    /// Ask for a trait in the `with(...)` clause of the declaration of a type parameter.
+    ConstrainTypeParameter,
     /// A `using` declaration makes a named implementation of another package count.
     ImportImplementation,
     /// A receiver that names the trait with its arguments determines every parameter of the implementation.
@@ -534,6 +538,8 @@ impl DiagnosticNoteKind {
             Self::StoreValueBeforeLoop => "store_value_before_loop",
             Self::MoveIterationSource => "move_iteration_source",
             Self::MakeIteratorIterable => "make_iterator_iterable",
+            Self::ImplementTraitForCall => "implement_trait_for_call",
+            Self::ConstrainTypeParameter => "constrain_type_parameter",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
             Self::WriteViewOfTrait => "write_view_of_trait",
             Self::ConsumeOwnedView => "consume_owned_view",

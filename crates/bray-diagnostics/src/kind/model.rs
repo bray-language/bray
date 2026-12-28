@@ -362,6 +362,8 @@ define_diagnostic_categories! {
     CheckingMissingViewImplementation,
     /// An iteration goes through a source whose type doesn't implement `Iterable` for the way the iteration takes it.
     CheckingUniterableSource,
+    /// A call selects no candidate, because a type of the call doesn't implement a trait that a candidate needs.
+    CheckingTypeLacksTrait,
     /// A value becomes a view of a trait refinement that its type does not meet.
     CheckingUnmetViewRefinement,
     CheckingTraitConstraintUnsatisfied,
@@ -1072,6 +1074,7 @@ impl DiagnosticKind {
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
             Self::CheckingUniterableSource => 7316,
+            Self::CheckingTypeLacksTrait => 7319,
             Self::CheckingUnmetViewRefinement => 7221,
             Self::CheckingTraitConstraintUnsatisfied => 7223,
             Self::CheckingRefinementConstrainsSelf => 7224,
@@ -1521,6 +1524,7 @@ impl DiagnosticKind {
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
             Self::CheckingUniterableSource => "checking_uniterable_source",
+            Self::CheckingTypeLacksTrait => "checking_type_lacks_trait",
             Self::CheckingUnmetViewRefinement => "checking_unmet_view_refinement",
             Self::CheckingTraitConstraintUnsatisfied => "checking_trait_constraint_unsatisfied",
             Self::CheckingRefinementConstrainsSelf => "checking_refinement_constrains_self",

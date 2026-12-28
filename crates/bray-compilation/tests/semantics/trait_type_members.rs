@@ -51,7 +51,7 @@ fn a_type_member_in_the_trait_application_has_the_value_for_each_type() {
     ] {
         assert_eq!(
             errors(&format!("{header} {uses}")),
-            [DiagnosticKind::CheckingNoApplicableCandidate],
+            [DiagnosticKind::CheckingTypeLacksTrait],
             "{uses}"
         );
     }
@@ -74,11 +74,7 @@ fn a_closed_type_member_is_the_same_as_its_value() {
         "impl Plain(Wrapped<Numbers(Source).Item>) SHOW func f(pos value: &Plain, pos item: &u8) { wraps(value, item); }",
         "impl Reader<Numbers(Source).Item>(Shown) SHOW func f(pos value: &Reader<u8>) { shown(value); }",
     ] {
-        assert_eq!(
-            errors(declarations),
-            [DiagnosticKind::CheckingNoApplicableCandidate],
-            "{declarations}"
-        );
+        assert_eq!(errors(declarations), [DiagnosticKind::CheckingTypeLacksTrait], "{declarations}");
     }
 }
 

@@ -573,7 +573,7 @@ where
     }
 }
 
-fn copyable_trait<C>(context: &C) -> Option<TraitSymbolId>
+pub(super) fn copyable_trait<C>(context: &C) -> Option<TraitSymbolId>
 where
     C: CheckerRequestContext + ?Sized,
 {
