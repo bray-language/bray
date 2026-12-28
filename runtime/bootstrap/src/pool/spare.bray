@@ -13,7 +13,7 @@ internal struct Spare
 {
     shares: [Share; SHARES];
     // How many owners still claim a record that has already left the pool. The next returned records make up for them, so
-    // the shares never have more records than the pool.
+    // the shares never have more records than the pool. It only changes under the lock of the pool.
     owed: core.atomic.Atomic<usize>;
 }
 
@@ -41,11 +41,7 @@ internal const func empty() -> Spare
 // Takes `count` records from the share of this thread, or none.
 internal func take(pos spare: &Spare, pos count: usize) -> bool
 {
-    return take_from(&spare.shares[own_share()], count);
-}
-
-func take_from(pos share: &Share, pos count: usize) -> bool
-{
+    let share = &spare.shares[own_share()];
     let mut records = core.atomic.load<usize, 0>(&share.records);
 
     while records >= count
@@ -68,99 +64,65 @@ func take_from(pos share: &Share, pos count: usize) -> bool
     return false;
 }
 
-// Takes `count` records after it has moved enough records of other threads to this one, or none. Each step leaves the
-// other thread half of its records, so busy threads don't take the same ones from each other again and again.
+// Takes `count` records from the shares of all threads, or none. The caller holds the lock of the pool, so only one
+// thread collects at a time.
+//
+// Each step leaves half of a share behind. Busy threads then don't take the same records from each other all the time.
 internal func collect(pos spare: &Spare, pos count: usize) -> bool
 {
-    let own = own_share();
-    let mut found = true;
+    let mut collected: usize = 0;
+    let mut remain = true;
 
-    if take_from(&spare.shares[own], count)
+    while remain && collected < count
     {
-        return true;
-    }
-
-    while found
-    {
-        found = false;
+        remain = false;
 
         for index in 0..SHARES
         {
-            if index == own
-            {
-                continue;
-            }
-
             let share = &spare.shares[index];
-            let records = core.atomic.load<usize, 0>(&share.records);
-            let half = records - records / 2;
+            let records = core.atomic.exchange<usize, 3>(&share.records, value = 0);
 
-            if half == 0 || !take_from(share, half)
+            if records != 0
             {
-                continue;
+                _ = core.atomic.fetch_add<usize, 2>(&share.records, value = records / 2);
+
+                collected += records - records / 2;
+                remain = true;
             }
 
-            _ = core.atomic.fetch_add<usize, 2>(&spare.shares[own].records, value = half);
-
-            if take_from(&spare.shares[own], count)
+            if collected >= count
             {
-                return true;
+                break;
             }
-
-            found = true;
         }
     }
 
-    return false;
-}
+    let suffices = collected >= count;
 
-// Adds `count` records that no owner claims.
-internal func give(pos spare: &Spare, pos count: usize)
-{
-    let settled = if core.atomic.load<usize, 0>(&spare.owed) == 0
+    let rest = if suffices
     {
-        yield 0;
+        yield collected - count;
     }
     else
     {
-        yield settle(spare, count);
+        yield collected;
     };
 
-    _ = core.atomic.fetch_add<usize, 2>(&spare.shares[own_share()].records, value = count - settled);
+    add(spare, rest);
+
+    return suffices;
 }
 
-// Makes up for up to `count` owed records and returns their number.
-func settle(pos spare: &Spare, pos count: usize) -> usize
-    ensures(result <= count)
+// Adds `count` records that no owner claims.
+internal func add(pos spare: &Spare, pos count: usize)
 {
-    let mut owed = core.atomic.load<usize, 0>(&spare.owed);
+    _ = core.atomic.fetch_add<usize, 2>(&spare.shares[own_share()].records, value = count);
+}
 
-    while owed != 0
-    {
-        let settled = if owed < count
-        {
-            yield owed;
-        }
-        else
-        {
-            yield count;
-        };
-
-        let (previous, exchanged) = core.atomic.compare_exchange<usize, 0, 0>(
-            &spare.owed,
-            expected = owed,
-            desired = owed - settled
-        );
-
-        if exchanged
-        {
-            return settled;
-        }
-
-        owed = previous;
-    }
-
-    return 0;
+// Whether returned records have to make up for others first. An owner sees at least what it owes itself.
+internal func is_owed(pos spare: &Spare) -> bool
+{
+    return core.atomic.load<usize, 0>(&spare.owed) != 0;
 }
 
 // Accounts for a record that leaves the pool while its owner still claims it.
@@ -169,26 +131,22 @@ internal func owe(pos spare: &Spare)
     _ = core.atomic.fetch_add<usize, 0>(&spare.owed, value = 1);
 }
 
-// Leaves no record behind, unless an owner still claims one of the `total` records.
-internal func retire(pos spare: &Spare, total: usize) -> bool
+// Adds what is left of `count` returned records after they have made up for the owed ones.
+internal func settle(pos spare: &Spare, pos count: usize)
 {
-    let mut records: usize = 0;
+    let owed = core.atomic.load<usize, 0>(&spare.owed);
 
-    for index in 0..SHARES
+    let settled = if owed < count
     {
-        records += core.atomic.exchange<usize, 3>(&spare.shares[index].records, value = 0);
+        yield owed;
     }
-
-    records -= settle(spare, records);
-
-    if records == total && core.atomic.load<usize, 0>(&spare.owed) == 0
+    else
     {
-        return true;
-    }
+        yield count;
+    };
 
-    _ = core.atomic.fetch_add<usize, 2>(&spare.shares[own_share()].records, value = records);
-
-    return false;
+    core.atomic.store<usize, 0>(&spare.owed, owed - settled);
+    add(spare, count - settled);
 }
 
 // The stacks of two threads are far apart, so the address of a local value tells threads apart without any storage. A

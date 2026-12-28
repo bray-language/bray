@@ -96,7 +96,7 @@ trusted internal func release() -> bool
             let spare = &(trusted domain()).spare;
 
             if !bray.runtime.bootstrap.storage.blocks_released(&pool.*) ||
-                !bray.runtime.bootstrap.pool.spare.retire(spare, total = pool.total)
+                !bray.runtime.bootstrap.pool.spare.collect(spare, pool.total)
             {
                 return false;
             }

@@ -85,7 +85,7 @@ fn only_a_destructor_that_can_observe_a_cancellation_is_shielded_from_it() {
 
                 public func end_checked(pos limit: u32)
                 {{
-                    let _checked: Checked = {{ limit = limit }};
+                    let checked: Checked = {{ limit = limit }};
                 }}
                 "
             ),

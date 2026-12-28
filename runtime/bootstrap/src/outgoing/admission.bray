@@ -6,8 +6,8 @@ using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap;
 
-// Every value with its own end runs `admission` and `discharge`. Most values have no frame and find their records at hand,
-// so the other parts have functions of their own.
+// Every value with its own end runs `admission` and `discharge`. Most values have no frame and need no lock, so everything
+// else has functions of its own.
 
 // Secures `records` records and the frames of an owner before it exists. An owner without a frame passes no address.
 @abi(c)
@@ -55,29 +55,34 @@ trusted internal func refuse(pos outcome: DataPointer<bray.runtime.bootstrap.Rep
 trusted internal func accept(pos records: usize, frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>) -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
 {
-    if !trusted bray.runtime.bootstrap.reserve_records(records)
+    let secured = trusted secured_descriptors(frames);
+
+    if let ?descriptors = secured && !trusted accept_frames(descriptors)
     {
         return false;
     }
 
-    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames) || trusted accept_frames(
-        trusted descriptors(frames)
-    )
+    if trusted bray.runtime.bootstrap.reserve_records(records)
     {
         return true;
     }
 
-    trusted bray.runtime.bootstrap.return_records(records);
+    trusted release(records = 0, descriptors = secured);
 
     return false;
 }
 
-trusted func descriptors(
+trusted func secured_descriptors(
     pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>
-) -> &[bray.runtime.bootstrap.storage.Descriptor]
-    requires(trusted secured_frames(frames = frames), !core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames))
+) -> (&[bray.runtime.bootstrap.storage.Descriptor])?
+    requires(trusted secured_frames(frames = frames))
     uses(raw_memory)
 {
+    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames)
+    {
+        return none;
+    }
+
     let authorize = trusted lambda(pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
         requires(trusted secured_frames(frames = frames))
         ensures(
@@ -125,27 +130,30 @@ trusted func accept_frames(pos descriptors: &[bray.runtime.bootstrap.storage.Des
 trusted internal func discharge(pos records: usize, frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
 {
-    if !core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames)
+    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames) && trusted bray.runtime.bootstrap.return_spare(
+        records
+    )
     {
-        trusted discharge_frames(frames);
+        return;
     }
 
-    trusted bray.runtime.bootstrap.return_records(records);
+    trusted release(records = records, descriptors = trusted secured_descriptors(frames));
 }
 
-trusted func discharge_frames(pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
-    requires(
-        trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted secured_frames(frames = frames),
-        !core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames)
-    )
+// Ends the claims to `records` records and to the frames.
+trusted func release(records: usize, descriptors: (&[bray.runtime.bootstrap.storage.Descriptor])?)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let secured = trusted descriptors(frames);
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-    bray.runtime.bootstrap.storage.discharge_bundle(
-        guard.get_mut(),
-        secured,
-        acquired = secured.length()
-    );
+    if let ?secured = descriptors
+    {
+        bray.runtime.bootstrap.storage.discharge_bundle(
+            guard.get_mut(),
+            secured,
+            acquired = secured.length()
+        );
+    }
+
+    trusted bray.runtime.bootstrap.settle_records(records);
 }

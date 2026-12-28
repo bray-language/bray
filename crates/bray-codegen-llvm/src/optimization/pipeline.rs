@@ -31,7 +31,7 @@ pub(crate) fn optimize_module<'context>(
     }
 
     machine.run_passes(module, pipeline)?;
-    settle_outcomes(module, request.mappings())?;
+    settle_outcomes(context, module, request.target(), request.mappings())?;
     share_failures(context, module, request.target())?;
     keep_statements(module, request.mappings());
 
@@ -76,7 +76,7 @@ fn optimize_for_speed<'context>(
     }
 
     machine.run_passes(module, INLINING)?;
-    settle_outcomes(module, request.mappings())?;
+    settle_outcomes(context, module, request.target(), request.mappings())?;
     access_whole_bytes(module)?;
     add_without_jumps(module)?;
     add_in_groups(module)?;
@@ -99,7 +99,7 @@ fn optimize_for_speed<'context>(
     machine.run_passes(module, pipeline)?;
 
     restore_linkage(kept);
-    settle_outcomes(module, request.mappings())?;
+    settle_outcomes(context, module, request.target(), request.mappings())?;
     share_failures(context, module, request.target())?;
     keep_statements(module, request.mappings());
 

@@ -2,10 +2,11 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use bray_codegen::{CodegenFailure, CodegenMappings};
+use bray_codegen::{CodegenFailure, CodegenMappings, CodegenTarget};
 use inkwell::IntPredicate;
 use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
+use inkwell::context::Context;
 use inkwell::llvm_sys::core::LLVMGetSwitchCaseValue;
 use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
@@ -16,6 +17,7 @@ use inkwell::values::{
 
 use super::arm::{Branch, branch, called_function, int_operand, operand};
 use super::choice::Predecessors;
+use crate::native::run_outcome_type;
 use crate::translation::{assume_empty_outcome, functions_with_outcome};
 
 /// The size of the state, which is the first field of an outcome.
@@ -23,12 +25,27 @@ const STATE_BYTES: u64 = 4;
 
 /// Takes the state of an outcome as empty wherever no failure can have reached it, and tells LLVM where that ends.
 ///
-/// A caller leaves the outcome empty that it passes on, and nothing but a call that receives it can fill it. LLVM
+/// A function clears an outcome of its own before it uses it. A caller leaves the outcome empty that it passes on, and nothing but a call that receives it can fill it. LLVM
 /// can't rely on that. It keeps the check of a call that it inlined when the callee wrote through an address that could
 /// be the outcome as far as LLVM knows. An address that changes in a loop is enough for that.
 ///
 /// The statements for LLVM stand at the end of a function, where a caller that inlines it checks the outcome next.
-pub(super) fn settle_outcomes(module: &Module<'_>, mappings: &CodegenMappings) -> Result<(), CodegenFailure> {
+pub(super) fn settle_outcomes<'context>(
+    context: &'context Context,
+    module: &Module<'context>,
+    target: &CodegenTarget,
+    mappings: &CodegenMappings,
+) -> Result<(), CodegenFailure> {
+    let outcome_type = run_outcome_type(context, target).into();
+
+    for function in module.get_functions() {
+        for outcome in local_outcomes(function, outcome_type) {
+            if let Some(states) = OutcomeStates::of(function, outcome, State::Unknown) {
+                states.replace_known_loads();
+            }
+        }
+    }
+
     for (function, outcome) in functions_with_outcome(module, mappings) {
         if function.count_basic_blocks() > 0 {
             settle_outcome(module, function, outcome)?;
@@ -75,17 +92,13 @@ fn settle_outcome<'context>(
     function: FunctionValue<'context>,
     outcome: PointerValue<'context>,
 ) -> Result<(), CodegenFailure> {
-    let Some(states) = OutcomeStates::of(function, outcome) else {
+    let empty = State::Is(module.get_context().i32_type().const_zero());
+
+    let Some(states) = OutcomeStates::of(function, outcome, empty) else {
         return Ok(());
     };
 
-    for (load, state) in states.settled_loads() {
-        IntValue::try_from(load)
-            .expect("the state is an integer")
-            .replace_all_uses_with(state);
-
-        load.erase_from_basic_block();
-    }
+    states.replace_known_loads();
 
     let builder = module.get_context().create_builder();
 
@@ -95,6 +108,23 @@ fn settle_outcome<'context>(
     }
 
     Ok(())
+}
+
+/// Returns the outcomes that a function has storage of its own for.
+fn local_outcomes<'context>(
+    function: FunctionValue<'context>,
+    outcome_type: BasicTypeEnum<'context>,
+) -> Vec<PointerValue<'context>> {
+    function
+        .get_first_basic_block()
+        .into_iter()
+        .flat_map(|entry| entry.get_instructions())
+        .filter(|instruction| {
+            instruction.get_opcode() == InstructionOpcode::Alloca
+                && instruction.get_allocated_type() == Ok(outcome_type)
+        })
+        .map(|allocation| PointerValue::try_from(allocation).expect("an allocation gives an address"))
+        .collect()
 }
 
 /// What an instruction does with the state of an outcome.
@@ -200,18 +230,22 @@ struct OutcomeStates<'context> {
 }
 
 impl<'context> OutcomeStates<'context> {
-    /// Returns `None` if the function doesn't only use the outcome directly.
-    fn of(function: FunctionValue<'context>, outcome: PointerValue<'context>) -> Option<Self> {
+    /// Follows the outcome from its state at the start of the function. Returns `None` if the function doesn't only use
+    /// it directly.
+    fn of(
+        function: FunctionValue<'context>,
+        outcome: PointerValue<'context>,
+        start: State<'context>,
+    ) -> Option<Self> {
         let entry = function.get_first_basic_block().expect("the function has a body");
         let zero = function.get_type().get_context().i32_type().const_zero();
-        let empty = State::Is(zero);
 
         let mut states = Self {
             function,
-            empty,
+            empty: State::Is(zero),
             accesses: in_blocks(&accesses(outcome, zero)?),
             predecessors: Predecessors::of(function),
-            starts: HashMap::from([(entry, empty)]),
+            starts: HashMap::from([(entry, start)]),
         };
 
         let order = in_execution_order(entry);
@@ -314,6 +348,17 @@ impl<'context> OutcomeStates<'context> {
 
             (successor, state)
         })
+    }
+
+    /// Puts the constants in place of the loads that always give them.
+    fn replace_known_loads(&self) {
+        for (load, state) in self.settled_loads() {
+            IntValue::try_from(load)
+                .expect("the state is an integer")
+                .replace_all_uses_with(state);
+
+            load.erase_from_basic_block();
+        }
     }
 
     /// Returns the loads whose value is a known constant, and those that only told LLVM about it.
@@ -598,7 +643,7 @@ fn user(address_use: BasicValueUse<'_>) -> Option<InstructionValue<'_>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{settle_outcome, share_outcome};
+    use super::{OutcomeStates, State, local_outcomes, settle_outcome, share_outcome};
     use crate::optimization::fixture;
 
     const STATEMENT: [&str; 3] = [
@@ -789,6 +834,44 @@ mod tests {
             .expect("the loop stays in the function");
 
         assert!(!repeated.contains("@llvm.assume"), "{instructions}");
+    }
+
+    #[test]
+    fn an_outcome_of_the_function_itself_is_known_from_where_it_is_cleared() {
+        let instructions = fixture::rewritten(
+            "declare void @finish(ptr captures(none))
+
+            define i32 @finishes(ptr %count) {
+                %outcome = alloca i32, align 4
+                %before = load i32, ptr %outcome, align 4
+                store i32 0, ptr %outcome, align 4
+                store atomic i32 %before, ptr %count seq_cst, align 4
+                %cleared = load i32, ptr %outcome, align 4
+                call void @finish(ptr captures(none) %outcome)
+                %state = load i32, ptr %outcome, align 4
+                %sum = add i32 %cleared, %state
+                ret i32 %sum
+            }",
+            |module| {
+                let function = module
+                    .get_function("finishes")
+                    .expect("the fixture defines the function");
+
+                let [outcome] = local_outcomes(function, module.get_context().i32_type().into())[..] else {
+                    panic!("the function has storage for one outcome");
+                };
+
+                OutcomeStates::of(function, outcome, State::Unknown)
+                    .expect("the function only uses the outcome directly")
+                    .replace_known_loads();
+
+                Ok(())
+            },
+        )
+        .join("\n");
+
+        assert!(instructions.contains("%before = load i32, ptr %outcome"), "{instructions}");
+        assert!(instructions.contains("%sum = add i32 0, %state"), "{instructions}");
     }
 
     #[test]

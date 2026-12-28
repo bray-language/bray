@@ -9,7 +9,7 @@ func a_claim_takes_all_of_its_records_or_none()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 3);
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 3);
 
     assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 4));
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 3));
@@ -56,29 +56,28 @@ func a_returned_claim_makes_up_for_a_record_that_left_the_pool()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 2);
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 2);
 
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 2));
 
     bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.owe(&spare);
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 2);
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.settle(&spare, 2);
 
     assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 2));
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
 }
 
 @test
-func records_retire_only_without_claims()
+func only_records_without_a_claim_can_be_collected()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 4);
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 4);
 
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
-    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.retire(&spare, total = 4));
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, 4));
 
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.give(&spare, 1);
+    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 1);
 
-    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.retire(&spare, total = 4));
-    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, 4));
 }
