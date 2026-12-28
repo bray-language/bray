@@ -33,11 +33,7 @@ impl NativeContentDigest {
 
 impl fmt::Display for NativeContentDigest {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        for byte in self.0 {
-            write!(formatter, "{byte:02x}")?;
-        }
-
-        Ok(())
+        formatter.write_str(&bray_base::lowercase_hex(&self.0))
     }
 }
 
