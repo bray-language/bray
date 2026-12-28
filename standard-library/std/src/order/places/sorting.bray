@@ -164,19 +164,12 @@ trusted internal func sort_part<T>(
 
         let pivot: usize = internal std.order.choose_pivot<Places<T>>(&places.*, start = first, count = last - first);
 
-        let split: usize = split_at<T>(
-            &mut places.*,
-            spare,
-            pivot = pivot,
-            start = first,
-            end = last,
-            keeps_equal = false
-        );
+        let split: usize = split_at<T, false>(&mut places.*, spare, pivot = pivot, start = first, end = last);
 
         // The pivot is then the smallest element of the part, and still where it was.
         if split == first
         {
-            first = split_at<T>(&mut places.*, spare, pivot = pivot, start = first, end = last, keeps_equal = true);
+            first = split_at<T, true>(&mut places.*, spare, pivot = pivot, start = first, end = last);
 
             continue;
         }
@@ -197,64 +190,58 @@ trusted internal func sort_part<T>(
     sort_short_stable<T>(&mut places.*, spare, start = first, end = last);
 }
 
-/// Moves the elements less than the pivot to the front, or with `keeps_equal` those that aren't greater.
+/// Moves the elements less than the pivot to the front, or with `KEEPS_EQUAL` those that aren't greater.
 ///
 /// Returns where the others start. Both groups keep their order.
 ///
 /// Every element stays in its place until the last comparison, so a comparison that panics can't lose one. The copy of
 /// an element is made after its last comparison, because comparing can change what an element stores.
-trusted internal func split_at<T>(
+trusted internal func split_at<T, const KEEPS_EQUAL: bool>(
     pos places: &mut Places<T>,
     pos spare: DataPointer<T>,
     pivot: usize,
     start: usize,
     end: usize,
-    keeps_equal: bool,
 ) -> usize
     with(T: TotalOrder<T>)
 {
     let count: usize = end - start;
-    let mut front: usize = 0;
-    let mut pivot_place: usize = 0;
+    let part: DataPointer<T> = place<T>(places.first, start, count = count);
+    let pivot_offset: usize = pivot - start;
 
-    // The front group fills the spare memory from its start, and the others from its end in reverse order.
-    for offset in 0..count
+    let earlier: usize = distribute<T, KEEPS_EQUAL>(
+        part,
+        spare,
+        pivot = pivot_offset,
+        from = 0,
+        to = pivot_offset,
+        front = 0,
+        count = count
+    );
+
+    // The pivot is equal to itself, so nothing has to compare it.
+    let after_pivot: usize = one_more_if(earlier, KEEPS_EQUAL);
+
+    let front: usize = distribute<T, KEEPS_EQUAL>(
+        part,
+        spare,
+        pivot = pivot_offset,
+        from = pivot_offset + 1,
+        to = count,
+        front = after_pivot,
+        count = count
+    );
+
+    let pivot_place: usize = if KEEPS_EQUAL
     {
-        let index: usize = start + offset;
-
-        let in_front: bool = internal std.order.belongs_in_front<Places<T>>(
-            &places.*,
-            index,
-            pivot = pivot,
-            keeps_equal = keeps_equal
-        );
-
-        // The next element overwrites the copy in the group that this one doesn't belong to. Choosing one of the places
-        // would take a jump that nobody can predict.
-        let behind: usize = count - 1 - (offset - front);
-
-        copy_place<T>(places.first, from = index, destination = spare, to = front, count = 1);
-        copy_place<T>(places.first, from = index, destination = spare, to = behind, count = 1);
-
-        if index == pivot
-        {
-            pivot_place = if in_front
-            {
-                yield front;
-            }
-            else
-            {
-                yield behind;
-            };
-        }
-
-        if in_front
-        {
-            front += 1;
-        }
+        yield earlier;
     }
+    else
+    {
+        yield count - 1 - (pivot_offset - earlier);
+    };
 
-    copy_place<T>(places.first, from = pivot, destination = spare, to = pivot_place, count = 1);
+    copy_place<T>(part, from = pivot_offset, destination = spare, to = pivot_place, count = 1);
     copy_place<T>(spare, from = 0, destination = places.first, to = start, count = front);
 
     for offset in front..count
@@ -269,6 +256,48 @@ trusted internal func split_at<T>(
     }
 
     return start + front;
+}
+
+/// Copies the elements `from..to` of a part into the group in the spare memory that each one belongs to.
+///
+/// The front group fills the memory from its start, and the others from its end in reverse order. The elements before
+/// `from` are there already, `front` of them in the front group. Returns how many there are now.
+trusted internal func distribute<T, const KEEPS_EQUAL: bool>(
+    pos part: DataPointer<T>,
+    pos spare: DataPointer<T>,
+    pivot: usize,
+    from: usize,
+    to: usize,
+    front: usize,
+    count: usize,
+) -> usize
+    with(T: TotalOrder<T>)
+{
+    let mut filled: usize = front;
+
+    for offset in from..to
+    {
+        let in_front: bool = if KEEPS_EQUAL
+        {
+            yield !comes_before<T>(borrow_place<T>(part, pivot), borrow_place<T>(part, offset));
+        }
+        else
+        {
+            yield comes_before<T>(borrow_place<T>(part, offset), borrow_place<T>(part, pivot));
+        };
+
+        // The processor can't predict the group, so no jump depends on it.
+        let group: DataPointer<T> = choose_place<T>(
+            in_front,
+            place<T>(spare, 0, count = count),
+            place<T>(spare, std.numeric.wrapping_subtract<usize>(count - 1, offset), count = 1)
+        );
+
+        copy_place<T>(part, from = offset, destination = group, to = filled, count = 1);
+        filled = one_more_if(filled, in_front);
+    }
+
+    return filled;
 }
 
 /// Merges the sorted neighbors in front of `middle` and behind it.
