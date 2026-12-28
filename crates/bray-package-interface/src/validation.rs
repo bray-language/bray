@@ -1144,6 +1144,50 @@ mod tests {
     }
 
     #[test]
+    fn every_byte_belongs_to_the_header_a_section_or_the_directory() {
+        let bytes = artifact(&[SectionFixture {
+            tag: InterfaceSectionTag::Strings,
+            record_count: 1,
+            payload: b"payload",
+        }]);
+
+        let directory = bytes.len() - DirectoryEntry::LENGTH;
+        let mut gap = bytes.clone();
+
+        write_u64(&mut gap, directory + 15, 6);
+
+        assert_eq!(
+            ValidatedPackageInterface::try_new(gap, policy()),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::DirectoryOffset,
+                    expected: wire_length(directory) - 1,
+                    actual: wire_length(directory),
+                },
+            })
+        );
+
+        let mut trailing = bytes.clone();
+
+        trailing.push(0);
+
+        write_u64(&mut trailing, 24, wire_length(bytes.len()) + 1);
+
+        assert_eq!(
+            ValidatedPackageInterface::try_new(trailing, policy()),
+            Err(InterfaceValidationError::Malformed {
+                context: InterfaceValidationContext::Directory,
+                cause: InterfaceMalformedCause::ValueMismatch {
+                    field: InterfaceValidationField::DirectoryEnd,
+                    expected: wire_length(bytes.len()) + 1,
+                    actual: wire_length(bytes.len()),
+                },
+            })
+        );
+    }
+
+    #[test]
     fn semantic_decoding_does_not_request_optional_provenance() {
         let bundle = package_interface_export_bundle();
 
