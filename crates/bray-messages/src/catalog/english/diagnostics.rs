@@ -2673,6 +2673,14 @@ const NOTE_SELECTION_MUST_BE_DISAMBIGUATED: &[MessageTemplatePart] = &[MessageTe
     "qualify the intended declaration or make the supplied types select one candidate",
 )];
 
+const NOTE_PROPAGATE_NULLABLE_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "for a nullable value, write `?` after it instead, as in `value?`",
+)];
+
+const NOTE_PROPAGATE_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "for a `Result` or a `RunResult`, write `try` before it instead, as in `try value`",
+)];
+
 const NOTE_PROPAGATION_BOUNDARY_MUST_MATCH: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "return or yield a compatible nullable or result type at an enclosing boundary",
 )];
@@ -2915,6 +2923,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
+        | DiagnosticNoteKind::PropagateNullableValue
+        | DiagnosticNoteKind::PropagateResult
         | DiagnosticNoteKind::StateEndInCallableType
         | DiagnosticNoteKind::UseSameImplementation
         | DiagnosticNoteKind::WriteMovedValueBack
@@ -3698,14 +3708,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             "no expression around this `yield` takes its value",
         )]),
         DiagnosticKind::BindingLoopControlOutsideLoop => MessageTemplate::new(&[
-            MessageTemplatePart::Text("`"),
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
-            MessageTemplatePart::Text("` is used outside a loop"),
+            MessageTemplatePart::Text(" is used outside a loop"),
         ]),
         DiagnosticKind::BindingUnaryOperatorCoversOperation => MessageTemplate::new(&[
-            MessageTemplatePart::Text("`"),
             MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
-            MessageTemplatePart::Text("` applies to the result of the whole operation, not only to its left side"),
+            MessageTemplatePart::Text(" applies to the result of the whole operation, not only to its left side"),
         ]),
         DiagnosticKind::BindingGenericApplicationRequiresName => {
             MessageTemplate::new(BINDING_GENERIC_APPLICATION_REQUIRES_NAME)
@@ -3875,17 +3883,13 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
 
 pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
-        DiagnosticNoteKind::SourceFileMustBeReadable => MessageTemplate::new(NOTE_SOURCE_FILE_MUST_BE_READABLE),
-        DiagnosticNoteKind::SourceMustBeUtf8 => MessageTemplate::new(NOTE_SOURCE_MUST_BE_UTF8),
-        DiagnosticNoteKind::SourceMustMatchFormatterOutput => {
-            MessageTemplate::new(NOTE_SOURCE_MUST_MATCH_FORMATTER_OUTPUT)
-        }
-        DiagnosticNoteKind::SourceIdsAreCompact => MessageTemplate::new(NOTE_SOURCE_IDS_ARE_COMPACT),
-        DiagnosticNoteKind::SourceTextOffsetsAreCompact => MessageTemplate::new(NOTE_SOURCE_TEXT_OFFSETS_ARE_COMPACT),
-        DiagnosticNoteKind::SourceInputRequired => MessageTemplate::new(NOTE_SOURCE_INPUT_REQUIRED),
-        DiagnosticNoteKind::SourceInputNeedsStableIdentity => {
-            MessageTemplate::new(NOTE_SOURCE_INPUT_NEEDS_STABLE_IDENTITY)
-        }
+        DiagnosticNoteKind::SourceFileMustBeReadable
+        | DiagnosticNoteKind::SourceMustBeUtf8
+        | DiagnosticNoteKind::SourceMustMatchFormatterOutput
+        | DiagnosticNoteKind::SourceIdsAreCompact
+        | DiagnosticNoteKind::SourceTextOffsetsAreCompact
+        | DiagnosticNoteKind::SourceInputRequired
+        | DiagnosticNoteKind::SourceInputNeedsStableIdentity => source_note_template(kind),
         DiagnosticNoteKind::WorkerBudgetMustBePositive => MessageTemplate::new(NOTE_WORKER_BUDGET_MUST_BE_POSITIVE),
         DiagnosticNoteKind::PackageIdentityMustBeValid => MessageTemplate::new(NOTE_PACKAGE_IDENTITY_MUST_BE_VALID),
         DiagnosticNoteKind::PackageVersionMustBeValid => MessageTemplate::new(NOTE_PACKAGE_VERSION_MUST_BE_VALID),
@@ -3915,10 +3919,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RemoveTrustedFromModule
         | DiagnosticNoteKind::AcceptTrustedCode
         | DiagnosticNoteKind::RemoveTrustedFromPackageEntry => module_note_template(kind),
-        DiagnosticNoteKind::PanicRequiresOneMessage => MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE),
-        DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
-            MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
-        }
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
         DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
@@ -3930,7 +3930,15 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::LoopControlBelongsToLoop
         | DiagnosticNoteKind::KeywordCoversWholeExpression
         | DiagnosticNoteKind::SeparateStarFromTargetSelection
+        | DiagnosticNoteKind::PanicRequiresOneMessage
+        | DiagnosticNoteKind::PanicMessageRequiresPositionalArgument
+        | DiagnosticNoteKind::PropagationBoundaryMustMatch
+        | DiagnosticNoteKind::PropagateNullableValue
+        | DiagnosticNoteKind::PropagateResult
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection => expression_note_template(kind),
+        DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
+        | DiagnosticNoteKind::PatternTestMustNotBind
+        | DiagnosticNoteKind::MatchPayloadFieldsByName => pattern_note_template(kind),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
@@ -3996,7 +4004,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StateEndInTrait
         | DiagnosticNoteKind::FalseAssertedCondition => requirement_note_template(kind),
         DiagnosticNoteKind::SelectionMustBeDisambiguated => MessageTemplate::new(NOTE_SELECTION_MUST_BE_DISAMBIGUATED),
-        DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
         DiagnosticNoteKind::ConstructArrayElementsIndividually
         | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
         | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
@@ -4008,11 +4015,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::SelectNewerCpu => MessageTemplate::new(NOTE_SELECT_NEWER_CPU),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
-        DiagnosticNoteKind::RefutablePatternRequiresConditionalContext => {
-            MessageTemplate::new(NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT)
-        }
-        DiagnosticNoteKind::MatchPayloadFieldsByName => MessageTemplate::new(NOTE_MATCH_PAYLOAD_FIELDS_BY_NAME),
-        DiagnosticNoteKind::PatternTestMustNotBind => MessageTemplate::new(NOTE_PATTERN_TEST_MUST_NOT_BIND),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
         DiagnosticNoteKind::LinkPlanContext => MessageTemplate::new(NOTE_LINK_PLAN_CONTEXT),
         DiagnosticNoteKind::ExternalToolExitRequiresCorrection => {
@@ -4126,6 +4128,36 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     }
 }
 
+/// Returns the notes about source files and where they come from.
+const fn source_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::SourceFileMustBeReadable => MessageTemplate::new(NOTE_SOURCE_FILE_MUST_BE_READABLE),
+        DiagnosticNoteKind::SourceMustBeUtf8 => MessageTemplate::new(NOTE_SOURCE_MUST_BE_UTF8),
+        DiagnosticNoteKind::SourceMustMatchFormatterOutput => {
+            MessageTemplate::new(NOTE_SOURCE_MUST_MATCH_FORMATTER_OUTPUT)
+        }
+        DiagnosticNoteKind::SourceIdsAreCompact => MessageTemplate::new(NOTE_SOURCE_IDS_ARE_COMPACT),
+        DiagnosticNoteKind::SourceTextOffsetsAreCompact => MessageTemplate::new(NOTE_SOURCE_TEXT_OFFSETS_ARE_COMPACT),
+        DiagnosticNoteKind::SourceInputRequired => MessageTemplate::new(NOTE_SOURCE_INPUT_REQUIRED),
+        DiagnosticNoteKind::SourceInputNeedsStableIdentity => {
+            MessageTemplate::new(NOTE_SOURCE_INPUT_NEEDS_STABLE_IDENTITY)
+        }
+        _ => panic!("only a note about a source file has a template here"),
+    }
+}
+
+/// Returns the notes about patterns.
+const fn pattern_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::RefutablePatternRequiresConditionalContext => {
+            MessageTemplate::new(NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT)
+        }
+        DiagnosticNoteKind::PatternTestMustNotBind => MessageTemplate::new(NOTE_PATTERN_TEST_MUST_NOT_BIND),
+        DiagnosticNoteKind::MatchPayloadFieldsByName => MessageTemplate::new(NOTE_MATCH_PAYLOAD_FIELDS_BY_NAME),
+        _ => panic!("only a note about a pattern has a template here"),
+    }
+}
+
 /// Returns the notes about what an expression covers and where its value goes.
 const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
@@ -4141,6 +4173,13 @@ const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::YieldBelongsToRegion => MessageTemplate::new(NOTE_YIELD_BELONGS_TO_REGION),
         DiagnosticNoteKind::LoopControlBelongsToLoop => MessageTemplate::new(NOTE_LOOP_CONTROL_BELONGS_TO_LOOP),
         DiagnosticNoteKind::KeywordCoversWholeExpression => MessageTemplate::new(NOTE_KEYWORD_COVERS_WHOLE_EXPRESSION),
+        DiagnosticNoteKind::PanicRequiresOneMessage => MessageTemplate::new(NOTE_PANIC_REQUIRES_ONE_MESSAGE),
+        DiagnosticNoteKind::PanicMessageRequiresPositionalArgument => {
+            MessageTemplate::new(NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT)
+        }
+        DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
+        DiagnosticNoteKind::PropagateNullableValue => MessageTemplate::new(NOTE_PROPAGATE_NULLABLE_VALUE),
+        DiagnosticNoteKind::PropagateResult => MessageTemplate::new(NOTE_PROPAGATE_RESULT),
         _ => panic!("only a note about an expression has a template here"),
     }
 }

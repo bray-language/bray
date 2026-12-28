@@ -62,6 +62,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             .collect();
 
         self.type_equalities = DiagnosticResult::new(equalities, DiagnosticBag::new());
+
         self.known_constraints =
             OnceLock::from(constraints.iter().map(|constraint| constraint.kind()).collect::<Vec<_>>());
 

@@ -183,6 +183,10 @@ define_diagnostic_categories! {
     PredicateControlFlowRequiresConstHelper,
     /// Recovery guidance for a type that cannot be stored inline.
     StoredTypeRequiresIndirection,
+    /// `?` leaves the function early for a nullable value, as `try` does for a result.
+    PropagateNullableValue,
+    /// `try` leaves the function early for a result, as `?` does for a nullable value.
+    PropagateResult,
     /// Recovery guidance for propagation without a compatible result boundary.
     PropagationBoundaryMustMatch,
     /// Yield exactly once on every path through the body of an array generator.
@@ -536,6 +540,8 @@ impl DiagnosticNoteKind {
             Self::ConstructArrayElementsIndividually => "construct_array_elements_individually",
             Self::PredicateControlFlowRequiresConstHelper => "predicate_control_flow_requires_const_helper",
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
+            Self::PropagateNullableValue => "propagate_nullable_value",
+            Self::PropagateResult => "propagate_result",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
             Self::ArrayGeneratorMustYieldOncePerElement => "array_generator_must_yield_once_per_element",
             Self::ArrayGeneratorMustNotBreak => "array_generator_must_not_break",
