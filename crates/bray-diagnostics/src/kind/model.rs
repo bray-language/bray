@@ -360,6 +360,8 @@ define_diagnostic_categories! {
     CheckingDifferentValueTypes,
     /// A value becomes a trait view although its type does not implement the trait.
     CheckingMissingViewImplementation,
+    /// An iteration goes through a source whose type doesn't implement `Iterable` for the way the iteration takes it.
+    CheckingUniterableSource,
     /// A value becomes a view of a trait refinement that its type does not meet.
     CheckingUnmetViewRefinement,
     CheckingTraitConstraintUnsatisfied,
@@ -1069,6 +1071,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
+            Self::CheckingUniterableSource => 7316,
             Self::CheckingUnmetViewRefinement => 7221,
             Self::CheckingTraitConstraintUnsatisfied => 7223,
             Self::CheckingRefinementConstrainsSelf => 7224,
@@ -1517,6 +1520,7 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => "checking_incompatible_expression_type",
             Self::CheckingDifferentValueTypes => "checking_different_value_types",
             Self::CheckingMissingViewImplementation => "checking_missing_view_implementation",
+            Self::CheckingUniterableSource => "checking_uniterable_source",
             Self::CheckingUnmetViewRefinement => "checking_unmet_view_refinement",
             Self::CheckingTraitConstraintUnsatisfied => "checking_trait_constraint_unsatisfied",
             Self::CheckingRefinementConstrainsSelf => "checking_refinement_constrains_self",

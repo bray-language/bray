@@ -29,7 +29,7 @@ use crate::fact::FactQueryError;
 impl Compilation {
     /// Says why none of the types a value can be used as implements a trait. When a dependency has an implementation, the
     /// error names it. Otherwise the error is about the first type.
-    pub(super) fn missing_implementation_diagnostic(
+    pub(in crate::compilation) fn missing_implementation_diagnostic(
         &self,
         site: &OperationSite<'_, '_>,
         subjects: &[TypeId],
@@ -60,13 +60,14 @@ impl Compilation {
         Ok(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ImplementTraitOfView)))
     }
 
-    /// Says why a loop can't go through its source. `missing` is the trait that no implementation gives to a type that the
-    /// loop needs it for, and `source_type` is the type of the source.
-    pub(in crate::compilation) fn missing_iteration_diagnostic(
+    /// Says that an iteration can't go through its source, of type `source_type`, because the type that it asks for a
+    /// cursor doesn't implement `Iterable`. `help` is the note for a source without a more specific one.
+    pub(in crate::compilation) fn uniterable_source_diagnostic(
         &self,
         site: &OperationSite<'_, '_>,
         (subject, application): (TypeId, TraitApplicationId),
         source_type: TypeId,
+        help: DiagnosticNoteKind,
     ) -> Result<Diagnostic, FactQueryError> {
         let values = site.binding_context.semantic_values();
 
@@ -74,18 +75,26 @@ impl Compilation {
             |ty, source| matches!(*values.type_data(ty), TypeData::Borrow { target, .. } if target == source);
 
         // The loop borrows the borrow, and only a borrow of the value behind it could be `Iterable`.
-        if is_borrow_of(subject, source_type) && matches!(values.type_data(source_type), TypeData::Borrow { .. }) {
-            let diagnostic = self.unusable_view_diagnostic(
-                site,
-                source_type,
-                application,
-                DiagnosticKind::CheckingMissingViewImplementation,
-            )?;
+        let (reported, help) =
+            if is_borrow_of(subject, source_type) && matches!(values.type_data(source_type), TypeData::Borrow { .. }) {
+                (source_type, DiagnosticNoteKind::IterateOverBorrowedValue)
+            } else {
+                let needed = NeededTrait::Application(application);
 
-            return Ok(diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::IterateOverBorrowedValue)));
-        }
+                if let Some(unimported) = self.unimported_implementation_diagnostic(site, &[subject], needed)? {
+                    return Ok(unimported);
+                }
 
-        self.missing_implementation_diagnostic(site, &[subject], application)
+                (subject, help)
+            };
+
+        let checker = self.checker_context(site.binding_context.cancellation())?;
+
+        Ok(
+            missing_implementation(site.unit, site.expression, DiagnosticKind::CheckingUniterableSource)
+                .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(&checker, reported)?))
+                .with_note(DiagnosticNote::new(help)),
+        )
     }
 
     /// Names an implementation of a dependency that would give an operation to its first operand, when there is one. The

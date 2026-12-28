@@ -329,7 +329,7 @@ fn a_loop_over_the_borrow_of_a_value_says_that_the_loop_borrows_it() {
 
     let diagnostics = consumer.check_diagnostics();
 
-    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMissingViewImplementation);
+    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUniterableSource);
 
     let notes = diagnostics
         .iter()
