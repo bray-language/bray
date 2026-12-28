@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{BoundExpression, BoundExpressionId, CheckedExpressionTypes};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionId,
@@ -140,12 +140,15 @@ where
         unmatched: None,
     };
 
-    for (argument, parameter) in argument_parameters(request, expression, candidate)? {
-        // A parameter that names no generic parameter says nothing about the generic arguments.
-        if request.semantic_values().type_is_concrete(parameter) {
-            continue;
-        }
+    let mut parts = argument_parameters(request, expression, candidate)?
+        .into_iter()
+        .flat_map(|(argument, parameter)| open_parts(request, argument, parameter))
+        .collect::<Vec<_>>();
 
+    // A value whose type is only a default decides what the others leave open.
+    parts.sort_by_key(|(argument, _)| has_default_type(request, *argument));
+
+    for (argument, parameter) in parts {
         let actual_types = argument_types(request, types, argument, is_final);
 
         if let Some(actual) = types.expression(argument)
@@ -220,6 +223,43 @@ where
         .collect();
 
     Some(arguments)
+}
+
+/// Returns the parts of an argument whose places name a generic parameter, with the types of these places. The elements of
+/// a tuple are separate parts, because each of them can decide something while another one has no type.
+fn open_parts<C>(
+    request: CheckerUnitView<'_, C>,
+    argument: BoundExpressionId,
+    parameter: TypeId,
+) -> Vec<(BoundExpressionId, TypeId)>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
+
+    if values.type_is_concrete(parameter) {
+        return Vec::new();
+    }
+
+    let place = match values.type_data(parameter) {
+        TypeData::Nullable(contained) => values.type_data(*contained),
+        place => place,
+    };
+
+    if let (Some(BoundExpression::Structured(structured)), TypeData::Tuple(places)) =
+        (request.view().expression(argument), place)
+        && structured.kind() == BoundStructuredExpressionKind::Tuple
+        && structured.operands().len() == places.len()
+    {
+        return structured
+            .operands()
+            .iter()
+            .zip(places.iter())
+            .flat_map(|(element, place)| open_parts(request, *element, *place))
+            .collect();
+    }
+
+    vec![(argument, parameter)]
 }
 
 /// Whether an argument or a part of it still gets a type that doesn't come from its place.

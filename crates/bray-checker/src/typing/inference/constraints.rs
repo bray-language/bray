@@ -16,7 +16,9 @@ use super::ExpressionTypeExpectation;
 use super::box_view::{expects_view, view_box};
 use super::context::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
-use super::literal::{contextual_numeric_kind, is_empty_braces, is_literal_operation};
+use super::literal::{
+    contextual_numeric_kind, has_default_type, is_empty_braces, is_literal_operation, numeric_literals_accept_type,
+};
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
 use super::values::{behind_trust, directly_given_values, given_values, has_type_by_itself, part_values};
 use super::variables::NodeVariables;
@@ -446,6 +448,33 @@ where
     )
 }
 
+/// Returns the values that blocks and choices give the operands of an operation on numeric literals, such as the second
+/// number in `1 + { yield 2; }`.
+fn operand_values<C>(request: CheckerUnitView<'_, C>, operation: BoundExpressionId) -> Vec<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if !is_literal_operation(request, operation) {
+        return Vec::new();
+    }
+
+    let operation = request.view().expression(operation).expect("a literal operation is committed");
+
+    operation
+        .child_expressions()
+        .flat_map(|operand| {
+            let operand = behind_trust(request.view(), operand);
+            let given = directly_given_values(request.view(), operand);
+
+            if given.is_empty() {
+                operand_values(request, operand)
+            } else {
+                given
+            }
+        })
+        .collect()
+}
+
 pub(super) fn add_expectations<C>(
     request: CheckerUnitView<'_, C>,
     expectations: impl IntoIterator<Item = ExpressionTypeExpectation>,
@@ -507,7 +536,12 @@ pub(super) fn add_expectations<C>(
         // elements of a tuple or an array take their expected types.
         if is_new {
             let source = behind_trust(request.view(), expectation.expression());
-            let mut values = directly_given_values(request.view(), source);
+
+            let mut values = if numeric_literals_accept_type(request, source, expectation.ty()) {
+                operand_values(request, source)
+            } else {
+                directly_given_values(request.view(), source)
+            };
 
             // The borrowed result of a join has the expected nullable type once each value becomes one.
             let expects_nullable = inference.is_borrowed(variable) && matches!(data, TypeData::Nullable(_));
@@ -517,7 +551,7 @@ pub(super) fn add_expectations<C>(
                     || expects_view(request, expectation.expected())
                     || given_values(request.view(), *value).into_iter().any(|value| {
                         !part_values(request.view(), value).is_empty()
-                            || contextual_numeric_kind(request, value).is_some()
+                            || has_default_type(request, value)
                             || !has_type_by_itself(request, value)
                     })
             };

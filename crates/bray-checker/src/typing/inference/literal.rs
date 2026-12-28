@@ -8,12 +8,13 @@ use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use crate::representation::{available_representation_type, representation_type, type_representation};
+use crate::representation::{available_representation_type, is_scalar, representation_type, type_representation};
 use crate::typing::expression::is_boolean_result_operator;
 
 use super::constraints::contained_type;
 use super::context::{InferenceTypeId, TypeInferenceContext, TypeSite};
 use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
+use super::values::{given_values, part_values};
 use super::variables::NodeVariables;
 
 pub(super) fn numeric_literal_accepts_type<C>(
@@ -72,13 +73,10 @@ where
                 BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
             ) =>
         {
-            contextual_numeric_kind(request, *unary.operands().first()?)
+            given_numeric_kind(request, *unary.operands().first()?)
         }
         BoundExpression::Binary(binary) if !is_boolean_result_operator(binary.operator()) => {
-            let mut kinds = binary
-                .operands()
-                .iter()
-                .map(|operand| contextual_numeric_kind(request, *operand));
+            let mut kinds = binary.operands().iter().map(|operand| given_numeric_kind(request, *operand));
 
             let first = kinds.next()??;
 
@@ -108,7 +106,24 @@ where
             .expression(expression)
             .expect("a checked expression is committed")
             .child_expressions()
-            .all(|operand| contextual_numeric_kind(request, operand) == kind)
+            .all(|operand| given_numeric_kind(request, operand) == kind)
+}
+
+/// Returns the kind of number that each value of an expression forms, such as each number that an `if` gives.
+fn given_numeric_kind<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> Option<NumericRepresentationKind>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut kinds = given_values(request.view(), expression)
+        .into_iter()
+        .map(|value| contextual_numeric_kind(request, value));
+
+    let first = kinds.next()??;
+
+    kinds.all(|kind| kind == Some(first)).then_some(first)
 }
 
 /// Returns the types that an expression of numeric literals can get, or nothing for another expression.
@@ -187,14 +202,22 @@ where
             request.semantic_values().type_data(ty),
             TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. }
         )
+        && !type_representation(request, ty).is_some_and(is_scalar)
 }
 
-/// Whether the type that an expression has by itself is only the default of literals, which its context can replace.
+/// Whether the type that an expression has by itself, or a part of it, is only the default of literals, which its context
+/// can replace.
 pub(crate) fn has_default_type<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
-    contextual_numeric_kind(request, expression).is_some() || is_empty_braces(request, expression)
+    given_values(request.view(), expression).into_iter().any(|value| {
+        contextual_numeric_kind(request, value).is_some()
+            || is_empty_braces(request, value)
+            || part_values(request.view(), value)
+                .into_iter()
+                .any(|part| has_default_type(request, part))
+    })
 }
 
 pub(super) fn is_empty_braces<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool

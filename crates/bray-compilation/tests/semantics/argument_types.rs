@@ -551,3 +551,66 @@ fn a_wrong_value_inside_an_array_gives_one_error() {
         [DiagnosticKind::CheckingIncompatibleExpressionType]
     );
 }
+
+#[test]
+fn a_number_decides_a_generic_parameter_only_when_nothing_else_does() {
+    let declarations = "
+        struct Options { size: i32 = 1; }
+
+        func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }
+        func after<T>(pos value: T, pos parts: (Pair, T)) -> i32 with(disposable<T>()) { return 1; }
+        func after_choice<T>(pos value: T, pos parts: (i32?, T)) -> i32 with(disposable<T>()) { return 1; }
+    ";
+
+    for body in [
+        "let maybe: i32? = number; let result = both(1, maybe);",
+        "let maybe: i32? = number; let result = both(maybe, 1);",
+        "let maybe: i32? = number; let result = both((1, 2), (maybe, maybe));",
+        "let maybe: i32? = number; let result = both({ yield 1; }, maybe);",
+        "let maybe: Options? = Options {}; let result = both({}, maybe);",
+        "let maybe: Options? = Options {}; let result = both(maybe, {});",
+        "let result = both(1 + { yield 1; }, small);",
+        "let result = both(small, 1 + { yield 1; });",
+        "let result = both(~{ yield 1; }, small);",
+        "let result = both(1 + if flag { yield 1; } else { yield 2; }, small);",
+        "let result = both({ yield 1 + { yield 1; }; }, small);",
+        "let result = after(1, ({ left = 1, right = 2 }, small));",
+        "let result = after(return, ({ left = 1, right = 2 }, small));",
+        "let result = after_choice(1, (none, small));",
+    ] {
+        assert_eq!(errors(declarations, body), [], "{body}");
+    }
+
+    let maybe = "let maybe: u8? = small;";
+
+    assert_eq!(
+        errors(declarations, &format!("{maybe} let result = both(number, maybe);")),
+        [DiagnosticKind::CheckingIncompatibleExpressionType]
+    );
+}
+
+#[test]
+fn default_types_inside_blocks_rule_out_no_candidate() {
+    let declarations = "
+        struct Options { size: i32 = 1; }
+
+        func one(pos value: Options) -> i32 { return 1; }
+        func byte(pos value: u8) -> i32 { return 1; }
+        func pairs<T>(pos value: [T; 2]) -> i32 with(disposable<T>()) { return 1; }
+        overload choose = { one, byte, pairs }
+
+        func byte_again(pos value: u8) -> i32 { return 1; }
+        func flagged(pos value: bool) -> i32 { return 1; }
+        overload choose_again = { byte_again, flagged }
+    ";
+
+    for call in [
+        "choose(1 + { yield 1; })",
+        "choose({ yield {}; })",
+        "choose(if flag { yield {}; } else { yield {}; })",
+        "choose(1 + { yield 1; })",
+        "choose_again(1 + { yield 1; })",
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
