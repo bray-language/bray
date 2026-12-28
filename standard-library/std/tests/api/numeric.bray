@@ -264,6 +264,39 @@ func the_widest_integers_are_read_up_to_their_limits()
 }
 
 @test
+func every_radix_reads_up_to_the_limits_of_the_type()
+{
+    assert(reads_u64_limit(&"18446744073709551615", overflow = &"18446744073709551616", radix = 10));
+    assert(reads_u64_limit(&"ffffffffffffffff", overflow = &"10000000000000000", radix = 16));
+    assert(reads_u64_limit(&"67979g60f5428010", overflow = &"67979g60f5428011", radix = 17));
+    assert(reads_u64_limit(&"3w5e11264sgsf", overflow = &"3w5e11264sgsg", radix = 36));
+
+    assert(
+        reads_u64_limit(&"0000000000000000000018446744073709551615", overflow = &"99999999999999999999", radix = 10)
+    );
+
+    assert(reads_i64_limit(&"-9223372036854775808", overflow = &"-9223372036854775809", radix = 10));
+    assert(reads_i64_limit(&"-8000000000000000", overflow = &"-8000000000000001", radix = 16));
+    assert(reads_i64_limit(&"-33d3d8307b214009", overflow = &"-33d3d8307b21400a", radix = 17));
+    assert(reads_i64_limit(&"-1y2p0ij32e8e8", overflow = &"-1y2p0ij32e8e9", radix = 36));
+}
+
+@test
+func only_digits_and_letters_of_the_radix_are_digits()
+{
+    assert(u64.parse(&"aZ", radix = 36) matches Ok(395));
+
+    // These bytes are next to the digits and the letters.
+    for text in ["1/", "1:", "1@", "1[", "1`", "1{", "1\0", "1é", "1a"]
+    {
+        assert(u64.parse(&text) matches Error(std.numeric.ParseError.InvalidDigit(1)));
+    }
+
+    assert(u64.parse(&"1g", radix = 16) matches Error(std.numeric.ParseError.InvalidDigit(1)));
+    assert(u64.parse(&"1[", radix = 36) matches Error(std.numeric.ParseError.InvalidDigit(1)));
+}
+
+@test
 func a_text_that_is_no_integer_names_the_reason()
 {
     assert(parse_failure(&"") == std.numeric.ParseError.Empty);
@@ -277,6 +310,26 @@ func a_text_that_is_no_integer_names_the_reason()
 
     // An unsigned type has no negative numbers, so it doesn't know the sign.
     assert(u8.parse(&"-1") matches Error(std.numeric.ParseError.InvalidDigit(0)));
+}
+
+func reads_u64_limit(pos largest: &string, overflow: &string, radix: u8) -> bool
+{
+    let limit: Result<u64, std.numeric.ParseError> = u64.parse(largest, radix = radix);
+
+    return std.testing.assert_ok<u64, std.numeric.ParseError>(limit) == u64.MAX && u64.parse(
+        overflow,
+        radix = radix
+    ) matches Error(std.numeric.ParseError.Overflow);
+}
+
+func reads_i64_limit(pos smallest: &string, overflow: &string, radix: u8) -> bool
+{
+    let limit: Result<i64, std.numeric.ParseError> = i64.parse(smallest, radix = radix);
+
+    return std.testing.assert_ok<i64, std.numeric.ParseError>(limit) == i64.MIN && i64.parse(
+        overflow,
+        radix = radix
+    ) matches Error(std.numeric.ParseError.Overflow);
 }
 
 func reads_zero(radix: u8) -> bool
