@@ -2,15 +2,17 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::BoundOperator::{
-    self as Operator, Add, Divide, Equal, LessEqual, LogicalAnd, LogicalOr, Multiply, NotEqual, Remainder, Subtract,
+    self as Operator, Add, Divide, Equal, LessEqual, LogicalAnd, LogicalNot, LogicalOr, Multiply, NotEqual, Remainder,
+    Subtract,
 };
 use bray_bound_tree::StorageProjection;
-use bray_symbols::{ConstantValueData, ConstantValueKind, StructFieldSymbolId, SymbolId};
+use bray_symbols::{ConstantValueData, ConstantValueKind, StructFieldSymbolId, SymbolId, SymbolOrdinal};
 use num_bigint::BigInt;
 
 use super::super::{ExecutionCondition as Condition, ExecutionConditionKind as K, ValueName};
 use super::types::ScalarType;
 use super::{Range, ValueTypes};
+use crate::flow::{BodyValueName, DenseIndex, MovePathId};
 use crate::test_support::{error_type, nullable_type, tuple_type};
 
 /// An integer from 0 to 4.
@@ -65,7 +67,11 @@ fn types() -> Arc<ValueTypes> {
                 ScalarType::Floating,
             ])
             .collect(),
-        parts: [((record_type(), record_field()), types[1])].into(),
+        parts: [
+            ((record_type(), record_field()), types[1]),
+            ((slice_type(), StorageProjection::AnyElement), types[1]),
+        ]
+        .into(),
         ..ValueTypes::default()
     })
 }
@@ -77,6 +83,11 @@ fn record_type() -> bray_symbols::TypeId {
 
 fn record_field() -> StorageProjection {
     StorageProjection::ProductField(StructFieldSymbolId::from_symbol_id(SymbolId::new(920)))
+}
+
+/// A slice of integers from 0 to 1023.
+fn slice_type() -> bray_symbols::TypeId {
+    tuple_type([tuple_type([])])
 }
 
 /// Chooses the same conditions in every run.
@@ -171,6 +182,44 @@ fn equal_values_have_quotients_that_differ_by_the_steps_between_them() {
 
     assert_eq!(graph.decide(&is(Equal, &one_less, &rest)), Some(true));
     assert_eq!(graph.decide(&is(Equal, &whole, &rest)), Some(false));
+}
+
+#[test]
+fn a_slice_that_may_be_the_rest_of_another_one_has_one_of_their_elements() {
+    let [before, after] = [0, 1]
+        .map(MovePathId::from_index)
+        .map(|path| Condition::new(K::BodyValue(BodyValueName::Entry(path), slice_type())));
+
+    let is_cut = value(BOOLEAN);
+    let same = |value: Condition| Condition::value_alias(after.clone(), value);
+    let element = |slice: &Condition, index| slice.clone().project(StorageProjection::ElementFromStart(index));
+
+    let [first, later] = [0, 16].map(SymbolOrdinal::new);
+
+    let limit = integer(9);
+
+    let facts = [
+        or([is_cut.clone(), same(before.clone())]),
+        or([
+            Condition::operation(LogicalNot, vec![is_cut]),
+            same(before.clone().slice(Some(integer(16)), None)),
+        ]),
+        is(LessEqual, &element(&before, first), &limit),
+        is(LessEqual, &element(&before, later), &limit),
+    ]
+    .map(|fact| (fact, true));
+
+    let goal = is(LessEqual, &element(&after, first), &limit);
+    let mut graph = super::graph::Graph::new(types(), Arc::default());
+
+    graph.go_to(&facts);
+
+    assert_eq!(graph.decide(&goal), Some(true));
+
+    // Without the later element nothing decides the goal.
+    graph.go_to(&facts[..3]);
+
+    assert_eq!(graph.decide(&goal), None);
 }
 
 #[test]
