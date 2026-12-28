@@ -47,10 +47,8 @@ async func main()
 
     let minutes: i32 = await oats;
 
-    if minutes == 3
-    {
-        std.io.print_line("Oats roasted for three minutes");
-    }
+    std.io.print("Minutes in the pan: ");
+    std.io.print_line(minutes);
 }
 ```
 
@@ -65,7 +63,7 @@ It prints:
 ```text
 Nothing is roasting yet
 Roasting oats
-Oats roasted for three minutes
+Minutes in the pan: 3
 ```
 
 `roast("oats")` creates a `Future<i32>`. It holds the argument and is ready to run, but it's inactive. `await oats` consumes the future, runs its body as part of the current work, and gives us the `i32`. `await` goes in front of the expression instead of behind it.
@@ -105,16 +103,14 @@ let beans: Task<i32> = simmer(minutes = 4).start();
 let rice_minutes: i32 = try await rice.join();
 let bean_minutes: i32 = try await beans.join();
 
-if rice_minutes + bean_minutes == 6
-{
-    std.io.print_line("Two pots, six minutes on the stove");
-}
+std.io.print("Minutes on the stove: ");
+std.io.print_line(rice_minutes + bean_minutes);
 ```
 
 Run `bray run`. The new line is:
 
 ```text
-Two pots, six minutes on the stove
+Minutes on the stove: 6
 ```
 
 `start()` consumes the inactive future and returns a `Task<i32>`. The task can run right away, possibly on another thread. That's why `simmer` doesn't print anything. Lines printed by two running tasks can come out in either order, and we'd like our output to match this page.
@@ -345,10 +341,8 @@ shelf.trays += 1;
 
 try await filling.join();
 
-if shelf.trays == 2
-{
-    std.io.print_line("Two trays on the shelf");
-}
+std.io.print("Trays on the shelf: ");
+std.io.print_line(shelf.trays);
 ```
 
 Run `bray check`. It rejects our own update:
@@ -368,7 +362,7 @@ shelf.trays += 1;
 Run `bray run`. The new line is:
 
 ```text
-Two trays on the shelf
+Trays on the shelf: 2
 ```
 
 The same dependency stops a task from outliving what it borrows. If a function creates a shelf and returns the task that's filling it, the compiler reports E7113. The task would leave while its shelf stays behind.
@@ -386,8 +380,8 @@ Apart from build progress, the full output is:
 ```text
 Nothing is roasting yet
 Roasting oats
-Oats roasted for three minutes
-Two pots, six minutes on the stove
+Minutes in the pan: 3
+Minutes on the stove: 6
 Ready to eat
 Burned
 Ordering takeout
@@ -396,7 +390,7 @@ The rice is getting cold
 Leaving the kitchen
 Oven off: beans
 Kitchen closed
-Two trays on the shelf
+Trays on the shelf: 2
 ```
 
 Run it a few more times. The order must not change, because every line is either printed by `main` or printed while `main` is waiting for it.
