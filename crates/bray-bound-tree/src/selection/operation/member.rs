@@ -2,8 +2,9 @@ use std::sync::Arc;
 
 use bray_base::sorted_unique_shared_slice;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceData, CallableOverloadSymbolId, CallableParameterDefaultProviderSymbolId,
-    CallableParameterSymbolId, CallableSignature, ReceiverParameterSignature, TypeId, UnionVariantSymbolId,
+    AnySymbolId, CallImplementation, CallableInstanceData, CallableOverloadSymbolId,
+    CallableParameterDefaultProviderSymbolId, CallableParameterSymbolId, CallableSignature, ReceiverParameterSignature,
+    SymbolKey, TypeId, UnionVariantSymbolId,
 };
 
 use crate::{
@@ -21,6 +22,15 @@ pub struct TraitViewDispatch {
     pub defaults: bray_symbols::SymbolOrdinal,
 }
 
+/// One of several implementations that provide a member with the same name.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub struct MemberArm {
+    /// The declaration that tells this implementation from the others.
+    pub key: SymbolKey,
+    /// The member that it provides.
+    pub member: MemberTarget,
+}
+
 /// The exact semantic target of a member selection.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct MemberTarget {
@@ -31,6 +41,7 @@ pub struct MemberTarget {
     constant_reference: Option<bray_symbols::ConstantTermId>,
     callable_signature: Option<CallableSignature>,
     callable_templates: Arc<[CallableDeclarationTemplate]>,
+    arms: Arc<[MemberArm]>,
     predicate_template: Option<PredicateCandidateTemplate>,
     callable_defaults: Arc<[(CallableParameterSymbolId, CallableParameterDefaultProviderSymbolId)]>,
     trait_dispatch: Option<bray_symbols::ImplementationRequirementKey>,
@@ -53,6 +64,7 @@ impl MemberTarget {
             constant_reference: None,
             callable_signature: None,
             callable_templates: Arc::new([]),
+            arms: Arc::new([]),
             predicate_template: None,
             callable_defaults: Arc::new([]),
             trait_dispatch: None,
@@ -69,6 +81,21 @@ impl MemberTarget {
         Self::called(member.into(), arms)
     }
 
+    /// Creates a target for a member that several implementations provide. A call then selects one of them.
+    pub fn implementations(arms: impl IntoIterator<Item = MemberArm>) -> Self {
+        let arms = arms
+            .into_iter()
+            .map(|arm| MemberArm { member: arm.member.into_function_value(), ..arm })
+            .collect::<Arc<[_]>>();
+
+        let first = arms.first().expect("several implementations provide the member");
+        let mut target = Self::called(first.member.member, []);
+
+        target.arms = arms;
+
+        target
+    }
+
     fn called(member: AnySymbolId, arms: impl IntoIterator<Item = CallableDeclarationTemplate>) -> Self {
         Self {
             member,
@@ -78,6 +105,7 @@ impl MemberTarget {
             constant_reference: None,
             callable_signature: None,
             callable_templates: arms.into_iter().collect(),
+            arms: Arc::new([]),
             predicate_template: None,
             callable_defaults: Arc::new([]),
             trait_dispatch: None,
@@ -197,9 +225,33 @@ impl MemberTarget {
         bray_symbols::CallableDefinitionId::try_new(self.member).is_some() || self.is_overload()
     }
 
-    /// Whether the member is an overload, so a call selects one of its arms.
+    /// Whether the member is an overload or several implementations provide it, so a call selects one of its arms.
     pub fn is_overload(&self) -> bool {
-        self.member.kind() == bray_symbols::SymbolKind::CallableOverload
+        self.member.kind() == bray_symbols::SymbolKind::CallableOverload || !self.arms.is_empty()
+    }
+
+    /// Returns the implementations that provide this member when there are several.
+    pub fn arms(&self) -> &[MemberArm] {
+        &self.arms
+    }
+
+    /// Returns the member that one of several implementations provides, or this member when there aren't several.
+    pub fn provided_by(&self, implementation: Option<CallImplementation>) -> Option<&Self> {
+        match self.arms() {
+            [] => Some(self),
+            arms => arms
+                .iter()
+                .map(|arm| &arm.member)
+                .find(|member| member.implementation() == implementation),
+        }
+    }
+
+    /// Returns which implementation provides this member of a trait.
+    pub fn implementation(&self) -> Option<CallImplementation> {
+        match self.witnesses() {
+            [witness, ..] => Some(CallImplementation::Selected(witness.witness())),
+            [] => self.trait_dispatch.map(CallImplementation::Required),
+        }
     }
 
     /// Returns the exact substituted callable when this member can be invoked.

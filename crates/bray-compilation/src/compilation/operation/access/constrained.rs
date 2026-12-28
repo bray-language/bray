@@ -4,7 +4,7 @@ use bray_symbols::{
     MemberLookupResult, SelfTypeContext, SymbolName, TraitApplicationId, TraitCallableMemberSymbolId, TypeData, TypeId,
 };
 
-use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, MemberArm, MemberTarget, SelectedOperation};
 use bray_diagnostics::DiagnosticBag;
 use bray_lowering::TraitMemberCall;
 
@@ -17,7 +17,7 @@ use crate::compilation::substitution::identity_substitution;
 use crate::compilation::trait_refinement::{
     applied_refined_trait_application, refined_trait_application, refined_trait_member, restated_trait_member,
 };
-use crate::compilation::{SemanticQueryViolation, SemanticSymbolCategory};
+use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
 use super::super::model::OperationSite;
@@ -26,6 +26,7 @@ use super::super::query::symbol_contract_failure;
 use super::super::signature::{
     member_callable_signature, normalize_callable_type_equalities, substitute_callable_self,
 };
+use super::selected::provided_member;
 
 impl Compilation {
     /// Selects a member of a type that only the surrounding declarations describe, such as a type parameter.
@@ -246,7 +247,45 @@ impl Compilation {
             *diagnostics = diagnostics.merged(&inaccessible);
         }
 
-        let Some((application, member)) = narrowest_match(binding_context, &matches)? else {
+        let mut selected = narrowest_matches(binding_context, &matches)?;
+
+        if selected.len() > 1 {
+            let mut arms = Vec::with_capacity(selected.len());
+
+            for (application, member) in selected {
+                // The constants of different traits are different constants.
+                let Some(callable) = TraitCallableMemberSymbolId::try_from_any(member) else {
+                    return Ok(None);
+                };
+
+                let resolution = self.resolve_constrained_trait_member_operation(
+                    site,
+                    receiver_type,
+                    application,
+                    callable,
+                    &constraints,
+                    diagnostics,
+                )?;
+
+                let key = binding_context
+                    .symbol_key(member)
+                    .map_err(binding_query_error)?
+                    .ok_or_else(|| {
+                        symbol_contract_failure(member, SemanticQueryViolation::Missing(SemanticDataKind::SymbolKey))
+                    })?;
+
+                arms.extend(
+                    resolution
+                        .and_then(SemanticResolution::into_member)
+                        .map(|member| MemberArm { key: key.clone(), member }),
+                );
+            }
+
+            // The arguments of the call select the constraint.
+            return Ok(provided_member(expression, arms));
+        }
+
+        let Some((application, member)) = selected.pop() else {
             return Ok(None);
         };
 
@@ -332,38 +371,37 @@ impl Compilation {
     }
 }
 
-/// Returns the member that a call selects among the members with its name that the constraints of its receiver provide,
-/// or nothing when they belong to different traits.
+/// Returns the members that a call can select among the members with its name that the constraints of its receiver
+/// provide, one for each trait that they belong to.
 ///
 /// A trait refinement restates the member of the application that it refines. The call follows all of the refinements, so
 /// it selects the member whose result is present, when there is one, and then one that a refinement restates. The check of
 /// the body adds what the others promise.
-fn narrowest_match(
+fn narrowest_matches(
     context: &CompilationBindingContext<'_>,
     matches: &[(TraitApplicationId, AnySymbolId)],
-) -> Result<Option<(TraitApplicationId, AnySymbolId)>, FactQueryError> {
-    let mut refined = None;
-    let mut narrowest = None;
+) -> Result<Vec<(TraitApplicationId, AnySymbolId)>, FactQueryError> {
+    let mut narrowest = Vec::<(TraitApplicationId, _, _)>::new();
 
     for &(application, member) in matches {
         let refinement = applied_refined_trait_application(context, application).map_err(binding_query_error)?;
         let provided = refinement.unwrap_or(application);
-
-        if *refined.get_or_insert(provided) != provided {
-            return Ok(None);
-        }
 
         let rank = match CallableSymbolId::try_from_any(member).filter(|_| matches.len() > 1) {
             Some(callable) => (!presents_optional_trait_result(context, callable)?, refinement.is_none()),
             None => (false, false),
         };
 
-        if narrowest.as_ref().is_none_or(|(least, _)| rank < *least) {
-            narrowest = Some((rank, (application, member)));
+        let selected = (provided, rank, (application, member));
+
+        match narrowest.iter_mut().find(|(other, ..)| *other == provided) {
+            Some(narrower) if rank < narrower.1 => *narrower = selected,
+            Some(_) => {}
+            None => narrowest.push(selected),
         }
     }
 
-    Ok(narrowest.map(|(_, selected)| selected))
+    Ok(narrowest.into_iter().map(|(_, _, selected)| selected).collect())
 }
 
 /// Returns the members of trait refinements that a call of a trait member for a generic type follows: what each refinement

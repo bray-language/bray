@@ -1,0 +1,103 @@
+module method_arguments;
+
+trait Combine<T>
+{
+    func combine(pos other: &T) -> i32;
+
+    func doubled(pos other: &T) -> i32
+    {
+        return self.combine(other) * 2;
+    }
+
+    func with_extra<U>(pos other: &T, pos extra: &U) -> i32
+    {
+        return self.combine(other) + 1;
+    }
+}
+
+struct Counter
+{
+    count: i32;
+}
+
+impl CounterNumber = Counter(Combine<i32>)
+{
+    func combine(pos other: &i32) -> i32
+    {
+        return self.count + other.*;
+    }
+}
+
+impl CounterFlag = Counter(Combine<bool>)
+{
+    func combine(pos other: &bool) -> i32
+    {
+        if other.*
+        {
+            return self.count;
+        }
+
+        return 0;
+    }
+}
+
+overload Counter(Combine) =
+{
+    CounterNumber,
+    CounterFlag,
+}
+
+impl BorrowedCounter = &Counter(Combine<char>)
+{
+    func combine(pos other: &char) -> i32
+    {
+        return 1000;
+    }
+}
+
+func through_constraints<T>(pos value: &T) -> i32
+    with(T: Combine<i32>, T: Combine<bool>)
+{
+    return value.doubled(&3) + value.combine(&true) + value.with_extra(&false, &1);
+}
+
+func through_borrow(pos value: &Counter) -> i32
+{
+    return value.combine(&'a') + value.combine(&1) + value.combine(&true);
+}
+
+func main() -> i32
+{
+    let counter = Counter
+    {
+        count = 10
+    };
+
+    if counter.combine(&5) != 15 || counter.combine(&true) != 10
+    {
+        return 1;
+    }
+
+    // Both implementations take these methods from the trait.
+    if counter.doubled(&5) != 30 || counter.doubled(&true) != 20
+    {
+        return 2;
+    }
+
+    if counter.with_extra(&5, &true) != 16 || counter.with_extra(&true, &5) != 11
+    {
+        return 3;
+    }
+
+    if through_borrow(&counter) != 1021
+    {
+        return 4;
+    }
+
+    if through_constraints(&counter) != 37
+    {
+        return 5;
+    }
+
+    return 0;
+}

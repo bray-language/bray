@@ -190,6 +190,13 @@ impl ExpressionCheck<'_, '_> {
                     &mut view_diagnostics,
                 )?;
 
+                let member_diagnostics = self.compilation.undetermined_member_diagnostics(
+                    self.binding_context,
+                    request.unit(),
+                    selected.resolutions.values(),
+                    semantics.selections(),
+                )?;
+
                 let semantics = semantics.with_box_views(request.unit(), views);
 
                 let diagnostics = DiagnosticBag::merged_all([
@@ -198,6 +205,7 @@ impl ExpressionCheck<'_, '_> {
                     &operation_diagnostics,
                     &count_diagnostics,
                     &view_diagnostics,
+                    &member_diagnostics,
                 ]);
 
                 return Ok((DiagnosticResult::new(semantics, diagnostics), selected));

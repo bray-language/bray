@@ -19,7 +19,7 @@ pub use candidate::{
 pub use input::SelectedInput;
 pub use iteration::{SelectedIterationProtocolOperation, SelectedIterationSource, SelectedIterationTypes};
 pub use operation::{
-    ConstructionInputId, ConstructionTarget, ConversionTarget, IndexTarget, MemberTarget, OperatorTarget,
+    ConstructionInputId, ConstructionTarget, ConversionTarget, IndexTarget, MemberArm, MemberTarget, OperatorTarget,
     SelectedCompoundAssignment, SelectedConstruction, SelectedConstructionInput, SelectedConversion, SelectedOperation,
     SelectedTraitView, SelectionKind, TraitViewDispatch,
 };

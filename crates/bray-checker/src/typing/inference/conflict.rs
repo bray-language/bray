@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
+    BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
@@ -254,9 +254,18 @@ where
             && matches!(
                 entry.selection(),
                 SemanticSelection::Operation(SelectedOperation::Member(target))
-                    if matches!(target.member(), AnySymbolId::TraitCallableMember(_))
+                    if takes_body_from_trait(target)
             )
     })
+}
+
+/// Whether each implementation that a member can come from takes its body from the trait. The arguments select among
+/// several implementations only later.
+fn takes_body_from_trait(member: &MemberTarget) -> bool {
+    match member.arms() {
+        [] => matches!(member.member(), AnySymbolId::TraitCallableMember(_)),
+        arms => arms.iter().all(|arm| takes_body_from_trait(&arm.member)),
+    }
 }
 
 /// Reports each `none` where the type of its place has no `?`.

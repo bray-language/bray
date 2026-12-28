@@ -1,9 +1,8 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, MemberTarget, SelectedImplementationWitness,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, MemberArm, MemberTarget, SelectedImplementationWitness,
     SelectedOperation,
 };
-use bray_checker::{ImplementationSelectionEvidence, OperationCandidate, OperationCandidateState};
 use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableSignatureQuery, ExactSymbolId, ImplementationInstanceId,
@@ -16,7 +15,6 @@ use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::implementation::{implementation_callable_instance, implementation_fulfillments};
-use crate::compilation::operation::OperationSubject;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::FactQueryError;
 
@@ -195,7 +193,7 @@ impl Compilation {
             );
         }
 
-        let mut operation_candidates = Vec::with_capacity(candidates.len());
+        let mut arms = Vec::with_capacity(candidates.len());
 
         for (subject_type, application, member, requirement, witness) in candidates {
             let resolution = self.resolve_selected_trait_member_operation(
@@ -208,9 +206,7 @@ impl Compilation {
                 diagnostics,
             )?;
 
-            let Some(bray_bound_tree::SemanticSelection::Operation(operation)) =
-                resolution.and_then(|resolution| resolution.selection().cloned())
-            else {
+            let Some(member) = resolution.and_then(SemanticResolution::into_member) else {
                 continue;
             };
 
@@ -226,28 +222,11 @@ impl Compilation {
                     )
                 })?;
 
-            let candidate =
-                OperationCandidate::symbol(key.clone(), operation, [subjects[0]], OperationCandidateState::Available)
-                    .with_implementation_selections([ImplementationSelectionEvidence::new(
-                        requirement,
-                        ImplementationSelection::Selected(witness),
-                    )]);
-
-            operation_candidates.push(candidate);
+            arms.push(MemberArm { key: key.clone(), member });
         }
 
-        let key = OperationSubject::new(unit.key().clone(), expression);
-
-        self.select_operation(
-            &key,
-            binding_context,
-            unit,
-            semantics.types(),
-            [receiver],
-            operation_candidates,
-            binding_context.cancellation(),
-            diagnostics,
-        )
+        // The arguments of the call select the implementation.
+        Ok(provided_member(site.expression, arms))
     }
 
     #[expect(
@@ -753,4 +732,20 @@ fn keep_matching_arms(
     });
 
     Ok(())
+}
+
+/// Returns the member that one or more implementations provide.
+pub(super) fn provided_member(expression: BoundExpressionId, arms: Vec<MemberArm>) -> Option<SemanticResolution> {
+    let target = match <[MemberArm; 1]>::try_from(arms) {
+        Ok([arm]) => arm.member,
+        Err(arms) if arms.is_empty() => return None,
+        Err(arms) => MemberTarget::implementations(arms),
+    };
+
+    Some(SemanticResolution::new(
+        expression,
+        target.result_type(),
+        [],
+        Some(SelectedOperation::Member(target)),
+    ))
 }
