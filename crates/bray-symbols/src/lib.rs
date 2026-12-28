@@ -188,7 +188,7 @@ pub use value::{
     CallableInstanceData, CallableInstanceId, CallableParameterData, CallableParameterMode, CallableParameterName,
     CallablePosition, CallableTrust, CallableTypeData, ConstantBinaryOperation, ConstantCallable, ConstantCode,
     ConstantPlaceStep, ConstantProjection, ConstantProjectionKind, ConstantTermData, ConstantTermId,
-    ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind, ConstraintChoice,
+    ConstantUnaryOperation, ConstantValueData, ConstantValueId, ConstantValueKind, ConstraintChoice, ConstraintSubject,
     ConstraintReference, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId, GenericSubstitutionData,
     GenericSubstitutionId, GenericSubstitutionShapeError, IdMap, ImplementationInstanceData, ImplementationInstanceId,
     InferredChoices, IntegerConstant, IntegerSign, NumericDomain, NumericTruncation, PredicateInstanceData,

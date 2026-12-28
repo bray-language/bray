@@ -6,7 +6,7 @@ use crate::value::{
     TargetSizedIntegerType, TraitApplicationId, TypeData, TypeId,
 };
 use crate::{
-    GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap,
+    ConstraintChoice, ConstraintSubject, SatisfiedConstraint, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap,
     ImplementationRequirementKey, SelfTypeContext, SemanticReference, SemanticSymbol, SemanticValue, StaticReferenceId,
     StaticReferenceSelection, SymbolIds,
 };
@@ -150,6 +150,63 @@ impl<'a> SubstitutionMap<'a> {
     }
 }
 
+impl SubstitutionMap<'_> {
+    /// Replaces the choices that refer to constraints whose subject this replaces. Removes those that no longer differ
+    /// from what the current package selects.
+    fn choices(&mut self, choices: &[SatisfiedConstraint]) -> Result<Vec<SatisfiedConstraint>, SemanticValueStoreError> {
+        let mut replaced = Vec::with_capacity(choices.len());
+
+        for satisfied in choices {
+            let choice = match satisfied.choice() {
+                ConstraintChoice::Implementation { implementation, nested, is_own } => {
+                    let nested = self.choices(nested)?;
+
+                    if *is_own && nested.is_empty() {
+                        continue;
+                    }
+
+                    ConstraintChoice::Implementation {
+                        implementation: *implementation,
+                        nested: nested.into(),
+                        is_own: *is_own,
+                    }
+                }
+                ConstraintChoice::Constraint { constraint, subject } => {
+                    match self.substitution.generic().and_then(|outer| outer.choice(constraint)) {
+                        // The nested choices are shared.
+                        Some(choice) => choice.clone(),
+                        // Without a stated choice, the package that supplies the type selects the implementation.
+                        None if self.replaces_subject(*subject)? => continue,
+                        None => satisfied.choice().clone(),
+                    }
+                }
+            };
+
+            replaced.push(SatisfiedConstraint::new(*satisfied.constraint(), choice));
+        }
+
+        Ok(replaced)
+    }
+
+    fn replaces_subject(&mut self, subject: ConstraintSubject) -> Result<bool, SemanticValueStoreError> {
+        let ty = match subject {
+            ConstraintSubject::Parameter(GenericParameterSymbolId::Type(parameter)) => {
+                TypeData::TypeParameter(parameter)
+            }
+            ConstraintSubject::ContextualSelf(context) => TypeData::ContextualSelf(context),
+            ConstraintSubject::Parameter(GenericParameterSymbolId::Const(parameter)) => {
+                let term = self.store.intern_constant_term(ConstantTermData::Parameter(parameter))?;
+
+                return Ok(self.constant_term(&term)? != term);
+            }
+        };
+
+        let ty = self.store.intern_type(ty)?;
+
+        Ok(self.ty(&ty)? != ty)
+    }
+}
+
 impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
     type Error = SemanticValueStoreError;
 
@@ -254,10 +311,8 @@ impl IdMap<SymbolIds, SymbolIds> for SubstitutionMap<'_> {
         let data = self.store.generic_substitution_data(*id);
         let mut nested = data.map_ids(self)?;
 
-        if !nested.choices().is_empty()
-            && let Some(outer) = self.substitution.generic()
-        {
-            let choices = self.store.substitute_choices(nested.choices(), outer);
+        if !nested.choices().is_empty() {
+            let choices = self.choices(nested.choices())?;
 
             nested = nested.with_choices(choices);
         }

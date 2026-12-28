@@ -164,9 +164,20 @@ pub enum ConstraintChoice<I: SemanticIds = SymbolIds> {
     Constraint {
         /// The constraint of the containing declaration.
         constraint: ConstraintReference<I>,
-        /// A generic parameter that the constraint is about. An argument for it decides what satisfies the constraint.
-        parameter: I::Symbol<GenericParameterSymbolId>,
+        /// Something open that the constraint is about. What replaces it decides what satisfies the constraint.
+        subject: ConstraintSubject<I>,
     },
+}
+
+/// An open part of a type that a constraint says something about.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
+pub enum ConstraintSubject<I: SemanticIds = SymbolIds> {
+    /// A generic parameter.
+    #[semantic(tag = 1)]
+    Parameter(I::Symbol<GenericParameterSymbolId>),
+    /// The `Self` of the declaration.
+    #[semantic(tag = 2)]
+    ContextualSelf(I::Symbol<SelfTypeContext>),
 }
 
 fn find_choice<'choices, I: SemanticIds>(
@@ -197,6 +208,10 @@ impl InferredChoices {
 
             let matches = match (&satisfied.choice, actual) {
                 (ConstraintChoice::Constraint { constraint, .. }, actual) => self.record(*constraint, actual),
+                // An instance leaves out a choice of the current package that says nothing more.
+                (ConstraintChoice::Implementation { nested, is_own: true, .. }, None) => {
+                    self.match_choices(nested, &[])
+                }
                 (
                     ConstraintChoice::Implementation {
                         implementation: pattern, nested: pattern_nested, ..

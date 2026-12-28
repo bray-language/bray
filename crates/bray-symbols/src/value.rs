@@ -29,7 +29,7 @@ pub use id::{
 pub use number::{IntegerConstant, IntegerSign, RealConstantBits, TargetSizedIntegerType};
 pub use store::SemanticValueStore;
 pub use substitution::{
-    ConstraintChoice, ConstraintReference, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId,
+    ConstraintChoice, ConstraintReference, ConstraintSubject, GenericArgument, GenericArgumentKind, GenericBinding, GenericOwnerId,
     GenericSubstitutionData, GenericSubstitutionShapeError, InferredChoices, SatisfiedConstraint,
 };
 pub use traversal::{

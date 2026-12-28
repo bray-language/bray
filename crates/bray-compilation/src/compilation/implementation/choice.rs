@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference,
+    AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference, ConstraintSubject,
     GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
     GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
     ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId, SatisfiedConstraint, SemanticReference,
@@ -130,22 +130,22 @@ impl Compilation {
         scope: Option<GenericOwnerId>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
-        let parameters = self.generic_parameters_of(requirement, cancellation)?;
+        let subjects = self.open_subjects_of(requirement, cancellation)?;
 
-        let mut declarations = parameters.iter().map(|(_, declaration)| *declaration).collect::<BTreeSet<_>>();
+        let mut declarations = subjects.iter().map(|(_, declaration)| *declaration).collect::<BTreeSet<_>>();
 
         // What holds wherever the parameters are known comes first, so that a type states the same in every declaration
         // that doesn't need more.
-        if let Some(choice) = self.choice_with(requirement, &parameters, &declarations, scope, cancellation)? {
+        if let Some(choice) = self.choice_with(requirement, &subjects, &declarations, scope, cancellation)? {
             return Ok(Some(choice));
         }
 
         // What a closed requirement selects doesn't depend on any constraint.
-        if parameters.is_empty() || !scope.is_some_and(|scope| declarations.insert(scope)) {
+        if subjects.is_empty() || !scope.is_some_and(|scope| declarations.insert(scope)) {
             return Ok(None);
         }
 
-        self.choice_with(requirement, &parameters, &declarations, scope, cancellation)
+        self.choice_with(requirement, &subjects, &declarations, scope, cancellation)
     }
 
     /// Returns what satisfies a requirement where the constraints of `declarations` hold. An erroneous requirement and
@@ -153,15 +153,15 @@ impl Compilation {
     fn choice_with(
         &self,
         requirement: ImplementationRequirementKey,
-        parameters: &[(GenericParameterSymbolId, GenericOwnerId)],
+        subjects: &[(ConstraintSubject, GenericOwnerId)],
         declarations: &BTreeSet<GenericOwnerId>,
         scope: Option<GenericOwnerId>,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
-        if let Some((parameter, _)) = parameters.first()
+        if let Some((subject, _)) = subjects.first()
             && let Some(constraint) = self.satisfying_constraint(requirement, declarations, cancellation)?
         {
-            return Ok(Some(ConstraintChoice::Constraint { constraint, parameter: *parameter }));
+            return Ok(Some(ConstraintChoice::Constraint { constraint, subject: *subject }));
         }
 
         let promised = self.declared_constraints(declarations, cancellation)?;
@@ -198,7 +198,7 @@ impl Compilation {
         }))
     }
 
-    /// Finds the constraint that asks for the same as a requirement about generic parameters.
+    /// Finds the constraint that asks for the same as a requirement about something open.
     fn satisfying_constraint(
         &self,
         requirement: ImplementationRequirementKey,
@@ -253,43 +253,53 @@ impl Compilation {
         Ok(declared)
     }
 
-    /// Returns the generic parameters that a requirement names, each with the declaration that it belongs to.
-    fn generic_parameters_of(
+    /// Returns the generic parameters and the `Self` that a requirement names, each with the declaration that it belongs to.
+    fn open_subjects_of(
         &self,
         requirement: ImplementationRequirementKey,
         cancellation: &CancellationToken,
-    ) -> Result<Vec<(GenericParameterSymbolId, GenericOwnerId)>, FactQueryError> {
+    ) -> Result<Vec<(ConstraintSubject, GenericOwnerId)>, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
         let mut pending = vec![SemanticReference::ImplementationRequirement(requirement)];
         let mut visited = hashbrown::HashSet::new();
-        let mut parameters = Vec::new();
+        let mut subjects = Vec::new();
 
         while let Some(reference) = pending.pop() {
             if !visited.insert(reference.clone()) {
                 continue;
             }
 
-            let parameter = match reference {
+            let subject: Option<ConstraintSubject> = match reference {
                 SemanticReference::Type(ty) => match values.type_data(ty) {
-                    TypeData::TypeParameter(parameter) => Some(GenericParameterSymbolId::Type(*parameter)),
+                    TypeData::TypeParameter(parameter) => {
+                        Some(ConstraintSubject::Parameter(GenericParameterSymbolId::Type(*parameter)))
+                    }
+                    TypeData::ContextualSelf(context) => Some(ConstraintSubject::ContextualSelf(*context)),
                     _ => None,
                 },
                 SemanticReference::ConstantTerm(term) => match values.constant_term_data(term) {
-                    ConstantTermData::Parameter(parameter) => Some(GenericParameterSymbolId::Const(*parameter)),
+                    ConstantTermData::Parameter(parameter) => {
+                        Some(ConstraintSubject::Parameter(GenericParameterSymbolId::Const(*parameter)))
+                    }
                     _ => None,
                 },
                 _ => None,
             };
 
-            if let Some(parameter) = parameter {
-                let declaration = context
-                    .containing_symbol(parameter.into_any())
-                    .map_err(binding_query_error)?
-                    .and_then(GenericOwnerId::try_new)
-                    .expect("a generic parameter belongs to a generic declaration");
+            if let Some(subject) = subject {
+                let declaration = match subject {
+                    ConstraintSubject::Parameter(parameter) => {
+                        context.containing_symbol(parameter.into_any()).map_err(binding_query_error)?
+                    }
+                    ConstraintSubject::ContextualSelf(self_context) => Some(self_context.symbol()),
+                };
 
-                parameters.push((parameter, declaration));
+                let declaration = declaration
+                    .and_then(GenericOwnerId::try_new)
+                    .expect("a constraint is about something of a generic declaration");
+
+                subjects.push((subject, declaration));
 
                 continue;
             }
@@ -297,7 +307,7 @@ impl Compilation {
             values.written_references(reference, |reference| pending.push(reference));
         }
 
-        Ok(parameters)
+        Ok(subjects)
     }
 
     /// Returns the implementation that a generic instance states for a requirement of its constraints.

@@ -1022,7 +1022,8 @@ mod tests {
 
     #[test]
     fn an_imported_implementation_fits_a_type_that_the_consumer_names() {
-        // `HolderClosing` needs `Part<T>: Ending`, which `T: Ending` gives it. The consumer selects the same for `Part<Mine>`.
+        // `HolderClosing` and the argument of `Taking` need `Part<T>: Ending`, which `T: Ending` gives them. The consumer
+        // selects the same for `Part<Mine>`.
         let library = conditional_library(&format!(
             "{MAKER}
 
@@ -1053,6 +1054,20 @@ mod tests {
                 with(T: Equatable<T>)
             {{
                 func close() {{}}
+            }}
+
+            trait Taking<A>
+            {{
+                func take(pos value: &A);
+            }}
+
+            impl MakerTaking = Maker<T>(Taking<Holder<Part<T>>>)
+                with(T: Ending)
+            {{
+                func take(pos value: &Holder<Part<T>>)
+                {{
+                    value.finish();
+                }}
             }}
 
             func empty<A>() -> Holder<A>
@@ -1086,13 +1101,74 @@ mod tests {
                 {
                     let held = example.dependency.templates.empty<example.dependency.templates.Part<Mine>>();
                     let plain = example.dependency.templates.same<i32?>();
+                    let maker = example.dependency.templates.maker<Mine>();
 
+                    maker.take(&held);
                     held.close();
                     plain.close();
                 }
             "#,
             &[],
         ));
+    }
+
+    #[test]
+    fn a_trait_method_leaves_what_it_promises_about_its_own_type_to_its_caller() {
+        let library = conditional_library(&format!(
+            "{MAKER}
+
+            trait Holding
+            {{
+                type Item;
+
+                func hold()
+                    with(Self: Ending)
+                {{
+                    let mut held: Holder<Part<Self>> = {{ value = none }};
+
+                    held.finish();
+                }}
+
+                func hold_item()
+                    with(Item: Ending)
+                {{
+                    let mut held: Holder<Part<Item>> = {{ value = none }};
+
+                    held.finish();
+                }}
+            }}"
+        ));
+
+        for method in ["hold", "hold_item"] {
+            let consumer = r#"
+                module app;
+
+                using example.dependency.templates.Ending;
+                using example.dependency.templates.Holding;
+
+                struct Mine {}
+
+                impl MineEnding = Mine(example.dependency.templates.Ending)
+                {
+                    func end() {}
+                }
+
+                impl MineHolding = Mine(example.dependency.templates.Holding)
+                {
+                    type Item = Mine;
+                }
+
+                func main()
+                {
+                    let mine: Mine = {};
+
+                    mine.METHOD();
+                }
+            "#
+            .replace("METHOD", method);
+
+            assert_generates_code(&unchecked_imported_consumer(&library, &consumer, &[]));
+        }
     }
 
     #[test]
