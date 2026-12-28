@@ -1,8 +1,9 @@
 use super::core::UnitTranslator;
+use super::support::llvm;
 use bray_codegen::{CodegenCleanupRequirement, CodegenFailure};
 use bray_ir::{MirOperationId, MirRuntimeReference};
 use bray_runtime_interface::RuntimeAbiRole;
-use inkwell::values::{BasicValueEnum, PointerValue};
+use inkwell::values::PointerValue;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     fn outgoing_requirements(&self, operation: MirOperationId) -> &'request [CodegenCleanupRequirement] {
@@ -139,41 +140,40 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(())
     }
 
-    pub(super) fn activate_outgoing_call(
-        &mut self,
-        operation: MirOperationId,
-    ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        if self.outgoing_capacity(operation) == 0 {
-            return Ok(None);
-        }
-
-        let record = self
-            .invoke_runtime(
-                MirRuntimeReference::new(RuntimeAbiRole::OutgoingActivation, self.unit.target().runtime_abi()),
-                &[],
-            )?
-            .expect("outgoing activation runtime must return its record");
-
-        Ok(Some(record))
-    }
-
-    pub(super) fn retire_outgoing_call(
-        &mut self,
-        record: BasicValueEnum<'context>,
-        checks_call_outcome: bool,
-    ) -> Result<(), CodegenFailure> {
-        let context = self
+    /// Lets the report of a failed cleanup call keep the record that its owner secured.
+    pub(super) fn keep_outgoing_record(&mut self, checks_call_outcome: bool) -> Result<(), CodegenFailure> {
+        let outcome = self
             .pending_call_panic_report_context
-            .expect("checked MIR translation requires an established mapping or value");
+            .expect("a cleanup call that can fail has an outcome");
+
+        let context = self.types.context();
+        let ty = crate::native::run_outcome_type(context, self.request.target());
+        let state_pointer = llvm(self.builder.build_struct_gep(ty, outcome, 0, "cleanup.outcome.state"))?;
+
+        let state = llvm(
+            self.builder
+                .build_load(context.i32_type(), state_pointer, "cleanup.outcome.state"),
+        )?
+        .into_int_value();
+
+        let failed = super::native_run_failed(&self.builder, state)?;
+        let keep = context.append_basic_block(self.function, "cleanup.record.keep");
+        let continued = context.append_basic_block(self.function, "cleanup.record.continue");
+
+        crate::translation::panic::build_failure_branch(context, &self.builder, failed, keep, continued)?;
+
+        self.builder.position_at_end(keep);
 
         self.invoke_runtime(
-            MirRuntimeReference::new(RuntimeAbiRole::OutgoingRetirement, self.unit.target().runtime_abi()),
-            &[record, context.into()],
+            MirRuntimeReference::new(RuntimeAbiRole::OutgoingRetention, self.unit.target().runtime_abi()),
+            &[outcome.into()],
         )?;
 
+        llvm(self.builder.build_unconditional_branch(continued))?;
+        self.builder.position_at_end(continued);
+
         if !checks_call_outcome {
-            // Retirement still uses the invocation's outcome when checked guarantees
-            // omit a later MIR outcome terminator.
+            // The record still depends on the outcome when checked guarantees omit a later MIR outcome terminator.
             self.pending_call_panic_report_context = None;
         }
 

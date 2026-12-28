@@ -24,3 +24,11 @@ trusted internal func platform_wait_word_for(
         timeout = timeout_milliseconds,
     );
 }
+
+// Lets another thread that is ready use the processor of this one.
+trusted internal func platform_yield_processor()
+    writes()
+    uses(foreign_call)
+{
+    _ = trusted std.os.windows.switch_to_thread();
+}

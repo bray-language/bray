@@ -248,6 +248,10 @@ fn render_function(source: &mut String, target: &TargetDescription, function: &F
         writeln!(source, "    borrows({})", borrows.join(", ")).expect("writing to a string must succeed");
     }
 
+    if let Some(writes) = &function.writes {
+        writeln!(source, "    writes({})", writes.join(", ")).expect("writing to a string must succeed");
+    }
+
     writeln!(source, "    uses(foreign_call);").expect("writing to a string must succeed");
 }
 

@@ -30,3 +30,11 @@ trusted internal func platform_wait_word_for(
         0,
     );
 }
+
+// Lets another thread that is ready use the processor of this one.
+trusted internal func platform_yield_processor()
+    writes()
+    uses(foreign_call)
+{
+    _ = trusted std.os.linux.sched_yield();
+}

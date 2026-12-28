@@ -90,7 +90,8 @@ result for a seed every time. The program, the standard library and the runtime 
 
 The test runs 200 seeds and reports the first one that fails. Set `BRAY_THREAD_SEED` to that number to repeat the run
 with the retained executable. Add cases to `xtask/fixtures/native-execution/thread-schedules.bray` instead of writing
-tests that depend on timing. The controller does not simulate memory reordering.
+tests that depend on timing. The clock never ends a sleep there, so the test fails when a notification is lost. The
+controller does not simulate memory reordering.
 
 ### Test the runtime in Bray
 

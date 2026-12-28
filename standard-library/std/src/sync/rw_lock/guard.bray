@@ -15,12 +15,7 @@ struct RwLockReadGuard<T>
     trusted destruct()
         executes(total)
     {
-        let previous: u32 = core.atomic.fetch_sub<u32, 2>(&self.lock.state, 1);
-
-        if previous & std.sync.rw_lock.READER_COUNT_MASK == 1
-        {
-            core.atomic.notify_all<u32>(&self.lock.state);
-        }
+        internal std.sync.rw_lock.release_reader(&self.lock.state);
     }
 
     internal trusted func pointer() -> DataPointer<T>

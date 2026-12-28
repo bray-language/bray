@@ -1,7 +1,6 @@
 trusted module std.sync;
 
 using core.atomic;
-using std.run;
 
 /// A signal that lets every thread pass until it is reset.
 struct ManualResetEvent
@@ -31,10 +30,7 @@ struct ManualResetEvent
     {
         while core.atomic.load<u32, 1>(&self.state) == 0
         {
-            with _ = std.run.blocking()
-            {
-                core.atomic.wait<u32, 1>(&self.state, expected = 0);
-            }
+            internal wait_for_change(&self.state, expected = 0);
         }
     }
 
@@ -94,10 +90,7 @@ struct AutoResetEvent
                 return unit;
             }
 
-            with _ = std.run.blocking()
-            {
-                core.atomic.wait<u32, 1>(&self.state, expected = 0);
-            }
+            internal wait_for_change(&self.state, expected = 0);
         }
     }
 

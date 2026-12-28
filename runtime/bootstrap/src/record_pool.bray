@@ -2,11 +2,13 @@
 trusted internal module bray.runtime.bootstrap;
 
 using internal bray.runtime.bootstrap.domain;
+using core.atomic;
 using core.target;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.storage;
 using core.memory;
 using std.memory;
+using std.numeric;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap.pool;
 using internal std.memory;
@@ -21,9 +23,7 @@ internal struct ReportPool
 {
     mut slabs: std.memory.RawBuffer<ReportSlab>?;
     mut free: usize;
-    mut available: usize;
     mut total: usize;
-    mut credits: usize;
     // The memory that the blocks of all classes are part of.
     mut regions: std.memory.RawBuffer<std.memory.RawBuffer<u8>>?;
     mut classes: [bray.runtime.bootstrap.storage.Class; bray.runtime.bootstrap.storage.CLASS_COUNT];
@@ -40,24 +40,121 @@ trusted internal func slab_index(pos pool: &mut ReportPool) -> &mut std.memory.R
     trusted core.target.abort();
 }
 
-trusted internal func reserve_records(
-    pos pool: &mut ReportPool,
-    count: usize,
-    prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
-) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
+// Secures `count` records for an owner, or none. They stay in the pool until the owner fails or ends.
+trusted internal func reserve_records(pos count: usize) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    if count <= pool.available
+    return trusted take_spare(count) || trusted grow_records(count);
+}
+
+// Ends the claim of an owner to `count` records.
+trusted internal func return_records(pos count: usize)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let domain = trusted bray.runtime.bootstrap.pool.domain();
+
+    _ = core.atomic.fetch_add<isize, 2>(&domain.spare, value = std.numeric.truncate_to<isize, usize>(count));
+}
+
+// Leaves no spare record behind, unless an owner still holds one of the `total` records.
+trusted internal func retire_spare(total: usize) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let domain = trusted bray.runtime.bootstrap.pool.domain();
+
+    return core.atomic.compare_exchange<isize, 3, 0>(
+        &domain.spare,
+        expected = std.numeric.truncate_to<isize, usize>(total),
+        desired = 0
+    ).1;
+}
+
+trusted internal func take_spare(pos count: usize) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let domain = trusted bray.runtime.bootstrap.pool.domain();
+    let needed = std.numeric.truncate_to<isize, usize>(count);
+    let mut spare = core.atomic.load<isize, 0>(&domain.spare);
+
+    while needed >= 0 && spare >= needed
     {
-        return Ok(true);
+        // Whoever returned the records put them into the pool before.
+        let (previous, taken) = core.atomic.compare_exchange<isize, 3, 0>(
+            &domain.spare,
+            expected = spare,
+            desired = spare - needed
+        );
+
+        if taken
+        {
+            return true;
+        }
+
+        spare = previous;
     }
 
-    let required: usize = count - pool.available;
-    let maximum: usize = usize.MAX;
+    return false;
+}
+
+trusted internal func grow_records(pos count: usize) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    if count == 0
+    {
+        return true;
+    }
+
+    let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
+
+    while true
+    {
+        let request =
+        {
+            let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+
+            // Another thread can have added or returned records in the meantime.
+            if trusted take_spare(count)
+            {
+                return true;
+            }
+
+            yield match consume add_records(guard.get_mut(), required = count, prepared = &mut prepared)
+            {
+                case Error(request) { yield request; }
+                case Ok(added)
+                {
+                    if added == 0
+                    {
+                        return false;
+                    }
+
+                    trusted return_records(added - count);
+
+                    return true;
+                }
+            };
+        };
+
+        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
+        {
+            return false;
+        }
+    }
+}
+
+// Puts at least `required` new records into the pool and returns their number, or zero if no memory can hold them.
+trusted func add_records(
+    pos pool: &mut ReportPool,
+    required: usize,
+    prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
+) -> Result<usize, bray.runtime.bootstrap.pool.growth.Request>
+{
+    let maximum: usize = usize.MAX >> 1;
     let limit: usize = maximum / std.memory.size_of<ReportRecord>() - pool.total;
 
     if required > limit
     {
-        return Ok(false);
+        return Ok(0);
     }
 
     let mut additional: usize = required;
@@ -76,7 +173,7 @@ trusted internal func reserve_records(
         {
             if !ready
             {
-                return Ok(false);
+                return Ok(0);
             }
         }
         case Error(capacity) { return Error(bray.runtime.bootstrap.pool.growth.Request.RecordSlabs(capacity)); }
@@ -127,12 +224,11 @@ trusted internal func reserve_records(
 
             internal std.memory.initialize_spare<ReportSlab>(slab_index(pool), entry);
             pool.free = head;
-            pool.available += additional;
             pool.total += additional;
 
-            return Ok(true);
+            return Ok(additional);
         }
-        case none { return Ok(false); }
+        case none { return Ok(0); }
     }
 }
 
@@ -202,7 +298,6 @@ trusted internal func activate_records(pos pool: &mut ReportPool, count: usize) 
 
     last.next = 0;
     pool.free = free;
-    pool.available -= count;
 
     return
     {
@@ -212,90 +307,62 @@ trusted internal func activate_records(pos pool: &mut ReportPool, count: usize) 
     };
 }
 
-// Activates one record that an earlier admission already secured. Another thread can still
-// recycle the record of an ended owner, so an empty pool only means a short wait.
+// Takes one record that its owner has secured, although the owner still ends its claim later.
+trusted internal func activate_secured(pos pool: &mut ReportPool) -> ReportRecords
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let domain = trusted bray.runtime.bootstrap.pool.domain();
+
+    _ = core.atomic.fetch_sub<isize, 0>(&domain.spare, value = 1);
+
+    return activate_records(pool, count = 1);
+}
+
+// Activates one record that an earlier admission already secured.
 trusted internal func activate_secured_record() -> ReportRecords
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-    uses(intrinsic)
 {
-    while true
-    {
-        {
-            let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-            let pool = guard.get_mut();
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-            if pool.free != 0
-            {
-                return activate_records(pool, count = 1);
-            }
-        }
-
-        trusted core.target.spin_loop_hint();
-    }
+    return trusted activate_secured(guard.get_mut());
 }
 
 // Reserves and activates `count` records as one chain. Refused memory leaves the pool unchanged.
 trusted internal func admit_records(pos count: usize) -> ReportRecords?
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
-
-    while true
+    if !trusted reserve_records(count)
     {
-        let request =
-        {
-            let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-            let pool = guard.get_mut();
-            let maximum: usize = usize.MAX;
-
-            if count > maximum - pool.credits
-            {
-                return none;
-            }
-
-            let requested = pool.credits + count;
-
-            yield match consume reserve_records(pool, count = requested, prepared = &mut prepared)
-            {
-                case Error(request) { yield request; }
-                case Ok(ready)
-                {
-                    if !ready
-                    {
-                        return none;
-                    }
-
-                    return activate_records(pool, count = count);
-                }
-            };
-        };
-
-        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
-        {
-            return none;
-        }
+        return none;
     }
+
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+
+    return activate_records(guard.get_mut(), count = count);
 }
 
 // Recycles records from the front of a chain up to the first one that holds a report, and returns the rest. Admissions
 // secure records for failures, so most of them are still unused here.
-internal func recycle_unused(pos pool: &mut ReportPool, pos mut chain: ReportRecords) -> ReportRecords
+trusted internal func recycle_unused(pos pool: &mut ReportPool, pos mut chain: ReportRecords) -> ReportRecords
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     while chain.count != 0 && !holds_report(&record(pool, handle = chain.head).value)
     {
         let handle = detach_record(pool, &mut chain);
 
-        recycle_record(pool, handle = handle);
+        trusted recycle_record(pool, handle = handle);
     }
 
     return chain;
 }
 
-internal func recycle_record(pos pool: &mut ReportPool, handle: usize)
+trusted internal func recycle_record(pos pool: &mut ReportPool, handle: usize)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     record(pool, handle = handle).next = pool.free;
     pool.free = handle;
-    pool.available += 1;
+
+    trusted return_records(1);
 }
 
 // Recycles records like `recycle_unused`, and takes the report of the first one that holds one.
@@ -311,7 +378,7 @@ trusted internal func take_report_value(pos mut chain: ReportRecords) -> (Report
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool: &mut ReportPool = guard.get_mut();
 
-    chain = recycle_unused(pool, chain);
+    chain = trusted recycle_unused(pool, chain);
 
     if chain.count == 0
     {
@@ -325,7 +392,7 @@ trusted internal func take_report_value(pos mut chain: ReportRecords) -> (Report
         trusted stored_primary(empty_primary())
     );
 
-    recycle_record(pool, handle = handle);
+    trusted recycle_record(pool, handle = handle);
 
     return (chain, found);
 }

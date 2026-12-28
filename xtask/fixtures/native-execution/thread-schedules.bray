@@ -18,6 +18,8 @@ async func main()
     try await mutex_holders_exclude_each_other().start().join();
     try await unfinished_changes_stop_every_later_holder().start().join();
     try await condition_waits_see_every_change().start().join();
+    try await returned_permits_reach_every_waiting_thread().start().join();
+    try await readers_and_writers_all_get_the_lock().start().join();
     try await barrier_releases_every_round().start().join();
     await free_spin_lock_admits_any_running_thread();
 }
@@ -244,10 +246,78 @@ internal async func take_turns(pos stage: &std.sync.Mutex<u32>, pos changed: &st
         guard.get_mut().* += 1;
         guard.keep();
         guard.unlock();
-        changed.notify_all();
+        changed.notify_one();
 
         remaining -= 1;
     }
+}
+
+internal async func returned_permits_reach_every_waiting_thread()
+{
+    let permits: std.sync.Semaphore = std.sync.Semaphore(initial = 1, maximum = 1);
+    let first: Task<unit> = borrow_permit(&permits).start();
+    let second: Task<unit> = borrow_permit(&permits).start();
+    let third: Task<unit> = borrow_permit(&permits).start();
+
+    try await first.join();
+    try await second.join();
+    try await third.join();
+
+    assert(permits.available() == 1);
+}
+
+internal async func borrow_permit(pos permits: &std.sync.Semaphore)
+{
+    for _ in 0..4
+    {
+        permits.acquire();
+        assert(permits.available() == 0);
+        permits.release();
+    }
+}
+
+internal async func readers_and_writers_all_get_the_lock()
+{
+    let lock: std.sync.RwLock<u32> = std.sync.RwLock<u32>(0);
+    let first: Task<unit> = read_often(&lock).start();
+    let second: Task<unit> = read_often(&lock).start();
+    let third: Task<unit> = write_often(&lock).start();
+    let fourth: Task<unit> = write_often(&lock).start();
+
+    try await first.join();
+    try await second.join();
+    try await third.join();
+    try await fourth.join();
+
+    try await read_once(&lock, expected = 8).start().join();
+}
+
+internal async func read_often(pos lock: &std.sync.RwLock<u32>)
+{
+    for _ in 0..4
+    {
+        let guard: std.sync.RwLockReadGuard<u32> = lock.read();
+
+        assert(guard.get() <= 8);
+    }
+}
+
+internal async func write_often(pos lock: &std.sync.RwLock<u32>)
+{
+    for _ in 0..4
+    {
+        let mut guard: std.sync.RwLockWriteGuard<u32> = lock.write();
+
+        guard.get_mut().* += 1;
+        guard.keep();
+    }
+}
+
+internal async func read_once(pos lock: &std.sync.RwLock<u32>, expected: u32)
+{
+    let guard: std.sync.RwLockReadGuard<u32> = lock.read();
+
+    assert(guard.get() == expected);
 }
 
 internal async func barrier_releases_every_round()

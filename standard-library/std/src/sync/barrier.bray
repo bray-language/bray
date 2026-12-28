@@ -3,7 +3,6 @@ trusted module std.sync;
 using core.atomic;
 using std.format;
 using std.hash;
-using std.run;
 
 /// The part that a thread has in one round of a `Barrier`.
 @copy
@@ -107,10 +106,7 @@ struct Barrier
 
         while core.atomic.load<u32, 1>(&self.generation) == generation
         {
-            with _ = std.run.blocking()
-            {
-                core.atomic.wait<u32, 1>(&self.generation, expected = generation);
-            }
+            internal wait_for_change(&self.generation, expected = generation);
         }
 
         return BarrierWait.Follower;

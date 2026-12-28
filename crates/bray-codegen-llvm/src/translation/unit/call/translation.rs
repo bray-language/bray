@@ -39,11 +39,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // An async cleanup call constructs its already-admitted inactive frame.
         // Its lifecycle starts when the frame is activated, not at construction.
-        let outgoing = if call.is_cleanup() && matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_)) {
-            self.activate_outgoing_call(operation)?
-        } else {
-            None
-        };
+        let keeps_record = call.is_cleanup()
+            && matches!(call.result(), bray_bound_tree::BoundCallResult::Immediate(_))
+            && self.outgoing_capacity(operation) != 0;
 
         let result_storage = self
             .unit
@@ -51,7 +49,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .and_then(bray_ir::MirOperation::result)
             .and_then(|result| self.returned_value_storage(result));
 
-        let retains_call_outcome = checks_call_panic || outgoing.is_some();
+        let retains_call_outcome = checks_call_panic || keeps_record;
 
         let result = match call.target() {
             MirCallTarget::Direct(_) => {
@@ -74,8 +72,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                         self.set_pending_call_context(context)?;
                     }
 
-                    if let Some(record) = outgoing {
-                        self.retire_outgoing_call(record, checks_call_panic)?;
+                    if keeps_record {
+                        self.keep_outgoing_record(checks_call_panic)?;
                     }
 
                     return Ok(Some(result));
@@ -152,8 +150,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         }?;
 
-        if let Some(record) = outgoing {
-            self.retire_outgoing_call(record, checks_call_panic)?;
+        if keeps_record {
+            self.keep_outgoing_record(checks_call_panic)?;
         }
 
         if result.is_some() {
