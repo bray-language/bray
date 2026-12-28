@@ -131,6 +131,20 @@ const fn format_english_receiver_capability(
     }
 }
 
+/// Describes an argument without a name where nothing takes one.
+fn format_english_unexpected_position(
+    what: &str,
+    ordinal: u64,
+    name: Option<&bray_diagnostics::DiagnosticName>,
+) -> String {
+    let position = ordinal.saturating_add(1);
+
+    match name {
+        Some(name) => format!("{what} {position} lacks its name {name}"),
+        None => format!("{what} {position} is one too many"),
+    }
+}
+
 fn format_english_callable_argument_rejection(
     reason: &bray_diagnostics::DiagnosticCallableArgumentRejection,
 ) -> String {
@@ -144,8 +158,8 @@ fn format_english_callable_argument_rejection(
             "argument name {provided} is not accepted. Candidate parameter names are {}",
             super::super::source::join_text(accepted, ", ")
         ),
-        Reason::PositionalUnavailable { ordinal } => {
-            format!("argument {} has no positional parameter", ordinal.saturating_add(1))
+        Reason::PositionalUnavailable { ordinal, name } => {
+            format_english_unexpected_position("argument", *ordinal, name.as_ref())
         }
         Reason::Duplicate { name, ordinal } => format!(
             "argument {} supplies {} more than once",
@@ -179,8 +193,8 @@ fn format_english_construction_input_rejection(
             "input name {provided} is not accepted. Candidate input names are {}",
             super::super::source::join_text(accepted, ", ")
         ),
-        Reason::PositionalUnavailable { ordinal } => {
-            format!("input {} has no positional construction input", ordinal.saturating_add(1))
+        Reason::PositionalUnavailable { ordinal, name } => {
+            format_english_unexpected_position("input", *ordinal, name.as_ref())
         }
         Reason::Duplicate { name, ordinal } => format!(
             "input {} supplies {} more than once",
@@ -211,7 +225,7 @@ fn format_english_selection_candidate(candidate: &bray_diagnostics::DiagnosticSe
         Identity::BuiltIn => "built-in operation".to_owned(),
         Identity::Declaration(identity) => format_selection_declaration_identity(identity),
         Identity::NamedDeclaration { identity, name } => {
-            format!("{name} ({})", format_selection_declaration_identity(identity))
+            format!("{name} ({})", format_named_declaration(identity))
         }
         Identity::Iteration { iterable, iterator } => format!(
             "iteration implementations {} and {}",
@@ -225,7 +239,7 @@ fn format_english_selection_candidate(candidate: &bray_diagnostics::DiagnosticSe
             format!("callable value {}", format_selection_declaration_identity(identity))
         }
         Identity::NamedSurfaceValue { identity, name } => {
-            format!("callable value {name} ({})", format_selection_declaration_identity(identity))
+            format!("callable value {name} ({})", format_named_declaration(identity))
         }
     };
 
@@ -254,17 +268,33 @@ fn format_english_selection_candidate(candidate: &bray_diagnostics::DiagnosticSe
     format!("{identity} with signature {signature}")
 }
 
+/// Describes a declaration whose name is shown next to it. Only a module says more about where it is.
+fn format_named_declaration(identity: &DiagnosticInterfaceSymbolIdentity) -> String {
+    use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
+
+    let (owner, kind) = match identity {
+        Identity::SourceDeclaration { owner, kind, .. } | Identity::Declaration { owner, kind, .. } => {
+            (Some(owner), kind)
+        }
+        Identity::CompilerKnownDeclaration { kind, .. } => (None, kind),
+        _ => return format_english_interface_symbol_identity(identity),
+    };
+
+    let kind = format_english_interface_symbol_kind(*kind);
+
+    match owner {
+        Some(owner) if matches!(**owner, Identity::Module { .. }) => {
+            format!("{kind} in {}", interface_symbol_identity_text(owner))
+        }
+        _ => kind.to_string(),
+    }
+}
+
 fn format_selection_declaration_identity(identity: &DiagnosticInterfaceSymbolIdentity) -> String {
     use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
 
     match identity {
-        Identity::SourceDeclaration { owner, kind, .. } => {
-            format!(
-                "{} in {}",
-                format_english_interface_symbol_kind(*kind),
-                interface_symbol_identity_text(owner)
-            )
-        }
+        Identity::SourceDeclaration { .. } => format_named_declaration(identity),
         _ => format_english_interface_symbol_identity(identity),
     }
 }

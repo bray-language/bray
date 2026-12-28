@@ -8,6 +8,7 @@ use bray_symbols::{CallablePosition, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
+use super::super::call::unused_name;
 use super::super::input::{InputMatch, match_input};
 use super::super::{ConstructionInputSurface, OperationCandidate, SelectionConstructionInputRejection};
 
@@ -54,7 +55,7 @@ where
     let mut saw_named = false;
     let mut recovered = false;
 
-    for (source_ordinal, input) in source.into_iter().enumerate() {
+    for (source_ordinal, input) in source.iter().enumerate() {
         let source_ordinal = super::super::capacity::selection_ordinal_u64(source_ordinal);
 
         let surface_index = match input.name {
@@ -71,7 +72,7 @@ where
                     });
                 };
 
-                Some(index)
+                index
             }
             None if saw_named => {
                 return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::PositionalAfterNamed);
@@ -81,16 +82,24 @@ where
 
                 positional_index += 1;
 
-                surfaces
-                    .get(index)
-                    .and_then(|surface| (surface.position() == CallablePosition::PositionalOrNamed).then_some(index))
+                match surfaces.get(index) {
+                    Some(surface) if surface.position() == CallablePosition::PositionalOrNamed => index,
+                    _ => {
+                        return ConstructionInputMapping::Rejected(
+                            SelectionConstructionInputRejection::PositionalUnavailable {
+                                ordinal: source_ordinal,
+                                name: unused_name(
+                                    surfaces
+                                        .iter()
+                                        .skip(index)
+                                        .map(|surface| bray_diagnostics::DiagnosticName::of(surface.name())),
+                                    source.iter().filter_map(|input| input.name),
+                                ),
+                            },
+                        );
+                    }
+                }
             }
-        };
-
-        let Some(surface_index) = surface_index else {
-            return ConstructionInputMapping::Rejected(SelectionConstructionInputRejection::PositionalUnavailable {
-                ordinal: source_ordinal,
-            });
         };
 
         if supplied[surface_index] {

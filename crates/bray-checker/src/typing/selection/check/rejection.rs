@@ -114,8 +114,8 @@ where
                 accepted: accepted.iter().cloned().collect(),
             }
         }
-        SelectionCallableArgumentRejection::PositionalUnavailable { ordinal } => {
-            DiagnosticCallableArgumentRejection::PositionalUnavailable { ordinal: *ordinal }
+        SelectionCallableArgumentRejection::PositionalUnavailable { ordinal, name } => {
+            DiagnosticCallableArgumentRejection::PositionalUnavailable { ordinal: *ordinal, name: name.clone() }
         }
         SelectionCallableArgumentRejection::Duplicate { name, ordinal } => {
             DiagnosticCallableArgumentRejection::Duplicate { name: name.clone(), ordinal: *ordinal }
@@ -157,8 +157,8 @@ where
                 accepted: accepted.iter().cloned().collect(),
             }
         }
-        SelectionConstructionInputRejection::PositionalUnavailable { ordinal } => {
-            DiagnosticConstructionInputRejection::PositionalUnavailable { ordinal: *ordinal }
+        SelectionConstructionInputRejection::PositionalUnavailable { ordinal, name } => {
+            DiagnosticConstructionInputRejection::PositionalUnavailable { ordinal: *ordinal, name: name.clone() }
         }
         SelectionConstructionInputRejection::Duplicate { name, ordinal } => {
             DiagnosticConstructionInputRejection::Duplicate { name: name.clone(), ordinal: *ordinal }

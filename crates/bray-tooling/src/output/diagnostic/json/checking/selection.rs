@@ -69,6 +69,8 @@ enum DiagnosticCallableArgumentRejectionJson {
     },
     PositionalUnavailable {
         ordinal: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
     Duplicate {
         name: Option<String>,
@@ -97,6 +99,8 @@ enum DiagnosticConstructionInputRejectionJson {
     },
     PositionalUnavailable {
         ordinal: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
     },
     Duplicate {
         name: Option<String>,
@@ -206,7 +210,10 @@ impl DiagnosticCallableArgumentRejectionJson {
                 provided: provided.as_str().to_owned(),
                 accepted: accepted.iter().map(String::from).collect(),
             },
-            Reason::PositionalUnavailable { ordinal } => Self::PositionalUnavailable { ordinal: *ordinal },
+            Reason::PositionalUnavailable { ordinal, name } => Self::PositionalUnavailable {
+                ordinal: *ordinal,
+                name: name.as_ref().map(String::from),
+            },
             Reason::Duplicate { name, ordinal } => Self::Duplicate {
                 name: name.as_ref().map(String::from),
                 ordinal: *ordinal,
@@ -236,7 +243,10 @@ impl DiagnosticConstructionInputRejectionJson {
                 provided: provided.as_str().to_owned(),
                 accepted: accepted.iter().map(String::from).collect(),
             },
-            Reason::PositionalUnavailable { ordinal } => Self::PositionalUnavailable { ordinal: *ordinal },
+            Reason::PositionalUnavailable { ordinal, name } => Self::PositionalUnavailable {
+                ordinal: *ordinal,
+                name: name.as_ref().map(String::from),
+            },
             Reason::Duplicate { name, ordinal } => Self::Duplicate {
                 name: name.as_ref().map(String::from),
                 ordinal: *ordinal,

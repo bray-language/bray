@@ -5,7 +5,7 @@ use bray_diagnostics::{
 };
 use bray_package_interface::{
     ImportedSemanticRecord, ImportedSemantics, LoadedInterfaceSurface, PackageInterfaceSurface,
-    ValidatedPackageInterface, construct_imported_symbol_skeletons,
+    construct_imported_symbol_skeletons,
 };
 use bray_symbols::{ImportedInterfaceId, ImportedSymbolSkeleton, PackageIdentity};
 
@@ -335,21 +335,14 @@ fn load_dependency_interface(
 ) -> Result<LoadedDependencyInterface, FactQueryError> {
     cancellation.check()?;
 
-    let bytes = match input.shared_bytes() {
-        Ok(bytes) => bytes,
+    let validated = match input.load() {
+        Ok(validated) => validated,
         Err(error) => {
             return Ok(LoadedDependencyInterface::invalid(dependency_artifact_diagnostics(
                 error,
                 input,
                 input.artifact_path(),
             )));
-        }
-    };
-
-    let validated = match ValidatedPackageInterface::try_new(bytes, input.validation_policy()) {
-        Ok(validated) => validated,
-        Err(error) => {
-            return Ok(LoadedDependencyInterface::invalid(validation_diagnostics(error, input)));
         }
     };
 

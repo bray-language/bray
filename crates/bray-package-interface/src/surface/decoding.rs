@@ -76,7 +76,7 @@ fn required_section(
     interface: &ValidatedPackageInterface,
     tag: InterfaceSectionTag,
 ) -> Result<ValidatedInterfaceSection<'_>, InterfaceValidationError> {
-    interface.section(tag)?.ok_or_else(|| {
+    interface.section(tag).ok_or_else(|| {
         malformed(
             InterfaceValidationContext::Section(tag),
             InterfaceMalformedCause::SectionMissing,

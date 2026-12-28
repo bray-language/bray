@@ -773,7 +773,7 @@ func after(pos value: i32) -> i32
         // Like package discovery, each request selects the implementation of the library again.
         let library = || {
             [encoded_semantic_dependency(&fixture)
-                .with_implementation_input(PackageArtifactInput::packed_file("library.brayimpl", [1; 32]))]
+                .with_implementation_input(PackageArtifactInput::committed_file("library.brayimpl", [1; 32]))]
         };
 
         assert_eq!(

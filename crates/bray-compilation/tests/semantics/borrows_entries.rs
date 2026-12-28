@@ -66,6 +66,71 @@ fn a_body_keeps_only_a_shared_borrow_of_a_part_that_a_shared_entry_names() {
 }
 
 #[test]
+fn a_borrow_inside_another_version_of_the_same_type_needs_an_entry() {
+    // Only the implementations say that the inner tree holds a borrow. Its type argument is the same for each of them.
+    for (item, inner_child, child) in [
+        ("&Inner", "u8", "(box K(Kind).Child)?"),
+        ("&Inner", "u8", "K(Kind).Child"),
+        ("&Inner", "u8", "core.memory.OwnedPointer<K(Kind).Child>"),
+        // The borrow lies one version further in.
+        ("u32", "Tree<Last>", "K(Kind).Child"),
+    ] {
+        let source = format!(
+            r#"
+            using core.memory;
+
+            trait Kind {{ type Item; type Child; }}
+
+            struct Outside {{}}
+            struct Inside {{}}
+            struct Last {{}}
+
+            impl Outside(Kind) {{ type Item = u32; type Child = Tree<Inside>; }}
+            impl Inside(Kind) {{ type Item = {item}; type Child = {inner_child}; }}
+            impl Last(Kind) {{ type Item = &Inner; type Child = u8; }}
+
+            struct Tree<K> with(K: Kind) {{ item: K(Kind).Item; child: {child}; }}
+
+            func child(pos tree: &Tree<Outside>) -> &Inner borrows() {{ return found(tree); }}
+            func found(pos tree: &Tree<Outside>) -> &Inner borrows(tree.*) {{ panic("missing"); }}
+            "#
+        );
+
+        assert_goal_state_diagnostic_kind(
+            checked(&source).check_diagnostics(),
+            DiagnosticKind::CheckingUndeclaredResultBorrow,
+        );
+    }
+}
+
+#[test]
+fn a_type_with_many_versions_of_itself_can_hold_no_borrow() {
+    let levels = (0..40)
+        .map(|level| format!("impl Mark<{level}>(Kind) {{ type Child = Level<{}>; }}\n", level + 1))
+        .collect::<String>();
+
+    assert_accepted(&format!(
+        r#"
+        trait Kind {{ type Child; }}
+
+        struct Mark<const N: usize> {{}}
+
+        {levels}
+        impl Mark<40>(Kind) {{ type Child = u8; }}
+
+        struct Level<const N: usize> with(Mark<N>: Kind)
+        {{
+            mut count: usize;
+            child: (box Mark<N>(Kind).Child)?;
+        }}
+
+        func first(pos level: &Level<0>) -> &Inner borrows() {{ return found(level); }}
+        func found(pos level: &Level<0>) -> &Inner borrows(level.*) {{ panic("missing"); }}
+        "#
+    ));
+}
+
+#[test]
 fn an_entry_cannot_borrow_mutably_what_the_call_is_lent_shared() {
     for declaration in [
         "func left(pos pair: &Pair) -> &Inner borrows(&mut pair.left) { return &pair.left; }",
