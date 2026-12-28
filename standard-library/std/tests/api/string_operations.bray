@@ -359,14 +359,17 @@ func white_space_around_a_text_is_left_out()
 @test
 func a_text_is_taken_apart_at_separators()
 {
-    let mut parts: string = "";
+    let expected: [string; 5] = ["é", " ü", "", "x", ""];
+    let mut count: usize = 0;
 
     for part in "é, ü,,x,".split(',')
     {
-        parts = "{parts}[{part}]";
+        assert(part == expected[count]);
+
+        count += 1;
     }
 
-    assert(parts == "[é][ ü][][x][]");
+    assert(count == expected.length());
 
     let words = std.collection.List<std.string.TextSlice>.from("a--b".split("--"));
 
@@ -383,14 +386,17 @@ func a_text_is_taken_apart_at_separators()
 @test
 func the_lines_of_a_text_have_no_line_ends()
 {
-    let mut lines: string = "";
+    let expected: [string; 3] = ["a", "", "b\rc"];
+    let mut count: usize = 0;
 
     for line in "a\r\n\nb\rc\n".lines()
     {
-        lines = "{lines}[{line}]";
+        assert(line == expected[count]);
+
+        count += 1;
     }
 
-    assert(lines == "[a][][b\rc]");
+    assert(count == expected.length());
 }
 
 @test
