@@ -374,3 +374,175 @@ fn a_callee_stores_borrows_only_where_its_input_lets_it() {
         assert_circular(&format!("{cursors}{body}"), &[]);
     }
 }
+
+const HIDDEN_VALUES: &str = r#"
+    trait Event { func moment() -> u32; }
+    trait Halves { consume func split() -> (Self, Self); }
+
+    struct Owner { own: box Pair; }
+
+    struct Slot<T>
+    {
+        mut value: T?;
+
+        mut func fill(pos value: T) with(disposable<T>()) { self.value = value; }
+        mut func take() -> T? borrows() { panic("no value"); }
+        mut func take_two() -> (T, T)? { panic("no value"); }
+        mut func append(pos other: Slot<T>) with(disposable<T>()) { self.value = other.value; }
+    }
+
+    struct Shelf<Key, T> with(Key: Halves)
+    {
+        mut slot: Slot<T>;
+
+        mut func take(pos key: &Key) -> T? { return self.slot.take(); }
+    }
+
+    struct Pipe<T>
+    {
+        mut slot: Slot<T>;
+
+        mut async func receive() -> T? { return self.slot.take(); }
+    }
+
+    struct Drain<T> { mut slot: Slot<T>; }
+
+    impl Slot<T>(Iterable)
+    {
+        type Element = T;
+        type Cursor = Drain<T>;
+
+        consume func iterate() -> Drain<T> { return Drain { slot = self }; }
+    }
+
+    impl Drain<T>(Iterator)
+    {
+        type Element = T;
+
+        mut func next() -> T? borrows() { return self.slot.take(); }
+    }
+
+    func fill_from<T, Source>(pos slot: &mut Slot<T>, pos source: Source)
+        with(
+            disposable<T>(),
+            Source: Iterable,
+            Source(Iterable).Element == T,
+            Source(Iterable).Cursor: IndependentIterator,
+            disposable<Source(Iterable).Cursor>(),
+        )
+    {
+        let mut cursor = source.iterate();
+        slot.value = cursor.next();
+    }
+
+    impl u32(Halves) { consume func split() -> (u32, u32) { return (self, self); } }
+
+    impl Owner(Halves)
+    {
+        consume func split() -> (Owner, Owner) { panic("no halves"); }
+    }
+
+    func fill<T>(pos slot: &mut T, pos value: T) with(disposable<T>()) { slot.* = value; }
+    func drop<T>(pos value: T) with(disposable<T>()) {}
+
+    func fill_half<T>(pos slot: &mut T, pos value: T) with(T: Halves, disposable<T>())
+    {
+        let (first, _) = value.split();
+        slot.* = first;
+    }
+
+    func fill_changed<T>(pos slot: &mut T, pos value: T, pos change: func(pos value: T) -> T) with(disposable<T>())
+    {
+        slot.* = change(value);
+    }
+"#;
+
+/// A function that knows nothing about the type of a value can only move it as a whole, so it splits none of the borrows
+/// in the value.
+#[test]
+fn a_call_can_store_a_value_that_holds_several_borrows() {
+    for declarations in [
+        "func put(pos slot: &mut box view Event, pos event: box view Event) { fill(slot, event); }",
+        "func put(pos slot: &mut Slot<box view Event>, pos event: box view Event) { slot.fill(event); }",
+        "func put(pos slot: &mut box Pair, pos pair: box Pair) { fill(slot, pair); }",
+        "func put(pos slot: &mut Slot<Owner>, pos owner: Owner) { slot.fill(owner); }",
+        r#"
+            func put(pos event: box view Event) -> Slot<box view Event>
+            {
+                let mut slot = Slot<box view Event> { value = none };
+                slot.fill(event);
+                return slot;
+            }
+        "#,
+        "func end(pos event: box view Event) { drop(event); }",
+        "func end(pos slot: &mut Slot<box view Event>) { _ = slot.take(); }",
+        "func end(pos slot: &mut Slot<Owner>) { _ = slot.take_two(); }",
+        "func take(pos slot: &mut Slot<box view Event>) -> (box view Event)? { return slot.take(); }",
+        "func append(pos slot: &mut Slot<box view Event>, pos other: Slot<box view Event>) { slot.append(other); }",
+        "func move_first(pos slot: &mut Slot<Owner>, pos other: &mut Slot<Owner>) { slot.value = other.take(); }",
+        "async func end(pos pipe: &mut Pipe<box view Event>) { _ = await pipe.receive(); }",
+        "func move_all(pos slot: &mut Slot<Owner>, pos other: Slot<Owner>) { for v in move other { slot.fill(v); } }",
+        // The implementation of `Iterable` knows nothing about the elements either.
+        "func copy_all(pos slot: &mut Slot<box view Event>, pos other: Slot<box view Event>) { fill_from(slot, other); }",
+        // The key has no borrows that the code could store in each other.
+        "func end(pos shelf: &mut Shelf<u32, box view Event>) { _ = shelf.take(&1); }",
+    ] {
+        assert_circular(&format!("{HIDDEN_VALUES}{declarations}"), &[]);
+    }
+}
+
+/// A trait or a callable that knows the type can take the value apart, and the end of one part can then store it in another.
+#[test]
+fn a_call_that_can_take_a_value_apart_splits_its_borrows() {
+    let halves = "
+        struct Parts { mut owner: Owner?; }
+
+        impl Parts(Iterable)
+        {
+            type Element = Owner;
+            type Cursor = Drain<Owner>;
+
+            consume func iterate() -> Drain<Owner> { panic(\"no owner\"); }
+        }
+    ";
+
+    let fill = "fill_from(slot, parts)";
+
+    assert_circular(
+        &format!("{HIDDEN_VALUES} {halves} func fill_all(pos slot: &mut Slot<Owner>, pos parts: Parts) {{ {fill}; }}"),
+        &[fill],
+    );
+
+    let end = "{ _ = shelf.take(key); }";
+
+    assert_circular(
+        &format!("{HIDDEN_VALUES} func end(pos shelf: &mut Shelf<Owner, box view Event>, pos key: &Owner) {end}"),
+        &[end],
+    );
+
+    assert_circular(
+        &format!("{HIDDEN_VALUES} func put(pos slot: &mut Owner, pos owner: Owner) {{ fill_half(slot, owner); }}"),
+        &["fill_half(slot, owner)"],
+    );
+
+    let source = format!(
+        "{DECLARATIONS}{HIDDEN_VALUES}{}",
+        r#"
+            func put(pos slot: &mut Owner, pos owner: Owner, pos change: func(pos value: Owner) -> Owner)
+            {
+                fill_changed(slot, owner, change);
+            }
+        "#
+    );
+
+    let call = "fill_changed(slot, owner, change)".to_owned();
+
+    // The callable can also store a borrow that its caller doesn't see.
+    assert_eq!(
+        source_errors(&source),
+        [
+            (DiagnosticKind::CheckingCircularBorrow, call.clone()),
+            (DiagnosticKind::CheckingHiddenCallableStore, call),
+        ]
+    );
+}

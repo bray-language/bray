@@ -31,7 +31,7 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::callees::declared_operation;
+use super::callees::{declared_instance, declared_operation};
 use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
 use super::end_calls::hidden_ends;
 use super::ended::may_need_cleanup;
@@ -200,6 +200,7 @@ impl Compilation {
 
         let called_values = self.called_values(&mir);
         let viewed_methods = self.viewed_methods(&mir, cancellation)?;
+        let dividing = self.dividing_callees(&mir, cancellation)?;
 
         let callee = |operation: &MirOperationKind| {
             let source = declared_operation(operation)
@@ -207,7 +208,11 @@ impl Compilation {
                 .map(CalleeSource::Declared)
                 .or_else(|| called_value(&called_values, operation))?;
 
-            Some(Callee { source, clauses: call_limit(operation).cloned() })
+            Some(Callee {
+                source,
+                clauses: call_limit(operation).cloned(),
+                divides_values: declared_instance(operation).is_some_and(|instance| dividing.contains(&instance)),
+            })
         };
 
         let declared = self.declared_callees(&mir, own, &callee, cancellation)?;
