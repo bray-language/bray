@@ -133,6 +133,10 @@ define_diagnostic_categories! {
     IterateOverBorrowedValue,
     /// Store a value in a variable, because a loop consumes a value without a name and only its borrow is `Iterable`.
     StoreValueBeforeLoop,
+    /// Write `move` before the source of a loop, because only the value itself is `Iterable`, not its borrow.
+    MoveIterationSource,
+    /// Implement `Iterable` for a type that already implements `Iterator`, with the type as its own cursor.
+    MakeIteratorIterable,
     /// A `using` declaration makes a named implementation of another package count.
     ImportImplementation,
     /// A receiver that names the trait with its arguments determines every parameter of the implementation.
@@ -528,6 +532,8 @@ impl DiagnosticNoteKind {
             Self::NameArgument => "name_argument",
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
             Self::StoreValueBeforeLoop => "store_value_before_loop",
+            Self::MoveIterationSource => "move_iteration_source",
+            Self::MakeIteratorIterable => "make_iterator_iterable",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
             Self::WriteViewOfTrait => "write_view_of_trait",
             Self::ConsumeOwnedView => "consume_owned_view",

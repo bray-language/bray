@@ -802,6 +802,7 @@ impl DiagnosticKind {
             Self::CheckingMissingViewImplementation | Self::CheckingUnmetViewRefinement => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
+            Self::CheckingUniterableSource => Self::quality_source(&[ActualType], primary_components!(&[ActualType])),
             Self::CheckingImplementationNotImported => Self::quality_source(
                 &[DeclarationName, ActualType],
                 primary_components!(&[DeclarationName, ActualType]),

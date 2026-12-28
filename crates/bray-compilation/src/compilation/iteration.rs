@@ -407,48 +407,62 @@ impl Compilation {
         {
             let context = checker.binding_context();
             let requirement = implementation_requirement(context.semantic_values(), subject, definition, [], [])?;
+            let application = requirement.trait_application();
+            let site = OperationSite::new(context, bound, input.source);
 
-            let diagnostic = self.missing_iteration_diagnostic(
-                &OperationSite::new(context, bound, input.expression),
-                (subject, requirement.trait_application()),
-                input.source_type,
-            )?;
+            diagnostics.add(if definition == protocol.iterable_trait() {
+                let help = self.iteration_help(checker, input, evidence, cancellation)?;
 
-            let is_consumed = input.mode == IterationSourceMode::Move && subject == input.source_type;
-
-            let diagnostic = if is_consumed && self.iterates_when_borrowed(checker, input, evidence, cancellation)? {
-                diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StoreValueBeforeLoop))
+                self.uniterable_source_diagnostic(&site, (subject, application), input.source_type, help)?
             } else {
-                diagnostic
-            };
-
-            diagnostics.add(diagnostic);
+                self.missing_implementation_diagnostic(&site, &[subject], application)?
+            });
         }
 
         Ok((candidates, is_deferred))
     }
 
-    /// Whether an iteration could borrow the source that it consumes.
-    fn iterates_when_borrowed(
+    /// Says what would let an iteration go through a source that isn't `Iterable` the way the iteration takes it.
+    fn iteration_help(
         &self,
         checker: &CompilationCheckerContext<'_>,
         input: IterationInput,
         evidence: &[CheckedConstraintKind],
         cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
+    ) -> Result<DiagnosticNoteKind, FactQueryError> {
+        let protocol = input.protocol;
+
+        let implements = |subject, member: (TraitSymbolId, TraitCallableMemberSymbolId)| {
+            self.protocol_operations(
+                checker,
+                (subject, member.0),
+                member.1,
+                evidence,
+                cancellation,
+                &mut DiagnosticBag::new(),
+            )
+            .map(|(operations, _)| !operations.is_empty())
+        };
+
+        let (other_mode, help) = match input.mode {
+            IterationSourceMode::Move => (IterationSourceMode::Shared, DiagnosticNoteKind::StoreValueBeforeLoop),
+            IterationSourceMode::Shared | IterationSourceMode::Mutable => {
+                (IterationSourceMode::Move, DiagnosticNoteKind::MoveIterationSource)
+            }
+        };
+
         let values = checker.binding_context().semantic_values();
-        let borrow = iteration_subject_type(values, input.source_type, IterationSourceMode::Shared)?;
+        let other_subject = iteration_subject_type(values, input.source_type, other_mode)?;
 
-        let (iterables, _) = self.protocol_operations(
-            checker,
-            (borrow, input.protocol.iterable_trait()),
-            input.protocol.iterable_iterate(),
-            evidence,
-            cancellation,
-            &mut DiagnosticBag::new(),
-        )?;
+        if implements(other_subject, (protocol.iterable_trait(), protocol.iterable_iterate()))? {
+            return Ok(help);
+        }
 
-        Ok(!iterables.is_empty())
+        if implements(input.source_type, (protocol.iterator_trait(), protocol.iterator_next()))? {
+            return Ok(DiagnosticNoteKind::MakeIteratorIterable);
+        }
+
+        Ok(DiagnosticNoteKind::ImplementTraitOfView)
     }
 
     /// Returns the operation `member` of each implementation that provides a trait for a type, with a key of the
@@ -774,7 +788,7 @@ mod tests {
             selected
                 .diagnostics()
                 .iter()
-                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingMissingViewImplementation),
+                .any(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingUniterableSource),
             "{:?}",
             compilation.check_diagnostics()
         );
@@ -954,7 +968,7 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(*first.value(), None);
 
-        assert_goal_state_diagnostic_kind(first.diagnostics(), DiagnosticKind::CheckingMissingViewImplementation);
+        assert_goal_state_diagnostic_kind(first.diagnostics(), DiagnosticKind::CheckingUniterableSource);
     }
 
     #[test]
