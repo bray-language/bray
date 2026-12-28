@@ -114,7 +114,7 @@ impl LlvmCodeGenerator {
 
     pub(crate) fn prepare_module<'context>(
         &self,
-        request: CodegenRequest<'_>,
+        request: CodegenRequest<'context>,
         context: &'context Context,
     ) -> Result<Option<(Rc<LlvmTargetMachine>, Module<'context>)>, CodegenFailure> {
         let session = self.session(request.target(), request.options().optimization())?;
