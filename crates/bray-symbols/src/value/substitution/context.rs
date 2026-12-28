@@ -6,9 +6,9 @@ use crate::value::{
     TargetSizedIntegerType, TraitApplicationId, TypeData, TypeId,
 };
 use crate::{
-    ConstraintChoice, ConstraintSubject, SatisfiedConstraint, GenericArgument, GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionData, IdMap,
-    ImplementationRequirementKey, SelfTypeContext, SemanticReference, SemanticSymbol, SemanticValue, StaticReferenceId,
-    StaticReferenceSelection, SymbolIds,
+    ConstraintChoice, ConstraintSubject, GenericArgument, GenericOwnerId, GenericParameterSymbolId,
+    GenericSubstitutionData, IdMap, ImplementationRequirementKey, SatisfiedConstraint, SelfTypeContext,
+    SemanticReference, SemanticSymbol, SemanticValue, StaticReferenceId, StaticReferenceSelection, SymbolIds,
 };
 
 pub(in crate::value) enum Substitution<'a> {
@@ -153,7 +153,10 @@ impl<'a> SubstitutionMap<'a> {
 impl SubstitutionMap<'_> {
     /// Replaces the choices that refer to constraints whose subject this replaces. Removes those that no longer differ
     /// from what the current package selects.
-    fn choices(&mut self, choices: &[SatisfiedConstraint]) -> Result<Vec<SatisfiedConstraint>, SemanticValueStoreError> {
+    fn choices(
+        &mut self,
+        choices: &[SatisfiedConstraint],
+    ) -> Result<Vec<SatisfiedConstraint>, SemanticValueStoreError> {
         let mut replaced = Vec::with_capacity(choices.len());
 
         for satisfied in choices {
