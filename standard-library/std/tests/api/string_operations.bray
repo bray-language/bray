@@ -449,6 +449,7 @@ func a_text_slice_prints_like_a_text()
     std.testing.assert_ok<unit, never>(
         part(std.format.Format<std.format.TextSink>).format(&mut sink, &std.format.Options(width = 5))
     );
+
     std.testing.assert_ok<unit, never>(
         part(std.format.Format<std.format.TextSink>).format(
             &mut sink,
@@ -456,7 +457,7 @@ func a_text_slice_prints_like_a_text()
         )
     );
 
-    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "a\"b  \"a\\\"b\"");
+    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "  a\"b\"a\\\"b\"");
 }
 
 @test

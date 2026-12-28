@@ -1,7 +1,6 @@
 module std.string;
 
 using std.bytes;
-using std.character;
 
 /// What a search in a text can look for: a text, a part of a text, or a character.
 trait TextPattern
