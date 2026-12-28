@@ -9,7 +9,8 @@ static NEXT_FILE_SNAPSHOT: AtomicU64 = AtomicU64::new(1);
 use bray_diagnostics::{Diagnostic, DiagnosticArg, DiagnosticIoErrorKind, DiagnosticKind, SeverityKind};
 
 use crate::{
-    InterfaceArtifactHash, InterfaceValidationError, InterfaceValidationLimits, PackageImplementationArtifact,
+    InterfaceArtifactHash, InterfaceValidationError, InterfaceValidationLimits, InterfaceValidationPolicy,
+    PackageImplementationArtifact, ValidatedPackageInterface,
 };
 
 /// One immutable package artifact input, loaded only when its consumer demands it.
@@ -88,8 +89,8 @@ impl PackageArtifactInput {
         }
     }
 
-    /// Selects a packed artifact with an externally committed metadata identity.
-    pub fn packed_file(path: impl Into<PathBuf>, metadata_digest: [u8; 32]) -> Self {
+    /// Selects an artifact whose metadata has an externally committed identity.
+    pub fn committed_file(path: impl Into<PathBuf>, metadata_digest: [u8; 32]) -> Self {
         let mut input = Self::identified(path);
 
         input.metadata_digest = Some(metadata_digest);
@@ -135,7 +136,8 @@ impl PackageArtifactInput {
         self.expected_digest
     }
 
-    /// Reads and authenticates this input at most once within its immutable request.
+    /// Reads this input at most once within its immutable request and checks its full digest, when it has one.
+    /// The typed loaders check a metadata commitment, because only they know the framing it covers.
     pub fn read(&self) -> Result<Arc<[u8]>, PackageArtifactLoadError> {
         if let Some(bytes) = self.bytes.get() {
             return bytes.clone();
@@ -173,22 +175,23 @@ impl PackageArtifactInput {
                     }
                 }
 
-                if self.metadata_digest.is_some() {
-                    let artifact = PackageImplementationArtifact::try_from_bytes(
-                        Arc::clone(&bytes),
-                        InterfaceValidationLimits::default(),
-                    )
-                    .map_err(PackageArtifactLoadError::Validation)?;
-
-                    self.validate_metadata_digest(*artifact.artifact_hash())?;
-
-                    // A complete read owns immutable bytes, so share its parsed metadata with later demands.
-                    let _ = self.implementation.set(Ok(artifact));
-                }
-
                 Ok(bytes)
             })
             .clone()
+    }
+
+    /// Loads and validates an interface under one policy. A metadata commitment covers its header and directory, and
+    /// the directory holds the hash of each section.
+    pub fn load_interface(
+        &self,
+        policy: InterfaceValidationPolicy,
+    ) -> Result<ValidatedPackageInterface, PackageArtifactLoadError> {
+        let interface =
+            ValidatedPackageInterface::try_new(self.read()?, policy).map_err(PackageArtifactLoadError::Validation)?;
+
+        self.validate_metadata_digest(*interface.header().artifact_hash().as_bytes())?;
+
+        Ok(interface)
     }
 
     /// Loads and validates an implementation container through the common package path.
@@ -222,6 +225,7 @@ impl PackageArtifactInput {
             })
             .clone()
     }
+
     fn validate_metadata_digest(&self, actual: [u8; 32]) -> Result<(), PackageArtifactLoadError> {
         if let Some(expected) = self.metadata_digest
             && expected != actual
@@ -292,6 +296,48 @@ mod tests {
     }
 
     #[test]
+    fn interface_commitments_reject_other_metadata_and_changed_sections() {
+        let bundle = crate::test_support::package_interface_export_bundle();
+        let interface = crate::encode_package_interface(&bundle).expect("fixture package interface must encode");
+        let policy = crate::InterfaceValidationPolicy::new(bundle.language_revision());
+
+        let commitment = crate::ValidatedPackageInterface::metadata_digest(interface.bytes())
+            .expect("encoded interfaces have metadata");
+
+        let directory = bray_testing::temporary_directory();
+        let path = directory.path().join("library.brayi");
+
+        std::fs::write(&path, interface.bytes()).expect("fixture contents must be written");
+
+        let loaded = PackageArtifactInput::committed_file(&path, commitment)
+            .load_interface(policy)
+            .expect("the committed interface must load");
+
+        assert!(matches!(
+            PackageArtifactInput::committed_file(&path, [0; 32]).load_interface(policy),
+            Err(PackageArtifactLoadError::Validation(
+                InterfaceValidationError::ArtifactHashMismatch { .. }
+            ))
+        ));
+
+        let mut changed = interface.bytes().to_vec();
+
+        // The sections end where the directory starts.
+        let last = usize::try_from(loaded.header().directory_offset()).expect("fixture offset must fit") - 1;
+
+        changed[last] ^= 1;
+
+        std::fs::write(&path, &changed).expect("fixture contents must be written");
+
+        assert!(matches!(
+            PackageArtifactInput::committed_file(&path, commitment).load_interface(policy),
+            Err(PackageArtifactLoadError::Validation(
+                InterfaceValidationError::SectionContentHashMismatch { .. }
+            ))
+        ));
+    }
+
+    #[test]
     fn file_handles_load_on_demand_and_isolate_replaced_files() {
         let directory = bray_testing::temporary_directory();
         let path = directory.path().join("library.brayimpl");
@@ -337,11 +383,11 @@ mod tests {
     }
 
     #[test]
-    fn a_metadata_digest_identifies_a_packed_file() {
-        let first = PackageArtifactInput::packed_file("library.brayimpl", [1; 32]);
+    fn a_metadata_digest_identifies_a_committed_file() {
+        let first = PackageArtifactInput::committed_file("library.brayimpl", [1; 32]);
 
-        assert_eq!(first, PackageArtifactInput::packed_file("library.brayimpl", [1; 32]));
-        assert_ne!(first, PackageArtifactInput::packed_file("library.brayimpl", [2; 32]));
+        assert_eq!(first, PackageArtifactInput::committed_file("library.brayimpl", [1; 32]));
+        assert_ne!(first, PackageArtifactInput::committed_file("library.brayimpl", [2; 32]));
     }
 
     #[test]
@@ -389,7 +435,7 @@ mod tests {
 
             let input = match mode {
                 0 => PackageArtifactInput::file(&path, None),
-                1 => PackageArtifactInput::packed_file(&path, *artifact.artifact_hash()),
+                1 => PackageArtifactInput::committed_file(&path, *artifact.artifact_hash()),
                 _ => PackageArtifactInput::file(&path, Some(*blake3::hash(&original).as_bytes())),
             };
 

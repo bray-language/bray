@@ -137,6 +137,8 @@ define_diagnostic_categories! {
     ImportImplementation,
     /// A receiver that names the trait with its arguments determines every parameter of the implementation.
     NameTraitArguments,
+    /// Write the name of the parameter or field in front of the argument.
+    NameArgument,
     /// A box of a trait view can store only a value that can end anywhere.
     BoxDisposableValueInView,
     /// A trait is not a type, but a view of it or a type parameter with it can stand where a type does.
@@ -517,6 +519,7 @@ impl DiagnosticNoteKind {
             Self::ImplementTraitOfView => "implement_trait_of_view",
             Self::ImportImplementation => "import_implementation",
             Self::NameTraitArguments => "name_trait_arguments",
+            Self::NameArgument => "name_argument",
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
             Self::StoreValueBeforeLoop => "store_value_before_loop",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",

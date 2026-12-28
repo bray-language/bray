@@ -296,6 +296,8 @@ pub enum DiagnosticArgName {
     PatternCoverage,
     /// Exact reason a match arm or pattern alternative is unreachable.
     PatternUnreachability,
+    /// An argument written with the name that it needs.
+    NamedArgument,
     /// Stable source input category.
     SourceInputKind,
     /// Complete source-input request identity and origin.
@@ -451,6 +453,7 @@ impl DiagnosticArgName {
             Self::StorageAccess => "storage_access",
             Self::PatternCoverage => "pattern_coverage",
             Self::PatternUnreachability => "pattern_unreachability",
+            Self::NamedArgument => "named_argument",
             Self::SourceInputKind => "source_input_kind",
             Self::SourceInput => "source_input",
             Self::TextOffset => "text_offset",
@@ -673,4 +676,11 @@ pub enum DiagnosticArgValue {
     PatternCoverage(crate::DiagnosticPatternCoverage),
     /// Exact reason a match arm or pattern alternative is unreachable.
     PatternUnreachability(crate::DiagnosticPatternUnreachability),
+    /// An argument written with the name that it needs.
+    NamedArgument {
+        /// The parameter or field.
+        name: crate::DiagnosticName,
+        /// The argument as it is written.
+        value: crate::DiagnosticSnippet,
+    },
 }

@@ -1,5 +1,6 @@
 use bray_diagnostics::DiagnosticKind;
 use bray_messages::DiagnosticRenderer;
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 use super::support::fixtures::source_errors;
 use crate::test_support::compilation;
@@ -234,4 +235,138 @@ fn a_field_default_can_not_lead_a_clause_back_to_itself() {
         "#,
         &[(DiagnosticKind::CheckingRecursiveCondition, "requires(value <= limit())")],
     );
+}
+
+#[test]
+fn an_argument_that_needs_its_name_is_reported_with_the_name() {
+    let declarations = "module app;
+        struct Point { x: i32; }
+        impl Point { construct made(x: i32) -> Self { return { x = x }; } func moved(by: i32) -> i32 { return by; } }
+        union Token { Number(value: i64); Pair(pos first: i64, second: i64); Twin(x: i64, y: i64); }
+        func take(value: i32) {}
+        func both(pos first: i32, second: i32) {}
+        func pair(x: i32, y: i32) {}
+        trait Sized { func sized(by: i32) -> i32; }
+        impl PointSized = Point(Sized) { func sized(by: i32) -> i32 { return by; } }
+        func generic<T>(value: T) with(disposable<T>()) {}";
+
+    for (body, argument, message, help) in [
+        (
+            "let token = Token.Number(5);",
+            "5",
+            "the argument for 'value' needs its name",
+            "write `value = 5`",
+        ),
+        (
+            "let token: Token = Number(5);",
+            "5",
+            "the argument for 'value' needs its name",
+            "write `value = 5`",
+        ),
+        (
+            "let token: Token = .Number(5 + 1);",
+            "5 + 1",
+            "the argument for 'value' needs its name",
+            "write `value = 5 + 1`",
+        ),
+        (
+            "let token = Token.Pair(1, 2);",
+            "2",
+            "the argument for 'second' needs its name",
+            "write `second = 2`",
+        ),
+        (
+            "let made = Point.made(5);",
+            "5",
+            "the argument for 'x' needs its name",
+            "write `x = 5`",
+        ),
+        (
+            "let moved = point.moved(5);",
+            "5",
+            "the argument for 'by' needs its name",
+            "write `by = 5`",
+        ),
+        ("take(5);", "5", "the argument for 'value' needs its name", "write `value = 5`"),
+        (
+            "take(true);",
+            "true",
+            "the argument for 'value' needs its name",
+            "write `value = true`",
+        ),
+        (
+            "both(1, 2);",
+            "2",
+            "the argument for 'second' needs its name",
+            "write `second = 2`",
+        ),
+        (
+            "let size = point.sized(5);",
+            "5",
+            "the argument for 'by' needs its name",
+            "write `by = 5`",
+        ),
+        (
+            "let size = point(Sized).sized(5);",
+            "5",
+            "the argument for 'by' needs its name",
+            "write `by = 5`",
+        ),
+        (
+            "let act: func(value: i32) = take; act(5);",
+            "5",
+            "the argument for 'value' needs its name",
+            "write `value = 5`",
+        ),
+        ("pair(1, y = 2);", "1", "the argument for 'x' needs its name", "write `x = 1`"),
+        ("pair(1, x = 2);", "1", "the argument for 'y' needs its name", "write `y = 1`"),
+        (
+            "let token = Token.Twin(1, x = 2);",
+            "1",
+            "the argument for 'y' needs its name",
+            "write `y = 1`",
+        ),
+        (
+            "generic(5);",
+            "5",
+            "the argument for 'value' needs its name",
+            "write `value = 5`",
+        ),
+    ] {
+        let source = format!("{declarations} func caller(pos point: &Point) {{ {body} }}");
+        let compilation = compilation(&source);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUnnamedArgument);
+
+        assert_eq!(
+            source_errors(&source),
+            [(DiagnosticKind::CheckingUnnamedArgument, argument.to_owned())],
+            "{body}"
+        );
+
+        let error = diagnostics.iter().next().expect("the call has an error");
+        let rendered = DiagnosticRenderer::english().render(error);
+
+        assert_eq!(rendered.message(), message, "{body}");
+
+        assert_eq!(
+            rendered.notes().iter().map(|note| note.message()).collect::<Vec<_>>(),
+            [help],
+            "{body}"
+        );
+    }
+
+    // An argument that no parameter is left for has no name to add.
+    for body in [
+        "take(value = 1, 2);",
+        "both(1, second = 2, 3);",
+        "both(1, 2, 3, 4);",
+    ] {
+        assert_eq!(
+            source_errors(&format!("{declarations} func caller() {{ {body} }}")).len(),
+            1,
+            "{body}"
+        );
+    }
 }

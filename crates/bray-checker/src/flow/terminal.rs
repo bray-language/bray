@@ -246,7 +246,7 @@ impl TerminalScan<'_> {
 }
 
 /// The type of the value that a memory operation writes, if it writes one.
-pub const fn written_value(kind: &CheckedMemoryOperationKind) -> Option<TypeId> {
+const fn written_value(kind: &CheckedMemoryOperationKind) -> Option<TypeId> {
     match *kind {
         CheckedMemoryOperationKind::Write { pointee }
         | CheckedMemoryOperationKind::VolatileWrite { pointee, .. }

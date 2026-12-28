@@ -489,6 +489,8 @@ define_diagnostic_categories! {
     CheckingAmbiguousCandidate,
     /// Candidate parameter or operand types do not accept the supplied expressions.
     CheckingIncompatibleCandidate,
+    /// An argument without a name is given for a parameter or field that takes its value only by name.
+    CheckingUnnamedArgument,
     /// The selected target does not provide the required scalar representation.
     CheckingTargetRepresentationUnavailable,
     /// The selected target does not provide the required callable ABI.
@@ -1136,6 +1138,7 @@ impl DiagnosticKind {
             Self::CheckingUnknownUnionVariant => 7088,
             Self::CheckingAmbiguousCandidate => 7010,
             Self::CheckingIncompatibleCandidate => 7012,
+            Self::CheckingUnnamedArgument => 7313,
             Self::CheckingTargetRepresentationUnavailable => 7014,
             Self::CheckingTargetCallableAbiUnavailable => 7015,
             Self::CheckingTargetAlignmentUnsupported => 7016,
@@ -1578,6 +1581,7 @@ impl DiagnosticKind {
             Self::CheckingUnknownUnionVariant => "checking_unknown_union_variant",
             Self::CheckingAmbiguousCandidate => "checking_ambiguous_candidate",
             Self::CheckingIncompatibleCandidate => "checking_incompatible_candidate",
+            Self::CheckingUnnamedArgument => "checking_unnamed_argument",
             Self::CheckingTargetRepresentationUnavailable => "checking_target_representation_unavailable",
             Self::CheckingTargetCallableAbiUnavailable => "checking_target_callable_abi_unavailable",
             Self::CheckingTargetAlignmentUnsupported => "checking_target_alignment_unsupported",

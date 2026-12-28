@@ -10,7 +10,7 @@ use crate::NamedTypeSymbolId;
 
 /// How often a type may contain a larger version of itself before it counts as endless. A trait implementation can
 /// select the type of a part, so a type that grew a few times can still end.
-const ENDLESS_REPETITIONS: usize = 256;
+pub const ENDLESS_REPETITIONS: usize = 256;
 
 /// Visits a type and the types of its parts, each once and before the types of its own parts.
 ///

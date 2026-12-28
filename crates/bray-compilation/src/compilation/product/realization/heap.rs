@@ -200,7 +200,7 @@ mod tests {
             ("storage: i32?", "42, storage = supplied()", None),
             ("storage: i32? = none", "42", None),
             ("storage: i32", "42", Some(DiagnosticKind::CheckingIncompatibleCandidate)),
-            ("storage: i32", "42, 1", Some(DiagnosticKind::CheckingIncompatibleCandidate)),
+            ("storage: i32", "42, 1", Some(DiagnosticKind::CheckingUnnamedArgument)),
             (
                 "storage: i32",
                 "42, unknown = 1",

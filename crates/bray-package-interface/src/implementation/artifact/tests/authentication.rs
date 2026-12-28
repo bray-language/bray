@@ -122,7 +122,7 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
 
     std::fs::write(&path, &corrupt).expect("fixture contents must be written");
 
-    let artifact = crate::PackageArtifactInput::packed_file(&path, *pristine.artifact_hash())
+    let artifact = crate::PackageArtifactInput::committed_file(&path, *pristine.artifact_hash())
         .load_implementation()
         .expect("fixture implementation must load");
 
@@ -192,7 +192,7 @@ fn packed_metadata_and_full_digest_promises_are_distinct_and_enforced() {
     std::fs::write(&path, &bytes).expect("fixture contents must be written");
 
     assert!(matches!(
-        crate::PackageArtifactInput::packed_file(&path, [0; 32]).load_implementation(),
+        crate::PackageArtifactInput::committed_file(&path, [0; 32]).load_implementation(),
         Err(crate::PackageArtifactLoadError::Validation(
             InterfaceValidationError::ArtifactHashMismatch { .. }
         ))
@@ -212,7 +212,7 @@ fn packed_metadata_and_full_digest_promises_are_distinct_and_enforced() {
     std::fs::write(&path, damaged).expect("fixture contents must be written");
 
     assert!(
-        crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash())
+        crate::PackageArtifactInput::committed_file(&path, *artifact.artifact_hash())
             .load_implementation()
             .is_ok()
     );
