@@ -61,7 +61,7 @@ fn generic_code_copies_only_what_a_directive_makes_copyable() {
         kinds,
         [
             DiagnosticKind::CheckingCopyContractImplemented,
-            DiagnosticKind::CheckingNoApplicableCandidate,
+            DiagnosticKind::CheckingTypeLacksTrait,
         ]
     );
 }

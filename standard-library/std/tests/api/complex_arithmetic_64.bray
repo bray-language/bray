@@ -1,5 +1,7 @@
 trusted module bray.standard_library_tests.complex_arithmetic;
 
+using std.testing;
+
 func add_64(pos left: c64, pos right: c64) -> c64
 {
     return left + right;
@@ -44,32 +46,32 @@ func ordinary_complex_64_operators_and_compound_assignments_execute()
     let squared: c64 = 0.0 + 2.0i;
     let negative: c64 = -3.0 - 4.0i;
 
-    assert(add_64(left, right) == sum);
-    assert(subtract_64(left, right) == difference);
-    assert(multiply_64(left, right) == product);
-    assert(divide_64(left, right) == quotient);
-    assert(power_64(right, exponent) == squared);
-    assert(-left == negative);
-    assert(PRODUCT_64 == product);
-    assert(QUOTIENT_64 == quotient);
-    assert(POWER_64 == squared);
-    assert(generic_complex_product<c64>(left, right) == product);
-    assert(generic_complex_quotient<c64>(left, right) == quotient);
-    assert(generic_complex_power<c64>(right, exponent) == squared);
-    assert(generic_complex_negation<c64>(left) == negative);
+    std.testing.assert_equal(&add_64(left, right), &sum);
+    std.testing.assert_equal(&subtract_64(left, right), &difference);
+    std.testing.assert_equal(&multiply_64(left, right), &product);
+    std.testing.assert_equal(&divide_64(left, right), &quotient);
+    std.testing.assert_equal(&power_64(right, exponent), &squared);
+    std.testing.assert_equal(&-left, &negative);
+    std.testing.assert_equal(&PRODUCT_64, &product);
+    std.testing.assert_equal(&QUOTIENT_64, &quotient);
+    std.testing.assert_equal(&POWER_64, &squared);
+    std.testing.assert_equal(&generic_complex_product<c64>(left, right), &product);
+    std.testing.assert_equal(&generic_complex_quotient<c64>(left, right), &quotient);
+    std.testing.assert_equal(&generic_complex_power<c64>(right, exponent), &squared);
+    std.testing.assert_equal(&generic_complex_negation<c64>(left), &negative);
 
     let mut assigned = left;
 
     assigned += right;
-    assert(assigned == sum);
+    std.testing.assert_equal(&assigned, &sum);
     assigned -= right;
-    assert(assigned == left);
+    std.testing.assert_equal(&assigned, &left);
     assigned *= right;
-    assert(assigned == product);
+    std.testing.assert_equal(&assigned, &product);
     assigned /= right;
-    assert(assigned == left);
+    std.testing.assert_equal(&assigned, &left);
     assigned **= exponent;
-    assert(assigned == -7.0 + 24.0i);
+    std.testing.assert_equal(&assigned, &(-7.0 + 24.0i));
 }
 
 // A negative real part swaps the roles of the two parts of the root.
@@ -81,6 +83,6 @@ trusted func complex_64_square_root_of_a_negative_real_part_executes()
     let root = power_64(base, half);
     let (real, imaginary): (u128, u128) = internal std.format.complex64_bits(&root);
 
-    assert(real == 0x3e78c3ba);
-    assert(imaginary == 0x3f83b913);
+    std.testing.assert_equal(&real, &0x3e78c3ba);
+    std.testing.assert_equal(&imaginary, &0x3f83b913);
 }

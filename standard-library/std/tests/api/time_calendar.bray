@@ -23,7 +23,7 @@ func parsed_date(pos text: string) -> std.time.Date
 @test
 func dates_exist_only_on_the_calendar()
 {
-    assert(date(2000, 2, 29).day() == 29);
+    std.testing.assert_equal(&date(2000, 2, 29).day(), &29);
     assert(std.time.Date(1900, 2, 29) matches none);
     assert(std.time.Date(2023, 2, 29) matches none);
     assert(std.time.Date(2024, 4, 31) matches none);
@@ -32,7 +32,7 @@ func dates_exist_only_on_the_calendar()
     assert(std.time.Date(2024, 1, 0) matches none);
     assert(std.time.Date(32768, 1, 1) matches none);
     assert(std.time.Date(-32768, 1, 1) matches none);
-    assert(date(-32767, 1, 1).year() == -32767);
+    std.testing.assert_equal(&date(-32767, 1, 1).year(), &-32767);
 }
 
 @test
@@ -55,15 +55,15 @@ func periods_move_months_before_days()
 @test
 func timestamps_count_seconds_in_every_year()
 {
-    assert(timestamp("0000-01-01T00:00:00Z").seconds() == -62167219200);
-    assert(timestamp("0001-01-01T00:00:00Z").seconds() == -62135596800);
-    assert(timestamp("1677-09-21T00:12:43Z").seconds() == -9223372037);
-    assert(timestamp("1678-01-01T00:00:00Z").seconds() == -9214560000);
-    assert(timestamp("1969-12-31T23:59:59Z").seconds() == -1);
-    assert(timestamp("2000-02-29T00:00:00Z").seconds() == 951782400);
-    assert(timestamp("2262-04-11T23:47:17Z").seconds() == 9223372037);
-    assert(timestamp("2263-01-01T00:00:00Z").seconds() == 9246182400);
-    assert(timestamp("9999-12-31T23:59:59Z").seconds() == 253402300799);
+    std.testing.assert_equal(&timestamp("0000-01-01T00:00:00Z").seconds(), &-62167219200);
+    std.testing.assert_equal(&timestamp("0001-01-01T00:00:00Z").seconds(), &-62135596800);
+    std.testing.assert_equal(&timestamp("1677-09-21T00:12:43Z").seconds(), &-9223372037);
+    std.testing.assert_equal(&timestamp("1678-01-01T00:00:00Z").seconds(), &-9214560000);
+    std.testing.assert_equal(&timestamp("1969-12-31T23:59:59Z").seconds(), &-1);
+    std.testing.assert_equal(&timestamp("2000-02-29T00:00:00Z").seconds(), &951782400);
+    std.testing.assert_equal(&timestamp("2262-04-11T23:47:17Z").seconds(), &9223372037);
+    std.testing.assert_equal(&timestamp("2263-01-01T00:00:00Z").seconds(), &9246182400);
+    std.testing.assert_equal(&timestamp("9999-12-31T23:59:59Z").seconds(), &253402300799);
 }
 
 @test
@@ -71,8 +71,8 @@ func timestamps_before_1970_count_nanoseconds_forward()
 {
     let early: std.time.Timestamp = timestamp("1969-12-31T23:59:58.25Z");
 
-    assert(early.seconds() == -2);
-    assert(early.nanoseconds() == 250000000);
+    std.testing.assert_equal(&early.seconds(), &-2);
+    std.testing.assert_equal(&early.nanoseconds(), &250000000);
     assert(early.to_rfc3339() == "1969-12-31T23:59:58.25Z");
     assert(early < std.time.Timestamp(-1));
 
@@ -110,8 +110,8 @@ func local_times_convert_at_an_offset() -> Result<unit, std.time.ParseError>
 
     let moment: std.time.Timestamp = local.at_offset(offset);
 
-    assert(moment.seconds() == 1709190296);
-    assert(moment.nanoseconds() == 125000000);
+    std.testing.assert_equal(&moment.seconds(), &1709190296);
+    std.testing.assert_equal(&moment.nanoseconds(), &125000000);
     assert(moment.local_at(offset) == local);
     assert(moment.to_rfc3339(offset) == "2024-02-29T12:34:56.125+05:30");
     assert(std.time.UtcOffset(seconds = 86400) matches none);
@@ -135,14 +135,17 @@ func dates_and_times_round_trip_through_text()
         "-032767-01-01",
     ]
     {
-        assert(parsed_date(text).to_iso8601() == text);
+        std.testing.assert_equal(&parsed_date(text).to_iso8601(), &text);
     }
 
     for text in ["00:00:00", "23:59:59.999999999", "12:34:56.125", "12:34:56.000000001"]
     {
         let time: Result<std.time.TimeOfDay, std.time.ParseError> = std.time.TimeOfDay.parse(&text);
 
-        assert(std.testing.assert_ok<std.time.TimeOfDay, std.time.ParseError>(time).to_iso8601() == text);
+        std.testing.assert_equal(
+            &std.testing.assert_ok<std.time.TimeOfDay, std.time.ParseError>(time).to_iso8601(),
+            &text
+        );
     }
 }
 
@@ -166,7 +169,7 @@ func parsing_reports_the_first_wrong_byte()
             std.time.Date.parse(&text)
         );
 
-        assert(error.offset() == offset);
+        std.testing.assert_equal(&error.offset(), &offset);
     }
 
     for (text, offset) in [
@@ -186,7 +189,7 @@ func parsing_reports_the_first_wrong_byte()
             std.time.Timestamp.parse(&text)
         );
 
-        assert(error.offset() == offset);
+        std.testing.assert_equal(&error.offset(), &offset);
     }
 }
 

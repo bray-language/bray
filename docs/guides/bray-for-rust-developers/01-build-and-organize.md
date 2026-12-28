@@ -652,6 +652,7 @@ Create `tests/inventory.bray`:
 @test
 module tests;
 
+using std.testing;
 using stock.inventory;
 
 @test
@@ -665,7 +666,7 @@ func adds_stock()
 
     stock.inventory.add(&mut oats, amount = 2);
 
-    assert(oats.quantity == 3);
+    std.testing.assert_equal(&oats.quantity, &3);
 }
 ```
 
@@ -699,7 +700,7 @@ Keep the expected quantity at `3`, then run:
 bray test --product tests
 ```
 
-The assertion fails, as it should. Now restore the amount to `2` and run the test again to confirm it passes again.
+The test fails, as it should, and `assert_equal` shows both values: `expected 3, but found 2`. Now restore the amount to `2` and run the test again to confirm it passes again.
 
 ## Next up
 

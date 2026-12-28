@@ -12,12 +12,12 @@ trusted func c_wide_strings_encode_and_validate_target_text() -> Result<unit, st
     let units: &[std.ffi.c.WideChar] = borrowed.as_units_with_nul();
     let decoded: string = try borrowed.to_string();
 
-    assert(units.length() == 4);
-    assert(units[0].value() == 65);
-    assert(units[1].value() == 55_357);
-    assert(units[2].value() == 56_832);
-    assert(units[3].value() == 0);
-    assert(decoded == "A😀");
+    std.testing.assert_equal(&units.length(), &4);
+    std.testing.assert_equal(&units[0].value(), &65);
+    std.testing.assert_equal(&units[1].value(), &55_357);
+    std.testing.assert_equal(&units[2].value(), &56_832);
+    std.testing.assert_equal(&units[3].value(), &0);
+    std.testing.assert_equal(&decoded, &"A😀");
 
     let invalid_units: [std.ffi.c.WideChar; 2] = [
         std.ffi.c.WideChar.wrap_integer(55_296),

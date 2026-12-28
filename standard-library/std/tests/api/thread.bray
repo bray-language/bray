@@ -151,7 +151,7 @@ func native_thread_returns_a_typed_value()
 
     let value: i32 = std.testing.assert_completed<i32>(thread.join());
 
-    assert(value == 37);
+    std.testing.assert_equal(&value, &37);
 }
 
 @test
@@ -160,14 +160,14 @@ async func native_thread_run_bridges_to_async_execution()
     let running: Task<Result<i32, std.thread.ThreadError>> = std.thread.run<i32, i32>(return_value, 39).start();
     let value: i32 = std.testing.assert_ok<i32, std.thread.ThreadError>(try await running.join());
 
-    assert(value == 39);
+    std.testing.assert_equal(&value, &39);
 }
 
 @test
 func main_native_thread_identity_is_stable()
 {
     assert(std.thread.is_main());
-    assert(std.thread.current_id() == std.thread.main_id());
+    std.testing.assert_equal(&std.thread.current_id(), &std.thread.main_id());
 }
 
 @test
@@ -175,7 +175,7 @@ func native_platform_identity_is_stable_and_distinguishes_concurrent_threads()
 {
     let expected: u64 = std.thread.current_platform_identity();
 
-    assert(std.thread.current_platform_identity() == expected);
+    std.testing.assert_equal(&std.thread.current_platform_identity(), &expected);
 
     let mut thread: std.thread.Thread<u64> = std.testing.assert_ok<std.thread.Thread<u64>, std.thread.ThreadError>(
         std.thread.start<unit, u64>(observe_platform_identity, unit)
@@ -195,7 +195,7 @@ async func native_thread_run_lends_a_borrow_until_the_thread_ends()
         std.testing.assert_ok<bool, std.thread.ThreadError>(await std.thread.run<&i32, bool>(retain_borrow, &value))
     );
 
-    assert(value == 41);
+    std.testing.assert_equal(&value, &41);
 }
 
 @test
@@ -214,9 +214,9 @@ func concurrency_model_native_thread_identity_and_exact_thread_cleanup_are_obser
 
     let identity: std.thread.Id = std.testing.assert_completed<std.thread.Id>(thread.join());
 
-    assert(identity == expected);
+    std.testing.assert_equal(&identity, &expected);
 
-    assert(core.atomic.load<u32, 1>(&TERMINAL_OBSERVATION) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&TERMINAL_OBSERVATION), &1);
 }
 
 @test
@@ -230,7 +230,7 @@ func native_thread_panic_is_reported_to_the_owner()
 
     _ = std.testing.assert_panicked<unit>(thread.join());
 
-    assert(core.atomic.load<u32, 1>(&PANIC_STATE_CLEANUPS) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&PANIC_STATE_CLEANUPS), &1);
 }
 
 @test
@@ -249,7 +249,7 @@ func native_thread_cancellation_reaches_a_checkpoint()
     }
 
     std.testing.assert_cancelled<unit>(thread.cancel());
-    assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<0>) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<0>), &1);
 }
 
 @test
@@ -269,7 +269,7 @@ func native_thread_finalization_accepts_cooperative_cancellation()
         }
     }
 
-    assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<1>) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<1>), &1);
 }
 
 internal struct CheckpointedCleanup
@@ -286,7 +286,7 @@ internal struct CheckpointedCleanup
 
         let mut waiting = thread;
 
-        assert(std.testing.assert_completed<i32>(waiting.join()) == 5);
+        std.testing.assert_equal(&std.testing.assert_completed<i32>(waiting.join()), &5);
 
         _ = core.atomic.fetch_add<u32, 3>(&STARTED_THREAD_CLEANUPS<2>, 1);
     }
@@ -319,7 +319,7 @@ func cancelled_native_thread_completes_a_finalizer_that_reaches_checkpoints()
     }
 
     std.testing.assert_cancelled<unit>(thread.cancel());
-    assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<2>) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<2>), &1);
 }
 
 @test
@@ -343,7 +343,7 @@ async func cancelling_native_thread_run_cancels_the_owned_thread()
     }
 
     std.testing.assert_cancelled<Result<unit, std.thread.ThreadError>>(await running.cancel());
-    assert(core.atomic.load<u32, 1>(&cleanups) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&cleanups), &1);
 }
 
 @test
@@ -364,7 +364,7 @@ func native_thread_wake_publishes_one_park_token()
 
     let value: i32 = std.testing.assert_completed<i32>(thread.join());
 
-    assert(value == 43);
+    std.testing.assert_equal(&value, &43);
 }
 
 @test
@@ -401,6 +401,6 @@ func native_thread_realizes_distinct_generic_thread_statics()
 
     let (first, second) = values;
 
-    assert(first == 7);
-    assert(second == 11);
+    std.testing.assert_equal(&first, &7);
+    std.testing.assert_equal(&second, &11);
 }

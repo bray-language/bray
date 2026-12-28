@@ -13,7 +13,7 @@ func optional_real_and_complex_formatting_use_the_canonical_sink()
     let positive: c256 = 1.5 + 2.25i;
 
     assert(complex != positive);
-    assert(complex == complex);
+    std.testing.assert_equal(&complex, &complex);
 
     let mut storage: bytes<64> = [0; 64];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
@@ -53,7 +53,7 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
             >(&mut sink)
         );
 
-        assert(sink.finish() == 4935);
+        std.testing.assert_equal(&sink.finish(), &4935);
     }
 
     assert(std.bytes.equals(&storage[..20], "11897314953572317650".as_bytes()));
@@ -68,7 +68,7 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
             >(&mut sink)
         );
 
-        assert(sink.finish() == 16496);
+        std.testing.assert_equal(&sink.finish(), &16496);
     }
 
     assert(std.bytes.equals(&storage[..3], "0.0".as_bytes()));

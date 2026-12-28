@@ -2656,7 +2656,19 @@ fn standard_memory_surface_exports_uninitialized_storage() {
 #[test]
 fn standard_memory_api_fixture_checks() {
     let compilation = memory_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/testing.bray"),
+        // The real functions show the values, so they need the formatting library.
+        r#"
+            module std.testing;
+
+            func assert_equal<T>(pos actual: &T, pos expected: &T) with(T: Equatable<T>) {}
+
+            func assert_ok<T, E>(pos result: Result<T, E>) -> T
+            {
+                loop
+                {
+                }
+            }
+        "#,
         include_str!("../../../../../../../standard-library/std/tests/api/memory.bray"),
     ]);
 

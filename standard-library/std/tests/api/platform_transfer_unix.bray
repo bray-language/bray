@@ -11,13 +11,13 @@ using std.testing;
 @test
 func descriptor_requests_are_bounded_without_signed_wraparound()
 {
-    assert(internal std.platform.descriptor_request_length(0) == 0);
-    assert(internal std.platform.descriptor_request_length(3) == 3);
-    assert(internal std.platform.descriptor_request_length(u64.MAX >> 1) == usize.MAX >> 1);
+    std.testing.assert_equal(&internal std.platform.descriptor_request_length(0), &0);
+    std.testing.assert_equal(&internal std.platform.descriptor_request_length(3), &3);
+    std.testing.assert_equal(&internal std.platform.descriptor_request_length(u64.MAX >> 1), &(usize.MAX >> 1));
 
-    assert(internal std.platform.descriptor_request_length((u64.MAX >> 1) + 1) == usize.MAX >> 1);
+    std.testing.assert_equal(&(internal std.platform.descriptor_request_length((u64.MAX >> 1) + 1)), &(usize.MAX >> 1));
 
-    assert(internal std.platform.descriptor_request_length(u64.MAX) == usize.MAX >> 1);
+    std.testing.assert_equal(&internal std.platform.descriptor_request_length(u64.MAX), &(usize.MAX >> 1));
 }
 
 @test
@@ -34,8 +34,8 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
         transferred = std.memory.address_of_mut<u64>(&mut transferred),
     );
 
-    assert(empty_read.category == 0);
-    assert(transferred == 0);
+    std.testing.assert_equal(&empty_read.category, &0);
+    std.testing.assert_equal(&transferred, &0);
 
     transferred = 99;
 
@@ -46,8 +46,8 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
         transferred = std.memory.address_of_mut<u64>(&mut transferred),
     );
 
-    assert(empty_write.category == 0);
-    assert(transferred == 0);
+    std.testing.assert_equal(&empty_write.category, &0);
+    std.testing.assert_equal(&transferred, &0);
 
     transferred = 99;
 
@@ -59,8 +59,8 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
     );
 
     assert(failed_read.category != 0);
-    assert(failed_read.native_code == 9);
-    assert(transferred == 0);
+    std.testing.assert_equal(&failed_read.native_code, &9);
+    std.testing.assert_equal(&transferred, &0);
 
     transferred = 99;
 
@@ -75,8 +75,8 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
     );
 
     assert(failed_write.category != 0);
-    assert(failed_write.native_code == 9);
-    assert(transferred == 0);
+    std.testing.assert_equal(&failed_write.native_code, &9);
+    std.testing.assert_equal(&transferred, &0);
 
     let partial: usize = std.testing.assert_ok<usize, std.io.IoError>(
         internal std.io.checked_transfer(
@@ -87,7 +87,7 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
         )
     );
 
-    assert(partial == 3);
+    std.testing.assert_equal(&partial, &3);
 
     let eof: usize = std.testing.assert_ok<usize, std.io.IoError>(
         internal std.io.checked_transfer(
@@ -98,7 +98,7 @@ trusted func descriptor_zero_length_and_failure_preserve_progress()
         )
     );
 
-    assert(eof == 0);
+    std.testing.assert_equal(&eof, &0);
 }
 
 trusted func assert_interrupted_transfer()
@@ -109,7 +109,7 @@ trusted func assert_interrupted_transfer()
         internal std.io.checked_transfer(status, transferred = 0, maximum = 4, require_progress = false)
     );
 
-    assert(error.kind == std.io.IoErrorKind.Interrupted);
-    assert(std.testing.assert_present<i64>(error.native_code) == 4);
-    assert(error.transferred == 0);
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.Interrupted);
+    std.testing.assert_equal(&std.testing.assert_present<i64>(error.native_code), &4);
+    std.testing.assert_equal(&error.transferred, &0);
 }

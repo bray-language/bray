@@ -2,6 +2,7 @@
 module bray.standard_library_tests.failure_text;
 
 using std.collection;
+using std.testing;
 using std.thread;
 
 @test
@@ -85,14 +86,14 @@ func thread_errors_differ_by_reason_and_code_and_can_be_counted() -> Result<unit
 
     let refused: std.thread.ThreadError = std.thread.ThreadError.Creation(failure);
 
-    assert(refused == std.thread.ThreadError.Creation(failure));
+    std.testing.assert_equal(&refused, &std.thread.ThreadError.Creation(failure));
     assert(refused != std.thread.ThreadError.Creation(unknown));
     assert(std.thread.ThreadError.Capacity != std.thread.ThreadError.Creation(unknown));
-    assert(std.thread.ThreadError.Capacity == std.thread.ThreadError.Capacity);
+    std.testing.assert_equal(&std.thread.ThreadError.Capacity, &std.thread.ThreadError.Capacity);
 
     let unnamed: std.thread.ThreadNameError = std.thread.ThreadNameError.Platform(unknown);
 
-    assert(unnamed == std.thread.ThreadNameError.Platform(unknown));
+    std.testing.assert_equal(&unnamed, &std.thread.ThreadNameError.Platform(unknown));
     assert(unnamed != std.thread.ThreadNameError.Platform(failure));
     assert(unnamed != std.thread.ThreadNameError.Invalid);
 
@@ -105,8 +106,8 @@ func thread_errors_differ_by_reason_and_code_and_can_be_counted() -> Result<unit
     counts.get_or_insert(std.thread.ThreadError.Capacity, 0).* += 1;
     counts.get_or_insert(refused, 0).* += 1;
 
-    assert(counts.get(&refused, default = &0) == 2);
-    assert(counts.length() == 2);
+    std.testing.assert_equal(counts.get(&refused, default = &0), &2);
+    std.testing.assert_equal(&counts.length(), &2);
 
     let mut names: std.collection.HashMap<std.thread.ThreadNameError, i32> = std.collection.HashMap<
         std.thread.ThreadNameError,

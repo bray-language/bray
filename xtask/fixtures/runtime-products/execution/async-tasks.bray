@@ -174,7 +174,11 @@ trusted async func main()
     try await first.join();
     try await second.join();
 
-    let value: i32 = std.testing.assert_ok<i32, i32>(try await result_task.join());
+    let value: i32 = match consume try await result_task.join()
+    {
+        case Ok(value) { yield value; }
+        case Error(_) { std.testing.fail(&"the task must succeed"); }
+    };
 
     assert(value == 42);
 

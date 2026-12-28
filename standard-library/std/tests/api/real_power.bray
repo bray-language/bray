@@ -1,5 +1,7 @@
 trusted module bray.standard_library_tests.real_power;
 
+using std.testing;
+
 func generic_power<Value>(pos base: Value, pos exponent: Value) -> Value(Exponentiate<Value>).Output
     with(Value: Exponentiate<Value>, disposable<Value>())
 {
@@ -17,6 +19,6 @@ func integer_powers_keep_their_native_dispatch()
     let base: i64 = 2;
     let exponent: i64 = 10;
 
-    assert(integer_power(base, exponent) == 1024);
-    assert(generic_power<i64>(base, exponent) == 1024);
+    std.testing.assert_equal(&integer_power(base, exponent), &1024);
+    std.testing.assert_equal(&generic_power<i64>(base, exponent), &1024);
 }

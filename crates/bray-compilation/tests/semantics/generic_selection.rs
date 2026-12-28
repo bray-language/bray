@@ -4,8 +4,10 @@ use crate::test_support::{
     source_trait_callable_fulfillment_body_key,
 };
 use bray_bound_tree::SemanticSelection;
-use bray_diagnostics::{DiagnosticKind, DiagnosticSelectionRejectionReason};
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, DiagnosticSelectionRejectionReason};
+use bray_messages::DiagnosticRenderer;
 use bray_symbols::{NamedTypeSymbolId, TypeData};
+use bray_testing::assert_goal_state_diagnostic_kind;
 
 #[test]
 fn generic_calls_infer_arguments_from_trait_fulfillment_receivers() {
@@ -112,11 +114,173 @@ fn missing_generic_constraint_evidence_remains_anchored_to_the_call() {
 
     let diagnostic = selections
         .diagnostics()
-        .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+        .by_kind(DiagnosticKind::CheckingTypeLacksTrait)
         .next()
         .unwrap_or_else(|| panic!("missing evidence must reject the call"));
 
     assert!(diagnostic.primary_span().is_some(), "{diagnostic:#?}");
+}
+
+#[test]
+fn an_unresolved_name_or_an_endless_implementation_ends_the_search_for_a_missing_trait() {
+    let kinds = |declarations: &str, argument: &str| {
+        let source = format!(
+            "
+                module app;
+
+                trait Shown {{ func show(); }}
+
+                struct Loop<T> {{ value: T; }}
+
+                {declarations}
+
+                func shown<T>(pos value: &T) with(T: Shown) {{}}
+                func caller(pos value: &Loop<{argument}>) {{ shown(value); }}
+            "
+        );
+
+        diagnostic_kinds(compilation(&source).check_diagnostics())
+    };
+
+    assert_eq!(kinds("", "Missing"), [DiagnosticKind::BindingUnresolvedName]);
+
+    // The unresolved name says nothing about the other argument.
+    let other = "
+        struct Plain {}
+
+        func both<T, U>(pos value: &T, pos other: &U) with(T: Shown, U: Shown) {}
+        func other_caller(pos value: &Loop<Missing>, pos plain: &Plain) { both(value, plain); }
+    ";
+
+    let found = kinds(other, "Missing");
+
+    assert!(found.contains(&DiagnosticKind::CheckingTypeLacksTrait), "{found:?}");
+
+    let endless = "impl LoopShown = Loop<T>(Shown) with(Loop<Loop<T>>: Shown) { func show() {} }";
+
+    assert!(kinds(endless, "u32").contains(&DiagnosticKind::CheckingTypeLacksTrait));
+}
+
+#[test]
+fn a_call_names_the_trait_that_a_type_lacks() {
+    let source = |call: &str| {
+        format!(
+            r#"
+                module app;
+
+                trait Shown<Target> {{ func show(); }}
+                trait Named {{ func name(); }}
+                trait Source {{ type Item; func item() -> &Item; }}
+
+                struct Plain {{ value: u32; }}
+                struct Labeled {{ value: u32; }}
+                struct Wrap<T> {{ value: T; }}
+
+                @copy
+                struct Pair<T> {{ value: T; }}
+
+                impl WrapEquals = Wrap<T>(Equatable<Wrap<T>>) with(T: Equatable<T>)
+                {{
+                    func equals(pos rhs: &Wrap<T>) -> bool {{ return self.value == rhs.value; }}
+                }}
+
+                impl PlainNamed = Plain(Named) {{ func name() {{}} }}
+                impl WrapNamed = Wrap<T>(Named) with(T: Named) {{ func name() {{}} }}
+
+                func both<T>(pos value: &T) with(T: Named, T: Shown<u32>) {{}}
+                func named<T>(pos value: &T) with(T: Named) {{}}
+                func equal<T>(pos value: &T) with(T: Equatable<T>) {{}}
+                func copied<T>(pos value: &T) with(T: Copyable) {{}}
+
+                func call<T, S>(
+                    pos plain: &Plain,
+                    pos labeled: &Labeled,
+                    pos open: &T,
+                    pos source: &S,
+                    pos labels: &Wrap<Wrap<Labeled>>,
+                    pos wrapped: &Wrap<T>,
+                    pos plains: &Wrap<Plain>,
+                    pos several: &[Plain; 2],
+                    pos tuple: &(u32, Plain),
+                    pos open_tuple: &(T, u32),
+                    pos pair: &Pair<(u32, Plain)>,
+                    pos open_pair: &Pair<T>,
+                    pos absent: &T?,
+                    pos shown: &view Named,
+                )
+                    with(S: Source)
+                {{
+                    {call};
+                }}
+            "#
+        )
+    };
+
+    let implement = Some(DiagnosticNoteKind::ImplementTraitForCall);
+    let constrain = Some(DiagnosticNoteKind::ConstrainTypeParameter);
+    let mark = Some(DiagnosticNoteKind::DeclareCopyDirective);
+
+    for (call, needed, actual, note) in [
+        ("both(plain)", "app.Shown<u32>", "app.Plain", implement),
+        ("both<Plain>(plain)", "app.Shown<u32>", "app.Plain", implement),
+        ("both(labeled)", "app.Named", "app.Labeled", implement),
+        ("both(open)", "app.Named", "T", constrain),
+        // The part of a type that lacks the trait is what the program has to change.
+        ("named(labels)", "app.Named", "app.Labeled", implement),
+        ("named(wrapped)", "app.Named", "T", constrain),
+        // The built-in implementation for every type that is a range element says nothing about these.
+        ("equal(plain)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(plains)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(several)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(tuple)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(open_tuple)", "Equatable<T>", "T", constrain),
+        ("copied(plain)", "Copyable", "app.Plain", mark),
+        ("copied(pair)", "Copyable", "app.Plain", mark),
+        ("copied(open_pair)", "Copyable", "T", constrain),
+        ("copied(absent)", "Copyable", "T", constrain),
+        ("copied(shown)", "Copyable", "view app.Named", None),
+        ("named(source.item())", "app.Named", "S(app.Source).Item", constrain),
+    ] {
+        let compilation = compilation(&source(call));
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingTypeLacksTrait);
+
+        let [diagnostic] = diagnostics.iter().collect::<Vec<_>>()[..] else {
+            panic!("{call}: {diagnostics:#?}");
+        };
+
+        assert_eq!(
+            DiagnosticRenderer::english().render(diagnostic).message(),
+            format!("this call needs a type that implements {needed}, but {actual} doesn't implement it")
+        );
+
+        assert_eq!(diagnostic.notes().first().map(|note| note.kind()), note, "{call}");
+    }
+
+    // A default member can only ask for the trait.
+    let default = "
+        module app;
+
+        trait Named { func name(); }
+        trait Default { func go() { named(&self); } }
+
+        func named<T>(pos value: &T) with(T: Named) {}
+    ";
+
+    let application = compilation(default);
+
+    let [diagnostic] = application.check_diagnostics().iter().collect::<Vec<_>>()[..] else {
+        panic!("{:#?}", application.check_diagnostics());
+    };
+
+    assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingTypeLacksTrait);
+    assert_eq!(diagnostic.notes().first().map(|note| note.kind()), constrain);
+
+    // The type of the argument is wrong here, so a missing trait isn't the reason.
+    let kinds = diagnostic_kinds(compilation(&source("both(3, 4)")).check_diagnostics());
+
+    assert!(!kinds.contains(&DiagnosticKind::CheckingTypeLacksTrait), "{kinds:?}");
 }
 
 #[test]
@@ -466,21 +630,18 @@ fn a_constraint_that_nothing_decides_is_not_satisfied() {
 
     assert!(valid.check_diagnostics().is_empty(), "{:#?}", valid.check_diagnostics());
 
-    for call in [
-        "need<First<Low>>()",
-        "need<First<T>>()",
-        "above<N>()",
-        "sized<T>()",
-        "both<T, N>()",
-        "both<T, 2>()",
+    for (call, expected) in [
+        ("need<First<Low>>()", DiagnosticKind::CheckingTypeLacksTrait),
+        ("need<First<T>>()", DiagnosticKind::CheckingTypeLacksTrait),
+        ("above<N>()", DiagnosticKind::CheckingNoApplicableCandidate),
+        ("sized<T>()", DiagnosticKind::CheckingNoApplicableCandidate),
+        ("both<T, N>()", DiagnosticKind::CheckingNoApplicableCandidate),
+        ("both<T, 2>()", DiagnosticKind::CheckingNoApplicableCandidate),
     ] {
         let source = format!("{DECLARATIONS} func call<T, const N: u32>() with(T: Size) {{ {call}; }}");
         let kinds = diagnostic_kinds(compilation(&source).check_diagnostics());
 
-        assert!(
-            kinds.contains(&DiagnosticKind::CheckingNoApplicableCandidate),
-            "{call}: {kinds:?}"
-        );
+        assert!(kinds.contains(&expected), "{call}: {kinds:?}");
     }
 }
 
@@ -568,10 +729,7 @@ fn an_implementation_that_needs_a_constant_condition_applies_where_the_caller_st
     // Only the caller that doesn't state the condition fails to select the implementation.
     assert_eq!(
         errors,
-        [(
-            DiagnosticKind::CheckingNoApplicableCandidate,
-            "use_key<Item<T>>(other)".to_owned()
-        )]
+        [(DiagnosticKind::CheckingTypeLacksTrait, "use_key<Item<T>>(other)".to_owned())]
     );
 }
 

@@ -75,7 +75,7 @@ fn a_body_needs_the_clauses_of_the_types_that_it_applies() {
     ] {
         assert_eq!(
             error_kinds(&format!("{functions} func f(pos hidden: Hidden) {{ {body} }}")),
-            [DiagnosticKind::CheckingNoApplicableCandidate],
+            [DiagnosticKind::CheckingTypeLacksTrait],
             "{body}"
         );
     }

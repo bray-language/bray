@@ -1841,6 +1841,14 @@ const CHECKING_UNITERABLE_SOURCE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(", because the type does not implement `Iterable`"),
 ];
 
+const CHECKING_TYPE_LACKS_TRAIT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("this call needs a type that implements "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+    MessageTemplatePart::Text(", but "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(" doesn't implement it"),
+];
+
 const CHECKING_UNMET_VIEW_REFINEMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("a value of type "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2881,6 +2889,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
+        | DiagnosticNoteKind::ImplementTraitForCall
+        | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::WriteViewOfTrait
@@ -3156,6 +3166,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
         DiagnosticKind::CheckingUniterableSource => MessageTemplate::new(CHECKING_UNITERABLE_SOURCE),
+        DiagnosticKind::CheckingTypeLacksTrait => MessageTemplate::new(CHECKING_TYPE_LACKS_TRAIT),
         DiagnosticKind::CheckingUnmetViewRefinement => MessageTemplate::new(CHECKING_UNMET_VIEW_REFINEMENT),
         DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
         DiagnosticKind::CheckingForeignInherentImplementation => {
@@ -4149,6 +4160,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
+        | DiagnosticNoteKind::ImplementTraitForCall
+        | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTraitConstraints
         | DiagnosticNoteKind::ConstrainRefinedTrait
@@ -4405,6 +4418,12 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::MoveIterationSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a loop borrows a value that has a name, and a loop can only consume a value of this type. Write `move` before the source",
         )]),
+        DiagnosticNoteKind::ImplementTraitForCall => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Implement the trait for this type, or do without the call. An implementation with a `with(...)` clause only counts where its conditions hold.",
+        )]),
+        DiagnosticNoteKind::ConstrainTypeParameter => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "Ask for the trait in the `with(...)` clause of the function that makes the call, or of the declaration around it.",
+        )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),
         DiagnosticNoteKind::ConstrainRefinedTrait => MessageTemplate::new(NOTE_CONSTRAIN_REFINED_TRAIT),
@@ -4422,7 +4441,7 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         DiagnosticNoteKind::ImplementRefinedTrait => MessageTemplate::new(NOTE_IMPLEMENT_REFINED_TRAIT),
         DiagnosticNoteKind::RefineTraitItself => MessageTemplate::new(NOTE_REFINE_TRAIT_ITSELF),
         DiagnosticNoteKind::DeclareCopyDirective => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "Write `@copy` above the declaration of the struct or union instead. It can be copied when all of its parts can.",
+            "Write `@copy` above the declaration of your struct or union. It can be copied when all of its parts can.",
         )]),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
         DiagnosticNoteKind::ImplementConversion => MessageTemplate::new(&[MessageTemplatePart::Text(

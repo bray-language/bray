@@ -24,7 +24,7 @@ func exact_growth_reaches_the_size_limit()
         growth = internal std.memory.CapacityGrowth.Exact,
     );
 
-    assert(capacity == maximum);
+    std.testing.assert_equal(&capacity, &maximum);
 }
 
 @test
@@ -39,7 +39,7 @@ func amortized_growth_stops_doubling_at_the_size_limit()
         growth = internal std.memory.CapacityGrowth.Amortized,
     );
 
-    assert(capacity == half + 1);
+    std.testing.assert_equal(&capacity, &(half + 1));
 }
 
 @test
@@ -50,12 +50,12 @@ trusted func layouts_and_raw_buffers()
         std.memory.layout_of<u32>(count = 3)
     );
 
-    assert(std.memory.size_of<u32>() == 4);
+    std.testing.assert_equal(&std.memory.size_of<u32>(), &4);
     assert(std.memory.align_of<u32>() > 0);
     assert(std.memory.stride_of<u32>() >= std.memory.size_of<u32>());
 
-    assert(layout.bytes == std.memory.stride_of<u32>() * 3);
-    assert(layout.align == std.memory.align_of<u32>());
+    std.testing.assert_equal(&layout.bytes, &(std.memory.stride_of<u32>() * 3));
+    std.testing.assert_equal(&layout.align, &std.memory.align_of<u32>());
 
     let null_pointer: DataPointer<u32> = std.memory.null<u32>();
 
@@ -68,16 +68,16 @@ trusted func layouts_and_raw_buffers()
 
     let values: &[u32] = trusted std.memory.initialized_slice<u32>(&buffer);
 
-    assert(std.memory.capacity<u32>(&buffer) == 2);
-    assert(std.memory.initialized_count<u32>(&buffer) == 2);
-    assert(values[0] == 10);
-    assert(values[1] == 20);
+    std.testing.assert_equal(&std.memory.capacity<u32>(&buffer), &2);
+    std.testing.assert_equal(&std.memory.initialized_count<u32>(&buffer), &2);
+    std.testing.assert_equal(&values[0], &10);
+    std.testing.assert_equal(&values[1], &20);
 
     let mutable: &mut [u32] = trusted std.memory.initialized_slice_mut<u32>(&mut buffer);
 
     mutable[1] = 30;
 
-    assert(trusted std.memory.read<u32>(std.memory.address_of<u32>(&mutable[1])) == 30);
+    std.testing.assert_equal(&trusted std.memory.read<u32>(std.memory.address_of<u32>(&mutable[1])), &30);
 }
 
 /// A value that needs more alignment than a C library gives every allocation.
@@ -98,7 +98,7 @@ trusted func append_wide_value(pos buffer: &mut std.memory.RawBuffer<WideValue>,
 
     let address: DataPointer<u8> = std.memory.byte_address<WideValue>(std.memory.pointer<WideValue>(&buffer.*));
 
-    assert(trusted core.target.expose_address<u8>(address) % 256 == 0);
+    std.testing.assert_equal(&(trusted core.target.expose_address<u8>(address) % 256), &0);
 
     internal std.memory.initialize_spare<WideValue>(
         &mut buffer.*,
@@ -129,8 +129,8 @@ trusted func growth_keeps_a_large_alignment_and_the_values()
 
     for index in 0..count
     {
-        assert(left_values[index].number == index);
-        assert(right_values[index].number == count + index);
+        std.testing.assert_equal(&left_values[index].number, &index);
+        std.testing.assert_equal(&right_values[index].number, &(count + index));
     }
 }
 
@@ -147,20 +147,20 @@ trusted func refused_growth_keeps_the_buffer()
     let additional: usize = internal std.memory.SIZE_LIMIT / 2;
 
     assert(internal std.memory.try_reserve_bytes(&mut buffer, additional = additional) matches none);
-    assert(std.memory.capacity<u8>(&buffer) == 2);
+    std.testing.assert_equal(&std.memory.capacity<u8>(&buffer), &2);
 
     let values: &[u8] = trusted std.memory.initialized_slice<u8>(&buffer);
 
-    assert(values.length() == 2);
-    assert(values[0] == 10);
-    assert(values[1] == 20);
+    std.testing.assert_equal(&values.length(), &2);
+    std.testing.assert_equal(&values[0], &10);
+    std.testing.assert_equal(&values[1], &20);
 }
 
 @test
 trusted func protected_output_and_in_place_construction()
 {
-    assert(std.memory.size_of<Uninit<BorrowOutput>>() == std.memory.size_of<BorrowOutput>());
-    assert(std.memory.align_of<Uninit<BorrowOutput>>() == std.memory.align_of<BorrowOutput>());
+    std.testing.assert_equal(&std.memory.size_of<Uninit<BorrowOutput>>(), &std.memory.size_of<BorrowOutput>());
+    std.testing.assert_equal(&std.memory.align_of<Uninit<BorrowOutput>>(), &std.memory.align_of<BorrowOutput>());
 
     let source: u32 = 41;
     let mut output: std.memory.Output<BorrowOutput> = std.memory.Output<BorrowOutput>();
@@ -175,7 +175,7 @@ trusted func protected_output_and_in_place_construction()
         case value { yield value; }
     };
 
-    assert(output_value.value == 41);
+    std.testing.assert_equal(output_value.value, &41);
 
     let mut storage: Uninit<u32> = std.memory.uninit<u32>();
 
@@ -304,7 +304,7 @@ func boxed_values_are_reached_through_default_and_custom_storage()
 
     heap.value += 41;
 
-    assert((&heap.*).value == 42);
+    std.testing.assert_equal(&(&heap.*).value, &42);
 
     let mut inline: box[InlineStorage<BoxedCounter>] BoxedCounter = box[InlineStorage<BoxedCounter>](
         BoxedCounter
@@ -315,5 +315,5 @@ func boxed_values_are_reached_through_default_and_custom_storage()
 
     (&mut inline.*).value += 40;
 
-    assert(inline.value == 42);
+    std.testing.assert_equal(&inline.value, &42);
 }

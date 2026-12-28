@@ -149,16 +149,17 @@ fn audit_explicit_source(
 ) -> Result<(), BuildError> {
     let package = PackageIdentity::try_new(PACKAGE_IDENTITY).expect("standard library package identity is valid");
 
-    let product_name = if identity == "explicit_failure" {
-        OUTCOME_PRODUCT
-    } else {
-        LIBRARY_PRODUCT
-    };
+    let literal = format!("&\"{message}\"");
 
-    let source_path = if identity == "explicit_failure" {
-        "std/tests/outcomes/outcomes.bray"
-    } else {
-        "std/src/testing.bray"
+    let (product_name, source_path, argument) = match identity {
+        "explicit_failure" => (OUTCOME_PRODUCT, "std/tests/outcomes/outcomes.bray", literal.as_str()),
+        // These failures show values, so the library puts their messages together.
+        "assert_ok_rejects_an_error" | "assert_equal_shows_both_values" => (
+            LIBRARY_PRODUCT,
+            "std/src/testing/values.bray",
+            "&internal std.format.written_text(&message)",
+        ),
+        _ => (LIBRARY_PRODUCT, "std/src/testing/outcomes.bray", literal.as_str()),
     };
 
     let product = graph
@@ -182,7 +183,7 @@ fn audit_explicit_source(
 
     let contents = fs::read_to_string(&source_file).map_err(|error| BuildError::read(&source_file, error))?;
 
-    let source_is_in_call = anchors_fail_call(&contents, source.start as usize, source.end as usize, message);
+    let source_is_in_call = anchors_fail_call(&contents, source.start as usize, source.end as usize, argument);
 
     let expected_package = lowercase_hex(&product.identity().source_namespace());
 
@@ -218,10 +219,10 @@ fn require_catalog_separation(bytes: &[u8]) -> Result<(), BuildError> {
     Ok(())
 }
 
-/// Returns whether `start..end` covers exactly one `fail(&"message")` call on its line, including
+/// Returns whether `start..end` covers exactly one `fail` call with this argument on its line, including
 /// a qualified callee path such as `std.testing.`.
-fn anchors_fail_call(contents: &str, start: usize, end: usize, message: &str) -> bool {
-    let expected_call = format!("fail(&\"{message}\")");
+fn anchors_fail_call(contents: &str, start: usize, end: usize, argument: &str) -> bool {
+    let expected_call = format!("fail({argument})");
 
     let Some(anchor) = contents.get(start..end) else {
         return false;
@@ -249,12 +250,12 @@ mod tests {
         let statement = contents.find("let").expect("the fixture contains the statement");
         let end = call + "fail(&\"stop\")".len();
 
-        assert!(super::anchors_fail_call(contents, call, end, "stop"));
-        assert!(super::anchors_fail_call(contents, qualified, end, "stop"));
-        assert!(!super::anchors_fail_call(contents, statement, end, "stop"));
-        assert!(!super::anchors_fail_call(contents, call + 1, end, "stop"));
-        assert!(!super::anchors_fail_call(contents, call, end - 1, "stop"));
-        assert!(!super::anchors_fail_call(contents, call, end, "other"));
+        assert!(super::anchors_fail_call(contents, call, end, "&\"stop\""));
+        assert!(super::anchors_fail_call(contents, qualified, end, "&\"stop\""));
+        assert!(!super::anchors_fail_call(contents, statement, end, "&\"stop\""));
+        assert!(!super::anchors_fail_call(contents, call + 1, end, "&\"stop\""));
+        assert!(!super::anchors_fail_call(contents, call, end - 1, "&\"stop\""));
+        assert!(!super::anchors_fail_call(contents, call, end, "&\"other\""));
     }
 
     #[test]

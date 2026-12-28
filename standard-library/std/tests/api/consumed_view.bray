@@ -4,6 +4,7 @@ using core.atomic;
 using core.memory;
 using std.memory;
 using std.task;
+using std.testing;
 
 struct Endings
 {
@@ -343,13 +344,13 @@ func a_consuming_method_takes_its_value_out_of_an_owned_view()
     let mut large: box view Job = box(scan(&endings, 4));
     let empty: box view Job = box(Pause {});
 
-    assert(small.run(2) == 32);
-    assert(order_of(&endings) == 51);
+    std.testing.assert_equal(&small.run(2), &32);
+    std.testing.assert_equal(&order_of(&endings), &51);
 
-    assert(large.run(7) == 407);
-    assert(order_of(&endings) == 51512);
+    std.testing.assert_equal(&large.run(7), &407);
+    std.testing.assert_equal(&order_of(&endings), &51512);
 
-    assert(empty.run(6) == 6);
+    std.testing.assert_equal(&empty.run(6), &6);
 }
 
 @test
@@ -360,11 +361,11 @@ func a_consumed_view_frees_its_storage_once_after_its_value_ended()
     {
         let job = stored(&endings, 4);
 
-        assert(job.run(1) == 401);
-        assert(order_of(&endings) == 512);
+        std.testing.assert_equal(&job.run(1), &401);
+        std.testing.assert_equal(&order_of(&endings), &512);
     }
 
-    assert(order_of(&endings) == 5129);
+    std.testing.assert_equal(&order_of(&endings), &5129);
 }
 
 @test
@@ -375,10 +376,10 @@ func a_box_that_no_method_consumed_still_ends_with_its_value()
     {
         let job = stored(&endings, 4);
 
-        assert(job.pages() == 4);
+        std.testing.assert_equal(&job.pages(), &4);
     }
 
-    assert(order_of(&endings) == 129);
+    std.testing.assert_equal(&order_of(&endings), &129);
 }
 
 @test
@@ -389,14 +390,14 @@ func a_consumed_temporary_frees_its_storage_once()
     {
         let first = stored(&endings, 2).run(3);
 
-        assert(first == 203);
+        std.testing.assert_equal(&first, &203);
     }
 
-    assert(order_of(&endings) == 5129);
+    std.testing.assert_equal(&order_of(&endings), &5129);
 
     let explicit = stored(&endings, 1);
 
-    assert(explicit.*.run(1) == 101);
+    std.testing.assert_equal(&explicit.*.run(1), &101);
 }
 
 trait Stamp
@@ -435,10 +436,10 @@ func a_default_value_can_read_the_value_that_the_method_consumes()
     {
         let job = stored(&endings, 4);
 
-        assert(job.run() == 406);
+        std.testing.assert_equal(&job.run(), &406);
     }
 
-    assert(order_of(&endings) == 5129);
+    std.testing.assert_equal(&order_of(&endings), &5129);
 
     let stamp: box view Stamp = box(
         Seal
@@ -448,7 +449,7 @@ func a_default_value_can_read_the_value_that_the_method_consumes()
         }
     );
 
-    assert(stamp.press() == 77);
+    std.testing.assert_equal(&stamp.press(), &77);
 }
 
 @test
@@ -460,9 +461,9 @@ func a_consuming_method_can_change_its_value_and_return_a_large_result()
     let small_result = small.rewrite(5);
     let large_result = large.rewrite(5);
 
-    assert(small_result[4] == 8);
-    assert(large_result[4] == 14);
-    assert(order_of(&endings) == 112);
+    std.testing.assert_equal(&small_result[4], &8);
+    std.testing.assert_equal(&large_result[4], &14);
+    std.testing.assert_equal(&order_of(&endings), &112);
 }
 
 func check_twice(pos endings: &Endings) -> Result<usize, usize>
@@ -479,7 +480,7 @@ func a_failed_consuming_method_frees_the_storage_once()
     let endings = new_endings();
 
     assert(check_twice(&endings) matches Error(5));
-    assert(order_of(&endings) == 129);
+    std.testing.assert_equal(&order_of(&endings), &129);
 }
 
 @test
@@ -495,7 +496,7 @@ func a_panicking_consuming_method_frees_the_storage_once()
     };
 
     assert(result matches Error(_));
-    assert(order_of(&endings) == 129);
+    std.testing.assert_equal(&order_of(&endings), &129);
 }
 
 @test
@@ -511,7 +512,7 @@ func a_panicking_argument_ends_the_view_that_the_call_would_have_consumed()
     };
 
     assert(result matches Error(_));
-    assert(order_of(&endings) == 129);
+    std.testing.assert_equal(&order_of(&endings), &129);
 }
 
 func run_if(pos job: box[ScanStorage] view Job, pos runs: bool) -> usize
@@ -530,11 +531,11 @@ func a_view_consumed_on_one_path_ends_once_on_each_path()
     let first = new_endings();
     let second = new_endings();
 
-    assert(run_if(stored(&first, 4), true) == 400);
-    assert(run_if(stored(&second, 4), false) == 0);
+    std.testing.assert_equal(&run_if(stored(&first, 4), true), &400);
+    std.testing.assert_equal(&run_if(stored(&second, 4), false), &0);
 
-    assert(order_of(&first) == 5129);
-    assert(order_of(&second) == 129);
+    std.testing.assert_equal(&order_of(&first), &5129);
+    std.testing.assert_equal(&order_of(&second), &129);
 }
 
 struct Queue
@@ -555,11 +556,11 @@ func a_view_in_a_field_is_consumed_on_its_own()
             second = stored(&endings, 2),
         };
 
-        assert(queue.first.run(0) == 100);
+        std.testing.assert_equal(&queue.first.run(0), &100);
     }
 
     // The value ends in the call, and both boxes end with the scope.
-    assert(order_of(&endings) == 5129129);
+    std.testing.assert_equal(&order_of(&endings), &5129129);
 }
 
 @test
@@ -570,10 +571,10 @@ func a_view_inside_another_box_is_consumed()
     {
         let nested: box box[ScanStorage] view Job = box(stored(&endings, 3));
 
-        assert(nested.run(1) == 301);
+        std.testing.assert_equal(&nested.run(1), &301);
     }
 
-    assert(order_of(&endings) == 5129);
+    std.testing.assert_equal(&order_of(&endings), &5129);
 }
 
 @test
@@ -584,16 +585,16 @@ async func an_async_consuming_method_frees_the_storage_once()
     {
         let job = stored(&endings, 4);
 
-        assert((await job.run_later()) == 4);
+        std.testing.assert_equal(&(await job.run_later()), &4);
     }
 
-    assert(order_of(&endings) == 56129);
+    std.testing.assert_equal(&order_of(&endings), &56129);
 
     let mut small: box view Job = box(print(&endings, 3));
     let empty: box view Job = box(Pause {});
 
-    assert((await small.run_later()) == 3);
-    assert((await empty.run_later()) == 9);
+    std.testing.assert_equal(&(await small.run_later()), &3);
+    std.testing.assert_equal(&(await empty.run_later()), &9);
 }
 
 @test
@@ -606,7 +607,7 @@ func a_future_of_a_consuming_method_that_never_runs_frees_the_storage_once()
         let pending = job.run_later();
     }
 
-    assert(order_of(&endings) == 129);
+    std.testing.assert_equal(&order_of(&endings), &129);
 }
 
 func later(pos endings: &Endings) -> Future<usize>
@@ -620,9 +621,9 @@ async func a_future_of_a_consuming_method_outlives_the_box()
     let endings = new_endings();
     let pending = later(&endings);
 
-    assert(order_of(&endings) == 9);
-    assert((await pending) == 4);
-    assert(order_of(&endings) == 95612);
+    std.testing.assert_equal(&order_of(&endings), &9);
+    std.testing.assert_equal(&(await pending), &4);
+    std.testing.assert_equal(&order_of(&endings), &95612);
 }
 
 func boxed_scan(pos endings: &Endings, pos pages: usize) -> box[ScanStorage] Scan
@@ -649,12 +650,12 @@ func an_existing_box_becomes_a_view_in_its_own_storage()
         let boxed = boxed_scan(&endings, 4);
         let job: box[ScanStorage] view Job = boxed;
 
-        assert(job.run(1) == 401);
-        assert(order_of(&endings) == 512);
+        std.testing.assert_equal(&job.run(1), &401);
+        std.testing.assert_equal(&order_of(&endings), &512);
     }
 
-    assert(order_of(&endings) == 5129);
-    assert(storages_of(&endings) == 1);
+    std.testing.assert_equal(&order_of(&endings), &5129);
+    std.testing.assert_equal(&storages_of(&endings), &1);
 }
 
 func run_nothing(pos runs: bool, pos copies: usize) -> usize
@@ -674,10 +675,10 @@ func an_overloaded_call_takes_an_existing_box_as_a_view_once()
     let endings = new_endings();
     let boxed = boxed_scan(&endings, 4);
 
-    assert(run_either(boxed, 7) == 407);
-    assert(run_either(true, 7) == 7);
-    assert(order_of(&endings) == 5129);
-    assert(storages_of(&endings) == 1);
+    std.testing.assert_equal(&run_either(boxed, 7), &407);
+    std.testing.assert_equal(&run_either(true, 7), &7);
+    std.testing.assert_equal(&order_of(&endings), &5129);
+    std.testing.assert_equal(&storages_of(&endings), &1);
 }
 
 @test
@@ -689,11 +690,11 @@ func a_view_of_an_existing_box_ends_with_its_value_when_nothing_consumes_it()
         let boxed = boxed_scan(&endings, 4);
         let job: box[ScanStorage] view Job = boxed;
 
-        assert(job.pages() == 4);
+        std.testing.assert_equal(&job.pages(), &4);
     }
 
-    assert(order_of(&endings) == 129);
-    assert(storages_of(&endings) == 1);
+    std.testing.assert_equal(&order_of(&endings), &129);
+    std.testing.assert_equal(&storages_of(&endings), &1);
 }
 
 struct JobHolder
@@ -721,16 +722,16 @@ func every_place_for_a_view_takes_an_existing_box_once()
         let third = boxed_scan(&endings, 5);
         let present: (box[ScanStorage] view Job)? = third;
 
-        assert(holder.job.pages() == 1);
-        assert(jobs[0].pages() == 2);
-        assert(jobs[1].pages() == 3);
-        assert(pair.0.pages() == 4);
+        std.testing.assert_equal(&holder.job.pages(), &1);
+        std.testing.assert_equal(&jobs[0].pages(), &2);
+        std.testing.assert_equal(&jobs[1].pages(), &3);
+        std.testing.assert_equal(&pair.0.pages(), &4);
         assert(present matches ?_);
-        assert(order_of(&endings) == 0);
+        std.testing.assert_equal(&order_of(&endings), &0);
     }
 
-    assert(order_of(&endings) == 129129129129129);
-    assert(storages_of(&endings) == 5);
+    std.testing.assert_equal(&order_of(&endings), &129129129129129);
+    std.testing.assert_equal(&storages_of(&endings), &5);
 }
 
 @test
@@ -752,14 +753,14 @@ func an_existing_box_goes_through_calls_and_branches_as_a_view()
             yield second;
         };
 
-        assert(run_job(job, 1) == 201);
-        assert(order_of(&endings) == 5129);
+        std.testing.assert_equal(&run_job(job, 1), &201);
+        std.testing.assert_equal(&order_of(&endings), &5129);
     }
 
-    assert(order_of(&endings) == 5129129);
-    assert(run_job(as_job(boxed_scan(&endings, 3)), 0) == 300);
-    assert(run_job(boxed_scan(&endings, 4), 2) == 402);
-    assert(storages_of(&endings) == 4);
+    std.testing.assert_equal(&order_of(&endings), &5129129);
+    std.testing.assert_equal(&run_job(as_job(boxed_scan(&endings, 3)), 0), &300);
+    std.testing.assert_equal(&run_job(boxed_scan(&endings, 4), 2), &402);
+    std.testing.assert_equal(&storages_of(&endings), &4);
 }
 
 @test
@@ -773,11 +774,11 @@ func an_assignment_of_an_existing_box_ends_the_view_that_it_replaces()
 
         job = boxed;
 
-        assert(order_of(&endings) == 129);
-        assert(job.pages() == 5);
+        std.testing.assert_equal(&order_of(&endings), &129);
+        std.testing.assert_equal(&job.pages(), &5);
     }
 
-    assert(order_of(&endings) == 129129);
+    std.testing.assert_equal(&order_of(&endings), &129129);
 }
 
 @test
@@ -791,7 +792,7 @@ func a_panicking_argument_ends_the_view_of_an_existing_box_once()
     };
 
     assert(result matches Error(_));
-    assert(order_of(&endings) == 129);
+    std.testing.assert_equal(&order_of(&endings), &129);
 }
 
 @test
@@ -803,10 +804,10 @@ async func a_view_of_an_existing_box_runs_later_and_frees_its_storage_once()
         let boxed = boxed_scan(&endings, 4);
         let job: box[ScanStorage] view Job = boxed;
 
-        assert((await job.run_later()) == 4);
+        std.testing.assert_equal(&(await job.run_later()), &4);
     }
 
-    assert(order_of(&endings) == 56129);
+    std.testing.assert_equal(&order_of(&endings), &56129);
 
     let abandoned = new_endings();
 
@@ -816,7 +817,7 @@ async func a_view_of_an_existing_box_runs_later_and_frees_its_storage_once()
         let pending = job.run_later();
     }
 
-    assert(order_of(&abandoned) == 129);
+    std.testing.assert_equal(&order_of(&abandoned), &129);
 }
 
 func run_heap_job(pos job: box view Job, pos copies: usize) -> usize
@@ -844,8 +845,8 @@ func each_branch_of_an_argument_becomes_a_view_of_its_own_type()
         7
     );
 
-    assert(result == 407);
-    assert(order_of(&endings) == 512);
+    std.testing.assert_equal(&result, &407);
+    std.testing.assert_equal(&order_of(&endings), &512);
 }
 
 @test
@@ -859,8 +860,8 @@ func a_view_of_an_existing_heap_box_can_be_consumed()
     let empty = box(Pause {});
     let empty_job: box view Job = empty;
 
-    assert(small_job.run(2) == 32);
-    assert(large_job.run(7) == 407);
-    assert(empty_job.run(6) == 6);
-    assert(order_of(&endings) == 51512);
+    std.testing.assert_equal(&small_job.run(2), &32);
+    std.testing.assert_equal(&large_job.run(7), &407);
+    std.testing.assert_equal(&empty_job.run(6), &6);
+    std.testing.assert_equal(&order_of(&endings), &51512);
 }

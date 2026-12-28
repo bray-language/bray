@@ -52,7 +52,7 @@ fn an_implementation_of_another_package_can_name_type_members_in_its_header() {
         (
             "func wraps<T>(pos value: &T) with(T: api.Wrapped<u8>) {}
              func f(pos plain: &api.Plain) { wraps(plain); }",
-            Some(DiagnosticKind::CheckingNoApplicableCandidate),
+            Some(DiagnosticKind::CheckingTypeLacksTrait),
         ),
     ] {
         let consumer = execution_consumer(

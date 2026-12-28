@@ -573,7 +573,7 @@ where
     }
 }
 
-fn copyable_trait<C>(context: &C) -> Option<TraitSymbolId>
+pub(super) fn copyable_trait<C>(context: &C) -> Option<TraitSymbolId>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -583,7 +583,10 @@ where
 }
 
 /// Returns the types that some constraints say are copyable.
-fn copyable_subjects<C>(context: &C, constraints: &BTreeSet<CheckedConstraintKind>) -> impl Iterator<Item = TypeId>
+pub(super) fn copyable_subjects<C>(
+    context: &C,
+    constraints: &BTreeSet<CheckedConstraintKind>,
+) -> impl Iterator<Item = TypeId>
 where
     C: CheckerRequestContext + ?Sized,
 {

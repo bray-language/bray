@@ -1,5 +1,7 @@
 module bray.standard_library_tests.complex_literals;
 
+using std.testing;
+
 const POSITIVE: c64 = 1.0 + 2.0i;
 
 const NEGATIVE: c128 = 1.0 - 2.0i;
@@ -21,14 +23,14 @@ func complex_literals_preserve_context_defaults_and_component_signs()
     let small_real: r32 = 1.0;
     let small_imaginary: r32 = 2.0;
 
-    assert(POSITIVE == small_plus);
-    assert(NEGATIVE == minus);
-    assert(small_plus == (small_real, small_imaginary) as c64);
-    assert(small_minus == (small_real, -small_imaginary) as c64);
-    assert(plus == explicit);
-    assert(signed == (-1.0, 2.0) as c128);
-    assert(minus == (1.0, -2.0) as c128);
-    assert(default_plus == plus);
-    assert(default_minus == minus);
-    assert(imaginary == (0.0, 2.0) as c128);
+    std.testing.assert_equal(&POSITIVE, &small_plus);
+    std.testing.assert_equal(&NEGATIVE, &minus);
+    std.testing.assert_equal(&small_plus, &((small_real, small_imaginary) as c64));
+    std.testing.assert_equal(&small_minus, &((small_real, -small_imaginary) as c64));
+    std.testing.assert_equal(&plus, &explicit);
+    std.testing.assert_equal(&signed, &((-1.0, 2.0) as c128));
+    std.testing.assert_equal(&minus, &((1.0, -2.0) as c128));
+    std.testing.assert_equal(&default_plus, &plus);
+    std.testing.assert_equal(&default_minus, &minus);
+    std.testing.assert_equal(&imaginary, &((0.0, 2.0) as c128));
 }

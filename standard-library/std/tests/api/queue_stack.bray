@@ -13,7 +13,7 @@ trusted func queue_and_stack_share_storage_operations()
     queue.reserve_exact(additional = 3);
     stack.reserve(additional = 3);
 
-    assert(queue.capacity() == 3);
+    std.testing.assert_equal(&queue.capacity(), &3);
     assert(stack.capacity() >= 3);
 
     queue.push(1);
@@ -21,17 +21,17 @@ trusted func queue_and_stack_share_storage_operations()
     queue.shrink_to_fit();
     stack.shrink_to_fit();
 
-    assert(queue.capacity() == 1);
-    assert(stack.capacity() == 1);
-    assert(queue.length() == 1);
-    assert(stack.length() == 1);
+    std.testing.assert_equal(&queue.capacity(), &1);
+    std.testing.assert_equal(&stack.capacity(), &1);
+    std.testing.assert_equal(&queue.length(), &1);
+    std.testing.assert_equal(&stack.length(), &1);
     assert(queue.first() matches ?_);
     assert(stack.last() matches ?_);
 
     stack.clear();
 
     assert(stack.is_empty());
-    assert(stack.capacity() == 1);
+    std.testing.assert_equal(&stack.capacity(), &1);
 
     let queue_growth: Result<unit, PanicReport> = catch
     {
@@ -67,7 +67,7 @@ trusted func wrapped_queue() -> std.collection.Queue<i32>
     queue.push(2);
     queue.push(3);
 
-    assert(queue.capacity() == 3);
+    std.testing.assert_equal(&queue.capacity(), &3);
 
     return queue;
 }
@@ -80,13 +80,13 @@ trusted func shared_queue_iteration_follows_dequeue_order()
 
     for value in queue
     {
-        assert(value == expected);
+        std.testing.assert_equal(value, &expected);
 
         expected += 1;
     }
 
-    assert(expected == 4);
-    assert(queue.length() == 3);
+    std.testing.assert_equal(&expected, &4);
+    std.testing.assert_equal(&queue.length(), &3);
 }
 
 @test
@@ -114,12 +114,12 @@ trusted func consuming_queue_iteration_follows_dequeue_order()
 
     for value in move queue
     {
-        assert(value == expected);
+        std.testing.assert_equal(&value, &expected);
 
         expected += 1;
     }
 
-    assert(expected == 4);
+    std.testing.assert_equal(&expected, &4);
 }
 
 @test
@@ -168,9 +168,9 @@ trusted func an_array_is_filled_from_a_stack()
         }
     ];
 
-    assert(shared == [3, 2, 1]);
-    assert(updated == [4, 3, 2]);
-    assert(owned == [4, 3, 2]);
+    std.testing.assert_equal(&shared, &[3, 2, 1]);
+    std.testing.assert_equal(&updated, &[4, 3, 2]);
+    std.testing.assert_equal(&owned, &[4, 3, 2]);
 }
 
 trusted func three_value_stack() -> std.collection.Stack<i32>
@@ -192,13 +192,13 @@ trusted func shared_stack_iteration_follows_pop_order()
 
     for value in stack
     {
-        assert(value == expected);
+        std.testing.assert_equal(value, &expected);
 
         expected -= 1;
     }
 
-    assert(expected == 0);
-    assert(stack.length() == 3);
+    std.testing.assert_equal(&expected, &0);
+    std.testing.assert_equal(&stack.length(), &3);
 }
 
 @test
@@ -226,12 +226,12 @@ trusted func consuming_stack_iteration_follows_pop_order()
 
     for value in move stack
     {
-        assert(value == expected);
+        std.testing.assert_equal(&value, &expected);
 
         expected -= 1;
     }
 
-    assert(expected == 0);
+    std.testing.assert_equal(&expected, &0);
 }
 
 /// Records its digit when it is dropped, so that the recorded number shows which values were dropped in which order.
@@ -268,7 +268,7 @@ trusted func abandoned_queue_iteration_drops_every_value_once()
 
     for value in move queue
     {
-        assert(value.digit == 1);
+        std.testing.assert_equal(&value.digit, &1);
 
         break;
     }
@@ -298,7 +298,7 @@ trusted func abandoned_stack_iteration_drops_every_value_once()
 
     for value in move stack
     {
-        assert(value.digit == 3);
+        std.testing.assert_equal(&value.digit, &3);
 
         break;
     }

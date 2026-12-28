@@ -617,7 +617,7 @@ const FRAMES: &str = r#"
 
 #[test]
 fn a_generic_caller_uses_its_constraints_to_meet_a_refinement() {
-    const NOT_MET: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingNoApplicableCandidate);
+    const NOT_MET: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingTypeLacksTrait);
     const NOT_VIEWED: Option<DiagnosticKind> = Some(DiagnosticKind::CheckingUnmetViewRefinement);
 
     for (constraint, body, expected) in [

@@ -216,7 +216,7 @@ fn a_generic_caller_that_requires_only_the_refined_trait_does_not_meet_the_refin
 
     assert_function(
         &format!("{count} func caller(pos shape: &view Shape) -> usize {{ return count(shape); }}"),
-        Some(DiagnosticKind::CheckingNoApplicableCandidate),
+        Some(DiagnosticKind::CheckingTypeLacksTrait),
     );
 }
 

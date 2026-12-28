@@ -19,29 +19,29 @@ func large_repeated_arrays_preserve_byte_and_wider_element_values()
 
     for value in bytes
     {
-        assert(value == 120);
+        std.testing.assert_equal(value, &120);
     }
 
     for value in signed
     {
-        assert(value == -3);
+        std.testing.assert_equal(value, &-3);
     }
 
     for value in words
     {
-        assert(value == 0x1234);
+        std.testing.assert_equal(value, &0x1234);
     }
 
     for value in pairs
     {
-        assert(value.0 == 7);
-        assert(value.1 == 0x12345678);
+        std.testing.assert_equal(&value.0, &7);
+        std.testing.assert_equal(&value.1, &0x12345678);
     }
 
     for row in rows
     {
-        assert(row[0] == 1);
-        assert(row[4] == 5);
+        std.testing.assert_equal(&row[0], &1);
+        std.testing.assert_equal(&row[4], &5);
     }
 }
 
@@ -90,15 +90,15 @@ func constant_tables_keep_every_element()
     let third: TableEntry = table_entry(2);
 
     assert(changed.limit matches none);
-    assert(first.name == "first");
+    std.testing.assert_equal(&first.name, &"first");
     assert(first.limit matches none);
-    assert(first.range.1 == 100000);
-    assert(second.name == "second");
+    std.testing.assert_equal(&first.range.1, &100000);
+    std.testing.assert_equal(&second.name, &"second");
     assert(second.limit matches ?7);
-    assert(second.range.0 == 2);
-    assert(third.name == "");
+    std.testing.assert_equal(&second.range.0, &2);
+    std.testing.assert_equal(&third.name, &"");
     assert(third.limit matches ?0);
-    assert(third.range.1 == 300000);
+    std.testing.assert_equal(&third.range.1, &300000);
 }
 
 @test
@@ -113,16 +113,16 @@ func byte_literals_use_fixed_array_storage()
     let repeated_empty: bytes = [b"A"[0]; 0];
     let mixed: bytes = b"é\xFF\0";
 
-    assert(text.length() == 4);
+    std.testing.assert_equal(&text.length(), &4);
     assert(empty.is_empty());
-    assert(repeated.length() == 4);
-    assert(repeated[3] == b"A"[0]);
+    std.testing.assert_equal(&repeated.length(), &4);
+    std.testing.assert_equal(&repeated[3], &b"A"[0]);
     assert(repeated_empty.is_empty());
-    assert(mixed.length() == 4);
-    assert(mixed[0] == 0xC3);
-    assert(mixed[1] == 0xA9);
-    assert(mixed[2] == 0xFF);
-    assert(mixed[3] == 0);
+    std.testing.assert_equal(&mixed.length(), &4);
+    std.testing.assert_equal(&mixed[0], &0xC3);
+    std.testing.assert_equal(&mixed[1], &0xA9);
+    std.testing.assert_equal(&mixed[2], &0xFF);
+    std.testing.assert_equal(&mixed[3], &0);
     assert(std.bytes.equals(&text[..], &explicit[..]));
     assert(std.bytes.equals(&text[..], &array[..]));
     assert(std.bytes.equals(&text[..], &numeric[..]));
@@ -137,9 +137,9 @@ func byte_buffer_mutation()
     let initial: bytes = b"AB";
     let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&initial[..]);
 
-    assert(empty.length() == 0);
-    assert(buffer.length() == 2);
-    assert(buffer.capacity() == 2);
+    std.testing.assert_equal(&empty.length(), &0);
+    std.testing.assert_equal(&buffer.length(), &2);
+    std.testing.assert_equal(&buffer.capacity(), &2);
 
     buffer.push(b"C"[0]);
     buffer.append(b"D"[0], count = 2);
@@ -150,7 +150,7 @@ func byte_buffer_mutation()
 
     let values: &[u8] = buffer.as_slice();
 
-    assert(buffer.length() == 7);
+    std.testing.assert_equal(&buffer.length(), &7);
     assert(buffer.capacity() >= 7);
 
     let expected: bytes = b"ABCDDEF";
@@ -161,25 +161,25 @@ func byte_buffer_mutation()
 
     let removed_value: u8 = std.testing.assert_present<u8>(removed);
 
-    assert(removed_value == b"F"[0]);
+    std.testing.assert_equal(&removed_value, &b"F"[0]);
 
     buffer.resize(new_length = 8, fill = b"Z"[0]);
 
     let resized: &mut [u8] = buffer.as_slice_mut();
 
-    assert(resized[6] == b"Z"[0]);
-    assert(resized[7] == b"Z"[0]);
+    std.testing.assert_equal(&resized[6], &b"Z"[0]);
+    std.testing.assert_equal(&resized[7], &b"Z"[0]);
 
     resized[0] = b"a"[0];
 
     buffer.truncate(new_length = 1);
 
-    assert(buffer.length() == 1);
-    assert(buffer.as_slice()[0] == b"a"[0]);
+    std.testing.assert_equal(&buffer.length(), &1);
+    std.testing.assert_equal(&buffer.as_slice()[0], &b"a"[0]);
 
     buffer.clear();
 
-    assert(buffer.length() == 0);
+    std.testing.assert_equal(&buffer.length(), &0);
     assert(buffer.as_slice().is_empty());
 
     let exhausted: u8? = buffer.pop();
@@ -228,23 +228,23 @@ func byte_buffer_growth_and_exact_reservation()
 
     buffer.push(1);
 
-    assert(buffer.capacity() == 16);
+    std.testing.assert_equal(&buffer.capacity(), &16);
 
     buffer.reserve(additional = 15);
 
-    assert(buffer.capacity() == 16);
+    std.testing.assert_equal(&buffer.capacity(), &16);
 
     buffer.reserve(additional = 16);
 
-    assert(buffer.capacity() == 32);
+    std.testing.assert_equal(&buffer.capacity(), &32);
 
     buffer.reserve_exact(additional = 36);
 
-    assert(buffer.capacity() == 37);
+    std.testing.assert_equal(&buffer.capacity(), &37);
 
     buffer.reserve_exact(additional = 1);
 
-    assert(buffer.capacity() == 37);
+    std.testing.assert_equal(&buffer.capacity(), &37);
 }
 
 @test
@@ -274,14 +274,14 @@ func full_byte_buffer_push_relocates_before_initializing_spare_storage()
     buffer.resize(new_length = 24, fill = 7);
     buffer.push(9);
 
-    assert(buffer.length() == 25);
-    assert(buffer.capacity() == 48);
+    std.testing.assert_equal(&buffer.length(), &25);
+    std.testing.assert_equal(&buffer.capacity(), &48);
 
     let values: &[u8] = buffer.as_slice();
 
-    assert(values[0] == 7);
-    assert(values[23] == 7);
-    assert(values[24] == 9);
+    std.testing.assert_equal(&values[0], &7);
+    std.testing.assert_equal(&values[23], &7);
+    std.testing.assert_equal(&values[24], &9);
 }
 
 @test
@@ -306,7 +306,7 @@ func a_byte_is_found_at_every_position()
 
             let expected: usize? = position;
 
-            assert(slice.find(wanted) == expected);
+            std.testing.assert_equal(&slice.find(wanted), &expected);
 
             source[length - 1] = previous;
             source[position] = 1;
@@ -319,7 +319,7 @@ func a_byte_is_found_at_every_position()
 
             let expected: usize? = length - 1 - start;
 
-            assert(source[start..length].find(wanted) == expected);
+            std.testing.assert_equal(&source[start..length].find(wanted), &expected);
 
             source[length - 1] = 1;
         }
@@ -344,7 +344,7 @@ func a_buffer_takes_everything_that_a_loop_goes_through()
     buffer.append(&b"\x05"[..]);
     buffer.append(std.collection.Deque<u8>.from([6]));
 
-    assert(buffer == std.bytes.Buffer.from(&b"\x01\x02\x03\x04\x05\x06"[..]));
+    std.testing.assert_equal(&buffer, &std.bytes.Buffer.from(&b"\x01\x02\x03\x04\x05\x06"[..]));
 
     let list: std.collection.List<u8> = std.collection.List<u8>.from([1, 2]);
     let set: std.collection.OrderedSet<u8> = std.collection.OrderedSet<u8>.from([3, 4, 5]);
@@ -353,15 +353,15 @@ func a_buffer_takes_everything_that_a_loop_goes_through()
     copies.append(set.range(std.collection.Bound.Included(&3), std.collection.Bound.Unbounded));
     copies.append(&std.bytes.Buffer.from([6]));
 
-    assert(copies == buffer);
-    assert(std.bytes.Buffer.from(1..3) == std.bytes.Buffer.from([1, 2]));
+    std.testing.assert_equal(&copies, &buffer);
+    std.testing.assert_equal(&std.bytes.Buffer.from(1..3), &std.bytes.Buffer.from([1, 2]));
 
     assert(
         std.bytes.Buffer.from(set.range(std.collection.Bound.Included(&4), std.collection.Bound.Unbounded)) ==
             std.bytes.Buffer.from([4, 5])
     );
 
-    assert(std.collection.List<u8>.from(copies) == std.collection.List<u8>.from([1, 2, 3, 4, 5, 6]));
+    std.testing.assert_equal(&std.collection.List<u8>.from(copies), &std.collection.List<u8>.from([1, 2, 3, 4, 5, 6]));
 
     let mut sum: u32 = 0;
 
@@ -375,7 +375,7 @@ func a_buffer_takes_everything_that_a_loop_goes_through()
         sum += value.* as u32;
     }
 
-    assert(sum == 27);
+    std.testing.assert_equal(&sum, &27);
 }
 
 @test
@@ -391,7 +391,7 @@ func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
     assert(buffer.first() == &b"a"[0]);
     assert(buffer.last() == &b"c"[0]);
     assert(buffer.get(3) matches none);
-    assert(buffer.get(3, default = &7).* == 7);
+    std.testing.assert_equal(buffer.get(3, default = &7), &7);
 
     if let ?second = buffer.get_mut(1)
     {
@@ -400,7 +400,7 @@ func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
 
     buffer[2] = 9;
 
-    assert(buffer[1..] == b"\0\t"[..]);
+    std.testing.assert_equal(&buffer[1..], &b"\0\t"[..]);
 
     buffer[..1][0] = b"a"[0];
 
@@ -414,8 +414,8 @@ func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
         first.* = b"a"[0];
     }
 
-    assert(buffer[0] == b"a"[0]);
-    assert(buffer[1] == 0);
+    std.testing.assert_equal(&buffer[0], &b"a"[0]);
+    std.testing.assert_equal(&buffer[1], &0);
     assert(buffer.get(2) == &9);
     assert(buffer.get_mut(3) matches none);
 }
@@ -429,17 +429,22 @@ func buffers_compare_and_hash_their_bytes()
 
     roomy.append(&b"ab"[..]);
 
-    assert(short == roomy);
+    std.testing.assert_equal(&short, &roomy);
     assert(short != long);
     assert(short < long);
-    assert(std.hash.stable_hash<std.bytes.Buffer>(&short) == std.hash.stable_hash<std.bytes.Buffer>(&roomy));
+
+    std.testing.assert_equal(
+        &std.hash.stable_hash<std.bytes.Buffer>(&short),
+        &std.hash.stable_hash<std.bytes.Buffer>(&roomy)
+    );
+
     assert(std.hash.stable_hash<std.bytes.Buffer>(&short) != std.hash.stable_hash<std.bytes.Buffer>(&long));
 
     let mut sink: std.format.ByteSink = std.format.ByteSink();
 
     _ = short(std.format.Format<std.format.ByteSink>).format(&mut sink, &std.format.Options());
 
-    assert(sink.as_bytes().* == "[97, 98]".as_bytes().*);
+    std.testing.assert_equal(sink.as_bytes(), "[97, 98]".as_bytes());
 }
 
 @test
@@ -475,15 +480,15 @@ func bytes_are_taken_apart_at_separators_and_lines()
     let bytes: &[u8] = &b"a, b,, c"[..];
     let parts: std.collection.List<&[u8]> = std.collection.List<&[u8]>.from(bytes.split(&b", "[..]));
 
-    assert(parts.length() == 3);
-    assert(parts[0].* == b"a"[..]);
-    assert(parts[1].* == b"b,"[..]);
-    assert(parts[2].* == b"c"[..]);
+    std.testing.assert_equal(&parts.length(), &3);
+    std.testing.assert_equal(parts[0], &b"a"[..]);
+    std.testing.assert_equal(parts[1], &b"b,"[..]);
+    std.testing.assert_equal(parts[2], &b"c"[..]);
 
     let (before, after) = std.testing.assert_present(bytes.split_first(b","[0]));
 
-    assert(before.* == b"a"[..]);
-    assert(after.* == b" b,, c"[..]);
+    std.testing.assert_equal(before, &b"a"[..]);
+    std.testing.assert_equal(after, &b" b,, c"[..]);
     assert(bytes.split_first(b";"[0]) matches none);
     assert(bytes.starts_with(&b"a,"[..]) && !bytes.starts_with(&b"a, b,, c "[..]));
     assert(bytes.ends_with(b"c"[0]) && !bytes.ends_with(b","[0]));
@@ -495,7 +500,7 @@ func bytes_are_taken_apart_at_separators_and_lines()
         lengths.push(line.length());
     }
 
-    assert(lengths == std.collection.List<usize>.from([2, 0, 2]));
+    std.testing.assert_equal(&lengths, &std.collection.List<usize>.from([2, 0, 2]));
 }
 
 @test
