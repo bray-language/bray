@@ -452,7 +452,8 @@ impl Compilation {
             TypeData::Named { definition, substitution }
                 if matches!(
                     known.content,
-                    Content::LentBorrow
+                    Content::Borrow
+                        | Content::LentBorrow
                         | Content::LentReference
                         | Content::Behind
                         | Content::UnknownPart
