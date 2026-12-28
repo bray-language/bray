@@ -6,7 +6,6 @@ use bray_ir::{
     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
     MirOperationKind, MirPredicateReference, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnaryOperator,
     MirUnit, MirUnitKey, MirUnitKind, awaited_calls, inline_call, merge_awaited_call, prune_cleanup,
-    reconstruct_reachable,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::RuntimeAbiRole;
@@ -159,9 +158,7 @@ impl<C: InliningContext> Inliner<'_, C> {
                 let (expanded, nested_changed) = expanded?;
 
                 let expanded = if nested_changed {
-                    let simplified = simplify_concrete_mir(self.context, &callee, &expanded)?;
-
-                    reconstruct_reachable(MirConstructionCapability::obtain(), &simplified)?.0
+                    simplify_concrete_mir(self.context, &callee, &expanded)?
                 } else {
                     expanded
                 };

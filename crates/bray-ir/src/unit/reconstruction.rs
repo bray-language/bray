@@ -103,6 +103,14 @@ impl<'edit> Edits<'edit> {
         }
     }
 
+    pub(super) const fn new(
+        unit: &'edit MirUnit,
+        terminators: &'edit BTreeMap<MirBlockId, MirTerminatorKind>,
+        omitted: &'edit BTreeSet<MirOperationId>,
+    ) -> Self {
+        Self { terminators, omitted, ..Self::none(unit) }
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.terminators.is_empty() && self.omitted.is_empty() && self.shared.is_empty()
     }
@@ -166,11 +174,7 @@ pub fn reconstruct_with_edits(
     omitted_operations: &BTreeSet<MirOperationId>,
     value_aliases: &BTreeMap<MirValueId, MirValueId>,
 ) -> Result<(MirUnit, MirReconstructionMappings), MirCapacityError> {
-    let edits = Edits {
-        terminators,
-        omitted: omitted_operations,
-        ..Edits::none(unit)
-    };
+    let edits = Edits::new(unit, terminators, omitted_operations);
 
     let aliases = value_aliases
         .iter()
@@ -188,11 +192,7 @@ pub(super) fn reconstruct_without_entries(
     terminators: &BTreeMap<MirBlockId, MirTerminatorKind>,
     omitted_operations: &BTreeSet<MirOperationId>,
 ) -> Result<MirUnit, MirCapacityError> {
-    let edits = Edits {
-        terminators,
-        omitted: omitted_operations,
-        ..Edits::none(unit)
-    };
+    let edits = Edits::new(unit, terminators, omitted_operations);
 
     let (unit, _) = reconstruct(edits, &single_blocks(edits), BTreeMap::new(), &BTreeMap::new())?;
 

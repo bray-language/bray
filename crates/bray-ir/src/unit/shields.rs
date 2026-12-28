@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_runtime_interface::RuntimeAbiRole;
 
-use crate::{MirBlockId, MirCallTarget, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit};
+use super::reconstruction::Edits;
+use crate::{MirBlockId, MirCallTarget, MirOperation, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit};
 
 /// Returns shield entries and exits that can be omitted because every operation they shield
 /// runs only cancellation-free functions and local data movement.
@@ -17,12 +18,23 @@ pub fn unobservable_shields(
     unit: &MirUnit,
     cancellation_free: impl Fn(MirOperationId) -> bool,
 ) -> BTreeSet<MirOperationId> {
+    let blocks = unit.blocks_with_ids().map(|(id, _)| id).collect::<Vec<_>>();
+
+    unobservable_shields_in(Edits::none(unit), &blocks, cancellation_free)
+}
+
+/// Returns the unobservable shields of an edited unit, whose control only reaches `blocks`.
+pub(super) fn unobservable_shields_in(
+    edits: Edits<'_>,
+    blocks: &[MirBlockId],
+    cancellation_free: impl Fn(MirOperationId) -> bool,
+) -> BTreeSet<MirOperationId> {
     let mut entries = BTreeMap::<MirOperationId, (BTreeSet<MirOperationId>, bool)>::new();
 
-    for (id, block) in unit.blocks_with_ids() {
-        for (position, operation) in block.operations().iter().enumerate() {
-            if shield_role(unit, *operation) == Some(RuntimeAbiRole::CleanupShieldEnter) {
-                entries.insert(*operation, shielded_exits(unit, id, position + 1, &cancellation_free));
+    for block in blocks {
+        for (position, (id, operation)) in edits.operations(*block).enumerate() {
+            if shield_role(operation) == Some(RuntimeAbiRole::CleanupShieldEnter) {
+                entries.insert(id, shielded_exits(edits, *block, position + 1, &cancellation_free));
             }
         }
     }
@@ -74,7 +86,7 @@ pub fn unobservable_shields(
 /// steps, so grouping sees each entry that shares an exit. The flag reports whether no path may
 /// observe cancellation or leave the shielded region by another route.
 fn shielded_exits(
-    unit: &MirUnit,
+    edits: Edits<'_>,
     block: MirBlockId,
     position: usize,
     cancellation_free: &impl Fn(MirOperationId) -> bool,
@@ -89,18 +101,14 @@ fn shielded_exits(
             continue;
         }
 
-        let current = unit.block(id).expect("checked MIR edge retains its target");
-
-        for operation in &current.operations()[start..] {
-            if shield_role(unit, *operation) == Some(RuntimeAbiRole::CleanupShieldLeave) {
-                exits.insert(*operation);
+        for (operation, data) in edits.operations(id).skip(start) {
+            if shield_role(data) == Some(RuntimeAbiRole::CleanupShieldLeave) {
+                exits.insert(operation);
 
                 continue 'paths;
             }
 
-            let kind = unit.operation(*operation).expect("MIR block retains its operations").kind();
-
-            unobservable &= match kind {
+            unobservable &= match data.kind() {
                 MirOperationKind::Store { .. }
                 | MirOperationKind::Borrow { .. }
                 | MirOperationKind::SliceLength(_)
@@ -120,12 +128,12 @@ fn shielded_exits(
                 | MirOperationKind::ReleaseOwnedStorage { .. }
                 | MirOperationKind::Destroy { .. }
                 | MirOperationKind::Cleanup { .. }
-                | MirOperationKind::Call(_) => cancellation_free(*operation),
+                | MirOperationKind::Call(_) => cancellation_free(operation),
                 _ => false,
             };
         }
 
-        let terminator = current.terminator().kind();
+        let terminator = edits.terminator(id);
 
         unobservable &= matches!(
             terminator,
@@ -150,9 +158,8 @@ fn shielded_exits(
     (exits, unobservable && !visited.contains(&block))
 }
 
-fn shield_role(unit: &MirUnit, operation: MirOperationId) -> Option<RuntimeAbiRole> {
-    let MirOperationKind::Call(call) = unit.operation(operation).expect("MIR block retains its operations").kind()
-    else {
+fn shield_role(operation: &MirOperation) -> Option<RuntimeAbiRole> {
+    let MirOperationKind::Call(call) = operation.kind() else {
         return None;
     };
 
