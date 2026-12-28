@@ -33,7 +33,10 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<ImplementationInstanceId>, CodegenPreparationError> {
         for witness in witnesses {
-            if requirement == self.concrete_codegen_witness_requirement(witness, cancellation)? {
+            // The header of an implementation has its integers as written.
+            let provided = self.concrete_codegen_witness_requirement(witness, cancellation)?;
+
+            if requirement == self.realize_codegen_requirement(provided)? {
                 return Ok(Some(witness));
             }
         }
@@ -1444,6 +1447,14 @@ mod tests {
     /// Generates code for a program that calls a function of a middle package. That function runs `statements` with
     /// `own`, whose implementations only the middle package can select.
     fn assert_middle_generates_code(library: &str, statements: &str) {
+        assert_middle_with_implementations(
+            library,
+            "impl OwnHolding = Own(example.dependency.templates.Holding) {}",
+            statements,
+        );
+    }
+
+    fn assert_middle_with_implementations(library: &str, implementations: &str, statements: &str) {
         let base = library_dependency("example.dependency", library, [], &[]);
 
         let middle = r#"
@@ -1458,7 +1469,7 @@ mod tests {
                 func end() {}
             }
 
-            impl OwnHolding = Own(example.dependency.templates.Holding) {}
+            IMPLEMENTATIONS
 
             func run<U>(pos other: &U)
             {
@@ -1467,6 +1478,7 @@ mod tests {
                 STATEMENTS
             }
         "#
+        .replace("IMPLEMENTATIONS", implementations)
         .replace("STATEMENTS", statements);
 
         let middle = library_dependency("example.middle", &middle, [base.clone()], &[]);
@@ -1539,6 +1551,134 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_order_of_the_conditions_about_self_has_no_influence() {
+        for conditions in [
+            "Self: Ending, Holder<Self>: Ending",
+            "Holder<Self>: Ending, Self: Ending",
+        ] {
+            let library = conditional_library(&format!(
+                "{MAKER}
+
+                impl HolderEnding = Holder<A>(Ending)
+                    with(A: Ending)
+                {{
+                    func end() {{}}
+                }}
+
+                trait Holding
+                    with({conditions})
+                {{
+                    func give() -> Holder<Holder<Self>>
+                    {{
+                        return {{ value = none }};
+                    }}
+
+                    func all()
+                        with(disposable<Self>())
+                    {{
+                        let mut held = self.give();
+
+                        held.finish();
+                    }}
+                }}"
+            ));
+
+            assert_middle_generates_code(
+                &library,
+                "let mut held = own.give();
+
+                held.finish();
+                own.all();",
+            );
+        }
+    }
+
+    #[test]
+    fn a_condition_of_a_generic_trait_keeps_its_implementation() {
+        for condition in ["Self: Convert<A>", "A: Convert<A>"] {
+            let subject = &condition[..condition.find(':').expect("a condition has a subject")];
+
+            let library = conditional_library(&format!(
+                "{MAKER}
+
+                trait Convert<A>
+                {{
+                    func convert(pos value: &A);
+                }}
+
+                struct Tag<S, A>
+                    with(S: Convert<A>)
+                {{
+                    internal subject: S?;
+                    internal value: A?;
+
+                    func finish()
+                    {{
+                        if let ?subject = &self.subject
+                        {{
+                            if let ?value = &self.value
+                            {{
+                                subject.convert(&value);
+                            }}
+                        }}
+                    }}
+                }}
+
+                trait Holding<A>
+                    with({condition})
+                {{
+                    func give() -> Tag<{subject}, A>
+                    {{
+                        return {{ subject = none, value = none }};
+                    }}
+
+                    func all()
+                        with(disposable<{subject}>(), disposable<A>())
+                    {{
+                        let mut held = self.give();
+
+                        held.finish();
+                    }}
+                }}"
+            ));
+
+            assert_middle_with_implementations(
+                &library,
+                "impl OwnConvert = Own(example.dependency.templates.Convert<Own>)
+                {
+                    func convert(pos value: &Own) {}
+                }
+
+                impl OwnHolding = Own(example.dependency.templates.Holding<Own>) {}",
+                "let mut held = own.give();
+
+                held.finish();
+                own.all();",
+            );
+        }
+    }
+
+    #[test]
+    fn a_program_uses_an_implementation_for_an_array_that_it_does_not_know() {
+        let library = conditional_library(&format!(
+            "{MAKER}
+
+            trait Holding
+            {{
+                func hold() {{}}
+            }}"
+        ));
+
+        assert_middle_with_implementations(
+            &library,
+            "impl PairHolding = [i32; 2](example.dependency.templates.Holding) {}",
+            "let pair: [i32; 2] = [1, 2];
+
+            pair.hold();",
+        );
     }
 
     #[test]

@@ -146,41 +146,57 @@ impl Compilation {
             values.generic_substitution_data(member).owner(),
         ]);
 
-        let mut choices = Vec::new();
+        let mut pending = Vec::new();
 
         for declaration in declarations {
             for requirement in self.constraint_requirements(declaration, member, cancellation)?.value() {
-                if !self.is_about_trait_self(requirement.constraint, cancellation)? {
-                    continue;
+                if declaration == contextual_owner(context)
+                    || self.is_about_trait_self(requirement.constraint, cancellation)?
+                {
+                    pending.push((
+                        ConstraintReference::new(declaration, requirement.position),
+                        requirement.required,
+                    ));
                 }
+            }
+        }
 
-                // A condition can name a type that another condition is about.
-                let required = ImplementationRequirementKey::new(
-                    substitute_contextual_self(values, requirement.required.subject(), Some(contextual_self))?,
+        let mut choices = Vec::new();
+
+        // A condition can name a type that another condition is about, so a new choice can complete the others.
+        loop {
+            let known = choices.len();
+
+            for (constraint, required) in std::mem::take(&mut pending) {
+                let replaced = ImplementationRequirementKey::new(
+                    substitute_contextual_self(values, required.subject(), Some(contextual_self))?,
                     substitute_contextual_self_in_application(
                         values,
-                        requirement.required.trait_application(),
+                        required.trait_application(),
                         Some(contextual_self),
                     )?,
                 );
 
-                let required = self.normalize_codegen_requirement(available, required, cancellation)?;
-                let required = self.realize_codegen_requirement(required)?;
+                let replaced = self.normalize_codegen_requirement(available, replaced, cancellation)?;
+                let replaced = self.realize_codegen_requirement(replaced)?;
 
                 let Some(witness) =
-                    self.concrete_codegen_matching_witness(available.iter().copied(), required, cancellation)?
+                    self.concrete_codegen_matching_witness(available.iter().copied(), replaced, cancellation)?
                 else {
+                    pending.push((constraint, required));
+
                     continue;
                 };
 
                 if let Some(choice) = self.codegen_witness_choice(witness, available, cancellation)? {
-                    choices.push(SatisfiedConstraint::new(
-                        ConstraintReference::new(declaration, requirement.position),
-                        choice,
-                    ));
+                    choices.push(SatisfiedConstraint::new(constraint, choice));
 
                     contextual_self = contextual_self_substitution(values, context, subject, choices.iter().cloned())?;
                 }
+            }
+
+            if choices.len() == known {
+                break;
             }
         }
 

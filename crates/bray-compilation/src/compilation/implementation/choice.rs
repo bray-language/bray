@@ -211,7 +211,12 @@ impl Compilation {
         if let Some((subject, _)) = subjects.first()
             && let Some(constraint) = self.satisfying_constraint(requirement, declarations, cancellation)?
         {
-            return Ok(Some(ConstraintChoice::Constraint { constraint, subject: *subject }));
+            // Only the implementation of a trait knows what satisfies its conditions, also those about its parameters.
+            let subject = SelfTypeContext::try_new(constraint.declaration().symbol())
+                .filter(|context| matches!(context, SelfTypeContext::Trait(_)))
+                .map_or(*subject, ConstraintSubject::ContextualSelf);
+
+            return Ok(Some(ConstraintChoice::Constraint { constraint, subject }));
         }
 
         let promised = self.declared_constraints(declarations, cancellation)?;
