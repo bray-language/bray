@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU64;
 
-use bray_binder::BindingQueryContext;
 use bray_bound_tree::CheckedMemoryOperationKind;
 use bray_checker::CheckerRequestContext;
 use bray_codegen::{
@@ -10,7 +9,7 @@ use bray_codegen::{
 };
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirPatternPredicate, MirTerminatorKind, MirUnit};
-use bray_symbols::{GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, TypeData, TypeId};
+use bray_symbols::{GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SemanticReference, TypeData, TypeId};
 use bray_target::{TargetLayoutContract, TargetValueLayout};
 
 use super::super::super::CodegenPreparationError;
@@ -224,6 +223,13 @@ impl Compilation {
         instance: Option<&ConcreteCodegenInstance>,
         cancellation: &CancellationToken,
     ) -> Result<TypeId, CodegenPreparationError> {
+        let values = self.semantic_value_store()?;
+
+        // Such a type means the same in every instance.
+        if values.type_is_normal(ty) && !values.is_generic(SemanticReference::Type(ty)) {
+            return Ok(ty);
+        }
+
         let ty = self.substitute_codegen_type(ty, substitution, cancellation)?;
         let binding_context = self.binding_context(cancellation)?;
 
@@ -232,7 +238,7 @@ impl Compilation {
             .transpose()?
             .flatten();
 
-        let ty = substitute_contextual_self(binding_context.semantic_values(), ty, contextual_self)?;
+        let ty = substitute_contextual_self(values, ty, contextual_self)?;
 
         let checker = CompilationCheckerContext::new(binding_context).with_implementation_witnesses(
             instance

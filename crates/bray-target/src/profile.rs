@@ -181,9 +181,11 @@ impl TargetProfile {
 
     /// Hashes everything except the CPU, which a program built for another CPU can differ in.
     pub fn hash_platform(&self, state: &mut impl std::hash::Hasher) {
-        self.identity.hash(state);
-        self.machine.hash(state);
-        self.properties.hash(state);
+        let Self { identity, cpu: _, machine, properties } = self;
+
+        identity.hash(state);
+        machine.hash(state);
+        properties.hash(state);
     }
 
     /// Returns the target's validated machine properties.
