@@ -95,19 +95,19 @@ func a_missing_element_is_none_or_the_default()
 
     assert(list.get(1) matches ?20);
     assert(list.get(2) matches none);
-    assert(list.get(1, default = &0) == 20);
-    assert(list.get(2, default = &0) == 0);
+    std.testing.assert_equal(list.get(1, default = &0), &20);
+    std.testing.assert_equal(list.get(2, default = &0), &0);
     assert(deque.get(0) matches ?10);
     assert(deque.get(2) matches none);
-    assert(deque.get(2, default = &7) == 7);
+    std.testing.assert_equal(deque.get(2, default = &7), &7);
 
     let hashed: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>.from([(1, 10)]);
     let sorted: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>.from(&hashed);
 
-    assert(hashed.get(&1, default = &0) == 10);
-    assert(hashed.get(&2, default = &0) == 0);
-    assert(sorted.get(&1, default = &0) == 10);
-    assert(sorted.get(&2, default = &0) == 0);
+    std.testing.assert_equal(hashed.get(&1, default = &0), &10);
+    std.testing.assert_equal(hashed.get(&2, default = &0), &0);
+    std.testing.assert_equal(sorted.get(&1, default = &0), &10);
+    std.testing.assert_equal(sorted.get(&2, default = &0), &0);
 }
 
 @test
@@ -191,7 +191,7 @@ func a_tree_finds_the_values_that_it_stored_before_their_first_change()
     {
         let expected: usize = 3 * step + 3 * count;
 
-        assert(counts.get(&(step * 617 % count), default = &0) == expected);
+        std.testing.assert_equal(counts.get(&(step * 617 % count), default = &0), &expected);
     }
 }
 
@@ -230,7 +230,7 @@ func shrinking_keeps_the_values()
 
     for value in 0..count
     {
-        assert(map.get(&value, default = &0) == value * 2);
+        std.testing.assert_equal(map.get(&value, default = &0), &(value * 2));
         assert(set.contains(&value));
     }
 }

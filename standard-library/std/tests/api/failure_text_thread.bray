@@ -106,7 +106,7 @@ func thread_errors_differ_by_reason_and_code_and_can_be_counted() -> Result<unit
     counts.get_or_insert(std.thread.ThreadError.Capacity, 0).* += 1;
     counts.get_or_insert(refused, 0).* += 1;
 
-    assert(counts.get(&refused, default = &0) == 2);
+    std.testing.assert_equal(counts.get(&refused, default = &0), &2);
     std.testing.assert_equal(&counts.length(), &2);
 
     let mut names: std.collection.HashMap<std.thread.ThreadNameError, i32> = std.collection.HashMap<

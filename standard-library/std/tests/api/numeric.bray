@@ -264,10 +264,10 @@ func the_widest_integers_are_read_up_to_their_limits()
     let size: Result<isize, std.numeric.ParseError> = isize.parse(&"-9223372036854775808");
     let unsigned_size: Result<usize, std.numeric.ParseError> = usize.parse(&"18446744073709551615");
 
-    assert(std.testing.assert_ok<i128, std.numeric.ParseError>(smallest) == i128.MIN);
-    assert(std.testing.assert_ok<i128, std.numeric.ParseError>(largest) == i128.MAX);
-    assert(std.testing.assert_ok<isize, std.numeric.ParseError>(size) == isize.MIN);
-    assert(std.testing.assert_ok<usize, std.numeric.ParseError>(unsigned_size) == usize.MAX);
+    std.testing.assert_equal(&std.testing.assert_ok<i128, std.numeric.ParseError>(smallest), &i128.MIN);
+    std.testing.assert_equal(&std.testing.assert_ok<i128, std.numeric.ParseError>(largest), &i128.MAX);
+    std.testing.assert_equal(&std.testing.assert_ok<isize, std.numeric.ParseError>(size), &isize.MIN);
+    std.testing.assert_equal(&std.testing.assert_ok<usize, std.numeric.ParseError>(unsigned_size), &usize.MAX);
     assert(i128.parse(&"-170141183460469231731687303715884105729") matches Error(std.numeric.ParseError.Overflow));
     assert(u128.parse(&"340282366920938463463374607431768211456") matches Error(std.numeric.ParseError.Overflow));
 }
@@ -437,7 +437,7 @@ func checked_integer_conversion_preserves_values_and_rejects_out_of_range()
     let signed_small: i8 = -1;
     let signed_wide: Result<i128, ConversionError> = std.convert<i128>(signed_small);
 
-    assert(std.testing.assert_ok<i128, ConversionError>(signed_wide) == -1);
+    std.testing.assert_equal(&std.testing.assert_ok<i128, ConversionError>(signed_wide), &-1);
 
     let unsigned_maximum: u128 = u128.MAX;
     let rejected_signed: Result<i128, ConversionError> = std.convert<i128>(unsigned_maximum);

@@ -78,7 +78,7 @@ func assert_range(
         {
             let (found, _) = std.testing.assert_present(entries.next());
 
-            assert(found == key);
+            std.testing.assert_equal(found, &key);
         }
     }
 
@@ -112,7 +112,7 @@ func assert_matches_model(
         {
             let value: &u64 = std.testing.assert_present(map.get(&key));
 
-            assert(value == values[key]);
+            std.testing.assert_equal(value, &values[key]);
 
             following = key;
         }

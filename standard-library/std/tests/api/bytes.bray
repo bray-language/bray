@@ -19,17 +19,17 @@ func large_repeated_arrays_preserve_byte_and_wider_element_values()
 
     for value in bytes
     {
-        assert(value == 120);
+        std.testing.assert_equal(value, &120);
     }
 
     for value in signed
     {
-        assert(value == -3);
+        std.testing.assert_equal(value, &-3);
     }
 
     for value in words
     {
-        assert(value == 0x1234);
+        std.testing.assert_equal(value, &0x1234);
     }
 
     for value in pairs

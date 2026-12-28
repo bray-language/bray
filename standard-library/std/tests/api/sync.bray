@@ -27,7 +27,7 @@ internal async func record_reader_order(pos lock: &std.sync.RwLock<u32>, pos ord
     let position: u32 = order.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
 
     std.testing.assert_equal(&position, &1);
-    assert(guard.get() == 1);
+    std.testing.assert_equal(guard.get(), &1);
 }
 
 func initialized_value() -> i32
@@ -76,7 +76,7 @@ func synchronization_owners_guard_and_publish_values()
     {
         let guard = spin.lock();
 
-        assert(guard.get() == 2);
+        std.testing.assert_equal(guard.get(), &2);
     }
 
     let mutex: std.sync.Mutex<i32> = std.sync.Mutex<i32>(3);
@@ -91,7 +91,7 @@ func synchronization_owners_guard_and_publish_values()
     {
         let guard = mutex.lock();
 
-        assert(guard.get() == 5);
+        std.testing.assert_equal(guard.get(), &5);
     }
 
     let lock: std.sync.RwLock<i32> = std.sync.RwLock<i32>(7);
@@ -106,20 +106,21 @@ func synchronization_owners_guard_and_publish_values()
     {
         let guard: std.sync.RwLockReadGuard<i32> = lock.read();
 
-        assert(guard.get() == 11);
+        std.testing.assert_equal(guard.get(), &11);
     }
 
     let once: std.sync.Once<i32> = std.sync.Once<i32>();
 
-    assert(once.get_or_init(initialized_value) == 37);
+    std.testing.assert_equal(once.get_or_init(initialized_value), &37);
 
-    assert(
+    std.testing.assert_equal(
         once.get_or_init(
             lambda() -> i32
             {
                 panic("initialized Once reran its initializer");
             }
-        ) == 37
+        ),
+        &37
     );
 }
 
@@ -130,7 +131,7 @@ func concurrency_model_failed_once_initialization_can_be_retried()
 
     assert(std.testing.assert_error<&i32, i32>(once.get_or_init(failed_initialization)) == 19);
 
-    assert(once.get_or_init(initialized_value) == 37);
+    std.testing.assert_equal(once.get_or_init(initialized_value), &37);
 }
 
 @test
@@ -272,7 +273,7 @@ func once_caught_reentry_rejects_publication_and_allows_retry()
     _ = std.testing.assert_error<unit, PanicReport>(caught);
 
     assert(core.atomic.load<bool, 0>(&REENTRY_VERIFIED));
-    assert(REENTERED_ONCE.get_or_init(initialized_value) == 37);
+    std.testing.assert_equal(REENTERED_ONCE.get_or_init(initialized_value), &37);
 }
 
 internal func change_and_panic(pos mutex: &std.sync.Mutex<i32>, finish: bool)

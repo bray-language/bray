@@ -659,7 +659,7 @@ trusted func borrowed_list_iteration_preserves_access()
     let selected: &i32 = &values[1];
     let suffix: &[i32] = &values[1..];
 
-    assert(selected == 5);
+    std.testing.assert_equal(selected, &5);
     std.testing.assert_equal(&suffix[0], &5);
 
     {
@@ -668,7 +668,7 @@ trusted func borrowed_list_iteration_preserves_access()
         let item: (&i32)? = cursor.first();
         let value: &i32 = std.testing.assert_present(item);
 
-        assert(value == 4);
+        std.testing.assert_equal(value, &4);
     }
 
     {
@@ -827,8 +827,8 @@ trusted func deque_wraparound_growth_and_end_access()
     let observed_front: &i32 = std.testing.assert_present(values.first());
     let observed_back: &i32 = std.testing.assert_present(values.last());
 
-    assert(observed_front == 10);
-    assert(observed_back == 60);
+    std.testing.assert_equal(observed_front, &10);
+    std.testing.assert_equal(observed_back, &60);
 
     values.shrink_to_fit();
 
@@ -867,7 +867,7 @@ trusted func deque_iteration_preserves_wrapped_logical_order()
 
         let value: &i32 = std.testing.assert_present(third);
 
-        assert(value == 5);
+        std.testing.assert_equal(value, &5);
     }
 
     {
@@ -1022,7 +1022,7 @@ trusted func stacks_and_queues_return_values_in_their_order()
 
     let observed_top: &i32 = std.testing.assert_present(stack.last());
 
-    assert(observed_top == 20);
+    std.testing.assert_equal(observed_top, &20);
 
     let popped_top: i32 = std.testing.assert_present<i32>(stack.pop());
 
@@ -1039,7 +1039,7 @@ trusted func stacks_and_queues_return_values_in_their_order()
 
     let observed_front: &i32 = std.testing.assert_present(queue.first());
 
-    assert(observed_front == 3);
+    std.testing.assert_equal(observed_front, &3);
 
     let mutable_front: &mut i32 = std.testing.assert_present(queue.first_mut());
 
@@ -1052,7 +1052,7 @@ trusted func stacks_and_queues_return_values_in_their_order()
 
     let rewrapped_front: &i32 = std.testing.assert_present(cleared.first());
 
-    assert(rewrapped_front == 30);
+    std.testing.assert_equal(rewrapped_front, &30);
 
     let dequeued_front: i32 = std.testing.assert_present<i32>(cleared.pop_first());
 
@@ -1060,7 +1060,7 @@ trusted func stacks_and_queues_return_values_in_their_order()
 
     let remaining_front: &i32 = std.testing.assert_present(cleared.first());
 
-    assert(remaining_front == 4);
+    std.testing.assert_equal(remaining_front, &4);
 
     cleared.clear();
 
@@ -1089,7 +1089,7 @@ trusted func hash_map_supports_growth_replacement_and_removal()
 
     let observed: &u64 = std.testing.assert_present(map.get(&42));
 
-    assert(observed == 420);
+    std.testing.assert_equal(observed, &420);
 
     let replaced: u64 = std.testing.assert_present(map.replace(42, 421));
 
@@ -1180,8 +1180,8 @@ trusted func a_missing_value_is_stored_before_its_first_change()
     map.get_or_insert(3, 30).* += 1;
     map.get_or_insert(2, 0).* += 1;
 
-    assert(map.get(&3, default = &0) == 31);
-    assert(map.get(&2, default = &0) == 21);
+    std.testing.assert_equal(map.get(&3, default = &0), &31);
+    std.testing.assert_equal(map.get(&2, default = &0), &21);
     std.testing.assert_equal(&map.length(), &3);
 }
 
@@ -1245,7 +1245,7 @@ trusted func hash_map_supports_shared_and_consuming_iteration()
                         candidate += 1;
                     }
 
-                    assert(value == candidate * 10);
+                    std.testing.assert_equal(value, &(candidate * 10));
                     assert(!seen[candidate as usize]);
 
                     seen[candidate as usize] = true;
@@ -1329,7 +1329,7 @@ trusted func hash_map_backshift_deletion_preserves_collision_clusters()
         {
             let retained: &u64 = std.testing.assert_present(map.get(&key));
 
-            assert(retained == value);
+            std.testing.assert_equal(retained, &value);
         }
     }
 

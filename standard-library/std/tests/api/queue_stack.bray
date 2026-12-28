@@ -80,7 +80,7 @@ trusted func shared_queue_iteration_follows_dequeue_order()
 
     for value in queue
     {
-        assert(value == expected);
+        std.testing.assert_equal(value, &expected);
 
         expected += 1;
     }
@@ -192,7 +192,7 @@ trusted func shared_stack_iteration_follows_pop_order()
 
     for value in stack
     {
-        assert(value == expected);
+        std.testing.assert_equal(value, &expected);
 
         expected -= 1;
     }

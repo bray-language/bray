@@ -216,7 +216,7 @@ func concurrency_model_native_thread_identity_and_exact_thread_cleanup_are_obser
 
     std.testing.assert_equal(&identity, &expected);
 
-    assert(core.atomic.load<u32, 1>(&TERMINAL_OBSERVATION) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&TERMINAL_OBSERVATION), &1);
 }
 
 @test
@@ -230,7 +230,7 @@ func native_thread_panic_is_reported_to_the_owner()
 
     _ = std.testing.assert_panicked<unit>(thread.join());
 
-    assert(core.atomic.load<u32, 1>(&PANIC_STATE_CLEANUPS) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&PANIC_STATE_CLEANUPS), &1);
 }
 
 @test
@@ -249,7 +249,7 @@ func native_thread_cancellation_reaches_a_checkpoint()
     }
 
     std.testing.assert_cancelled<unit>(thread.cancel());
-    assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<0>) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<0>), &1);
 }
 
 @test
@@ -269,7 +269,7 @@ func native_thread_finalization_accepts_cooperative_cancellation()
         }
     }
 
-    assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<1>) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<1>), &1);
 }
 
 internal struct CheckpointedCleanup
@@ -319,7 +319,7 @@ func cancelled_native_thread_completes_a_finalizer_that_reaches_checkpoints()
     }
 
     std.testing.assert_cancelled<unit>(thread.cancel());
-    assert(core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<2>) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&STARTED_THREAD_CLEANUPS<2>), &1);
 }
 
 @test
@@ -343,7 +343,7 @@ async func cancelling_native_thread_run_cancels_the_owned_thread()
     }
 
     std.testing.assert_cancelled<Result<unit, std.thread.ThreadError>>(await running.cancel());
-    assert(core.atomic.load<u32, 1>(&cleanups) == 1);
+    std.testing.assert_equal(&core.atomic.load<u32, 1>(&cleanups), &1);
 }
 
 @test

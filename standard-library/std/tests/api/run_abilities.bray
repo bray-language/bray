@@ -56,7 +56,7 @@ func lock_errors_and_barrier_parts_can_be_compared_and_counted()
     failures.get_or_insert(interrupted, 0).* += 1;
     failures.get_or_insert(interrupted, 0).* += 1;
 
-    assert(failures.get(&interrupted, default = &0) == 2);
+    std.testing.assert_equal(failures.get(&interrupted, default = &0), &2);
 
     let mut parts: std.collection.HashMap<std.sync.BarrierWait, i32> = std.collection.HashMap<
         std.sync.BarrierWait,
@@ -68,8 +68,8 @@ func lock_errors_and_barrier_parts_can_be_compared_and_counted()
         parts.get_or_insert(part, 0).* += 1;
     }
 
-    assert(parts.get(&std.sync.BarrierWait.Follower, default = &0) == 2);
-    assert(parts.get(&std.sync.BarrierWait.Leader, default = &0) == 1);
+    std.testing.assert_equal(parts.get(&std.sync.BarrierWait.Follower, default = &0), &2);
+    std.testing.assert_equal(parts.get(&std.sync.BarrierWait.Leader, default = &0), &1);
 }
 
 @test

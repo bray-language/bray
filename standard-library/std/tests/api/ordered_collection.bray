@@ -61,7 +61,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
 
     let initial: &u64 = std.testing.assert_present(map.get(&31));
 
-    assert(initial == 310);
+    std.testing.assert_equal(initial, &310);
 
     let replaced: u64? = map.replace(31, 999);
 
@@ -69,7 +69,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
 
     let updated: &u64 = std.testing.assert_present(map.get(&31));
 
-    assert(updated == 999);
+    std.testing.assert_equal(updated, &999);
 
     {
         let value: &mut u64 = std.testing.assert_present(map.get_mut(&31));
@@ -82,10 +82,10 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
     let (lower, _) = std.testing.assert_present(map.lower_bound(&20));
     let (upper, _) = std.testing.assert_present(map.upper_bound(&20));
 
-    assert(first == 0);
-    assert(last == 63);
-    assert(lower == 20);
-    assert(upper == 21);
+    std.testing.assert_equal(first, &0);
+    std.testing.assert_equal(last, &63);
+    std.testing.assert_equal(lower, &20);
+    std.testing.assert_equal(upper, &21);
 
     {
         let source: &std.collection.OrderedMap<u64, u64> = &map;
@@ -97,8 +97,8 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         {
             let (visited, stored) = std.testing.assert_present(cursor.next());
 
-            assert(visited == expected);
-            assert(stored == expected * 10);
+            std.testing.assert_equal(visited, &expected);
+            std.testing.assert_equal(stored, &(expected * 10));
         }
 
         std.testing.assert_absent(cursor.next());
@@ -115,7 +115,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         {
             let (visited, _) = std.testing.assert_present(cursor.next());
 
-            assert(visited == expected);
+            std.testing.assert_equal(visited, &expected);
         }
 
         std.testing.assert_absent(cursor.next());
@@ -127,7 +127,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
             std.collection.Bound.Excluded(&upper_key)
         )
         {
-            assert(visited == expected);
+            std.testing.assert_equal(visited, &expected);
 
             expected += 1;
         }
@@ -142,7 +142,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
 
     let incremented: &u64 = std.testing.assert_present(map.get(&20));
 
-    assert(incremented == 201);
+    std.testing.assert_equal(incremented, &201);
 
     let removed: (u64, u64) = std.testing.assert_present(map.take_entry(&31));
 
@@ -173,14 +173,14 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
     let first: &u64 = std.testing.assert_present(set.first());
     let last: &u64 = std.testing.assert_present(set.last());
 
-    assert(first == 0);
-    assert(last == 95);
+    std.testing.assert_equal(first, &0);
+    std.testing.assert_equal(last, &95);
 
     let lower: &u64 = std.testing.assert_present(set.lower_bound(&40));
     let upper: &u64 = std.testing.assert_present(set.upper_bound(&40));
 
-    assert(lower == 40);
-    assert(upper == 41);
+    std.testing.assert_equal(lower, &40);
+    std.testing.assert_equal(upper, &41);
 
     std.testing.assert_absent(set.upper_bound(&95));
 
@@ -192,7 +192,7 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
         {
             let observed: &u64 = std.testing.assert_present(cursor.next());
 
-            assert(observed == value);
+            std.testing.assert_equal(observed, &value);
         }
 
         std.testing.assert_absent(cursor.next());
@@ -209,7 +209,7 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
         {
             let observed: &u64 = std.testing.assert_present(cursor.next());
 
-            assert(observed == value);
+            std.testing.assert_equal(observed, &value);
         }
 
         std.testing.assert_absent(cursor.next());
@@ -245,7 +245,7 @@ trusted func assert_even_range(
 
     for value in cursor
     {
-        assert(value == first + visited * 2);
+        std.testing.assert_equal(value, &(first + visited * 2));
 
         visited += 1;
     }
@@ -257,7 +257,7 @@ trusted func assert_even_range(
     {
         let observed: &u64 = std.testing.assert_present(cursor.next());
 
-        assert(observed == first + step * 2);
+        std.testing.assert_equal(observed, &(first + step * 2));
     }
 
     std.testing.assert_absent(cursor.next());
@@ -323,7 +323,7 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates()
     {
         let observed: &u64 = std.testing.assert_present(ascending.get(&lookup));
 
-        assert(observed == lookup);
+        std.testing.assert_equal(observed, &lookup);
         assert(descending.contains(&lookup));
 
         if lookup % 2 == 0

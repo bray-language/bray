@@ -125,7 +125,7 @@ func hash_collections_are_equal_with_the_same_entries()
 
     let map: std.collection.HashMap<string, i32> = std.collection.HashMap<string, i32>.from([("one", 1), ("two", 2)]);
 
-    assert(map == std.collection.HashMap<string, i32>.from([("two", 2), ("one", 1)]));
+    std.testing.assert_equal(&map, &std.collection.HashMap<string, i32>.from([("two", 2), ("one", 1)]));
     assert(map != std.collection.HashMap<string, i32>.from([("two", 2), ("one", 3)]));
     assert(map != std.collection.HashMap<string, i32>.from([("two", 2), ("six", 1)]));
 }

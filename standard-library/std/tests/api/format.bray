@@ -425,7 +425,7 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
 
     for digit in formatted[2..]
     {
-        assert(digit == b"0"[0]);
+        std.testing.assert_equal(digit, &b"0"[0]);
     }
 }
 
@@ -601,11 +601,11 @@ trusted func a_text_sink_keeps_its_text_after_a_copy()
 
     try sink.write("br".as_bytes());
 
-    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "br");
+    std.testing.assert_equal(&std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()), &"br");
 
     try sink.write("ay".as_bytes());
 
-    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "bray");
+    std.testing.assert_equal(&std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()), &"bray");
 }
 
 @test
@@ -657,7 +657,7 @@ func options_and_layouts_print_and_hash_their_parts()
 
     let expected: string = "decimal, precision 2, width 8, right, sign always, raw\n16 bytes aligned to 8";
 
-    assert(text.as_bytes() == expected.as_bytes());
+    std.testing.assert_equal(text.as_bytes(), expected.as_bytes());
 
     let hash: u128 = std.hash.stable_hash<std.format.Options>(&plain);
 

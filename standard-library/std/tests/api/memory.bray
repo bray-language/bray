@@ -175,7 +175,7 @@ trusted func protected_output_and_in_place_construction()
         case value { yield value; }
     };
 
-    assert(output_value.value == 41);
+    std.testing.assert_equal(output_value.value, &41);
 
     let mut storage: Uninit<u32> = std.memory.uninit<u32>();
 

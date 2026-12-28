@@ -142,7 +142,10 @@ func dates_and_times_round_trip_through_text()
     {
         let time: Result<std.time.TimeOfDay, std.time.ParseError> = std.time.TimeOfDay.parse(&text);
 
-        assert(std.testing.assert_ok<std.time.TimeOfDay, std.time.ParseError>(time).to_iso8601() == text);
+        std.testing.assert_equal(
+            &std.testing.assert_ok<std.time.TimeOfDay, std.time.ParseError>(time).to_iso8601(),
+            &text
+        );
     }
 }
 

@@ -382,8 +382,8 @@ func io_errors_can_be_counted_by_what_they_say()
         counts.get_or_insert(error, 0).* += 1;
     }
 
-    assert(counts.get(&missing, default = &0) == 2);
-    assert(counts.get(&ended, default = &0) == 1);
+    std.testing.assert_equal(counts.get(&missing, default = &0), &2);
+    std.testing.assert_equal(counts.get(&ended, default = &0), &1);
 
     let mut kinds: std.collection.HashSet<std.io.IoErrorKind> = std.collection.HashSet<std.io.IoErrorKind>();
 

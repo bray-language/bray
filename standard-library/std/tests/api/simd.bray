@@ -165,10 +165,10 @@ func integer_results_are_tested_before_they_are_used()
     assert(!large.shift_fits(&-1));
     assert(large.sum_fits());
     assert(!std.simd.Simd<i8, 4>.splat(64).sum_fits());
-    assert(std.simd.Simd<i8, 4>.splat(64).wrapping_sum() == 0);
+    std.testing.assert_equal(&std.simd.Simd<i8, 4>.splat(64).wrapping_sum(), &0);
     std.testing.assert_equal(&large.minimum(), &0);
     std.testing.assert_equal(&large.maximum(), &100);
-    assert(std.simd.Simd<u8, 4>([200, 1, 2, 3]).maximum() == 200);
+    std.testing.assert_equal(&std.simd.Simd<u8, 4>([200, 1, 2, 3]).maximum(), &200);
 }
 
 @test
@@ -188,7 +188,10 @@ func vectors_wrap_or_saturate_each_element()
         &[2147483647, 2147483647, 2147483647, -2147483648]
     );
 
-    assert(std.simd.Simd<u8, 2>([1, 9]).saturating_subtract(std.simd.Simd<u8, 2>([2, 4])).to_array() == [0, 5]);
+    std.testing.assert_equal(
+        &std.simd.Simd<u8, 2>([1, 9]).saturating_subtract(std.simd.Simd<u8, 2>([2, 4])).to_array(),
+        &[0, 5]
+    );
 }
 
 @test

@@ -218,7 +218,7 @@ func a_character_cursor_returns_every_character_once()
     {
         let character: char = std.testing.assert_present<char>(cursor(Iterator).next());
 
-        assert(character.code_point() == code_point);
+        std.testing.assert_equal(&character.code_point(), code_point);
     }
 
     std.testing.assert_absent<char>(cursor(Iterator).next());

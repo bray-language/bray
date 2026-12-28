@@ -117,7 +117,7 @@ func entries_of_a_directory_are_ordered_by_name()
         assert(entry.metadata.kind matches std.fs.FileKind.File);
         std.testing.assert_equal(&entry.metadata.bytes, &(expected[index].as_bytes().length() as u64));
         std.testing.assert_equal(&std.format.to_string(entry), &expected[index]);
-        assert(entry == entry);
+        std.testing.assert_equal(entry, entry);
 
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
     }
@@ -174,7 +174,7 @@ func entries_can_be_counted_by_kind()
     }
 
     std.testing.assert_equal(&counts.length(), &2);
-    assert(counts.get(&std.fs.FileKind.File, default = &0) == 2);
+    std.testing.assert_equal(counts.get(&std.fs.FileKind.File, default = &0), &2);
 }
 
 func test_path(pos value: string) -> std.path.Path

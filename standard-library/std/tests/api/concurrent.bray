@@ -136,7 +136,10 @@ async func first_returns_an_error_as_a_result()
 {
     let result = await std.concurrent.first<Result<i32, i32>, 2>([endless_result(), failure(5)]);
 
-    assert(std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)) == 5);
+    std.testing.assert_equal(
+        &std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)),
+        &5
+    );
 }
 
 @test
@@ -248,7 +251,10 @@ async func all_returns_an_error_as_a_result()
 {
     let [result] = await std.concurrent.all<Result<i32, i32>, 1>([failure(7)]);
 
-    assert(std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)) == 7);
+    std.testing.assert_equal(
+        &std.testing.assert_error<i32, i32>(std.testing.assert_completed<Result<i32, i32>>(result)),
+        &7
+    );
 }
 
 @test

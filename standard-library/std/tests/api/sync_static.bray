@@ -134,7 +134,7 @@ func readers_and_writers_that_use_a_lock_at_the_same_time_all_get_it()
 
     let guard: std.sync.RwLockReadGuard<u32> = USED.read();
 
-    assert(guard.get() == 400);
+    std.testing.assert_equal(guard.get(), &400);
 }
 
 internal func only_read(pos state: u32)
@@ -145,7 +145,7 @@ internal func only_read(pos state: u32)
     {
         let guard: std.sync.RwLockReadGuard<i32> = READ.read();
 
-        assert(guard.get() == 5);
+        std.testing.assert_equal(guard.get(), &5);
     }
 }
 
@@ -179,7 +179,7 @@ func static_locks_start_with_their_value_and_keep_changes()
     {
         let guard: std.sync.SpinLockGuard<i32> = SPIN.lock();
 
-        assert(guard.get() == 4);
+        std.testing.assert_equal(guard.get(), &4);
     }
 
     {
@@ -192,7 +192,7 @@ func static_locks_start_with_their_value_and_keep_changes()
     {
         let guard: std.sync.RwLockReadGuard<i32> = LOCK.read();
 
-        assert(guard.get() == 6);
+        std.testing.assert_equal(guard.get(), &6);
     }
 }
 
@@ -204,8 +204,8 @@ internal func seven() -> i32
 @test
 func static_signals_start_in_their_chosen_state()
 {
-    assert(ONCE.get_or_init(seven) == 7);
-    assert(LAZY.get() == 7);
+    std.testing.assert_equal(ONCE.get_or_init(seven), &7);
+    std.testing.assert_equal(LAZY.get(), &7);
     assert(!CLOSED.is_set());
     assert(OPEN.is_set());
     TURN.wait();
