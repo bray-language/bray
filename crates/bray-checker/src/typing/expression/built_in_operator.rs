@@ -6,7 +6,9 @@ use bray_compiler_known::RepresentationRole;
 use bray_symbols::{TypeData, TypeId};
 
 use crate::representation::{representation_type, type_representation};
-use crate::typing::inference::{ExpressionTypeSession, contextual_numeric_kind, given_values};
+use crate::typing::inference::{
+    ExpressionTypeSession, contextual_numeric_kind, given_values, is_literal_operation, is_never,
+};
 use crate::typing::selection::representation_supports_operator;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
@@ -92,7 +94,9 @@ pub(super) fn apply_evidence<C>(
     let boolean = representation_type(request, RepresentationRole::ScalarBool);
 
     for operation in prepared {
-        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral {
+        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral
+            || is_literal_operation(request, operation.expression)
+        {
             continue;
         }
 
@@ -110,6 +114,14 @@ pub(super) fn apply_evidence<C>(
                     session.add_expectation(operand, ty);
                 }
             }
+
+            continue;
+        }
+
+        // Nothing says which operation it is when no operand returns. It can have the type of its place from before that was
+        // known.
+        if !operation.operator.is_logical() && operands_never_return(request, expression, session) {
+            session.forget_evidence(operation.expression);
 
             continue;
         }
@@ -143,7 +155,9 @@ pub(super) fn apply_operand_expectations<C>(
     C: CheckerRequestContext + ?Sized,
 {
     for operation in prepared {
-        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral {
+        if operation.kind == PreparedBuiltInOperatorKind::ComplexLiteral
+            || is_literal_operation(request, operation.expression)
+        {
             continue;
         }
 
@@ -394,6 +408,19 @@ where
     }
 
     Some(result_type(request, operation.operator, operand))
+}
+
+fn operands_never_return<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: &BoundExpression,
+    session: &mut ExpressionTypeSession<'_, C>,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    expression
+        .child_expressions()
+        .all(|operand| session.expression_type(operand).is_some_and(|ty| is_never(request, ty)))
 }
 
 fn numeric_operation_type<C>(

@@ -394,18 +394,47 @@ fn has_invalid_operand(
 }
 
 pub(in crate::compilation) fn selection_type_input<'resolution>(
+    unit: &BoundUnit,
     resolutions: impl Iterator<Item = &'resolution SemanticResolution> + Clone,
 ) -> ExpressionTypeInput {
+    // Type inference finds the type of these by itself, and their operation is selected for that type. It is no evidence.
+    let has_inferred_type = |resolution: &SemanticResolution| match unit.view().expression(resolution.expression()) {
+        Some(
+            BoundExpression::BoxConstruction(_)
+            | BoundExpression::LeadingDotVariant(_)
+            | BoundExpression::UnqualifiedVariant(_),
+        ) => true,
+        Some(BoundExpression::StructConstruction(construction)) => construction.head().is_none(),
+        Some(BoundExpression::Structured(expression)) => expression.kind() == BoundStructuredExpressionKind::Borrow,
+        _ => false,
+    };
+
+    // The content of a box decides its type, so what the box expects of it is no evidence either.
+    let box_content = |resolution: &SemanticResolution| match unit.view().expression(resolution.expression()) {
+        Some(BoundExpression::BoxConstruction(construction)) => {
+            construction.arguments().first().map(|argument| argument.expression())
+        }
+        _ => None,
+    };
+
     ExpressionTypeInput::new()
-        .with_evidence(resolutions.clone().filter_map(|resolution| {
-            resolution
-                .result_type()
-                .map(|ty| ExpressionTypeEvidence::new(resolution.expression(), ty))
-        }))
+        .with_evidence(
+            resolutions
+                .clone()
+                .filter(|resolution| !has_inferred_type(resolution))
+                .filter_map(|resolution| {
+                    resolution
+                        .result_type()
+                        .map(|ty| ExpressionTypeEvidence::new(resolution.expression(), ty))
+                }),
+        )
         .with_expectations(resolutions.clone().flat_map(|resolution| {
+            let content = box_content(resolution);
+
             resolution
                 .expectations()
                 .iter()
+                .filter(move |(expression, _)| Some(*expression) != content)
                 .map(|(expression, ty)| ExpressionTypeExpectation::new(*expression, *ty))
         }))
         .with_operation_selections(resolutions.filter_map(SemanticResolution::selection_entry))

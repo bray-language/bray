@@ -8,15 +8,13 @@ use bray_symbols::{
 
 use super::constraints::constraint_follows;
 use super::surrounding::active_generic_constraints;
-use crate::typing::inference::possible_values;
+use crate::typing::inference::{part_values, possible_values};
 use crate::{
     CallableCandidate, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
 };
 
 /// Returns the values of the arguments that can become a trait view which a parameter of a candidate names, each with
-/// the type of that view.
-///
-/// A single candidate gives its arguments their types before they are compared, so only several candidates need this.
+/// the type of that view. The parts of tuples, arrays, boxes and borrows count as well.
 pub(super) fn formed_views<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
@@ -30,10 +28,6 @@ where
         + ?Sized,
 {
     let mut formed = BTreeSet::new();
-
-    if candidates.len() < 2 {
-        return Ok(formed);
-    }
 
     let views = candidates
         .iter()
@@ -51,11 +45,17 @@ where
     let known =
         active_generic_constraints(request.context(), request.semantic_context(), &mut diagnostics, &mut normalizer)?;
 
-    let values = arguments
-        .iter()
-        .flat_map(|argument| possible_values(request, types, argument.expression()));
+    let mut values = Vec::new();
+    let mut pending = arguments.iter().map(BoundArgument::expression).collect::<Vec<_>>();
 
-    for (value, ty) in values.filter(|(_, ty)| !ty.is_recovered()) {
+    while let Some(expression) = pending.pop() {
+        for (value, ty) in possible_values(request, types, expression) {
+            pending.extend(part_values(request.view(), value));
+            values.push((value, ty));
+        }
+    }
+
+    for (value, ty) in values.into_iter().filter(|(_, ty)| !ty.is_recovered()) {
         for &view in &views {
             let Some((subject, application)) = view_requirement(request, value, ty.ty(), view) else {
                 continue;
@@ -75,7 +75,8 @@ where
     Ok(formed)
 }
 
-/// Returns the borrows and boxes of trait views that the parameters of a candidate take, also as nullable types.
+/// Returns the borrows and boxes of trait views that the parameters of a candidate take, also as nullable types and as
+/// parts of other types.
 fn parameter_views<C>(request: CheckerUnitView<'_, C>, candidate: &CallableCandidate) -> Vec<TypeId>
 where
     C: CheckerRequestContext + ?Sized,
@@ -86,20 +87,25 @@ where
         panic!("a callable candidate has a callable type: {candidate:?}");
     };
 
-    callable
-        .parameters()
-        .iter()
-        .map(|parameter| match values.type_data(parameter.ty()) {
-            TypeData::Nullable(contained) => *contained,
-            _ => parameter.ty(),
-        })
-        .filter(|&ty| match values.type_data(ty) {
-            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => {
-                matches!(values.type_data(*target), TypeData::TraitView(_))
+    let mut views = Vec::new();
+    let mut pending = callable.parameters().iter().map(|parameter| parameter.ty()).collect::<Vec<_>>();
+
+    while let Some(ty) = pending.pop() {
+        match values.type_data(ty) {
+            TypeData::Nullable(contained) => pending.push(*contained),
+            TypeData::Tuple(elements) => pending.extend(elements.iter().copied()),
+            TypeData::Array { element, .. } => pending.push(*element),
+            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. }
+                if matches!(values.type_data(*target), TypeData::TraitView(_)) =>
+            {
+                views.push(ty);
             }
-            _ => false,
-        })
-        .collect()
+            TypeData::Borrow { target, .. } | TypeData::OwnedIndirection { target, .. } => pending.push(*target),
+            _ => {}
+        }
+    }
+
+    views
 }
 
 /// Returns the type that has to implement a trait so that a value becomes `view`, or nothing when the value has no form

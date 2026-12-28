@@ -16,9 +16,11 @@ use super::ExpressionTypeExpectation;
 use super::box_view::{expects_view, view_box};
 use super::context::{ExpectedType, InferenceTypeId, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
-use super::literal::contextual_numeric_kind;
+use super::literal::{
+    contextual_numeric_kind, has_default_type, is_empty_braces, is_literal_operation, numeric_literals_accept_type,
+};
 use super::region::{ExpressionTypeRegions, ResultRegionKind};
-use super::values::{behind_trust, directly_given_values, element_values};
+use super::values::{behind_trust, directly_given_values, given_values, has_type_by_itself, part_values};
 use super::variables::NodeVariables;
 
 pub(super) fn add_intrinsic_constraints(
@@ -176,6 +178,11 @@ pub(super) fn add_relationship_constraints<C>(
                 };
 
                 inference.add_evidence(variable, ty, expression_id);
+            }
+            BoundExpression::Unary(_) | BoundExpression::Binary(_) if is_literal_operation(request, expression_id) => {
+                for operand in expression.child_expressions().filter_map(|operand| variables.get(operand)) {
+                    inference.unify(variable, operand);
+                }
             }
             BoundExpression::Block(block) => {
                 if let Some(block_variable) = block_variables.get(block.block()) {
@@ -396,7 +403,7 @@ pub(super) fn add_operand_expectation<C>(
 }
 
 /// Returns the type `T` that a nullable type `T?` contains.
-pub(super) fn contained_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
+pub(crate) fn contained_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -439,6 +446,33 @@ where
         request.view().expression(expression),
         Some(BoundExpression::AnonymousCallable(_))
     )
+}
+
+/// Returns the values that blocks and choices give the operands of an operation on numeric literals, such as the second
+/// number in `1 + { yield 2; }`.
+fn operand_values<C>(request: CheckerUnitView<'_, C>, operation: BoundExpressionId) -> Vec<BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if !is_literal_operation(request, operation) {
+        return Vec::new();
+    }
+
+    let operation = request.view().expression(operation).expect("a literal operation is committed");
+
+    operation
+        .child_expressions()
+        .flat_map(|operand| {
+            let operand = behind_trust(request.view(), operand);
+            let given = directly_given_values(request.view(), operand);
+
+            if given.is_empty() {
+                operand_values(request, operand)
+            } else {
+                given
+            }
+        })
+        .collect()
 }
 
 pub(super) fn add_expectations<C>(
@@ -491,8 +525,8 @@ pub(super) fn add_expectations<C>(
 
         let is_new = inference.add_expectation(variable, expectation.expected());
 
-        // What its place expects can change the type that a tuple or an array gets from its elements.
-        if is_new && !element_values(request.view(), expectation.expression()).is_empty() {
+        // What its place expects can change the type that a tuple, an array, a box or a borrow gets from its parts.
+        if is_new && !part_values(request.view(), expectation.expression()).is_empty() {
             inference.forget_derived_evidence(variable, expectation.expression());
         }
 
@@ -502,7 +536,12 @@ pub(super) fn add_expectations<C>(
         // elements of a tuple or an array take their expected types.
         if is_new {
             let source = behind_trust(request.view(), expectation.expression());
-            let mut values = directly_given_values(request.view(), source);
+
+            let mut values = if numeric_literals_accept_type(request, source, expectation.ty()) {
+                operand_values(request, source)
+            } else {
+                directly_given_values(request.view(), source)
+            };
 
             // The borrowed result of a join has the expected nullable type once each value becomes one.
             let expects_nullable = inference.is_borrowed(variable) && matches!(data, TypeData::Nullable(_));
@@ -510,7 +549,11 @@ pub(super) fn add_expectations<C>(
             let adapts = |value: &BoundExpressionId| {
                 expects_nullable
                     || expects_view(request, expectation.expected())
-                    || !element_values(request.view(), *value).is_empty()
+                    || given_values(request.view(), *value).into_iter().any(|value| {
+                        !part_values(request.view(), value).is_empty()
+                            || has_default_type(request, value)
+                            || !has_type_by_itself(request, value)
+                    })
             };
 
             if !values.iter().any(adapts) {
@@ -552,15 +595,9 @@ pub(super) fn add_expectations<C>(
                     inference.derive_evidence(variable, expected.ty, expectation.expression());
                 }
             }
-            // The operand is what doesn't fit when it has another type than the expected target.
-            (BoundExpression::Structured(borrow), TypeData::Borrow { kind, .. })
-                if borrow.kind() == BoundStructuredExpressionKind::Borrow && borrow.borrow_kind() == Some(*kind) =>
-            {
-                inference.replace_evidence(variable, expectation.ty(), expectation.expression());
-            }
-            // A box that takes its type from its operand until its context is known gets the type of the context.
-            (BoundExpression::BoxConstruction(_), TypeData::OwnedIndirection { .. }) => {
-                inference.replace_evidence(variable, expectation.ty(), expectation.expression());
+            // `{}` has the type `unit` only until its place expects another one.
+            (BoundExpression::StructConstruction(_), _) if is_empty_braces(request, expectation.expression()) => {
+                inference.derive_evidence(variable, expectation.ty(), expectation.expression());
             }
             (BoundExpression::StructConstruction(construction), _) if construction.head().is_none() => {
                 inference.add_evidence(variable, expectation.ty(), expectation.expression());
@@ -642,7 +679,7 @@ pub(super) fn add_expectations<C>(
     }
 }
 
-fn is_contextual_variant<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+pub(crate) fn is_contextual_variant<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -657,7 +694,7 @@ where
 }
 
 /// Returns the union of a variant that an expression names or constructs through the name of the union alone.
-fn qualified_variant_union<C>(
+pub(crate) fn qualified_variant_union<C>(
     request: CheckerUnitView<'_, C>,
     expression: &BoundExpression,
 ) -> Option<bray_symbols::UnionSymbolId>
@@ -692,7 +729,10 @@ where
 }
 
 /// Returns the declaration that an expression names without generic arguments.
-fn named_without_arguments<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> Option<AnySymbolId>
+pub(crate) fn named_without_arguments<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> Option<AnySymbolId>
 where
     C: CheckerRequestContext + ?Sized,
 {

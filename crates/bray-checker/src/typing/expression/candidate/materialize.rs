@@ -4,11 +4,12 @@ use bray_bound_tree::{BoundArgument, BoundCallableTarget, BoundExpression, Bound
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{GenericConstraintsQuery, GenericParameterSymbolId, GenericTypeConstraintsQuery, TypeData, TypeId};
 
-use super::super::generic_inference::{InferenceFailure, infer_call_generic_arguments};
+use super::super::generic_inference::{InferenceFailure, argument_parameters, infer_call_generic_arguments};
 use super::super::template::{TemplateResolution, call_result, candidate_state, resolve_candidate_arguments};
 use super::constraints::CandidateRejection;
+use super::view::formed_views;
 use crate::typing::inference::SessionProgress;
-use crate::typing::selection::argument_parameter_indices;
+use crate::typing::selection::{InputMatch, argument_parameter_indices, construction_rejects_form, match_input};
 use crate::{
     CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
     CheckerUnitView,
@@ -28,10 +29,11 @@ pub(super) struct MaterializedCallCandidates<'prepared> {
     /// The generic candidates that were left out because their parameters don't go with the arguments of the call. They
     /// say nothing about its types.
     pub(super) unfit: Vec<CallableCandidate>,
-    /// The generic candidates that were left out because an argument still has no type, with the generic parameters that
-    /// the call leaves out.
+    /// The generic candidates that need the type of an argument that has none, with the generic parameters that the call
+    /// leaves out.
     pub(super) undecided: Vec<(CallableCandidate, Vec<GenericParameterSymbolId>)>,
-    /// Whether another generic candidate was left out.
+    /// Whether a generic candidate was left out for another reason than its parameters, for example because it is
+    /// undecided.
     pub(super) is_incomplete: bool,
 }
 
@@ -58,6 +60,41 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
             is_incomplete: false,
         }
     }
+}
+
+/// Whether an argument of an overloaded call can't go to its parameter in a candidate whose generic arguments are open.
+/// Parameters that don't depend on these arguments decide that, and the form of the others, such as an array.
+fn rejects_argument<C>(
+    request: CheckerUnitView<'_, C>,
+    types: &bray_bound_tree::CheckedExpressionTypes,
+    call: BoundExpressionId,
+    candidate: &CallableCandidate,
+    arguments: &[BoundArgument],
+) -> CheckerQueryResult<bool, C::UpstreamError>
+where
+    C: CheckerRequestContext
+        + CheckerSemanticQueryProvider<GenericConstraintsQuery>
+        + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
+        + ?Sized,
+{
+    let formed_views = formed_views(request, types, arguments, std::slice::from_ref(candidate))?;
+
+    let is_rejected =
+        argument_parameters(request, call, candidate)
+            .into_iter()
+            .flatten()
+            .any(|(argument, parameter)| {
+                if !request.semantic_values().type_is_concrete(parameter) {
+                    return construction_rejects_form(request, argument, parameter);
+                }
+
+                matches!(
+                    match_input(request, types, argument, parameter, &formed_views, true, false),
+                    InputMatch::Rejected(_)
+                )
+            });
+
+    Ok(is_rejected)
 }
 
 /// Whether each argument of a call has a parameter in a candidate. In an overload, each parameter also needs an
@@ -211,7 +248,12 @@ where
             continue;
         };
 
-        if takes_arguments(request, open, call.arguments(), !is_only_candidate) {
+        let is_unfit = !takes_arguments(request, open, call.arguments(), !is_only_candidate)
+            || is_undecided
+                && !is_only_candidate
+                && rejects_argument(request, types, prepared.expression, open, call.arguments())?;
+
+        if !is_unfit {
             rejection_hint = rejection_hint.or(rejection);
 
             if is_undecided {

@@ -14,6 +14,7 @@ mod separate_elements;
 mod support;
 
 mod access_authority;
+mod argument_types;
 mod argument_values;
 mod array_generators;
 mod array_repetition;
@@ -53,6 +54,7 @@ mod contextual_self;
 mod contract_assertions;
 mod contract_conditions;
 mod control_transfer_targets;
+mod conversion_types;
 mod copy_contracts;
 mod counted_iteration;
 mod covered_operations;

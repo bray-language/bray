@@ -143,7 +143,7 @@ impl ExpressionCheck<'_, '_> {
         loop {
             self.cancellation.check()?;
 
-            let input = selection_type_input(selected.resolutions.values())
+            let input = selection_type_input(request.unit(), selected.resolutions.values())
                 .with_own_types(self.member_function_types(&selected)?)
                 .with_iteration_sources(selected.iteration_sources.values().cloned())
                 .with_repeated_array_lengths(

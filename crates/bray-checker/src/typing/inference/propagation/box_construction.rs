@@ -21,17 +21,12 @@ pub(super) fn infer_box<C>(
         return;
     };
 
-    let Some(operand) = construction.arguments().first().map(|argument| argument.expression()) else {
-        return;
-    };
-
-    let Some(operand_variable) = variables.get(operand) else {
-        return;
-    };
+    // Without a value to store, only the context gives the type.
+    let operand = construction.arguments().first().map(|argument| argument.expression());
 
     let values = request.semantic_values();
 
-    let expected = super::aggregate::contextual_container_element(request, variable, inference, |ty| match ty {
+    let expected = super::aggregate::expected_container_element(request, variable, inference, |ty| match ty {
         TypeData::OwnedIndirection { target, .. } => Some(*target),
         _ => None,
     });
@@ -45,12 +40,12 @@ pub(super) fn infer_box<C>(
     if let Some((_, target)) = expected
         && !matches!(values.type_data(target.ty), TypeData::TraitView(_))
     {
-        add_operand_expectation(request, Some(operand), Some(target), variables, inference);
+        add_operand_expectation(request, operand, Some(target), variables, inference);
     }
 
     let Some(target) = expected
         .map(|(_, target)| target.ty)
-        .or_else(|| inference.evidence(operand_variable))
+        .or_else(|| inference.evidence(variables.get(operand?)?))
     else {
         return;
     };

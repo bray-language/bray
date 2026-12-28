@@ -94,8 +94,19 @@ After argument mapping, an explicitly supplied argument matches its parameter ty
 - The argument has type `never`. Such an argument doesn't rule out any overload.
 - The argument gets its value from `yield` or `break` expressions, as an `if` can, and each value that they supply
   matches the parameter type. A value of type `never` is not compared.
-- The argument is a tuple expression or an array expression, the parameter type is a tuple or array type with as many
-  elements, or its nullable type, and each element matches its element type.
+- The argument is a tuple expression or an array expression, `[element; count]` included, the parameter type is a tuple
+  or array type with as many elements, or its nullable type, and each element matches its element type.
+- The argument is a `box(...)` expression, the parameter type is a box type with the same storage policy, or its nullable
+  type, and the contained expression matches the contained type.
+- The argument is a construction that leaves out the name of its type, and the parameter type is a type of that kind, or
+  its nullable type: a struct for `{ width = 1 }` and a union for `.Red`. The call then checks the fields or the variant.
+- The argument is a construction that leaves out the generic arguments of its type, such as `Pair { left = 1 }`, and the
+  parameter type is this type with generic arguments, or its nullable type.
+- The argument [borrows](borrow-expressions.md) a numeric literal, a tuple expression, an array expression, a
+  `box(...)` expression, a construction, or an expression that gets its value from `yield` or `break`. The parameter
+  type is a borrow of the same kind, or its nullable type, and the borrowed expression matches the borrowed type. Only an
+  expression that gets its value from `yield` or `break` matches the nullable type of the borrowed type, because it makes
+  a new value: `&1` matches `&u8` but not `&(u8?)`, and `&{ yield 1; }` matches both.
 - The argument can form the [trait view](method-call-expressions.md#method-selection-and-call-checking) that the
   parameter type names.
 

@@ -21,7 +21,7 @@ use super::constraints::{
 use super::context::{SourcedType, TypeInferenceContext};
 use super::dependencies::ExpressionTypeDependencies;
 use super::literal::AdaptableLiterals;
-use super::open_call::innermost_open_call_contents;
+use super::open_call::{calls_without_open_call, innermost_open_call_contents, open_calls_with_known_arguments};
 use super::propagation::propagate_dynamic_constraints;
 use super::region::{ExpressionTypeRegions, initialize_expression_type_regions};
 use super::values::given_values;
@@ -198,6 +198,15 @@ where
         self.inference.add_evidence(variable, ty, expression);
     }
 
+    /// Forgets the type that an expression gave itself.
+    pub(crate) fn forget_evidence(&mut self, expression: BoundExpressionId) {
+        let Some(variable) = self.variables.get(expression) else {
+            panic!("expression {:?} must have a committed node and inference input", expression);
+        };
+
+        self.inference.forget_derived_evidence(variable, expression);
+    }
+
     fn replace_evidence(&mut self, expression: BoundExpressionId, ty: TypeId) {
         let Some(variable) = self.variables.get(expression) else {
             panic!("expression {:?} must have a committed node and inference input", expression);
@@ -279,14 +288,9 @@ where
         self.inference.revision()
     }
 
-    /// Whether an expression is a function or a lambda whose own type calls can't see yet.
-    pub(crate) fn hides_own_type(&self, expression: BoundExpressionId) -> bool {
-        self.inference.own_type(expression).is_some() && self.inference.shown_own_type(expression).is_none()
-    }
-
-    /// Whether an expression that has no type by now never gets one.
-    pub(crate) const fn is_final(&self) -> bool {
-        self.inference.is_final()
+    /// Whether the arguments of a call never get a type that they don't have by now.
+    pub(crate) fn is_final(&self, call: BoundExpressionId) -> bool {
+        self.inference.is_final(call)
     }
 
     pub(crate) fn expressions(&self) -> &[BoundExpressionId] {
@@ -294,6 +298,9 @@ where
     }
 
     pub(crate) fn propagate(&mut self) -> SessionProgress<()> {
+        // A literal takes the type that its place expects before the two are compared.
+        self.literals.adapt(self.request, &mut self.inference);
+
         while self.propagated != Some(self.inference.revision()) {
             if self.request.is_cancelled() {
                 return SessionProgress::Cancelled;
@@ -338,9 +345,29 @@ where
         }
 
         if defaults.is_empty() {
-            if open_calls.is_empty() || !self.inference.make_final() {
+            open_calls.retain(|call| !self.inference.is_final(*call));
+
+            if open_calls.is_empty() {
                 self.apply_own_argument_types();
+            } else {
+                let calls = calls_without_open_call(self.request, self.request.outermost_node(), &open_calls);
+
+                self.inference.make_final(calls);
             }
+
+            return;
+        }
+
+        let waiting = open_calls.iter().copied().filter(|call| !self.inference.is_final(*call));
+
+        let known = open_calls_with_known_arguments(self.request, &waiting.collect(), |expression| {
+            self.variables
+                .get(expression)
+                .is_none_or(|variable| self.inference.evidence(variable).is_some())
+        });
+
+        if !known.is_empty() {
+            self.inference.make_final(known);
 
             return;
         }

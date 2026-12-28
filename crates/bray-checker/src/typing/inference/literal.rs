@@ -8,14 +8,16 @@ use bray_symbols::{NamedTypeSymbolId, TypeData, TypeId};
 
 use crate::{CheckerRequestContext, CheckerUnitView};
 
-use crate::representation::{available_representation_type, representation_type, type_representation};
+use crate::representation::{available_representation_type, is_scalar, representation_type, type_representation};
 use crate::typing::expression::is_boolean_result_operator;
 
-use super::context::{InferenceTypeId, TypeInferenceContext};
+use super::constraints::contained_type;
+use super::context::{InferenceTypeId, TypeInferenceContext, TypeSite};
 use super::dependencies::{ExpressionTypeDependencies, numeric_kind};
+use super::values::{given_values, part_values};
 use super::variables::NodeVariables;
 
-pub(crate) fn numeric_literal_accepts_type<C>(
+pub(super) fn numeric_literal_accepts_type<C>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     ty: TypeId,
@@ -43,6 +45,18 @@ where
     literal_numeric_kind(literal.kind()).is_some_and(|kind| numeric_kind(request, ty) == Some(kind))
 }
 
+/// Whether an expression of numeric literals, such as `-1`, can have a type.
+pub(crate) fn numeric_literals_accept_type<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    ty: TypeId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    contextual_numeric_kind(request, expression).is_some_and(|kind| numeric_kind(request, ty) == Some(kind))
+}
+
 /// Returns the kind of number that an expression of numeric literals forms, which its context gives a type.
 pub(crate) fn contextual_numeric_kind<C>(
     request: CheckerUnitView<'_, C>,
@@ -59,13 +73,10 @@ where
                 BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
             ) =>
         {
-            contextual_numeric_kind(request, *unary.operands().first()?)
+            given_numeric_kind(request, *unary.operands().first()?)
         }
         BoundExpression::Binary(binary) if !is_boolean_result_operator(binary.operator()) => {
-            let mut kinds = binary
-                .operands()
-                .iter()
-                .map(|operand| contextual_numeric_kind(request, *operand));
+            let mut kinds = binary.operands().iter().map(|operand| given_numeric_kind(request, *operand));
 
             let first = kinds.next()??;
 
@@ -80,6 +91,39 @@ where
         }
         _ => None,
     }
+}
+
+/// Whether an operation on numeric literals has one type for its operands and its result, such as `-1` or `1 + 2`.
+pub(crate) fn is_literal_operation<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let kind = contextual_numeric_kind(request, expression);
+
+    kind.is_some()
+        && request
+            .view()
+            .expression(expression)
+            .expect("a checked expression is committed")
+            .child_expressions()
+            .all(|operand| given_numeric_kind(request, operand) == kind)
+}
+
+/// Returns the kind of number that each value of an expression forms, such as each number that an `if` gives.
+fn given_numeric_kind<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> Option<NumericRepresentationKind>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut kinds = given_values(request.view(), expression)
+        .into_iter()
+        .map(|value| contextual_numeric_kind(request, value));
+
+    let first = kinds.next()??;
+
+    kinds.all(|kind| kind == Some(first)).then_some(first)
 }
 
 /// Returns the types that an expression of numeric literals can get, or nothing for another expression.
@@ -158,9 +202,25 @@ where
             request.semantic_values().type_data(ty),
             TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. }
         )
+        && !type_representation(request, ty).is_some_and(is_scalar)
 }
 
-fn is_empty_braces<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+/// Whether the type that an expression has by itself, or a part of it, is only the default of literals, which its context
+/// can replace.
+pub(crate) fn has_default_type<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    given_values(request.view(), expression).into_iter().any(|value| {
+        contextual_numeric_kind(request, value).is_some()
+            || is_empty_braces(request, value)
+            || part_values(request.view(), value)
+                .into_iter()
+                .any(|part| has_default_type(request, part))
+    })
+}
+
+pub(super) fn is_empty_braces<C>(request: CheckerUnitView<'_, C>, expression: BoundExpressionId) -> bool
 where
     C: CheckerRequestContext + ?Sized,
 {
@@ -223,43 +283,53 @@ impl AdaptableLiterals {
         literals
     }
 
-    /// Gives each numeric literal the type that its context expects.
+    /// Gives each literal the type that its context expects.
     pub(super) fn adapt<C>(&self, request: CheckerUnitView<'_, C>, inference: &mut TypeInferenceContext)
     where
         C: CheckerRequestContext + ?Sized,
     {
+        // The default type of a literal gives way when a call that chose its candidate by that type expects another.
         for literal in &self.complex {
-            let evidence = inference.evidence(literal.result);
+            let evidence = inference.sourced_evidence(literal.result);
 
-            let expected = evidence.or_else(|| {
-                inference
-                    .unique_matching_expectation(literal.result, |ty| complex_component_type(request, ty).is_some())
-                    .map(|expected| expected.ty)
-            });
+            let expected = inference
+                .unique_matching_expectation(literal.result, |ty| complex_component_type(request, ty).is_some())
+                .map(|expected| expected.ty);
 
-            if let Some(expected) = expected
-                && let Some(component) = complex_component_type(request, expected)
+            let ty = match evidence {
+                Some(evidence) if evidence.site != TypeSite::Expression(literal.expression) => Some(evidence.ty),
+                evidence => expected.or(evidence.map(|evidence| evidence.ty)),
+            };
+
+            if let Some(ty) = ty
+                && let Some(component) = complex_component_type(request, ty)
             {
-                if evidence.is_none() {
-                    inference.add_evidence(literal.result, expected, literal.expression);
-                }
+                inference.derive_evidence(literal.result, ty, literal.expression);
 
                 for variable in literal.components {
-                    inference.add_evidence(variable, component, literal.expression);
+                    inference.derive_evidence(variable, component, literal.expression);
                 }
             }
         }
 
         for literal in &self.simple {
-            if literal.kind.is_none() || inference.evidence(literal.variable).is_some() {
+            let has_other_type = inference
+                .sourced_evidence(literal.variable)
+                .is_some_and(|evidence| evidence.site != TypeSite::Expression(literal.expression));
+
+            if has_other_type {
                 continue;
             }
 
-            let expected =
-                inference.unique_matching_expectation(literal.variable, |ty| numeric_kind(request, ty) == literal.kind);
+            let expected = inference.unique_matching_expectation(literal.variable, |ty| match literal.kind {
+                Some(kind) => numeric_kind(request, ty) == Some(kind),
+                None => {
+                    empty_braces_accept_type(request, literal.expression, ty) && contained_type(request, ty).is_none()
+                }
+            });
 
             if let Some(expected) = expected {
-                inference.add_evidence(literal.variable, expected.ty, literal.expression);
+                inference.derive_evidence(literal.variable, expected.ty, literal.expression);
             }
         }
     }
@@ -590,7 +660,8 @@ mod tests {
         let element = representation(&unit, RepresentationRole::ScalarU8);
         let array = array_type(element, 2);
 
-        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
+        let input =
+            ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(expressions[2], array)]);
 
         let result = completed_expression_check(&unit, &input);
 
@@ -625,7 +696,8 @@ mod tests {
         let count = representation(&unit, RepresentationRole::ScalarUsize);
         let array = array_type(element, 2);
 
-        let input = ExpressionTypeInput::new().with_evidence([ExpressionTypeEvidence::new(expressions[2], array)]);
+        let input =
+            ExpressionTypeInput::new().with_expectations([ExpressionTypeExpectation::new(expressions[2], array)]);
 
         let result = completed_expression_check(&unit, &input);
 

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget};
 use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
-use crate::typing::inference::{ExpressionTypeSession, SessionProgress, element_values, possible_values};
+use crate::typing::inference::{ExpressionTypeSession, SessionProgress};
 use crate::{
     CallableCandidate, CheckerQueryError, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerUnitView,
     NestedCallableEvidence,
@@ -142,7 +142,7 @@ where
             types,
             prepared_call,
             &prepared.member_targets,
-            session.is_final(),
+            session.is_final(prepared_call.expression),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
             SessionProgress::Cancelled => return Ok(SessionProgress::Cancelled),
@@ -160,20 +160,12 @@ where
             );
         };
 
-        // The own type of a function name or a lambda can still select a candidate that is left out until then, so the
-        // other candidates don't decide yet what the arguments become.
-        if materialized.is_incomplete
-            && call
-                .arguments()
-                .iter()
-                .any(|argument| hides_own_type(request, types, session, argument.expression()))
+        // The only candidate says what it expects of an argument that doesn't fit, so that the error is about the argument.
+        if let [candidate] = candidates.as_ref()
+            && materialized.unfit.is_empty()
+            && !materialized.is_incomplete
         {
-            continue;
-        }
-
-        // While a candidate is left out, only the candidates that accept the arguments say what they expect.
-        if !materialized.is_incomplete {
-            add_parameter_expectations(request, candidates.iter(), call.arguments(), session);
+            add_parameter_expectations(request, [(candidate, false)].into_iter(), call.arguments(), session);
         }
 
         let Some(candidates) = viable_candidates(request, types, prepared_call, &prepared.member_targets, candidates)?
@@ -181,13 +173,25 @@ where
             return Ok(SessionProgress::Cancelled);
         };
 
-        if let Some(callable_type) = common_candidate_type(&candidates) {
+        // A candidate that waits can still be selected until types are final, so nothing is decided without it.
+        let waiting = if session.is_final(prepared_call.expression) {
+            &[]
+        } else {
+            materialized.undecided.as_slice()
+        };
+
+        if waiting.is_empty()
+            && let Some(callable_type) = common_candidate_type(&candidates)
+        {
             session.add_evidence(call.callee(), callable_type);
         }
 
-        add_parameter_expectations(request, candidates.iter().copied(), call.arguments(), session);
+        let viable = candidates.iter().map(|candidate| (*candidate, false));
+        let waiting = waiting.iter().map(|(candidate, _)| (candidate, true));
 
-        if candidates.is_empty() && !session.is_final() {
+        add_parameter_expectations(request, viable.chain(waiting), call.arguments(), session);
+
+        if candidates.is_empty() && !session.is_final(prepared_call.expression) {
             let stated = stated_arguments(request, types, prepared_call.expression, &materialized.undecided)?;
 
             for (argument, expected) in stated {
@@ -197,25 +201,6 @@ where
     }
 
     Ok(SessionProgress::Complete(()))
-}
-
-/// Whether an argument can have a function or a lambda as its value, or in a tuple or an array, whose own type calls can't
-/// see yet.
-fn hides_own_type<C>(
-    request: CheckerUnitView<'_, C>,
-    types: &bray_bound_tree::CheckedExpressionTypes,
-    session: &ExpressionTypeSession<'_, C>,
-    argument: BoundExpressionId,
-) -> bool
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    possible_values(request, types, argument).into_iter().any(|(value, _)| {
-        session.hides_own_type(value)
-            || element_values(request.view(), value)
-                .into_iter()
-                .any(|element| hides_own_type(request, types, session, element))
-    })
 }
 
 fn viable_candidates<'candidate, C>(
@@ -249,25 +234,35 @@ fn common_candidate_type(candidates: &[&CallableCandidate]) -> Option<TypeId> {
     common_candidate_value(candidates, |candidate| Some(candidate.callable_type()))
 }
 
-/// Expects the type of a parameter from each argument for which all candidates agree on that type.
+/// Expects the type of a parameter from each argument for which all candidates agree on that type. A candidate with open
+/// generic arguments, which has `true` next to it, agrees only on types that don't depend on them.
 fn add_parameter_expectations<'candidate, C>(
     request: CheckerUnitView<'_, C>,
-    candidates: impl Iterator<Item = &'candidate CallableCandidate>,
+    candidates: impl Iterator<Item = (&'candidate CallableCandidate, bool)>,
     arguments: &[bray_bound_tree::BoundArgument],
     session: &mut ExpressionTypeSession<'_, C>,
 ) where
     C: CheckerRequestContext + ?Sized,
 {
+    let values = request.semantic_values();
+
     let parameter_types = candidates
-        .map(|candidate| {
-            let TypeData::Callable(callable) = request.semantic_values().type_data(candidate.callable_type()) else {
+        .map(|(candidate, is_open)| {
+            let TypeData::Callable(callable) = values.type_data(candidate.callable_type()) else {
                 panic!("the type of a callable candidate must be callable: {candidate:?}");
             };
 
             let parameters = callable.parameters();
 
-            crate::typing::selection::argument_parameter_indices(arguments, parameters, callable.is_variadic())
-                .map(|indices| indices.map(|index| index.map(|index| parameters[index].ty())))
+            crate::typing::selection::argument_parameter_indices(arguments, parameters, callable.is_variadic()).map(
+                move |indices| {
+                    indices.map(move |index| {
+                        index
+                            .map(|index| parameters[index].ty())
+                            .filter(|ty| !is_open || values.type_is_concrete(*ty))
+                    })
+                },
+            )
         })
         .collect::<Result<Vec<_>, _>>();
 

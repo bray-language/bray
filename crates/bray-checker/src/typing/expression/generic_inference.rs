@@ -1,14 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use bray_bound_tree::{BoundExpression, BoundExpressionId, CheckedExpressionTypes};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundStructuredExpressionKind, CheckedExpressionTypes};
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
     ConstantTermData, ConstantTermId, GenericArgument, GenericParameterSymbolId, GenericSubstitutionId,
-    InferredChoices, SatisfiedConstraint, TypeData, TypeId,
+    InferredChoices, SatisfiedConstraint, SemanticReference, TypeData, TypeId,
 };
 
 use crate::representation::representation_type;
-use crate::typing::inference::{is_absence, is_never, makes_present_value, possible_values};
+use crate::typing::expression::is_boolean_result_operator;
+use crate::typing::inference::{
+    given_values, has_default_type, has_type_by_itself, is_absence, is_never, makes_present_value, part_values,
+    possible_values,
+};
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
 /// The generic arguments that the arguments of a call select.
@@ -137,7 +141,15 @@ where
         unmatched: None,
     };
 
-    for (argument, parameter) in argument_parameters(request, expression, candidate)? {
+    let mut parts = argument_parameters(request, expression, candidate)?
+        .into_iter()
+        .flat_map(|(argument, parameter)| open_parts(request, argument, parameter))
+        .collect::<Vec<_>>();
+
+    // A value whose type is only a default decides what the others leave open.
+    parts.sort_by_key(|(argument, _)| decides_last(request, types, *argument));
+
+    for (argument, parameter) in parts {
         let actual_types = argument_types(request, types, argument, is_final);
 
         if let Some(actual) = types.expression(argument)
@@ -147,6 +159,13 @@ where
             inferred.without_value.push((parameter, actual.ty()));
         } else {
             inferred.has_untyped |= actual_types.is_empty();
+        }
+
+        // This argument can still decide the parameters that its own parameter names, so no later one does.
+        if actual_types.is_empty() && !is_final && awaits_type(request, types, argument) {
+            let named = request.semantic_values().named_parameters([SemanticReference::Type(parameter)]);
+
+            inferred.inference.awaited.extend(named);
         }
 
         // The first argument that selects a generic argument decides it. The check of the call compares the others.
@@ -207,6 +226,151 @@ where
     Some(arguments)
 }
 
+/// Returns the parts of an argument whose places name a generic parameter, with the types of these places. The elements of
+/// a tuple are separate parts, because each of them can decide something while another one has no type.
+fn open_parts<C>(
+    request: CheckerUnitView<'_, C>,
+    argument: BoundExpressionId,
+    parameter: TypeId,
+) -> Vec<(BoundExpressionId, TypeId)>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if request.semantic_values().type_is_concrete(parameter) {
+        return Vec::new();
+    }
+
+    tuple_parts(request, argument, parameter).unwrap_or_else(|| vec![(argument, parameter)])
+}
+
+/// Returns the open parts of an argument that is or holds a tuple, or `None` for another argument.
+fn tuple_parts<C>(
+    request: CheckerUnitView<'_, C>,
+    argument: BoundExpressionId,
+    parameter: TypeId,
+) -> Option<Vec<(BoundExpressionId, TypeId)>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
+
+    let place = match values.type_data(parameter) {
+        TypeData::Nullable(contained) => values.type_data(*contained),
+        place => place,
+    };
+
+    let given = given_values(request.view(), argument);
+
+    let [value] = given[..] else {
+        return separate_parts(request, given, parameter);
+    };
+
+    let parts = part_values(request.view(), value);
+
+    match place {
+        TypeData::Tuple(places) if is_tuple(request, value) && parts.len() == places.len() => {
+            let parts = parts.into_iter().zip(places.iter());
+
+            Some(parts.flat_map(|(part, place)| open_parts(request, part, *place)).collect())
+        }
+        TypeData::Array { element: place, .. }
+        | TypeData::Borrow { target: place, .. }
+        | TypeData::OwnedIndirection { target: place, .. } => separate_parts(request, parts, *place),
+        _ => None,
+    }
+}
+
+/// Returns the open parts of several values that go to the same place, when one of them is or holds a tuple. The common
+/// type of the values decides where each of them has a type by itself.
+fn separate_parts<C>(
+    request: CheckerUnitView<'_, C>,
+    values: Vec<BoundExpressionId>,
+    place: TypeId,
+) -> Option<Vec<(BoundExpressionId, TypeId)>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if values.len() != 1 && values.iter().all(|value| has_type_by_itself(request, *value)) {
+        return None;
+    }
+
+    let parts = values
+        .into_iter()
+        .map(|value| (value, tuple_parts(request, value, place)))
+        .collect::<Vec<_>>();
+
+    parts.iter().any(|(_, parts)| parts.is_some()).then(|| {
+        parts
+            .into_iter()
+            .flat_map(|(value, parts)| parts.unwrap_or_else(|| vec![(value, place)]))
+            .collect()
+    })
+}
+
+fn is_tuple<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(request.view().expression(value), Some(BoundExpression::Structured(structured))
+        if structured.kind() == BoundStructuredExpressionKind::Tuple)
+}
+
+/// Returns the operands of an operation whose type is the type of its operands, such as `1 + 2`.
+fn same_type_operands<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> &[BoundExpressionId]
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(value) {
+        Some(BoundExpression::Unary(unary)) if !is_boolean_result_operator(unary.operator()) => unary.operands(),
+        Some(BoundExpression::Binary(binary)) if !is_boolean_result_operator(binary.operator()) => binary.operands(),
+        _ => &[],
+    }
+}
+
+/// Whether the type of an argument is only a default. An operand that never returns or that has no type by itself says
+/// nothing about the type of an operation, as in `1 + return`.
+fn decides_last<C>(request: CheckerUnitView<'_, C>, types: &CheckedExpressionTypes, argument: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if has_default_type(request, argument) {
+        return true;
+    }
+
+    let says_something = |operand: &BoundExpressionId| {
+        has_type_by_itself(request, *operand) && !types.expression(*operand).is_some_and(|ty| is_never(request, ty))
+    };
+
+    given_values(request.view(), argument).into_iter().any(|value| {
+        let mut operands = same_type_operands(request, value)
+            .iter()
+            .flat_map(|operand| given_values(request.view(), *operand))
+            .filter(says_something)
+            .peekable();
+
+        operands.peek().is_some() && operands.all(|operand| decides_last(request, types, operand))
+    })
+}
+
+/// Whether an argument or a part of it still gets a type that doesn't come from its place.
+fn awaits_type<C>(request: CheckerUnitView<'_, C>, types: &CheckedExpressionTypes, argument: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    given_values(request.view(), argument).into_iter().any(|value| {
+        let parts = part_values(request.view(), value);
+
+        if parts.is_empty() {
+            types.given_value(value).is_none_or(|ty| ty.is_recovered())
+                && has_type_by_itself(request, value)
+                && !decides_last(request, types, value)
+                && !types.takes_callable_type(value)
+        } else {
+            parts.into_iter().any(|part| awaits_type(request, types, part))
+        }
+    })
+}
+
 /// Returns the type of an argument, or the types of the function names and lambdas that it can have as its value while it
 /// has no type itself. The type is open while a value can still get a nullable type, which ends once types are final.
 fn argument_types<C>(
@@ -221,6 +385,11 @@ where
     let Some(actual) = types.given_value(argument) else {
         return Vec::new();
     };
+
+    // The type that such an argument has comes from another candidate, so it says nothing about this one.
+    if !has_type_by_itself(request, argument) {
+        return Vec::new();
+    }
 
     let values = possible_values(request, types, argument);
 
@@ -259,6 +428,8 @@ where
     request: CheckerUnitView<'request, C>,
     inferable: BTreeSet<GenericParameterSymbolId>,
     arguments: BTreeMap<GenericParameterSymbolId, GenericArgument>,
+    /// The parameters that an earlier argument can still decide.
+    awaited: BTreeSet<GenericParameterSymbolId>,
     choices: InferredChoices,
 }
 
@@ -271,6 +442,7 @@ where
             request,
             inferable,
             arguments: BTreeMap::new(),
+            awaited: BTreeSet::new(),
             choices: InferredChoices::default(),
         }
     }
@@ -433,6 +605,7 @@ where
     fn record(&mut self, parameter: GenericParameterSymbolId, argument: GenericArgument) -> bool {
         match self.arguments.get(&parameter) {
             Some(current) => *current == argument,
+            None if self.awaited.contains(&parameter) => true,
             None => {
                 self.arguments.insert(parameter, argument);
 

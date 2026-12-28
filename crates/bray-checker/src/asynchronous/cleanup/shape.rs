@@ -277,7 +277,9 @@ where
             }
 
             if matches!(expression.kind(), Kind::Tuple | Kind::Array | Kind::RepeatedArray | Kind::Range) {
-                for operand in expression.operands() {
+                let whole = types.expression(id).expect("checked aggregate retains its type").ty();
+
+                for (index, operand) in expression.operands().iter().enumerate() {
                     let ty = types
                         .expression(*operand)
                         .unwrap_or_else(|| {
@@ -286,6 +288,11 @@ where
                         .ty();
 
                     self.requirement(ty)?;
+
+                    // A `T` that becomes an element of type `T?` waits for the other elements as a `T?`.
+                    if let Some(element) = self.request.semantic_values().type_data(whole).element(index) {
+                        self.requirement(element)?;
+                    }
                 }
             }
         }
