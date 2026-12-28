@@ -6,10 +6,11 @@ use std::sync::Arc;
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference, GenericConstraintsQuery, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionId, ImplementationInstanceData,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
-    NamedTypeSymbolId, SatisfiedConstraint, SemanticReference, SymbolQueryRequest, TypeData, TypeId,
+    AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference,
+    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
+    GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
+    ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId, SatisfiedConstraint, SemanticReference,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -131,10 +132,7 @@ impl Compilation {
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
         let parameters = self.generic_parameters_of(requirement, cancellation)?;
 
-        let mut declarations = parameters
-            .iter()
-            .map(|(_, declaration)| *declaration)
-            .collect::<BTreeSet<_>>();
+        let mut declarations = parameters.iter().map(|(_, declaration)| *declaration).collect::<BTreeSet<_>>();
 
         // What holds wherever the parameters are known comes first, so that a type states the same in every declaration
         // that doesn't need more.
@@ -163,10 +161,7 @@ impl Compilation {
         if let Some((parameter, _)) = parameters.first()
             && let Some(constraint) = self.satisfying_constraint(requirement, declarations, cancellation)?
         {
-            return Ok(Some(ConstraintChoice::Constraint {
-                constraint,
-                parameter: *parameter,
-            }));
+            return Ok(Some(ConstraintChoice::Constraint { constraint, parameter: *parameter }));
         }
 
         let promised = self.declared_constraints(declarations, cancellation)?;

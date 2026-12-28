@@ -940,7 +940,11 @@ mod tests {
             }";
 
     fn assert_generates_code(consumer: &crate::Compilation) {
-        assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+        assert!(
+            !consumer.check_diagnostics().has_errors(),
+            "{:#?}",
+            consumer.check_diagnostics()
+        );
 
         for configuration in [
             crate::BuildConfiguration::Development,
@@ -982,10 +986,7 @@ mod tests {
         let part = "example.dependency.templates.Part<Mine>";
 
         for (method, more, subject) in [(composite, "", part), (parameter, blanket, "Mine")] {
-            for annotation in [
-                "",
-                ": example.dependency.templates.Holder<SUBJECT> ",
-            ] {
+            for annotation in ["", ": example.dependency.templates.Holder<SUBJECT> "] {
                 let consumer = r#"
                     module app;
 

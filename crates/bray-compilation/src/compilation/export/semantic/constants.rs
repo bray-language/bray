@@ -1,7 +1,9 @@
 use bray_package_interface::{
     DependencyInterfaceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceSymbolReference,
 };
-use bray_symbols::{AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, SemanticReference, SymbolKeyData};
+use bray_symbols::{
+    AnySymbolId, ConstantTermData, ConstantTermId, ConstantValueId, ConstantValueKind, SemanticReference, SymbolKeyData,
+};
 
 use super::super::PackageInterfaceExportError;
 

@@ -13,8 +13,9 @@ use bray_package_interface::{
     InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericOwnerId, GenericSubstitutionId,
-    ImplementationInstanceId, SemanticReference, SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericOwnerId,
+    GenericSubstitutionId, ImplementationInstanceId, SemanticReference, SemanticValueStore, TraitApplicationId,
+    TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
