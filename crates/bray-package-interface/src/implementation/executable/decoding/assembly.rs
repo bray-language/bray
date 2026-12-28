@@ -7,7 +7,7 @@ use bray_bound_tree::{
 use crate::{ExecutableTemplateField, InterfaceConstantValueKind, InterfaceMalformedCause, InterfaceSymbolResolver};
 use bray_target::InlineAssemblyOptions;
 
-use super::super::support::{TemplateTable, broken_rule, malformed, read_u32, unknown_tag, wire_error};
+use super::super::support::{TemplateTable, broken_rule, malformed, read_number, unknown_tag, wire_error};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
@@ -123,7 +123,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         for destination in operands.iter_mut().take(count) {
             let field = ExecutableTemplateField::InlineAssemblyOperandKind;
 
-            let kind = match read_u32(&mut self.reader, field)? {
+            let kind = match read_number(&mut self.reader, field)? {
                 0 => InlineAssemblyOperandKind::Input,
                 1 => InlineAssemblyOperandKind::LateOutput,
                 2 => InlineAssemblyOperandKind::Output,
@@ -143,7 +143,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
             let field = ExecutableTemplateField::InlineAssemblyOperandConstant;
 
-            let constant = match read_u32(&mut self.reader, field)? {
+            let constant = match read_number(&mut self.reader, field)? {
                 0 => None,
                 1 => Some(self.integer_constant_value()?.0),
                 other => return Err(unknown_tag(field, other)),
@@ -255,7 +255,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn optional_u16(&mut self, field: ExecutableTemplateField) -> Result<Option<u16>, ExecutableTemplateDecodeError> {
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(None),
             1 => self
                 .reader

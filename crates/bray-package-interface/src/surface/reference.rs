@@ -7,7 +7,7 @@ use bray_symbols::{
 
 use super::decoding::{invalid_discriminant, malformed, package_identity, read_string, read_tag, symbol_name};
 use super::model::MAXIMUM_COMPILER_KNOWN_KEY_COMPONENTS;
-use crate::decode::{DecodeBudget, read_optional_u32, read_u32};
+use crate::decode::{DecodeBudget, read_number, read_optional_number};
 use crate::{
     InterfaceIntegerTarget, InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError,
     InterfaceValidationField,
@@ -23,7 +23,7 @@ pub(super) fn decode_local_key_component(
     budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let shape = read_u32(reader, context, InterfaceValidationField::SymbolKeyShape)?;
+    let shape = read_number(reader, context, InterfaceValidationField::SymbolKeyShape)?;
 
     match shape {
         1 => decode_package_key(reader, strings, kind, container, context),
@@ -64,7 +64,7 @@ pub(super) fn decode_external_key(
     budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let raw_count = read_u32(reader, context, InterfaceValidationField::RecordCount)?;
+    let raw_count = read_number(reader, context, InterfaceValidationField::RecordCount)?;
 
     let count = usize::try_from(raw_count)
         .map_err(|_| numeric_overflow(context, InterfaceValidationField::RecordCount, u64::from(raw_count)))?;
@@ -86,7 +86,7 @@ pub(super) fn decode_external_key(
 
         let kind: SymbolKind = read_tag(reader, component_context, InterfaceValidationField::SymbolKind)?;
 
-        let shape = read_u32(reader, component_context, InterfaceValidationField::SymbolKeyShape)?;
+        let shape = read_number(reader, component_context, InterfaceValidationField::SymbolKeyShape)?;
 
         key = Some(decode_external_key_component(
             reader,
@@ -113,7 +113,7 @@ pub(super) fn decode_compiler_known_key(
     budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<SymbolKey, InterfaceValidationError> {
-    let raw_count = read_u32(reader, context, InterfaceValidationField::RecordCount)?;
+    let raw_count = read_number(reader, context, InterfaceValidationField::RecordCount)?;
 
     let count = usize::try_from(raw_count)
         .map_err(|_| numeric_overflow(context, InterfaceValidationField::RecordCount, u64::from(raw_count)))?;
@@ -137,7 +137,7 @@ pub(super) fn decode_compiler_known_key(
     for index in 0..count {
         let component_context = InterfaceValidationContext::ExternalSymbolKey { component: index as u64 };
 
-        let shape = read_u32(reader, component_context, InterfaceValidationField::SymbolKeyShape)?;
+        let shape = read_number(reader, component_context, InterfaceValidationField::SymbolKeyShape)?;
 
         key = Some(match shape {
             1 if index == 0 => {
@@ -178,7 +178,7 @@ pub(super) fn decode_compiler_known_key(
 
                 let role: SynthesizedSymbolRole = read_tag(reader, component_context, InterfaceValidationField::Role)?;
 
-                let ordinal = read_optional_u32(reader, component_context, InterfaceValidationField::Ordinal)?
+                let ordinal = read_optional_number(reader, component_context, InterfaceValidationField::Ordinal)?
                     .map(SymbolOrdinal::new);
 
                 let synthesized = SynthesizedSymbolKey::try_new(role, subject, ordinal)
@@ -323,7 +323,7 @@ fn decode_synthesized_key(
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
     let role: SynthesizedSymbolRole = read_tag(reader, context, InterfaceValidationField::Role)?;
 
-    let ordinal = read_optional_u32(reader, context, InterfaceValidationField::Ordinal)?.map(SymbolOrdinal::new);
+    let ordinal = read_optional_number(reader, context, InterfaceValidationField::Ordinal)?.map(SymbolOrdinal::new);
 
     let key = ExternalSymbolKey::synthesized(owner, role, ordinal).map_err(|error| malformed(context, error.into()))?;
 
@@ -346,7 +346,7 @@ fn decode_module_path(
     budget: &mut DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ModulePathKey, InterfaceValidationError> {
-    let raw_count = read_u32(reader, context, InterfaceValidationField::RecordCount)?;
+    let raw_count = read_number(reader, context, InterfaceValidationField::RecordCount)?;
 
     let count = usize::try_from(raw_count)
         .map_err(|_| numeric_overflow(context, InterfaceValidationField::RecordCount, u64::from(raw_count)))?;
@@ -366,14 +366,14 @@ fn decode_declaration_identity(
     strings: &[Arc<str>],
     context: InterfaceValidationContext,
 ) -> Result<ExternalDeclarationIdentity, InterfaceValidationError> {
-    let shape = read_u32(reader, context, InterfaceValidationField::DeclarationIdentityShape)?;
+    let shape = read_number(reader, context, InterfaceValidationField::DeclarationIdentityShape)?;
 
     match shape {
         1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(
             read_string(reader, strings, context)?,
             context,
         )?)),
-        2 => Ok(ExternalDeclarationIdentity::Ordinal(SymbolOrdinal::new(read_u32(
+        2 => Ok(ExternalDeclarationIdentity::Ordinal(SymbolOrdinal::new(read_number(
             reader,
             context,
             InterfaceValidationField::Ordinal,
@@ -452,22 +452,22 @@ mod tests {
 
         let mut encoder = WireEncoder::new();
 
-        encoder.write_u32(3);
+        encoder.write_number(3);
 
-        encoder.write_u32(SymbolKind::Package.to_wire());
-        encoder.write_u32(1);
-        encoder.write_u32(0);
+        encoder.write_number(SymbolKind::Package.to_wire());
+        encoder.write_number(1);
+        encoder.write_number(0);
 
-        encoder.write_u32(SymbolKind::Module.to_wire());
-        encoder.write_u32(2);
-        encoder.write_u32(2);
-        encoder.write_u32(1);
-        encoder.write_u32(2);
+        encoder.write_number(SymbolKind::Module.to_wire());
+        encoder.write_number(2);
+        encoder.write_number(2);
+        encoder.write_number(1);
+        encoder.write_number(2);
 
-        encoder.write_u32(SymbolKind::Function.to_wire());
-        encoder.write_u32(3);
-        encoder.write_u32(1);
-        encoder.write_u32(3);
+        encoder.write_number(SymbolKind::Function.to_wire());
+        encoder.write_number(3);
+        encoder.write_number(1);
+        encoder.write_number(3);
 
         let bytes = encoder.into_bytes();
         let mut reader = WireReader::new(&bytes);

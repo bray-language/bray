@@ -114,7 +114,7 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
     encoder.target(unit.target());
     encoder.unit_kind(unit.kind())?;
-    encoder.wire.write_u32(unit.entry().slot());
+    encoder.wire.write_number(unit.entry().slot());
 
     write_count(&mut encoder.wire, unit.blocks().len());
 
@@ -123,13 +123,13 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
         write_count(&mut encoder.wire, block.parameters().len());
 
         for parameter in block.parameters() {
-            encoder.wire.write_u32(parameter.slot());
+            encoder.wire.write_number(parameter.slot());
         }
 
         write_count(&mut encoder.wire, block.operations().len());
 
         for operation in block.operations() {
-            encoder.wire.write_u32(operation.slot());
+            encoder.wire.write_number(operation.slot());
         }
     }
 
@@ -147,12 +147,12 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
         match value.origin() {
             MirValueOrigin::BlockParameter(block) => {
-                encoder.wire.write_u32(0);
-                encoder.wire.write_u32(block.slot());
+                encoder.wire.write_number(0);
+                encoder.wire.write_number(block.slot());
             }
             MirValueOrigin::Operation(operation) => {
-                encoder.wire.write_u32(1);
-                encoder.wire.write_u32(operation.slot());
+                encoder.wire.write_number(1);
+                encoder.wire.write_number(operation.slot());
             }
         }
     }
@@ -161,7 +161,7 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
     for operation in unit.operations() {
         write_optional(&mut encoder.wire, operation.result(), |wire, result| {
-            wire.write_u32(result.slot());
+            wire.write_number(result.slot());
         });
 
         encoder.operation(operation.kind())?;
@@ -181,9 +181,9 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
 
             write_optional(&mut encoder.wire, source, |wire, (namespace, span, version)| {
                 wire.write_bytes(&namespace);
-                wire.write_u32(span.source_id().raw());
-                wire.write_u32(span.start().bytes());
-                wire.write_u32(span.end().bytes());
+                wire.write_number(span.source_id().raw());
+                wire.write_number(span.start().bytes());
+                wire.write_number(span.end().bytes());
                 wire.write_u64(version.raw());
             });
         }
@@ -199,7 +199,7 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
     write_count(&mut encoder.wire, unit.entry_checks().len());
 
     for block in unit.entry_checks() {
-        encoder.wire.write_u32(block.slot());
+        encoder.wire.write_number(block.slot());
     }
 
     // Codegen content is only hashed, so it needs no reference header.
@@ -210,7 +210,7 @@ fn encode_unit<C: ExecutableTemplateEncodeContext>(
     // The reference header lets a consumer decode only the interface values that the body uses.
     let mut wire = WireEncoder::new();
 
-    wire.write_u32(FORMAT_VERSION);
+    wire.write_number(FORMAT_VERSION);
 
     ExecutableTemplateReferences {
         tables: encoder.references.map(|table| table.into_iter().collect()),
@@ -284,13 +284,13 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
     fn unit_kind(&mut self, kind: &MirUnitKind) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match kind {
-            MirUnitKind::Synchronous => self.wire.write_u32(0),
+            MirUnitKind::Synchronous => self.wire.write_number(0),
             MirUnitKind::ProtectedAsyncFrame(frame) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.wire.write_bytes(&frame.digest());
             }
             MirUnitKind::ExecutableHost(_) if self.purpose == EncodingPurpose::CodegenContent => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
             }
             MirUnitKind::ExecutableHost(_) => {
                 return Err(ExecutableTemplateEncodeError::InvalidUnitKind);
@@ -301,7 +301,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     }
 
     fn block_kind(&mut self, kind: MirBlockKind) {
-        self.wire.write_u32(match kind {
+        self.wire.write_number(match kind {
             MirBlockKind::Ordinary => 0,
             MirBlockKind::CleanupBroadcast => 1,
             MirBlockKind::LifecycleResolution => 2,
@@ -324,10 +324,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirStorageKind::NativeStatic(_) => (9, None),
         };
 
-        self.wire.write_u32(tag);
+        self.wire.write_number(tag);
 
         if let Some(ordinal) = ordinal {
-            self.wire.write_u32(ordinal);
+            self.wire.write_number(ordinal);
         }
 
         if let MirStorageKind::Static(reference) | MirStorageKind::NativeStatic(reference) = kind {

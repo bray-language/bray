@@ -21,7 +21,7 @@ impl<C: ExecutableTemplateEncodeContext> SemanticVisitor<SymbolIds> for Encoder<
     }
 
     fn word(&mut self, value: u32) -> Result<(), Self::Error> {
-        self.wire.write_u32(value);
+        self.wire.write_number(value);
 
         Ok(())
     }
@@ -84,7 +84,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         let id = Self::semantic(self.context.type_id(id))?;
 
         self.references[TemplateTable::Type.index()].insert(id.raw());
-        self.wire.write_u32(id.raw());
+        self.wire.write_number(id.raw());
 
         Ok(())
     }
@@ -96,7 +96,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         let id = Self::semantic(self.context.constant_value_id(id))?;
 
         self.references[TemplateTable::ConstantValue.index()].insert(id.raw());
-        self.wire.write_u32(id.raw());
+        self.wire.write_number(id.raw());
 
         Ok(())
     }
@@ -105,7 +105,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         let id = Self::semantic(self.context.constant_term_id(id))?;
 
         self.references[TemplateTable::ConstantTerm.index()].insert(id.raw());
-        self.wire.write_u32(id.raw());
+        self.wire.write_number(id.raw());
 
         Ok(())
     }
@@ -117,7 +117,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         let id = Self::semantic(self.context.substitution_id(id))?;
 
         self.references[TemplateTable::Substitution.index()].insert(id.raw());
-        self.wire.write_u32(id.raw());
+        self.wire.write_number(id.raw());
 
         Ok(())
     }
@@ -126,7 +126,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         let id = Self::semantic(self.context.trait_application_id(id))?;
 
         self.references[TemplateTable::TraitApplication.index()].insert(id.raw());
-        self.wire.write_u32(id.raw());
+        self.wire.write_number(id.raw());
 
         Ok(())
     }
@@ -138,7 +138,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         let id = Self::semantic(self.context.implementation_instance_id(id))?;
 
         self.references[TemplateTable::ImplementationInstance.index()].insert(id.raw());
-        self.wire.write_u32(id.raw());
+        self.wire.write_number(id.raw());
 
         Ok(())
     }
@@ -176,7 +176,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             .and_then(|index| u32::try_from(index).ok())
             .unwrap_or_else(|| unreachable!("every runtime role has a stable ordinal"));
 
-        self.wire.write_u32(role);
+        self.wire.write_number(role);
         self.wire.write_u16(reference.abi_version().major());
         self.wire.write_u16(reference.abi_version().minor());
     }

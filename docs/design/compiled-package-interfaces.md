@@ -91,8 +91,9 @@ identity. The same dependency model supports lazy constant-callable bodies witho
 
 ## Format and validation
 
-Explicit wire tags and bounded length-delimited records define the format independently of Rust layout. Section and
-record directories make narrow reads possible. Structural validation establishes safe framing and graph identity before
+Explicit wire tags and bounded length-delimited records define the format independently of Rust layout. Numbers take only
+as many bytes as they need, because almost all of them are small. Each number has exactly one valid encoding, so equal
+records have equal bytes. Section and record directories make narrow reads possible. Structural validation establishes safe framing and graph identity before
 publication, while requested semantic records decode only their transitive record closure.
 
 Interface sections are stored uncompressed, because almost every compilation reads all of them. Implementation payloads

@@ -21,42 +21,42 @@ pub(crate) fn write_external_key(encoder: &mut WireEncoder, key: &ExternalSymbol
         current = component.owner();
     }
 
-    encoder.write_u32(checked_u32(components.len()));
+    encoder.write_count(components.len());
 
     for component in components.into_iter().rev() {
-        encoder.write_u32(component.kind().to_wire());
+        encoder.write_number(component.kind().to_wire());
 
         match component.data() {
             ExternalSymbolKeyData::Package(package) => {
-                encoder.write_u32(1);
+                encoder.write_number(1);
                 write_string(encoder, package.as_str());
             }
             ExternalSymbolKeyData::Module { path, .. } => {
-                encoder.write_u32(2);
-                encoder.write_u32(checked_u32(path.segments().len()));
+                encoder.write_number(2);
+                encoder.write_count(path.segments().len());
 
                 for segment in path.segments() {
                     write_string(encoder, segment);
                 }
             }
             ExternalSymbolKeyData::Declaration { identity, .. } => {
-                encoder.write_u32(3);
+                encoder.write_number(3);
 
                 match identity {
                     ExternalDeclarationIdentity::Name(name) => {
-                        encoder.write_u32(1);
+                        encoder.write_number(1);
                         write_string(encoder, name.as_str());
                     }
                     ExternalDeclarationIdentity::Ordinal(ordinal) => {
-                        encoder.write_u32(2);
-                        encoder.write_u32(ordinal.raw());
+                        encoder.write_number(2);
+                        encoder.write_number(ordinal.raw());
                     }
                 }
             }
             ExternalSymbolKeyData::Synthesized { role, ordinal, .. } => {
-                encoder.write_u32(4);
-                encoder.write_u32(role.to_wire());
-                write_optional_u32(encoder, ordinal.map(SymbolOrdinal::raw));
+                encoder.write_number(4);
+                encoder.write_number(role.to_wire());
+                encoder.write_optional_number(ordinal.map(SymbolOrdinal::raw));
             }
         }
     }
@@ -91,7 +91,7 @@ pub(crate) fn read_external_key(
         let context = InterfaceValidationContext::ExternalSymbolKey { component: component as u64 };
 
         let raw_kind = reader
-            .read_u32()
+            .read_number()
             .map_err(wire_error(context, InterfaceValidationField::SymbolKind))?;
 
         let kind = SymbolKind::from_wire(raw_kind).ok_or(InterfaceValidationError::Malformed {
@@ -103,7 +103,7 @@ pub(crate) fn read_external_key(
         })?;
 
         let shape = reader
-            .read_u32()
+            .read_number()
             .map_err(wire_error(context, InterfaceValidationField::SymbolKeyShape))?;
 
         key = Some(read_external_key_component(reader, budget, context, kind, shape, &mut key)?);
@@ -208,7 +208,7 @@ fn read_external_module_key(
         context,
         InterfaceValidationField::RecordPayload,
         segment_count,
-        5,
+        2,
     )?;
 
     if segment_count == 0 {
@@ -242,7 +242,7 @@ fn read_external_declaration_key(
     kind: SymbolKind,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
     let identity = reader
-        .read_u32()
+        .read_number()
         .map_err(wire_error(context, InterfaceValidationField::Identity))?;
 
     let key = match identity {
@@ -265,7 +265,7 @@ fn read_external_declaration_key(
             kind,
             SymbolOrdinal::new(
                 reader
-                    .read_u32()
+                    .read_number()
                     .map_err(wire_error(context, InterfaceValidationField::Ordinal))?,
             ),
         ),
@@ -295,7 +295,9 @@ fn read_external_synthesized_key(
     owner: ExternalSymbolKey,
     kind: SymbolKind,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let raw_role = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Role))?;
+    let raw_role = reader
+        .read_number()
+        .map_err(wire_error(context, InterfaceValidationField::Role))?;
 
     let role = SynthesizedSymbolRole::from_wire(raw_role).ok_or(InterfaceValidationError::Malformed {
         context,
@@ -306,14 +308,14 @@ fn read_external_synthesized_key(
     })?;
 
     let ordinal_discriminant = reader
-        .read_u32()
+        .read_number()
         .map_err(wire_error(context, InterfaceValidationField::Ordinal))?;
 
     let ordinal = match ordinal_discriminant {
         0 => None,
         1 => Some(SymbolOrdinal::new(
             reader
-                .read_u32()
+                .read_number()
                 .map_err(wire_error(context, InterfaceValidationField::Ordinal))?,
         )),
         actual => {
@@ -360,7 +362,7 @@ fn read_count(
     field: InterfaceValidationField,
     limit: InterfaceLimit,
 ) -> Result<usize, InterfaceValidationError> {
-    let count = reader.read_u32().map_err(wire_error(context, field))?;
+    let count = reader.read_number().map_err(wire_error(context, field))?;
 
     budget.limits().check(limit, u64::from(count))?;
 
@@ -374,18 +376,8 @@ fn read_count(
     })
 }
 
-fn write_optional_u32(encoder: &mut WireEncoder, value: Option<u32>) {
-    match value {
-        Some(value) => {
-            encoder.write_u32(1);
-            encoder.write_u32(value);
-        }
-        None => encoder.write_u32(0),
-    }
-}
-
 fn write_string(encoder: &mut WireEncoder, value: &str) {
-    encoder.write_u32(checked_u32(value.len()));
+    encoder.write_count(value.len());
     encoder.write_bytes(value.as_bytes());
 }
 
@@ -395,7 +387,7 @@ fn read_string(
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
 ) -> Result<std::sync::Arc<str>, InterfaceValidationError> {
-    let length = reader.read_u32().map_err(wire_error(context, field))?;
+    let length = reader.read_number().map_err(wire_error(context, field))?;
 
     limits.check(InterfaceLimit::StringLength, u64::from(length))?;
 
@@ -433,10 +425,6 @@ fn read_string(
     Ok(std::sync::Arc::from(value))
 }
 
-fn checked_u32(value: usize) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
-}
-
 #[cfg(test)]
 mod tests {
     use bray_symbols::{ExternalSymbolKey, PackageIdentity, SymbolKind};
@@ -458,7 +446,7 @@ mod tests {
 
         let mut encoder = WireEncoder::new();
 
-        encoder.write_u32(0);
+        encoder.write_number(0);
 
         let bytes = encoder.into_bytes();
         let mut reader = WireReader::new(&bytes);
@@ -477,21 +465,21 @@ mod tests {
     fn raw_function_key(package: &str, segment: &str, name: &str) -> Vec<u8> {
         let mut encoder = WireEncoder::new();
 
-        encoder.write_u32(3);
+        encoder.write_number(3);
 
-        encoder.write_u32(SymbolKind::Package.to_wire());
-        encoder.write_u32(1);
+        encoder.write_number(SymbolKind::Package.to_wire());
+        encoder.write_number(1);
         write_string(&mut encoder, package);
 
-        encoder.write_u32(SymbolKind::Module.to_wire());
-        encoder.write_u32(2);
-        encoder.write_u32(2);
+        encoder.write_number(SymbolKind::Module.to_wire());
+        encoder.write_number(2);
+        encoder.write_number(2);
         write_string(&mut encoder, "api");
         write_string(&mut encoder, segment);
 
-        encoder.write_u32(SymbolKind::Function.to_wire());
-        encoder.write_u32(3);
-        encoder.write_u32(1);
+        encoder.write_number(SymbolKind::Function.to_wire());
+        encoder.write_number(3);
+        encoder.write_number(1);
         write_string(&mut encoder, name);
 
         encoder.into_bytes()

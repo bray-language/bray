@@ -11,9 +11,9 @@ pub(super) fn encode_semantic_directory(semantics: &InterfaceSemantics) -> Encod
 
     for entry in &*entries {
         write_symbol_reference(&mut encoder, entry.owner());
-        encoder.write_u32(entry.kind().to_wire());
-        encoder.write_u32(entry.section().wire_value());
-        encoder.write_u32(entry.record());
+        encoder.write_number(entry.kind().to_wire());
+        encoder.write_number(entry.section().wire_value());
+        encoder.write_number(entry.record());
     }
 
     section(InterfaceSectionTag::SemanticRecordDirectory, entries.len(), encoder)

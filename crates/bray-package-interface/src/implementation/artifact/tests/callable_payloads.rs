@@ -236,7 +236,8 @@ fn pre_specialized_mir_uses_the_complete_specialization_identity() {
     let fixture = artifact_fixture();
     let key = specialization_key(&fixture, [1; 32]);
 
-    let mir = InterfacePreSpecializedMir::new(key.clone(), CURRENT_MIR_SCHEMA_REVISION, [3_u8, 5, 8])
+    // The payload holds only its format version.
+    let mir = InterfacePreSpecializedMir::new(key.clone(), CURRENT_MIR_SCHEMA_REVISION, [1_u8])
         .unwrap_or_else(|| panic!("nonempty pre-specialized MIR must be valid"));
 
     let artifact = PackageImplementationArtifact::try_new(

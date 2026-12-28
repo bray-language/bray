@@ -41,13 +41,13 @@ pub(super) fn encode_target_dependencies(semantics: &InterfaceSemantics) -> Enco
 
         match requirements.frame_abi() {
             Some(frame_abi) => {
-                encoder.write_u32(1);
+                encoder.write_number(1);
 
                 for operation in ProtectedFrameAbiOperation::ALL {
                     write_version(encoder, frame_abi.operation(operation));
                 }
             }
-            None => encoder.write_u32(0),
+            None => encoder.write_number(0),
         }
 
         write_string(encoder, requirements.target().as_str());
@@ -65,15 +65,15 @@ pub(super) fn encode_target_dependencies(semantics: &InterfaceSemantics) -> Enco
 }
 
 fn write_version(encoder: &mut WireEncoder, version: RuntimeAbiVersion) {
-    encoder.write_u32(u32::from(version.major()));
-    encoder.write_u32(u32::from(version.minor()));
+    encoder.write_number(u32::from(version.major()));
+    encoder.write_number(u32::from(version.minor()));
 }
 
 fn write_tags<T: Copy + WireTag>(encoder: &mut WireEncoder, values: &[T]) {
     write_count(encoder, values.len());
 
     for value in values {
-        encoder.write_u32(value.to_wire());
+        encoder.write_number(value.to_wire());
     }
 }
 
@@ -84,7 +84,7 @@ pub(super) fn encode_provenance(semantics: &InterfaceSemantics) -> EncodedSemant
         write_symbol_reference(&mut encoder, &provenance.symbol);
         write_string(&mut encoder, provenance.document.as_str());
 
-        encoder.write_u32(provenance.line);
+        encoder.write_number(provenance.line);
     }
 
     section(InterfaceSectionTag::SourceProvenance, semantics.provenance.len(), encoder)
