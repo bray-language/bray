@@ -126,9 +126,11 @@ impl Compilation {
                 )?;
 
                 let constraints = match implementation {
-                    Some(implementation) => {
-                        self.concrete_codegen_implementation_constraint_witnesses(implementation, cancellation)?
-                    }
+                    Some(implementation) => self.concrete_codegen_implementation_constraint_witnesses(
+                        implementation,
+                        owner.implementation_witnesses(),
+                        cancellation,
+                    )?,
                     None => Vec::new(),
                 };
 

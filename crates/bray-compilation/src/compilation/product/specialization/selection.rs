@@ -369,7 +369,12 @@ impl Compilation {
         let implementation = implementation
             .unwrap_or_else(|| panic!("a call of a trait member reaches an implementation: {requirement:?}"));
 
-        witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(implementation, cancellation)?);
+        witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(
+            implementation,
+            owner.implementation_witnesses(),
+            cancellation,
+        )?);
+
         witnesses.push(implementation);
 
         let declaration = substitute_callable_instance(
@@ -443,7 +448,11 @@ impl Compilation {
             return Ok(ConcreteCodegenCallee::Conversion(conversion));
         };
 
-        witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(witness, cancellation)?);
+        witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(
+            witness,
+            owner.implementation_witnesses(),
+            cancellation,
+        )?);
 
         witnesses.push(witness);
 
@@ -567,7 +576,11 @@ impl Compilation {
         let implementation = witnesses.first().copied();
 
         if let Some(implementation) = implementation {
-            witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(implementation, cancellation)?);
+            witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(
+                implementation,
+                owner.implementation_witnesses(),
+                cancellation,
+            )?);
         }
 
         let callable = substitute_callable_instance(values, *callable, owner.substitution(), contextual_self)?;

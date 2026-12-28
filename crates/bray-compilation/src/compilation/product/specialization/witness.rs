@@ -81,9 +81,12 @@ impl Compilation {
         Ok(forwarded)
     }
 
+    /// Returns the implementations that satisfy the trait constraints of an implementation. The `available` ones are
+    /// those of the code that uses it, because this package can't select an implementation that another one keeps.
     pub(in crate::compilation::product) fn concrete_codegen_implementation_constraint_witnesses(
         &self,
         implementation: ImplementationInstanceId,
+        available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
@@ -97,7 +100,7 @@ impl Compilation {
             )
         })?;
 
-        self.concrete_codegen_constraint_witnesses(owner, instance.substitution(), &[], cancellation)
+        self.concrete_codegen_constraint_witnesses(owner, instance.substitution(), available, cancellation)
     }
 
     /// Replaces the associated types in a requirement, such as `[i32; 3](Iterable).Cursor`, with the types that the
@@ -478,6 +481,84 @@ mod tests {
                     let owner = example.dependency.templates.make();
 
                     example.dependency.templates.make_walker().visit(&owner);
+                }
+            "#,
+        );
+
+        for configuration in [
+            crate::BuildConfiguration::Development,
+            crate::BuildConfiguration::Release,
+        ] {
+            reachability_for_compilation(&consumer, configuration.codegen_options());
+        }
+    }
+
+    #[test]
+    fn an_implementation_uses_the_implementations_that_its_caller_has() {
+        // `run` names a type whose implementation needs `Self: Ordered`. Only the library knows how `Names` has it.
+        let consumer = imported_consumer(
+            r#"
+                module templates;
+
+                trait Ordered
+                {
+                    func length() -> usize
+                        executes(pure, total);
+
+                    func run() -> usize
+                    {
+                        return measured<Self, Direct<Self>>(&self);
+                    }
+                }
+
+                internal trait Strategy<S>
+                {
+                    static func measure(pos sequence: &S) -> usize;
+                }
+
+                internal struct Direct<S> {}
+
+                impl DirectStrategy = Direct<S>(Strategy<S>)
+                    with(S: Ordered)
+                {
+                    static func measure(pos sequence: &S) -> usize
+                    {
+                        return sequence.length();
+                    }
+                }
+
+                internal func measured<S, Chosen>(pos sequence: &S) -> usize
+                    with(S: Ordered, Chosen: Strategy<S>)
+                {
+                    return Chosen(Strategy<S>).measure(sequence);
+                }
+
+                internal struct Names {}
+
+                impl NamesOrdered = Names(Ordered)
+                {
+                    func length() -> usize
+                        executes(pure, total)
+                    {
+                        return 3;
+                    }
+                }
+
+                func count() -> usize
+                {
+                    let names: Names = {};
+
+                    return names.run();
+                }
+            "#,
+            r#"
+                module app;
+
+                using example.dependency.templates;
+
+                func main()
+                {
+                    _ = example.dependency.templates.count();
                 }
             "#,
         );
