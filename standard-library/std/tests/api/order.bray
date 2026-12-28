@@ -80,7 +80,7 @@ func then_replaces_only_an_equal_result()
 func ordering_helpers()
 {
     assert(std.order.minimum(3, 7) == 3);
-    assert(std.order.maximum(3, 7) == 7);
+    std.testing.assert_equal(&std.order.maximum(3, 7), &7);
     assert(std.order.clamp(8, minimum = 2, maximum = 5) == 5);
     assert(std.order.clamp(1, minimum = 2, maximum = 5) == 2);
     assert(std.order.clamp(4, minimum = 2, maximum = 5) == 4);
@@ -97,12 +97,12 @@ func ordering_algorithms()
 
     stable.sort_stable();
 
-    assert(stable.values[0] == 1);
-    assert(stable.values[1] == 2);
-    assert(stable.values[2] == 3);
-    assert(stable.values[3] == 3);
-    assert(stable.original_indices[2] == 0);
-    assert(stable.original_indices[3] == 2);
+    std.testing.assert_equal(&stable.values[0], &1);
+    std.testing.assert_equal(&stable.values[1], &2);
+    std.testing.assert_equal(&stable.values[2], &3);
+    std.testing.assert_equal(&stable.values[3], &3);
+    std.testing.assert_equal(&stable.original_indices[2], &0);
+    std.testing.assert_equal(&stable.original_indices[3], &2);
 
     let found_value: i32 = 3;
     let searched_value: i32 = 2;
@@ -112,8 +112,8 @@ func ordering_algorithms()
     let found_index: usize = std.testing.assert_present<usize>(found);
     let searched_index: usize = std.testing.assert_present<usize>(searched);
 
-    assert(found_index == 2);
-    assert(searched_index == 1);
+    std.testing.assert_equal(&found_index, &2);
+    std.testing.assert_equal(&searched_index, &1);
 
     let absent_value: i32 = 8;
     let absent: usize? = stable.find(&absent_value);
@@ -130,10 +130,10 @@ func ordering_algorithms()
 
     unstable.sort_unstable();
 
-    assert(unstable.values[0] == 1);
-    assert(unstable.values[1] == 2);
-    assert(unstable.values[2] == 3);
-    assert(unstable.values[3] == 4);
+    std.testing.assert_equal(&unstable.values[0], &1);
+    std.testing.assert_equal(&unstable.values[1], &2);
+    std.testing.assert_equal(&unstable.values[2], &3);
+    std.testing.assert_equal(&unstable.values[3], &4);
 }
 
 func compare_values<Value>(pos left: Value, pos right: Value) -> Ordering?
@@ -164,18 +164,18 @@ func reals_compare_through_their_trait_bound()
 {
     let not_a_number: r64 = divide(0.0, 0.0);
 
-    assert(std.order.minimum(2.5, 1.5) == 1.5);
+    std.testing.assert_equal(&std.order.minimum(2.5, 1.5), &1.5);
     assert(compare_values<r64>(1.0, 2.0) matches ?Ordering.Less);
     assert(compare_values<r64>(not_a_number, 1.0) matches none);
     assert(!same_values<r64>(not_a_number, not_a_number));
-    assert(sum<r64>(1.5, 2.25) == 3.75);
-    assert(sum<c64>(1.0 + 2.0i, 0.5 - 1.0i) == 1.5 + 1.0i);
+    std.testing.assert_equal(&sum<r64>(1.5, 2.25), &3.75);
+    std.testing.assert_equal(&sum<c64>(1.0 + 2.0i, 0.5 - 1.0i), &(1.5 + 1.0i));
 }
 
 @test
 func strings_compare_by_code_point_through_their_trait_bound()
 {
-    assert(std.order.maximum("apple", "banana") == "banana");
+    std.testing.assert_equal(&std.order.maximum("apple", "banana"), &"banana");
     assert(compare_values<string>("ab", "abc") matches ?Ordering.Less);
     assert(compare_values<string>("b", "abc") matches ?Ordering.Greater);
     assert(compare_values<string>("bray", "bray") matches ?Ordering.Equal);
@@ -209,7 +209,7 @@ impl DistancesElementIndex = Distances(ElementIndex<&Point>)
 
     func index(pos selector: &&Point) -> &Point
     {
-        assert(selector.*.x == 3);
+        std.testing.assert_equal(&selector.*.x, &3);
 
         return &self.from;
     }

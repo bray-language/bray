@@ -27,7 +27,7 @@ func a_whole_file_is_written_and_read_in_one_call()
 
     let error: std.io.IoError = std.testing.assert_error<std.bytes.Buffer, std.io.IoError>(std.fs.read(&path));
 
-    assert(error.kind == std.io.IoErrorKind.NotFound);
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.NotFound);
 }
 
 func assert_transfer(pos path: &std.path.Path, count: usize)
@@ -69,8 +69,8 @@ async func asynchronous_calls_transfer_whole_files_and_directories()
         std.io.IoError
     >(await std.fs.entries_async(&directory));
 
-    assert(entries.length() == 1);
-    assert(entries[0].name == test_path("only"));
+    std.testing.assert_equal(&entries.length(), &1);
+    std.testing.assert_equal(&entries[0].name, &test_path("only"));
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&directory));
@@ -106,17 +106,17 @@ func entries_of_a_directory_are_ordered_by_name()
 
     let expected: [string; 5] = ["B", "a", "aa", "m", "z"];
 
-    assert(entries.length() == 5);
+    std.testing.assert_equal(&entries.length(), &5);
 
     for index in 0..entries.length()
     {
         let entry: &std.fs.DirectoryEntry = &entries[index];
         let path: std.path.Path = directory.join(&entry.name);
 
-        assert(entry.name == test_path(expected[index]));
+        std.testing.assert_equal(&entry.name, &test_path(expected[index]));
         assert(entry.metadata.kind matches std.fs.FileKind.File);
-        assert(entry.metadata.bytes == expected[index].as_bytes().length() as u64);
-        assert(printed(entry) == expected[index]);
+        std.testing.assert_equal(&entry.metadata.bytes, &(expected[index].as_bytes().length() as u64));
+        std.testing.assert_equal(&std.format.to_string(entry), &expected[index]);
         assert(entry == entry);
 
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
@@ -137,9 +137,9 @@ func file_descriptions_print_and_compare()
         creation = std.fs.FileCreation.CreateOrTruncate,
     );
 
-    assert(printed(&reading) == "read, open existing");
-    assert(printed(&replacing) == "write, create or truncate");
-    assert(reading == std.fs.OpenOptions(access = std.fs.FileAccess.Read));
+    std.testing.assert_equal(&std.format.to_string(&reading), &"read, open existing");
+    std.testing.assert_equal(&std.format.to_string(&replacing), &"write, create or truncate");
+    std.testing.assert_equal(&reading, &std.fs.OpenOptions(access = std.fs.FileAccess.Read));
     assert(reading != replacing);
 
     let unknown_time: std.fs.FileMetadata =
@@ -156,9 +156,9 @@ func file_descriptions_print_and_compare()
         modified = std.time.Timestamp(0),
     };
 
-    assert(printed(&unknown_time) == "directory, 0 bytes");
-    assert(printed(&known_time) == "file, 12 bytes, modified 1970-01-01T00:00:00Z");
-    assert(known_time == known_time);
+    std.testing.assert_equal(&std.format.to_string(&unknown_time), &"directory, 0 bytes");
+    std.testing.assert_equal(&std.format.to_string(&known_time), &"file, 12 bytes, modified 1970-01-01T00:00:00Z");
+    std.testing.assert_equal(&known_time, &known_time);
     assert(known_time != unknown_time);
 }
 
@@ -173,18 +173,8 @@ func entries_can_be_counted_by_kind()
         counts.get_or_insert(kind.*, 0).* += 1;
     }
 
-    assert(counts.length() == 2);
+    std.testing.assert_equal(&counts.length(), &2);
     assert(counts.get(&std.fs.FileKind.File, default = &0) == 2);
-}
-
-func printed<Value>(pos value: &Value) -> string
-    with(Value: std.format.Format<std.format.TextSink>)
-{
-    let mut sink: std.format.TextSink = std.format.TextSink();
-
-    _ = std.format.Argument<Value>(value).write_to<std.format.TextSink>(&mut sink);
-
-    return std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string());
 }
 
 func test_path(pos value: string) -> std.path.Path
@@ -245,10 +235,10 @@ module bray.standard_library_tests.filesystem_whole
             std.io.IoError
         >(std.fs.entries(&directory));
 
-        assert(entries.length() == 2);
-        assert(entries[0].name == test_path("dangling"));
+        std.testing.assert_equal(&entries.length(), &2);
+        std.testing.assert_equal(&entries[0].name, &test_path("dangling"));
         assert(entries[0].metadata.kind matches std.fs.FileKind.Other);
-        assert(entries[1].name == test_path("ok"));
+        std.testing.assert_equal(&entries[1].name, &test_path("ok"));
         assert_missing(&link);
 
         // The same link leads somewhere as soon as its target exists.
@@ -259,7 +249,7 @@ module bray.standard_library_tests.filesystem_whole
         );
 
         assert(described.kind matches std.fs.FileKind.File);
-        assert(described.bytes == 7);
+        std.testing.assert_equal(&described.bytes, &7);
 
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&destination));
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&link));
@@ -328,8 +318,8 @@ module bray.standard_library_tests.filesystem_whole
             std.io.IoError
         >(std.fs.entries(&directory));
 
-        assert(entries.length() == 2);
-        assert(entries[0].name == test_path("link"));
+        std.testing.assert_equal(&entries.length(), &2);
+        std.testing.assert_equal(&entries[0].name, &test_path("link"));
         assert(entries[0].metadata.kind matches std.fs.FileKind.Other);
 
         let described: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(

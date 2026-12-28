@@ -80,19 +80,19 @@ trusted func list_operations()
 
     let items: &[i32] = values.as_slice();
 
-    assert(values.length() == 3);
-    assert(items[0] == 10);
-    assert(items[1] == 20);
-    assert(items[2] == 30);
+    std.testing.assert_equal(&values.length(), &3);
+    std.testing.assert_equal(&items[0], &10);
+    std.testing.assert_equal(&items[1], &20);
+    std.testing.assert_equal(&items[2], &30);
 
-    assert(values.take(1) == 20);
-    assert(values.length() == 2);
+    std.testing.assert_equal(&values.take(1), &20);
+    std.testing.assert_equal(&values.length(), &2);
 
     let final: i32? = values.pop();
     let final_value: i32 = std.testing.assert_present<i32>(final);
 
-    assert(final_value == 30);
-    assert(values.length() == 1);
+    std.testing.assert_equal(&final_value, &30);
+    std.testing.assert_equal(&values.length(), &1);
 }
 
 @test
@@ -102,20 +102,20 @@ trusted func list_capacity_and_iteration()
 
     values.reserve_exact(additional = 3);
 
-    assert(values.capacity() == 3);
+    std.testing.assert_equal(&values.capacity(), &3);
 
     values.push(4);
     values.push(5);
     values.push(6);
     values.push(7);
 
-    assert(values.capacity() == 4);
+    std.testing.assert_equal(&values.capacity(), &4);
 
     let cursor: std.collection.MoveCursor<i32> = values(Iterable).iterate();
     let mut taken: std.iteration.Take<std.collection.MoveCursor<i32>, i32> = cursor.take(count = 2);
 
-    assert(std.testing.assert_present<i32>(taken(Iterator).next()) == 4);
-    assert(std.testing.assert_present<i32>(taken(Iterator).next()) == 5);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(taken(Iterator).next()), &4);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(taken(Iterator).next()), &5);
     std.testing.assert_absent<i32>(taken(Iterator).next());
 }
 
@@ -137,22 +137,22 @@ trusted func iterator_adapters_preserve_order()
     let item: (usize, i32)? = enumerated.first();
     let value: (usize, i32) = std.testing.assert_present<(usize, i32)>(item);
 
-    assert(value.0 == 0);
-    assert(value.1 == 5);
+    std.testing.assert_equal(&value.0, &0);
+    std.testing.assert_equal(&value.1, &5);
 
     let mut visited: usize = 0;
     let mut expected: i32 = 8;
 
     for (index, element) in std.collection.List<i32>.from([7, 8, 9])(Iterable).iterate().skip(count = 1).enumerate()
     {
-        assert(index == visited);
-        assert(element == expected);
+        std.testing.assert_equal(&index, &visited);
+        std.testing.assert_equal(&element, &expected);
 
         visited += 1;
         expected += 1;
     }
 
-    assert(visited == 2);
+    std.testing.assert_equal(&visited, &2);
 }
 
 /// Counts the elements of a cursor that promises to end.
@@ -193,7 +193,7 @@ trusted func iterator_adapters_end_with_the_cursor_in_them()
         (usize, i32)
     >(skipped.enumerate());
 
-    assert(count == 2);
+    std.testing.assert_equal(&count, &2);
 }
 
 predicate all_positive(values: &std.collection.List<i32>) = all(
@@ -269,15 +269,15 @@ trusted func generic_code_iterates_over_the_source_of_its_caller()
     values.push(4);
     values.push(-5);
 
-    assert(walked_length(&values) == 2);
-    assert(walked_length(&[1, 2, 3]) == 3);
+    std.testing.assert_equal(&walked_length(&values), &2);
+    std.testing.assert_equal(&walked_length(&[1, 2, 3]), &3);
 
     assert(has_negative([1, -2, 3]));
     assert(!has_negative(0..4));
 
-    assert(sum([1, 2, 3]) == 6);
-    assert(sum(0..5) == 10);
-    assert(sum(values) == -1);
+    std.testing.assert_equal(&sum([1, 2, 3]), &6);
+    std.testing.assert_equal(&sum(0..5), &10);
+    std.testing.assert_equal(&sum(values), &-1);
 }
 
 /// Gives the numbers below `left`, from the highest down to zero.
@@ -381,8 +381,8 @@ trusted func generic_code_follows_all_refinements_of_a_cursor()
         }
     );
 
-    assert(first == 3);
-    assert(total == 6);
+    std.testing.assert_equal(&first, &3);
+    std.testing.assert_equal(&total, &6);
 
     assert(
         last_value(
@@ -393,13 +393,14 @@ trusted func generic_code_follows_all_refinements_of_a_cursor()
         ) == 0
     );
 
-    assert(
-        last_value(
+    std.testing.assert_equal(
+        &last_value(
             Countdown
             {
                 left = 0
             }
-        ) == none
+        ),
+        &none
     );
 }
 
@@ -497,17 +498,18 @@ func cursors_count_the_elements_that_are_left()
     let far: u128 = 100000000000000000000000000000;
 
     assert(left_after(0..near, steps = 2) == 3);
-    assert(left_after(0..far, steps = 2) == none);
+    std.testing.assert_equal(&left_after(0..far, steps = 2), &none);
 
     // This cursor implements `FiniteIterator` without counting.
-    assert(
-        left_after(
+    std.testing.assert_equal(
+        &left_after(
             Countdown
             {
                 left = 4
             },
             steps = 1
-        ) == none
+        ),
+        &none
     );
 }
 
@@ -526,7 +528,7 @@ func an_array_is_filled_from_a_counted_source()
         }
     ];
 
-    assert(collected == [8, 8, 8]);
+    std.testing.assert_equal(&collected, &[8, 8, 8]);
 }
 
 @test
@@ -610,7 +612,7 @@ trusted func an_array_is_filled_from_a_deque()
         }
     ];
 
-    assert(shared == [1, 2, 3]);
+    std.testing.assert_equal(&shared, &[1, 2, 3]);
     assert(updated == [2, 3, 4]);
     assert(owned == [2, 3, 4]);
 }
@@ -753,13 +755,13 @@ trusted func list_owned_values_survive_growth_and_removal()
 
     let value: OwnedValue = values.take(1);
 
-    assert(value.bytes.as_slice()[0] == 22);
-    assert(values.length() == 2);
+    std.testing.assert_equal(&value.bytes.as_slice()[0], &22);
+    std.testing.assert_equal(&values.length(), &2);
 
     let remaining: &[OwnedValue] = values.as_slice();
 
-    assert(remaining[0].bytes.as_slice()[0] == 11);
-    assert(remaining[1].bytes.as_slice()[0] == 33);
+    std.testing.assert_equal(&remaining[0].bytes.as_slice()[0], &11);
+    std.testing.assert_equal(&remaining[1].bytes.as_slice()[0], &33);
 }
 
 @test
@@ -773,8 +775,8 @@ trusted func list_growth_preserves_zero_sized_values()
     empty.push(unit);
     empty.push(unit);
 
-    assert(empty.length() == 5);
-    assert(empty.capacity() == 8);
+    std.testing.assert_equal(&empty.length(), &5);
+    std.testing.assert_equal(&empty.capacity(), &8);
 }
 
 @test
@@ -790,8 +792,8 @@ trusted func deque_wraparound_growth_and_end_access()
     let first: i32 = std.testing.assert_present<i32>(values.pop_first());
     let second: i32 = std.testing.assert_present<i32>(values.pop_first());
 
-    assert(first == 1);
-    assert(second == 2);
+    std.testing.assert_equal(&first, &1);
+    std.testing.assert_equal(&second, &2);
 
     values.push(5);
     values.push(6);
@@ -803,15 +805,15 @@ trusted func deque_wraparound_growth_and_end_access()
     let fourth_index: usize = 3;
     let fifth_index: usize = 4;
 
-    assert(values.length() == 5);
-    assert(values.capacity() == 8);
+    std.testing.assert_equal(&values.length(), &5);
+    std.testing.assert_equal(&values.capacity(), &8);
 
     {
-        assert(values[first_index] == 0);
-        assert(values[second_index] == 3);
-        assert(values[third_index] == 4);
-        assert(values[fourth_index] == 5);
-        assert(values[fifth_index] == 6);
+        std.testing.assert_equal(&values[first_index], &0);
+        std.testing.assert_equal(&values[second_index], &3);
+        std.testing.assert_equal(&values[third_index], &4);
+        std.testing.assert_equal(&values[fourth_index], &5);
+        std.testing.assert_equal(&values[fifth_index], &6);
     }
 
     let mutable_front: &mut i32 = std.testing.assert_present(values.first_mut());
@@ -834,7 +836,7 @@ trusted func deque_wraparound_growth_and_end_access()
 
     {
         assert(values[first_index] == 10);
-        assert(values[fifth_index] == 60);
+        std.testing.assert_equal(&values[fifth_index], &60);
     }
 
     values.clear();
@@ -948,7 +950,7 @@ trusted func deque_owned_zero_sized_and_overflow_edges()
     let second: OwnedValue = std.testing.assert_present<OwnedValue>(owned.pop());
 
     assert(first.bytes.as_slice()[0] == 31);
-    assert(second.bytes.as_slice()[0] == 47);
+    std.testing.assert_equal(&second.bytes.as_slice()[0], &47);
 
     let mut empty: std.collection.Deque<unit> = std.collection.Deque<unit>();
 
@@ -958,7 +960,7 @@ trusted func deque_owned_zero_sized_and_overflow_edges()
     empty.push(unit);
     empty.push_first(unit);
 
-    assert(empty.length() == 5);
+    std.testing.assert_equal(&empty.length(), &5);
     assert(empty.capacity() == 8);
 
     _ = std.testing.assert_error<std.collection.Deque<u64>, PanicReport>(
@@ -994,9 +996,9 @@ func the_first_growth_of_short_elements_fills_the_smallest_block()
 
     assert(bytes.capacity() == 16);
     assert(pairs.capacity() == 8);
-    assert(words.capacity() == 4);
-    assert(buffer.capacity() == 16);
-    assert(queue.capacity() == 16);
+    std.testing.assert_equal(&words.capacity(), &4);
+    std.testing.assert_equal(&buffer.capacity(), &16);
+    std.testing.assert_equal(&queue.capacity(), &16);
 }
 
 @test
@@ -1006,7 +1008,7 @@ trusted func stacks_and_queues_return_values_in_their_order()
     let mut stack: std.collection.Stack<i32> = std.collection.Stack<i32>.with_capacity(4);
 
     assert(empty_stack.is_empty());
-    assert(stack.capacity() == 4);
+    std.testing.assert_equal(&stack.capacity(), &4);
 
     stack.push(1);
     stack.push(2);
@@ -1030,7 +1032,7 @@ trusted func stacks_and_queues_return_values_in_their_order()
 
     let first: i32 = std.testing.assert_present<i32>(queue.pop_first());
 
-    assert(first == 1);
+    std.testing.assert_equal(&first, &1);
 
     let observed_front: &i32 = std.testing.assert_present(queue.first());
 
@@ -1051,7 +1053,7 @@ trusted func stacks_and_queues_return_values_in_their_order()
 
     let dequeued_front: i32 = std.testing.assert_present<i32>(cleared.pop_first());
 
-    assert(dequeued_front == 30);
+    std.testing.assert_equal(&dequeued_front, &30);
 
     let remaining_front: &i32 = std.testing.assert_present(cleared.first());
 
@@ -1264,7 +1266,7 @@ trusted func hash_map_supports_shared_and_consuming_iteration()
             case ?(key, value)
             {
                 assert(key < 128);
-                assert(value == key * 10);
+                std.testing.assert_equal(&value, &(key * 10));
                 assert(!seen[key as usize]);
 
                 seen[key as usize] = true;
@@ -1378,7 +1380,7 @@ trusted func hash_set_uses_value_storage_for_replace_take_and_iteration()
 
     let taken: CollisionKey = std.testing.assert_present(set.take(&lookup));
 
-    assert(taken.value == 17);
+    std.testing.assert_equal(&taken.value, &17);
     assert(!set.contains(&lookup));
 
     let mut visited: usize = 0;
@@ -1421,7 +1423,7 @@ trusted func hash_set_uses_value_storage_for_replace_take_and_iteration()
         }
     }
 
-    assert(moved_count == 47);
+    std.testing.assert_equal(&moved_count, &47);
 }
 
 func record_retained_set_key(pos seen: &mut [bool; 48], pos key: u64)

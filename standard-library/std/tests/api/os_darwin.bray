@@ -19,7 +19,7 @@ func darwin_native_values_are_typed_and_target_gated()
 {
     let descriptor: std.os.darwin.FileDescriptor = std.os.darwin.FileDescriptor(7);
 
-    assert(descriptor.value() == 7);
-    assert(std.os.darwin.AT_FDCWD == -2);
-    assert(std.os.darwin.O_CLOEXEC == 16777216);
+    std.testing.assert_equal(&descriptor.value(), &7);
+    std.testing.assert_equal(&std.os.darwin.AT_FDCWD, &-2);
+    std.testing.assert_equal(&std.os.darwin.O_CLOEXEC, &16777216);
 }

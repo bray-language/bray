@@ -22,11 +22,12 @@ trusted func native_text_storage_is_aligned_and_terminated()
 
     let units: &[u16] = trusted std.memory.initialized_slice<u16>(&storage);
 
-    assert(units.length() == 3);
+    std.testing.assert_equal(&units.length(), &3);
     assert(units[0] == 65 && units[1] == 66 && units[2] == 0);
 
-    assert(
-        internal std.platform.pointer_handle(std.memory.byte_address<u16>(std.memory.pointer<u16>(&storage))) % 2 == 0
+    std.testing.assert_equal(
+        &(internal std.platform.pointer_handle(std.memory.byte_address<u16>(std.memory.pointer<u16>(&storage))) % 2),
+        &0
     );
 
     let empty: bytes = b"";
@@ -75,7 +76,10 @@ trusted func borrowed_unaligned_windows_text_remains_valid_for_comparison()
         std.platform.PlatformStatus
     >(internal std.platform.aligned_windows_text(borrowed));
 
-    assert(internal std.platform.pointer_handle(std.memory.byte_address<u16>(aligned.pointer)) % 2 == 0);
+    std.testing.assert_equal(
+        &(internal std.platform.pointer_handle(std.memory.byte_address<u16>(aligned.pointer)) % 2),
+        &0
+    );
 
     match consume aligned.storage
     {
@@ -124,7 +128,7 @@ trusted func windows_process_text_buffers_preserve_validation_and_layout()
         std.platform.PlatformStatus
     >(internal std.process.windows_terminated_text(&empty[..], allow_empty = true));
 
-    assert(std.memory.initialized_count<u16>(&absent_directory) == 0);
+    std.testing.assert_equal(&std.memory.initialized_count<u16>(&absent_directory), &0);
 
     let command: std.memory.RawBuffer<u16> = std.testing.assert_ok<
         std.memory.RawBuffer<u16>,
@@ -133,12 +137,13 @@ trusted func windows_process_text_buffers_preserve_validation_and_layout()
 
     let units: &[u16] = trusted std.memory.initialized_slice<u16>(&command);
 
-    assert(units.length() == 11);
+    std.testing.assert_equal(&units.length(), &11);
     assert(units[0] == 34 && units[1] == 67 && units[2] == 58 && units[3] == 92 && units[4] == 120);
     assert(units[5] == 34 && units[6] == 32 && units[7] == 34 && units[8] == 97 && units[9] == 34 && units[10] == 0);
 
-    assert(
-        internal std.platform.pointer_handle(std.memory.byte_address<u16>(std.memory.pointer<u16>(&command))) % 2 == 0
+    std.testing.assert_equal(
+        &(internal std.platform.pointer_handle(std.memory.byte_address<u16>(std.memory.pointer<u16>(&command))) % 2),
+        &0
     );
 
     let invalid: bytes = b"x\0\0\0y\0";
@@ -184,7 +189,7 @@ trusted func windows_process_text_buffers_preserve_validation_and_layout()
 
     let sorted_block: &[u16] = trusted std.memory.initialized_slice<u16>(&sorted);
 
-    assert(sorted_block.length() == 9);
+    std.testing.assert_equal(&sorted_block.length(), &9);
     assert(sorted_block[0] == 65 && sorted_block[1] == 61 && sorted_block[2] == 97 && sorted_block[3] == 0);
 
     assert(

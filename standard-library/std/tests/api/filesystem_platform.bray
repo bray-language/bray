@@ -29,7 +29,7 @@ trusted func metadata_records_validate_provider_values()
     );
 
     assert(decoded.kind matches std.fs.FileKind.Directory);
-    assert(decoded.bytes == 42);
+    std.testing.assert_equal(&decoded.bytes, &42);
 
     let timestamp: std.time.Timestamp = std.testing.assert_present<std.time.Timestamp>(decoded.modified);
 
@@ -154,11 +154,11 @@ trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result
 
     let expected_bytes: &[u8] = internal std.path.native_bytes(&expected);
 
-    assert(length as usize == expected_bytes.length());
+    std.testing.assert_equal(&(length as usize), &expected_bytes.length());
 
     for index in 0..expected_bytes.length()
     {
-        assert(name[index] == expected_bytes[index]);
+        std.testing.assert_equal(&name[index], &expected_bytes[index]);
     }
 
     let decoded: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(

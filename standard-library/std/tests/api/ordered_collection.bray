@@ -54,7 +54,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         std.testing.assert_absent(replaced);
     }
 
-    assert(map.length() == 64);
+    std.testing.assert_equal(&map.length(), &64);
     assert(map.capacity() >= 64);
     assert(map.contains(&31));
     assert(!map.contains(&64));
@@ -65,7 +65,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
 
     let replaced: u64? = map.replace(31, 999);
 
-    assert(std.testing.assert_present(replaced) == 310);
+    std.testing.assert_equal(&std.testing.assert_present(replaced), &310);
 
     let updated: &u64 = std.testing.assert_present(map.get(&31));
 
@@ -150,7 +150,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
     assert(removed.1 == 311);
 
     assert(std.testing.assert_present(map.take(&0)) == 1);
-    assert(std.testing.assert_present(map.take(&63)) == 631);
+    std.testing.assert_equal(&std.testing.assert_present(map.take(&63)), &631);
 
     std.testing.assert_absent(map.take(&100));
 }

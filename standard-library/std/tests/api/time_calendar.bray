@@ -23,7 +23,7 @@ func parsed_date(pos text: string) -> std.time.Date
 @test
 func dates_exist_only_on_the_calendar()
 {
-    assert(date(2000, 2, 29).day() == 29);
+    std.testing.assert_equal(&date(2000, 2, 29).day(), &29);
     assert(std.time.Date(1900, 2, 29) matches none);
     assert(std.time.Date(2023, 2, 29) matches none);
     assert(std.time.Date(2024, 4, 31) matches none);
@@ -32,7 +32,7 @@ func dates_exist_only_on_the_calendar()
     assert(std.time.Date(2024, 1, 0) matches none);
     assert(std.time.Date(32768, 1, 1) matches none);
     assert(std.time.Date(-32768, 1, 1) matches none);
-    assert(date(-32767, 1, 1).year() == -32767);
+    std.testing.assert_equal(&date(-32767, 1, 1).year(), &-32767);
 }
 
 @test
@@ -58,12 +58,12 @@ func timestamps_count_seconds_in_every_year()
     assert(timestamp("0000-01-01T00:00:00Z").seconds() == -62167219200);
     assert(timestamp("0001-01-01T00:00:00Z").seconds() == -62135596800);
     assert(timestamp("1677-09-21T00:12:43Z").seconds() == -9223372037);
-    assert(timestamp("1678-01-01T00:00:00Z").seconds() == -9214560000);
-    assert(timestamp("1969-12-31T23:59:59Z").seconds() == -1);
-    assert(timestamp("2000-02-29T00:00:00Z").seconds() == 951782400);
-    assert(timestamp("2262-04-11T23:47:17Z").seconds() == 9223372037);
-    assert(timestamp("2263-01-01T00:00:00Z").seconds() == 9246182400);
-    assert(timestamp("9999-12-31T23:59:59Z").seconds() == 253402300799);
+    std.testing.assert_equal(&timestamp("1678-01-01T00:00:00Z").seconds(), &-9214560000);
+    std.testing.assert_equal(&timestamp("1969-12-31T23:59:59Z").seconds(), &-1);
+    std.testing.assert_equal(&timestamp("2000-02-29T00:00:00Z").seconds(), &951782400);
+    std.testing.assert_equal(&timestamp("2262-04-11T23:47:17Z").seconds(), &9223372037);
+    std.testing.assert_equal(&timestamp("2263-01-01T00:00:00Z").seconds(), &9246182400);
+    std.testing.assert_equal(&timestamp("9999-12-31T23:59:59Z").seconds(), &253402300799);
 }
 
 @test
@@ -71,8 +71,8 @@ func timestamps_before_1970_count_nanoseconds_forward()
 {
     let early: std.time.Timestamp = timestamp("1969-12-31T23:59:58.25Z");
 
-    assert(early.seconds() == -2);
-    assert(early.nanoseconds() == 250000000);
+    std.testing.assert_equal(&early.seconds(), &-2);
+    std.testing.assert_equal(&early.nanoseconds(), &250000000);
     assert(early.to_rfc3339() == "1969-12-31T23:59:58.25Z");
     assert(early < std.time.Timestamp(-1));
 

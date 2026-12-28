@@ -15,10 +15,10 @@ func character_operations()
     let numeric: bool = value.is_numeric();
     let whitespace: bool = value.is_whitespace();
 
-    assert(scalar == 233);
-    assert(encoded.length() == 2);
-    assert(encoded[0] == 195);
-    assert(encoded[1] == 169);
+    std.testing.assert_equal(&scalar, &233);
+    std.testing.assert_equal(&encoded.length(), &2);
+    std.testing.assert_equal(&encoded[0], &195);
+    std.testing.assert_equal(&encoded[1], &169);
     assert(alphabetic);
     assert(!numeric);
     assert(!whitespace);
@@ -27,7 +27,7 @@ func character_operations()
 
     let character: char = std.testing.assert_present<char>(decoded);
 
-    assert(character == value);
+    std.testing.assert_equal(&character, &value);
 }
 
 @test
@@ -46,10 +46,10 @@ func character_boundaries()
     let ideograph_expected: bytes = b"界";
     let supplementary_expected: bytes = b"😀";
 
-    assert(ascii_bytes.length() == 1);
+    std.testing.assert_equal(&ascii_bytes.length(), &1);
     assert(std.bytes.equals(ascii_bytes, &ascii_expected[..]));
     assert(std.bytes.equals(ideograph_bytes, &ideograph_expected[..]));
-    assert(supplementary_bytes.length() == 4);
+    std.testing.assert_equal(&supplementary_bytes.length(), &4);
     assert(std.bytes.equals(supplementary_bytes, &supplementary_expected[..]));
     assert('7'.is_numeric());
     assert('٧'.is_numeric());
@@ -111,8 +111,8 @@ func scalar_conversion_rejects_surrogates_and_out_of_range_values()
     let after: char = std.testing.assert_present<char>(char.from_code_point(0xe000));
     let last: char = std.testing.assert_present<char>(char.from_code_point(0x10ffff));
 
-    assert(before.code_point() == 0xd7ff);
-    assert(after.code_point() == 0xe000);
-    assert(last.code_point() == 0x10ffff);
+    std.testing.assert_equal(&before.code_point(), &0xd7ff);
+    std.testing.assert_equal(&after.code_point(), &0xe000);
+    std.testing.assert_equal(&last.code_point(), &0x10ffff);
     assert(!last.is_alphabetic() && !last.is_numeric() && !last.is_whitespace());
 }

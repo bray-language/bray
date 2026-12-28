@@ -35,12 +35,12 @@ func c_scalar_wrappers_preserve_values_and_layouts()
 
     let wrapped: std.ffi.c.Int = std.ffi.c.Int.wrap_integer(4_294_967_297);
 
-    assert(value.value() == 42);
-    assert(C_INT_EXACT.value() == 7);
-    assert(checked.value() == 42);
-    assert(wrapped.value() == 1);
-    assert(std.memory.size_of<std.ffi.c.Int>() == std.memory.size_of<i32>());
-    assert(std.memory.align_of<std.ffi.c.Int>() == std.memory.align_of<i32>());
+    std.testing.assert_equal(&value.value(), &42);
+    std.testing.assert_equal(&C_INT_EXACT.value(), &7);
+    std.testing.assert_equal(&checked.value(), &42);
+    std.testing.assert_equal(&wrapped.value(), &1);
+    std.testing.assert_equal(&std.memory.size_of<std.ffi.c.Int>(), &std.memory.size_of<i32>());
+    std.testing.assert_equal(&std.memory.align_of<std.ffi.c.Int>(), &std.memory.align_of<i32>());
     assert(std.ffi.c.Boolean(true).value());
     assert(!std.ffi.c.Boolean(false).value());
 }
@@ -89,18 +89,18 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
 
     assert(std.bytes.equals(bytes, &input[..]));
     assert(std.bytes.equals(owned_text.as_borrowed().as_bytes(), &input[..]));
-    assert(terminated.length() == 4);
-    assert(terminated[3] == 0);
+    std.testing.assert_equal(&terminated.length(), &4);
+    std.testing.assert_equal(&terminated[3], &0);
     assert(!std.memory.is_null<u8>(borrowed.pointer()));
 
     let valid: bytes = b"A\0";
     let from_terminated: std.ffi.c.BorrowedNarrowString = try std.ffi.c.borrow_string(&valid[..]);
 
-    assert(from_terminated.as_bytes().length() == 1);
+    std.testing.assert_equal(&from_terminated.as_bytes().length(), &1);
 
     let decoded: string = try from_terminated.to_string();
 
-    assert(decoded == "A");
+    std.testing.assert_equal(&decoded, &"A");
 
     let wide_units: [std.ffi.c.WideChar; 2] = [
         std.ffi.c.WideChar.wrap_integer(65),
@@ -112,10 +112,10 @@ trusted func c_strings_validate_termination_and_ownership() -> Result<unit, std.
     let borrowed_units: &[std.ffi.c.WideChar] = wide_borrowed.as_units();
     let terminated_units: &[std.ffi.c.WideChar] = wide_borrowed.as_units_with_nul();
 
-    assert(borrowed_units.length() == 2);
-    assert(terminated_units.length() == 3);
-    assert(borrowed_units[0].value() == 65);
-    assert(terminated_units[2].value() == 0);
+    std.testing.assert_equal(&borrowed_units.length(), &2);
+    std.testing.assert_equal(&terminated_units.length(), &3);
+    std.testing.assert_equal(&borrowed_units[0].value(), &65);
+    std.testing.assert_equal(&terminated_units[2].value(), &0);
     assert(!std.memory.is_null<std.ffi.c.WideChar>(wide_borrowed.pointer()));
 
     return Ok(unit);
@@ -185,7 +185,7 @@ func foreign_errors_preserve_structured_categories_and_codes()
 
     let reported_code: i64 = std.testing.assert_present<i64>(error.native_code);
 
-    assert(reported_code == 13);
+    std.testing.assert_equal(&reported_code, &13);
 }
 
 @test
@@ -206,7 +206,7 @@ func foreign_platform_statuses_preserve_stable_failures()
 
     let denied_code: i64 = std.testing.assert_present<i64>(denied_error.native_code);
 
-    assert(denied_code == 13);
+    std.testing.assert_equal(&denied_code, &13);
 
     let malformed: std.platform.PlatformStatus =
     {
@@ -236,7 +236,7 @@ func foreign_platform_statuses_preserve_stable_failures()
 
     let library_code: i64 = std.testing.assert_present<i64>(library_error.native_code);
 
-    assert(library_code == 126);
+    std.testing.assert_equal(&library_code, &126);
 
     let missing_symbol: std.platform.PlatformStatus =
     {

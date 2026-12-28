@@ -197,8 +197,8 @@ func a_failed_line_reports_the_bytes_that_are_lost()
     let mut reader: std.io.BufferedReader<TextReader> = std.io.BufferedReader<TextReader>(source, capacity = 4);
     let error: std.io.IoError = std.testing.assert_error<std.bytes.Buffer?, std.io.IoError>(reader.read_line());
 
-    assert(error.kind == std.io.IoErrorKind.TimedOut);
-    assert(error.transferred == 3);
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.TimedOut);
+    std.testing.assert_equal(&error.transferred, &3);
 
     // The bytes that came with the error are still there.
     assert_line(reader.read_line(), "def");
@@ -220,7 +220,7 @@ async func everything_that_is_left_is_read() -> Result<unit, std.io.IoError>
     let first: std.bytes.Buffer = try reader(std.io.Reader).read_all();
 
     assert(std.bytes.equals(first.as_slice(), long.as_slice()));
-    assert((try reader(std.io.Reader).read_all()).length() == 0);
+    std.testing.assert_equal(&(try reader(std.io.Reader).read_all()).length(), &0);
 
     let mut again: TextReader =
     {
@@ -233,7 +233,7 @@ async func everything_that_is_left_is_read() -> Result<unit, std.io.IoError>
         await again(std.io.AsyncReader).read_all_async()
     );
 
-    assert(error.transferred == 30_000);
+    std.testing.assert_equal(&error.transferred, &30_000);
 
     return Ok(unit);
 }
@@ -258,9 +258,9 @@ async func copying_moves_everything_and_leaves_the_flush_to_the_caller() -> Resu
 
     let copied: u64 = try std.io.copy(source = &mut source, destination = &mut destination);
 
-    assert(copied == 20_000);
+    std.testing.assert_equal(&copied, &20_000);
     assert(std.bytes.equals(destination.content.as_slice(), long.as_slice()));
-    assert(destination.flushes == 0);
+    std.testing.assert_equal(&destination.flushes, &0);
 
     source.position = 0;
     source.fails = true;
@@ -269,9 +269,9 @@ async func copying_moves_everything_and_leaves_the_flush_to_the_caller() -> Resu
         await std.io.copy_async(source = &mut source, destination = &mut destination)
     );
 
-    assert(failed_source.kind == std.io.IoErrorKind.TimedOut);
-    assert(failed_source.transferred == 20_000);
-    assert(destination.content.length() == 40_000);
+    std.testing.assert_equal(&failed_source.kind, &std.io.IoErrorKind.TimedOut);
+    std.testing.assert_equal(&failed_source.transferred, &20_000);
+    std.testing.assert_equal(&destination.content.length(), &40_000);
 
     source.position = 0;
 
@@ -284,8 +284,8 @@ async func copying_moves_everything_and_leaves_the_flush_to_the_caller() -> Resu
         std.io.copy(source = &mut source, destination = &mut small)
     );
 
-    assert(failed_destination.kind == std.io.IoErrorKind.Exhausted);
-    assert(failed_destination.transferred == 10_000);
+    std.testing.assert_equal(&failed_destination.kind, &std.io.IoErrorKind.Exhausted);
+    std.testing.assert_equal(&failed_destination.transferred, &10_000);
 
     return Ok(unit);
 }
@@ -325,11 +325,11 @@ func a_reader_that_claims_too_much_is_an_error()
 
     for error in [copied, whole, line]
     {
-        assert(error.kind == std.io.IoErrorKind.Other);
-        assert(error.transferred == 0);
+        std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.Other);
+        std.testing.assert_equal(&error.transferred, &0);
     }
 
-    assert(destination.content.length() == 0);
+    std.testing.assert_equal(&destination.content.length(), &0);
 }
 
 @test
@@ -362,12 +362,9 @@ async func a_flushed_writer_can_end() -> Result<unit, std.io.IoError>
 func seek_origins_print_and_compare()
 {
     let origin: std.io.SeekOrigin = .Current;
-    let mut sink: std.format.TextSink = std.format.TextSink();
 
-    _ = std.format.Argument<std.io.SeekOrigin>(&origin).write_to<std.format.TextSink>(&mut sink);
-
-    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "current position");
-    assert(origin == std.io.SeekOrigin.Current);
+    std.testing.assert_equal(&std.format.to_string(&origin), &"current position");
+    std.testing.assert_equal(&origin, &std.io.SeekOrigin.Current);
     assert(origin != std.io.SeekOrigin.End);
 }
 

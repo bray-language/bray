@@ -63,8 +63,8 @@ func threads_fill_collections_that_start_empty_in_a_static() -> Result<unit, std
     let mut guard: std.sync.MutexGuard<Index> = INDEX.lock();
     let index: &mut Index = guard.get_mut();
 
-    assert(index.names.length() == 2);
-    assert(index.counts.length() == 2);
+    std.testing.assert_equal(&index.names.length(), &2);
+    std.testing.assert_equal(&index.counts.length(), &2);
 
     guard.keep();
 
@@ -77,12 +77,12 @@ func a_static_buffer_allocates_on_its_first_insertion()
     let mut guard: std.sync.MutexGuard<std.bytes.Buffer> = BYTES.lock();
     let bytes: &mut std.bytes.Buffer = guard.get_mut();
 
-    assert(bytes.capacity() == 0);
+    std.testing.assert_equal(&bytes.capacity(), &0);
 
     bytes.push(7);
 
     assert(bytes.capacity() > 0);
-    assert(bytes.as_slice()[0] == 7);
+    std.testing.assert_equal(&bytes.as_slice()[0], &7);
 
     guard.keep();
 }

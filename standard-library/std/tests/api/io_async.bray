@@ -157,8 +157,8 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
 
     try await writer.write_all_async(&bytes[..]);
 
-    assert(writer.calls == 3);
-    assert(writer.total == 5);
+    std.testing.assert_equal(&writer.calls, &3);
+    std.testing.assert_equal(&writer.total, &5);
 
     let sink: AsyncCountingWriter = AsyncCountingWriter(limit = 16);
 
@@ -172,10 +172,10 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
     let written: usize = try await buffered(std.io.AsyncWriter).write_async(&large[..]);
     let completed_sink: AsyncCountingWriter = try await buffered.into_sink_async();
 
-    assert(written == 8);
-    assert(completed_sink.calls == 1);
-    assert(completed_sink.last_request == 8);
-    assert(completed_sink.flushes == 1);
+    std.testing.assert_equal(&written, &8);
+    std.testing.assert_equal(&completed_sink.calls, &1);
+    std.testing.assert_equal(&completed_sink.last_request, &8);
+    std.testing.assert_equal(&completed_sink.flushes, &1);
 
     let source: AsyncCountingReader = AsyncCountingReader(remaining = 8, limit = 8);
 
@@ -190,8 +190,8 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
 
     let completed_source: AsyncCountingReader = reader.into_source();
 
-    assert(completed_source.calls == 1);
-    assert(completed_source.last_request == 8);
+    std.testing.assert_equal(&completed_source.calls, &1);
+    std.testing.assert_equal(&completed_source.last_request, &8);
     assert(std.bytes.equals(&destination[..], &b"\x08\x07\x06\x05\x04\x03\x02\x01"[..]));
 
     let recovering_sink: AsyncRecoveringWriter =
@@ -216,28 +216,28 @@ async func exercise_asynchronous_bulk_transfers() -> Result<unit, std.io.IoError
         await recovering(std.io.AsyncWriter).write_async(&trailing[..]),
     );
 
-    assert(write_error.transferred == 0);
+    std.testing.assert_equal(&write_error.transferred, &0);
 
     let retried: usize = try await recovering(std.io.AsyncWriter).write_async(&trailing[..]);
 
-    assert(retried == 1);
+    std.testing.assert_equal(&retried, &1);
 
     let flush_error: std.io.IoError = std.testing.assert_error<unit, std.io.IoError>(
         await recovering(std.io.AsyncWriter).flush_async(),
     );
 
-    assert(flush_error.transferred == 1);
+    std.testing.assert_equal(&flush_error.transferred, &1);
 
     try await recovering(std.io.AsyncWriter).flush_async();
 
     let recovered: AsyncRecoveringWriter = try await recovering.into_sink_async();
 
-    assert(recovered.length == 5);
-    assert(recovered.bytes[0] == 1);
-    assert(recovered.bytes[1] == 2);
-    assert(recovered.bytes[2] == 3);
-    assert(recovered.bytes[3] == 4);
-    assert(recovered.bytes[4] == 5);
+    std.testing.assert_equal(&recovered.length, &5);
+    std.testing.assert_equal(&recovered.bytes[0], &1);
+    std.testing.assert_equal(&recovered.bytes[1], &2);
+    std.testing.assert_equal(&recovered.bytes[2], &3);
+    std.testing.assert_equal(&recovered.bytes[3], &4);
+    std.testing.assert_equal(&recovered.bytes[4], &5);
 
     return Ok(unit);
 }

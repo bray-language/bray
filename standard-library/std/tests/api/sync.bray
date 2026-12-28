@@ -14,7 +14,7 @@ internal async func record_writer_order(pos lock: &std.sync.RwLock<u32>, pos ord
     let mut guard: std.sync.RwLockWriteGuard<u32> = lock.write();
     let position: u32 = order.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
 
-    assert(position == 0);
+    std.testing.assert_equal(&position, &0);
     guard.get_mut().* = 1;
     guard.keep();
 }
@@ -26,7 +26,7 @@ internal async func record_reader_order(pos lock: &std.sync.RwLock<u32>, pos ord
     let guard: std.sync.RwLockReadGuard<u32> = lock.read();
     let position: u32 = order.fetch_add(1, order = std.atomic.ReadModifyWriteOrder.AcquireRelease);
 
-    assert(position == 1);
+    std.testing.assert_equal(&position, &1);
     assert(guard.get() == 1);
 }
 
@@ -43,13 +43,26 @@ internal func failed_initialization() -> Result<i32, i32>
 @test
 func synchronization_owners_guard_and_publish_values()
 {
-    assert(std.memory.size_of<std.sync.SpinLockGuard<u32>>() == std.memory.size_of<DataPointer<u8>>());
-    assert(std.memory.size_of<std.sync.RwLockReadGuard<u32>>() == std.memory.size_of<DataPointer<u8>>());
+    std.testing.assert_equal(
+        &std.memory.size_of<std.sync.SpinLockGuard<u32>>(),
+        &std.memory.size_of<DataPointer<u8>>()
+    );
+
+    std.testing.assert_equal(
+        &std.memory.size_of<std.sync.RwLockReadGuard<u32>>(),
+        &std.memory.size_of<DataPointer<u8>>()
+    );
 
     // These two also hold whether a change is unfinished.
-    assert(std.memory.size_of<std.sync.MutexGuard<u32>>() == 2 * std.memory.size_of<DataPointer<u8>>());
+    std.testing.assert_equal(
+        &std.memory.size_of<std.sync.MutexGuard<u32>>(),
+        &(2 * std.memory.size_of<DataPointer<u8>>())
+    );
 
-    assert(std.memory.size_of<std.sync.RwLockWriteGuard<u32>>() == 2 * std.memory.size_of<DataPointer<u8>>());
+    std.testing.assert_equal(
+        &std.memory.size_of<std.sync.RwLockWriteGuard<u32>>(),
+        &(2 * std.memory.size_of<DataPointer<u8>>())
+    );
 
     let spin: std.sync.SpinLock<i32> = std.sync.SpinLock<i32>(1);
 
@@ -144,7 +157,7 @@ func synchronization_signals_cover_immediate_progress()
 
     let barrier: std.sync.Barrier = std.sync.Barrier(participants = 1);
 
-    assert(barrier.wait() == std.sync.BarrierWait.Leader);
+    std.testing.assert_equal(&barrier.wait(), &std.sync.BarrierWait.Leader);
 }
 
 @test
@@ -319,7 +332,7 @@ func finished_changes_keep_a_mutex_usable_after_a_panic()
     let mutex: std.sync.Mutex<i32> = std.sync.Mutex<i32>(1);
 
     assert((catch change_and_panic(&mutex, finish = true)) matches Error(_));
-    assert(read_mutex(&mutex) == 2);
+    std.testing.assert_equal(&read_mutex(&mutex), &2);
 }
 
 @test
@@ -341,7 +354,7 @@ func unfinished_changes_interrupt_a_mutex_until_its_repair()
 
     repair_mutex(&mutex, value = 7);
     assert(change_and_fail(&mutex, Ok(unit)) matches Ok(_));
-    assert(read_mutex(&mutex) == 8);
+    std.testing.assert_equal(&read_mutex(&mutex), &8);
 }
 
 internal func write_and_panic(pos lock: &std.sync.RwLock<i32>)
@@ -396,12 +409,12 @@ func unfinished_changes_interrupt_a_reader_writer_lock_until_its_repair()
         guard.keep();
     }
 
-    assert(read_lock(&lock) == 5);
+    std.testing.assert_equal(&read_lock(&lock), &5);
     assert(can_access(&lock, writing = false));
     assert(can_access(&lock, writing = true));
 
     write_lock(&lock, value = 6);
-    assert(read_lock(&lock) == 6);
+    std.testing.assert_equal(&read_lock(&lock), &6);
 }
 
 internal async func change_until_cancelled(pos mutex: &std.sync.Mutex<i32>, pos started: &std.atomic.Atomic<u32>)
@@ -433,7 +446,7 @@ async func cancelled_changes_interrupt_a_mutex()
     assert((catch read_mutex(&mutex)) matches Error(_));
 
     repair_mutex(&mutex, value = 2);
-    assert(read_mutex(&mutex) == 2);
+    std.testing.assert_equal(&read_mutex(&mutex), &2);
 }
 
 internal async func wait_until_ready(pos ready: &std.sync.Mutex<bool>, pos changed: &std.sync.ConditionVariable)
