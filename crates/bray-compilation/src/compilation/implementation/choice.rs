@@ -8,9 +8,9 @@ use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference, ConstraintSubject,
     GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
-    ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId, SatisfiedConstraint, SelfTypeContext,
-    SemanticReference, SymbolQueryRequest, TypeData, TypeId,
+    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId,
+    SatisfiedConstraint, SelfTypeContext, SemanticReference, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -110,12 +110,8 @@ impl Compilation {
                 let choice = match data.choice(&constraint) {
                     Some(ConstraintChoice::Implementation { implementation, nested, .. }) => {
                         // The nested choices leave out what this package selects itself, which another package can't know.
-                        let instance = self.stated_implementation_instance(
-                            *implementation,
-                            nested,
-                            required,
-                            cancellation,
-                        )?;
+                        let instance =
+                            self.stated_implementation_instance(*implementation, nested, required, cancellation)?;
 
                         self.implementation_choice(instance, scope, cancellation)?
                     }
@@ -135,12 +131,10 @@ impl Compilation {
         constraint: ImplementationRequirementKey,
         cancellation: &CancellationToken,
     ) -> Result<bool, FactQueryError> {
-        Ok(self.open_subjects_of(constraint, cancellation)?.iter().any(|(subject, _)| {
-            matches!(
-                subject,
-                ConstraintSubject::ContextualSelf(SelfTypeContext::Trait(_))
-            )
-        }))
+        Ok(self
+            .open_subjects_of(constraint, cancellation)?
+            .iter()
+            .any(|(subject, _)| matches!(subject, ConstraintSubject::ContextualSelf(SelfTypeContext::Trait(_)))))
     }
 
     /// Replaces the `Self` of a named type or an implementation in a requirement with the type that it stands for.
@@ -538,7 +532,9 @@ impl Compilation {
             return Ok(Vec::new());
         }
 
-        let owner = GenericOwnerId::try_new(implementation.into_any()).expect("an implementation is a generic declaration");
+        let owner =
+            GenericOwnerId::try_new(implementation.into_any()).expect("an implementation is a generic declaration");
+
         let promised = self.declared_constraints(&BTreeSet::from([owner]), cancellation)?;
         let mut implementations = Vec::new();
 

@@ -99,18 +99,20 @@ impl Compilation {
         let instance = values.implementation_instance_data(witness);
         let conditions = self.trait_condition_implementations(instance.definition(), cancellation)?;
 
-        let mut witnesses =
-            self.concrete_codegen_demand_witnesses(&conditions, Some(instance.substitution()), None)?;
+        let mut witnesses = self.concrete_codegen_demand_witnesses(&conditions, Some(instance.substitution()), None)?;
 
         let Some(declaration) = GenericOwnerId::try_new(member.definition().symbol()) else {
             return Ok(witnesses);
         };
 
-        let definition = values
-            .trait_application_data(requirement.trait_application())
-            .definition();
+        let definition = values.trait_application_data(requirement.trait_application()).definition();
 
-        let available = [witnesses.as_slice(), direct_witnesses, owner.implementation_witnesses()].concat();
+        let available = [
+            witnesses.as_slice(),
+            direct_witnesses,
+            owner.implementation_witnesses(),
+        ]
+        .concat();
 
         let choices = self.concrete_codegen_constraint_choices(
             declaration,
@@ -1462,7 +1464,10 @@ mod tests {
             }}"
         ));
 
-        for call in ["part.hold();", "example.dependency.templates.through(&part);"] {
+        for call in [
+            "part.hold();",
+            "example.dependency.templates.through(&part);",
+        ] {
             let consumer = r#"
                 module app;
 

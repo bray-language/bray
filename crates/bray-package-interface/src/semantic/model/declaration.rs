@@ -446,7 +446,10 @@ impl<I: SemanticIds> ImplementationRecord<I> {
 
     /// Returns this record with the implementations that satisfy what the trait asks of the subject type.
     #[must_use]
-    pub fn with_trait_conditions(mut self, implementations: impl IntoIterator<Item = I::ImplementationInstance>) -> Self {
+    pub fn with_trait_conditions(
+        mut self,
+        implementations: impl IntoIterator<Item = I::ImplementationInstance>,
+    ) -> Self {
         self.trait_conditions = implementations.into_iter().collect();
 
         self
