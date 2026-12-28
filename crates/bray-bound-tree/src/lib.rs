@@ -74,12 +74,13 @@ pub use selection::{
     CallableCandidateTemplate, CallableCandidateTemplateState, CallableCandidateTemplates,
     CallableDeclarationCandidateTemplate, CallableDeclarationTemplate, CallableParameterDefaultTemplate,
     CallableValueCandidateTemplate, CandidateAbsence, CheckedSemanticSelections, ConstructionInputId,
-    ConstructionTarget, ConversionTarget, ExpressionCandidateSet, IndexTarget, MemberTarget, OperationCandidateSource,
-    OperatorTarget, PredicateCandidateTemplate, SelectedArgument, SelectedCall, SelectedCallableReference,
-    SelectedCompoundAssignment, SelectedConstruction, SelectedConstructionInput, SelectedConversion,
-    SelectedImplementationWitness, SelectedInput, SelectedIterationProtocolOperation, SelectedIterationSource,
-    SelectedIterationTypes, SelectedOperation, SelectedPropagation, SelectedPropagationBoundary, SelectedReceiver,
-    SelectedScopedUse, SelectedTraitView, SelectionKind, SemanticSelection, SemanticSelectionEntry, TraitViewDispatch,
+    ConstructionTarget, ConversionTarget, ExpressionCandidateSet, IndexTarget, MemberArm, MemberTarget,
+    OperationCandidateSource, OperatorTarget, PredicateCandidateTemplate, SelectedArgument, SelectedCall,
+    SelectedCallableReference, SelectedCompoundAssignment, SelectedConstruction, SelectedConstructionInput,
+    SelectedConversion, SelectedImplementationWitness, SelectedInput, SelectedIterationProtocolOperation,
+    SelectedIterationSource, SelectedIterationTypes, SelectedOperation, SelectedPropagation,
+    SelectedPropagationBoundary, SelectedReceiver, SelectedScopedUse, SelectedTraitView, SelectionKind,
+    SemanticSelection, SemanticSelectionEntry, TraitViewDispatch,
 };
 pub use semantic::CheckedExpressionSemantics;
 pub use storage::{

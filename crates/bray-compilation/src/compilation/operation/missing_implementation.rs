@@ -1,17 +1,20 @@
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{BoundExpressionId, BoundUnit};
+use bray_bound_tree::{
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundUnit, CheckedSemanticSelections, SelectedOperation,
+    SemanticSelection,
+};
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_symbols::{
-    AnySymbolId, GenericBinding, GenericSubstitutionId, ImplementationSymbolId, SemanticValueStore, SymbolName,
-    TraitApplicationId, TypeData, TypeId,
+    AnySymbolId, CallImplementation, GenericBinding, GenericSubstitutionId, ImplementationSymbolId, SemanticValueStore,
+    SymbolName, TraitApplicationId, TypeData, TypeId,
 };
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
-use super::model::OperationSite;
+use super::model::{OperationSite, SemanticResolution};
 use super::trait_view::{expression_span, is_unresolved};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
@@ -208,6 +211,54 @@ impl Compilation {
             )),
             None => diagnostic,
         }))
+    }
+
+    /// Reports each called member whose arguments selected an implementation with a parameter that nothing determines.
+    /// `called` are the members of a unit before their calls selected one of their implementations.
+    pub(in crate::compilation) fn undetermined_member_diagnostics<'resolution>(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &BoundUnit,
+        called: impl IntoIterator<Item = &'resolution SemanticResolution>,
+        selections: &CheckedSemanticSelections,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let mut diagnostics = DiagnosticBag::new();
+
+        for resolution in called {
+            if resolution.member().is_none_or(|member| member.arms().is_empty()) {
+                continue;
+            }
+
+            let expression = resolution.expression();
+
+            let Some(SemanticSelection::Operation(SelectedOperation::Member(selected))) =
+                selections.expression(expression)
+            else {
+                continue;
+            };
+
+            let Some(CallImplementation::Selected(implementation)) = selected.implementation() else {
+                continue;
+            };
+
+            let Some(BoundExpression::MemberAccess(access)) = unit.view().expression(expression) else {
+                panic!("a member access selects one of several implementations: {expression:?}");
+            };
+
+            let Some(BoundMemberSelector::Name(name)) = access.selector() else {
+                panic!("a member function has a name, actual: {:?}", access.selector());
+            };
+
+            let implementation = context.semantic_values().implementation_instance_data(implementation);
+
+            diagnostics.add_range(self.undetermined_parameter_diagnostic(
+                &OperationSite::new(context, unit, expression),
+                name,
+                (implementation.definition(), implementation.substitution()),
+            )?);
+        }
+
+        Ok(diagnostics)
     }
 
     /// Whether a unit belongs to a declaration or to something declared in it.

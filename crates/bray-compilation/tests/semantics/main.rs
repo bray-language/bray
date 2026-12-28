@@ -99,6 +99,7 @@ mod loop_results;
 mod member_function_values;
 mod member_types;
 mod memory_operations;
+mod method_arguments;
 mod mismatched_types;
 mod moved_values;
 mod never_arguments;

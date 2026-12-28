@@ -110,7 +110,7 @@ where
     }
 
     let selection = match applicable.len() {
-        1 => CandidateSelection::Selected(applicable.remove(0).2),
+        1 => CandidateSelection::Selected(*applicable.remove(0).2),
         count if count > 1 => CandidateSelection::Failed(SelectionFailure::Ambiguous(
             applicable.into_iter().map(|(candidate, _, _)| candidate).collect(),
         )),
@@ -141,7 +141,7 @@ fn operation_failure_candidate(
 }
 
 enum CandidateCheck {
-    Applicable(SelectedOperation),
+    Applicable(Box<SelectedOperation>),
     Incompatible(SelectionCandidateRejectionReason),
     Recovered,
 }
@@ -280,7 +280,7 @@ where
         ));
     }
 
-    Ok(CandidateCheck::Applicable(operation))
+    Ok(CandidateCheck::Applicable(Box::new(operation)))
 }
 
 fn expression_types(types: &CheckedExpressionTypes, expressions: &[BoundExpressionId]) -> Vec<ExpressionTypeResult> {
@@ -339,13 +339,13 @@ mod tests {
         BoundExpression, BoundExpressionId, BoundOperator, BoundStructConstructionExpression,
         BoundStructFieldInitializer, BoundStructuredExpression, BoundStructuredExpressionKind, BoundUnit, BoundUnitId,
         CheckedExpressionTypes, ConstructionInputId, ConstructionTarget, ConversionTarget, ExpressionTypeEntry,
-        ExpressionTypeResult, ExpressionTypeStatus, IndexTarget, MemberTarget, OperatorTarget,
-        SelectedConstructionInput, SelectedConversion, SelectedImplementationWitness, SelectedOperation, SelectionKind,
+        ExpressionTypeResult, ExpressionTypeStatus, IndexTarget, OperatorTarget, SelectedConstructionInput,
+        SelectedConversion, SelectedImplementationWitness, SelectedOperation, SelectionKind,
     };
     use bray_symbols::DefaultValueProvider;
     use bray_symbols::{
-        CallablePosition, FunctionSymbolId, ImplementationSelection, StructFieldDefaultProviderSymbolId,
-        StructFieldSymbolId, StructSymbolId, SymbolId, SymbolKind, TraitSymbolId, TypeId,
+        CallablePosition, ImplementationSelection, StructFieldDefaultProviderSymbolId, StructFieldSymbolId,
+        StructSymbolId, SymbolId, SymbolKind, TraitSymbolId, TypeId,
     };
 
     use crate::test_support::{
@@ -651,23 +651,19 @@ mod tests {
     }
 
     #[test]
-    fn member_candidates_are_canonicalized_without_ranking() {
-        let fixture = member_fixture(BoundUnitId::new(84));
+    fn candidates_are_canonicalized_without_ranking() {
+        let fixture = operator_fixture(BoundUnitId::new(84));
 
-        let input = OperationSelectionRequest::new(
-            fixture.member,
-            SelectionKind::Member,
-            [fixture.receiver],
+        let result = select(
+            &fixture,
             [
-                member_candidate(2, fixture.value_type),
-                member_candidate(1, fixture.value_type),
+                operator_candidate(2, fixture.value_type, fixture.value_type),
+                operator_candidate(1, fixture.value_type, fixture.value_type),
             ],
         );
 
-        let result = select_request(&fixture.unit, &fixture.types, input);
-
         let CandidateSelection::Failed(SelectionFailure::Ambiguous(keys)) = result.value() else {
-            panic!("two applicable member candidates must remain ambiguous");
+            panic!("two applicable candidates must remain ambiguous");
         };
 
         assert_eq!(
@@ -799,14 +795,6 @@ mod tests {
         value_type: TypeId,
     }
 
-    struct MemberFixture {
-        unit: BoundUnit,
-        types: CheckedExpressionTypes,
-        member: BoundExpressionId,
-        receiver: BoundExpressionId,
-        value_type: TypeId,
-    }
-
     struct IndexFixture {
         unit: BoundUnit,
         types: CheckedExpressionTypes,
@@ -888,42 +876,6 @@ mod tests {
         ConstructionFixture {
             construction: expressions[1],
             value: expressions[0],
-            unit,
-            types,
-            value_type,
-        }
-    }
-
-    fn member_fixture(unit: BoundUnitId) -> MemberFixture {
-        use bray_bound_tree::{BoundMemberAccessExpression, BoundMemberSelector};
-
-        let value_type = tuple_type([]);
-
-        let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            let receiver =
-                push_expression(tree, crate::test_support::integer_literal_expression(origin, Some(value_type)));
-
-            let member = push_expression(
-                tree,
-                BoundExpression::MemberAccess(BoundMemberAccessExpression::new(
-                    origin,
-                    receiver,
-                    Some(BoundMemberSelector::Name(symbol_name("value"))),
-                    None,
-                    false,
-                    bray_symbols::NameAccess::Local,
-                )),
-            );
-
-            vec![receiver, member]
-        });
-
-        let result = ExpressionTypeResult::new(value_type, ExpressionTypeStatus::Valid);
-        let types = checked_expression_types(&unit, expressions.iter().copied(), result);
-
-        MemberFixture {
-            member: expressions[1],
-            receiver: expressions[0],
             unit,
             types,
             value_type,
@@ -1017,17 +969,6 @@ mod tests {
             },
             [operand_type, operand_type],
             state,
-        )
-    }
-
-    fn member_candidate(declaration: u32, operand_type: TypeId) -> OperationCandidate {
-        let member = FunctionSymbolId::from_symbol_id(SymbolId::new(declaration));
-
-        OperationCandidate::symbol(
-            declaration_key(SymbolKind::Function, declaration),
-            SelectedOperation::Member(MemberTarget::new(member.into(), operand_type, [])),
-            [operand_type],
-            OperationCandidateState::Available,
         )
     }
 

@@ -53,7 +53,13 @@ pub(super) fn callable_member_value(
         panic!("a member function has a name, actual: {selector:?}");
     };
 
-    let note = if target.is_overload() {
+    let several = target.arms();
+
+    let note = if several.iter().any(|arm| arm.member.receiver().is_some()) {
+        Some(DiagnosticNoteKind::WrapMethodInLambda)
+    } else if !several.is_empty() {
+        None
+    } else if target.is_overload() {
         Some(DiagnosticNoteKind::NameOverloadedFunction)
     } else {
         target.receiver().map(|_| DiagnosticNoteKind::WrapMethodInLambda)
@@ -61,6 +67,8 @@ pub(super) fn callable_member_value(
 
     let diagnostic = if let Some(note) = note {
         call_required_diagnostic(origin.source_anchor(), name, note)
+    } else if !several.is_empty() {
+        member_selection_diagnostic(site.unit, site.expression, name, DiagnosticKind::BindingAmbiguousName)
     } else if view.is_compile_time_qualifier(receiver, Some(semantics.selections())) {
         return Ok(Some(SemanticResolution::new(
             site.expression,

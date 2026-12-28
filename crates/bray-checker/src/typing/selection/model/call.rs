@@ -96,6 +96,7 @@ pub struct CallableCandidate {
     generic_substitution: Option<GenericSubstitutionId>,
     implementation_selections: Arc<[ImplementationSelectionEvidence]>,
     state: CallableCandidateState,
+    arm: Option<bray_symbols::CallImplementation>,
 }
 
 impl CallableCandidate {
@@ -129,6 +130,7 @@ impl CallableCandidate {
             generic_substitution: substitution,
             implementation_selections: Arc::new([]),
             state,
+            arm: None,
         }
     }
 
@@ -152,6 +154,7 @@ impl CallableCandidate {
             generic_substitution: None,
             implementation_selections: Arc::new([]),
             state,
+            arm: None,
         }
     }
 
@@ -199,6 +202,7 @@ impl CallableCandidate {
             generic_substitution: Some(substitution),
             implementation_selections: Arc::new([]),
             state,
+            arm: None,
         }
     }
 
@@ -283,6 +287,20 @@ impl CallableCandidate {
         self
     }
 
+    /// Makes this the candidate of one of several implementations that provide the called member.
+    pub(crate) fn of_arm(mut self, arm: &bray_bound_tree::MemberArm) -> Self {
+        // Implementations that take the body from the trait share its declaration.
+        self.key = arm.key.clone().into();
+        self.arm = arm.member.implementation();
+
+        self
+    }
+
+    /// Returns the implementation that this candidate belongs to when several provide the called member.
+    pub(in crate::typing::selection) const fn arm(&self) -> Option<bray_symbols::CallImplementation> {
+        self.arm
+    }
+
     /// Returns the stable semantic key used for deterministic ordering.
     pub const fn key(&self) -> &SelectionCandidateKey {
         &self.key
@@ -337,7 +355,8 @@ impl CallableCandidate {
     pub(crate) fn in_canonical_order(candidates: impl IntoIterator<Item = Self>) -> Vec<Self> {
         let mut candidates = candidates.into_iter().collect::<Vec<_>>();
 
-        super::super::order::sort_by_key(&mut candidates, Self::key);
+        // Two applications of one trait share the declaration of the member. They keep the order of their constraints.
+        candidates.sort_by(|left, right| left.key().cmp(right.key()));
 
         candidates
     }

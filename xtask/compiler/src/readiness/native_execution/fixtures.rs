@@ -10,6 +10,7 @@ pub(super) const SEQUENCE_ITERATION_FIXTURE: &str = "xtask/fixtures/native-execu
 pub(super) const DEBUGGER_TRAP_FIXTURE: &str = "xtask/fixtures/native-execution/debugger-trap.bray";
 pub(super) const TARGET_ABORT_FIXTURE: &str = "xtask/fixtures/native-execution/target-abort.bray";
 pub(super) const NULLABLE_STATE_FIXTURE: &str = "xtask/fixtures/native-execution/nullable-state.bray";
+pub(super) const METHOD_ARGUMENTS_FIXTURE: &str = "xtask/fixtures/native-execution/method-arguments.bray";
 pub(super) const REFINED_VIEWS_FIXTURE: &str = "xtask/fixtures/native-execution/refined-views.bray";
 pub(super) const REFINED_OPERATIONS_FIXTURE: &str = "xtask/fixtures/native-execution/refined-operations.bray";
 pub(super) const TRAIT_POSTCONDITIONS_FIXTURE: &str = "xtask/fixtures/native-execution/trait-postconditions.bray";

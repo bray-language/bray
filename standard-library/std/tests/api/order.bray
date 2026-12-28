@@ -304,3 +304,38 @@ func an_index_can_select_with_a_borrow()
 
     assert(distances[selector].y == 7);
 }
+
+func compare_numbers(pos left: &i32, pos right: &i32) -> Ordering
+{
+    return left.compare(right);
+}
+
+func compare_borrows(pos left: &i32, pos right: &i32) -> Ordering?
+{
+    return left.compare(&right);
+}
+
+func compare_texts(pos left: &string, pos right: &string) -> Ordering
+{
+    return left.compare(right);
+}
+
+func compare_optional(pos left: &(i32?), pos right: &(i32?)) -> Ordering?
+{
+    return left.compare(right);
+}
+
+@test
+func the_method_of_a_borrow_compares_the_values_that_it_reaches()
+{
+    let less: string = "a";
+    let greater: string = "b";
+    let absent: i32? = none;
+    let present: i32? = 1;
+
+    assert(compare_numbers(&1, &2) == Ordering.Less);
+    assert(compare_numbers(&2, &1) == Ordering.Greater);
+    assert(compare_borrows(&2, &1) matches ?Ordering.Greater);
+    assert(compare_texts(&less, &greater) == Ordering.Less);
+    assert(compare_optional(&absent, &present) matches ?Ordering.Less);
+}
