@@ -239,7 +239,11 @@ where
             let elements = element_values(request.view(), value);
 
             if elements.is_empty() {
-                return None;
+                // A range has a declared type, whatever the type of its ends is.
+                let is_rejected = structured.kind() == BoundStructuredExpressionKind::Range
+                    && !matches!(place, TypeData::Named { .. });
+
+                return is_rejected.then(|| InputMatch::Rejected(ty.ty()));
             }
 
             let is_tuple = structured.kind() == BoundStructuredExpressionKind::Tuple;
