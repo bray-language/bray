@@ -113,6 +113,7 @@ internal func wake(pos threads: &Idle)
     if previous & SLEEPING != 0
     {
         _ = core.atomic.fetch_and<u32, 0>(&threads.changes, ~SLEEPING);
+
         core.atomic.notify_all<u32>(&threads.changes);
     }
 }

@@ -5,8 +5,8 @@ using core.target;
 using internal std.atomic;
 using std.run;
 
-/// How often a waiting thread looks again before it lets others use its processor. That takes about as long as it takes
-/// to put a thread to sleep and to wake it, so a short wait saves this time and a long one doubles it at most.
+/// How often a waiting thread looks again before it lets others use its processor. That takes about as long as putting a
+/// thread to sleep and waking it, so a short wait saves this time and a long one doubles it at most.
 const LOOKS: u32 = 300;
 
 /// The waiting of a thread that stays ready to run because something changes soon.
@@ -33,7 +33,8 @@ internal struct ActiveWait
     }
 }
 
-/// Returns when a word can have another value than `expected`. It can also return too early, so callers check in a loop.
+/// Returns when a word can have another value than `expected`. It can also return too early, so callers check in a
+/// loop.
 ///
 /// Most threads keep a lock for a much shorter time than it takes to sleep and to wake up, so this one looks for a
 /// while before it sleeps.

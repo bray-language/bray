@@ -204,7 +204,8 @@ static int choose(void)
         {
             Thread* thread = &threads[index];
 
-            if (!thread->finished && (thread->address == NULL || (paused && thread->address == &thread->pauses_at_spin)))
+            if (!thread->finished &&
+                (thread->address == NULL || (paused && thread->address == &thread->pauses_at_spin)))
             {
                 candidates[count++] = index;
             }
