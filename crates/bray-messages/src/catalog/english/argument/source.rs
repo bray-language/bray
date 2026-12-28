@@ -215,16 +215,7 @@ pub(super) fn format_english_artifact_digest(digest: &DiagnosticArtifactDigest) 
         DiagnosticArtifactDigestAlgorithm::Sha256 => "SHA-256",
     };
 
-    let mut formatted = String::with_capacity(algorithm.len() + 1 + digest.bytes().len() * 2);
-
-    formatted.push_str(algorithm);
-    formatted.push(' ');
-
-    for byte in digest.bytes() {
-        let _ = write!(formatted, "{byte:02x}");
-    }
-
-    formatted
+    format!("{algorithm} {}", bray_base::lowercase_hex(digest.bytes()))
 }
 
 pub(crate) const fn format_english_artifact_kind(kind: DiagnosticArtifactKind) -> &'static str {

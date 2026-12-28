@@ -378,7 +378,7 @@ fn a_conversion_keeps_the_groups_of_the_target_with_static_guards() {
         if valid {
             assert_valid(&source);
         } else {
-            assert_rejected(&source, DiagnosticKind::CheckingNoApplicableCandidate);
+            assert_rejected(&source, DiagnosticKind::CheckingNoConversion);
         }
     }
 

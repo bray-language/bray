@@ -7,7 +7,7 @@ use bray_declarations::{DeclarationId, ModulePartId, SyntaxAnchor};
 use bray_syntax::SyntaxTree;
 
 use crate::collection::TypedSymbolRecords;
-use crate::provider::symbol_key_from_provider;
+use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::{
     CallableParameterDefaultProviderSymbol, CompilerKnownEnvironmentSymbol, ModuleSymbol, PackageSymbol,
     ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, UnionPayloadDefaultProviderSymbol,
@@ -361,25 +361,7 @@ macro_rules! define_symbol_graph {
 
             /// Returns the immediate semantic container of one symbol when it has one.
             pub fn containing_symbol(&self, symbol: AnySymbolId) -> Option<AnySymbolId> {
-                match symbol {
-                    AnySymbolId::CompilerKnownEnvironment(_) | AnySymbolId::Package(_) => None,
-                    AnySymbolId::Module(id) => {
-                        self.module(id).map(|module| module.owner().into_any())
-                    }
-                    AnySymbolId::CallableParameterDefaultProvider(id) => self
-                        .callable_parameter_default_provider(id)
-                        .map(CallableParameterDefaultProviderSymbol::containing_symbol),
-                    AnySymbolId::StructFieldDefaultProvider(id) => self
-                        .struct_field_default_provider(id)
-                        .map(StructFieldDefaultProviderSymbol::containing_symbol),
-                    AnySymbolId::UnionPayloadDefaultProvider(id) => self
-                        .union_payload_default_provider(id)
-                        .map(UnionPayloadDefaultProviderSymbol::containing_symbol),
-                    AnySymbolId::ReceiverParameter(id) => self
-                        .receiver_parameter(id)
-                        .map(|receiver| receiver.owner().into_any()),
-                    $(AnySymbolId::$variant(id) => self.$singular(id).map(crate::$record::containing_symbol),)+
-                }
+                containing_symbol_from_provider(self, symbol)
             }
 
             /// Returns the logical module containing one declaration or synthesized symbol.

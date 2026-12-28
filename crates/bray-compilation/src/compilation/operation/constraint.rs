@@ -1,6 +1,6 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_checker::GenericConstraintScope;
-use bray_diagnostics::DiagnosticBag;
+use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 
 use bray_bound_tree::{BoundUnitKey, BoundUnitKind};
 use bray_symbols::{
@@ -35,7 +35,10 @@ pub(in crate::compilation) fn unit_generic_constraints(
         Ok(*generic_constraint_scope(binding_context, key, owner)?.value() == GenericConstraintScope::Complete)
     })?;
 
-    result.extend(placement_constraints(binding_context, key, result.len())?);
+    let (placed, reported) = placement_constraints(binding_context, key, result.len())?.into_parts();
+
+    result.extend(placed);
+    diagnostics.extend(reported);
 
     normalized(binding_context, result, diagnostics)
 }
@@ -47,7 +50,7 @@ pub(in crate::compilation) fn placement_constraints(
     binding_context: &CompilationBindingContext<'_>,
     key: &BoundUnitKey,
     first: usize,
-) -> Result<Vec<CheckedConstraint>, FactQueryError> {
+) -> Result<DiagnosticResult<Vec<CheckedConstraint>>, FactQueryError> {
     let owner = binding_context
         .symbols()
         .symbol_for_key(key.declared_owner())
@@ -64,9 +67,11 @@ pub(in crate::compilation) fn placement_constraints(
         found.extend(own_trait(binding_context, owner)?);
     }
 
-    found.extend(enclosing_header_constraints(binding_context, owner)?);
+    Ok(enclosing_header_constraints(binding_context, owner)?.map(|header| {
+        found.extend(header);
 
-    Ok(numbered(found, first))
+        numbered(found, first)
+    }))
 }
 
 /// Returns the constraints that hold where a declaration writes types because of its place, as
@@ -74,15 +79,19 @@ pub(in crate::compilation) fn placement_constraints(
 pub(in crate::compilation) fn declaration_placement_constraints(
     binding_context: &CompilationBindingContext<'_>,
     declaration: AnySymbolId,
-) -> Result<Vec<CheckedConstraint>, FactQueryError> {
+) -> Result<DiagnosticResult<Vec<CheckedConstraint>>, FactQueryError> {
     let mut found = Vec::from_iter(own_trait(binding_context, declaration)?);
 
-    found.extend(match ImplementationSymbolId::try_from_any(declaration) {
+    let header = match ImplementationSymbolId::try_from_any(declaration) {
         Some(implementation) => implementation_header_constraints(binding_context, implementation)?,
         None => enclosing_header_constraints(binding_context, declaration)?,
-    });
+    };
 
-    Ok(numbered(found, 0))
+    Ok(header.map(|header| {
+        found.extend(header);
+
+        numbered(found, 0)
+    }))
 }
 
 fn numbered(constraints: Vec<CheckedConstraintKind>, first: usize) -> Vec<CheckedConstraint> {
@@ -142,7 +151,10 @@ pub(in crate::compilation) fn enclosing_generic_constraints(
 ) -> Result<Vec<CheckedConstraint>, FactQueryError> {
     let mut result = generic_constraints_of(binding_context, owner, diagnostics, |_| Ok(false))?;
 
-    result.extend(numbered(enclosing_header_constraints(binding_context, owner)?, result.len()));
+    let (header, reported) = enclosing_header_constraints(binding_context, owner)?.into_parts();
+
+    result.extend(numbered(header, result.len()));
+    diagnostics.extend(reported);
 
     normalized(binding_context, result, diagnostics)
 }

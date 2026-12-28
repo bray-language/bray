@@ -74,8 +74,9 @@ impl Eq for MirTargetContract {}
 
 impl Hash for MirTargetContract {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.0.profile.hash(state);
-        self.0.runtime_abi.hash(state);
+        // Every key of generated code hashes its target, and a profile is long. The digest covers all but the CPU.
+        state.write(&self.0.compatibility_digest);
+        self.0.profile.cpu().hash(state);
     }
 }
 

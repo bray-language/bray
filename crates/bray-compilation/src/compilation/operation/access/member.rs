@@ -210,11 +210,23 @@ impl Compilation {
             let resolution =
                 self.resolve_abstract_member_operation(site, semantics, receiver, receiver_type, name, diagnostics)?;
 
-            if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                report(DiagnosticKind::BindingUnresolvedName, diagnostics);
+            if resolution.is_some() {
+                return Ok(resolution);
             }
 
-            return Ok(resolution);
+            // A constraint with an error could provide the member, so the member has no error of its own.
+            if diagnostics.len() != previous_diagnostics {
+                let error = binding_context
+                    .semantic_values()
+                    .intern_type(TypeData::Error)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                return Ok(Some(SemanticResolution::new(expression, error, [], None)));
+            }
+
+            report(DiagnosticKind::BindingUnresolvedName, diagnostics);
+
+            return Ok(None);
         }
 
         let (definition, substitution) = match data {

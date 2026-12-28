@@ -251,3 +251,24 @@ fn a_type_member_can_name_the_same_member_of_a_smaller_type() {
 
     assert_eq!(reported(declarations), [], "{declarations}");
 }
+
+#[test]
+fn an_implementation_with_an_error_leads_to_no_endless_type_member() {
+    let implementation = "trait Next { type After; }
+        struct Pair<X, Y> {}
+        struct Tree<K> {}
+        impl PairNext = Pair<X, Y>(Next) { type After = Pair<(X,), (Y,)>; }
+        impl TreeSource = Tree<K>(Source) with(K: Next) { type Input = Tree<K(Next).After>(Source).Input; }";
+
+    // Nothing says that `K(Next).After` has a next type too.
+    let errors = reported(implementation);
+
+    assert_eq!(errors.len(), 1, "{errors:?}");
+
+    // The member of this type leads to ever larger types, although none of them contains an earlier one.
+    let used = format!(
+        "{implementation} impl PlanSource = Plan(Source) {{ type Input = Tree<Pair<u8, u32>>(Source).Input; }}"
+    );
+
+    assert_eq!(reported(&used), errors);
+}

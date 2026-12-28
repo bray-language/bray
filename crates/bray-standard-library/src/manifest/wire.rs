@@ -197,13 +197,8 @@ fn native_link_wire(requirement: &NativeLinkRequirement) -> NativeLinkWire<'_> {
 }
 
 fn digest_wire(bytes: [u8; 32]) -> DigestWire {
-    let mut encoded = String::with_capacity(64);
-
-    for byte in bytes {
-        use std::fmt::Write;
-
-        let _ = write!(encoded, "{byte:02x}");
+    DigestWire {
+        algorithm: DIGEST_ALGORITHM,
+        bytes: bray_base::lowercase_hex(&bytes),
     }
-
-    DigestWire { algorithm: DIGEST_ALGORITHM, bytes: encoded }
 }

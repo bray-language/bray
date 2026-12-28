@@ -1,11 +1,10 @@
-use std::fmt::Write;
-
 /// Formats bytes as contiguous lowercase hexadecimal text.
 pub fn lowercase_hex(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len().saturating_mul(2));
 
     for byte in bytes {
-        let _ = write!(text, "{byte:02x}");
+        text.push(hex_digit(byte >> 4));
+        text.push(hex_digit(byte & 0xf));
     }
 
     text
@@ -29,6 +28,13 @@ pub fn decode_lowercase_hex<const BYTE_COUNT: usize>(text: &str) -> Option<[u8; 
     }
 
     Some(bytes)
+}
+
+const fn hex_digit(value: u8) -> char {
+    match value {
+        0..=9 => (b'0' + value) as char,
+        _ => (b'a' + value - 10) as char,
+    }
 }
 
 const fn decode_hex_digit(value: u8) -> Option<u8> {

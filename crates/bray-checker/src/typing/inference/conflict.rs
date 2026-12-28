@@ -338,7 +338,7 @@ where
 
         let span = expression_span(request, expression);
         let expected = diagnostic_type(request, expected)?;
-        let nullable = DiagnosticType::Nullable(Box::new(expected.clone()));
+        let nullable = nullable_place(expected.clone());
 
         diagnostics.push(
             Diagnostic::new(DiagnosticKind::CheckingAbsentValueWithoutNullableType, SeverityKind::Error)
@@ -353,6 +353,30 @@ where
     }
 
     Ok(())
+}
+
+/// Returns the nullable type to suggest for a place of type `ty`. A `?` at the end of `box T?` or `&T?` belongs to `T`,
+/// although the whole type was meant.
+fn nullable_place(ty: DiagnosticType) -> DiagnosticType {
+    let ty = match ty {
+        DiagnosticType::OwnedIndirection { storage, target } => DiagnosticType::OwnedIndirection {
+            storage,
+            target: Box::new(without_absence(*target)),
+        },
+        DiagnosticType::Borrow { kind, target } => {
+            DiagnosticType::Borrow { kind, target: Box::new(without_absence(*target)) }
+        }
+        ty => ty,
+    };
+
+    DiagnosticType::Nullable(Box::new(ty))
+}
+
+fn without_absence(ty: DiagnosticType) -> DiagnosticType {
+    match ty {
+        DiagnosticType::Nullable(value) => *value,
+        ty => ty,
+    }
 }
 
 /// Says why the value is `unit` when no expression gives it.

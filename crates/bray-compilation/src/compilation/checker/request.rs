@@ -30,7 +30,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     fn placement_constraints(
         &self,
         context: &bray_checker::SemanticUnitContext,
-    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>> {
+    ) -> CheckerQueryResult<DiagnosticResult<Vec<bray_symbols::CheckedConstraint>>> {
         crate::compilation::operation::placement_constraints(&self.binding_context, context.key(), 0)
             .map_err(checker_query_error)
     }
@@ -38,7 +38,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     fn declaration_placement_constraints(
         &self,
         declaration: AnySymbolId,
-    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>> {
+    ) -> CheckerQueryResult<DiagnosticResult<Vec<bray_symbols::CheckedConstraint>>> {
         crate::compilation::operation::declaration_placement_constraints(&self.binding_context, declaration)
             .map_err(checker_query_error)
     }

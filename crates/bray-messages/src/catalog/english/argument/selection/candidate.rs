@@ -294,13 +294,8 @@ fn format_selection_declaration_identity(identity: &DiagnosticInterfaceSymbolIde
     use bray_diagnostics::DiagnosticInterfaceDeclarationIdentity as DeclarationIdentity;
     use bray_diagnostics::DiagnosticInterfaceSymbolIdentity as Identity;
 
-    let is_numbered = |owner: &Identity| {
-        matches!(
-            owner,
-            Identity::SourceDeclaration { .. }
-                | Identity::Declaration { identity: DeclarationIdentity::Ordinal(_), .. }
-        )
-    };
+    let is_numbered =
+        |owner: &Identity| matches!(owner, Identity::Declaration { identity: DeclarationIdentity::Ordinal(_), .. });
 
     match identity {
         Identity::SourceDeclaration { .. } => format_named_declaration(identity),

@@ -449,6 +449,8 @@ define_diagnostic_categories! {
     CheckingRangeElementTypeMustBeInteger,
     /// No enclosing boundary accepts the propagated value.
     CheckingNoCompatiblePropagationBoundary,
+    /// No conversion with `as` leads from the type of a value to the written type.
+    CheckingNoConversion,
     /// The operand of `try` is neither a `Result` nor a `RunResult`.
     CheckingTriedValueNotResult,
     /// The operand of `?` isn't nullable.
@@ -1118,6 +1120,7 @@ impl DiagnosticKind {
             Self::CheckingUnreadStore => 7011,
             Self::CheckingRangeElementTypeMustBeInteger => 7098,
             Self::CheckingNoCompatiblePropagationBoundary => 7082,
+            Self::CheckingNoConversion => 7314,
             Self::CheckingTriedValueNotResult => 7161,
             Self::CheckingPropagatedValueNotNullable => 7162,
             Self::CheckingInvalidConstantExpression => 7003,
@@ -1561,6 +1564,7 @@ impl DiagnosticKind {
             Self::CheckingUnreadStore => "checking_unread_store",
             Self::CheckingRangeElementTypeMustBeInteger => "checking_range_element_type_must_be_integer",
             Self::CheckingNoCompatiblePropagationBoundary => CHECKING_PROPAGATION_BOUNDARY_KEY,
+            Self::CheckingNoConversion => "checking_no_conversion",
             Self::CheckingTriedValueNotResult => "checking_tried_value_not_result",
             Self::CheckingPropagatedValueNotNullable => "checking_propagated_value_not_nullable",
             Self::CheckingInvalidConstantExpression => "checking_invalid_constant_expression",
