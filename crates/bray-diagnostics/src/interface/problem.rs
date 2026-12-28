@@ -439,15 +439,14 @@ pub enum DiagnosticInterfaceSymbolGraphProblem {
         symbol: u32,
         kind: DiagnosticInterfaceSymbolKind,
     },
-    LookupOwnerOutOfBounds {
+    LookupSymbolOutOfBounds {
         interface: u32,
-        owner: u32,
+        symbol: u32,
     },
     InvalidLookupOwner {
         owner: u32,
         kind: DiagnosticInterfaceSymbolKind,
     },
-    MissingLookupTarget(DiagnosticInterfaceSymbolIdentity),
     DuplicateLookupName {
         owner: u32,
         name: crate::DiagnosticName,

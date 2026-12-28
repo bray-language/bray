@@ -776,7 +776,7 @@ struct InterruptedIterable {}
 
 struct InterruptedCursor {}
 
-impl &InterruptedIterable(Iterable)
+impl &mut InterruptedIterable(Iterable)
 {
     type Element = bool;
     type Cursor = InterruptedCursor;
@@ -824,29 +824,29 @@ func verify_interrupted_iteration_sources()
 {
     let before = core.atomic.load<usize, 1>(&SOURCES);
 
-    let shared = catch
+    let borrowed = catch
+    {
+        for value in mut interrupted_iteration_source() {}
+
+        yield unit;
+    };
+
+    assert(borrowed matches Error(_));
+
+    let consumed = catch
     {
         for value in interrupted_iteration_source() {}
 
         yield unit;
     };
 
-    assert(shared matches Error(_));
-
-    let consumed = catch
-    {
-        for value in move interrupted_iteration_source() {}
-
-        yield unit;
-    };
-
     assert(consumed matches Error(_));
 
-    let shared_each = catch
+    let borrowed_each = catch
     {
         _ =
         {
-            each value in interrupted_iteration_source()
+            each value in mut interrupted_iteration_source()
             {
                 yield value;
             }
@@ -855,13 +855,13 @@ func verify_interrupted_iteration_sources()
         yield unit;
     };
 
-    assert(shared_each matches Error(_));
+    assert(borrowed_each matches Error(_));
 
     let consumed_each = catch
     {
         _ =
         {
-            each value in move interrupted_iteration_source()
+            each value in interrupted_iteration_source()
             {
                 yield value;
             }

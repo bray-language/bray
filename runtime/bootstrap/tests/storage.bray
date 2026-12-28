@@ -29,13 +29,13 @@ func a_block_has_the_alignment_of_its_frame()
     {
         for bytes in [align, align * 3, align * 5 + 8]
         {
-            let index = class_of(bytes.*, align);
+            let index = class_of(bytes, align);
 
             assert(index < bray_runtime_bootstrap.bray.runtime.bootstrap.storage.CLASS_COUNT);
 
             let size = bray_runtime_bootstrap.bray.runtime.bootstrap.storage.block_size(index);
 
-            assert(size >= bytes.*);
+            assert(size >= bytes);
             assert(size % align == 0);
         }
 

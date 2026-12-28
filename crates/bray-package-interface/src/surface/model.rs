@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
-pub use bray_symbols::SymbolRelationshipKind;
 use bray_symbols::{
-    CallablePosition, ExternalSymbolKey, ImportedIdentitySurfaceError, ImportedPackageIdentitySurface,
-    InterfaceSymbolId, PackageIdentity, PackageVersion, SymbolName,
+    ExternalSymbolKey, ImportedIdentitySurfaceError, ImportedPackageIdentitySurface, InterfaceSymbolId,
+    PackageIdentity, PackageVersion, SymbolName,
 };
+pub use bray_symbols::{SymbolRelationship, SymbolRelationshipKind};
 
 use crate::InterfaceContentHash;
 
@@ -181,81 +181,6 @@ impl InterfaceDependency {
     /// Returns the exact semantic content hash expected by the producer.
     pub const fn content_hash(&self) -> InterfaceContentHash {
         self.content_hash
-    }
-}
-
-/// One ordered typed relationship between interface-local symbols.
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct SymbolRelationship {
-    kind: SymbolRelationshipKind,
-    owner: InterfaceSymbolId,
-    // The members of an owner stay in the order of their declarations.
-    ordinal: u32,
-    member: InterfaceSymbolId,
-    position: CallablePosition,
-    allows_mutation: bool,
-}
-
-impl SymbolRelationship {
-    /// Creates one owner-relative typed relationship record.
-    pub const fn new(
-        kind: SymbolRelationshipKind,
-        owner: InterfaceSymbolId,
-        member: InterfaceSymbolId,
-        ordinal: u32,
-    ) -> Self {
-        Self {
-            kind,
-            owner,
-            member,
-            ordinal,
-            position: CallablePosition::NamedOnly,
-            allows_mutation: false,
-        }
-    }
-
-    /// Marks the related field as permitting mutation after initialization.
-    pub const fn with_mutation(mut self) -> Self {
-        self.allows_mutation = true;
-
-        self
-    }
-
-    /// Sets the related payload field's call-position permission.
-    pub const fn with_position(mut self, position: CallablePosition) -> Self {
-        self.position = position;
-
-        self
-    }
-
-    /// Returns the closed relationship category.
-    pub const fn kind(self) -> SymbolRelationshipKind {
-        self.kind
-    }
-
-    /// Returns the relationship owner.
-    pub const fn owner(self) -> InterfaceSymbolId {
-        self.owner
-    }
-
-    /// Returns the related member or referenced arm.
-    pub const fn member(self) -> InterfaceSymbolId {
-        self.member
-    }
-
-    /// Returns the stable owner-relative position.
-    pub const fn ordinal(self) -> u32 {
-        self.ordinal
-    }
-
-    /// Returns the related payload field's call-position permission.
-    pub const fn position(self) -> CallablePosition {
-        self.position
-    }
-
-    /// Returns whether the related field permits mutation after initialization.
-    pub const fn allows_mutation(self) -> bool {
-        self.allows_mutation
     }
 }
 
@@ -474,7 +399,7 @@ impl PackageInterfaceSurface {
     }
 
     /// Returns typed relationships in canonical category and owner order.
-    pub fn relationships(&self) -> &[SymbolRelationship] {
+    pub fn relationships(&self) -> &Arc<[SymbolRelationship]> {
         &self.relationships
     }
 

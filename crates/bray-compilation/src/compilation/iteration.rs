@@ -408,14 +408,47 @@ impl Compilation {
             let context = checker.binding_context();
             let requirement = implementation_requirement(context.semantic_values(), subject, definition, [], [])?;
 
-            diagnostics.add(self.missing_iteration_diagnostic(
+            let diagnostic = self.missing_iteration_diagnostic(
                 &OperationSite::new(context, bound, input.expression),
                 (subject, requirement.trait_application()),
                 input.source_type,
-            )?);
+            )?;
+
+            let is_consumed = input.mode == IterationSourceMode::Move && subject == input.source_type;
+
+            let diagnostic = if is_consumed && self.iterates_when_borrowed(checker, input, evidence, cancellation)? {
+                diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StoreValueBeforeLoop))
+            } else {
+                diagnostic
+            };
+
+            diagnostics.add(diagnostic);
         }
 
         Ok((candidates, is_deferred))
+    }
+
+    /// Whether an iteration could borrow the source that it consumes.
+    fn iterates_when_borrowed(
+        &self,
+        checker: &CompilationCheckerContext<'_>,
+        input: IterationInput,
+        evidence: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = checker.binding_context().semantic_values();
+        let borrow = iteration_subject_type(values, input.source_type, IterationSourceMode::Shared)?;
+
+        let (iterables, _) = self.protocol_operations(
+            checker,
+            (borrow, input.protocol.iterable_trait()),
+            input.protocol.iterable_iterate(),
+            evidence,
+            cancellation,
+            &mut DiagnosticBag::new(),
+        )?;
+
+        Ok(!iterables.is_empty())
     }
 
     /// Returns the operation `member` of each implementation that provides a trait for a type, with a key of the

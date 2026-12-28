@@ -259,6 +259,11 @@ pub struct ImportedSemanticAddress {
 }
 
 impl ImportedSemanticAddress {
+    /// Names one symbol of a loaded interface.
+    pub const fn new(interface: ImportedInterfaceId, symbol: InterfaceSymbolId) -> Self {
+        Self { interface, symbol }
+    }
+
     /// Returns the loaded interface containing the symbol.
     pub const fn interface(self) -> ImportedInterfaceId {
         self.interface
@@ -267,10 +272,6 @@ impl ImportedSemanticAddress {
     /// Returns the symbol's interface-local identity.
     pub const fn symbol(self) -> InterfaceSymbolId {
         self.symbol
-    }
-
-    pub(crate) const fn from_validated(interface: ImportedInterfaceId, symbol: InterfaceSymbolId) -> Self {
-        Self { interface, symbol }
     }
 }
 
@@ -297,7 +298,7 @@ impl<I: ExactSymbolId> ImportedSemanticKey<I> {
 
 impl<I: ExactSymbolId> From<ImportedSemanticKey<I>> for ImportedSemanticAddress {
     fn from(key: ImportedSemanticKey<I>) -> Self {
-        Self::from_validated(key.interface(), key.symbol())
+        Self::new(key.interface(), key.symbol())
     }
 }
 

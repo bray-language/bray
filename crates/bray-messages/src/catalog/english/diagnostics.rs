@@ -2860,6 +2860,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ImplementTraitOfView
         | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::IterateOverBorrowedValue
+        | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::WriteViewOfTrait
@@ -4109,6 +4110,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoreRecursiveFieldIndirectly => type_note_template(kind),
         DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::IterateOverBorrowedValue
+        | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTraitConstraints
         | DiagnosticNoteKind::ConstrainRefinedTrait
@@ -4315,7 +4317,10 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
             "the type of the receiver doesn't determine a parameter that appears only in the implemented trait. Name the trait with its arguments, as in `value(Trait<Argument>).member()`. An unknown name in the header of an implementation also becomes a parameter, so check its spelling",
         )]),
         DiagnosticNoteKind::IterateOverBorrowedValue => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "a loop borrows what it goes through by itself. Name the value without `&`. When a name already holds a borrow, reach the value with `.*`",
+            "this name holds a borrow, and a loop borrows what a name holds. Reach the value behind the borrow with `.*`",
+        )]),
+        DiagnosticNoteKind::StoreValueBeforeLoop => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a loop consumes a value that has no name, and a loop can only borrow a value of this type. Store the value in a variable first, and loop over the variable",
         )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),

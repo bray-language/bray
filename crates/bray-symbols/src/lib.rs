@@ -80,8 +80,8 @@ pub use id::{
 };
 pub use imported::{
     ImportedIdentitySurfaceError, ImportedLookupEdge, ImportedPackageIdentitySurface, ImportedSemanticAddress,
-    ImportedSemanticKey, ImportedSymbolIdentity, ImportedSymbolIdentityInput, ImportedSymbolRelationship,
-    ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
+    ImportedSemanticKey, ImportedSymbolIdentity, ImportedSymbolIdentityInput, ImportedSymbolSkeleton,
+    ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, SymbolRelationship,
 };
 pub use interface::{ImportedInterfaceId, InterfaceSymbolId};
 pub use key::{

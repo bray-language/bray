@@ -798,8 +798,9 @@ A match body contains one or more `case` arms. Match arms use block bodies and d
 
 The `consume` marker in a match subject selects consuming match mode.
 
-The `mut` and `move` markers in an iteration source select mutable and consuming iteration modes. An unmarked iteration
-source selects shared iteration mode.
+The `mut` and `move` markers in an iteration source select mutable and consuming iteration modes. The form of an
+unmarked source selects shared or consuming iteration mode, as
+[Iteration source resolution](expressions/iteration-source-resolution.md) defines.
 
 Only match arms have `when` guards.
 

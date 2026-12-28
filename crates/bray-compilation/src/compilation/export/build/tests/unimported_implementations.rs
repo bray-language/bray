@@ -324,7 +324,7 @@ fn a_loop_over_the_borrow_of_a_value_says_that_the_loop_borrows_it() {
         &provider,
         "module app;
         using example.package.api;
-        func f() { let widget = example.package.api.widget(); for count in &widget { _ = count; } }",
+        func f() { let widget = example.package.api.widget(); let borrow = &widget; for count in borrow { _ = count; } }",
     );
 
     let diagnostics = consumer.check_diagnostics();
