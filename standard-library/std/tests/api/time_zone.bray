@@ -110,7 +110,7 @@ func offset_at(pos zone: std.time.TimeZone, pos text: string) -> i32
 {
     if let LocalTimeResolution.Unique(moment) = zone.resolve(local(text))
     {
-        assert(moment.local() == local(text));
+        std.testing.assert_equal(&moment.local(), &local(text));
 
         return moment.offset().seconds();
     }

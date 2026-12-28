@@ -123,7 +123,7 @@ func assert_matches_model(
             case none { yield none; }
         };
 
-        assert(from == following);
+        std.testing.assert_equal(&from, &following);
     }
 
     assert_range(

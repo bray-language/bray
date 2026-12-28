@@ -14,8 +14,8 @@ func handle_requests_are_bounded_without_unsigned_wraparound()
 {
     std.testing.assert_equal(&internal std.platform.handle_request_length(0), &0);
     std.testing.assert_equal(&internal std.platform.handle_request_length(3), &3);
-    std.testing.assert_equal(&(internal std.platform.handle_request_length(u32.MAX as u64)), &u32.MAX);
-    std.testing.assert_equal(&(internal std.platform.handle_request_length(u32.MAX as u64 + 1)), &u32.MAX);
+    std.testing.assert_equal(&internal std.platform.handle_request_length(u32.MAX as u64), &u32.MAX);
+    std.testing.assert_equal(&internal std.platform.handle_request_length(u32.MAX as u64 + 1), &u32.MAX);
     std.testing.assert_equal(&internal std.platform.handle_request_length(u64.MAX), &u32.MAX);
 }
 

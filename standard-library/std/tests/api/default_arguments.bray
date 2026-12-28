@@ -1,5 +1,7 @@
 module bray.standard_library_tests.default_arguments;
 
+using std.testing;
+
 trait Counter
 {
     func total() -> u32;
@@ -78,12 +80,12 @@ func a_default_reads_the_receiver_of_its_method()
 {
     let mut counter = tally(3);
 
-    assert(counter.doubled() == 6);
+    std.testing.assert_equal(&counter.doubled(), &6);
 
     counter.grow();
 
-    assert(counter.value == 6);
-    assert(counter.end() == 66);
+    std.testing.assert_equal(&counter.value, &6);
+    std.testing.assert_equal(&counter.end(), &66);
 }
 
 @test
@@ -91,11 +93,11 @@ func a_default_reads_the_receiver_of_a_trait_method()
 {
     let mut counter = tally(3);
 
-    assert(scaled_by_default(&counter) == 9);
+    std.testing.assert_equal(&scaled_by_default(&counter), &9);
 
     add_default(&mut counter);
 
-    assert(counter.value == 9);
+    std.testing.assert_equal(&counter.value, &9);
 }
 
 @test
@@ -103,9 +105,9 @@ func a_default_reads_the_value_behind_a_borrowed_view()
 {
     let mut counter: box view Counter = box(tally(3));
 
-    assert(counter.scaled() == 9);
+    std.testing.assert_equal(&counter.scaled(), &9);
 
     counter.add();
 
-    assert(counter.total() == 9);
+    std.testing.assert_equal(&counter.total(), &9);
 }

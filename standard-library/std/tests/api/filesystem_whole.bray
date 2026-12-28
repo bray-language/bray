@@ -186,7 +186,7 @@ func assert_missing(pos path: &std.path.Path)
 {
     let error: std.io.IoError = std.testing.assert_error<std.fs.FileMetadata, std.io.IoError>(std.fs.metadata(path));
 
-    assert(error.kind == std.io.IoErrorKind.NotFound);
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.NotFound);
 }
 
 func run_tool(pos executable: std.path.Path, pos arguments: &[string])

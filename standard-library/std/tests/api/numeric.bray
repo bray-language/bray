@@ -213,12 +213,16 @@ func conditions_at_the_limits_of_a_type_use_exact_results()
 
             std.testing.assert_equal(
                 &holds(catch difference_minimum(left.*, right.*)),
-                &((wide_left - wide_right >= -128))
+                &(wide_left - wide_right >= -128)
             );
 
-            assert(holds(catch difference_maximum(left.*, right.*)) == (wide_left - wide_right <= 127));
-            assert(holds(catch product_minimum(left.*, right.*)) == (wide_left * wide_right >= -128));
-            assert(holds(catch product_maximum(left.*, right.*)) == (wide_left * wide_right <= 127));
+            std.testing.assert_equal(
+                &holds(catch difference_maximum(left.*, right.*)),
+                &(wide_left - wide_right <= 127)
+            );
+
+            std.testing.assert_equal(&holds(catch product_minimum(left.*, right.*)), &(wide_left * wide_right >= -128));
+            std.testing.assert_equal(&holds(catch product_maximum(left.*, right.*)), &(wide_left * wide_right <= 127));
         }
     }
 }
@@ -230,7 +234,7 @@ func a_condition_compares_with_the_minimum_written_as_a_literal()
 
     for (left, right, expected) in sums
     {
-        assert(holds(catch sum_is_not_below_minimum(left, right)) == expected);
+        std.testing.assert_equal(&holds(catch sum_is_not_below_minimum(left, right)), &expected);
     }
 }
 
@@ -304,13 +308,13 @@ func only_digits_and_letters_of_the_radix_are_digits()
 @test
 func a_text_that_is_no_integer_names_the_reason()
 {
-    assert(parse_failure(&"") == std.numeric.ParseError.Empty);
-    assert(parse_failure(&"-") == std.numeric.ParseError.Empty);
-    assert(parse_failure(&"4z") == std.numeric.ParseError.InvalidDigit(1));
-    assert(parse_failure(&"--4") == std.numeric.ParseError.InvalidDigit(1));
-    assert(parse_failure(&"128") == std.numeric.ParseError.Overflow);
-    assert(parse_failure(&"-129") == std.numeric.ParseError.Overflow);
-    assert(parse_failure(&"999z") == std.numeric.ParseError.InvalidDigit(3));
+    std.testing.assert_equal(&parse_failure(&""), &std.numeric.ParseError.Empty);
+    std.testing.assert_equal(&parse_failure(&"-"), &std.numeric.ParseError.Empty);
+    std.testing.assert_equal(&parse_failure(&"4z"), &std.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure(&"--4"), &std.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure(&"128"), &std.numeric.ParseError.Overflow);
+    std.testing.assert_equal(&parse_failure(&"-129"), &std.numeric.ParseError.Overflow);
+    std.testing.assert_equal(&parse_failure(&"999z"), &std.numeric.ParseError.InvalidDigit(3));
     assert(std.numeric.ParseError.InvalidDigit(1) != std.numeric.ParseError.InvalidDigit(2));
 
     // An unsigned type has no negative numbers, so it doesn't know the sign.

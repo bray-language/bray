@@ -162,7 +162,7 @@ func readers_never_wait_for_a_free_lock()
 @test
 func a_static_atomic_starts_with_its_value_and_keeps_changes()
 {
-    assert(COUNT.fetch_add(2, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) == 1);
+    std.testing.assert_equal(&COUNT.fetch_add(2, order = std.atomic.ReadModifyWriteOrder.AcquireRelease), &1);
     std.testing.assert_equal(&COUNT.load(order = std.atomic.LoadOrder.Acquire), &3);
 }
 

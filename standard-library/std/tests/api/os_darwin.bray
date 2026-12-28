@@ -3,6 +3,7 @@ trusted module bray.standard_library_tests.os_darwin;
 
 using std.os.darwin;
 using std.memory;
+using std.testing;
 using bray.standard_library_tests.platform_transfer_unix;
 
 @test

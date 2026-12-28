@@ -61,13 +61,13 @@ func decimal_texts_have_their_closest_value()
 @test
 func short_and_long_texts_of_a_number_have_the_same_value()
 {
-    assert(bits(parsed("0.1")) == bits(parsed("0.1000000000000000000")));
-    assert(bits(parsed("2.675")) == bits(parsed("2.675000000000000000")));
-    assert(bits(parsed("-123.45")) == bits(parsed("-123.4500000000000000")));
-    assert(bits(parsed("0.9007199254740992")) == bits(parsed("0.9007199254740992000")));
-    assert(bits(parsed("9007199254740991e-22")) == bits(parsed("9007199254740991000e-25")));
-    assert(bits(parsed("9007199254740991e-23")) == bits(parsed("9007199254740991000e-26")));
-    assert(bits(parsed("7e-22")) == bits(parsed("7000000000000000000e-40")));
+    std.testing.assert_equal(&bits(parsed("0.1")), &bits(parsed("0.1000000000000000000")));
+    std.testing.assert_equal(&bits(parsed("2.675")), &bits(parsed("2.675000000000000000")));
+    std.testing.assert_equal(&bits(parsed("-123.45")), &bits(parsed("-123.4500000000000000")));
+    std.testing.assert_equal(&bits(parsed("0.9007199254740992")), &bits(parsed("0.9007199254740992000")));
+    std.testing.assert_equal(&bits(parsed("9007199254740991e-22")), &bits(parsed("9007199254740991000e-25")));
+    std.testing.assert_equal(&bits(parsed("9007199254740991e-23")), &bits(parsed("9007199254740991000e-26")));
+    std.testing.assert_equal(&bits(parsed("7e-22")), &bits(parsed("7000000000000000000e-40")));
 }
 
 // 2^53 + 1 lies in the middle between two values. One more digit, however far away, decides.

@@ -199,7 +199,7 @@ func impossible_permits_and_participants_panic()
     _ = std.testing.assert_error<unit, PanicReport>(released_too_often);
     _ = std.testing.assert_error<unit, PanicReport>(without_participants);
 
-    assert(semaphore.available() == 1);
+    std.testing.assert_equal(&semaphore.available(), &1);
 }
 
 @test
@@ -234,7 +234,7 @@ async func concurrency_model_reader_writer_lock_admits_a_pending_writer_before_l
     try await writer.join();
     try await reader.join();
 
-    assert(order.load(order = std.atomic.LoadOrder.Acquire) == 2);
+    std.testing.assert_equal(&order.load(order = std.atomic.LoadOrder.Acquire), &2);
 }
 
 static REENTERED_ONCE: std.sync.Once<i32> = std.sync.Once<i32>();
@@ -347,7 +347,7 @@ func unfinished_changes_interrupt_a_mutex_until_its_repair()
     assert((catch try_read_mutex(&mutex)) matches Error(_));
 
     repair_mutex(&mutex, value = 5);
-    assert(read_mutex(&mutex) == 5);
+    std.testing.assert_equal(&read_mutex(&mutex), &5);
 
     assert(change_and_fail(&mutex, Error(3)) matches Error(3));
     assert((catch read_mutex(&mutex)) matches Error(_));

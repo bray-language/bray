@@ -18,7 +18,7 @@ func numbered(count: usize) -> std.collection.List<usize>
 
 func assert_holds(pos values: &std.collection.List<usize>, pos expected: &[usize])
 {
-    std.testing.assert_equal(&values.as_slice().*, expected);
+    std.testing.assert_equal(values.as_slice(), expected);
 }
 
 @test

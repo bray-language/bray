@@ -413,7 +413,7 @@ trusted func owned_platform_paths_expose_terminated_storage()
     // Taking the address isn't declared pure, so it comes after the call that needs the path's memory to stay readable.
     let original: u64 = internal std.platform.pointer_handle(internal std.fs.platform_path(&path).address);
 
-    assert(internal std.platform.pointer_handle(prepared.pointer) == original);
+    std.testing.assert_equal(&(internal std.platform.pointer_handle(prepared.pointer)), &original);
 
     let empty: std.path.Path = test_path("");
     let empty_native: std.fs.PlatformPath = internal std.fs.platform_path(&empty);
@@ -457,7 +457,7 @@ trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<u
         new_path = destination_owned
     );
 
-    assert(first.category == 0);
+    std.testing.assert_equal(&first.category, &0);
     try assert_renamed_byte(&source, &destination, value = 7);
 
     let source_again: std.fs.PlatformPath = internal std.fs.platform_path(&source);
@@ -475,7 +475,7 @@ trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<u
         new_path = source_again
     );
 
-    assert(second.category == 0);
+    std.testing.assert_equal(&second.category, &0);
     try assert_renamed_byte(&destination, &source, value = 7);
     try std.fs.remove_file(&source);
 
@@ -490,7 +490,7 @@ func assert_renamed_byte(
 {
     let absent = std.testing.assert_error<std.fs.FileMetadata, std.io.IoError>(std.fs.metadata(original));
 
-    assert(absent.kind == std.io.IoErrorKind.NotFound);
+    std.testing.assert_equal(&absent.kind, &std.io.IoErrorKind.NotFound);
 
     let content: std.bytes.Buffer = try std.fs.read(current);
 

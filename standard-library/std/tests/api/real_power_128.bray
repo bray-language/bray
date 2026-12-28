@@ -1,6 +1,8 @@
 @target(target.scalar.R128)
 trusted module bray.standard_library_tests.real_power;
 
+using std.testing;
+
 func power_128(pos base: r128, pos exponent: r128) -> r128
 {
     return base ** exponent;

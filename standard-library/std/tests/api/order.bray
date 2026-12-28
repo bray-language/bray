@@ -79,11 +79,11 @@ func then_replaces_only_an_equal_result()
 @test
 func ordering_helpers()
 {
-    assert(std.order.minimum(3, 7) == 3);
+    std.testing.assert_equal(&std.order.minimum(3, 7), &3);
     std.testing.assert_equal(&std.order.maximum(3, 7), &7);
-    assert(std.order.clamp(8, minimum = 2, maximum = 5) == 5);
-    assert(std.order.clamp(1, minimum = 2, maximum = 5) == 2);
-    assert(std.order.clamp(4, minimum = 2, maximum = 5) == 4);
+    std.testing.assert_equal(&std.order.clamp(8, minimum = 2, maximum = 5), &5);
+    std.testing.assert_equal(&std.order.clamp(1, minimum = 2, maximum = 5), &2);
+    std.testing.assert_equal(&std.order.clamp(4, minimum = 2, maximum = 5), &4);
 }
 
 @test
@@ -301,7 +301,7 @@ func an_index_can_select_with_a_borrow()
 
     let selector = &point;
 
-    assert(distances[selector].y == 7);
+    std.testing.assert_equal(&distances[selector].y, &7);
 }
 
 func compare_numbers(pos left: &i32, pos right: &i32) -> Ordering

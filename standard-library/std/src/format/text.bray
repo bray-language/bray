@@ -1,6 +1,8 @@
 trusted module std.format;
 
 /// Returns the text of a value.
+///
+/// Panics when the `Format` implementation of the value writes bytes that aren't valid UTF-8.
 func to_string<T>(pos value: &T, options: Options = Options()) -> string
     with(T: Format<TextSink>)
 {

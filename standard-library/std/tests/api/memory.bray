@@ -304,7 +304,7 @@ func boxed_values_are_reached_through_default_and_custom_storage()
 
     heap.value += 41;
 
-    assert((&heap.*).value == 42);
+    std.testing.assert_equal(&(&heap.*).value, &42);
 
     let mut inline: box[InlineStorage<BoxedCounter>] BoxedCounter = box[InlineStorage<BoxedCounter>](
         BoxedCounter

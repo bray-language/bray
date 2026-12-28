@@ -231,7 +231,7 @@ func only_reproducible_maps_share_their_order()
     first.clear();
     first.insert(1, 2);
 
-    std.testing.assert_equal(&first.get(&1, default = &0).*, &2);
+    std.testing.assert_equal(first.get(&1, default = &0), &2);
 }
 
 @test

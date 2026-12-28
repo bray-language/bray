@@ -3,6 +3,7 @@ module bray.standard_library_tests.owned_view;
 using core.atomic;
 using std.hash;
 using std.task;
+using std.testing;
 
 trait Counter
     with(transferable<Self>())
@@ -143,18 +144,18 @@ func an_owned_view_calls_the_implementation_of_its_value()
 
     let mut second: box[Heap] view Counter = box[Heap](tracked(&endings, 1, 2));
 
-    assert(first.total() == 3);
-    assert(second.total() == 200);
+    std.testing.assert_equal(&first.total(), &3);
+    std.testing.assert_equal(&second.total(), &200);
 
     first.add(4);
     second.add(4);
 
-    assert(total(&first.*) == 7);
-    assert(total(&second.*) == 700);
+    std.testing.assert_equal(&total(&first.*), &7);
+    std.testing.assert_equal(&total(&second.*), &700);
 
     first.add();
 
-    assert(first.total() == 14);
+    std.testing.assert_equal(&first.total(), &14);
 }
 
 @test
@@ -166,10 +167,10 @@ func ending_an_owned_view_ends_its_value()
         let first: box view Counter = boxed(&endings, 1);
         let second: box view Counter = boxed(&endings, 3);
 
-        assert(order_of(&endings) == 0);
+        std.testing.assert_equal(&order_of(&endings), &0);
     }
 
-    assert(order_of(&endings) == 3412);
+    std.testing.assert_equal(&order_of(&endings), &3412);
 }
 
 struct Pair
@@ -200,10 +201,10 @@ func owned_views_end_with_what_holds_them()
             )
         ];
 
-        assert(views[1].total() == 1);
+        std.testing.assert_equal(&views[1].total(), &1);
     }
 
-    assert(order_of(&endings) == 563412);
+    std.testing.assert_equal(&order_of(&endings), &563412);
 }
 
 @test
@@ -219,8 +220,8 @@ func replacing_an_owned_view_ends_the_value_it_held()
         }
     );
 
-    assert(order_of(&endings) == 12);
-    assert(counter.total() == 8);
+    std.testing.assert_equal(&order_of(&endings), &12);
+    std.testing.assert_equal(&counter.total(), &8);
 }
 
 @test
@@ -233,10 +234,10 @@ async func an_async_function_ends_an_owned_view_after_it_waited()
 
         await std.task.yield_now();
 
-        assert(counter.total() == 200);
+        std.testing.assert_equal(&counter.total(), &200);
     }
 
-    assert(order_of(&endings) == 12);
+    std.testing.assert_equal(&order_of(&endings), &12);
 }
 
 @test
@@ -256,7 +257,7 @@ func an_owned_view_of_an_imported_trait_calls_and_ends_its_value()
         sink.write(5);
     }
 
-    assert(order_of(&endings) == 7);
+    std.testing.assert_equal(&order_of(&endings), &7);
 
     let mut stable: box view std.hash.HashSink = box(std.hash.StableHasher());
 
@@ -281,7 +282,7 @@ func an_owned_view_in_a_field_is_called_and_replaced()
             other = none
         };
 
-        assert(holder.counter.total() == 200);
+        std.testing.assert_equal(&holder.counter.total(), &200);
 
         holder.counter = box(
             Single
@@ -292,14 +293,14 @@ func an_owned_view_in_a_field_is_called_and_replaced()
 
         holder.other = box(tracked(&endings, 3, 1));
 
-        assert(order_of(&endings) == 12);
+        std.testing.assert_equal(&order_of(&endings), &12);
 
         holder.counter.add(1);
 
-        assert(holder.counter.total() == 7);
+        std.testing.assert_equal(&holder.counter.total(), &7);
     }
 
-    assert(order_of(&endings) == 1234);
+    std.testing.assert_equal(&order_of(&endings), &1234);
 }
 
 func keep<T>(pos value: T) -> box T
@@ -315,11 +316,11 @@ func generic_code_stores_an_owned_view()
     {
         let kept: box box view Counter = keep(boxed(&endings, 1));
 
-        assert(kept.total() == 200);
-        assert(order_of(&endings) == 0);
+        std.testing.assert_equal(&kept.total(), &200);
+        std.testing.assert_equal(&order_of(&endings), &0);
     }
 
-    assert(order_of(&endings) == 12);
+    std.testing.assert_equal(&order_of(&endings), &12);
 }
 
 trait Gauge
@@ -396,6 +397,6 @@ func a_condition_checked_through_a_view_reads_the_omitted_arguments()
         }
     );
 
-    assert(measured(&meter, 2) == 2);
-    assert(owned.measure(3) == 3);
+    std.testing.assert_equal(&measured(&meter, 2), &2);
+    std.testing.assert_equal(&owned.measure(3), &3);
 }

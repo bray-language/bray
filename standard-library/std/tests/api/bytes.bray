@@ -35,7 +35,7 @@ func large_repeated_arrays_preserve_byte_and_wider_element_values()
     for value in pairs
     {
         std.testing.assert_equal(&value.0, &7);
-        assert(value.1 == 0x12345678);
+        std.testing.assert_equal(&value.1, &0x12345678);
     }
 
     for row in rows
@@ -391,7 +391,7 @@ func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
     assert(buffer.first() == &b"a"[0]);
     assert(buffer.last() == &b"c"[0]);
     assert(buffer.get(3) matches none);
-    assert(buffer.get(3, default = &7).* == 7);
+    std.testing.assert_equal(buffer.get(3, default = &7), &7);
 
     if let ?second = buffer.get_mut(1)
     {
@@ -414,8 +414,8 @@ func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
         first.* = b"a"[0];
     }
 
-    assert(buffer[0] == b"a"[0]);
-    assert(buffer[1] == 0);
+    std.testing.assert_equal(&buffer[0], &b"a"[0]);
+    std.testing.assert_equal(&buffer[1], &0);
     assert(buffer.get(2) == &9);
     assert(buffer.get_mut(3) matches none);
 }
@@ -429,17 +429,22 @@ func buffers_compare_and_hash_their_bytes()
 
     roomy.append(&b"ab"[..]);
 
-    assert(short == roomy);
+    std.testing.assert_equal(&short, &roomy);
     assert(short != long);
     assert(short < long);
-    assert(std.hash.stable_hash<std.bytes.Buffer>(&short) == std.hash.stable_hash<std.bytes.Buffer>(&roomy));
+
+    std.testing.assert_equal(
+        &std.hash.stable_hash<std.bytes.Buffer>(&short),
+        &std.hash.stable_hash<std.bytes.Buffer>(&roomy)
+    );
+
     assert(std.hash.stable_hash<std.bytes.Buffer>(&short) != std.hash.stable_hash<std.bytes.Buffer>(&long));
 
     let mut sink: std.format.ByteSink = std.format.ByteSink();
 
     _ = short(std.format.Format<std.format.ByteSink>).format(&mut sink, &std.format.Options());
 
-    assert(sink.as_bytes().* == "[97, 98]".as_bytes().*);
+    std.testing.assert_equal(sink.as_bytes(), "[97, 98]".as_bytes());
 }
 
 @test
@@ -475,10 +480,10 @@ func bytes_are_taken_apart_at_separators_and_lines()
     let bytes: &[u8] = &b"a, b,, c"[..];
     let parts: std.collection.List<&[u8]> = std.collection.List<&[u8]>.from(bytes.split(&b", "[..]));
 
-    assert(parts.length() == 3);
-    assert(parts[0].* == b"a"[..]);
-    std.testing.assert_equal(&parts[1].*, &b"b,"[..]);
-    assert(parts[2].* == b"c"[..]);
+    std.testing.assert_equal(&parts.length(), &3);
+    std.testing.assert_equal(parts[0], &b"a"[..]);
+    std.testing.assert_equal(parts[1], &b"b,"[..]);
+    std.testing.assert_equal(parts[2], &b"c"[..]);
 
     let (before, after) = std.testing.assert_present(bytes.split_first(b","[0]));
 
@@ -495,7 +500,7 @@ func bytes_are_taken_apart_at_separators_and_lines()
         lengths.push(line.length());
     }
 
-    assert(lengths == std.collection.List<usize>.from([2, 0, 2]));
+    std.testing.assert_equal(&lengths, &std.collection.List<usize>.from([2, 0, 2]));
 }
 
 @test

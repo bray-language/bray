@@ -1,6 +1,7 @@
 module bray.standard_library_tests.boxed_value;
 
 using std.task;
+using std.testing;
 
 struct Counter
 {
@@ -59,20 +60,20 @@ async func methods_of_a_boxed_value_are_called_on_the_box()
 
     counter.add(41);
 
-    assert(counter.read() == 42);
-    assert(read_borrowed(&counter) == 42);
-    assert((await counter.read_later()) == 42);
-    assert(counter.finish() == 42);
+    std.testing.assert_equal(&counter.read(), &42);
+    std.testing.assert_equal(&read_borrowed(&counter), &42);
+    std.testing.assert_equal(&(await counter.read_later()), &42);
+    std.testing.assert_equal(&counter.finish(), &42);
 
-    assert(boxed(7).read() == 7);
-    assert(boxed(8).finish() == 8);
+    std.testing.assert_equal(&boxed(7).read(), &7);
+    std.testing.assert_equal(&boxed(8).finish(), &8);
 
     let mut nested: box box Counter = box(boxed(9));
 
     nested.add(1);
 
-    assert(nested.read() == 10);
-    assert(nested.finish() == 10);
+    std.testing.assert_equal(&nested.read(), &10);
+    std.testing.assert_equal(&nested.finish(), &10);
 
     let mut holder = CounterHolder
     {
@@ -81,12 +82,12 @@ async func methods_of_a_boxed_value_are_called_on_the_box()
 
     holder.counter.add(2);
 
-    assert(holder.counter.read() == 5);
+    std.testing.assert_equal(&holder.counter.read(), &5);
 
     let mut counters: [box Counter; 2] = [boxed(1), boxed(2)];
 
     counters[1].add(5);
 
-    assert(counters[0].read() == 1);
-    assert(counters[1].read() == 7);
+    std.testing.assert_equal(&counters[0].read(), &1);
+    std.testing.assert_equal(&counters[1].read(), &7);
 }

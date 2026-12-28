@@ -168,9 +168,9 @@ trusted func an_array_is_filled_from_a_stack()
         }
     ];
 
-    assert(shared == [3, 2, 1]);
-    assert(updated == [4, 3, 2]);
-    assert(owned == [4, 3, 2]);
+    std.testing.assert_equal(&shared, &[3, 2, 1]);
+    std.testing.assert_equal(&updated, &[4, 3, 2]);
+    std.testing.assert_equal(&owned, &[4, 3, 2]);
 }
 
 trusted func three_value_stack() -> std.collection.Stack<i32>
@@ -197,8 +197,8 @@ trusted func shared_stack_iteration_follows_pop_order()
         expected -= 1;
     }
 
-    assert(expected == 0);
-    assert(stack.length() == 3);
+    std.testing.assert_equal(&expected, &0);
+    std.testing.assert_equal(&stack.length(), &3);
 }
 
 @test
@@ -231,7 +231,7 @@ trusted func consuming_stack_iteration_follows_pop_order()
         expected -= 1;
     }
 
-    assert(expected == 0);
+    std.testing.assert_equal(&expected, &0);
 }
 
 /// Records its digit when it is dropped, so that the recorded number shows which values were dropped in which order.

@@ -661,7 +661,7 @@ func options_and_layouts_print_and_hash_their_parts()
 
     let hash: u128 = std.hash.stable_hash<std.format.Options>(&plain);
 
-    assert(hash == std.hash.stable_hash<std.format.Options>(&std.format.Options()));
+    std.testing.assert_equal(&hash, &std.hash.stable_hash<std.format.Options>(&std.format.Options()));
     assert(hash != std.hash.stable_hash<std.format.Options>(&wide));
 
     assert(
