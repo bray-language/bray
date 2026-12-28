@@ -1,5 +1,6 @@
 module bray.standard_library_tests.string_operations;
 
+using std.collection;
 using std.string;
 using std.bytes;
 using std.testing;
@@ -256,10 +257,17 @@ func a_loop_goes_through_the_characters_of_a_text()
         assert(last == '€');
     }
 
+    count = 0;
+
     for character in move rest
     {
         assert(character != 'a');
+
+        count += 1;
     }
+
+    assert(count == 2);
+    assert(std.collection.List<char>.from("aé€".characters()) == std.collection.List<char>.from(['a', 'é', '€']));
 }
 
 @test

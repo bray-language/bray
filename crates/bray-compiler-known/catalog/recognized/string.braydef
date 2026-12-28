@@ -151,7 +151,7 @@ scope StandardString at std.string {
         owner StandardCharactersIterator;
         identity name next;
 
-        surface { mut func next() -> char? {} }
+        surface { mut func next() -> char? borrows() {} }
     }
 }
 

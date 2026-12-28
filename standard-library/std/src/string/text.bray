@@ -91,6 +91,7 @@ impl CharactersIterator = Characters(Iterator)
     type Element = char;
 
     mut func next() -> char?
+        borrows()
     {
         let bytes: &[u8] = self.bytes;
         let start: usize = self.offset;

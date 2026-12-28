@@ -139,6 +139,20 @@ trusted func iterator_adapters_preserve_order()
 
     assert(value.0 == 0);
     assert(value.1 == 5);
+
+    let mut visited: usize = 0;
+    let mut expected: i32 = 8;
+
+    for (index, element) in std.collection.List<i32>.from([7, 8, 9])(Iterable).iterate().skip(count = 1).enumerate()
+    {
+        assert(index == visited);
+        assert(element == expected);
+
+        visited += 1;
+        expected += 1;
+    }
+
+    assert(visited == 2);
 }
 
 /// Counts the elements of a cursor that promises to end.
