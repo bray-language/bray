@@ -2,6 +2,7 @@ trusted module std.format;
 
 using std.memory;
 
+/// A value to print, together with the options for it.
 struct Argument<Value>
 {
     value: &Value;

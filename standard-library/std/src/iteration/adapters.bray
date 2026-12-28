@@ -1,17 +1,20 @@
 module std.iteration;
 
+/// Gives the first elements of an iterator. `take` creates it.
 struct Take<I, E>
 {
     internal mut source: I;
     internal mut remaining: usize;
 }
 
+/// Leaves out the first elements of an iterator. `skip` creates it.
 struct Skip<I, E>
 {
     internal mut source: I;
     internal mut remaining: usize;
 }
 
+/// Gives each element of an iterator with its index. `enumerate` creates it.
 struct Enumerate<I, E>
 {
     internal mut source: I;

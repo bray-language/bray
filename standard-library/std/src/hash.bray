@@ -3,31 +3,38 @@ module std.hash;
 using std.bytes;
 using std.numeric;
 
-const STABLE_INITIAL_STATE: u128 = 14695981039346656037;
+internal const STABLE_INITIAL_STATE: u128 = 14695981039346656037;
 
-const STABLE_MODULUS: u128 = 170141183460469231731687303715884105727;
+internal const STABLE_MODULUS: u128 = 170141183460469231731687303715884105727;
 
-const STABLE_MULTIPLIER: u128 = 1099511628211;
+internal const STABLE_MULTIPLIER: u128 = 1099511628211;
 
-const STABLE_LOW_BITS: u128 = u64.MAX as u128;
+internal const STABLE_LOW_BITS: u128 = u64.MAX as u128;
 
 // A block and its number of bytes stay below the modulus, so different blocks are different components.
-const BLOCK_BYTES: usize = 15;
+internal const BLOCK_BYTES: usize = 15;
 
+/// Takes the parts of a value and combines them into a hash.
 trait HashSink
 {
+    /// Adds the next part.
     mut func write(pos value: u128) -> unit;
 }
 
+/// Gives the parts of a value to a hash. Equal values give the same parts.
 trait Hashable<Sink>
 {
+    /// Writes every part that makes values different to `sink`.
     func contribute(pos sink: &mut Sink) -> unit;
 }
 
+/// Computes a hash that is the same in every run and on every system. It gives no protection against values that
+/// someone chose to have the same hash.
 struct StableHasher
 {
     internal mut state: u128;
 
+    /// Creates a hasher that has seen no value.
     const construct() -> Self
     {
         return
@@ -74,6 +81,7 @@ impl StableHasherSink = StableHasher(HashSink)
     }
 }
 
+/// Returns the hash of a value that `StableHasher` computes.
 func stable_hash<Value>(pos value: &Value) -> u128
     with(Value: Hashable<StableHasher>)
 {

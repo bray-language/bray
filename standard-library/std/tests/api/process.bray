@@ -371,12 +371,7 @@ func process_values_print_and_compare()
     let error: std.process.ChildError =
     {
         kind = Creation,
-        io =
-        {
-            kind = NotFound,
-            platform_code = 2,
-            transferred = 0,
-        },
+        io = std.io.IoError(NotFound, native_code = 2),
     };
 
     assert(printed(&error) == "the child process couldn't be created: not found (error 2)");
@@ -392,12 +387,7 @@ func process_values_print_and_compare()
     let other_cause: std.process.ChildError =
     {
         kind = Creation,
-        io =
-        {
-            kind = NotFound,
-            platform_code = 3,
-            transferred = 0,
-        },
+        io = std.io.IoError(NotFound, native_code = 3),
     };
 
     assert(error != other_kind);

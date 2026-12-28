@@ -515,6 +515,7 @@ impl ListWriteIterable = &mut List<T>(Iterable)
     }
 }
 
+/// Walks over the elements of a list and gives each of them away.
 struct MoveCursor<T>
 {
     internal mut values: List<T>;

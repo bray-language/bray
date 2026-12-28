@@ -1,22 +1,25 @@
 @target(target.identity.SYSTEM == "linux")
 trusted module std.os.linux;
 
+/// The number by which the system knows an open file. It doesn't close the file.
 @copy
 @layout(transparent)
 struct FileDescriptor
 {
     internal raw: i32;
 
+    /// Creates a value from the raw one of the system.
+    construct(pos raw: i32) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Returns the number.
     func value() -> i32
     {
         return self.raw;
     }
-}
-
-func file_descriptor(pos raw: i32) -> FileDescriptor
-{
-    return
-    {
-        raw = raw,
-    };
 }

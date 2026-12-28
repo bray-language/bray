@@ -27,7 +27,7 @@ trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Resul
         std.ffi.ForeignError
     >(relative_open);
 
-    assert(relative_error.kind() matches std.ffi.ForeignErrorKind.InvalidInput);
+    assert(relative_error.kind matches std.ffi.ForeignErrorKind.InvalidInput);
 
     let mut library: std.dynamic.DynamicLibrary = try std.dynamic.DynamicLibrary.open(
         std.dynamic.SystemLibrary.CRuntime,
@@ -45,7 +45,7 @@ trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Resul
         std.ffi.ForeignError
     >(invalid_result);
 
-    assert(invalid_error.kind() matches std.ffi.ForeignErrorKind.InvalidInput);
+    assert(invalid_error.kind matches std.ffi.ForeignErrorKind.InvalidInput);
 
     {
         let missing_name: bytes = b"bray_missing_symbol";
@@ -59,7 +59,7 @@ trusted func dynamic_libraries_resolve_typed_symbols_and_close_owners() -> Resul
             std.ffi.ForeignError
         >(missing);
 
-        assert(missing_error.kind() matches std.ffi.ForeignErrorKind.UnavailableSymbol);
+        assert(missing_error.kind matches std.ffi.ForeignErrorKind.UnavailableSymbol);
 
         let name: bytes = b"strlen";
 

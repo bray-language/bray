@@ -1,51 +1,47 @@
 @target(target.c.SIGNED_CHAR == "i8")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `signed char` when `target.c.SIGNED_CHAR` selects `i8`.
+/// A value of C `signed char`.
 struct SignedChar
 {
     internal raw: i8;
 
-    /// Returns the selected `i8` representation.
+    /// Creates the value from the Bray type that this target uses for C `signed char`.
+    const construct(pos raw: i8) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `signed char` can't hold it on this target.
+    construct from_integer(pos value: i128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<i8>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `signed char` has no room for on this target.
+    construct wrap_integer(pos value: i128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<i8>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> i8
     {
         return self.raw;
     }
-}
-
-/// Creates a C `signed char` wrapper from its exact `i8` representation.
-const func signed_char_exact(pos raw: i8) -> SignedChar
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `signed char` and reports `ConversionError.OutOfRange` when it does not fit.
-func signed_char_checked(pos value: i128) -> Result<SignedChar, ConversionError>
-{
-    if value < i8.MIN as i128 || value > i8.MAX as i128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<i8>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `signed char` by wrapping it to the selected `i8` representation.
-func signed_char_wrapping(pos value: i128) -> SignedChar
-{
-    return
-    {
-        raw = std.numeric.truncate_to<i8>(value)
-    };
 }

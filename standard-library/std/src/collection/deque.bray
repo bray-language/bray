@@ -419,6 +419,7 @@ impl DequeOrderedSequence = Deque<T>(std.order.OrderedSequence)
     }
 }
 
+/// Walks over the elements of a borrowed deque.
 struct DequeReadCursor<T>
 {
     internal values: &Deque<T>;
@@ -473,6 +474,7 @@ impl DequeReadIterable = &Deque<T>(Iterable)
     }
 }
 
+/// Walks over the elements of a deque that a program changes.
 struct DequeWriteCursor<T>
 {
     internal mut values: &mut Deque<T>;
@@ -529,6 +531,7 @@ impl DequeWriteIterable = &mut Deque<T>(Iterable)
     }
 }
 
+/// Walks over the elements of a deque and gives each of them away.
 struct DequeMoveCursor<T>
 {
     internal mut values: Deque<T>;

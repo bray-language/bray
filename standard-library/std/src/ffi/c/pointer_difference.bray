@@ -1,51 +1,47 @@
 @target(target.c.PTRDIFF == "isize")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `ptrdiff_t` when `target.c.PTRDIFF` selects `isize`.
+/// A value of C `ptrdiff_t`.
 struct PointerDifference
 {
     internal raw: isize;
 
-    /// Returns the selected `isize` representation.
+    /// Creates the value from the Bray type that this target uses for C `ptrdiff_t`.
+    const construct(pos raw: isize) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `ptrdiff_t` can't hold it on this target.
+    construct from_integer(pos value: i128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<isize>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `ptrdiff_t` has no room for on this target.
+    construct wrap_integer(pos value: i128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<isize>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> isize
     {
         return self.raw;
     }
-}
-
-/// Creates a C `ptrdiff_t` wrapper from its exact `isize` representation.
-const func pointer_difference_exact(pos raw: isize) -> PointerDifference
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `ptrdiff_t` and reports `ConversionError.OutOfRange` when it does not fit.
-func pointer_difference_checked(pos value: i128) -> Result<PointerDifference, ConversionError>
-{
-    if value < isize.MIN as i128 || value > isize.MAX as i128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<isize>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `ptrdiff_t` by wrapping it to the selected `isize` representation.
-func pointer_difference_wrapping(pos value: i128) -> PointerDifference
-{
-    return
-    {
-        raw = std.numeric.truncate_to<isize>(value)
-    };
 }

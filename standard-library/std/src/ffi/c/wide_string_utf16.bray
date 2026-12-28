@@ -85,5 +85,5 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
 
 trusted internal func push_utf16_unit(pos units: &mut std.collection.List<WideChar>, scalar: u32)
 {
-    units.push(wide_char_wrapping(scalar as u128));
+    units.push(WideChar.wrap_integer(scalar as u128));
 }

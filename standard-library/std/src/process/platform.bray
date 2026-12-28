@@ -77,7 +77,7 @@ internal func invalid_child_error(kind: ChildErrorKind) -> ChildError
     return
     {
         kind = kind,
-        io = internal std.io.io_error(kind = InvalidInput, native_code = 0, transferred = 0),
+        io = std.io.IoError(InvalidInput),
     };
 }
 

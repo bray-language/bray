@@ -5,6 +5,7 @@ using std.numeric;
 /// Searches and sorts a sequence whose elements have a total order and can be reached by index.
 trait OrderedSequence
 {
+    /// The type of the elements.
     type Element;
 
     /// Returns the number of elements.

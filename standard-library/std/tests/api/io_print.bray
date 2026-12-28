@@ -71,21 +71,16 @@ impl FailingTransferIo = FailingTransfer(std.io.Writer)
 
         self.accepted[2] = source[0];
 
-        return Error(
-            std.io.IoError
-            {
-                kind = if self.interrupted
-                {
-                    yield std.io.IoErrorKind.Interrupted;
-                }
-                else
-                {
-                    yield std.io.IoErrorKind.Exhausted;
-                },
-                platform_code = none,
-                transferred = 1,
-            }
-        );
+        let kind: std.io.IoErrorKind = if self.interrupted
+        {
+            yield std.io.IoErrorKind.Interrupted;
+        }
+        else
+        {
+            yield std.io.IoErrorKind.Exhausted;
+        };
+
+        return Error(std.io.IoError(kind, transferred = 1));
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
@@ -110,21 +105,16 @@ impl FailingReaderIo = FailingTransfer(std.io.Reader)
 
         destination[0] = 67;
 
-        return Error(
-            std.io.IoError
-            {
-                kind = if self.interrupted
-                {
-                    yield std.io.IoErrorKind.Interrupted;
-                }
-                else
-                {
-                    yield std.io.IoErrorKind.Exhausted;
-                },
-                platform_code = none,
-                transferred = 1,
-            }
-        );
+        let kind: std.io.IoErrorKind = if self.interrupted
+        {
+            yield std.io.IoErrorKind.Interrupted;
+        }
+        else
+        {
+            yield std.io.IoErrorKind.Exhausted;
+        };
+
+        return Error(std.io.IoError(kind, transferred = 1));
     }
 }
 
@@ -178,14 +168,7 @@ impl RecoveringWriterIo = RecoveringWriter(std.io.Writer)
         {
             self.fail_drain = false;
 
-            return Error(
-                std.io.IoError
-                {
-                    kind = std.io.IoErrorKind.Exhausted,
-                    platform_code = none,
-                    transferred = accepted,
-                }
-            );
+            return Error(std.io.IoError(std.io.IoErrorKind.Exhausted, transferred = accepted));
         }
 
         return Ok(accepted);
@@ -197,14 +180,7 @@ impl RecoveringWriterIo = RecoveringWriter(std.io.Writer)
         {
             self.fail_flush = false;
 
-            return Error(
-                std.io.IoError
-                {
-                    kind = std.io.IoErrorKind.Exhausted,
-                    platform_code = none,
-                    transferred = 0,
-                }
-            );
+            return Error(std.io.IoError(std.io.IoErrorKind.Exhausted));
         }
 
         return Ok(unit);

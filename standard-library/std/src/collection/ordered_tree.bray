@@ -13,6 +13,7 @@ internal const ORDERED_TREE_NODE_CAPACITY: usize = 2 * ORDERED_TREE_NODE_MINIMUM
 /// The number of children that a node has when it is full.
 internal const ORDERED_TREE_NODE_CHILDREN: usize = ORDERED_TREE_NODE_CAPACITY + 1;
 
+/// One end of a range of keys.
 union Bound<Value>
 {
     Unbounded;

@@ -1,51 +1,47 @@
 @target(target.c.CHAR == "u8")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `char` when `target.c.CHAR` selects `u8`.
+/// A value of C `char`.
 struct Char
 {
     internal raw: u8;
 
-    /// Returns the selected `u8` representation.
+    /// Creates the value from the Bray type that this target uses for C `char`.
+    const construct(pos raw: u8) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `char` can't hold it on this target.
+    construct from_integer(pos value: u128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<u8>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `char` has no room for on this target.
+    construct wrap_integer(pos value: u128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<u8>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> u8
     {
         return self.raw;
     }
-}
-
-/// Creates a C `char` wrapper from its exact `u8` representation.
-const func char_exact(pos raw: u8) -> Char
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `char` and reports `ConversionError.OutOfRange` when it does not fit.
-func char_checked(pos value: u128) -> Result<Char, ConversionError>
-{
-    if value > u8.MAX as u128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<u8>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `char` by wrapping it to the selected `u8` representation.
-func char_wrapping(pos value: u128) -> Char
-{
-    return
-    {
-        raw = std.numeric.truncate_to<u8>(value)
-    };
 }
