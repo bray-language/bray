@@ -181,9 +181,10 @@ impl Compilation {
         Ok(witnesses.into_iter().map(|(witness, _)| witness).collect())
     }
 
-    /// Adds the implementations that the conditions of `witnesses` need and that no substitution states. This happens
-    /// for a condition about the `Self` of a trait. Only the caller knows them, so it hands them over with the call.
-    pub(super) fn add_unstated_codegen_witnesses(
+    /// Adds the implementations that the conditions of `witnesses` need and that only the caller knows, so it hands them
+    /// over with the call. No substitution states those for a condition about the `Self` of a trait. What this package
+    /// selects anyway stays out, because the same function would otherwise have several identities.
+    pub(super) fn add_private_codegen_witnesses(
         &self,
         witnesses: &mut Vec<ImplementationInstanceId>,
         owner: &ConcreteCodegenInstance,
@@ -210,7 +211,7 @@ impl Compilation {
                 &available,
                 cancellation,
             )? {
-                if !stated && !witnesses.contains(&needed) {
+                if !stated && !witnesses.contains(&needed) && !self.selects_codegen_witness(needed, cancellation)? {
                     witnesses.push(needed);
                 }
 
@@ -219,6 +220,21 @@ impl Compilation {
         }
 
         Ok(())
+    }
+
+    /// Returns whether this package selects an implementation for what it provides.
+    fn selects_codegen_witness(
+        &self,
+        witness: ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, CodegenPreparationError> {
+        let requirement = self.concrete_codegen_witness_requirement(witness, cancellation)?;
+        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+
+        match selection.value() {
+            ImplementationSelection::Selected(selected) => Ok(self.realize_codegen_witness(*selected)? == witness),
+            _ => Ok(false),
+        }
     }
 
     /// Returns the implementation for each trait constraint of a declaration, and whether the substitution states it.
