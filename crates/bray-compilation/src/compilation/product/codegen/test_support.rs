@@ -56,7 +56,19 @@ pub(in crate::compilation::product) fn unchecked_imported_consumer(
     consumer_source: &str,
     native_links: &[bray_symbols::NativeLinkRequirement],
 ) -> crate::Compilation {
-    let package = PackageIdentity::try_new("example.dependency").expect("package identity");
+    let dependency = library_dependency("example.dependency", library_source, [], native_links);
+
+    consumer_of(consumer_source, [dependency], native_links)
+}
+
+/// Compiles a library and returns what a package that depends on it reads.
+pub(in crate::compilation::product) fn library_dependency(
+    package: &str,
+    source: &str,
+    dependencies: impl IntoIterator<Item = crate::DependencyInterfaceInput>,
+    native_links: &[bray_symbols::NativeLinkRequirement],
+) -> crate::DependencyInterfaceInput {
+    let package = PackageIdentity::try_new(package).expect("package identity");
     let product = InterfaceProductIdentity::try_new("library").expect("product identity");
 
     let identity = PackageInterfaceIdentity::try_new(
@@ -74,7 +86,7 @@ pub(in crate::compilation::product) fn unchecked_imported_consumer(
     let library = crate::Compilation::load(
         crate::CompilationRequest::with_options(
             package.clone(),
-            vec![crate::test_support::source_input(library_source, 0)],
+            vec![crate::test_support::source_input(source, 0)],
             crate::CompilationOptions::new(
                 crate::WorkerBudget::serial(),
                 bray_symbols::ProductKind::Library,
@@ -83,9 +95,9 @@ pub(in crate::compilation::product) fn unchecked_imported_consumer(
             .with_native_link_inputs(native_links.iter().cloned()),
         )
         .with_package_interface_export(export)
-        .with_dependency_interfaces([crate::test_support::runtime_standard_library_dependency(
-            &crate::SelectedTarget::baseline(),
-        )]),
+        .with_dependency_interfaces(dependencies.into_iter().chain([
+            crate::test_support::runtime_standard_library_dependency(&crate::SelectedTarget::baseline()),
+        ])),
     );
 
     assert!(!library.check_diagnostics().has_errors(), "{:#?}", library.check_diagnostics());
@@ -103,14 +115,20 @@ pub(in crate::compilation::product) fn unchecked_imported_consumer(
         PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
             .expect("implementation artifact");
 
-    let dependency =
-        crate::DependencyInterfaceInput::new(package, product, "dependency.brayi", interface.shared_bytes(), policy)
-            .with_implementation_artifact("dependency.brayimpl", Arc::new(implementation));
+    crate::DependencyInterfaceInput::new(package, product, "dependency.brayi", interface.shared_bytes(), policy)
+        .with_implementation_artifact("dependency.brayimpl", Arc::new(implementation))
+}
 
+/// Compiles a product that imports libraries, and leaves its errors to the caller.
+pub(in crate::compilation::product) fn consumer_of(
+    source: &str,
+    dependencies: impl IntoIterator<Item = crate::DependencyInterfaceInput>,
+    native_links: &[bray_symbols::NativeLinkRequirement],
+) -> crate::Compilation {
     crate::Compilation::load(
         crate::CompilationRequest::with_options(
             crate::test_support::package_identity(),
-            vec![crate::test_support::source_input(consumer_source, 0)],
+            vec![crate::test_support::source_input(source, 0)],
             crate::CompilationOptions::new(
                 crate::WorkerBudget::serial(),
                 bray_symbols::ProductKind::Executable,
@@ -118,9 +136,8 @@ pub(in crate::compilation::product) fn unchecked_imported_consumer(
             )
             .with_native_link_inputs(native_links.iter().cloned()),
         )
-        .with_dependency_interfaces([
-            dependency,
+        .with_dependency_interfaces(dependencies.into_iter().chain([
             crate::test_support::runtime_standard_library_dependency(&crate::SelectedTarget::baseline()),
-        ]),
+        ])),
     )
 }

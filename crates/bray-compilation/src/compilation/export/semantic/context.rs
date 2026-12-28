@@ -13,8 +13,8 @@ use bray_package_interface::{
     InterfaceTypeId, PackageInterfaceSurface,
 };
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericSubstitutionId,
-    ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ExternalSymbolKey, GenericOwnerId, GenericSubstitutionId,
+    ImplementationInstanceId, SemanticReference, SemanticValueStore, TraitApplicationId, TypeData, TypeExpressionTemplate, TypeId,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -42,6 +42,9 @@ macro_rules! export_acyclic_semantic_value {
 
 pub(super) use export_acyclic_semantic_value;
 
+/// The portable indices of semantic values, by the scope that they are exported for.
+pub(super) type ExportedIds<Id, Exported> = BTreeMap<(Option<GenericOwnerId>, Id), Exported>;
+
 #[derive(Clone, Copy)]
 pub(super) struct CheckedConstantExpression {
     pub(super) term: ConstantTermId,
@@ -55,13 +58,16 @@ pub(in crate::compilation::export) struct SemanticExporter<'a> {
     pub(super) keys: &'a BTreeMap<AnySymbolId, ExternalSymbolKey>,
     pub(in crate::compilation::export) values: &'a SemanticValueStore,
     pub(super) declaration: Option<AnySymbolId>,
-    pub(super) type_ids: BTreeMap<TypeId, InterfaceTypeId>,
-    pub(super) substitution_ids: BTreeMap<GenericSubstitutionId, InterfaceGenericSubstitutionId>,
-    pub(super) trait_application_ids: BTreeMap<TraitApplicationId, InterfaceTraitApplicationId>,
-    pub(super) callable_instance_ids: BTreeMap<CallableInstanceId, InterfaceCallableInstanceId>,
-    pub(super) implementation_instance_ids: BTreeMap<ImplementationInstanceId, InterfaceImplementationInstanceId>,
-    pub(super) constant_term_ids: BTreeMap<ConstantTermId, InterfaceConstantTermId>,
-    pub(super) constant_value_ids: BTreeMap<ConstantValueId, InterfaceConstantValueId>,
+    /// The declaration whose constraints decide what satisfies the constraints of the generic instances in it, if other
+    /// declarations can have other ones for the same instance.
+    pub(super) scope: Option<GenericOwnerId>,
+    pub(super) type_ids: ExportedIds<TypeId, InterfaceTypeId>,
+    pub(super) substitution_ids: ExportedIds<GenericSubstitutionId, InterfaceGenericSubstitutionId>,
+    pub(super) trait_application_ids: ExportedIds<TraitApplicationId, InterfaceTraitApplicationId>,
+    pub(super) callable_instance_ids: ExportedIds<CallableInstanceId, InterfaceCallableInstanceId>,
+    pub(super) implementation_instance_ids: ExportedIds<ImplementationInstanceId, InterfaceImplementationInstanceId>,
+    pub(super) constant_term_ids: ExportedIds<ConstantTermId, InterfaceConstantTermId>,
+    pub(super) constant_value_ids: ExportedIds<ConstantValueId, InterfaceConstantValueId>,
     pub(super) active_types: BTreeSet<TypeId>,
     pub(super) active_substitutions: BTreeSet<GenericSubstitutionId>,
     pub(super) active_constant_terms: BTreeSet<ConstantTermId>,
@@ -90,6 +96,7 @@ impl<'a> SemanticExporter<'a> {
             keys,
             values,
             declaration: None,
+            scope: None,
             type_ids: BTreeMap::new(),
             substitution_ids: BTreeMap::new(),
             trait_application_ids: BTreeMap::new(),
@@ -115,6 +122,35 @@ impl<'a> SemanticExporter<'a> {
         self.declaration = Some(declaration);
 
         self
+    }
+
+    /// Exports what belongs to a declaration, with the constraints that hold in it.
+    pub(super) fn within<T>(
+        &mut self,
+        declaration: AnySymbolId,
+        export: impl FnOnce(&mut Self) -> Result<T, PackageInterfaceExportError>,
+    ) -> Result<T, PackageInterfaceExportError> {
+        let scope = self
+            .compilation
+            .constraining_scope(declaration, &self.compilation.state.cancellation)
+            .map_err(super::super::fact_query_export_error)?;
+
+        let outer = std::mem::replace(&mut self.scope, scope);
+        let exported = export(self);
+
+        self.scope = outer;
+
+        exported
+    }
+
+    /// Returns the key of a semantic value in the maps of exported values. A value without generic parameters is the same
+    /// in every scope.
+    pub(super) fn scoped<Id: Copy>(
+        &self,
+        id: Id,
+        reference: impl Fn(Id) -> SemanticReference,
+    ) -> (Option<GenericOwnerId>, Id) {
+        (self.scope.filter(|_| self.values.is_generic(reference(id))), id)
     }
 
     pub(super) fn cyclic_semantic_value_error(
@@ -191,7 +227,7 @@ impl<'a> SemanticExporter<'a> {
 
         Ok(InterfaceCallableContract::new(
             self.symbol_reference(owner)?,
-            self.value(&contract)?,
+            self.within(owner, |export| export.value(&contract))?,
         ))
     }
 
@@ -220,7 +256,9 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         id: TypeId,
     ) -> Result<InterfaceTypeId, PackageInterfaceExportError> {
-        if let Some(id) = self.type_ids.get(&id) {
+        let key = self.scoped(id, SemanticReference::Type);
+
+        if let Some(id) = self.type_ids.get(&key) {
             return Ok(*id);
         }
 
@@ -245,7 +283,7 @@ impl<'a> SemanticExporter<'a> {
 
                 let exported = InterfaceTypeId::new(index(self.types.len())?);
                 self.types.push(ty);
-                self.type_ids.insert(id, exported);
+                self.type_ids.insert(key, exported);
 
                 Ok(exported)
             }

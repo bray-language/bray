@@ -359,7 +359,7 @@ impl Compilation {
 #[cfg(test)]
 mod tests {
     use super::super::super::codegen::test_support::{
-        imported_consumer, reachability_for_compilation, unchecked_imported_consumer,
+        consumer_of, imported_consumer, library_dependency, reachability_for_compilation, unchecked_imported_consumer,
     };
     use bray_diagnostics::{DiagnosticArg, DiagnosticKind, DiagnosticNote, DiagnosticNoteKind};
     use bray_ir::MirUnitKey;
@@ -882,6 +882,327 @@ mod tests {
                 reachability_for_compilation(&consumer, configuration.codegen_options());
             }
         }
+    }
+
+    /// The types of a library whose implementations need something of their type arguments, and `declarations`.
+    fn conditional_library(declarations: &str) -> String {
+        format!(
+            r#"
+            module templates;
+
+            trait Ending
+            {{
+                func end();
+            }}
+
+            struct Part<T>
+            {{
+                internal value: T;
+            }}
+
+            impl PartEnding = Part<T>(Ending)
+                with(T: Ending)
+            {{
+                func end()
+                {{
+                    self.value.end();
+                }}
+            }}
+
+            struct Holder<A>
+                with(A: Ending)
+            {{
+                internal value: A?;
+
+                func finish()
+                {{
+                    if let ?value = &self.value
+                    {{
+                        value.end();
+                    }}
+                }}
+            }}
+
+            struct Maker<T>
+            {{
+                internal value: T?;
+
+                {declarations}
+            "#
+        )
+    }
+
+    const MAKER: &str = "}
+
+            func maker<T>() -> Maker<T>
+            {
+                return { value = none };
+            }";
+
+    fn assert_generates_code(consumer: &crate::Compilation) {
+        assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+
+        for configuration in [
+            crate::BuildConfiguration::Development,
+            crate::BuildConfiguration::Release,
+        ] {
+            reachability_for_compilation(consumer, configuration.codegen_options());
+        }
+    }
+
+    #[test]
+    fn a_method_leaves_what_it_promises_to_its_caller() {
+        // The library has an implementation that could fit, but the condition of the method says nothing about it.
+        let composite = "func make() -> Holder<Part<T>>
+                    with(Part<T>: Ending)
+                {
+                    return { value = none };
+                }";
+
+        let parameter = "func make() -> Holder<T>
+                    with(T: Ending)
+                {
+                    return { value = none };
+                }";
+
+        let blanket = "trait Other
+            {
+                func other();
+            }
+
+            impl OtherEnding = T(Ending)
+                with(T: Other)
+            {
+                func end()
+                {
+                    self.other();
+                }
+            }";
+
+        let part = "example.dependency.templates.Part<Mine>";
+
+        for (method, more, subject) in [(composite, "", part), (parameter, blanket, "Mine")] {
+            for annotation in [
+                "",
+                ": example.dependency.templates.Holder<SUBJECT> ",
+            ] {
+                let consumer = r#"
+                    module app;
+
+                    using example.dependency.templates.Ending;
+                    using example.dependency.templates.Holder;
+                    using example.dependency.templates.Part;
+                    using example.dependency.templates.maker;
+
+                    struct Mine {}
+
+                    impl MineEnding = SUBJECT(example.dependency.templates.Ending)
+                    {
+                        func end() {}
+                    }
+
+                    func main()
+                    {
+                        let maker = example.dependency.templates.maker<Mine>();
+                        let mut made ANNOTATION= maker.make();
+
+                        made.finish();
+                    }
+                "#
+                .replace("ANNOTATION", annotation)
+                .replace("SUBJECT", subject);
+
+                let library = conditional_library(&format!("{method}\n{MAKER}\n{more}"));
+
+                assert_generates_code(&unchecked_imported_consumer(&library, &consumer, &[]));
+            }
+        }
+    }
+
+    #[test]
+    fn an_imported_implementation_fits_a_type_that_the_consumer_names() {
+        // `HolderClosing` needs `Part<T>: Ending`, which `T: Ending` gives it. The consumer selects the same for `Part<Mine>`.
+        let library = conditional_library(&format!(
+            "{MAKER}
+
+            trait Closing
+            {{
+                func close();
+            }}
+
+            impl HolderClosing = Holder<Part<T>>(Closing)
+                with(T: Ending)
+            {{
+                func close()
+                {{
+                    if let ?value = &self.value
+                    {{
+                        value.end();
+                    }}
+                }}
+            }}
+
+            struct Same<A>
+                with(A: Equatable<A>)
+            {{
+                internal value: A?;
+            }}
+
+            impl SameClosing = Same<T?>(Closing)
+                with(T: Equatable<T>)
+            {{
+                func close() {{}}
+            }}
+
+            func empty<A>() -> Holder<A>
+                with(A: Ending)
+            {{
+                return {{ value = none }};
+            }}
+
+            func same<A>() -> Same<A>
+                with(A: Equatable<A>)
+            {{
+                return {{ value = none }};
+            }}"
+        ));
+
+        assert_generates_code(&unchecked_imported_consumer(
+            &library,
+            r#"
+                module app;
+
+                using example.dependency.templates;
+
+                struct Mine {}
+
+                impl MineEnding = Mine(example.dependency.templates.Ending)
+                {
+                    func end() {}
+                }
+
+                func main()
+                {
+                    let held = example.dependency.templates.empty<example.dependency.templates.Part<Mine>>();
+                    let plain = example.dependency.templates.same<i32?>();
+
+                    held.close();
+                    plain.close();
+                }
+            "#,
+            &[],
+        ));
+    }
+
+    #[test]
+    fn a_package_passes_on_what_it_leaves_out_for_itself() {
+        // The middle package selects `LeafEnding` itself, but its own consumer imports neither implementation.
+        let base = library_dependency(
+            "example.dependency",
+            &conditional_library(&format!(
+                "{MAKER}
+
+                struct Leaf {{}}
+
+                impl LeafEnding = Leaf(Ending)
+                {{
+                    func end() {{}}
+                }}
+
+                func make() -> Holder<Part<Leaf>>
+                {{
+                    return {{ value = none }};
+                }}"
+            )),
+            [],
+            &[],
+        );
+
+        for import in ["", "using example.dependency.templates.LeafEnding;"] {
+            let middle = r#"
+                module middle;
+
+                using example.dependency.templates.make;
+                IMPORT
+
+                func run<U>(pos other: &U)
+                {
+                    let mut made = example.dependency.templates.make();
+
+                    made.finish();
+                }
+            "#
+            .replace("IMPORT", import);
+
+            let middle = library_dependency("example.middle", &middle, [base.clone()], &[]);
+
+            let consumer = consumer_of(
+                r#"
+                    module app;
+
+                    using example.middle.middle.run;
+
+                    struct Mine {}
+
+                    func main()
+                    {
+                        let mine: Mine = {};
+
+                        example.middle.middle.run<Mine>(&mine);
+                    }
+                "#,
+                [base.clone(), middle],
+                &[],
+            );
+
+            assert_generates_code(&consumer);
+        }
+    }
+
+    #[test]
+    fn an_endless_condition_is_not_followed() {
+        // Selection refuses `WrapShow` for `Wrap<T>`, so only the condition of the method satisfies the type.
+        library_dependency(
+            "example.dependency",
+            r#"
+                module templates;
+
+                trait Show
+                {
+                    func show();
+                }
+
+                struct Wrap<T>
+                {
+                    internal value: T?;
+                }
+
+                impl WrapShow = Wrap<T>(Show)
+                    with(Wrap<Wrap<T>>: Show)
+                {
+                    func show() {}
+                }
+
+                struct Boxed<A>
+                    with(A: Show)
+                {
+                    internal value: A?;
+                }
+
+                struct Maker<T>
+                {
+                    internal value: T?;
+
+                    func make() -> Boxed<Wrap<T>>
+                        with(Wrap<T>: Show)
+                    {
+                        return { value = none };
+                    }
+                }
+            "#,
+            [],
+            &[],
+        );
     }
 
     #[test]
