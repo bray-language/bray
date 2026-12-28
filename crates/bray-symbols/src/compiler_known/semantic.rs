@@ -83,6 +83,6 @@ mod tests {
         );
 
         assert_eq!(semantics.surface().kind(), semantics.descriptor().kind());
-        assert!(!semantics.surface().elements().is_empty());
+        assert!(semantics.surface().events().next().is_some());
     }
 }
