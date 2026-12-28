@@ -3,11 +3,12 @@ trusted module std.format;
 // The longest description of a failure, including its error code.
 internal const FAILURE_CAPACITY: usize = 128;
 
-/// Writes the description of a failure. The position in a text and the error code of the system follow it, if there are
-/// any.
+/// Writes the description of a failure. Its cause, the position in a text and the error code of the system follow it,
+/// if there are any.
 internal func write_failure<Destination>(
     pos destination: &mut Destination,
     pos description: string,
+    cause: string? = none,
     offset: usize? = none,
     code: i64? = none,
     options: &Options,
@@ -17,7 +18,13 @@ internal func write_failure<Destination>(
     let mut storage: bytes<FAILURE_CAPACITY> = [0; FAILURE_CAPACITY];
 
     // The width applies to the whole text, so its parts are joined first.
-    let length: usize = match render_failure(&mut storage[..], description = description, offset = offset, code = code)
+    let length: usize = match render_failure(
+        &mut storage[..],
+        description = description,
+        cause = cause,
+        offset = offset,
+        code = code
+    )
     {
         case Ok(written) { yield written; }
         case Error(_) { panic("the description of a failure is too long"); }
@@ -29,6 +36,7 @@ internal func write_failure<Destination>(
 internal func render_failure(
     pos storage: &mut [u8],
     description: string,
+    cause: string?,
     offset: usize?,
     code: i64?,
 ) -> Result<usize, FixedSinkError>
@@ -37,6 +45,12 @@ internal func render_failure(
     let options: Options = default_options();
 
     try sink.write(description.as_bytes());
+
+    if let ?text = cause
+    {
+        try sink.write(": ".as_bytes());
+        try sink.write(text.as_bytes());
+    }
 
     if let ?position = offset
     {

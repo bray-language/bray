@@ -1,10 +1,12 @@
 trusted module std.process;
 
-using internal std.platform;
 using std.collection;
+using std.format;
+using std.hash;
 using std.io;
 using std.memory;
 using std.path;
+using internal std.platform;
 using std.run;
 
 union ChildStreamPolicy
@@ -20,6 +22,7 @@ union EnvironmentPolicy
     InheritSnapshot;
 }
 
+@copy
 union ChildErrorKind
 {
     Creation;
@@ -28,16 +31,150 @@ union ChildErrorKind
     Reaping;
 }
 
+impl ChildErrorKindEquatable = ChildErrorKind(Equatable<ChildErrorKind>)
+{
+    func equals(pos rhs: &ChildErrorKind) -> bool
+    {
+        return child_error_tag(&self) == child_error_tag(rhs);
+    }
+}
+
+internal func child_error_tag(pos kind: &ChildErrorKind) -> u8
+{
+    return match kind
+    {
+        case ChildErrorKind.Creation { yield 0; }
+        case ChildErrorKind.Waiting { yield 1; }
+        case ChildErrorKind.Termination { yield 2; }
+        case ChildErrorKind.Reaping { yield 3; }
+    };
+}
+
+internal func child_error_text(pos kind: &ChildErrorKind) -> string
+{
+    return match kind
+    {
+        case ChildErrorKind.Creation { yield "the child process couldn't be created"; }
+        case ChildErrorKind.Waiting { yield "waiting for the child process failed"; }
+        case ChildErrorKind.Termination { yield "the child process couldn't be ended"; }
+        case ChildErrorKind.Reaping { yield "the child process couldn't be cleaned up"; }
+    };
+}
+
+impl ChildErrorKindFormat = ChildErrorKind(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(destination, child_error_text(&self), options = options);
+    }
+}
+
+@copy
 struct ChildError
 {
     kind: ChildErrorKind;
     io: std.io.IoError;
 }
 
+impl ChildErrorEquatable = ChildError(Equatable<ChildError>)
+{
+    func equals(pos rhs: &ChildError) -> bool
+    {
+        return self.kind == rhs.kind && self.io == rhs.io;
+    }
+}
+
+impl ChildErrorFormat = ChildError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(
+            destination,
+            child_error_text(&self.kind),
+            cause = internal std.io.error_kind_text(&self.io.kind),
+            code = self.io.platform_code,
+            options = options
+        );
+    }
+}
+
+/// How a process ended.
+@copy
 union ExitStatus
 {
+    /// The process ended by itself with this code, which is usually zero for success.
     Code(pos code: i32);
+    /// The system ended the process, for the reason with this number.
     TargetTermination(pos code: i64);
+}
+
+impl ExitStatusEquatable = ExitStatus(Equatable<ExitStatus>)
+{
+    func equals(pos rhs: &ExitStatus) -> bool
+    {
+        let (left_number, left_by_itself) = exit_status_parts(&self);
+        let (right_number, right_by_itself) = exit_status_parts(rhs);
+
+        return left_number == right_number && left_by_itself == right_by_itself;
+    }
+}
+
+impl ExitStatusHashable = ExitStatus(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        let (number, by_itself) = exit_status_parts(&self);
+
+        number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        by_itself(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Returns the number of a status, and whether the process ended by itself.
+internal func exit_status_parts(pos status: &ExitStatus) -> (i64, bool)
+{
+    return match status
+    {
+        case ExitStatus.Code(code) { yield (code as i64, true); }
+        case ExitStatus.TargetTermination(code) { yield (code, false); }
+    };
+}
+
+impl ExitStatusFormat = ExitStatus(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let (number, by_itself) = exit_status_parts(&self);
+
+        let label: string = if by_itself
+        {
+            yield "exit code ";
+        }
+        else
+        {
+            yield "ended by the system with code ";
+        };
+
+        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+
+        _ = text.write(label.as_bytes());
+        _ = number(std.format.Format<std.format.ByteSink>).format(&mut text, &std.format.Options());
+
+        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+    }
 }
 
 internal struct ChildCommandState
@@ -245,19 +382,14 @@ struct ChildProcess
 
 internal func inherited_environment() -> std.collection.List<EnvironmentEntry>
 {
-    let snapshot: Environment = environment();
-    let mut values: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
+    let mut entries: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
 
-    for index in 0..snapshot.length()
+    for entry in environment().entries().*
     {
-        match snapshot.entry_at(index)
-        {
-            case ?value { values.push(value); }
-            case none { panic("the environment has an entry for every index below its length"); }
-        }
+        entries.push(entry.clone());
     }
 
-    return values;
+    return entries;
 }
 
 trusted internal func remove_environment_entry(

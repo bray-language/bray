@@ -231,8 +231,8 @@ fn production_process_context_preserves_static_authority_on_every_platform() {
             "process_identity",
             "process_number",
             "identity_context",
-            "argument_context_table",
-            "environment_context_table",
+            "argument_context",
+            "environment_context",
             "directory_context",
         ] {
             let body = crate::test_support::source_function_lowering(&compilation, name);

@@ -368,7 +368,8 @@ trusted internal func environment_keys_equal(pos left: &[u8], pos right: &[u8]) 
     let left_bytes: usize = left.length();
     let right_bytes: usize = right.length();
 
-    if left_bytes % 2 != 0 || right_bytes % 2 != 0
+    // Upper and lower case of a unit are one unit each, so equal keys have the same length.
+    if left_bytes % 2 != 0 || right_bytes != left_bytes
     {
         return false;
     }
