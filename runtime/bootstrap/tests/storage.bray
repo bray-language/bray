@@ -81,6 +81,8 @@ trusted func released_storage_serves_the_next_frame()
     trusted release(&descriptors[0], next);
     trusted release(&descriptors[1], second);
 
+    permit_frames(frames);
+
     trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.discharge(2, frames = frames);
 }
 

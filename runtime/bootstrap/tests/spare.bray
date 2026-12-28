@@ -1,5 +1,5 @@
 @target(target.platform.native_threads)
-trusted module bray.runtime.bootstrap.tests.spare;
+module bray.runtime.bootstrap.tests.spare;
 
 using core.atomic;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare;
@@ -26,10 +26,10 @@ func a_claim_can_collect_the_records_of_every_other_thread()
         core.atomic.store<usize, 0>(&spare.shares[index].records, 5);
     }
 
-    let all = spare.shares.length() * 5;
+    let every_record = spare.shares.length() * 5;
 
-    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, all + 1));
-    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, all));
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, every_record + 1));
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, every_record));
 }
 
 @test
