@@ -90,6 +90,59 @@ impl Compilation {
         self.resolve_member_selector(site, semantics, receiver, selector, diagnostics)
     }
 
+    /// Selects the member called `name` of a trait that one of the receiver's types implements, or reports why there is
+    /// none.
+    fn resolve_trait_member_selector(
+        &self,
+        site: &OperationSite<'_, '_>,
+        semantics: &bray_bound_tree::CheckedExpressionSemantics,
+        (receiver, subjects): (BoundExpressionId, &[TypeId]),
+        (selector, name): (&BoundMemberSelector, &bray_symbols::SymbolName),
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let previous_diagnostics = diagnostics.len();
+        let mut unavailable = DiagnosticBag::new();
+
+        let mut resolution = self.resolve_participating_trait_member_operation(
+            site,
+            semantics,
+            receiver,
+            subjects,
+            name,
+            &mut unavailable,
+        )?;
+
+        // A constraint can say that the type implements a trait where no implementation is known.
+        if resolution.is_none() {
+            resolution = self.resolve_constrained_member_operation(
+                site,
+                semantics,
+                receiver,
+                *subjects.last().expect("an access has a subject"),
+                name,
+                diagnostics,
+            )?;
+        }
+
+        if resolution.is_none() || !unavailable.has_errors() {
+            diagnostics.add_range(unavailable);
+        }
+
+        if resolution.is_none() && diagnostics.len() == previous_diagnostics {
+            diagnostics.add(match self.unimported_member_diagnostic(site, subjects, name)? {
+                Some(unimported) => unimported,
+                None => super::super::query::member_selection_diagnostic(
+                    site.unit,
+                    site.expression,
+                    selector,
+                    DiagnosticKind::BindingUnresolvedName,
+                ),
+            });
+        }
+
+        Ok(resolution)
+    }
+
     /// Selects the member that `selector` names on `receiver`, for the member access at `site`.
     pub(super) fn resolve_member_selector(
         &self,
@@ -170,10 +223,15 @@ impl Compilation {
                 self.compiler_provided_surface(binding_context, "SequenceSurface")?
             }
             TypeData::Nullable(_) => self.compiler_provided_surface(binding_context, "NullableSurface")?,
+            // Types such as tuples have no members but those of the traits that they implement.
             _ => {
-                report(DiagnosticKind::CheckingNoApplicableCandidate, diagnostics);
-
-                return Ok(None);
+                return self.resolve_trait_member_selector(
+                    site,
+                    semantics,
+                    (receiver, &subjects),
+                    (selector, name),
+                    diagnostics,
+                );
             }
         };
 
@@ -186,42 +244,13 @@ impl Compilation {
         let member = match surface.value().lookup(name.as_str()) {
             MemberLookupResult::Found(member) => member,
             MemberLookupResult::NotFound => {
-                let previous_diagnostics = diagnostics.len();
-                let mut unavailable = DiagnosticBag::new();
-
-                let mut resolution = self.resolve_participating_trait_member_operation(
+                return self.resolve_trait_member_selector(
                     site,
                     semantics,
-                    receiver,
-                    &subjects,
-                    name,
-                    &mut unavailable,
-                )?;
-
-                // A constraint can say that the type implements a trait where no implementation is known.
-                if resolution.is_none() {
-                    resolution = self.resolve_constrained_member_operation(
-                        site,
-                        semantics,
-                        receiver,
-                        receiver_type,
-                        name,
-                        diagnostics,
-                    )?;
-                }
-
-                if resolution.is_none() || !unavailable.has_errors() {
-                    diagnostics.add_range(unavailable);
-                }
-
-                if resolution.is_none() && diagnostics.len() == previous_diagnostics {
-                    match self.unimported_member_diagnostic(site, &subjects, name)? {
-                        Some(unimported) => diagnostics.add(unimported),
-                        None => report(DiagnosticKind::BindingUnresolvedName, diagnostics),
-                    }
-                }
-
-                return Ok(resolution);
+                    (receiver, &subjects),
+                    (selector, name),
+                    diagnostics,
+                );
             }
             MemberLookupResult::WrongKind(_)
             | MemberLookupResult::Ambiguous(_)

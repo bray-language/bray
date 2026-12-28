@@ -1,0 +1,73 @@
+trusted module std.collection;
+
+using std.hash;
+
+impl ListHashable = List<T>(std.hash.Hashable<Sink>)
+    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.as_slice().*(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl StackHashable = Stack<T>(std.hash.Hashable<Sink>)
+    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.as_slice().*(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl DequeHashable = Deque<T>(std.hash.Hashable<Sink>)
+    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.length()(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+
+        for element in self
+        {
+            element.contribute(&mut sink.*);
+        }
+    }
+}
+
+impl QueueHashable = Queue<T>(std.hash.Hashable<Sink>)
+    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.as_deque().*(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl OrderedSetHashable = OrderedSet<T>(std.hash.Hashable<Sink>)
+    with(T: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.length()(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+
+        for element in self
+        {
+            element.contribute(&mut sink.*);
+        }
+    }
+}
+
+impl OrderedMapHashable = OrderedMap<Key, Value>(std.hash.Hashable<Sink>)
+    with(Key: std.hash.Hashable<Sink>, Value: std.hash.Hashable<Sink>, Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.length()(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+
+        for (key, value) in self
+        {
+            key.contribute(&mut sink.*);
+            value.contribute(&mut sink.*);
+        }
+    }
+}

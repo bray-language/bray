@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bray_binder::SymbolQueryProvider;
+use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{BoundReferenceTarget, BoundUnitKey, BoundUnitKind};
 use bray_checker::{ExecutionCondition, ExecutionDomain, execution_condition_term};
 use bray_declarations::SyntaxAnchor;
@@ -10,13 +10,13 @@ use bray_source::SourceSpan;
 use bray_symbols::{
     AccessClauses, AnySymbolId, CallableContractClause, CallableContractsQuery, CallableDefinitionId,
     CallableExecutionContract, CallableExecutionDomain, CallableInstanceData, CallableSignatureQuery, CallableSymbolId,
-    ConditionalExecutionContract, ConstantBinaryOperation, ConstantTermData, ConstantTermId, ProofOutcome,
-    SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, TypeData,
+    ConditionalExecutionContract, ConstantBinaryOperation, ConstantTermData, ConstantTermId, GenericSubstitutionId,
+    ProofOutcome, SymbolOrdinal, SymbolOrigin, SymbolQueryRequest, TypeData,
 };
 
 use crate::compilation::binder::{
-    ContractOwner, binding_query_error, guarded_access_clauses, static_group_predicate_clauses, static_guard_groups,
-    type_group_clauses,
+    ContractOwner, binding_query_error, guarded_access_clauses, present_result_guards, static_group_predicate_clauses,
+    static_guard_groups, type_group_clauses,
 };
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
@@ -187,8 +187,7 @@ impl Compilation {
             .collect())
     }
 
-    /// Returns what a callable's declaration promises in each `when(...)` group with a static guard. A built-in declaration
-    /// has none here: its guards are decided where its promises are.
+    /// Returns what a callable's declaration promises in each `when(...)` group with a static guard.
     pub(in crate::compilation) fn conditional_contracts(
         &self,
         callable: CallableSymbolId,
@@ -197,10 +196,6 @@ impl Compilation {
         let symbol = callable.into_any();
         let context = self.binding_context(cancellation)?;
         let origin = self.symbol_graph()?.symbol_origin(symbol);
-
-        if origin == Some(SymbolOrigin::CompilerKnown) {
-            return Ok(Arc::from([]));
-        }
 
         if origin != Some(SymbolOrigin::Source) {
             let contract = context
@@ -278,6 +273,60 @@ impl Compilation {
         Ok(contracts.into())
     }
 
+    /// Returns what a built-in declaration promises in each `when(...)` group with a static guard: that it returns a
+    /// value. Its clauses have no units, and no built-in declaration promises anything else there.
+    pub(in crate::compilation) fn built_in_conditional_contracts(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<[ConditionalExecutionContract]>, FactQueryError> {
+        let symbol = callable.into_any();
+        let context = self.binding_context(cancellation)?;
+        let groups = present_result_guards(&context, symbol).map_err(binding_query_error)?;
+
+        if groups.is_empty() {
+            return Ok(Arc::from([]));
+        }
+
+        let values = self.semantic_value_store()?;
+        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+
+        let result = self
+            .declared_result(symbol, None, cancellation)?
+            .expect("a built-in declaration that promises a value returns `T?`");
+
+        let present = execution_condition_term(
+            values,
+            &bray_checker::present_result_condition(values, result),
+            &self.execution_callable_inputs(symbol, cancellation)?,
+            boolean,
+        )
+        .map_err(FactQueryError::SemanticValueStore)?
+        .expect("the presence of a result has a term");
+
+        groups
+            .into_iter()
+            .map(|chain| {
+                let (group, _) = *chain.last().expect("a group with a static guard is on its own way");
+
+                let postconditions =
+                    static_group_predicate_clauses(&context, callable, group).map_err(binding_query_error)?;
+
+                Ok(ConditionalExecutionContract {
+                    conditions: chain.into_iter().map(|(_, condition)| condition).collect(),
+                    postconditions: postconditions.into_parts().0.into(),
+                    domains: Arc::from([CallableExecutionDomain {
+                        ordinal: contract_ordinal(symbol, 0)?,
+                        entry: Arc::from([]),
+                        properties: Arc::from([]),
+                        postconditions: Arc::from([(contract_ordinal(symbol, 0)?, present)]),
+                        clauses: AccessClauses::default(),
+                    }]),
+                })
+            })
+            .collect()
+    }
+
     /// Returns what the callers of a callable rely on in each `when(...)` group with a static guard: what its declaration
     /// promises there, and what the trait member that it fulfills does.
     pub(in crate::compilation) fn reliable_contracts(
@@ -339,14 +388,21 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Vec<ConditionalExecutionContract>, FactQueryError> {
         let contracts = self.reliable_contracts(callable.definition().callable_symbol(), cancellation)?;
+
+        if contracts.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let substitutions = self.condition_substitutions(callable, cancellation)?;
         let mut holding = Vec::new();
 
         for contract in contracts.iter() {
             let mut holds = true;
 
             for condition in contract.conditions.iter() {
-                holds =
-                    holds && self.static_condition_holds(*condition, callable.substitution(), known, cancellation)?;
+                for substitution in &substitutions {
+                    holds = holds && self.static_condition_holds(*condition, *substitution, known, cancellation)?;
+                }
             }
 
             if holds {
@@ -365,17 +421,25 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Vec<ConditionalExecutionContract>, FactQueryError> {
         let contracts = self.reliable_contracts(callable.definition().callable_symbol(), cancellation)?;
+
+        if contracts.is_empty() {
+            return Ok(Vec::new());
+        }
+
         let known = KnownConditions::default();
+        let substitutions = self.condition_substitutions(callable, cancellation)?;
         let mut possible = Vec::new();
 
         for contract in contracts.iter() {
             let mut is_possible = true;
 
             for condition in contract.conditions.iter() {
-                let condition = self.applied_condition(*condition, callable.substitution(), cancellation)?;
+                for substitution in &substitutions {
+                    let condition = self.applied_condition(*condition, *substitution, cancellation)?;
 
-                is_possible = is_possible
-                    && self.static_condition_outcome(condition, &known, cancellation)? != ProofOutcome::Disproven;
+                    is_possible = is_possible
+                        && self.static_condition_outcome(condition, &known, cancellation)? != ProofOutcome::Disproven;
+                }
             }
 
             if is_possible {
@@ -384,6 +448,24 @@ impl Compilation {
         }
 
         Ok(possible)
+    }
+
+    /// Returns the substitutions under which the static guards of a callable have to hold: one for each element in a
+    /// built-in implementation for tuples, and the callable's own otherwise.
+    fn condition_substitutions(
+        &self,
+        callable: CallableInstanceData,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<GenericSubstitutionId>, FactQueryError> {
+        let owner = self
+            .binding_context(cancellation)?
+            .containing_symbol(callable.definition().symbol())
+            .map_err(binding_query_error)?;
+
+        match owner {
+            Some(owner) => self.element_substitutions(owner, callable.substitution()),
+            None => Ok(vec![callable.substitution()]),
+        }
     }
 
     /// Returns the entry domains that a declaration states, without the ones whose conditions have no term. Those

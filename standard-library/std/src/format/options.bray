@@ -1,5 +1,6 @@
 trusted module std.format;
 
+@copy
 union Radix
 {
     Binary;
@@ -9,6 +10,7 @@ union Radix
     HexadecimalUppercase;
 }
 
+@copy
 union Alignment
 {
     Left;
@@ -16,6 +18,7 @@ union Alignment
     Right;
 }
 
+@copy
 union Sign
 {
     NegativeOnly;
@@ -23,12 +26,14 @@ union Sign
     Space;
 }
 
+@copy
 union Escaping
 {
     Raw;
     Quoted;
 }
 
+@copy
 struct Options
 {
     radix: Radix;

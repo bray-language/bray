@@ -339,7 +339,7 @@ impl Compilation {
     }
 
     /// Returns the type of what a callable declaration returns, with the generic arguments that are given.
-    fn declared_result(
+    pub(in crate::compilation::execution_guarantees) fn declared_result(
         &self,
         declaration: AnySymbolId,
         arguments: Option<GenericSubstitutionId>,

@@ -69,6 +69,10 @@ A `Deque<T>` keeps its order when the elements wrap around the end of its storag
 added first. Both are iterated in the order in which `pop` and `pop_first` return their values. `into_list` and
 `into_deque` return the wrapped collection.
 
+Two collections of the same type are equal when they have equal elements at the same positions. `<` compares the
+elements by position, and the first pair that differs decides. When one collection runs out first, it is the smaller
+one. The capacity and the place of the elements in memory don't matter.
+
 When a sequence collection ends or is cleared, it ends its remaining elements from the last one to the first one. A
 stack ends them from top to bottom.
 
@@ -101,6 +105,10 @@ Ordered collections require a consistent, transitive total key ordering. They it
 traversal is explicit. Range bounds distinguish inclusion and exclusion. Lookup, insertion, and removal are logarithmic,
 including for already sorted input.
 
+Two hash collections are equal when they have the same keys, and maps also need an equal value for each key. A hash
+collection has no order, so it supports neither `<` nor hashing. Two ordered collections compare their elements or
+entries in the order of their keys, as sequences do. An entry compares its key first, then its value.
+
 ## Hashing and ordering
 
 Equal values under the selected equality policy must contribute equal hashes under its matching hashing policy. A hash
@@ -119,6 +127,10 @@ A string contributes its UTF-8 bytes in blocks of 15. Each component holds the b
 in the lowest eight bits, and the number of bytes in the block from bit 120 on. The last block always has fewer than 15
 bytes. It is empty when the byte length is a multiple of 15.
 
+A slice, a sequence collection or an ordered collection contributes its length and then its elements in order. An entry
+of a map contributes its key and then its value. Arrays and tuples contribute only their elements, because their type
+gives their number. A nullable value contributes `true` and then its value, or only `false` for `none`.
+
 Stable and unstable sorting are distinct policies. Comparisons must use one consistent ordering with transitive results.
 Reversing a comparison must reverse `Less` and `Greater` and preserve `Equal`. Algorithms do not repair inconsistent
 callbacks. Formatting or tests cannot assume stable order for an unordered container.
@@ -129,6 +141,18 @@ Formatting options retain typed radix, precision, width, alignment, sign, and es
 uses defaults, and named options override them. Omitted precision differs from an explicit zero. Formatting streams to a
 sink, while convenience operations returning a string make allocation explicit. Equal values and options produce equal
 output when the value's ordering contract is defined.
+
+### Values with parts
+
+A slice, an array or a sequence collection formats as its elements in square brackets, such as `[1, 2]`. A set uses
+curly braces, such as `{1, 2}`, and a map gives each entry as `key: value`, such as `{1: 5, 2: 7}`. A tuple uses
+parentheses, such as `(1, 2)`. A comma and a space separate the parts.
+
+The options apply to each part, not to the whole text. With width three, the list `[1, 2]` formats as `[  1,   2]`. A
+text within such a value is always quoted, so that a comma in the text can't be taken for the end of a part.
+
+A nullable value formats as its content, or as `none`. The options apply to both, and a text isn't quoted for being
+nullable.
 
 ### Real and complex values
 

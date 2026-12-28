@@ -132,6 +132,12 @@ impl Compilation {
                     continue;
                 };
 
+                // Another implementation that provides the same is a candidate through its own header, which can spell the
+                // length of an array differently.
+                if values.implementation_instance_data(*witness).definition() != header.implementation() {
+                    continue;
+                }
+
                 let candidate = (subject_type, application, member, requirement, *witness);
 
                 if !candidates.contains(&candidate) {
