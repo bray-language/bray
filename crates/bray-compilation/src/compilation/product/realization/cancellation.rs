@@ -87,7 +87,7 @@ fn observes_cancellation(mir: &MirUnit) -> bool {
             MirTerminatorKind::InlineAssembly(_)
             | MirTerminatorKind::Suspend { .. }
             | MirTerminatorKind::ForwardRunResult { .. } => true,
-            // A cancellation only gets here from an operation or a call that observed it.
+            // These end a function as cancelled without asking whether the current run is.
             MirTerminatorKind::PropagateCancellation { .. }
             | MirTerminatorKind::CancelCurrentRun { .. }
             | MirTerminatorKind::Goto(_)

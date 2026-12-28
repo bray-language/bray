@@ -59,10 +59,8 @@ fn only_a_destructor_that_can_observe_a_cancellation_is_shielded_from_it() {
         .native_symbol()
         .expect("the cleanup shield has a native symbol");
 
-    for (body, is_shielded) in [
-        ("if limit > 3 { panic(\"above the limit\"); }", false),
-        ("let outcome: RunResult<unit> = Cancelled; try outcome;", true),
-    ] {
+    // The function behind the field can be any function.
+    for (check, is_shielded) in [("check", false), ("self.other", true)] {
         let ir = library_ir(
             &format!(
                 "
@@ -70,22 +68,23 @@ fn only_a_destructor_that_can_observe_a_cancellation_is_shielded_from_it() {
 
                 func check(pos limit: u32)
                 {{
-                    {body}
+                    if limit > 3 {{ panic(\"above the limit\"); }}
                 }}
 
                 public struct Checked
                 {{
                     limit: u32;
+                    other: func(pos limit: u32);
 
                     destruct()
                     {{
-                        check(self.limit);
+                        {check}(self.limit);
                     }}
                 }}
 
-                public func end_checked(pos limit: u32)
+                public func end_checked(pos limit: u32, other: func(pos limit: u32))
                 {{
-                    let checked: Checked = {{ limit = limit }};
+                    let checked: Checked = {{ limit = limit, other = other }};
                 }}
                 "
             ),
@@ -96,7 +95,7 @@ fn only_a_destructor_that_can_observe_a_cancellation_is_shielded_from_it() {
             .into_iter()
             .any(|function| function.lines().any(|line| line.contains("call ") && line.contains(shield)));
 
-        assert_eq!(is_shielding, is_shielded, "{body}: {ir}");
+        assert_eq!(is_shielding, is_shielded, "{check}: {ir}");
     }
 }
 
