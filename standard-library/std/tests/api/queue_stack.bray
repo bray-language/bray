@@ -2,21 +2,6 @@ trusted module bray.standard_library_tests.queue_stack;
 
 using core.atomic;
 using std.collection;
-using std.collection.DequeMoveCursorIterator;
-using std.collection.DequeReadCursorIterator;
-using std.collection.DequeWriteCursorIterator;
-using std.collection.QueueMoveIterable;
-using std.collection.QueueReadIterable;
-using std.collection.QueueWriteIterable;
-using std.collection.StackMoveCursorFinite;
-using std.collection.StackMoveCursorIterator;
-using std.collection.StackMoveIterable;
-using std.collection.StackReadCursorFinite;
-using std.collection.StackReadCursorIterator;
-using std.collection.StackReadIterable;
-using std.collection.StackWriteCursorFinite;
-using std.collection.StackWriteCursorIterator;
-using std.collection.StackWriteIterable;
 using std.testing;
 
 @test

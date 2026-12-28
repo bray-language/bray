@@ -5,7 +5,6 @@ using core.atomic;
 using std.run;
 using std.task;
 using std.thread;
-using std.thread.IdEquatable;
 
 @abi(c)
 @symbol(name = "bray_native_exit")

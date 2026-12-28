@@ -5,14 +5,6 @@ using std.hash;
 using std.numeric;
 using std.testing;
 using std.time;
-using std.time.DateComparable;
-using std.time.DateEquatable;
-using std.time.DateHashable;
-using std.time.DurationComparable;
-using std.time.DurationEquatable;
-using std.time.LocalDateTimeEquatable;
-using std.time.TimestampComparable;
-using std.time.TimestampEquatable;
 
 func date(pos year: i32, pos month: u32, pos day: u32) -> std.time.Date
 {

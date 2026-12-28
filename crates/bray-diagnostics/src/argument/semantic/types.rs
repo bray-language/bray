@@ -36,6 +36,11 @@ impl DiagnosticArg {
     pub const fn first_value_type(ty: DiagnosticType) -> Self {
         Self::new(DiagnosticArgName::FirstValueType, DiagnosticArgValue::Type(ty))
     }
+
+    /// Creates an argument for the type of the other of two declarations that conflict.
+    pub const fn conflicting_type(ty: DiagnosticType) -> Self {
+        Self::new(DiagnosticArgName::ConflictingType, DiagnosticArgValue::Type(ty))
+    }
 }
 
 /// One source-visible named type retained by structured diagnostics.

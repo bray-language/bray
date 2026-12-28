@@ -2,16 +2,9 @@ trusted module bray.standard_library_tests.path;
 
 using std.bytes;
 using std.format;
-using std.format.TextSinkFormatting;
 using std.hash;
 using std.memory;
 using std.path;
-using std.path.NativeTextComparable;
-using std.path.NativeTextEquatable;
-using std.path.PathComparable;
-using std.path.PathEquatable;
-using std.path.PathFormat;
-using std.path.PathHashable;
 using internal std.platform;
 using std.string;
 using std.testing;

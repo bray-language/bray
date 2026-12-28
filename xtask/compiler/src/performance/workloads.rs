@@ -131,8 +131,7 @@ pub(super) const HASH_MAP_GROWTH_AND_HEALTHY_LOOKUP: Workload = Workload {
     source: r#"module hash_map_growth_and_healthy_lookup;
 
 using std.collection;
-using std.hash.StableHasherSink;
-using std.hash.U64Hashable;
+using std.hash;
 using std.memory;
 
 func main()
@@ -185,7 +184,6 @@ pub(super) const HASH_MAP_COLLISION_LOOKUP: Workload = Workload {
 
 using std.collection;
 using std.hash;
-using std.hash.StableHasherSink;
 using std.memory;
 
 struct CollisionKey
@@ -391,8 +389,6 @@ pub(super) const UNSTABLE_SORT: Workload = Workload {
     source: r#"module unstable_sort;
 
 using std.collection;
-using std.collection.ListElementIndex;
-using std.collection.ListOrderedSequence;
 using std.memory;
 using std.order;
 
@@ -438,7 +434,6 @@ pub(super) const TEXT_CHARACTERS: Workload = Workload {
     source: r#"module text_characters;
 
 using std.string;
-using std.string.ScalarCursorIterator;
 
 func main()
 {

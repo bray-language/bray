@@ -98,7 +98,6 @@ pub enum DiagnosticSemanticData {
     /// Implementations.
     Implementation,
     /// Implementation using clauses.
-    ImplementationUsing,
     /// Imported templates.
     ImportedTemplate,
     /// Iteration protocols.
@@ -147,7 +146,6 @@ impl DiagnosticSemanticData {
             Self::GenericConstraint => "generic_constraint",
             Self::GenericSubstitution => "generic_substitution",
             Self::Implementation => "implementation",
-            Self::ImplementationUsing => "implementation_using",
             Self::ImportedTemplate => "imported_template",
             Self::IterationProtocol => "iteration_protocol",
             Self::IterationSource => "iteration_source",

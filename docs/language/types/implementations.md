@@ -1413,15 +1413,12 @@ For a given coherence domain, the exact coherence key for a trait implementation
 
 Any package can declare a trait implementation for any reachable implementing subject and trait application.
 
-An implementation participates in a coherence domain only when the implementation is declared in that domain or
-explicitly made visible in it.
+An implementation participates in a coherence domain only when it is declared in that domain or when a `using`
+declaration of that domain [brings it in](../modules-and-packages/using-declarations.md#trait-implementations). It then
+participates in the whole domain, not only in the module with the `using` declaration.
 
-A package dependency makes implementation declarations reachable for explicit visibility.
-
-A package dependency does not silently make dependency implementations participate in the dependent coherence domain.
-
-Transitive dependency implementations do not participate unless using declarations or re-exports explicitly make them
-visible according to module and implementation coherence rules.
+A package dependency does not silently make dependency implementations participate in the dependent coherence domain. The
+same holds for the implementations of its own dependencies.
 
 [Built-in implementations](../built-ins-and-standard-library/built-in-trait-implementations.md) participate in every
 coherence domain without a `using` declaration.

@@ -24,8 +24,7 @@ pub use entry::{
     bind_predicate_clause_expressions, bind_predicate_definition, bind_runtime_default, bind_target_gate,
 };
 pub use lookup::{
-    BoundImplementationUsing, ImportedPathRoot, NameAccess, NamedPath, access_path_tokens, bind_implementation_using,
-    bind_named_trait_implementation_path, bind_owner_static, bind_owner_surface_path,
+    ImportedPathRoot, NameAccess, NamedPath, access_path_tokens, bind_owner_static, bind_owner_surface_path,
     bind_surface_path_with_member_lookup, can_access_symbol, check_member_access, member_name_candidates,
     module_path_candidates, using_covers_path, using_scope_contains,
 };

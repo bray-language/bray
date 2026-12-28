@@ -2,26 +2,6 @@ module bray.standard_library_tests.simd;
 
 using std.numeric;
 using std.simd;
-using std.simd.SimdAdd;
-using std.simd.SimdBitAnd;
-using std.simd.SimdBitNot;
-using std.simd.SimdBitOr;
-using std.simd.SimdBitXor;
-using std.simd.SimdConvert;
-using std.simd.SimdElementIndex;
-using std.simd.SimdEquatable;
-using std.simd.SimdI16Negate;
-using std.simd.SimdMaskBitAnd;
-using std.simd.SimdMaskBitNot;
-using std.simd.SimdMaskBitOr;
-using std.simd.SimdMaskBitXor;
-using std.simd.SimdMaskEquatable;
-using std.simd.SimdMultiply;
-using std.simd.SimdR32Negate;
-using std.simd.SimdR64Divide;
-using std.simd.SimdShiftLeft;
-using std.simd.SimdShiftRight;
-using std.simd.SimdSubtract;
 
 /// Runs integer operations on eight elements and mixes their results into one value.
 const func integer_digest(pos left: [i16; 8], pos right: [i16; 8]) -> u64

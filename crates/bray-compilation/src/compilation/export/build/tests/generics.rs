@@ -1192,8 +1192,6 @@ fn a_package_reports_the_overlap_that_its_own_implementation_makes() {
         let source = format!(
             "module app;
             using example.package.api;
-            using internal example.package.api.MarkedShown;
-            using internal example.package.api.BufferShown;
             struct Own {{ value: usize; }}
             {implementation}"
         );
@@ -1201,5 +1199,12 @@ fn a_package_reports_the_overlap_that_its_own_implementation_makes() {
         let consumer = execution_consumer(&provider, &source);
 
         bray_testing::assert_goal_state_diagnostic_outcome(consumer.check_diagnostics(), expected, &source);
+
+        // One `using` brings in both implementations, so the conflict has one place.
+        assert_eq!(
+            consumer.check_diagnostics().iter().count(),
+            usize::from(expected.is_some()),
+            "{source}"
+        );
     }
 }

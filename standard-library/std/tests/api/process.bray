@@ -2,30 +2,13 @@ module bray.standard_library_tests.process;
 
 using std.bytes;
 using std.collection;
-using std.collection.ListElementIndex;
 using std.format;
-using std.format.TextSinkFormatting;
 using std.hash;
 using std.io;
-using std.io.IoErrorFormat;
 using std.path;
-using std.path.NativeTextComparable;
-using std.path.NativeTextEquatable;
 using std.process;
-using std.process.ChildErrorEquatable;
-using std.process.ChildErrorFormat;
-using internal std.process.ChildOutputReader;
-using std.process.EnvironmentEntryEquatable;
-using std.process.EnvironmentEntryFormat;
-using std.process.ExitStatusEquatable;
-using std.process.ExitStatusFormat;
-using std.process.ExitStatusHashable;
-using std.process.IdEquatable;
-using std.process.IdFormat;
-using std.process.IdHashable;
 using std.string;
 using std.testing;
-using std.process.current_environment_value;
 
 @test
 func process_context_accessors_observe_one_snapshot()

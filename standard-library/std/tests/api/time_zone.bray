@@ -1,17 +1,9 @@
 module bray.standard_library_tests.time_zone;
 
 using std.hash;
-using std.hash.StableHasherSink;
-using std.hash.StringHashable;
 using std.numeric;
 using std.testing;
 using std.time;
-using std.time.LocalDateTimeEquatable;
-using std.time.LocalTimeResolutionEquatable;
-using std.time.TimeZoneEquatable;
-using std.time.TimeZoneErrorEquatable;
-using std.time.TimeZoneHashable;
-using std.time.TimestampEquatable;
 
 func zone(pos name: string) -> std.time.TimeZone
 {

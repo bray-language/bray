@@ -4,7 +4,6 @@ using core.atomic;
 using std.run;
 using std.task;
 using std.thread;
-using std.thread.IdEquatable;
 
 struct Counter
 {

@@ -2,7 +2,6 @@ module bray.standard_library_tests.numeric;
 
 using std.convert;
 using std.numeric;
-using std.numeric.ParseErrorEquatable;
 using std.testing;
 
 @test

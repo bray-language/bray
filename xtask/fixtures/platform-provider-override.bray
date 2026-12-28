@@ -5,7 +5,6 @@ using std.dynamic;
 using std.ffi;
 using std.fs;
 using std.io;
-using std.io.StandardOutputWriter;
 using std.path;
 using std.process;
 using std.string;

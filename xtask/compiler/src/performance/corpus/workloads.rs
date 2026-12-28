@@ -109,11 +109,7 @@ func main()
         source: r#"module borrowed_text;
 
 using std.format;
-using std.format.ByteSinkFormatting;
-using std.format.StringFormat;
 using std.hash;
-using std.hash.StableHasherSink;
-using std.hash.StringHashable;
 using std.numeric;
 using std.string;
 
@@ -193,8 +189,6 @@ func main()
         source: r#"module format_numbers;
 
 using std.format;
-using std.format.ByteSinkFormatting;
-using std.format.U32Format;
 using std.memory;
 
 func main()
@@ -233,8 +227,6 @@ func main()
         source: r#"module format_large_width;
 
 using std.format;
-using std.format.ByteSinkFormatting;
-using std.format.U32Format;
 using std.memory;
 
 func main()
@@ -304,9 +296,7 @@ func main()
         source: r#"module format_writer;
 
 using std.format;
-using std.format.U32Format;
 using std.io;
-using std.io.WriterFormattingSink;
 
 struct ValidatingWriter
 {

@@ -43,8 +43,8 @@ An export does not introduce the declaration as an unqualified name inside the e
 
 Exporting a named implementation makes that implementation declaration reachable through the exported path.
 
-It does not make the implementation participate in another coherence domain unless that coherence domain explicitly
-makes the implementation visible according to implementation coherence rules.
+It participates in another coherence domain when a `using` declaration there covers the exported path, as
+[using declarations](using-declarations.md#trait-implementations) states.
 
 If a different public name or different public contract is needed, source code declares an explicit wrapper.
 

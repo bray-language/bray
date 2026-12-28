@@ -2395,7 +2395,11 @@ fn generic_execution_conditions_preserve_instantiated_proofs() {
                 r#"
             module app;
 
-            using example.package.api;
+            using example.package.api.Item;
+            using example.package.api.Marker;
+            using example.package.api.check;
+            using example.package.api.forward;
+            using example.package.api.guarded;
 
             impl ConsumerMarker = example.package.api.Item(example.package.api.Marker)
             {{
