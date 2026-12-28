@@ -8,8 +8,6 @@ using std.memory;
 using std.numeric;
 using internal std.platform;
 
-const SEED_BYTES: usize = 32;
-
 /// Why the system gave no random bytes.
 @copy
 union EntropyError
@@ -112,12 +110,11 @@ struct Generator
     }
 
     /// Creates a generator with a random seed from the system.
-    static func from_entropy() -> Result<Self, EntropyError>
+    construct from_entropy() -> Result<Self, EntropyError>
     {
         let mut seed: bytes<32> = [0; 32];
-        let seed_bytes: &mut [u8] = &mut seed[0..SEED_BYTES];
 
-        try fill_entropy(seed_bytes);
+        try fill_entropy(&mut seed[..]);
 
         return Ok(Generator(seed = seed));
     }
