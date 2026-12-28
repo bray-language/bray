@@ -5,6 +5,7 @@ using std.bytes;
 using internal std.bytes;
 using std.memory;
 using std.numeric;
+using std.simd;
 using std.string;
 using internal std.string;
 
@@ -21,6 +22,8 @@ internal struct ValidatedText
     text: OwnedText;
 }
 
+internal const TEXT_BLOCK: usize = internal std.bytes.BLOCK_BYTES;
+
 // The highest bit of every byte of a word. A byte of an ASCII character doesn't have it.
 internal const TEXT_HIGH_BITS: u64 = 0x8080808080808080;
 
@@ -33,28 +36,61 @@ trusted internal func scalar_count(pos data: DataPointer<u8>, length: usize) -> 
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
 {
-    let bytes: &[u8] = trusted text_bytes(data, length = length);
-    let end: usize = bytes.length();
+    let mut rest: &[u8] = trusted text_bytes(data, length = length);
     let mut count: usize = 0;
-    let mut offset: usize = 0;
 
-    while offset < end && end - offset >= 8
+    while rest.length() >= TEXT_BLOCK
     {
-        count += scalars_in_word(internal std.bytes.u64_from_little_endian(bytes, index = offset));
-        offset += 8;
+        // One byte per position can count 255 blocks.
+        let mut begins = std.simd.Simd<u8, TEXT_BLOCK>.splat(0);
+
+        let mut room: usize = 255;
+
+        while room > 0 && rest.length() >= TEXT_BLOCK
+        {
+            begins = begins.wrapping_add(scalars_in_block(rest, from = 0));
+            rest = &rest[TEXT_BLOCK..];
+            room -= 1;
+        }
+
+        count += scalars_counted(begins);
     }
 
-    while offset < end
+    if rest.length() >= 8
     {
-        if !continuation(bytes[offset])
+        count += scalars_in_word(internal std.bytes.u64_from_little_endian(rest, index = 0));
+        rest = &rest[8..];
+    }
+
+    while rest.length() > 0
+    {
+        if !continuation(rest[0])
         {
             count += 1;
         }
 
-        offset += 1;
+        rest = &rest[1..];
     }
 
     return count;
+}
+
+/// Returns a one for each byte of the block at `from` that begins a scalar, and a zero for each other byte.
+internal func scalars_in_block(pos bytes: &[u8], from: usize) -> std.simd.Simd<u8, TEXT_BLOCK>
+    requires(from <= bytes.length() && bytes.length() - from >= TEXT_BLOCK)
+{
+    // The bytes that continue a scalar are the lowest ones when their highest bit is a sign.
+    let block = std.simd.Simd<u8, TEXT_BLOCK>.load(&bytes[from..]).reinterpret<i8, TEXT_BLOCK>();
+
+    return block.less_elements(std.simd.Simd<i8, TEXT_BLOCK>.splat(-64)).select(
+        when_true = std.simd.Simd<u8, TEXT_BLOCK>.splat(0),
+        when_false = std.simd.Simd<u8, TEXT_BLOCK>.splat(1),
+    );
+}
+
+internal func scalars_counted(pos begins: std.simd.Simd<u8, TEXT_BLOCK>) -> usize
+{
+    return (begins as std.simd.Simd<usize, TEXT_BLOCK>).wrapping_sum();
 }
 
 /// Returns how many of the eight bytes in `word` begin a scalar.
@@ -197,7 +233,13 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
     let mut offset: usize = from;
     let mut remaining: usize = count;
 
-    while remaining >= 8 && offset < length && length - offset >= 8
+    while remaining >= TEXT_BLOCK && length - offset >= TEXT_BLOCK
+    {
+        remaining -= scalars_counted(scalars_in_block(bytes, from = offset));
+        offset += TEXT_BLOCK;
+    }
+
+    while remaining >= 8 && length - offset >= 8
     {
         remaining -= scalars_in_word(internal std.bytes.u64_from_little_endian(bytes, index = offset));
         offset += 8;
@@ -282,27 +324,65 @@ internal func valid_utf8(pos bytes: &[u8]) -> bool
 /// Returns where the ASCII characters end that begin at `from`.
 internal func ascii_end(pos bytes: &[u8], from: usize) -> usize
 {
-    let length: usize = bytes.length();
-    let mut offset: usize = from;
+    // Each step cuts the bytes that it tested off the start of the rest, so one test of the length is enough for it.
+    let mut rest: &[u8] = &bytes[from..];
 
-    while offset < length && length - offset >= 8
+    // Many texts change between ASCII and other characters every few letters. A word tells that sooner than a vector.
+    if rest.length() >= 8
     {
-        let marks: u64 = internal std.bytes.u64_from_little_endian(bytes, index = offset) & TEXT_HIGH_BITS;
+        let others: u64 = internal std.bytes.u64_from_little_endian(rest, index = 0) & TEXT_HIGH_BITS;
 
-        if marks != 0
+        if others != 0
         {
-            return offset + std.numeric.truncate_to<usize>(std.numeric.count_trailing_zeros<u64>(marks) >> 3);
+            return from + (lowest_bit(others) >> 3);
         }
 
-        offset += 8;
+        rest = &rest[8..];
     }
 
-    while offset < length && bytes[offset] < 0x80
+    while rest.length() >= 2 * TEXT_BLOCK
     {
-        offset += 1;
+        let first: u64 = high_bits(std.simd.Simd<u8, TEXT_BLOCK>.load(rest));
+        let second: u64 = high_bits(std.simd.Simd<u8, TEXT_BLOCK>.load(&rest[TEXT_BLOCK..]));
+        let others: u64 = first | second << TEXT_BLOCK as u64;
+
+        if others != 0
+        {
+            return bytes.length() - rest.length() + lowest_bit(others);
+        }
+
+        rest = &rest[2 * TEXT_BLOCK..];
     }
 
-    return offset;
+    if rest.length() >= TEXT_BLOCK
+    {
+        let others: u64 = high_bits(std.simd.Simd<u8, TEXT_BLOCK>.load(rest));
+
+        if others != 0
+        {
+            return bytes.length() - rest.length() + lowest_bit(others);
+        }
+
+        rest = &rest[TEXT_BLOCK..];
+    }
+
+    while rest.length() > 0 && rest[0] < 0x80
+    {
+        rest = &rest[1..];
+    }
+
+    return bytes.length() - rest.length();
+}
+
+internal func lowest_bit(pos bits: u64) -> usize
+{
+    return std.numeric.truncate_to<usize>(std.numeric.count_trailing_zeros<u64>(bits));
+}
+
+/// Returns the highest bit of each byte, from the lowest bit up.
+internal func high_bits(pos block: std.simd.Simd<u8, TEXT_BLOCK>) -> u64
+{
+    return block.reinterpret<i8, TEXT_BLOCK>().less_elements(std.simd.Simd<i8, TEXT_BLOCK>.splat(0)).bits();
 }
 
 /// Returns how many bytes the scalar at `offset` has, or zero if its encoding isn't valid. The scalar isn't ASCII.

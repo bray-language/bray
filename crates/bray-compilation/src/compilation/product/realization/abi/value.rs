@@ -71,6 +71,11 @@ pub(super) fn direct_value(
         }));
     }
 
+    if abi == CallableAbi::Bray && fills_vector_register(storage, mappings) {
+        // Two words would leave a vector split after inlining, and a loop would put it together again in every step.
+        return Ok(Some(DirectValue::coerced(one_piece(CodegenAbiScalar::IntegerVector128))));
+    }
+
     // Every target passes a machine word in a register, so Bray's own functions use one rule everywhere.
     if abi == CallableAbi::Bray || sysv::applies(abi, target) {
         return Ok(sysv::coercion(storage, abi, mappings)?.map(DirectValue::coerced));
@@ -108,6 +113,23 @@ pub(super) fn transparent_storage(mut ty: TypeId, mappings: &BTreeMap<TypeId, Co
     }
 
     ty
+}
+
+/// Returns whether a value is an array of numbers with 16 bytes. Every supported CPU has vector registers of this size.
+fn fills_vector_register(ty: TypeId, mappings: &BTreeMap<TypeId, CodegenTypeMapping>) -> bool {
+    let CodegenTypeKind::Array { element, length } = mappings[&ty].kind() else {
+        return false;
+    };
+
+    let numbers = matches!(
+        mappings[&transparent_storage(*element, mappings)].kind(),
+        CodegenTypeKind::Boolean
+            | CodegenTypeKind::SignedInteger(_)
+            | CodegenTypeKind::UnsignedInteger(_)
+            | CodegenTypeKind::Float(_)
+    );
+
+    numbers && *length > 1 && mappings[&ty].layout().is_some_and(|layout| layout.size() == 16)
 }
 
 pub(super) fn is_aggregate(kind: &CodegenTypeKind) -> bool {

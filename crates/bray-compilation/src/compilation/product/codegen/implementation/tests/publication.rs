@@ -1,4 +1,5 @@
 use super::support::artifacts::{generated_artifacts, generated_artifacts_of_kind};
+use super::support::compilation::{codegen_compilation, memory_library_identity};
 use super::support::mappings::assert_native_callback_entry;
 use super::support::runtime::{runtime_native_plan_for_request, runtime_native_plan_for_sources_target};
 use crate::SelectedTarget;
@@ -181,6 +182,45 @@ fn fallback_library_plan(
         [],
         crate::BuildConfiguration::Development,
     )
+}
+
+/// The code of any product calls such a function, and must not link the library function that calls it too.
+#[test]
+fn functions_that_generated_code_calls_do_not_join_their_only_caller() {
+    let source = concat!(
+        "module std.runtime.character;\n",
+        "internal func utf8_length(pos value: u32) -> usize\n",
+        "{\n",
+        "    return 1;\n",
+        "}\n",
+        "func only_caller(pos value: u32) -> usize\n",
+        "{\n",
+        "    return internal utf8_length(value);\n",
+        "}\n",
+    );
+
+    let request = crate::CompilationRequest::with_options(
+        memory_library_identity().package().clone(),
+        vec![crate::test_support::source_input(source, 0)],
+        crate::CompilationOptions::new(crate::WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
+    )
+    .with_standard_library_source_authority();
+
+    let (_, compilation) = codegen_compilation(request);
+
+    let plan = compilation
+        .native_product_plan(
+            memory_library_identity(),
+            crate::BuildConfiguration::Development,
+            None,
+            [],
+            None,
+        )
+        .unwrap_or_else(|error| panic!("the library must be planned: {error:?}"));
+
+    let sizes = plan.units().iter().map(|unit| unit.instances().len()).collect::<Vec<_>>();
+
+    assert_eq!(sizes, [1, 1]);
 }
 
 #[test]

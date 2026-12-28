@@ -68,6 +68,12 @@ impl Compilation {
                         .map(|symbol| (symbol, NativeDemandReason::ImplementationFulfillment)),
                 );
             }
+
+            symbols.extend(
+                self.source_standard_library_helpers()?
+                    .into_iter()
+                    .map(|function| (function.into(), NativeDemandReason::GeneratedHelper)),
+            );
         }
 
         for function in binding_context.symbols().functions() {
