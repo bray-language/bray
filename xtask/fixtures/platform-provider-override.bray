@@ -1,6 +1,7 @@
 @link(name = "bray_platform_fixture")
 trusted module platform_provider_override;
 
+using std.bytes;
 using std.collection;
 using std.dynamic;
 using std.ffi;
@@ -409,6 +410,11 @@ extern trusted func output_byte_count() -> u32
     uses(foreign_call);
 
 @abi(c)
+@symbol(name = "output_first_request_length")
+extern trusted func output_first_request_length() -> u32
+    uses(foreign_call);
+
+@abi(c)
 @symbol(name = "output_byte")
 extern trusted func output_byte(pos index: u32) -> u8
     requires(index < 1024)
@@ -472,7 +478,7 @@ trusted func check_output_text(pos expected: string)
 
     let mut index: u32 = 0;
 
-    for byte in bytes
+    for byte in bytes.*
     {
         assert(index < 1024);
         assert(trusted output_byte(index) == byte);
@@ -499,32 +505,96 @@ trusted func check_printed_values()
     // A value can print something while it is printed.
     trusted output_reset(0, 0);
 
-    std.io.print_line(&Announced { name = "later" });
+    std.io.print_line(
+        &Announced
+        {
+            name = "later"
+        }
+    );
 
     check_output_text("now\nlater\n");
 
-    // Both texts are longer than what a print collects without allocating memory.
-    let mut text = std.bytes.Buffer();
+    check_collected_lengths();
+}
 
-    text.append(120, count = 300);
+/// Checks texts around the length that a print collects without allocating memory.
+trusted func check_collected_lengths()
+    uses(foreign_call)
+{
+    let shortest: u32 = 254;
 
-    let long: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(text.as_slice()));
+    for length in shortest..258
+    {
+        let text: string = repeated(120, count = length as usize);
 
+        trusted output_reset(0, 0);
+
+        std.io.print_line(text);
+
+        // The line ending is part of the first write.
+        assert(trusted output_first_request_length() == length + 1);
+
+        check_repeated(120, start = 0, count = length);
+        check_repeated(10, start = length, count = 1);
+
+        assert(trusted output_byte_count() == length + 1);
+    }
+
+    // The second part no longer fits, so the first one has to move with it.
     trusted output_reset(0, 0);
 
-    std.io.print_line(long);
+    std.io.print_line(
+        &Parts
+        {
+            first = repeated(120, count = 200),
+            second = repeated(121, count = 100),
+        }
+    );
 
-    assert(trusted output_byte_count() == 301);
-    assert(trusted output_byte(299) == 120);
-    assert(trusted output_byte(300) == 10);
+    assert(trusted output_first_request_length() == 301);
+    check_repeated(120, start = 0, count = 200);
+    check_repeated(121, start = 200, count = 100);
+    check_repeated(10, start = 300, count = 1);
+}
 
-    trusted output_reset(0, 0);
+/// Writes its text in two parts.
+struct Parts
+{
+    first: string;
+    second: string;
+}
 
-    std.io.print_line(&Announced { name = long });
+impl PartsFormat = Parts(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        try self.first(std.format.Format<Destination>).format(destination, options);
 
-    assert(trusted output_byte_count() == 305);
-    assert(trusted output_byte(303) == 120);
-    assert(trusted output_byte(304) == 10);
+        return self.second(std.format.Format<Destination>).format(destination, options);
+    }
+}
+
+func repeated(pos byte: u8, count: usize) -> string
+{
+    let mut bytes = std.bytes.Buffer();
+
+    bytes.append(byte, count = count);
+
+    return std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(bytes.as_slice()));
+}
+
+trusted func check_repeated(pos expected: u8, start: u32, count: u32)
+    uses(foreign_call)
+{
+    for index in start..start + count
+    {
+        assert(index < 1024);
+        assert(trusted output_byte(index) == expected);
+    }
 }
 
 trusted async func check_standard_output()

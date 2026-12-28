@@ -67,6 +67,16 @@ impl PrintSinkFormatting = PrintSink(std.format.Sink)
     }
 }
 
+/// A borrow prints like the value that it reaches. The value can't hold borrows itself.
+impl PrintBorrowFormat = &Value(std.format.Format<PrintSink>)
+    with(Value: std.format.Format<PrintSink>, self_contained<Value>())
+{
+    func format(pos destination: &mut PrintSink, pos options: &std.format.Options) -> Result<unit, never>
+    {
+        return self.*(std.format.Format<PrintSink>).format(destination, options);
+    }
+}
+
 internal func collected_text<Value>(pos value: &Value, line_ending: string) -> PrintSink
     with(Value: std.format.Format<PrintSink>)
 {
@@ -103,7 +113,8 @@ internal func write_or_panic(pos text: &[u8])
 
 /// Writes a value to standard output and flushes the stream. Panics if output fails.
 ///
-/// Pass a borrow of a value that isn't copied automatically, such as `print(&path)`.
+/// Pass a borrow of a value that isn't copied automatically, such as `print(&path)`. That value can't hold borrows
+/// itself.
 func print<Value>(pos value: Value)
     with(Value: std.format.Format<PrintSink>, disposable<Value>())
 {
@@ -112,7 +123,8 @@ func print<Value>(pos value: Value)
 
 /// Writes a value and a line ending to standard output, then flushes. Panics if output fails.
 ///
-/// Pass a borrow of a value that isn't copied automatically, such as `print_line(&path)`.
+/// Pass a borrow of a value that isn't copied automatically, such as `print_line(&path)`. That value can't hold
+/// borrows itself.
 func print_line<Value>(pos value: Value)
     with(Value: std.format.Format<PrintSink>, disposable<Value>())
 {
