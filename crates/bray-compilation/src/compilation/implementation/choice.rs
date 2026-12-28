@@ -1,19 +1,22 @@
 //! The implementations that satisfy the trait constraints of generic instances, where a package states them.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AnySymbolId, ConstantTermData, ConstraintChoice, ConstraintReference, GenericDeclarationTemplateQuery,
-    GenericOwnerId, GenericParameterSymbolId, GenericSubstitutionId, ImplementationInstanceData,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
-    NamedTypeSymbolId, SatisfiedConstraint, SemanticReference, SymbolQueryRequest, TypeData, TypeId,
+    AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference,
+    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
+    GenericSubstitutionId, ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
+    ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId, SatisfiedConstraint, SemanticReference,
+    SymbolQueryRequest, TypeData, TypeId,
 };
 
 use super::super::Compilation;
 use super::super::substitution::identity_substitution;
 use crate::compilation::binder::binding_query_error;
+use crate::compilation::generic_constraint::implementation_header_constraints;
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -82,7 +85,9 @@ impl Compilation {
             return Ok(Some(choice));
         }
 
-        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+        // An implementation can need what the constraints of the generic parameters promise.
+        let declared = self.parameter_constraints(requirement, cancellation)?;
+        let selection = self.implementation_selection_with_constraint_evidence(requirement, &declared, cancellation)?;
 
         // An erroneous requirement has no implementation to state.
         let ImplementationSelection::Selected(instance) = selection.value() else {
@@ -114,13 +119,7 @@ impl Compilation {
     ) -> Result<Option<ConstraintChoice>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
 
-        for parameter in self.generic_parameters_of(requirement)? {
-            let declaration = context
-                .containing_symbol(parameter.into_any())
-                .map_err(binding_query_error)?
-                .and_then(GenericOwnerId::try_new)
-                .expect("a generic parameter belongs to a generic declaration");
-
+        for (parameter, declaration) in self.generic_parameters_of(requirement, cancellation)? {
             let template = context
                 .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
                 .map_err(binding_query_error)?;
@@ -145,12 +144,46 @@ impl Compilation {
         Ok(None)
     }
 
-    /// Returns the generic parameters that a requirement names.
+    /// Returns the constraints of the declarations whose generic parameters a requirement names. They hold wherever the
+    /// parameters are used.
+    fn parameter_constraints(
+        &self,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<CheckedConstraintKind>, FactQueryError> {
+        let context = self.binding_context(cancellation)?;
+
+        let declarations = self
+            .generic_parameters_of(requirement, cancellation)?
+            .into_iter()
+            .map(|(_, declaration)| declaration)
+            .collect::<BTreeSet<_>>();
+
+        let mut declared = Vec::new();
+
+        for declaration in declarations {
+            let constraints = context
+                .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(declaration))
+                .map_err(binding_query_error)?;
+
+            declared.extend(constraints.value().constraints().iter().map(|constraint| constraint.kind()));
+
+            if let Some(implementation) = ImplementationSymbolId::try_from_any(declaration.symbol()) {
+                declared.extend(implementation_header_constraints(&context, implementation)?);
+            }
+        }
+
+        Ok(declared)
+    }
+
+    /// Returns the generic parameters that a requirement names, each with the declaration that it belongs to.
     fn generic_parameters_of(
         &self,
         requirement: ImplementationRequirementKey,
-    ) -> Result<Vec<GenericParameterSymbolId>, FactQueryError> {
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(GenericParameterSymbolId, GenericOwnerId)>, FactQueryError> {
         let values = self.semantic_value_store()?;
+        let context = self.binding_context(cancellation)?;
         let mut pending = vec![SemanticReference::ImplementationRequirement(requirement)];
         let mut visited = hashbrown::HashSet::new();
         let mut parameters = Vec::new();
@@ -173,7 +206,13 @@ impl Compilation {
             };
 
             if let Some(parameter) = parameter {
-                parameters.push(parameter);
+                let declaration = context
+                    .containing_symbol(parameter.into_any())
+                    .map_err(binding_query_error)?
+                    .and_then(GenericOwnerId::try_new)
+                    .expect("a generic parameter belongs to a generic declaration");
+
+                parameters.push((parameter, declaration));
 
                 continue;
             }
