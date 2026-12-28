@@ -9,7 +9,7 @@ use bray_codegen::{
 };
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{MirCall, MirCallableReference, MirOperationId, MirUnit, MirUnitKey};
-use bray_lowering::{ConcreteMirContext, InlineSignature, InlineSitePolicy, InliningContext};
+use bray_lowering::{ConcreteMirContext, InlineSitePolicy, InliningContext};
 use bray_symbols::{
     ConstantTermId, ConstantValueId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore, TypeId,
 };
@@ -138,15 +138,11 @@ impl InliningContext for ConcreteMirQueries<'_> {
         instance.key().template()
     }
 
-    fn signature(&self, instance: &Self::Instance) -> Result<InlineSignature, Self::Error> {
-        let signature = self.compilation.codegen_instance_signature(instance, self.cancellation)?;
-
-        Ok(InlineSignature {
-            abi: signature.abi(),
-            variadic: signature.is_variadic(),
-            parameters: signature.parameters().len(),
-            panic_report_context: signature.has_panic_report_context(),
-        })
+    fn has_panic_report_context(&self, instance: &Self::Instance) -> Result<bool, Self::Error> {
+        Ok(self
+            .compilation
+            .codegen_instance_signature(instance, self.cancellation)?
+            .has_panic_report_context())
     }
 
     fn direct_callee(

@@ -4,8 +4,8 @@ use bray_bound_tree::BoundOperator;
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{MirCall, MirCallableReference, MirCapacityError, MirOperationId, MirUnit, MirUnitKey};
 use bray_symbols::{
-    CallableAbi, ConstantTermId, ConstantValueId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId,
-    SemanticValueStore, SemanticValueStoreError, TypeId,
+    ConstantTermId, ConstantValueId, ConstantValueKind, IntegerConstant, NamedTypeSymbolId, SemanticValueStore,
+    SemanticValueStoreError, TypeId,
 };
 
 /// Demanded semantic inputs for rewriting the MIR of concrete specializations.
@@ -77,8 +77,8 @@ pub trait InliningContext: ConcreteMirContext {
     /// Returns the MIR template an instance specializes.
     fn instance_template<'instance>(&self, instance: &'instance Self::Instance) -> &'instance MirUnitKey;
 
-    /// Returns the calling convention facts of an instance's concrete signature.
-    fn signature(&self, instance: &Self::Instance) -> Result<InlineSignature, Self::Error>;
+    /// Returns whether an instance receives a panic report context.
+    fn has_panic_report_context(&self, instance: &Self::Instance) -> Result<bool, Self::Error>;
 
     /// Selects the concrete executable instance a direct call reaches from its owner.
     /// Returns `None` when the call reaches no executable instance body.
@@ -104,19 +104,6 @@ pub trait InliningContext: ConcreteMirContext {
         instance: &Self::Instance,
         body: &MirUnit,
     ) -> Result<BTreeMap<MirCallableReference, MirCallableReference>, Self::Error>;
-}
-
-/// The signature facts that decide whether a call can be inlined.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct InlineSignature {
-    /// Calling convention of the concrete callable.
-    pub abi: CallableAbi,
-    /// Whether the callable accepts variadic arguments.
-    pub variadic: bool,
-    /// Number of declared parameters.
-    pub parameters: usize,
-    /// Whether the callable receives a panic report context.
-    pub panic_report_context: bool,
 }
 
 /// Which direct call sites the inliner may expand.

@@ -39,7 +39,7 @@ pub fn inline_concrete_mir<C: InliningContext>(
     }
 
     let expands = match base.kind() {
-        MirUnitKind::Synchronous => context.signature(owner)?.panic_report_context,
+        MirUnitKind::Synchronous => context.has_panic_report_context(owner)?,
         // A frame publishes its reports.
         MirUnitKind::ProtectedAsyncFrame(_) => true,
         MirUnitKind::ExecutableHost(_) => false,
@@ -285,12 +285,6 @@ impl<C: InliningContext> Inliner<'_, C> {
             self.context.instance_template(&callee),
             MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_)
         ) {
-            return Ok(None);
-        }
-
-        let signature = self.context.signature(&callee)?;
-
-        if signature.abi != CallableAbi::Bray || signature.variadic || signature.parameters != call.arguments().len() {
             return Ok(None);
         }
 
