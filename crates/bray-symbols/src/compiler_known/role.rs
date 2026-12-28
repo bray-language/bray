@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
 use bray_compiler_known::{
-    CompilerKnownCatalog, CompilerKnownDeclarationId, CompilerKnownIterationRole, CompilerKnownOperationRole,
+    CompilerKnownDeclarationId, CompilerKnownIterationRole, CompilerKnownOperationRole,
     CompilerKnownRepresentationTarget, CompilerKnownValueId, ImplementationHook, RepresentationRole,
 };
 
-use super::CompilerKnownSymbolBuildError;
+use super::provider::CatalogSymbols;
 use super::table::KnownSymbolTable;
 use crate::{
     AnySymbolId, ExactSymbolId, NamedTypeSymbolId, TraitCallableMemberSymbolId, TraitSymbolId, TraitTypeMemberSymbolId,
@@ -294,18 +294,17 @@ pub struct CompilerKnownSymbolRoleRegistry {
 }
 
 impl CompilerKnownSymbolRoleRegistry {
-    pub(super) fn build(
-        catalog: &CompilerKnownCatalog,
-        declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-    ) -> Result<Self, CompilerKnownSymbolBuildError> {
+    pub(super) fn build(declarations: &CatalogSymbols) -> Self {
+        let roles = declarations.catalog().role_registry();
+
         let mut representations = BTreeMap::new();
         let mut symbol_representations = Vec::new();
         let mut value_representations = BTreeMap::new();
 
-        for binding in catalog.role_registry().representations() {
+        for binding in roles.representations() {
             let target = match binding.target() {
                 CompilerKnownRepresentationTarget::Declaration(declaration) => {
-                    let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
+                    let symbol = declarations.symbol(declaration);
 
                     symbol_representations.push((symbol, binding.role()));
 
@@ -324,9 +323,9 @@ impl CompilerKnownSymbolRoleRegistry {
         let mut implementations = BTreeMap::<ImplementationHook, Vec<AnySymbolId>>::new();
         let mut symbol_implementations = Vec::new();
 
-        for binding in catalog.role_registry().implementations() {
+        for binding in roles.implementations() {
             let declaration = binding.declaration();
-            let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
+            let symbol = declarations.symbol(declaration);
 
             implementations.entry(binding.hook()).or_default().push(symbol);
 
@@ -335,28 +334,23 @@ impl CompilerKnownSymbolRoleRegistry {
 
         let mut operations = BTreeMap::new();
 
-        for binding in catalog.role_registry().operations() {
-            let trait_definition = role_symbol::<TraitSymbolId>(declaration_symbols, binding.trait_definition())?;
+        for binding in roles.operations() {
+            let trait_definition = role_symbol::<TraitSymbolId>(declarations, binding.trait_definition());
 
             let result_type_member = binding
                 .result_type_member()
-                .map(|declaration| role_symbol::<TraitTypeMemberSymbolId>(declaration_symbols, declaration))
-                .transpose()?;
+                .map(|declaration| role_symbol::<TraitTypeMemberSymbolId>(declarations, declaration));
 
-            let fixed_callable_result_type = binding
-                .fixed_callable_result_type()
-                .map(|declaration| {
-                    let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
+            let fixed_callable_result_type = binding.fixed_callable_result_type().map(|declaration| {
+                let symbol = declarations.symbol(declaration);
 
-                    NamedTypeSymbolId::try_from_any(symbol)
-                        .ok_or(CompilerKnownSymbolBuildError::InvalidOperationRoleSymbol { declaration })
-                })
-                .transpose()?;
+                NamedTypeSymbolId::try_from_any(symbol)
+                    .unwrap_or_else(|| panic!("an operation has a named result type: {symbol:?}"))
+            });
 
             let callable = binding
                 .callable()
-                .map(|declaration| role_symbol::<TraitCallableMemberSymbolId>(declaration_symbols, declaration))
-                .transpose()?;
+                .map(|declaration| role_symbol::<TraitCallableMemberSymbolId>(declarations, declaration));
 
             operations.insert(
                 binding.role(),
@@ -370,9 +364,9 @@ impl CompilerKnownSymbolRoleRegistry {
             );
         }
 
-        let iteration = build_iteration_protocol(catalog, declaration_symbols)?;
+        let iteration = build_iteration_protocol(declarations);
 
-        Ok(Self {
+        Self {
             representations,
             symbol_representations: symbol_representations.into_iter().collect(),
             value_representations,
@@ -383,7 +377,7 @@ impl CompilerKnownSymbolRoleRegistry {
             symbol_implementations: symbol_implementations.into_iter().collect(),
             operations,
             iteration,
-        })
+        }
     }
 
     /// Returns the exact symbol carrying a representation role when it has the requested kind.
@@ -450,59 +444,38 @@ impl CompilerKnownSymbolRoleRegistry {
     }
 }
 
-fn build_iteration_protocol(
-    catalog: &CompilerKnownCatalog,
-    declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-) -> Result<Option<CompilerKnownIterationProtocol>, CompilerKnownSymbolBuildError> {
-    let roles = catalog.role_registry();
+fn build_iteration_protocol(declarations: &CatalogSymbols) -> Option<CompilerKnownIterationProtocol> {
+    let roles = declarations.catalog().role_registry();
 
     if roles.iterations().is_empty() {
-        return Ok(None);
+        return None;
     }
 
     macro_rules! role {
-        ($role:ident, $ty:ty) => {{
-            let role = CompilerKnownIterationRole::$role;
-
+        ($role:ident) => {{
             let declaration = roles
-                .iteration_declaration(role)
-                .ok_or(CompilerKnownSymbolBuildError::MissingIterationRole { role })?;
+                .iteration_declaration(CompilerKnownIterationRole::$role)
+                .expect(concat!("the catalog declares the iteration role ", stringify!($role)));
 
-            let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
-
-            <$ty>::try_from_any(symbol)
-                .ok_or(CompilerKnownSymbolBuildError::InvalidIterationRoleSymbol { declaration })?
+            role_symbol(declarations, declaration)
         }};
     }
 
-    Ok(Some(CompilerKnownIterationProtocol {
-        iterable_trait: role!(IterableTrait, TraitSymbolId),
-        iterable_element: role!(IterableElement, TraitTypeMemberSymbolId),
-        iterable_cursor: role!(IterableCursor, TraitTypeMemberSymbolId),
-        iterable_iterate: role!(IterableIterate, TraitCallableMemberSymbolId),
-        iterator_trait: role!(IteratorTrait, TraitSymbolId),
-        iterator_element: role!(IteratorElement, TraitTypeMemberSymbolId),
-        iterator_next: role!(IteratorNext, TraitCallableMemberSymbolId),
-    }))
+    Some(CompilerKnownIterationProtocol {
+        iterable_trait: role!(IterableTrait),
+        iterable_element: role!(IterableElement),
+        iterable_cursor: role!(IterableCursor),
+        iterable_iterate: role!(IterableIterate),
+        iterator_trait: role!(IteratorTrait),
+        iterator_element: role!(IteratorElement),
+        iterator_next: role!(IteratorNext),
+    })
 }
 
-fn role_symbol<I: ExactSymbolId>(
-    declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-    declaration: CompilerKnownDeclarationId,
-) -> Result<I, CompilerKnownSymbolBuildError> {
-    let symbol = untyped_role_symbol(declaration_symbols, declaration)?;
+fn role_symbol<I: ExactSymbolId>(declarations: &CatalogSymbols, declaration: CompilerKnownDeclarationId) -> I {
+    let symbol = declarations.symbol(declaration);
 
-    I::try_from_any(symbol).ok_or(CompilerKnownSymbolBuildError::InvalidOperationRoleSymbol { declaration })
-}
-
-fn untyped_role_symbol(
-    declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-    declaration: CompilerKnownDeclarationId,
-) -> Result<AnySymbolId, CompilerKnownSymbolBuildError> {
-    declaration_symbols
-        .get(&declaration)
-        .copied()
-        .ok_or(CompilerKnownSymbolBuildError::MissingRoleDeclarationSymbol { declaration })
+    I::try_from_any(symbol).unwrap_or_else(|| panic!("the declaration of a role has the kind for it: {symbol:?}"))
 }
 
 #[cfg(test)]

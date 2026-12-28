@@ -56,9 +56,9 @@ impl<'graph> CompilerKnownCatalogAudit<'graph> {
     pub fn audit_target_view(
         &mut self,
         profile: CompilerKnownTargetProfile,
-        mut rule_is_available: impl FnMut(AvailabilityRule) -> bool,
+        rule_is_available: impl Fn(AvailabilityRule) -> bool,
     ) -> Result<(), CompilerKnownCatalogAuditError> {
-        audit_target_view(self.graph, profile, &mut rule_is_available)?;
+        audit_target_view(self.graph, profile, &rule_is_available)?;
         self.report.target_profiles += 1;
 
         Ok(())
@@ -132,7 +132,7 @@ fn audit_stable_identities(graph: &SymbolGraph) -> Result<(), CompilerKnownCatal
     }
 
     for descriptor in catalog.compiler_known_declarations() {
-        let Some(symbol) = provider.declaration_symbols().get(descriptor.key()).copied() else {
+        let Some(symbol) = provider.untyped_declaration_symbol(descriptor.key()) else {
             return Err(CompilerKnownCatalogAuditError::InvalidDeclaration(descriptor.id()));
         };
 
@@ -182,9 +182,7 @@ fn expected_owner(
             };
 
             provider
-                .declaration_symbols()
-                .get(descriptor.key())
-                .copied()
+                .untyped_declaration_symbol(descriptor.key())
                 .ok_or(CompilerKnownCatalogAuditError::InvalidDeclaration(declaration))
         }
     }
@@ -286,11 +284,11 @@ fn representation_target(
 fn audit_target_view(
     graph: &SymbolGraph,
     profile: CompilerKnownTargetProfile,
-    mut rule_is_available: impl FnMut(AvailabilityRule) -> bool,
+    rule_is_available: impl Fn(AvailabilityRule) -> bool,
 ) -> Result<(), CompilerKnownCatalogAuditError> {
     let provider = graph.compiler_known_provider();
     let catalog = provider.catalog();
-    let view = graph.available_compiler_known_symbols(&mut rule_is_available);
+    let view = graph.available_compiler_known_symbols(&rule_is_available);
     let expected_roles = expected_roles(graph)?;
 
     for descriptor in catalog.compiler_known_declarations() {
@@ -349,7 +347,7 @@ fn audit_completion_coverage(
 ) -> Result<(), CompilerKnownCatalogAuditError> {
     let provider = graph.compiler_known_provider();
 
-    let expected = provider.declaration_symbols().values().copied().collect::<BTreeSet<_>>();
+    let expected = provider.declaration_symbols().iter().copied().collect::<BTreeSet<_>>();
 
     let actual = plan
         .units()
@@ -376,8 +374,6 @@ fn declaration_symbol(
     };
 
     provider
-        .declaration_symbols()
-        .get(descriptor.key())
-        .copied()
+        .untyped_declaration_symbol(descriptor.key())
         .ok_or(CompilerKnownCatalogAuditError::InvalidDeclaration(declaration))
 }

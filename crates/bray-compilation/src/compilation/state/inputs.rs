@@ -16,12 +16,7 @@ fn shared_catalog() -> &'static Arc<CompilerKnownSymbolProvider> {
     // rust-style: allow(global-mutable-state, reason = "the generated catalog never changes, so all compilations share one")
     static PROVIDER: OnceLock<Arc<CompilerKnownSymbolProvider>> = OnceLock::new();
 
-    PROVIDER.get_or_init(|| {
-        let provider = CompilerKnownSymbolProvider::build()
-            .unwrap_or_else(|error| panic!("compiler-known symbol provider is invalid: {error:?}"));
-
-        Arc::new(provider)
-    })
+    PROVIDER.get_or_init(|| Arc::new(CompilerKnownSymbolProvider::build()))
 }
 
 /// Returns a tree that resolves only the declarations of the shared catalog.

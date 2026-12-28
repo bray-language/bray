@@ -1,8 +1,8 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_compiler_known::{
-    AvailabilityRule, CompilerKnownCatalog, CompilerKnownDeclarationId, CompilerKnownDeclarationKey,
+    AvailabilityRule, CompilerKnownCatalog, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationKey,
     CompilerKnownDeclarationOwner, CompilerKnownOperationRole, CompilerKnownValueId, ImplementationHook,
     RepresentationRole,
 };
@@ -13,7 +13,6 @@ use super::{
     CompilerKnownIterationProtocol, CompilerKnownOperationContract, CompilerKnownOrderingRepresentation,
     CompilerKnownResultRepresentation, CompilerKnownRunResultRepresentation, CompilerKnownSymbolProvider,
 };
-use crate::availability::resolve_owned_availability;
 use crate::provider::SymbolProvider;
 use crate::{AnySymbolId, ExactSymbolId, GenericArgument, NamedTypeSymbolId, SemanticValueStore, TypeData, TypeId};
 
@@ -32,42 +31,17 @@ pub struct AvailableCompilerKnownSymbols {
 impl AvailableCompilerKnownSymbols {
     pub(crate) fn build(
         provider: Arc<CompilerKnownSymbolProvider>,
-        mut rule_is_available: impl FnMut(AvailabilityRule) -> bool,
+        rule_is_available: impl Fn(AvailabilityRule) -> bool,
     ) -> Self {
         let catalog = provider.catalog();
-
-        let direct_availability = catalog
-            .compiler_known_declarations()
-            .iter()
-            .map(|descriptor| (descriptor.id(), rule_is_available(descriptor.availability_rule())))
-            .collect::<BTreeMap<_, _>>();
-
-        let mut resolved_availability = BTreeMap::new();
-        let mut resolving = BTreeSet::new();
-
-        for descriptor in catalog.compiler_known_declarations() {
-            resolve_availability(
-                descriptor.id(),
-                catalog,
-                &direct_availability,
-                &mut resolved_availability,
-                &mut resolving,
-            );
-        }
 
         let declarations = catalog
             .compiler_known_declarations()
             .iter()
-            .filter(|descriptor| resolved_availability.get(&descriptor.id()).copied().unwrap_or(false))
-            .map(|descriptor| {
-                match provider.untyped_declaration_symbol(descriptor.key()) {
-                    Some(symbol) => symbol,
-                    // A complete provider is built from this exact validated catalog.
-                    None => panic!("compiler-known declaration is missing from its provider"),
-                }
-            })
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
+            .zip(provider.declaration_symbols())
+            .filter(|(descriptor, _)| is_available(descriptor, catalog, &rule_is_available))
+            .map(|(_, symbol)| *symbol)
+            .collect::<Box<[_]>>();
 
         let available = declarations.iter().map(|symbol| (*symbol, ())).collect();
 
@@ -431,45 +405,40 @@ impl CompilerKnownSymbolProvider {
     /// Creates an immutable target-filtered view without changing this complete provider.
     pub fn available_symbols(
         self: Arc<Self>,
-        rule_is_available: impl FnMut(AvailabilityRule) -> bool,
+        rule_is_available: impl Fn(AvailabilityRule) -> bool,
     ) -> AvailableCompilerKnownSymbols {
         AvailableCompilerKnownSymbols::build(self, rule_is_available)
     }
 }
 
-fn resolve_availability(
-    declaration: CompilerKnownDeclarationId,
+/// Whether a declaration and the declarations that contain it are available.
+fn is_available(
+    descriptor: &CompilerKnownDeclarationDescriptor,
     catalog: &CompilerKnownCatalog,
-    direct_availability: &BTreeMap<CompilerKnownDeclarationId, bool>,
-    resolved_availability: &mut BTreeMap<CompilerKnownDeclarationId, bool>,
-    resolving: &mut BTreeSet<CompilerKnownDeclarationId>,
+    rule_is_available: &impl Fn(AvailabilityRule) -> bool,
 ) -> bool {
-    resolve_owned_availability(
-        declaration,
-        direct_availability,
-        resolved_availability,
-        resolving,
-        |declaration| {
-            let descriptor = catalog.compiler_known_declaration(declaration)?;
+    rule_is_available(descriptor.availability_rule())
+        && match descriptor.owner() {
+            CompilerKnownDeclarationOwner::Scope(_) => true,
+            CompilerKnownDeclarationOwner::Declaration(owner) => {
+                let owner = catalog
+                    .compiler_known_declaration(owner)
+                    .unwrap_or_else(|| panic!("the owner of a declaration is in the catalog: {descriptor:?}"));
 
-            match descriptor.owner() {
-                CompilerKnownDeclarationOwner::Scope(_) => None,
-                CompilerKnownDeclarationOwner::Declaration(owner) => Some(owner),
+                is_available(owner, catalog, rule_is_available)
             }
-        },
-    )
+        }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
     use std::sync::Arc;
 
     use bray_compiler_known::{
-        AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownOperationRole, ImplementationHook, RepresentationRole,
+        AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownDeclarationOwner, CompilerKnownOperationRole,
+        ImplementationHook, RepresentationRole,
     };
 
-    use super::resolve_availability;
     use crate::compiler_known::test_support::{build_provider, declaration_key};
     use crate::{FunctionSymbolId, SemanticValueStore, StructSymbolId, TypeData};
 
@@ -515,10 +484,10 @@ mod tests {
         let provider = Arc::new(build_provider());
         let view = Arc::clone(&provider).available_symbols(|rule| rule == AvailabilityRule::Always);
 
-        for (key, symbol) in provider.declaration_symbols() {
+        for symbol in provider.declaration_symbols() {
+            let key = provider.declaration_key(*symbol).expect("a declaration has a key");
             let expected = view.contains(*symbol).then_some(key);
 
-            assert_eq!(provider.declaration_key(*symbol), Some(key));
             assert_eq!(view.declaration_key(*symbol), expected);
         }
     }
@@ -682,37 +651,34 @@ mod tests {
     }
 
     #[test]
-    fn unavailable_owners_make_nested_declarations_unavailable() {
-        let Some(owner) = COMPILER_KNOWN_CATALOG
-            .compiler_known_declaration_by_key(&declaration_key("Future"))
-            .map(|declaration| declaration.id())
-        else {
-            panic!("Future must exist in the generated catalog");
-        };
+    fn members_of_unavailable_declarations_are_unavailable() {
+        let catalog = &COMPILER_KNOWN_CATALOG;
+        let provider = Arc::new(build_provider());
 
-        let Some(nested) = COMPILER_KNOWN_CATALOG
-            .compiler_known_declaration_by_key(&declaration_key("FutureStart"))
-            .map(|declaration| declaration.id())
-        else {
-            panic!("FutureStart must exist in the generated catalog");
-        };
+        let owners = catalog
+            .compiler_known_declarations()
+            .iter()
+            .filter_map(|declaration| match declaration.owner() {
+                CompilerKnownDeclarationOwner::Declaration(owner) => {
+                    Some((declaration, catalog.compiler_known_declaration(owner)?))
+                }
+                CompilerKnownDeclarationOwner::Scope(_) => None,
+            });
 
-        let direct_availability = BTreeMap::from([(owner, false), (nested, true)]);
-        let mut resolved_availability = BTreeMap::new();
+        // A view for the rule of the member alone leaves out the owner.
+        let (member, owner) = owners
+            .into_iter()
+            .find(|(member, owner)| member.availability_rule() != owner.availability_rule())
+            .expect("a member of the catalog has another rule than its owner");
 
-        let mut resolving = BTreeSet::new();
+        let view = Arc::clone(&provider).available_symbols(|rule| rule == member.availability_rule());
 
-        let available = resolve_availability(
-            nested,
-            &COMPILER_KNOWN_CATALOG,
-            &direct_availability,
-            &mut resolved_availability,
-            &mut resolving,
-        );
+        for declaration in [member, owner] {
+            let symbol = provider
+                .untyped_declaration_symbol(declaration.key())
+                .expect("a declaration of the catalog has a symbol");
 
-        assert!(!available);
-
-        assert_eq!(resolved_availability.get(&owner), Some(&false));
-        assert_eq!(resolved_availability.get(&nested), Some(&false));
+            assert!(!view.contains(symbol));
+        }
     }
 }

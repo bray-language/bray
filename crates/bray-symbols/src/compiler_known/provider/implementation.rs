@@ -1,23 +1,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_compiler_known::{
-    COMPILER_KNOWN_CATALOG, CatalogScopeLocation, CompilerKnownCatalog, CompilerKnownDeclarationDescriptor,
-    CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownScopeKey,
+    COMPILER_KNOWN_CATALOG, CatalogScopeLocation, CompilerKnownCatalog, CompilerKnownDeclarationId,
+    CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownScopeId, CompilerKnownScopeKey,
 };
 
-use super::super::{
-    CompilerKnownDeclarationSemantics, CompilerKnownSemanticKey, CompilerKnownSymbolBuildError,
-    CompilerKnownSymbolRoleRegistry,
-};
+use super::super::table::KnownSymbolTable;
+use super::super::{CompilerKnownDeclarationSemantics, CompilerKnownSemanticKey, CompilerKnownSymbolRoleRegistry};
+use super::declaration::{CatalogDeclaration, CatalogSymbols};
 use super::lookup::{add_member_entry, build_member_indexes};
-use super::signature::{
-    CatalogDeclaration, CompilerKnownSignatureSymbols, allocate_signature_symbols, catalog_declarations,
-    order_completion_children,
-};
-use super::support::required_declaration_value;
-use super::validation::{resolve_declaration_symbol_kinds, validate_scope_id};
+use super::signature::{CompilerKnownSignatureSymbols, allocate_signature_symbols};
 use crate::allocator::SymbolIdAllocator;
-use crate::build::declaration_symbol_id;
 use crate::collection::RecordPositions;
 use crate::record::{
     CompilerKnownEnvironmentSymbol, DeclarationSymbolIdentity, ModuleSymbol, ModuleSymbolInput,
@@ -27,8 +20,7 @@ use crate::relationship::{ModuleRelationships, RelationshipIndex};
 use crate::{
     AnySymbolId, CompilerKnownEnvironmentSymbolId, ConstantSymbolId, ExactSymbolId, MemberEntry, MemberLookupIndex,
     MemberValidity, MemberVisibility, ModuleOwnerId, ModulePathKey, ModuleSymbolId, NamedTypeSymbolId,
-    ReceiverParameterSymbolId, SymbolId, SymbolKey, SymbolKind, SymbolName, SymbolOrigin, SymbolProvider,
-    SymbolRootKey,
+    ReceiverParameterSymbolId, SymbolId, SymbolKey, SymbolName, SymbolOrigin, SymbolProvider, SymbolRootKey,
 };
 
 const HEAP_STORAGE_POLICY_KEY: &str = "Heap";
@@ -102,7 +94,7 @@ macro_rules! define_compiler_known_records {
 
             impl SymbolProvider<crate::$id> for CompilerKnownSymbolProvider {
                 fn symbol(&self, id: crate::$id) -> Option<&crate::$record> {
-                    match self.records.get(&id.symbol_id())? {
+                    match self.records.get(id.into())? {
                         CompilerKnownRecord::$variant(record) => Some(record),
                         _ => None,
                     }
@@ -120,88 +112,66 @@ for_each_declaration_symbol!(define_compiler_known_records);
 /// compilation snapshots in the same process.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CompilerKnownSymbolProvider {
-    catalog: &'static CompilerKnownCatalog,
     environment: CompilerKnownEnvironmentSymbol,
     positions: RecordPositions,
     modules: Box<[ModuleSymbol]>,
     scope_symbols: BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId>,
-    declaration_symbols: BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>,
+    declarations: CatalogSymbols,
     symbol_keys: BTreeMap<SymbolKey, AnySymbolId>,
-    declaration_descriptors: BTreeMap<SymbolId, CompilerKnownDeclarationId>,
     target_properties: BTreeMap<bray_target::TargetPropertyKind, ConstantSymbolId>,
     symbol_target_properties: BTreeMap<ConstantSymbolId, bray_target::TargetPropertyKind>,
     role_registry: CompilerKnownSymbolRoleRegistry,
-    pub(super) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
+    pub(super) member_indexes: KnownSymbolTable<MemberLookupIndex<AnySymbolId>>,
     pub(super) internal_types: BTreeMap<SymbolName, NamedTypeSymbolId>,
-    completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
+    completion_children: KnownSymbolTable<Box<[AnySymbolId]>>,
     receivers: Box<[ReceiverParameterSymbol]>,
-    records: BTreeMap<SymbolId, CompilerKnownRecord>,
+    records: KnownSymbolTable<CompilerKnownRecord>,
     next_symbol_index: usize,
 }
 
-type DeclarationSymbolMaps = (
-    BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>,
-    BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-);
-
-struct BuiltCompilerKnownDeclarations {
-    records: BTreeMap<SymbolId, CompilerKnownRecord>,
+struct BuiltDeclarations {
+    records: KnownSymbolTable<CompilerKnownRecord>,
     relationships: RelationshipIndex,
-    member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
-    receivers: Vec<ReceiverParameterSymbol>,
-    signature_completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
+    member_indexes: KnownSymbolTable<MemberLookupIndex<AnySymbolId>>,
 }
 
 impl CompilerKnownSymbolProvider {
     /// Constructs a shareable provider from checked-in generated catalog tables.
-    pub fn build() -> Result<Self, CompilerKnownSymbolBuildError> {
-        Self::build_from_catalog(&COMPILER_KNOWN_CATALOG)
-    }
-
-    fn build_from_catalog(catalog: &'static CompilerKnownCatalog) -> Result<Self, CompilerKnownSymbolBuildError> {
+    pub fn build() -> Self {
+        let catalog = &COMPILER_KNOWN_CATALOG;
         let mut allocator = SymbolIdAllocator::new();
+        let environment_id = CompilerKnownEnvironmentSymbolId::from_symbol_id(next_symbol_id(&mut allocator));
 
-        let environment_id = CompilerKnownEnvironmentSymbolId::from_symbol_id(allocator.next()?);
+        let CatalogScopes { scopes, modules, module_members } = build_scopes(catalog, environment_id, &mut allocator);
 
-        let BuiltCompilerKnownScopes { scope_symbols, modules, module_members } =
-            build_scopes(catalog, environment_id, &mut allocator)?;
+        let declarations = CatalogSymbols::allocate(catalog, &mut allocator);
+        let catalog_declarations = declarations.declarations();
 
-        let declaration_kinds = resolve_declaration_symbol_kinds(catalog)?;
+        let CompilerKnownSignatureSymbols { declarations: parameters, receivers, children } =
+            allocate_signature_symbols(&catalog_declarations, &mut allocator);
 
-        let (declaration_symbols, descriptor_symbols) =
-            allocate_declarations(catalog, &declaration_kinds, &mut allocator)?;
+        // The children of a declaration start with the parameters of its signature.
+        let mut relationships = RelationshipIndex::new(SymbolId::FIRST);
 
-        let declaration_keys = declaration_keys(catalog, &descriptor_symbols)?;
+        for (child, owner) in children {
+            relationships.add_symbol(child, owner);
+        }
 
-        let catalog_declarations = catalog_declarations(catalog)?;
-
-        let signature_symbols =
-            allocate_signature_symbols(&catalog_declarations, &descriptor_symbols, &declaration_keys, &mut allocator)?;
-
-        let declarations = build_declarations(
-            catalog,
+        let BuiltDeclarations { records, relationships, member_indexes } = build_declarations(
             &catalog_declarations,
-            &scope_symbols,
-            &descriptor_symbols,
-            declaration_keys,
-            signature_symbols,
-            module_members,
-        )?;
-
-        let BuiltCompilerKnownDeclarations {
-            records,
+            &scopes,
+            &declarations,
+            parameters,
             relationships,
-            member_indexes,
-            receivers,
-            signature_completion_children,
-        } = declarations;
+            module_members,
+        );
 
         let super::target::TargetPropertySymbols {
             properties: target_properties,
             symbols: symbol_target_properties,
-        } = super::target::build_target_properties(&declaration_symbols)?;
+        } = super::target::build_target_properties(&declarations);
 
-        let role_registry = CompilerKnownSymbolRoleRegistry::build(catalog, &descriptor_symbols)?;
+        let role_registry = CompilerKnownSymbolRoleRegistry::build(&declarations);
 
         let modules = modules
             .into_iter()
@@ -214,30 +184,15 @@ impl CompilerKnownSymbolProvider {
 
         let mut positions = RecordPositions::new(SymbolId::FIRST);
         let modules = positions.add(modules, ModuleSymbol::id);
-        let module_ids = modules.iter().map(ModuleSymbol::id).collect();
+        let module_ids = modules.iter().map(ModuleSymbol::id).collect::<Box<[_]>>();
 
-        // Record construction still needs the relationship index after completion takes ownership
-        // of an independently mutable child map.
-        let completion_children = relationships.clone().into_completion_children();
-
-        let mut completion_children = order_completion_children(completion_children, signature_completion_children);
-
-        let mut environment_children = modules.iter().map(ModuleSymbol::id).map(Into::into).collect::<Vec<_>>();
-
-        environment_children.extend(match completion_children.remove(&AnySymbolId::from(environment_id)) {
-            Some(children) => children,
-            None => Box::new([]),
-        });
-
-        completion_children.insert(environment_id.into(), environment_children.into_boxed_slice());
-
-        let symbol_keys = records
-            .values()
-            .map(|record| (record.key().clone(), record.id()))
-            .chain(receivers.iter().map(|receiver| (receiver.key().clone(), receiver.id().into())))
+        // Modules come before the declarations of the environment.
+        let environment_children = module_ids
+            .iter()
+            .copied()
+            .map(Into::into)
+            .chain(relationships.children(environment_id.into()).iter().copied())
             .collect();
-
-        let receivers = positions.add(receivers, ReceiverParameterSymbol::id);
 
         let environment = CompilerKnownEnvironmentSymbol::new(
             environment_id,
@@ -246,32 +201,43 @@ impl CompilerKnownSymbolProvider {
             ModuleRelationships::new(environment_id.into(), &relationships),
         );
 
-        let mut provider = Self {
-            catalog,
+        let completion_children = relationships
+            .into_completion_children()
+            .into_iter()
+            .chain([(environment_id.into(), environment_children)])
+            .collect();
+
+        // The map and the records share the text of each key.
+        let symbol_keys = records
+            .values()
+            .map(|record| (record.key().clone(), record.id()))
+            .chain(receivers.iter().map(|receiver| (receiver.key().clone(), receiver.id().into())))
+            .collect();
+
+        let receivers = positions.add(receivers, ReceiverParameterSymbol::id);
+
+        Self {
             environment,
             positions,
             modules,
-            scope_symbols,
-            declaration_symbols,
-            symbol_keys,
-            declaration_descriptors: descriptor_symbols
+            scope_symbols: catalog
+                .compiler_known_scopes()
                 .iter()
-                .map(|(descriptor, symbol)| (symbol.symbol_id(), *descriptor))
+                // A scope key shares its catalog text.
+                .map(|scope| (scope.key().clone(), scopes[&scope.id()]))
                 .collect(),
+            internal_types: super::lookup::internal_types(&catalog_declarations),
+            declarations,
+            symbol_keys,
             target_properties,
             symbol_target_properties,
             role_registry,
             member_indexes,
-            internal_types: BTreeMap::new(),
             completion_children,
             receivers,
             records,
             next_symbol_index: allocator.next_index(),
-        };
-
-        provider.internal_types = super::lookup::internal_types(&provider);
-
-        Ok(provider)
+        }
     }
 
     /// Returns the dedicated compiler-known environment root.
@@ -296,7 +262,7 @@ impl CompilerKnownSymbolProvider {
 
     /// Returns the exact ordinary symbol identity represented by a stable declaration key.
     pub fn declaration_symbol<I: ExactSymbolId>(&self, key: &CompilerKnownDeclarationKey) -> Option<I> {
-        I::try_from_any(*self.declaration_symbols.get(key)?)
+        I::try_from_any(self.untyped_declaration_symbol(key)?)
     }
 
     /// Returns the compiler-known default heap storage-policy type.
@@ -316,25 +282,23 @@ impl CompilerKnownSymbolProvider {
         self.symbol_target_properties.get(&symbol).copied()
     }
 
-    pub(in crate::compiler_known) fn untyped_declaration_symbol(
-        &self,
-        key: &CompilerKnownDeclarationKey,
-    ) -> Option<AnySymbolId> {
-        self.declaration_symbols.get(key).copied()
+    /// Returns the symbol of a declaration, whatever its kind is.
+    pub fn untyped_declaration_symbol(&self, key: &CompilerKnownDeclarationKey) -> Option<AnySymbolId> {
+        self.declarations.symbol_by_key(key)
     }
 
     /// Returns the stable key of a declaration.
     pub fn declaration_key(&self, symbol: AnySymbolId) -> Option<&'static CompilerKnownDeclarationKey> {
         let declaration = self.declaration_id(symbol)?;
 
-        self.catalog
+        self.catalog()
             .compiler_known_declaration(declaration)
             .map(|descriptor| descriptor.key())
     }
 
-    /// Returns the complete stable declaration-key map for compilation infrastructure.
-    pub const fn declaration_symbols(&self) -> &BTreeMap<CompilerKnownDeclarationKey, AnySymbolId> {
-        &self.declaration_symbols
+    /// Returns the symbols of all declarations in the order of their stable keys.
+    pub fn declaration_symbols(&self) -> &[AnySymbolId] {
+        self.declarations.symbols()
     }
 
     /// Returns every declaration-surface symbol by its stable compiler-known key.
@@ -353,7 +317,7 @@ impl CompilerKnownSymbolProvider {
         key: &CompilerKnownDeclarationKey,
     ) -> Option<CompilerKnownSemanticKey<I>> {
         let symbol = self.declaration_symbol::<I>(key)?;
-        let declaration = *self.declaration_descriptors.get(&symbol.symbol_id())?;
+        let declaration = self.declaration_id(symbol.into())?;
 
         Some(CompilerKnownSemanticKey::new(declaration))
     }
@@ -363,16 +327,11 @@ impl CompilerKnownSymbolProvider {
         &self,
         key: CompilerKnownSemanticKey<I>,
     ) -> Option<CompilerKnownDeclarationSemantics<'static>> {
-        let descriptor = self.catalog.compiler_known_declaration(key.declaration())?;
-        let symbol = self.declaration_symbols.get(descriptor.key())?;
-
-        if symbol.kind() != I::KIND {
+        if self.declarations.symbol(key.declaration()).kind() != I::KIND {
             return None;
         }
 
-        let surface = self.catalog.declaration_surface(descriptor.surface())?;
-
-        Some(CompilerKnownDeclarationSemantics::new(descriptor, surface))
+        Some(self.semantics(key.declaration()))
     }
 
     /// Resolves descriptor-backed semantics for one independently cataloged symbol.
@@ -380,11 +339,13 @@ impl CompilerKnownSymbolProvider {
         &self,
         symbol: AnySymbolId,
     ) -> Option<CompilerKnownDeclarationSemantics<'static>> {
-        let declaration = *self.declaration_descriptors.get(&symbol.symbol_id())?;
-        let descriptor = self.catalog.compiler_known_declaration(declaration)?;
-        let surface = self.catalog.declaration_surface(descriptor.surface())?;
+        self.declaration_id(symbol).map(|declaration| self.semantics(declaration))
+    }
 
-        Some(CompilerKnownDeclarationSemantics::new(descriptor, surface))
+    fn semantics(&self, declaration: CompilerKnownDeclarationId) -> CompilerKnownDeclarationSemantics<'static> {
+        let (descriptor, surface) = self.declarations.descriptor(declaration);
+
+        CompilerKnownDeclarationSemantics::new(descriptor, surface)
     }
 
     pub(crate) const fn next_symbol_index(&self) -> usize {
@@ -408,11 +369,11 @@ impl CompilerKnownSymbolProvider {
     }
 
     pub(in crate::compiler_known) const fn catalog(&self) -> &'static CompilerKnownCatalog {
-        self.catalog
+        self.declarations.catalog()
     }
 
     pub(crate) fn completion_children(&self, symbol: AnySymbolId) -> &[AnySymbolId] {
-        self.completion_children.get(&symbol).map_or(&[], Box::as_ref)
+        self.completion_children.get(symbol).map_or(&[], Box::as_ref)
     }
 
     pub(crate) fn receivers(&self) -> Vec<ReceiverParameterSymbol> {
@@ -420,7 +381,7 @@ impl CompilerKnownSymbolProvider {
     }
 
     pub(in crate::compiler_known) fn declaration_id(&self, symbol: AnySymbolId) -> Option<CompilerKnownDeclarationId> {
-        self.declaration_descriptors.get(&symbol.symbol_id()).copied()
+        self.declarations.declaration(symbol)
     }
 }
 
@@ -442,8 +403,8 @@ impl SymbolProvider<ReceiverParameterSymbolId> for CompilerKnownSymbolProvider {
     }
 }
 
-struct BuiltCompilerKnownScopes {
-    scope_symbols: BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId>,
+struct CatalogScopes {
+    scopes: BTreeMap<CompilerKnownScopeId, CompilerKnownScopeSymbolId>,
     modules: Vec<ModuleSymbol>,
     module_members: BTreeMap<AnySymbolId, Vec<MemberEntry<AnySymbolId>>>,
 }
@@ -452,55 +413,30 @@ fn build_scopes(
     catalog: &CompilerKnownCatalog,
     environment: CompilerKnownEnvironmentSymbolId,
     allocator: &mut SymbolIdAllocator,
-) -> Result<BuiltCompilerKnownScopes, CompilerKnownSymbolBuildError> {
-    let mut scope_symbols = BTreeMap::new();
-    let mut has_ambient = false;
-    let mut module_paths = BTreeSet::new();
-
-    // Scope keys and module paths retain shared catalog text in both indexes and symbol records.
-    for (index, scope) in catalog.compiler_known_scopes().iter().enumerate() {
-        validate_scope_id(index, scope.id())?;
-
-        match scope.location() {
-            CatalogScopeLocation::Ambient => {
-                if has_ambient {
-                    return Err(CompilerKnownSymbolBuildError::DuplicateAmbientScope { duplicate: scope.id() });
-                }
-
-                has_ambient = true;
-
-                scope_symbols.insert(scope.key().clone(), CompilerKnownScopeSymbolId::Environment(environment));
-            }
-            CatalogScopeLocation::Module(path) => {
-                let segments = path.segments().collect::<Vec<_>>();
-
-                for length in 1..=segments.len() {
-                    // Catalog paths hold one or more catalog identifiers, so every prefix is a module path.
-                    let path = ModulePathKey::try_new(segments[..length].iter().copied())
-                        .unwrap_or_else(|error| panic!("catalog scope {:?} path prefix: {error:?}", scope.id()));
-
-                    module_paths.insert(path);
-                }
-            }
-        }
-    }
-
-    if !has_ambient {
-        return Err(CompilerKnownSymbolBuildError::MissingAmbientScope);
-    }
+) -> CatalogScopes {
+    // Every prefix of a module path is a module too.
+    let module_paths = catalog
+        .compiler_known_scopes()
+        .iter()
+        .filter_map(|scope| match scope.location() {
+            CatalogScopeLocation::Ambient => None,
+            CatalogScopeLocation::Module(path) => Some(path.segments().collect::<Vec<_>>()),
+        })
+        .flat_map(|segments| (1..=segments.len()).map(move |length| module_path(&segments[..length])))
+        .collect::<BTreeSet<_>>();
 
     let mut module_ids = BTreeMap::new();
-    let mut modules = Vec::new();
+    let mut modules = Vec::with_capacity(module_paths.len());
 
+    // The key, the index and the record of a module share its path.
     for path in module_paths {
-        let id = ModuleSymbolId::from_symbol_id(allocator.next()?);
-        let key = SymbolKey::module(SymbolRootKey::CompilerKnownEnvironment, path.clone());
+        let id = ModuleSymbolId::from_symbol_id(next_symbol_id(allocator));
 
         module_ids.insert(path.clone(), id);
 
         modules.push(ModuleSymbol::new(ModuleSymbolInput {
             id,
-            key,
+            key: SymbolKey::module(SymbolRootKey::CompilerKnownEnvironment, path.clone()),
             owner: ModuleOwnerId::from(environment),
             path,
             origin: SymbolOrigin::CompilerKnown,
@@ -511,168 +447,98 @@ fn build_scopes(
         }));
     }
 
-    let mut module_members = BTreeMap::new();
+    let mut module_members = BTreeMap::<_, Vec<_>>::new();
 
     for module in &modules {
         let segments = module.path().segments().collect::<Vec<_>>();
+        let (name, parent) = segments.split_last().expect("a module path is never empty");
 
-        let Some(name) = segments.last().copied().and_then(SymbolName::try_new) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidModuleHierarchy);
+        let owner = if parent.is_empty() {
+            AnySymbolId::from(environment)
+        } else {
+            module_ids[&module_path(parent)].into()
         };
 
-        let owner = match segments.split_last() {
-            Some((_, [])) => AnySymbolId::from(environment),
-            Some((_, parent)) => {
-                let parent = ModulePathKey::try_new(parent.iter().copied())
-                    .unwrap_or_else(|error| panic!("catalog module parent path: {error:?}"));
-
-                module_ids
-                    .get(&parent)
-                    .copied()
-                    .map(AnySymbolId::from)
-                    .ok_or(CompilerKnownSymbolBuildError::InvalidModuleHierarchy)?
-            }
-            None => return Err(CompilerKnownSymbolBuildError::InvalidModuleHierarchy),
-        };
-
-        module_members.entry(owner).or_insert_with(Vec::new).push(MemberEntry::new(
+        module_members.entry(owner).or_default().push(MemberEntry::new(
             module.id().into(),
-            name,
+            SymbolName::try_new(*name).expect("a segment of a catalog path is a name"),
             MemberVisibility::Public,
             MemberValidity::Valid,
         ));
     }
 
-    for scope in catalog.compiler_known_scopes() {
-        let CatalogScopeLocation::Module(path) = scope.location() else {
-            continue;
-        };
+    let scopes = catalog
+        .compiler_known_scopes()
+        .iter()
+        .map(|scope| {
+            let symbol = match scope.location() {
+                CatalogScopeLocation::Ambient => CompilerKnownScopeSymbolId::Environment(environment),
+                CatalogScopeLocation::Module(path) => {
+                    CompilerKnownScopeSymbolId::Module(module_ids[&module_path(&path.segments().collect::<Vec<_>>())])
+                }
+            };
 
-        let path = ModulePathKey::try_new(path.segments())
-            .unwrap_or_else(|error| panic!("catalog scope {:?} path: {error:?}", scope.id()));
+            (scope.id(), symbol)
+        })
+        .collect();
 
-        let symbol = module_ids
-            .get(&path)
-            .copied()
-            .map(CompilerKnownScopeSymbolId::Module)
-            .ok_or(CompilerKnownSymbolBuildError::InvalidModulePath { scope: scope.id() })?;
-
-        scope_symbols.insert(scope.key().clone(), symbol);
-    }
-
-    Ok(BuiltCompilerKnownScopes { scope_symbols, modules, module_members })
+    CatalogScopes { scopes, modules, module_members }
 }
 
-fn allocate_declarations(
-    catalog: &CompilerKnownCatalog,
-    declaration_kinds: &BTreeMap<CompilerKnownDeclarationId, SymbolKind>,
-    allocator: &mut SymbolIdAllocator,
-) -> Result<DeclarationSymbolMaps, CompilerKnownSymbolBuildError> {
-    let mut stable_symbols = BTreeMap::new();
-    let mut descriptor_symbols = BTreeMap::new();
-
-    for descriptor in catalog.compiler_known_declarations() {
-        let kind = required_declaration_value(declaration_kinds, descriptor.id()).copied()?;
-
-        let raw_id = allocator.next()?;
-
-        let Some(symbol) = declaration_symbol_id(raw_id, kind) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
-        };
-
-        stable_symbols.insert(descriptor.key().clone(), symbol);
-        descriptor_symbols.insert(descriptor.id(), symbol);
-    }
-
-    Ok((stable_symbols, descriptor_symbols))
+fn module_path(segments: &[&str]) -> ModulePathKey {
+    ModulePathKey::try_new(segments.iter().copied())
+        .unwrap_or_else(|error| panic!("a catalog path is a module path: {segments:?}: {error:?}"))
 }
 
-fn declaration_keys(
-    catalog: &CompilerKnownCatalog,
-    descriptor_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-) -> Result<BTreeMap<CompilerKnownDeclarationId, SymbolKey>, CompilerKnownSymbolBuildError> {
-    let mut keys = BTreeMap::new();
-
-    for descriptor in catalog.compiler_known_declarations() {
-        let symbol = required_declaration_value(descriptor_symbols, descriptor.id())?;
-
-        let Some(key) = SymbolKey::compiler_known_declaration(descriptor.key().clone(), symbol.kind()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
-        };
-
-        keys.insert(descriptor.id(), key);
-    }
-
-    Ok(keys)
+/// Returns the ID of the next built-in symbol. They get the first IDs, so that these never run out.
+pub(super) fn next_symbol_id(allocator: &mut SymbolIdAllocator) -> SymbolId {
+    allocator.next().expect("the catalog has fewer symbols than there are IDs")
 }
 
 fn build_declarations(
-    catalog: &CompilerKnownCatalog,
-    catalog_declarations: &[CatalogDeclaration<'_>],
-    scopes: &BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId>,
-    descriptor_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-    mut declaration_keys: BTreeMap<CompilerKnownDeclarationId, SymbolKey>,
-    signature_symbols: CompilerKnownSignatureSymbols,
+    catalog_declarations: &[CatalogDeclaration],
+    scopes: &BTreeMap<CompilerKnownScopeId, CompilerKnownScopeSymbolId>,
+    symbols: &CatalogSymbols,
+    parameters: Vec<(AnySymbolId, DeclarationSymbolIdentity)>,
+    mut relationships: RelationshipIndex,
     mut member_entries: BTreeMap<AnySymbolId, Vec<MemberEntry<AnySymbolId>>>,
-) -> Result<BuiltCompilerKnownDeclarations, CompilerKnownSymbolBuildError> {
-    let CompilerKnownSignatureSymbols {
-        declarations: signature_declarations,
-        receivers,
-        completion_children,
-    } = signature_symbols;
+) -> BuiltDeclarations {
+    let mut identities = Vec::with_capacity(catalog_declarations.len() + parameters.len());
 
-    let mut relationships = RelationshipIndex::new(SymbolId::new(0));
-    let mut identities = Vec::new();
+    for declaration in catalog_declarations {
+        let CatalogDeclaration { descriptor, surface, symbol, key, signature } = declaration;
 
-    for CatalogDeclaration { descriptor, surface, signature } in catalog_declarations {
-        let symbol = required_declaration_value(descriptor_symbols, descriptor.id()).copied()?;
-
-        let owner = declaration_owner(catalog, descriptor, scopes, descriptor_symbols)?;
-
-        let origin = if descriptor.implementation_hook().is_some() {
-            SymbolOrigin::CompilerProvided
-        } else {
-            SymbolOrigin::CompilerKnown
+        let owner = match descriptor.owner() {
+            CompilerKnownDeclarationOwner::Scope(scope) => scopes[&scope].into_any(),
+            CompilerKnownDeclarationOwner::Declaration(owner) => symbols.symbol(owner),
         };
 
-        let Some(key) = declaration_keys.remove(&descriptor.id()) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationKind {
-                declaration: descriptor.id(),
-                catalog_kind: descriptor.kind(),
-                owner_kind: owner.kind(),
-            });
-        };
-
-        let surface_matches = surface.kind() == descriptor.kind()
-            || descriptor.kind() == bray_compiler_known::CatalogDeclarationKind::TrustedCapability
-                && surface.kind() == bray_compiler_known::CatalogDeclarationKind::Predicate;
-
-        if !surface_matches {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
-        }
-
-        relationships.add_symbol(symbol, owner);
+        relationships.add_symbol(*symbol, owner);
 
         if signature.is_mutable() {
-            relationships.allow_mutation(symbol);
+            relationships.allow_mutation(*symbol);
         }
 
         if signature.is_positional() {
-            relationships.allow_positional(symbol);
+            relationships.allow_positional(*symbol);
         }
 
-        add_member_entry(&mut member_entries, surface, symbol, owner);
+        add_member_entry(&mut member_entries, surface, *symbol, owner);
 
         identities.push((
-            descriptor.id(),
-            symbol,
-            DeclarationSymbolIdentity::compiler_known(key, owner, descriptor.id(), descriptor.surface(), origin),
+            *symbol,
+            DeclarationSymbolIdentity::compiler_known(
+                // The record shares the text of the key with the keys of its parameters.
+                key.clone(),
+                owner,
+                descriptor.id(),
+                descriptor.surface(),
+                declaration.origin(),
+            ),
         ));
     }
 
-    for (declaration, symbol, identity) in signature_declarations {
-        relationships.add_symbol(symbol, identity.containing_symbol());
-
+    for (symbol, identity) in &parameters {
         // As in source, a generic parameter is a name in the scope of the declaration it belongs to.
         if matches!(
             symbol,
@@ -683,76 +549,31 @@ fn build_declarations(
                 .entry(identity.containing_symbol())
                 .or_default()
                 .push(MemberEntry::new(
-                    symbol,
+                    *symbol,
+                    // A name shares its text.
                     name.clone(),
                     MemberVisibility::Public,
                     MemberValidity::Valid,
                 ));
         }
-
-        identities.push((declaration, symbol, identity));
     }
 
-    for receiver in &receivers {
-        relationships.add_symbol(receiver.id().into(), receiver.owner().into_any());
-    }
+    identities.extend(parameters);
 
-    let mut records = BTreeMap::new();
+    let records = identities
+        .into_iter()
+        .map(|(symbol, identity)| {
+            let record = CompilerKnownRecord::new(symbol, identity, &relationships)
+                .unwrap_or_else(|| panic!("a catalog declaration has a record of its kind: {symbol:?}"));
 
-    for (declaration, symbol, identity) in identities {
-        let Some(record) = CompilerKnownRecord::new(symbol, identity, &relationships) else {
-            return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration });
-        };
+            (symbol, record)
+        })
+        .collect();
 
-        records.insert(symbol.symbol_id(), record);
-    }
-
-    let member_indexes = build_member_indexes(member_entries);
-    let mut signature_completion_children = BTreeMap::new();
-
-    for (declaration, children) in completion_children {
-        let owner = required_declaration_value(descriptor_symbols, declaration).copied()?;
-
-        signature_completion_children.insert(owner, children);
-    }
-
-    Ok(BuiltCompilerKnownDeclarations {
+    BuiltDeclarations {
         records,
         relationships,
-        member_indexes,
-        receivers,
-        signature_completion_children,
-    })
-}
-
-fn declaration_owner(
-    catalog: &CompilerKnownCatalog,
-    descriptor: &CompilerKnownDeclarationDescriptor,
-    scopes: &BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId>,
-    declarations: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-) -> Result<AnySymbolId, CompilerKnownSymbolBuildError> {
-    match descriptor.owner() {
-        CompilerKnownDeclarationOwner::Scope(scope_id) => {
-            let Some(scope) = catalog.compiler_known_scope(scope_id) else {
-                return Err(CompilerKnownSymbolBuildError::MissingScopeOwner {
-                    declaration: descriptor.id(),
-                    scope: scope_id,
-                });
-            };
-
-            let Some(symbol) = scopes.get(scope.key()) else {
-                return Err(CompilerKnownSymbolBuildError::MissingScopeOwner {
-                    declaration: descriptor.id(),
-                    scope: scope_id,
-                });
-            };
-
-            Ok(symbol.into_any())
-        }
-        CompilerKnownDeclarationOwner::Declaration(owner) => declarations
-            .get(&owner)
-            .copied()
-            .ok_or(CompilerKnownSymbolBuildError::MissingDeclarationOwner { declaration: descriptor.id(), owner }),
+        member_indexes: build_member_indexes(member_entries),
     }
 }
 
