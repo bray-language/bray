@@ -568,7 +568,7 @@ fn written_state<'context>(store: InstructionValue<'context>, empty: IntValue<'c
 }
 
 /// Whether a call could keep an address that it receives, or passes it on in a way that says nothing about that.
-fn keeps(call: InstructionValue<'_>, address: PointerValue<'_>) -> bool {
+pub(super) fn keeps(call: InstructionValue<'_>, address: PointerValue<'_>) -> bool {
     let captures = Attribute::get_named_enum_kind_id("captures");
     let site = CallSiteValue::try_from(call).expect("a call is a call site");
     let function = called_function(call);
@@ -623,7 +623,7 @@ fn constant_step(calculation: InstructionValue<'_>) -> Option<u64> {
         .and_then(|step| u64::try_from(step).ok())
 }
 
-fn user(address_use: BasicValueUse<'_>) -> Option<InstructionValue<'_>> {
+pub(super) fn user(address_use: BasicValueUse<'_>) -> Option<InstructionValue<'_>> {
     match address_use.get_user() {
         AnyValueEnum::ArrayValue(value) => value.as_instruction(),
         AnyValueEnum::IntValue(value) => value.as_instruction(),

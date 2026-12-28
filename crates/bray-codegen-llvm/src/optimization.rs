@@ -8,6 +8,7 @@ mod fixture;
 mod outcome;
 mod pipeline;
 mod product;
+mod storage;
 mod sum;
 
 pub(crate) use elements::Elements;
