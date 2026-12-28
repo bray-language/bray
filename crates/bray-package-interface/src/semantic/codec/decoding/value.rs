@@ -253,7 +253,8 @@ mod tests {
             panic!("constant section must be encoded");
         };
 
-        constants[12..16].copy_from_slice(&3_u32.to_le_bytes());
+        // The two record counts and the offset of the only term precede its length.
+        constants[6] = 3;
 
         assert_eq!(
             decode_owned(&malformed, &surface, limits),
@@ -261,8 +262,8 @@ mod tests {
                 context: crate::InterfaceValidationContext::Section(
                     crate::InterfaceSectionTag::SemanticRecordDirectory,
                 ),
-                offset: 19,
-                count: 14,
+                offset: 13,
+                count: 2,
             })
         );
 
@@ -495,7 +496,7 @@ mod tests {
 
         let type_range = record_range(&owned[types_index].2, 4, 0);
 
-        owned[types_index].2[type_range.start..type_range.start + 4].copy_from_slice(&99_u32.to_le_bytes());
+        owned[types_index].2[type_range.start] = 99;
 
         assert_eq!(
             decode_owned(&owned, &surface, limits),
@@ -511,7 +512,7 @@ mod tests {
             })
         );
 
-        owned[types_index].2[type_range.start..type_range.start + 4].copy_from_slice(&1_u32.to_le_bytes());
+        owned[types_index].2[type_range.start] = 1;
 
         owned[types_index].1 += 1;
 

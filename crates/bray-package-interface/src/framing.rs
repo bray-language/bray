@@ -3,7 +3,6 @@ use std::ops::Range;
 use crate::diagnostic::{
     InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
-use bray_base::WireDecodeError;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum CheckedRangeError {
@@ -71,27 +70,6 @@ pub(crate) fn range_validation_error(
             offset,
             expected_length: length,
             actual_length: available,
-        },
-    }
-}
-
-pub(crate) fn map_wire_error(
-    context: InterfaceValidationContext,
-    field: InterfaceValidationField,
-    error: WireDecodeError,
-) -> InterfaceValidationError {
-    match error {
-        WireDecodeError::Truncated { offset, expected_length, actual_length } => InterfaceValidationError::Truncated {
-            context,
-            field,
-            offset: usize_to_u64_saturating(offset),
-            expected_length: usize_to_u64_saturating(expected_length),
-            actual_length: usize_to_u64_saturating(actual_length),
-        },
-        WireDecodeError::TrailingBytes { offset, count } => InterfaceValidationError::TrailingBytes {
-            context,
-            offset: usize_to_u64_saturating(offset),
-            count: usize_to_u64_saturating(count),
         },
     }
 }

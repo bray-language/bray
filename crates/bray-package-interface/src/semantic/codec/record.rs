@@ -356,7 +356,7 @@ mod tests {
     fn record_tables_reject_noncanonical_offsets_and_truncated_payloads() {
         let mut noncanonical = WireEncoder::new();
 
-        noncanonical.write_u32(1);
+        noncanonical.write_number(1);
         noncanonical.write_u32(1);
         noncanonical.write_u32(0);
 
@@ -380,7 +380,7 @@ mod tests {
 
         let mut truncated = WireEncoder::new();
 
-        truncated.write_u32(1);
+        truncated.write_number(1);
         truncated.write_u32(0);
         truncated.write_u32(4);
 
@@ -392,7 +392,7 @@ mod tests {
             Err(InterfaceValidationError::Truncated {
                 context: crate::InterfaceValidationContext::Section(crate::InterfaceSectionTag::SemanticTypes,),
                 field: crate::InterfaceValidationField::RecordPayload,
-                offset: 12,
+                offset: 9,
                 expected_length: 4,
                 actual_length: 0,
             })

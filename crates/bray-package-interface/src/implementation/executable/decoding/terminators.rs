@@ -2,14 +2,14 @@ use bray_ir::{MirCleanupEdge, MirCleanupPhase, MirEdge, MirPatternPredicate, Mir
 
 use crate::{ExecutableTemplateField, InterfaceSymbolResolver};
 
-use super::super::support::{read_bool, read_u32, unknown_tag};
+use super::super::support::{read_bool, read_number, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn terminator(&mut self) -> Result<MirTerminatorKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::Terminator;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirTerminatorKind::Goto(self.edge()?)),
             1 => Ok(MirTerminatorKind::Branch {
                 condition: self.operand()?,
@@ -42,7 +42,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             7 => {
                 let field = ExecutableTemplateField::SuspensionKind;
 
-                let kind = match read_u32(&mut self.reader, field)? {
+                let kind = match read_number(&mut self.reader, field)? {
                     0 => bray_ir::MirSuspensionKind::Awaited,
                     1 => bray_ir::MirSuspensionKind::Yield,
                     2 => bray_ir::MirSuspensionKind::TaskEvent,
@@ -53,7 +53,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 Ok(MirTerminatorKind::Suspend {
                     kind,
                     payload: self.optional_operand()?,
-                    resume_state: bray_ir::MirFrameStateId::new(read_u32(
+                    resume_state: bray_ir::MirFrameStateId::new(read_number(
                         &mut self.reader,
                         ExecutableTemplateField::FrameState,
                     )?),
@@ -144,7 +144,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn cleanup_phase(&mut self) -> Result<MirCleanupPhase, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::CleanupPhase;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirCleanupPhase::TaskCancellation),
             1 => Ok(MirCleanupPhase::LifecycleResolution),
             other => Err(unknown_tag(field, other)),
@@ -154,18 +154,18 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn pattern_predicate(&mut self) -> Result<MirPatternPredicate, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::PatternPredicate;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirPatternPredicate::Literal(self.constant_value()?)),
             1 => Ok(MirPatternPredicate::Constant(self.constant_term()?)),
             2 => Ok(MirPatternPredicate::NullableAbsent),
             3 => Ok(MirPatternPredicate::NullablePresent),
             4 => Ok(MirPatternPredicate::ActiveUnionVariant(self.exact_symbol()?)),
             5 => Ok(MirPatternPredicate::ProductShape(self.exact_symbol()?)),
-            6 => Ok(MirPatternPredicate::TupleShape(read_u32(
+            6 => Ok(MirPatternPredicate::TupleShape(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::PatternShape,
             )?)),
-            7 => Ok(MirPatternPredicate::ArrayShape(read_u32(
+            7 => Ok(MirPatternPredicate::ArrayShape(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::PatternShape,
             )?)),
@@ -179,7 +179,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     ) -> Result<Option<bray_ir::MirCleanupContinuation>, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::CleanupContinuation;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(None),
             tag @ (1 | 2) => {
                 let continuation = bray_ir::MirCleanupContinuation::new(self.storage_id()?, self.block_id()?);

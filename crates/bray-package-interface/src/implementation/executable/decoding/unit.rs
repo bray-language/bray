@@ -15,7 +15,7 @@ use bray_base::WireReader;
 
 use super::super::support::{
     ExecutableTemplateReferences, ExecutableTemplateSlots, FORMAT_VERSION, broken_rule, malformed, read_count,
-    read_optional, read_u32, slot_index, unknown_tag, wire_error,
+    read_number, read_optional, slot_index, unknown_tag, wire_error,
 };
 use bray_diagnostics::DiagnosticExecutableTemplateRule as Rule;
 use bray_diagnostics::DiagnosticInterfaceSemanticSubject as Subject;
@@ -73,7 +73,7 @@ pub fn decode_executable_template(
     decoder.require_target(&target)?;
 
     let kind = decoder.unit_kind()?;
-    let entry_slot = read_u32(&mut decoder.reader, ExecutableTemplateField::EntryBlock)?;
+    let entry_slot = read_number(&mut decoder.reader, ExecutableTemplateField::EntryBlock)?;
 
     let key =
         MirImportedExecutableKey::new(owner, template.identity()).with_platform_service(template.platform_service());
@@ -96,7 +96,7 @@ pub fn decode_executable_template(
     decoder.charge_items::<bray_ir::MirBlock>(block_count)?;
 
     for slot in (0_u32..).take(block_count) {
-        let kind = block_kind(read_u32(&mut decoder.reader, ExecutableTemplateField::BlockKind)?)?;
+        let kind = block_kind(read_number(&mut decoder.reader, ExecutableTemplateField::BlockKind)?)?;
 
         // MIR enters every unit through an ordinary block.
         if slot == entry_slot {
@@ -149,9 +149,9 @@ pub fn decode_executable_template(
 
         let field = ExecutableTemplateField::ValueOrigin;
 
-        let origin = match read_u32(&mut decoder.reader, field)? {
-            0 => ValueRecordOrigin::Block(read_u32(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
-            1 => ValueRecordOrigin::Operation(read_u32(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
+        let origin = match read_number(&mut decoder.reader, field)? {
+            0 => ValueRecordOrigin::Block(read_number(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
+            1 => ValueRecordOrigin::Operation(read_number(&mut decoder.reader, ExecutableTemplateField::ValueOrigin)?),
             other => return Err(unknown_tag(field, other)),
         };
 
@@ -165,7 +165,7 @@ pub fn decode_executable_template(
 
     for _ in 0..operation_count {
         let result = read_optional(&mut decoder.reader, ExecutableTemplateField::OperationResult, |reader| {
-            read_u32(reader, ExecutableTemplateField::OperationResult)
+            read_number(reader, ExecutableTemplateField::OperationResult)
         })?;
 
         let kind = decoder.operation()?;
@@ -274,9 +274,9 @@ fn read_panic_source(
             reader
                 .read_array::<32>()
                 .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceNamespace.into(), error))?,
-            read_u32(reader, ExecutableTemplateField::PanicSourceFile)?,
-            read_u32(reader, ExecutableTemplateField::PanicSourceRange)?,
-            read_u32(reader, ExecutableTemplateField::PanicSourceRange)?,
+            read_number(reader, ExecutableTemplateField::PanicSourceFile)?,
+            read_number(reader, ExecutableTemplateField::PanicSourceRange)?,
+            read_number(reader, ExecutableTemplateField::PanicSourceRange)?,
             reader
                 .read_u64()
                 .map_err(|error| wire_error(ExecutableTemplateField::PanicSourceVersion.into(), error))?,
@@ -322,7 +322,7 @@ pub(super) struct Decoder<'data, 'semantics, R> {
 }
 
 fn require_format_version(reader: &mut WireReader<'_>) -> Result<(), InterfaceValidationError> {
-    let version = read_u32(reader, ExecutableTemplateField::FormatVersion)?;
+    let version = read_number(reader, ExecutableTemplateField::FormatVersion)?;
 
     if version != FORMAT_VERSION {
         return Err(malformed(InterfaceMalformedCause::ValueMismatch {
@@ -724,7 +724,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn unit_kind(&mut self) -> Result<MirUnitKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::UnitKind;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirUnitKind::Synchronous),
             1 => Ok(MirUnitKind::ProtectedAsyncFrame(self.frame_id()?)),
             other => Err(unknown_tag(field, other)),
@@ -734,12 +734,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn storage_kind(&mut self) -> Result<MirStorageKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::StorageKind;
 
-        match read_u32(&mut self.reader, field)? {
-            0 => Ok(MirStorageKind::Parameter(read_u32(
+        match read_number(&mut self.reader, field)? {
+            0 => Ok(MirStorageKind::Parameter(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::StorageParameter,
             )?)),
-            10 => Ok(MirStorageKind::BorrowedParameter(read_u32(
+            10 => Ok(MirStorageKind::BorrowedParameter(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::StorageParameter,
             )?)),
@@ -946,7 +946,7 @@ mod tests {
             assert!(matches!(
                 decode_projection(&bytes[..bytes.len() - 1], &symbols),
                 Err(ExecutableTemplateDecodeError::Validation(
-                    crate::InterfaceValidationError::Truncated { expected_length: 4, actual_length: 3, .. }
+                    crate::InterfaceValidationError::Truncated { .. }
                 ))
             ));
 
@@ -969,7 +969,7 @@ mod tests {
         let mut encoder = WireEncoder::new();
 
         for value in values {
-            encoder.write_u32(*value);
+            encoder.write_number(*value);
         }
 
         encoder.into_bytes()
@@ -1057,13 +1057,10 @@ mod tests {
 
     #[test]
     fn truncated_reads_report_the_template_field_and_offset() {
-        let mut bytes = words(&[0]);
-
-        bytes.pop();
-
+        // A version has two parts of two bytes each.
         assert_eq!(
             decode_with(
-                &bytes,
+                &[0; 3],
                 &ProjectionSymbols(
                     bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into()
                 ),
@@ -1080,14 +1077,14 @@ mod tests {
             }))
         );
 
-        // Every 32-bit read names the field it reads.
+        // Every number names the field it reads.
         assert_eq!(
             decode_words(&[], None, |decoder| decoder.block_id()),
             Err(ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated {
                 context: InterfaceValidationContext::ExecutableTemplate,
                 field: ExecutableTemplateField::BlockSlot.into(),
                 offset: 0,
-                expected_length: 4,
+                expected_length: 1,
                 actual_length: 0,
             }))
         );
@@ -1274,72 +1271,72 @@ mod tests {
             let frame_id = [7; 32];
             let mut wire = WireEncoder::new();
 
-            wire.write_u32(super::FORMAT_VERSION);
+            wire.write_number(super::FORMAT_VERSION);
 
             // Each reference table is empty because the template is decoded without a selected graph.
             for _ in 0..crate::implementation::executable::support::TemplateTable::COUNT {
-                wire.write_u32(0);
+                wire.write_number(0);
             }
 
             wire.write_bytes(&target.compatibility_digest());
 
             match self.frame {
                 Some(_) => {
-                    wire.write_u32(1);
+                    wire.write_number(1);
                     wire.write_bytes(&frame_id);
                 }
-                None => wire.write_u32(0),
+                None => wire.write_number(0),
             }
 
-            wire.write_u32(self.entry);
-            wire.write_u32(slot_count(self.blocks.len()));
+            wire.write_number(self.entry);
+            wire.write_number(slot_count(self.blocks.len()));
 
             for (kind, parameters, operations) in &self.blocks {
-                wire.write_u32(*kind);
+                wire.write_number(*kind);
 
                 for slots in [parameters, operations] {
-                    wire.write_u32(slot_count(slots.len()));
+                    wire.write_number(slot_count(slots.len()));
 
                     for slot in slots {
-                        wire.write_u32(*slot);
+                        wire.write_number(*slot);
                     }
                 }
             }
 
-            wire.write_u32(0);
-            wire.write_u32(slot_count(self.values.len()));
+            wire.write_number(0);
+            wire.write_number(slot_count(self.values.len()));
 
             for (origin, slot) in &self.values {
-                wire.write_u32(0);
-                wire.write_u32(*origin);
-                wire.write_u32(*slot);
+                wire.write_number(0);
+                wire.write_number(*origin);
+                wire.write_number(*slot);
             }
 
-            wire.write_u32(slot_count(self.operations.len()));
+            wire.write_number(slot_count(self.operations.len()));
 
             for result in &self.operations {
                 match result {
                     Some(slot) => {
-                        wire.write_u32(1);
-                        wire.write_u32(*slot);
+                        wire.write_number(1);
+                        wire.write_number(*slot);
                     }
-                    None => wire.write_u32(0),
+                    None => wire.write_number(0),
                 }
 
                 // Unary negation of an immediate unit operand of type 0.
                 for word in [3, 0, 2, 2, 0] {
-                    wire.write_u32(word);
+                    wire.write_number(word);
                 }
             }
 
             // Every block ends in `Unreachable`.
             for _ in &self.blocks {
-                wire.write_u32(6);
+                wire.write_number(6);
             }
 
             match &self.frame {
                 Some(frame) => {
-                    wire.write_u32(1);
+                    wire.write_number(1);
                     wire.write_bytes(&frame_id);
 
                     // The runtime ABI version and the four frame operation versions are all 1.0.
@@ -1349,48 +1346,48 @@ mod tests {
                     }
 
                     // The result type 0, which is not a wrapped optional result.
-                    wire.write_u32(0);
-                    wire.write_u32(0);
+                    wire.write_number(0);
+                    wire.write_number(0);
 
                     for state in frame.completion.iter().map(|state| [*state]) {
-                        wire.write_u32(1);
-                        wire.write_u32(state[0]);
+                        wire.write_number(1);
+                        wire.write_number(state[0]);
                     }
 
                     if frame.completion.is_none() {
-                        wire.write_u32(0);
+                        wire.write_number(0);
                     }
 
                     match frame.synchronous_disposal {
                         Some(disposal) => {
-                            wire.write_u32(1);
-                            wire.write_u32(disposal);
+                            wire.write_number(1);
+                            wire.write_number(disposal);
                         }
-                        None => wire.write_u32(0),
+                        None => wire.write_number(0),
                     }
 
-                    wire.write_u32(slot_count(frame.states.len()));
+                    wire.write_number(slot_count(frame.states.len()));
 
                     for (state, entry) in &frame.states {
-                        wire.write_u32(*state);
-                        wire.write_u32(*entry);
+                        wire.write_number(*state);
+                        wire.write_number(*entry);
 
                         // Retention: broadcast block, no completion cleanup, no lanes.
                         for word in [*entry, 0, 0, 0, 0] {
-                            wire.write_u32(word);
+                            wire.write_number(word);
                         }
                     }
                 }
-                None => wire.write_u32(0),
+                None => wire.write_number(0),
             }
 
             // No cleanup continuation.
-            wire.write_u32(0);
+            wire.write_number(0);
 
-            wire.write_u32(slot_count(self.entry_checks.len()));
+            wire.write_number(slot_count(self.entry_checks.len()));
 
             for block in &self.entry_checks {
-                wire.write_u32(*block);
+                wire.write_number(*block);
             }
 
             wire.into_bytes()
@@ -1717,11 +1714,11 @@ mod tests {
     fn panic_location_in_a_generated_source_is_rejected() {
         let mut wire = WireEncoder::new();
 
-        wire.write_u32(1);
+        wire.write_number(1);
         wire.write_bytes(&[0; 32]);
-        wire.write_u32(1 << 31);
-        wire.write_u32(0);
-        wire.write_u32(0);
+        wire.write_number(1 << 31);
+        wire.write_number(0);
+        wire.write_number(0);
         wire.write_u64(0);
 
         assert_eq!(

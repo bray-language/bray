@@ -7,7 +7,7 @@ use super::{
     DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency, InterfaceProductIdentity,
     InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationship,
 };
-use crate::decode::{DecodeBudget, read_optional_u32, read_u32, wire_error};
+use crate::decode::{DecodeBudget, read_number, read_optional_number, wire_error};
 use crate::semantic::decode_variant;
 use crate::tag::WireTag;
 use crate::validation::is_strictly_sorted;
@@ -99,7 +99,7 @@ pub(crate) fn decode_strings(
     for index in 0..count {
         let record_context = InterfaceValidationContext::Record { section: section.tag(), index: index as u64 };
 
-        let raw_length = read_u32(&mut reader, record_context, InterfaceValidationField::RecordLength)?;
+        let raw_length = read_number(&mut reader, record_context, InterfaceValidationField::RecordLength)?;
 
         let length = usize::try_from(raw_length).map_err(|_| {
             numeric_overflow(
@@ -251,7 +251,7 @@ pub(crate) fn decode_symbols(
 
         let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
-        let container = read_optional_u32(&mut reader, record_context, InterfaceValidationField::Container)?
+        let container = read_optional_number(&mut reader, record_context, InterfaceValidationField::Container)?
             .map(InterfaceSymbolId::new);
 
         let key = super::reference::decode_local_key_component(
@@ -300,18 +300,18 @@ pub(crate) fn decode_relationships(
 
         let relationship = SymbolRelationship::new(
             read_tag(&mut reader, record_context, InterfaceValidationField::RelationshipKind)?,
-            InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Owner)?),
-            InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Subject)?),
-            read_u32(&mut reader, record_context, InterfaceValidationField::Ordinal)?,
+            InterfaceSymbolId::new(read_number(&mut reader, record_context, InterfaceValidationField::Owner)?),
+            InterfaceSymbolId::new(read_number(&mut reader, record_context, InterfaceValidationField::Subject)?),
+            read_number(&mut reader, record_context, InterfaceValidationField::Ordinal)?,
         )
         .with_position({
-            let actual = read_u32(&mut reader, record_context, InterfaceValidationField::Role)?;
+            let actual = read_number(&mut reader, record_context, InterfaceValidationField::Role)?;
 
             decode_variant(actual)
                 .ok_or_else(|| invalid_discriminant(record_context, InterfaceValidationField::Role, actual))?
         });
 
-        let actual = read_u32(&mut reader, record_context, InterfaceValidationField::RelationshipMutation)?;
+        let actual = read_number(&mut reader, record_context, InterfaceValidationField::RelationshipMutation)?;
 
         let relationship = match actual {
             0 => relationship,
@@ -351,7 +351,7 @@ pub(crate) fn decode_exports(
     for index in 0..count {
         let record_context = record_context(section, index);
 
-        let owner = InterfaceSymbolId::new(read_u32(&mut reader, record_context, InterfaceValidationField::Owner)?);
+        let owner = InterfaceSymbolId::new(read_number(&mut reader, record_context, InterfaceValidationField::Owner)?);
 
         let name = symbol_name(read_string(&mut reader, strings, record_context)?, record_context)?;
 
@@ -359,16 +359,16 @@ pub(crate) fn decode_exports(
 
         let visibility = read_tag(&mut reader, record_context, InterfaceValidationField::Visibility)?;
 
-        let actual = read_u32(&mut reader, record_context, InterfaceValidationField::SymbolReferenceShape)?;
+        let actual = read_number(&mut reader, record_context, InterfaceValidationField::SymbolReferenceShape)?;
 
         let target = match actual {
-            1 => InterfaceSymbolReference::Local(InterfaceSymbolId::new(read_u32(
+            1 => InterfaceSymbolReference::Local(InterfaceSymbolId::new(read_number(
                 &mut reader,
                 record_context,
                 InterfaceValidationField::Reference,
             )?)),
             2 => InterfaceSymbolReference::Dependency {
-                dependency: DependencyInterfaceId::new(read_u32(
+                dependency: DependencyInterfaceId::new(read_number(
                     &mut reader,
                     record_context,
                     InterfaceValidationField::Dependency,
@@ -407,7 +407,7 @@ pub(super) fn read_string<'a>(
     strings: &'a [Arc<str>],
     context: InterfaceValidationContext,
 ) -> Result<&'a Arc<str>, InterfaceValidationError> {
-    let raw = read_u32(reader, context, InterfaceValidationField::StringIndex)?;
+    let raw = read_number(reader, context, InterfaceValidationField::StringIndex)?;
 
     let index = usize::try_from(raw).map_err(|_| {
         numeric_overflow(
@@ -471,7 +471,7 @@ pub(super) fn read_tag<T: WireTag>(
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
 ) -> Result<T, InterfaceValidationError> {
-    let actual = read_u32(reader, context, field)?;
+    let actual = read_number(reader, context, field)?;
 
     T::from_wire(actual).ok_or_else(|| invalid_discriminant(context, field, actual))
 }

@@ -87,6 +87,7 @@ mod tests {
     use crate::InterfaceValidationField;
     use crate::InterfaceValidationLimits;
     use crate::semantic::codec::invalid_discriminant;
+    use bray_base::WireEncoder;
     use bray_symbols::PredicateSemanticSummary;
 
     #[test]
@@ -101,11 +102,16 @@ mod tests {
                 PredicateSemanticSummary::new().with_condition(Some(crate::InterfaceConstantTermId::new(7)), domain);
 
             let decode = |words: [u32; 4]| {
-                let bytes = words.map(u32::to_le_bytes).concat();
+                let mut encoder = WireEncoder::new();
+
+                for word in words {
+                    encoder.write_number(word);
+                }
+
                 let limits = InterfaceValidationLimits::default();
 
                 crate::semantic::codec::traversal::decode_value::<PredicateSemanticSummary<crate::InterfaceIds>>(
-                    &mut WireReader::new(&bytes),
+                    &mut WireReader::new(encoder.bytes()),
                     &mut SemanticDecodeContext::new(limits),
                 )
             };

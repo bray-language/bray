@@ -14,7 +14,7 @@ use super::super::{
     PackageImplementationIdentity, PackageImplementationSpecializationKey,
 };
 use super::wire::{
-    check_strictly_increasing, checked_u32, host_size, product_kind_from_wire, product_kind_to_wire, read_arguments,
+    check_strictly_increasing, host_size, product_kind_from_wire, product_kind_to_wire, read_arguments,
     read_dependency, read_package_identity, read_string, wire_error, write_arguments, write_dependency, write_string,
 };
 use crate::external_key::{read_external_key, write_external_key};
@@ -31,7 +31,7 @@ pub(in crate::implementation) fn encode_identity(identity: &PackageImplementatio
     write_string(&mut encoder, interface.package().as_str());
     write_string(&mut encoder, &interface.version().to_string());
     write_string(&mut encoder, interface.product().as_str());
-    encoder.write_u32(product_kind_to_wire(interface.kind()));
+    encoder.write_number(product_kind_to_wire(interface.kind()));
     write_string(&mut encoder, interface.public_surface().as_str());
     encoder.write_bytes(identity.interface_content_hash().as_bytes());
     encoder.write_u16(identity.language_revision().raw());
@@ -39,13 +39,13 @@ pub(in crate::implementation) fn encode_identity(identity: &PackageImplementatio
 
     write_configuration(&mut encoder, identity.configuration());
     encoder.write_bytes(identity.runtime_requirements_identity());
-    encoder.write_u32(checked_u32(identity.runtime_requirements().len()));
+    encoder.write_count(identity.runtime_requirements().len());
 
     for requirements in identity.runtime_requirements() {
         write_runtime_requirements(&mut encoder, requirements);
     }
 
-    encoder.write_u32(checked_u32(identity.dependencies().len()));
+    encoder.write_count(identity.dependencies().len());
 
     for dependency in identity.dependencies() {
         write_dependency(&mut encoder, dependency);
@@ -75,7 +75,11 @@ pub(in crate::implementation) fn decode_identity(
         InterfaceProductIdentity::try_new(read_string(&mut reader, limits, InterfaceValidationField::ProductName)?)
             .expect("the string reader rejects an empty string");
 
-    let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::ProductKind))?)?;
+    let kind = product_kind_from_wire(
+        reader
+            .read_number()
+            .map_err(wire_error(InterfaceValidationField::ProductKind))?,
+    )?;
 
     let public_surface = read_string(&mut reader, limits, InterfaceValidationField::PublicSurface)?;
 
@@ -107,7 +111,9 @@ pub(in crate::implementation) fn decode_identity(
     let expected_runtime_requirements_identity =
         reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::Hash))?;
 
-    let runtime_requirements_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let runtime_requirements_count = reader
+        .read_number()
+        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(runtime_requirements_count))?;
 
@@ -118,7 +124,7 @@ pub(in crate::implementation) fn decode_identity(
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::RuntimeRequirements,
         runtime_requirements_count,
-        26,
+        11,
     )?;
 
     for _ in 0..runtime_requirements_count {
@@ -136,7 +142,9 @@ pub(in crate::implementation) fn decode_identity(
         });
     }
 
-    let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let dependency_count = reader
+        .read_number()
+        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
 
@@ -147,7 +155,7 @@ pub(in crate::implementation) fn decode_identity(
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Dependency,
         dependency_count,
-        40,
+        34,
     )?;
 
     for _ in 0..dependency_count {
@@ -174,7 +182,7 @@ pub(in crate::implementation) fn encode_specialization_key(
 ) {
     write_external_key(encoder, key.declaration().key());
     write_arguments(encoder, key.substitution());
-    encoder.write_u32(checked_u32(key.witnesses().len()));
+    encoder.write_count(key.witnesses().len());
 
     for witness in key.witnesses() {
         write_external_key(encoder, witness.definition().key());
@@ -183,7 +191,7 @@ pub(in crate::implementation) fn encode_specialization_key(
 
     write_configuration(encoder, key.configuration());
     encoder.write_u16(key.template_schema_revision().raw());
-    encoder.write_u32(checked_u32(key.dependencies().len()));
+    encoder.write_count(key.dependencies().len());
 
     for dependency in key.dependencies() {
         write_dependency(encoder, dependency);
@@ -200,7 +208,9 @@ pub(in crate::implementation) fn decode_specialization_key(
 
     let substitution = read_arguments(reader, &mut budget)?;
 
-    let witness_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let witness_count = reader
+        .read_number()
+        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(witness_count))?;
 
@@ -211,7 +221,7 @@ pub(in crate::implementation) fn decode_specialization_key(
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Reference,
         witness_count,
-        12,
+        3,
     )?;
 
     for _ in 0..witness_count {
@@ -237,7 +247,9 @@ pub(in crate::implementation) fn decode_specialization_key(
         return Err(schema_revision_mismatch(template_schema_revision.raw()));
     }
 
-    let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let dependency_count = reader
+        .read_number()
+        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     limits.check(InterfaceLimit::RecordCount, u64::from(dependency_count))?;
 
@@ -248,7 +260,7 @@ pub(in crate::implementation) fn decode_specialization_key(
         InterfaceValidationContext::Artifact,
         InterfaceValidationField::Dependency,
         dependency_count,
-        40,
+        34,
     )?;
 
     for _ in 0..dependency_count {

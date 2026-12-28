@@ -14,23 +14,23 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         labels: Option<TypeId>,
         contract: InlineAssemblyContract,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
-        self.wire.write_u32(39);
+        self.wire.write_number(39);
         self.ty(inputs)?;
 
         match output {
             Some(output) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.ty(output)?;
             }
-            None => self.wire.write_u32(0),
+            None => self.wire.write_number(0),
         }
 
         match labels {
             Some(labels) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.ty(labels)?;
             }
-            None => self.wire.write_u32(0),
+            None => self.wire.write_number(0),
         }
 
         self.inline_assembly_contract(contract)
@@ -49,7 +49,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         write_count(&mut self.wire, operands.len());
 
         for operand in operands {
-            self.wire.write_u32(match operand.kind() {
+            self.wire.write_number(match operand.kind() {
                 InlineAssemblyOperandKind::Input => 0,
                 InlineAssemblyOperandKind::LateOutput => 1,
                 InlineAssemblyOperandKind::Output => 2,
@@ -70,10 +70,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
             match operand.constant() {
                 Some(constant) => {
-                    self.wire.write_u32(1);
+                    self.wire.write_number(1);
                     self.constant_value(constant)?;
                 }
-                None => self.wire.write_u32(0),
+                None => self.wire.write_number(0),
             }
 
             let (start, length) = operand.constraint_range();

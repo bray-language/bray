@@ -12,28 +12,28 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match owner {
             bray_ir::MirOutgoingOwner::FrameFactory(callee) => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.operand(callee)?;
             }
             bray_ir::MirOutgoingOwner::Value(ty) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.ty(*ty)?;
             }
             bray_ir::MirOutgoingOwner::Invocation { selection, result } => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.callable_selection(selection)?;
                 self.call_result(*result)?;
             }
             bray_ir::MirOutgoingOwner::Contents(ty) => {
-                self.wire.write_u32(3);
+                self.wire.write_number(3);
                 self.ty(*ty)?;
             }
             bray_ir::MirOutgoingOwner::Held(value) => {
-                self.wire.write_u32(4);
+                self.wire.write_number(4);
                 self.operand(value)?;
             }
             bray_ir::MirOutgoingOwner::Unused(value) => {
-                self.wire.write_u32(5);
+                self.wire.write_number(5);
                 self.operand(value)?;
             }
         }
@@ -49,9 +49,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         match call.target() {
             MirCallTarget::Lifecycle { role, ty } => {
-                self.wire.write_u32(5);
+                self.wire.write_number(5);
 
-                self.wire.write_u32(match role {
+                self.wire.write_number(match role {
                     bray_ir::MirGeneratedLifecycleRole::Destroy => 0,
                     bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => 1,
                     bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::LifecycleResolution) => 2,
@@ -61,44 +61,44 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.ty(*ty)?;
             }
             MirCallTarget::Direct(reference) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.callable_instance(reference.instance())?;
                 reference.abi().visit(self)?;
             }
             MirCallTarget::Indirect { callee, abi } => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.operand(callee)?;
                 abi.visit(self)?;
             }
             MirCallTarget::Runtime(reference) => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.runtime_reference(*reference);
             }
             MirCallTarget::Predicate(reference) => {
-                self.wire.write_u32(4);
+                self.wire.write_number(4);
 
                 match reference {
                     bray_ir::MirPredicateReference::Clause { callable, ordinal } => {
-                        self.wire.write_u32(0);
+                        self.wire.write_number(0);
                         self.callable_instance(callable.instance())?;
                         callable.abi().visit(self)?;
-                        self.wire.write_u32(ordinal.raw());
+                        self.wire.write_number(ordinal.raw());
                     }
                     bray_ir::MirPredicateReference::Predicate(predicate) => {
-                        self.wire.write_u32(1);
+                        self.wire.write_number(1);
                         self.symbol(predicate.definition().into_any())?;
                         self.substitution(predicate.substitution())?;
 
                         match predicate.requirement() {
                             Some(requirement) => {
-                                self.wire.write_u32(1);
+                                self.wire.write_number(1);
                                 self.implementation_requirement(requirement)?;
                             }
-                            None => self.wire.write_u32(0),
+                            None => self.wire.write_number(0),
                         }
                     }
                     bray_ir::MirPredicateReference::Condition { condition, input_types } => {
-                        self.wire.write_u32(2);
+                        self.wire.write_number(2);
                         self.constant_term(*condition)?;
                         write_count(&mut self.wire, input_types.len());
 
@@ -109,15 +109,15 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 }
             }
             MirCallTarget::DefaultValue { owner, provider } => {
-                self.wire.write_u32(3);
+                self.wire.write_number(3);
 
                 match owner {
                     bray_ir::MirDefaultOwner::Callable(callable) => {
-                        self.wire.write_u32(0);
+                        self.wire.write_number(0);
                         self.callable_selection(callable)?;
                     }
                     bray_ir::MirDefaultOwner::Type { target, ty } => {
-                        self.wire.write_u32(1);
+                        self.wire.write_number(1);
                         self.construction_target(*target)?;
                         self.ty(*ty)?;
                     }
@@ -144,10 +144,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         match call.trait_dispatch() {
             Some(dispatch) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.implementation_requirement(dispatch)?;
             }
-            None => self.wire.write_u32(0),
+            None => self.wire.write_number(0),
         }
 
         self.call_conversion(call.conversion())?;
@@ -168,10 +168,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match conversion {
             Some(target) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.ty(target)?;
             }
-            None => self.wire.write_u32(0),
+            None => self.wire.write_number(0),
         }
 
         Ok(())
@@ -186,10 +186,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         match selection.trait_dispatch() {
             Some(dispatch) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.implementation_requirement(dispatch)?;
             }
-            None => self.wire.write_u32(0),
+            None => self.wire.write_number(0),
         }
 
         self.call_conversion(selection.conversion())?;
@@ -207,12 +207,12 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         behaviors: Option<&CallablePhaseBehaviors>,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let Some(behaviors) = behaviors else {
-            self.wire.write_u32(0);
+            self.wire.write_number(0);
 
             return Ok(());
         };
 
-        self.wire.write_u32(1);
+        self.wire.write_number(1);
 
         behaviors.visit(self)
     }
@@ -223,11 +223,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match result {
             BoundCallResult::Immediate(ty) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.ty(ty)?;
             }
             BoundCallResult::LazyFuture(future) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.ty(future.completion_type())?;
                 self.ty(future.future_type())?;
             }
@@ -239,22 +239,22 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     fn call_argument(&mut self, argument: &MirCallArgument) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match argument {
             MirCallArgument::Receiver { parameter, value } => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.symbol((*parameter).into())?;
                 self.operand(value)?;
             }
             MirCallArgument::Explicit { parameter, ordinal, value } => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
 
                 match parameter {
                     Some(parameter) => {
-                        self.wire.write_u32(1);
+                        self.wire.write_number(1);
                         self.symbol((*parameter).into())?;
                     }
-                    None => self.wire.write_u32(0),
+                    None => self.wire.write_number(0),
                 }
 
-                self.wire.write_u32(*ordinal);
+                self.wire.write_number(*ordinal);
                 self.operand(value)?;
             }
         }
