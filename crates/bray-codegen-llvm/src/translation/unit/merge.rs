@@ -11,6 +11,8 @@ use super::support::{aggregate_value_length, extract_value, insert_value, llvm, 
 /// An aggregate merges field by field when the backend optimizes the code. LLVM can then follow the state of a
 /// panic report or an optional Boolean from the block that sets it to the check that reads it. It can't do that through
 /// a merge of whole aggregates.
+///
+/// A value without contents merges nothing.
 pub(super) enum MergedValue<'context> {
     Whole(PhiValue<'context>),
     Fields {
@@ -28,13 +30,13 @@ impl<'context> MergedValue<'context> {
         name: &str,
         split: bool,
     ) -> Result<Self, CodegenFailure> {
-        if !split {
-            return Ok(Self::Whole(llvm(builder.build_phi(ty, name))?));
-        }
-
         let mut types = Vec::new();
 
         collect_fields(ty, &mut types);
+
+        if !split && !types.is_empty() {
+            return Ok(Self::Whole(llvm(builder.build_phi(ty, name))?));
+        }
 
         let fields = types
             .into_iter()
@@ -42,6 +44,11 @@ impl<'context> MergedValue<'context> {
             .collect::<Result<_, _>>()?;
 
         Ok(Self::Fields { ty, fields })
+    }
+
+    /// Whether the merged value has no contents, so that no block has to provide it.
+    pub(super) fn is_empty(&self) -> bool {
+        matches!(self, Self::Fields { fields, .. } if fields.is_empty())
     }
 
     /// Provides the value of the block that the builder stands in.

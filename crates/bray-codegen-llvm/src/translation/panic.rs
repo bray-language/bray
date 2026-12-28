@@ -9,7 +9,7 @@ use inkwell::module::Module;
 use inkwell::types::StructType;
 use inkwell::values::{BasicValueEnum, FunctionValue, PointerValue};
 
-use super::unit::{assume, native_run_outcome, native_run_state_is};
+use super::unit::{assume, native_run_failed, native_run_outcome, native_run_state_is};
 
 /// Branches to `failed` when `condition` holds, weighting the failure as cold.
 pub(crate) fn build_failure_branch<'context>(
@@ -54,8 +54,6 @@ pub(crate) fn branch_on_pending_outcome<'context>(
         .build_extract_value(outcome.into_struct_value(), 2, "call.report")
         .map_err(CodegenFailure::backend_library)?;
 
-    let completed = native_run_state_is(builder, state, NativeRunState::COMPLETED, "call.completed")?;
-
     let function = builder
         .get_insert_block()
         .and_then(BasicBlock::get_parent)
@@ -66,9 +64,7 @@ pub(crate) fn branch_on_pending_outcome<'context>(
     let inspect = context.append_basic_block(function, "call.outcome.inspect");
     let cancelled = context.append_basic_block(function, "call.cancelled.propagate");
 
-    let failed = builder
-        .build_not(completed, "call.failed")
-        .map_err(CodegenFailure::backend_library)?;
+    let failed = native_run_failed(builder, state)?;
 
     build_failure_branch(context, builder, failed, inspect, continued)?;
 

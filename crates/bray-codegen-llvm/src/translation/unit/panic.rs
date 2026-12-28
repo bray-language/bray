@@ -1,10 +1,13 @@
 use bray_codegen::{CodegenCallableSignature, CodegenFailure, CodegenResultMapping};
 use bray_ir::{MirCallReportEdge, MirEdge, MirOperand, MirOperation, MirSourceAnchor};
+use inkwell::basic_block::BasicBlock;
 use inkwell::module::Linkage;
 use inkwell::values::{BasicValueEnum, FunctionValue, IntValue, PointerValue, UnnamedAddress};
 
 use super::core::UnitTranslator;
-use super::support::{insert_value, llvm, native_run_outcome_value, native_run_state_is, pointer_value};
+use super::support::{
+    insert_value, llvm, native_run_failed, native_run_outcome_value, native_run_state_is, pointer_value,
+};
 use crate::translation::clear_storage;
 
 use bray_runtime_abi::NativeRunState;
@@ -413,13 +416,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let possible = |edge: &&MirCallReportEdge| !super::edge::empty_unreachable_target(self.unit, edge.target());
 
-        let exits = [
+        let mut exits = [
             (cancelled, NativeRunState::CANCELLED),
             (panicked, NativeRunState::PANICKED),
         ]
         .into_iter()
         .filter(|(edge, _)| possible(edge))
         .collect::<Vec<_>>();
+
+        // The caller finds out itself how the call failed, so this unit doesn't test it.
+        if exits.iter().all(|exit| self.returns_call_failure(exit, context)) {
+            exits.truncate(1);
+        }
 
         let ty = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
@@ -437,11 +445,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let failed = match state {
-            Some(state) => {
-                let finished = native_run_state_is(&self.builder, state, NativeRunState::COMPLETED, "call.completed")?;
-
-                Some((state, llvm(self.builder.build_not(finished, "call.failed"))?))
-            }
+            Some(state) => Some((state, native_run_failed(&self.builder, state)?)),
             None => None,
         };
 
@@ -480,21 +484,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn return_propagated_outcome(&mut self) -> Result<(), CodegenFailure> {
-        let source = self
-            .builder
-            .get_insert_block()
-            .expect("checked MIR translation requires an established mapping or value");
+        let destination = self.propagated_outcome_return()?;
 
-        assert_eq!(
-            source.get_parent(),
-            Some(self.function),
-            "propagation returns must belong to their function"
-        );
+        llvm(self.builder.build_unconditional_branch(destination))?;
 
+        Ok(())
+    }
+
+    /// Returns the block where the unit ends when its outcome already says how it failed.
+    pub(super) fn propagated_outcome_return(&mut self) -> Result<BasicBlock<'context>, CodegenFailure> {
         if let Some(destination) = self.propagated_outcome_return {
-            llvm(self.builder.build_unconditional_branch(destination))?;
-
-            return Ok(());
+            return Ok(destination);
         }
 
         let destination = self.types.context().append_basic_block(self.function, "outcome.propagated");
@@ -543,8 +543,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.propagated_outcome_return = Some(destination);
 
-        llvm(self.builder.build_unconditional_branch(destination))?;
-
-        Ok(())
+        Ok(destination)
     }
 }
