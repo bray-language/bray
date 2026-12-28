@@ -4,7 +4,7 @@ use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     ConversionTarget, MirAsyncOperation, MirBlockId, MirCall, MirCallTarget, MirFrameComposition, MirMemoryOperation,
     MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
-    MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit, MirValue,
+    MirProjectionKind, MirStorageId, MirSuccessor, MirTerminatorKind, MirUnit,
 };
 use bray_symbols::{ExecutionProperty, SemanticValueStore, TypeData};
 
@@ -496,6 +496,7 @@ impl<'body> LoanAnalysis<'body> {
                 leads_to_lent: declared.as_ref().is_none_or(|declared| declared.leads_to_lent(position)),
                 leads_to_stored: declared.as_ref().is_none_or(|declared| declared.leads_to_stored(position)),
                 stores_behind: declared.as_ref().is_none_or(|declared| declared.stores_behind(position)),
+                moves_whole: declared.as_ref().is_some_and(|declared| declared.moves_whole(position)),
             }
         });
 
@@ -522,7 +523,11 @@ impl<'body> LoanAnalysis<'body> {
             self.end_hidden_inputs(state, call, declared);
         }
 
+        self.split_result(state, operation, &given.result, &given);
+
         if is_async {
+            self.split_result(state, operation, &given.arguments, &given);
+
             // The frame keeps every argument until the child completes.
             let mut own = given.arguments;
 
@@ -561,6 +566,7 @@ impl<'body> LoanAnalysis<'body> {
                 leads_to_lent: declared.leads_to_lent(position),
                 leads_to_stored: declared.leads_to_stored(position),
                 stores_behind: declared.stores_behind(position),
+                moves_whole: declared.moves_whole(position),
             });
 
             let mut given =
@@ -599,6 +605,7 @@ impl<'body> LoanAnalysis<'body> {
                             // An operation puts no operand into other storage that its result leads to.
                             leads_to_stored: is_lent,
                             stores_behind: true,
+                            moves_whole: false,
                         }
                     });
 
@@ -713,15 +720,6 @@ impl ForwardAnalysis for LoanAnalysis<'_> {
         }
 
         if let Some(result) = operation.result() {
-            // Other code can borrow parts of what it gets. A memory operation only moves values.
-            let is_from_elsewhere = matches!(operation.kind(), MirOperationKind::Call(_) | MirOperationKind::Async(_));
-
-            let holds_several = |value: &MirValue| (self.loans.rules.holds_several)(value.ty());
-
-            if is_from_elsewhere && self.unit.value(result).is_some_and(holds_several) {
-                state.split.union_with(&incoming.anywhere.own);
-            }
-
             state.set_value(self.loans, self.loans.rows.value(result), &incoming);
         }
     }

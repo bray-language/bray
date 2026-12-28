@@ -50,6 +50,10 @@ pub struct DeclaredInputs {
     /// For each input, whether a call can store a borrow behind the borrows that are already inside the input. It can't
     /// where the declaration hides those borrows behind a type that it doesn't know.
     pub stores_behind: Box<[bool]>,
+    /// For each input, whether a call can only move or end the values with the borrows that are already inside the input,
+    /// each as a whole, because the declaration hides those values behind types that it knows nothing about. It is empty
+    /// when that is so for no input.
+    pub moves_whole: Box<[bool]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
@@ -203,6 +207,15 @@ impl DeclaredInputs {
             .copied()
             // A variadic argument has no parameter.
             .unwrap_or(true)
+    }
+
+    /// Returns whether a call can only move or end the values with borrows inside the input at a position as a whole.
+    pub(in crate::flow) fn moves_whole(&self, position: u32) -> bool {
+        usize::try_from(position)
+            .ok()
+            .and_then(|position| self.moves_whole.get(position))
+            .copied()
+            .unwrap_or(false)
     }
 
     /// Returns what the result can depend on among the borrows already inside the input at a position.

@@ -168,10 +168,15 @@ impl TypeContents {
         Self::of(Content::LentBorrow)
     }
 
+    /// Answers whether a type has a place for a borrow, without raw pointers, whatever its type parameters stand for.
+    pub(super) fn reference_places() -> Self {
+        Self::of(Content::LentReference)
+    }
+
     /// Answers whether a reference in a value leads to a place for a borrow, without raw pointers, whatever the type
     /// parameters stand for.
     pub(super) fn places_behind() -> Self {
-        Self::behind(Self::of(Content::LentReference))
+        Self::behind(Self::reference_places())
     }
 
     /// Answers whether a reference in a value leads to a place for a borrow of a kind and target type, without raw

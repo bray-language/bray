@@ -120,6 +120,7 @@ impl LoanAnalysis<'_> {
             leads_to_lent: false,
             leads_to_stored: false,
             stores_behind: true,
+            moves_whole: false,
         };
 
         self.hand_over(state, [input].into_iter(), None, &[], None);
