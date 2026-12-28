@@ -1,6 +1,7 @@
 module std.numeric;
 
 using std.format;
+using std.string;
 
 impl r32
 {
@@ -8,9 +9,10 @@ impl r32
     ///
     /// The result is the closest value, and the even one of two that are as close. A number too close to zero gives
     /// zero, and one beyond the largest value is an overflow. The text can also be `inf` or `nan` in either case.
-    static func parse(pos text: &string) -> Result<r32, ParseError>
+    static func parse<Text>(pos text: Text) -> Result<r32, ParseError>
+        with(Text: std.string.ReadableText)
     {
-        return internal std.format.read_real32(text);
+        return internal std.format.read_real32(text.into_text_slice().as_bytes());
     }
 }
 
@@ -20,8 +22,9 @@ impl r64
     ///
     /// The result is the closest value, and the even one of two that are as close. A number too close to zero gives
     /// zero, and one beyond the largest value is an overflow. The text can also be `inf` or `nan` in either case.
-    static func parse(pos text: &string) -> Result<r64, ParseError>
+    static func parse<Text>(pos text: Text) -> Result<r64, ParseError>
+        with(Text: std.string.ReadableText)
     {
-        return internal std.format.read_real64(text);
+        return internal std.format.read_real64(text.into_text_slice().as_bytes());
     }
 }

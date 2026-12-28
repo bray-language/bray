@@ -5,6 +5,7 @@ using std.hash;
 using std.io;
 using std.memory;
 using std.numeric;
+using std.string;
 using internal std.platform;
 
 /// A moment, counted from 1970-01-01T00:00:00Z without leap seconds.
@@ -34,9 +35,10 @@ struct Timestamp
     }
 
     /// Reads an RFC 3339 timestamp, such as `2026-08-30T14:45:00.125Z`.
-    construct parse(pos text: &string) -> Result<Self, ParseError>
+    static func parse<Text>(pos text: Text) -> Result<Timestamp, ParseError>
+        with(Text: std.string.ReadableText)
     {
-        let mut reader: TemporalReader = TemporalReader(text);
+        let mut reader: TemporalReader = TemporalReader(text.into_text_slice().as_bytes());
         let local: LocalDateTime = try reader.read_local(has_long_years = false);
         let offset: UtcOffset = try reader.read_offset();
 

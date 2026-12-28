@@ -33,10 +33,9 @@ internal struct RealNumeral
 
 /// Reads a number with a sign and returns the bits of the closest value, and of the even one of two that are as close.
 internal func read_real_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
-    pos text: &string,
+    pos bytes: &[u8],
 ) -> Result<u128, std.numeric.ParseError>
 {
-    let bytes: &[u8] = text.as_bytes();
     let count: usize = bytes.length();
     let is_negative: bool = count > 0 && bytes[0] == b"-"[0];
     let mut start: usize = 0;

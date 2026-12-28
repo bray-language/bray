@@ -2,7 +2,11 @@ trusted module std.time;
 
 using std.format;
 using std.numeric;
+using std.string;
 using internal std.format;
+// `parse` needs these, and a program that calls it doesn't name them.
+export std.string.SliceReadableText;
+export std.string.StringReadableText;
 
 /// Enough room for the longest text, which has a year far outside the calendar and the name of a time zone.
 internal const TEXT_CAPACITY: usize = 128;
@@ -269,11 +273,11 @@ internal struct TemporalReader
     bytes: &[u8];
     mut position: usize;
 
-    construct(pos text: &string) -> Self
+    construct(pos bytes: &[u8]) -> Self
     {
         return
         {
-            bytes = text.as_bytes(),
+            bytes = bytes,
             position = 0,
         };
     }
