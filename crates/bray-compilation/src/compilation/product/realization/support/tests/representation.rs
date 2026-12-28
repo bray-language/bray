@@ -59,15 +59,52 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
 
     let union = mappings.get(&union).expect("union mapping must be present");
 
-    assert!(matches!(
-        union.kind(),
-        CodegenTypeKind::Union { variants, .. }
-            if variants
-                .iter()
-                .map(|variant| variant.tag().and_then(|tag| tag.to_u64()))
-                .collect::<Vec<_>>()
-                == [Some(3), Some(7)]
-    ));
+    let CodegenTypeKind::Union { tag: Some(tag), variants } = union.kind() else {
+        panic!("Choice must map to a tagged union");
+    };
+
+    // The declared tag type stays, although the payload starts at the fourth byte.
+    assert_eq!(mappings[tag].layout().map(TargetValueLayout::size), Some(1));
+
+    assert_eq!(
+        variants
+            .iter()
+            .map(|variant| variant.tag().and_then(|tag| tag.to_u64()))
+            .collect::<Vec<_>>(),
+        [Some(3), Some(7)]
+    );
+}
+
+#[test]
+fn the_state_of_a_nullable_fills_the_space_in_front_of_its_element() {
+    let compilation = compilation("module app; func main() {}");
+    let target = codegen_target(&compilation);
+    let values = compilation.semantic_value_store().expect("semantic values must resolve");
+
+    for (role, size) in [
+        (RepresentationRole::ScalarU8, 1),
+        (RepresentationRole::ScalarU16, 2),
+        (RepresentationRole::ScalarU32, 4),
+        (RepresentationRole::ScalarU64, 8),
+        (RepresentationRole::ScalarU128, 8),
+    ] {
+        let element = compilation
+            .compiler_known_type(role)
+            .unwrap_or_else(|error| panic!("{role:?} must resolve: {error:?}"));
+
+        let ty = intern_type(values, TypeData::Nullable(element));
+        let mappings = realized_types(&compilation, &target, [ty]);
+
+        let CodegenTypeKind::Aggregate(fields) = mappings[&ty].kind() else {
+            panic!("a nullable of {role:?} must have a state of its own");
+        };
+
+        assert_eq!(
+            mappings[&fields[0].ty()].layout().map(TargetValueLayout::size),
+            Some(size),
+            "{role:?}"
+        );
+    }
 }
 
 #[test]
@@ -401,7 +438,8 @@ fn union_realization_uses_checked_tags_and_payload_layouts() {
 
     let tag = tag.unwrap_or_else(|| panic!("Choice must include tag storage"));
 
-    assert_eq!(mappings[&tag].layout().map(TargetValueLayout::size), Some(1));
+    // Without an explicit layout, the tag fills the space in front of the payload.
+    assert_eq!(mappings[&tag].layout().map(TargetValueLayout::size), Some(8));
 
     assert_eq!(mapping.layout().map(TargetValueLayout::size), Some(24));
 }
