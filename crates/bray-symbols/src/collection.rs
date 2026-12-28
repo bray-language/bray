@@ -87,10 +87,12 @@ mod tests {
 
         assert_eq!(positions.get(&functions, function(5)), Some(&(5, "later")));
         assert_eq!(positions.get(&functions, function(2)), Some(&(2, "first")));
+
         assert_eq!(
             positions.get(&structs, StructSymbolId::from_symbol_id(SymbolId::new(3))),
             Some(&3)
         );
+
         assert_eq!(positions.get(&functions, function(3)), None);
         assert_eq!(positions.get(&functions, function(4)), None);
         assert_eq!(positions.get(&functions, function(6)), None);
