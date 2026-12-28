@@ -306,10 +306,11 @@ func arguments_keep_their_order_and_empty_texts()
 @test
 func environment_entries_are_ordered_and_the_first_of_a_repeated_key_counts()
 {
-    let texts: [string; 9] = [
+    let texts: [string; 10] = [
         "TWICE=first",
         "b=2",
         "BROKEN",
+        "=EMPTY KEY",
         "EMPTY=",
         "TWICE=second",
         "PARTS=b=c",
@@ -335,6 +336,30 @@ func environment_entries_are_ordered_and_the_first_of_a_repeated_key_counts()
 
     assert(entries[1].value == required_native_text(""));
     assert(entries[2].key == required_native_text("PARTS"));
+}
+
+@test
+func keys_that_differ_only_in_case_are_one_key_on_windows()
+{
+    let texts: [string; 2] = ["Path=first", "PATH=second"];
+    let system: std.bytes.Buffer = system_texts(&texts[..]);
+
+    let entries: std.collection.List<std.process.EnvironmentEntry> = internal std.process.environment_from(
+        &internal system.storage
+    );
+
+    // Only Windows stores a text in units of two bytes.
+    if internal std.path.native_unit_bytes() == 2
+    {
+        assert(entries.length() == 1);
+        assert(printed(&entries[0]) == "Path=first");
+    }
+    else
+    {
+        assert(entries.length() == 2);
+        assert(printed(&entries[0]) == "PATH=second");
+        assert(printed(&entries[1]) == "Path=first");
+    }
 }
 
 @test

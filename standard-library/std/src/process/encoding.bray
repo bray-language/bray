@@ -52,14 +52,19 @@ trusted internal func context_texts(pos storage: &std.memory.RawBuffer<u8>) -> C
     };
 }
 
-/// Splits an environment entry at its first equals sign. Returns `none` for a text without one, which some systems let
-/// a parent process pass. It has no key, so no program can ask for it.
+/// Splits an environment entry at its first equals sign. Returns `none` for a text without a key, such as `text` or
+/// `=text`. Some systems let a parent process pass one, but no child process accepts it.
 internal func environment_parts(pos text: &[u8]) -> (&[u8], &[u8])?
 {
     let width: usize = internal std.platform.native_text_width() / 8;
 
     if let ?separator = context_unit_index(text, start = 0, width = width, code = 61)
     {
+        if separator == 0
+        {
+            return none;
+        }
+
         return (&text[0..separator], &text[separator + width..]);
     }
 
