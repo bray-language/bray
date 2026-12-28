@@ -4,12 +4,34 @@ module bray.runtime.bootstrap.tests.spare;
 using core.atomic;
 using internal bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare;
 
+// Gives every share the same number of records. Two calls of one thread can use different shares, because the share
+// follows from the stack address. So no test can rely on the share that a record went to.
+func fill(pos spare: &bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.Spare, pos records: usize)
+{
+    for index in 0..spare.shares.length()
+    {
+        core.atomic.store<usize, 0>(&spare.shares[index].records, records);
+    }
+}
+
+func record_count(pos spare: &bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.Spare) -> usize
+{
+    let mut count: usize = 0;
+
+    for index in 0..spare.shares.length()
+    {
+        count += core.atomic.load<usize, 0>(&spare.shares[index].records);
+    }
+
+    return count;
+}
+
 @test
 func a_claim_takes_all_of_its_records_or_none()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 3);
+    fill(&spare, 3);
 
     assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 4));
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 3));
@@ -21,10 +43,7 @@ func a_claim_can_collect_the_records_of_every_other_thread()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    for index in 0..spare.shares.length()
-    {
-        core.atomic.store<usize, 0>(&spare.shares[index].records, 5);
-    }
+    fill(&spare, 5);
 
     let every_record = spare.shares.length() * 5;
 
@@ -37,10 +56,7 @@ func a_small_claim_leaves_records_to_the_other_threads()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    for index in 0..spare.shares.length()
-    {
-        core.atomic.store<usize, 0>(&spare.shares[index].records, 8);
-    }
+    fill(&spare, 8);
 
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, 9));
 
@@ -56,15 +72,16 @@ func a_returned_claim_makes_up_for_a_record_that_left_the_pool()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 2);
+    fill(&spare, 2);
+
+    let every_record = record_count(&spare);
 
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 2));
 
     bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.owe(&spare);
     bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.settle(&spare, 2);
 
-    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 2));
-    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
+    assert(record_count(&spare) == every_record - 1);
 }
 
 @test
@@ -72,12 +89,14 @@ func only_records_without_a_claim_can_be_collected()
 {
     let spare = bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.empty();
 
-    bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 4);
+    fill(&spare, 1);
+
+    let every_record = record_count(&spare);
 
     assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.take(&spare, 1));
-    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, 4));
+    assert(!bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, every_record));
 
     bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.add(&spare, 1);
 
-    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, 4));
+    assert(bray_runtime_bootstrap.bray.runtime.bootstrap.pool.spare.collect(&spare, every_record));
 }
