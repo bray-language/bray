@@ -415,7 +415,7 @@ func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
 
     buffer[2] = 9;
 
-    assert(buffer[1..].* == [0, 9]);
+    assert(buffer[1..] == b"\0\t"[..]);
 
     buffer[..1][0] = b"a"[0];
 

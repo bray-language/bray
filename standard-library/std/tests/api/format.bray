@@ -657,9 +657,9 @@ func options_and_layouts_print_and_hash_their_parts()
 
     let expected: string = "decimal, precision 2, width 8, right, sign always, raw\n16 bytes aligned to 8";
 
-    assert(text.as_bytes().* == expected.as_bytes().*);
+    assert(text.as_bytes() == expected.as_bytes());
 
-    let hash: u64 = std.hash.stable_hash<std.format.Options>(&plain);
+    let hash: u128 = std.hash.stable_hash<std.format.Options>(&plain);
 
     assert(hash == std.hash.stable_hash<std.format.Options>(&std.format.Options()));
     assert(hash != std.hash.stable_hash<std.format.Options>(&wide));
