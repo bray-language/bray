@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use bray_compiler_known::{CatalogDeclarationSurfaceSyntax, CatalogSurfaceElement};
-use bray_syntax::SyntaxKind;
+use bray_compiler_known::CatalogDeclarationSurfaceSyntax;
+use bray_syntax::{PreparsedSyntaxEvent, SyntaxKind};
 
 use super::CompilerKnownSymbolProvider;
 use crate::{
@@ -142,21 +142,21 @@ pub(super) fn member_name(surface: &CatalogDeclarationSurfaceSyntax, kind: Symbo
     // The name is the first identifier outside the directives, which name themselves.
     let mut directives = 0_usize;
 
-    surface.elements().iter().find_map(|element| match element {
-        CatalogSurfaceElement::EnterNode(kind) => {
-            directives += usize::from(is_directives(*kind));
+    surface.events().find_map(|event| match event {
+        PreparsedSyntaxEvent::EnterNode(kind) => {
+            directives += usize::from(is_directives(kind));
 
             None
         }
-        CatalogSurfaceElement::ExitNode(kind) => {
-            directives -= usize::from(is_directives(*kind));
+        PreparsedSyntaxEvent::ExitNode(kind) => {
+            directives -= usize::from(is_directives(kind));
 
             None
         }
-        CatalogSurfaceElement::Token(token) if token.is_identifier() && directives == 0 => {
-            SymbolName::try_new(token.spelling())
+        PreparsedSyntaxEvent::Token { kind: SyntaxKind::IdentifierToken, text } if directives == 0 => {
+            SymbolName::try_new(text)
         }
-        CatalogSurfaceElement::Token(_) => None,
+        PreparsedSyntaxEvent::Token { .. } => None,
     })
 }
 
@@ -173,10 +173,7 @@ const fn is_directives(kind: SyntaxKind) -> bool {
 }
 
 fn has_internal_visibility(surface: &CatalogDeclarationSurfaceSyntax) -> bool {
-    surface.elements().iter().any(|element| {
-        matches!(
-            element,
-            CatalogSurfaceElement::Token(token) if token.is_internal_visibility()
-        )
-    })
+    surface
+        .events()
+        .any(|event| matches!(event, PreparsedSyntaxEvent::Token { kind: SyntaxKind::InternalKeyword, .. }))
 }

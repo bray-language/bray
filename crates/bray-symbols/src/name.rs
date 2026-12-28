@@ -73,9 +73,7 @@ mod tests {
     /// The compiler-known catalog is the source of the names that the compiler makes itself.
     #[test]
     fn compiler_known_catalog_names_are_symbol_names() {
-        use bray_compiler_known::{
-            COMPILER_KNOWN_CATALOG, CatalogSurfaceElement, RecognizedStandardLibraryDeclarationIdentity,
-        };
+        use bray_compiler_known::{COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationIdentity};
 
         for scope in COMPILER_KNOWN_CATALOG.recognized_standard_library_scopes() {
             let path = crate::ModulePathKey::try_new(scope.path().segments());
@@ -90,11 +88,13 @@ mod tests {
         }
 
         for surface in COMPILER_KNOWN_CATALOG.declaration_surfaces() {
-            for element in surface.elements() {
-                if let CatalogSurfaceElement::Token(token) = element
-                    && token.is_identifier()
+            for event in surface.events() {
+                if let bray_syntax::PreparsedSyntaxEvent::Token {
+                    kind: bray_syntax::SyntaxKind::IdentifierToken,
+                    text,
+                } = event
                 {
-                    assert!(SymbolName::try_new(token.spelling()).is_some(), "{:?}", surface.surface());
+                    assert!(SymbolName::try_new(text).is_some(), "{:?}", surface.surface());
                 }
             }
         }
