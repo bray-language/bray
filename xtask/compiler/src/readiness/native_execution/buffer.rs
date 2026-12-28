@@ -124,6 +124,7 @@ pub(super) fn standard_library_compilation(
 
     for source in [
         STANDARD_ROOT_SOURCE,
+        "standard-library/std/src/collection/count.bray",
         "standard-library/std/src/numeric/policy.bray",
         "standard-library/std/src/simd/elements.bray",
         "standard-library/std/src/simd/mask.bray",
