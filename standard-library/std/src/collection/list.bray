@@ -2,6 +2,7 @@ trusted module std.collection;
 
 using std.memory;
 using std.order;
+using internal std.iteration;
 
 /// A sequence that keeps its elements next to each other in memory and grows at the end.
 struct List<T>
@@ -227,7 +228,7 @@ struct List<T>
     {
         let mut cursor = values.iterate();
 
-        self.reserve(additional = expected_count(&cursor));
+        self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
         while let ?value = cursor.next()
         {
@@ -247,7 +248,7 @@ struct List<T>
     {
         let mut cursor = values.iterate();
 
-        self.reserve(additional = expected_count(&cursor));
+        self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
         while let ?value = cursor.next()
         {
@@ -414,8 +415,8 @@ impl ListSliceIndex = List<T>(SliceIndex<usize>)
     func slice(pos start: usize?, pos end: usize?) -> &[T]
     {
         let values: &[T] = self.as_slice();
-        let lower: usize = slice_start(start);
-        let upper: usize = slice_end(end, length = self.storage.initialized);
+        let lower: usize = internal std.iteration.slice_start(start);
+        let upper: usize = internal std.iteration.slice_end(end, length = self.storage.initialized);
 
         return &values[lower..upper];
     }
@@ -427,8 +428,8 @@ impl ListMutableSliceIndex = List<T>(MutableSliceIndex<usize>)
 
     mut func slice(pos start: usize?, pos end: usize?) -> &mut [T]
     {
-        let lower: usize = slice_start(start);
-        let upper: usize = slice_end(end, length = self.storage.initialized);
+        let lower: usize = internal std.iteration.slice_start(start);
+        let upper: usize = internal std.iteration.slice_end(end, length = self.storage.initialized);
 
         return &mut self.as_slice_mut()[lower..upper];
     }

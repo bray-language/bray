@@ -1175,7 +1175,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
     let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/collection/count.bray"),
+        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
@@ -1863,9 +1863,9 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 #[test]
 fn standard_runtime_text_storage_has_complete_contracts() {
     let compilation = memory_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
+        include_str!("../../../../../../../standard-library/std/src/bytes/comparison.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/collection/count.bray"),
+        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
@@ -3703,7 +3703,7 @@ fn production_path_view_preserves_its_borrowed_storage() {
     let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
-        include_str!("../../../../../../../standard-library/std/src/collection/count.bray"),
+        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/native_text.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/path.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/syntax.bray"),
@@ -3712,6 +3712,7 @@ fn production_path_view_preserves_its_borrowed_storage() {
         include_str!("../../../../../../../standard-library/std/src/io.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform.bray"),
         include_str!("../../../../../../../standard-library/std/src/platform/status.bray"),
+        "module std.collection;",
         "trusted module std.io; trusted predicate witnessed();",
         "trusted module std.platform; trusted predicate witnessed();",
     ]);

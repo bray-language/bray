@@ -1,4 +1,4 @@
-trusted module std.collection;
+module std.iteration;
 
 /// Returns how many elements a collection should make room for before it takes all elements of a cursor.
 internal func expected_count<Cursor>(pos cursor: &Cursor) -> usize

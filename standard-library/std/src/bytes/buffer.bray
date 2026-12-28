@@ -1,7 +1,7 @@
 trusted module std.bytes;
 
 using std.memory;
-using internal std.collection;
+using internal std.iteration;
 
 /// Bytes that are next to each other in memory and grow at the end.
 struct Buffer
@@ -340,7 +340,7 @@ struct Buffer
     {
         let mut cursor = values.iterate();
 
-        self.reserve(additional = internal std.collection.expected_count(&cursor));
+        self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
         while let ?value = cursor.next()
         {
@@ -381,7 +381,7 @@ struct Buffer
     {
         let mut bytes: Cursor = cursor;
 
-        self.reserve(additional = internal std.collection.expected_count(&bytes));
+        self.reserve(additional = internal std.iteration.expected_count(&bytes));
 
         while let ?value = bytes(Iterator).next()
         {
@@ -440,8 +440,8 @@ impl BufferSliceIndex = Buffer(SliceIndex<usize>)
     func slice(pos start: usize?, pos end: usize?) -> &[u8]
     {
         let bytes: &[u8] = self.as_slice();
-        let lower: usize = internal std.collection.slice_start(start);
-        let upper: usize = internal std.collection.slice_end(end, length = bytes.length());
+        let lower: usize = internal std.iteration.slice_start(start);
+        let upper: usize = internal std.iteration.slice_end(end, length = bytes.length());
 
         return &bytes[lower..upper];
     }
@@ -453,8 +453,8 @@ impl BufferMutableSliceIndex = Buffer(MutableSliceIndex<usize>)
 
     mut func slice(pos start: usize?, pos end: usize?) -> &mut [u8]
     {
-        let lower: usize = internal std.collection.slice_start(start);
-        let upper: usize = internal std.collection.slice_end(end, length = self.length());
+        let lower: usize = internal std.iteration.slice_start(start);
+        let upper: usize = internal std.iteration.slice_end(end, length = self.length());
 
         return &mut self.as_slice_mut()[lower..upper];
     }
