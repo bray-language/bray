@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::collection::TypedSymbolRecords;
+use crate::collection::RecordPositions;
 use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::for_each_declaration_symbol;
 use crate::{
@@ -32,22 +32,14 @@ macro_rules! define_imported_symbol_skeleton {
         /// An immutable deterministic provider for symbols reconstructed from package interfaces.
         #[derive(Clone, Debug, Eq, Hash, PartialEq)]
         pub struct ImportedSymbolSkeleton {
-            pub(crate) packages: TypedSymbolRecords<PackageSymbolId, PackageSymbol>,
-            pub(crate) modules: TypedSymbolRecords<ModuleSymbolId, ModuleSymbol>,
+            pub(crate) positions: RecordPositions,
+            pub(crate) packages: Box<[PackageSymbol]>,
+            pub(crate) modules: Box<[ModuleSymbol]>,
             pub(crate) receiver_parameters:
-                TypedSymbolRecords<ReceiverParameterSymbolId, ReceiverParameterSymbol>,
-            pub(crate) callable_parameter_default_providers: TypedSymbolRecords<
-                CallableParameterDefaultProviderSymbolId,
-                CallableParameterDefaultProviderSymbol,
-            >,
-            pub(crate) struct_field_default_providers: TypedSymbolRecords<
-                StructFieldDefaultProviderSymbolId,
-                StructFieldDefaultProviderSymbol,
-            >,
-            pub(crate) union_payload_default_providers: TypedSymbolRecords<
-                UnionPayloadDefaultProviderSymbolId,
-                UnionPayloadDefaultProviderSymbol,
-            >,
+                Box<[ReceiverParameterSymbol]>,
+            pub(crate) callable_parameter_default_providers: Box<[CallableParameterDefaultProviderSymbol]>,
+            pub(crate) struct_field_default_providers: Box<[StructFieldDefaultProviderSymbol]>,
+            pub(crate) union_payload_default_providers: Box<[UnionPayloadDefaultProviderSymbol]>,
             /// All symbols with their keys, in key order.
             pub(crate) external_index: Box<[(ExternalSymbolKey, AnySymbolId)]>,
             pub(crate) local_index: LocalSymbolIndex,
@@ -56,7 +48,7 @@ macro_rules! define_imported_symbol_skeleton {
             pub(crate) module_paths:
                 BTreeMap<PackageSymbolId, BTreeMap<crate::ModulePathKey, ModuleSymbolId>>,
             $(
-                pub(crate) $plural: TypedSymbolRecords<crate::$id, crate::$record>,
+                pub(crate) $plural: Box<[crate::$record]>,
             )+
         }
 
@@ -70,12 +62,12 @@ macro_rules! define_imported_symbol_skeleton {
 
             /// Returns imported package records in stable external-key order.
             pub fn packages(&self) -> &[PackageSymbol] {
-                self.packages.records()
+                &self.packages
             }
 
             /// Returns an imported package through checked exact-ID access.
             pub fn package(&self, id: PackageSymbolId) -> Option<&PackageSymbol> {
-                self.packages.get(id)
+                self.positions.get(&self.packages, id)
             }
 
             /// Returns the imported package with one exact package identity.
@@ -85,21 +77,20 @@ macro_rules! define_imported_symbol_skeleton {
             ) -> Option<&PackageSymbol> {
                 let index = self
                     .packages
-                    .records()
                     .binary_search_by(|package| package.identity().cmp(identity))
                     .ok()?;
 
-                self.packages.records().get(index)
+                self.packages.get(index)
             }
 
             /// Returns imported module records in stable external-key order.
             pub fn modules(&self) -> &[ModuleSymbol] {
-                self.modules.records()
+                &self.modules
             }
 
             /// Returns an imported module through checked exact-ID access.
             pub fn module(&self, id: ModuleSymbolId) -> Option<&ModuleSymbol> {
-                self.modules.get(id)
+                self.positions.get(&self.modules, id)
             }
 
             /// Returns one imported module by package-relative logical path.
@@ -247,7 +238,7 @@ macro_rules! define_imported_symbol_skeleton {
 
             /// Returns imported receiver parameters in stable external-key order.
             pub fn receiver_parameters(&self) -> &[ReceiverParameterSymbol] {
-                self.receiver_parameters.records()
+                &self.receiver_parameters
             }
 
             /// Returns an imported receiver parameter through checked exact-ID access.
@@ -255,14 +246,14 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: ReceiverParameterSymbolId,
             ) -> Option<&ReceiverParameterSymbol> {
-                self.receiver_parameters.get(id)
+                self.positions.get(&self.receiver_parameters, id)
             }
 
             /// Returns imported callable-default providers in stable external-key order.
             pub fn callable_parameter_default_providers(
                 &self,
             ) -> &[CallableParameterDefaultProviderSymbol] {
-                self.callable_parameter_default_providers.records()
+                &self.callable_parameter_default_providers
             }
 
             /// Returns an imported callable-default provider through checked exact-ID access.
@@ -270,12 +261,12 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: CallableParameterDefaultProviderSymbolId,
             ) -> Option<&CallableParameterDefaultProviderSymbol> {
-                self.callable_parameter_default_providers.get(id)
+                self.positions.get(&self.callable_parameter_default_providers, id)
             }
 
             /// Returns imported struct-field default providers in stable external-key order.
             pub fn struct_field_default_providers(&self) -> &[StructFieldDefaultProviderSymbol] {
-                self.struct_field_default_providers.records()
+                &self.struct_field_default_providers
             }
 
             /// Returns an imported struct-field provider through checked exact-ID access.
@@ -283,14 +274,14 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: StructFieldDefaultProviderSymbolId,
             ) -> Option<&StructFieldDefaultProviderSymbol> {
-                self.struct_field_default_providers.get(id)
+                self.positions.get(&self.struct_field_default_providers, id)
             }
 
             /// Returns imported union-payload default providers in stable external-key order.
             pub fn union_payload_default_providers(
                 &self,
             ) -> &[UnionPayloadDefaultProviderSymbol] {
-                self.union_payload_default_providers.records()
+                &self.union_payload_default_providers
             }
 
             /// Returns an imported union-payload provider through checked exact-ID access.
@@ -298,7 +289,7 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 id: UnionPayloadDefaultProviderSymbolId,
             ) -> Option<&UnionPayloadDefaultProviderSymbol> {
-                self.union_payload_default_providers.get(id)
+                self.positions.get(&self.union_payload_default_providers, id)
             }
 
             /// Returns the imported declaration evaluated by one runtime-default provider.
@@ -320,12 +311,12 @@ macro_rules! define_imported_symbol_skeleton {
             $(
                 #[doc = concat!("Returns imported `", stringify!($variant), "` records in stable external-key order.")]
                 pub fn $plural(&self) -> &[crate::$record] {
-                    self.$plural.records()
+                    &self.$plural
                 }
 
                 #[doc = concat!("Returns an imported `", stringify!($variant), "` through checked exact-ID access.")]
                 pub fn $singular(&self, id: crate::$id) -> Option<&crate::$record> {
-                    self.$plural.get(id)
+                    self.positions.get(&self.$plural, id)
                 }
             )+
         }

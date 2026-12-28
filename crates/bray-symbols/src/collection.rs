@@ -1,7 +1,7 @@
-use crate::SymbolId;
+use crate::{AnySymbolId, SymbolId};
 
 /// One value for each symbol, for symbols whose IDs follow a first ID without large gaps.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct SymbolTable<T> {
     first: SymbolId,
     values: Vec<T>,
@@ -40,56 +40,62 @@ impl<T: Default> SymbolTable<T> {
     }
 }
 
+/// Where the record of each symbol is, in the list of records for its kind.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub(crate) struct TypedSymbolRecords<I, R> {
-    records: Box<[R]>,
-    /// The ID and the position of each record, in the order of the IDs.
-    positions: Box<[(I, usize)]>,
-}
+pub(crate) struct RecordPositions(SymbolTable<Option<(AnySymbolId, usize)>>);
 
-impl<I, R> TypedSymbolRecords<I, R>
-where
-    I: Copy + Ord,
-{
-    pub(crate) fn new(records: Vec<R>, id: impl Fn(&R) -> I) -> Self {
-        let mut positions: Box<[_]> = records
-            .iter()
-            .enumerate()
-            .map(|(position, record)| (id(record), position))
-            .collect();
-
-        positions.sort_by_key(|(id, _)| *id);
-
-        Self { records: records.into_boxed_slice(), positions }
+impl RecordPositions {
+    /// Creates the positions for symbols that are numbered from the given ID.
+    pub(crate) const fn new(first: SymbolId) -> Self {
+        Self(SymbolTable::new(first))
     }
 
-    pub(crate) fn get(&self, id: I) -> Option<&R> {
-        let position = self.positions.binary_search_by_key(&id, |(candidate, _)| *candidate).ok()?;
+    /// Adds all records of one kind and returns them as the list that [`Self::get`] reads.
+    pub(crate) fn add<I: Into<AnySymbolId>, R>(&mut self, records: Vec<R>, id: impl Fn(&R) -> I) -> Box<[R]> {
+        for (position, record) in records.iter().enumerate() {
+            let id = id(record).into();
 
-        self.records.get(self.positions[position].1)
+            *self.0.entry(id.symbol_id()) = Some((id, position));
+        }
+
+        records.into_boxed_slice()
     }
 
-    pub(crate) fn records(&self) -> &[R] {
-        &self.records
+    /// Returns the record of a symbol from the records of its kind.
+    pub(crate) fn get<'records, R>(&self, records: &'records [R], id: impl Into<AnySymbolId>) -> Option<&'records R> {
+        let id = id.into();
+
+        match self.0.get(id.symbol_id())? {
+            Some((symbol, position)) if *symbol == id => records.get(*position),
+            _ => None,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{SymbolTable, TypedSymbolRecords};
-    use crate::SymbolId;
-
-    #[derive(Clone, Debug, Eq, PartialEq)]
-    struct Record(u32);
+    use super::{RecordPositions, SymbolTable};
+    use crate::{FunctionSymbolId, StructSymbolId, SymbolId};
 
     #[test]
-    fn typed_collections_reject_unassigned_ids() {
-        let collection = TypedSymbolRecords::new(vec![Record(5), Record(2)], |record| record.0);
+    fn records_are_found_only_by_the_id_of_their_symbol() {
+        let function = |raw| FunctionSymbolId::from_symbol_id(SymbolId::new(raw));
+        let mut positions = RecordPositions::new(SymbolId::new(2));
 
-        assert_eq!(collection.get(2), Some(&Record(2)));
-        assert_eq!(collection.get(3), None);
-        assert_eq!(collection.get(5), Some(&Record(5)));
-        assert_eq!(collection.records(), [Record(5), Record(2)]);
+        let functions = positions.add(vec![(5, "later"), (2, "first")], |(raw, _)| function(*raw));
+        let structs = positions.add(vec![3], |raw| StructSymbolId::from_symbol_id(SymbolId::new(*raw)));
+
+        assert_eq!(positions.get(&functions, function(5)), Some(&(5, "later")));
+        assert_eq!(positions.get(&functions, function(2)), Some(&(2, "first")));
+
+        assert_eq!(
+            positions.get(&structs, StructSymbolId::from_symbol_id(SymbolId::new(3))),
+            Some(&3)
+        );
+
+        assert_eq!(positions.get(&functions, function(3)), None);
+        assert_eq!(positions.get(&functions, function(4)), None);
+        assert_eq!(positions.get(&functions, function(6)), None);
     }
 
     #[test]

@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 
-use crate::collection::TypedSymbolRecords;
+use crate::collection::RecordPositions;
 use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput, for_each_declaration_symbol};
 use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, ExternalSymbolKeyData, ImportedSymbolSkeleton,
     ImportedSymbolSkeletonBuildError, MemberLookupIndex, ModuleOwnerId, ModuleSymbol, PackageSymbol,
-    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolKey, SymbolOrigin, SymbolRootKey,
+    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolId, SymbolKey, SymbolOrigin, SymbolRootKey,
     UnionPayloadDefaultProviderSymbol,
 };
 
@@ -85,22 +85,24 @@ macro_rules! define_record_vectors {
                         .insert(module.path().clone(), module.id());
                 }
 
+                let mut positions = RecordPositions::new(SymbolId::FIRST_IMPORTED);
+
                 ImportedSymbolSkeleton {
-                    packages: TypedSymbolRecords::new(self.packages, PackageSymbol::id),
-                    modules: TypedSymbolRecords::new(modules, ModuleSymbol::id),
-                    receiver_parameters: TypedSymbolRecords::new(
+                    packages: positions.add(self.packages, PackageSymbol::id),
+                    modules: positions.add(modules, ModuleSymbol::id),
+                    receiver_parameters: positions.add(
                         self.receiver_parameters,
                         ReceiverParameterSymbol::id,
                     ),
-                    callable_parameter_default_providers: TypedSymbolRecords::new(
+                    callable_parameter_default_providers: positions.add(
                         self.callable_parameter_default_providers,
                         CallableParameterDefaultProviderSymbol::id,
                     ),
-                    struct_field_default_providers: TypedSymbolRecords::new(
+                    struct_field_default_providers: positions.add(
                         self.struct_field_default_providers,
                         StructFieldDefaultProviderSymbol::id,
                     ),
-                    union_payload_default_providers: TypedSymbolRecords::new(
+                    union_payload_default_providers: positions.add(
                         self.union_payload_default_providers,
                         UnionPayloadDefaultProviderSymbol::id,
                     ),
@@ -109,7 +111,8 @@ macro_rules! define_record_vectors {
                     lookups,
                     member_indexes,
                     module_paths,
-                    $($plural: TypedSymbolRecords::new(self.$plural, crate::$record::id),)+
+                    $($plural: positions.add(self.$plural, crate::$record::id),)+
+                    positions,
                 }
             }
         }
