@@ -458,3 +458,32 @@ impl OrderedSetRangeCursorIterator = OrderedSetRangeCursor<Value>(Iterator)
 }
 
 impl OrderedSetRangeCursorFinite = OrderedSetRangeCursor<Value>(FiniteIterator) {}
+
+/// Goes through what is left of the range. The cursor itself stays where it is.
+impl OrderedSetRangeReadIterable = &OrderedSetRangeCursor<Value>(Iterable)
+{
+    type Element = &Value;
+    type Cursor = OrderedSetRangeCursor<Value>;
+
+    consume func iterate() -> OrderedSetRangeCursor<Value>
+    {
+        return
+        {
+            set = self.set,
+            current = self.current,
+            past = self.past,
+            left = self.left,
+        };
+    }
+}
+
+impl OrderedSetRangeMoveIterable = OrderedSetRangeCursor<Value>(Iterable)
+{
+    type Element = &Value;
+    type Cursor = OrderedSetRangeCursor<Value>;
+
+    consume func iterate() -> OrderedSetRangeCursor<Value>
+    {
+        return self;
+    }
+}

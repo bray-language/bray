@@ -226,6 +226,43 @@ func a_character_cursor_returns_every_character_once()
 }
 
 @test
+func a_loop_goes_through_the_characters_of_a_text()
+{
+    let mut count: usize = 0;
+
+    for character in "aé€".characters()
+    {
+        assert(character != 'b');
+
+        count += 1;
+    }
+
+    assert(count == 3);
+
+    let mut rest: std.string.Characters = "aé€".characters();
+
+    _ = rest(Iterator).next();
+
+    // A loop starts where the cursor stands, and leaves it there.
+    for _ in 0..2 as i32
+    {
+        let mut last: char = 'a';
+
+        for character in rest
+        {
+            last = character;
+        }
+
+        assert(last == '€');
+    }
+
+    for character in move rest
+    {
+        assert(character != 'a');
+    }
+}
+
+@test
 func strings_compare_by_their_first_different_character() -> Result<unit, std.string.Utf8Error>
 {
     let first: [u8; 67] = [98; 67];

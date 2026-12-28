@@ -583,3 +583,32 @@ impl OrderedMapRangeCursorIterator = OrderedMapRangeCursor<Key, Value>(Iterator)
 }
 
 impl OrderedMapRangeCursorFinite = OrderedMapRangeCursor<Key, Value>(FiniteIterator) {}
+
+/// Goes through what is left of the range. The cursor itself stays where it is.
+impl OrderedMapRangeReadIterable = &OrderedMapRangeCursor<Key, Value>(Iterable)
+{
+    type Element = (&Key, &Value);
+    type Cursor = OrderedMapRangeCursor<Key, Value>;
+
+    consume func iterate() -> OrderedMapRangeCursor<Key, Value>
+    {
+        return
+        {
+            map = self.map,
+            current = self.current,
+            past = self.past,
+            left = self.left,
+        };
+    }
+}
+
+impl OrderedMapRangeMoveIterable = OrderedMapRangeCursor<Key, Value>(Iterable)
+{
+    type Element = (&Key, &Value);
+    type Cursor = OrderedMapRangeCursor<Key, Value>;
+
+    consume func iterate() -> OrderedMapRangeCursor<Key, Value>
+    {
+        return self;
+    }
+}
