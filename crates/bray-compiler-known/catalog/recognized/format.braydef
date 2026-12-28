@@ -1,0 +1,141 @@
+catalog recognized_standard_library revision 1;
+
+scope StandardFormat at std.format {
+    declaration StandardBooleanFormat {
+        identity name BooleanFormat;
+
+        surface { impl BooleanFormat = bool(Format<Destination>) {} }
+    }
+
+    declaration StandardCharacterFormat {
+        identity name CharacterFormat;
+
+        surface { impl CharacterFormat = char(Format<Destination>) {} }
+    }
+
+    declaration StandardU8Format {
+        identity name U8Format;
+
+        surface { impl U8Format = u8(Format<Destination>) {} }
+    }
+
+    declaration StandardU16Format {
+        identity name U16Format;
+
+        surface { impl U16Format = u16(Format<Destination>) {} }
+    }
+
+    declaration StandardU32Format {
+        identity name U32Format;
+
+        surface { impl U32Format = u32(Format<Destination>) {} }
+    }
+
+    declaration StandardU64Format {
+        identity name U64Format;
+
+        surface { impl U64Format = u64(Format<Destination>) {} }
+    }
+
+    declaration StandardU128Format {
+        identity name U128Format;
+
+        surface { impl U128Format = u128(Format<Destination>) {} }
+    }
+
+    declaration StandardUsizeFormat {
+        identity name UsizeFormat;
+
+        surface { impl UsizeFormat = usize(Format<Destination>) {} }
+    }
+
+    declaration StandardI8Format {
+        identity name I8Format;
+
+        surface { impl I8Format = i8(Format<Destination>) {} }
+    }
+
+    declaration StandardI16Format {
+        identity name I16Format;
+
+        surface { impl I16Format = i16(Format<Destination>) {} }
+    }
+
+    declaration StandardI32Format {
+        identity name I32Format;
+
+        surface { impl I32Format = i32(Format<Destination>) {} }
+    }
+
+    declaration StandardI64Format {
+        identity name I64Format;
+
+        surface { impl I64Format = i64(Format<Destination>) {} }
+    }
+
+    declaration StandardI128Format {
+        identity name I128Format;
+
+        surface { impl I128Format = i128(Format<Destination>) {} }
+    }
+
+    declaration StandardIsizeFormat {
+        identity name IsizeFormat;
+
+        surface { impl IsizeFormat = isize(Format<Destination>) {} }
+    }
+
+    declaration StandardR16Format {
+        identity name R16Format;
+
+        surface { impl R16Format = r16(Format<Destination>) {} }
+    }
+
+    declaration StandardR32Format {
+        identity name R32Format;
+
+        surface { impl R32Format = r32(Format<Destination>) {} }
+    }
+
+    declaration StandardR64Format {
+        identity name R64Format;
+
+        surface { impl R64Format = r64(Format<Destination>) {} }
+    }
+
+    declaration StandardR128Format {
+        identity name R128Format;
+
+        surface { impl R128Format = r128(Format<Destination>) {} }
+    }
+
+    declaration StandardC32Format {
+        identity name C32Format;
+
+        surface { impl C32Format = c32(Format<Destination>) {} }
+    }
+
+    declaration StandardC64Format {
+        identity name C64Format;
+
+        surface { impl C64Format = c64(Format<Destination>) {} }
+    }
+
+    declaration StandardC128Format {
+        identity name C128Format;
+
+        surface { impl C128Format = c128(Format<Destination>) {} }
+    }
+
+    declaration StandardC256Format {
+        identity name C256Format;
+
+        surface { impl C256Format = c256(Format<Destination>) {} }
+    }
+
+    declaration StandardStringFormat {
+        identity name StringFormat;
+
+        surface { impl StringFormat = string(Format<Destination>) {} }
+    }
+}

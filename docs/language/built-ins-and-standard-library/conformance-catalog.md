@@ -269,6 +269,12 @@ The recognized declarations under `std.string` are:
 
 `Utf8Error.InvalidEncoding` has ordinal zero.
 
+The recognized declarations under `std.format` are the implementations of `Format<Destination>` for `bool`, `char`,
+`string`, and every integer, real, and complex type.
+
+The recognized declarations under `std.hash` are the implementations of `Hashable<Sink>` for `bool`, `char`, `string`,
+and every integer type.
+
 The recognized declarations under `std.character` are:
 
 - `Utf8Encoding`, its internal `bytes` and `length` fields, and its public `as_slice` member,
@@ -344,8 +350,8 @@ Device-memory declarations are target-specific ordinary standard-library APIs an
 catalog.
 
 Channels, operating-system threads, child processes, parallel algorithms, task combinators, synchronization types,
-universal run and task checkpoints, cancellation observation, and runtime selection types are ordinary standard-library
-or product declarations. They are not built-in or recognized by source name.
+checkpoints, cancellation observation, and runtime selection types are ordinary standard-library or product
+declarations. They are not built-in or recognized by source name.
 
 Recognized standard-library entries are usable only through ordinary visibility, import, and path rules.
 

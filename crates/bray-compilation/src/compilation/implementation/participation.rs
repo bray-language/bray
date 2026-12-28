@@ -5,7 +5,7 @@ use bray_binder::BindingQueryContext;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
-    AvailableCompilerKnownSymbols, ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
+    AnySymbolId, AvailableCompilerKnownSymbols, ImplementationCoherenceDomainKey, ImplementationParticipationEvidence,
     ImplementationParticipationKind, ImplementationParticipationQuery, ImplementationParticipationSet,
     ImplementationSymbolId, NameAccess, ParticipatingImplementation, SymbolGraph, SymbolOrigin,
 };
@@ -133,7 +133,7 @@ impl Compilation {
             participating.push(participant);
         }
 
-        participating.extend(self.used_imported_implementations(symbols, cancellation)?);
+        participating.extend(self.imported_implementations(symbols, cancellation)?);
 
         let participation =
             ImplementationParticipationSet::try_new(domain.clone(), participating).unwrap_or_else(|cause| {
@@ -146,8 +146,9 @@ impl Compilation {
         Ok(DiagnosticResult::without_diagnostics(participation))
     }
 
-    /// Returns the implementations of other packages that the `using` declarations of this package cover.
-    fn used_imported_implementations(
+    /// Returns the implementations of other packages that participate: those that the `using` declarations of this
+    /// package cover, and the recognized ones of the standard library.
+    fn imported_implementations(
         &self,
         symbols: &SymbolGraph,
         cancellation: &CancellationToken,
@@ -176,6 +177,12 @@ impl Compilation {
             }
         }
 
+        // Without a `using`, nothing of another package can need an implementation, so no interface has to load.
+        if usings.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let recognized = self.recognized_implementations(cancellation)?;
         let mut covered = CoveredImplementations::new(&context);
         let mut anchors = BTreeMap::<ImplementationSymbolId, BTreeSet<SyntaxAnchor>>::new();
 
@@ -193,21 +200,51 @@ impl Compilation {
             }
         }
 
-        anchors
+        let used = anchors
             .into_iter()
+            .filter(|(implementation, _)| !recognized.contains(implementation))
             .map(|(implementation, anchors)| {
+                let evidence = ImplementationParticipationEvidence::using(anchors)
+                    .expect("a covered implementation has ordered using declarations");
+
+                (implementation, evidence)
+            });
+
+        recognized
+            .iter()
+            .map(|implementation| (*implementation, ImplementationParticipationEvidence::compiler_known()))
+            .chain(used)
+            .map(|(implementation, evidence)| {
                 let key = context
                     .symbol_key(implementation.into_any())
                     .map_err(binding_query_error)?
                     .expect("an implementation of an imported module has a key");
 
-                let evidence = ImplementationParticipationEvidence::using(anchors)
-                    .expect("a covered implementation has ordered using declarations");
-
                 // The published result owns its stable key independently of the imported skeleton.
                 participating_implementation(key.clone(), implementation, evidence)
             })
             .collect()
+    }
+
+    /// Returns the trait implementations of the standard library that the language recognizes, such as those for scalar
+    /// types. They participate without a `using`, like built-in ones.
+    fn recognized_implementations(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<ImplementationSymbolId>, FactQueryError> {
+        let Some(recognition) = self.imported_standard_library_recognition(cancellation)? else {
+            return Ok(BTreeSet::new());
+        };
+
+        Ok(recognition
+            .available
+            .declarations()
+            .iter()
+            .filter_map(|declaration| match declaration.symbol() {
+                AnySymbolId::NamedTraitImplementation(implementation) => Some(implementation.into()),
+                _ => None,
+            })
+            .collect())
     }
 }
 

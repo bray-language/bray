@@ -4,7 +4,6 @@ using std.bytes;
 using std.collection;
 using std.format;
 using std.fs;
-using std.hash;
 using std.io;
 using std.numeric;
 using std.path;

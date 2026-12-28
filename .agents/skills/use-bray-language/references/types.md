@@ -343,9 +343,9 @@ impl Sequence<T>
 
 impl Point(Equatable<Point>)
 {
-    func equals(pos other: &Point) -> bool
+    func equals(pos rhs: &Point) -> bool
     {
-        return self.x == other.x && self.y == other.y;
+        return self.x == rhs.x && self.y == rhs.y;
     }
 }
 

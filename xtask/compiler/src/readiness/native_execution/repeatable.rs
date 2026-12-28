@@ -77,19 +77,28 @@ pub(super) fn audit_repeatable_fixtures(
         require_evidence(&report, audit.required_object_evidence)?;
     }
 
-    let operation = format!("executing {}", audit.name);
-    let executable = first.executable();
+    let optimized = BuiltFixture::build_command_line(&format!("{prefix}release-"), native.target, |output| {
+        build_fixtures(native, output, BuildMode::Release, None, audit.fixtures)
+    })?;
 
-    if let Some(expected) = audit.stdout {
-        let output = product_output(executable, &operation)?;
-        let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    execute(&first, &audit, &format!("executing {}", audit.name))?;
 
-        if output.status.code() == Some(audit.expected) && stdout == expected && output.stderr.is_empty() {
-            return Ok(());
-        }
+    execute(&optimized, &audit, &format!("executing {} in a release build", audit.name))
+}
 
-        return Err(xtask::command::failure(&operation, &output));
+fn execute(product: &BuiltFixture, audit: &RepeatableFixtureAudit<'_>, operation: &str) -> Result<(), String> {
+    let executable = product.executable();
+
+    let Some(expected) = audit.stdout else {
+        return execute_product(executable, audit.expected, operation);
+    };
+
+    let output = product_output(executable, operation)?;
+    let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+
+    if output.status.code() == Some(audit.expected) && stdout == expected && output.stderr.is_empty() {
+        return Ok(());
     }
 
-    execute_product(executable, audit.expected, &operation)
+    Err(xtask::command::failure(operation, &output))
 }

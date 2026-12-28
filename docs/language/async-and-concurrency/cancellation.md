@@ -26,15 +26,14 @@ These declarations belong to `std.run`. `cancellation_requested()` reports the c
 Outside [shielded cleanup](#cleanup-shielding), `checkpoint()` enters cancellation when a request is pending. Otherwise
 it returns normally. Neither declaration is built-in.
 
-Each run domain adds its own observation operations:
+A task, a thread and an executable root observe a request at `std.run.checkpoint()`. In a task, it needs no `await` and
+doesn't let other tasks run. `std.task.yield_now()` lets other tasks run. Each run domain adds its own observation
+operations:
 
-- an async task observes before await suspension, after await resumption, at `std.task.checkpoint()`, and in
-  cancellation-aware async operations.
-- a native thread observes at `std.thread.checkpoint()`, `std.run.checkpoint()`, and cancellation-aware blocking
-  operations.
+- an async task observes before await suspension, after await resumption, and in cancellation-aware async operations.
+- a native thread observes in cancellation-aware blocking operations.
 - an async executable root uses the task observation rules on the main thread.
-- a synchronous executable root observes at `std.run.checkpoint()` and cancellation-aware synchronous standard-library
-  operations.
+- a synchronous executable root observes in cancellation-aware synchronous standard-library operations.
 - a conforming child-process host maps a parent cancellation message into cancellation of its executable root.
 - a trusted foreign execution root observes only at points declared by its trusted contract.
 
@@ -77,9 +76,8 @@ A cleanup panic is different. The run boundary then reports `RunResult.Panicked`
 Destructors therefore remain synchronous, infallible, and last-resort representational cleanup. No cancellation-specific
 lifecycle declaration, parameter, or modifier exists.
 
-A lifecycle body that needs to select graceful behavior can call `std.run.cancellation_requested()`. Task- and
-thread-specific helpers delegate to the same logical state. These functions are ordinary standard-library declarations,
-not keywords or built-in source names.
+A lifecycle body that needs to select graceful behavior can call `std.run.cancellation_requested()`. These functions are
+ordinary standard-library declarations, not keywords or built-in source names.
 
 ## Navigation
 

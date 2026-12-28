@@ -1,7 +1,7 @@
 use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 
-use super::fixtures::{compilation, execution_consumer};
+use super::fixtures::{compilation, execution_consumer, standard_library_compilation};
 use crate::Compilation;
 
 const API: &str = r#"
@@ -179,4 +179,63 @@ fn a_using_that_brings_in_implementations_is_unused_only_when_another_one_brings
         unused(&format!("{shapes} using example.package.plain;")),
         ["using declaration for 'example.package.plain' is unused"]
     );
+}
+
+#[test]
+fn the_implementations_of_the_standard_library_for_scalar_types_need_no_using() {
+    let provider = standard_library_compilation([
+        "module std.hash;
+        trait Hashable<Sink> { func contribute(pos sink: &mut Sink) -> unit; }
+        impl I32Hashable = i32(Hashable<Sink>) { func contribute(pos sink: &mut Sink) -> unit {} }
+        impl ArrayHashable = [i32; 2](Hashable<Sink>) { func contribute(pos sink: &mut Sink) -> unit {} }",
+        "module std.table;
+        using std.hash;
+        struct Sink {}
+        func insert<Key>(pos key: &Key) with(Key: std.hash.Hashable<Sink>) {}",
+    ]);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let check = |usings: &str, items: &str, body: &str| {
+        execution_consumer(
+            &provider,
+            &format!("module app; using std.table; {usings} {items} func f() {{ {body} }}"),
+        )
+    };
+
+    let number = "let key = 1; std.table.insert(&key);";
+    let array = "let key: [i32; 2] = [1, 2]; std.table.insert(&key);";
+
+    assert_eq!(messages(&check("", "", number), SeverityKind::Error), []);
+
+    assert_eq!(
+        messages(&check("", "", array), SeverityKind::Error)
+            .into_iter()
+            .map(|(kind, _)| kind)
+            .collect::<Vec<_>>(),
+        [DiagnosticKind::CheckingNoApplicableCandidate]
+    );
+
+    assert_eq!(messages(&check("using std.hash;", "", array), SeverityKind::Error), []);
+
+    let redundant = check("using std.hash.I32Hashable;", "", number);
+
+    assert_eq!(
+        messages(&redundant, SeverityKind::Warning),
+        [(
+            DiagnosticKind::BindingUnusedUsing,
+            "using declaration for 'std.hash.I32Hashable' is unused".to_owned()
+        )]
+    );
+
+    // A second implementation is one error, at its own declaration.
+    let own = "impl OwnHashable = i32(std.hash.Hashable<std.table.Sink>)
+        { func contribute(pos sink: &mut std.table.Sink) -> unit {} }";
+
+    let errors = messages(&check("using std.hash.Hashable;", own, ""), SeverityKind::Error)
+        .into_iter()
+        .map(|(kind, _)| kind)
+        .collect::<Vec<_>>();
+
+    assert_eq!(errors, [DiagnosticKind::CheckingOverlappingImplementation]);
 }

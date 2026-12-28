@@ -2,11 +2,16 @@ trusted module std.run;
 
 using std.memory;
 
+/// Returns whether something asked the running task, thread or program to stop.
 func cancellation_requested() -> bool
 {
     return observe_cancellation();
 }
 
+/// Ends the running task, thread or program as cancelled when something asked it to stop. Cleanup always continues.
+///
+/// Code that computes for a long time calls this now and then. In a task, `std.task.yield_now` also lets other tasks
+/// run.
 func checkpoint()
 {
     if cancellation_deliverable()

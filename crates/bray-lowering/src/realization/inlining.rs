@@ -4,12 +4,13 @@ use bray_bound_tree::BoundCallResult;
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirBinaryOperator, MirCall, MirCallTarget, MirEdge, MirInlineParameters, MirOperand, MirOperationId,
-    MirOperationKind, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnaryOperator, MirUnit, MirUnitKey,
-    MirUnitKind, awaited_calls, inline_call, merge_awaited_call, prune_cleanup, reconstruct_reachable,
+    MirOperationKind, MirPredicateReference, MirRuntimeReference, MirStorageKind, MirTerminatorKind, MirUnaryOperator,
+    MirUnit, MirUnitKey, MirUnitKind, awaited_calls, inline_call, merge_awaited_call, prune_cleanup,
+    reconstruct_reachable,
 };
 use bray_mir_construction::MirConstructionCapability;
 use bray_runtime_interface::RuntimeAbiRole;
-use bray_symbols::{CallableAbi, TypeData, TypeId};
+use bray_symbols::{AnySymbolId, CallableAbi, TypeData, TypeId};
 
 use super::{InlineSitePolicy, InliningContext, simplify_concrete_mir};
 
@@ -72,6 +73,17 @@ fn call_sites(body: &MirUnit) -> Vec<(MirOperationId, &MirCall)> {
     });
 
     awaited_calls(body).chain(calls).collect()
+}
+
+/// Whether a call in a body needs the implementation that the body runs for, which another body doesn't know. That is
+/// the case for a member of a trait, and for a condition of the trait function that the body belongs to.
+fn depends_on_implementation(call: &MirCall) -> bool {
+    call.trait_dispatch().is_some()
+        || matches!(
+            call.target(),
+            MirCallTarget::Predicate(MirPredicateReference::Clause { callable, .. })
+                if matches!(callable.instance().definition().symbol(), AnySymbolId::TraitCallableMember(_))
+        )
 }
 
 struct Inliner<'context, C> {
@@ -309,7 +321,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         }
 
         let belongs_to_instance = body.operations().iter().any(|operation| match operation.kind() {
-            MirOperationKind::Call(call) => call.trait_dispatch().is_some(),
+            MirOperationKind::Call(call) => depends_on_implementation(call),
             MirOperationKind::Host(_)
             | MirOperationKind::AnonymousCallable(_)
             | MirOperationKind::DeclaredCallable(_) => true,
@@ -366,7 +378,7 @@ impl<C: InliningContext> Inliner<'_, C> {
         }
 
         if body.operations().iter().any(|operation| match operation.kind() {
-            MirOperationKind::Call(call) => call.trait_dispatch().is_some(),
+            MirOperationKind::Call(call) => depends_on_implementation(call),
             MirOperationKind::Memory(memory) => {
                 matches!(
                     memory.kind(),

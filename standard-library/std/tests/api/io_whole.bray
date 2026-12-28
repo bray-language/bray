@@ -3,7 +3,6 @@ module bray.standard_library_tests.io_whole;
 using std.bytes;
 using std.collection;
 using std.format;
-using std.hash;
 using std.io;
 using std.process;
 using std.string;

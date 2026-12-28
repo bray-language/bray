@@ -7,7 +7,9 @@ An implementation of a built-in trait is still an ordinary implementation declar
 It participates in a coherence domain only when it is declared in that domain or
 [brought in](../modules-and-packages/using-declarations.md#trait-implementations) by a `using` declaration of that domain.
 
-A package dependency does not silently activate dependency implementations for built-in traits.
+A package dependency does not silently activate dependency implementations for built-in traits. Only
+[recognized implementations](standard-library-recognition.md) of the standard library participate without a `using`
+declaration.
 
 The trait identity and member contracts are language-defined. Implementations are never inferred from names, structure,
 or similar-looking members.

@@ -97,9 +97,9 @@ struct Ticket
 
 impl TicketEquatable = Ticket(Equatable<Ticket>)
 {
-    func equals(pos other: &Ticket) -> bool
+    func equals(pos rhs: &Ticket) -> bool
     {
-        return self.id == other.id;
+        return self.id == rhs.id;
     }
 }
 
