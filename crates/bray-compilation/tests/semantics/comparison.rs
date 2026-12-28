@@ -788,3 +788,58 @@ fn the_comparisons_of_a_type_form_can_be_called() {
         assert_eq!(source_errors(&source), Vec::new(), "{form}");
     }
 }
+
+#[test]
+fn a_guard_that_needs_its_own_answer_does_not_hold() {
+    let ordered = |name: &str, guards: &[&str]| {
+        let guards = guards
+            .iter()
+            .map(|guard| format!("when({guard}) {{ ensures(result matches ?_) }}"))
+            .collect::<String>();
+
+        format!(
+            "impl {name}(Equatable<{name}>) {{ func equals(pos rhs: &{name}) -> bool {{ return true; }} }}
+            impl {name}(Comparable<{name}>)
+            {{
+                func compare(pos rhs: &{name}) -> Ordering? {guards} {{ return Ordering.Equal; }}
+            }}"
+        )
+    };
+
+    let unordered = |declarations: &str, types: &[&str]| {
+        let calls = types.iter().map(|ty| format!("sort<{ty}>();")).collect::<String>();
+
+        let source = format!(
+            "module app;
+            struct First {{}}
+            struct Second {{}}
+            struct Wrap<T> {{ value: T; }}
+            {declarations}
+            func sort<T>() with(T: TotalOrder<T>) {{}}
+            func calls() {{ {calls} }}"
+        );
+
+        let expected = types
+            .iter()
+            .map(|ty| (DiagnosticKind::CheckingNoApplicableCandidate, format!("sort<{ty}>()")))
+            .collect::<Vec<_>>();
+
+        assert_eq!(source_errors(&source), expected, "{declarations}");
+    };
+
+    unordered(&ordered("First", &["First: TotalOrder<First>"]), &["First"]);
+    unordered(&ordered("First", &["First?: TotalOrder<First?>"]), &["First", "First?"]);
+
+    // The answers are the same whichever type is asked about first.
+    let mutual = ordered("First", &["Second: TotalOrder<Second>"])
+        + &ordered("Second", &["First: TotalOrder<First>", "i32: TotalOrder<i32>"]);
+
+    unordered(&mutual, &["First", "Second"]);
+    unordered(&mutual, &["Second", "First"]);
+
+    // Every step asks about a larger type.
+    unordered(
+        &ordered("Wrap<T>", &["Wrap<Wrap<T>>: TotalOrder<Wrap<Wrap<T>>>"]),
+        &["Wrap<i32>"],
+    );
+}

@@ -354,6 +354,12 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "implementation_selection"
         }
+        Fact::RefinementConformance(requirement, implementation) => {
+            push_implementation_requirement(fields, *requirement);
+            push_selected_implementation(fields, Some(*implementation));
+
+            "refinement_conformance"
+        }
         Fact::IterationSource(key) => {
             push_bound_unit_key(fields, key.unit());
             push_bound_expression(fields, key.expression());

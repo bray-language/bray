@@ -46,6 +46,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::TraitImplementationConformance(_) => ProfileQueryKind::TraitImplementationConformance,
         CompilationFactKey::GenericConstraintSatisfaction(_) => ProfileQueryKind::GenericConstraintSatisfaction,
         CompilationFactKey::ImplementationSelection(_) => ProfileQueryKind::ImplementationSelection,
+        CompilationFactKey::RefinementConformance(..) => ProfileQueryKind::RefinementConformance,
         CompilationFactKey::IterationSource(_) => ProfileQueryKind::IterationSource,
         CompilationFactKey::ImportedSemanticRecord(_) => ProfileQueryKind::ImportedSemanticRecord,
         CompilationFactKey::ImportedConstantCallableBody(_) => ProfileQueryKind::ImportedConstantCallableBody,
