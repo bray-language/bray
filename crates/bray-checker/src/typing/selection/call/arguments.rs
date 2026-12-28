@@ -2,7 +2,9 @@ use bray_bound_tree::{
     BoundArgument, CheckedExpressionTypes, ConversionTarget, ExpressionTypeResult, SelectedArgument, SelectedConversion,
 };
 use bray_diagnostics::DiagnosticName;
-use bray_symbols::{CallableParameterData, CallablePosition, CallableSignature, CallableTypeData, TypeData};
+use bray_symbols::{
+    CallableParameterData, CallablePosition, CallableSignature, CallableTypeData, SymbolName, TypeData,
+};
 
 use crate::typing::inference::is_never;
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
@@ -172,6 +174,14 @@ where
     Ok(ArgumentMapping::Mapped { recovered })
 }
 
+/// Returns the first name that no argument uses, which an argument without a name lacks.
+pub(crate) fn unused_name<'name>(
+    mut names: impl Iterator<Item = DiagnosticName>,
+    used: impl Iterator<Item = &'name SymbolName> + Clone,
+) -> Option<DiagnosticName> {
+    names.find(|name| !used.clone().any(|used| used.as_str() == name.as_str()))
+}
+
 /// Returns the index of the parameter that each argument supplies, or `None` for an argument of the variadic part.
 pub(crate) fn argument_parameter_indices<'call>(
     arguments: &'call [BoundArgument],
@@ -193,7 +203,16 @@ pub(crate) fn argument_parameter_indices<'call>(
                     Ok(Some(source_ordinal))
                 }
                 None if variadic => Ok(None),
-                _ => Err(SelectionCallableArgumentRejection::PositionalUnavailable { ordinal: ordinal() }),
+                _ => Err(SelectionCallableArgumentRejection::PositionalUnavailable {
+                    ordinal: ordinal(),
+                    name: unused_name(
+                        parameters
+                            .iter()
+                            .skip(source_ordinal)
+                            .map(|parameter| DiagnosticName::of(parameter.name())),
+                        arguments.iter().filter_map(BoundArgument::name),
+                    ),
+                }),
             };
         };
 

@@ -62,6 +62,14 @@ impl DiagnosticArg {
         )
     }
 
+    /// Creates an argument written with the name that it needs.
+    pub const fn named_argument(name: crate::DiagnosticName, value: crate::DiagnosticSnippet) -> Self {
+        Self::new(
+            DiagnosticArgName::NamedArgument,
+            DiagnosticArgValue::NamedArgument { name, value },
+        )
+    }
+
     /// Creates an exact pattern-unreachability reason.
     pub const fn pattern_unreachability(reason: crate::DiagnosticPatternUnreachability) -> Self {
         Self::new(

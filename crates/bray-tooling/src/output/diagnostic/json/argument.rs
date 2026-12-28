@@ -140,6 +140,10 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     StorageAccess(DiagnosticStorageAccessJson),
     PatternCoverage(DiagnosticPatternCoverageJson),
     PatternUnreachability(&'static str),
+    NamedArgument {
+        name: String,
+        value: String,
+    },
 }
 
 impl DiagnosticArgValueJson {
@@ -328,6 +332,10 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::PatternCoverage(coverage) => {
                 Self::PatternCoverage(DiagnosticPatternCoverageJson::from_coverage(coverage))
             }
+            DiagnosticArgValue::NamedArgument { name, value } => Self::NamedArgument {
+                name: name.as_str().to_owned(),
+                value: value.structured_output_source().to_owned(),
+            },
             DiagnosticArgValue::PatternUnreachability(reason) => Self::PatternUnreachability(reason.as_str()),
         }
     }

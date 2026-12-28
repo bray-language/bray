@@ -908,6 +908,16 @@ impl DiagnosticKind {
                 &[SelectionKind, SelectionRejections],
                 primary_components!(&[SelectionKind, SelectionRejections]),
             ),
+            Self::CheckingUnnamedArgument => Self::quality_source(
+                &[ReferencedName],
+                &[
+                    DiagnosticComponentContract::PrimaryMessage { args: &[ReferencedName] },
+                    DiagnosticComponentContract::Note {
+                        kinds: &[DiagnosticNoteKind::NameArgument],
+                        args: &[DiagnosticArgName::NamedArgument],
+                    },
+                ],
+            ),
             Self::CheckingAmbiguousCandidate => Self::quality_source(
                 &[SelectionKind, SelectionCandidates],
                 note_components!(
