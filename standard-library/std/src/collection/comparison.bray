@@ -1,0 +1,312 @@
+trusted module std.collection;
+
+/// Reports whether two cursors give equal elements in the same order.
+internal func gives_equal_elements<T, Cursor>(pos left: Cursor, pos right: Cursor) -> bool
+    with(
+        T: Equatable<T>,
+        Cursor: Iterator,
+        Cursor: FiniteIterator,
+        Cursor(Iterator).Element == &T,
+        disposable<Cursor>(),
+    )
+{
+    let mut left_cursor: Cursor = left;
+    let mut right_cursor: Cursor = right;
+
+    while let ?left_element = left_cursor.next()
+    {
+        match right_cursor.next()
+        {
+            case ?right_element
+            {
+                if left_element.* != right_element.*
+                {
+                    return false;
+                }
+            }
+            case none { return false; }
+        }
+    }
+
+    return right_cursor.next() == none;
+}
+
+/// Compares the elements of two cursors by position. When one runs out first, it comes first.
+internal func compare_elements<T, Cursor>(pos left: Cursor, pos right: Cursor) -> Ordering?
+    with(
+        T: Comparable<T>,
+        Cursor: Iterator,
+        Cursor: FiniteIterator,
+        Cursor(Iterator).Element == &T,
+        disposable<Cursor>(),
+    )
+    when(T: TotalOrder<T>)
+    {
+        ensures(result matches ?_)
+    }
+{
+    let mut left_cursor: Cursor = left;
+    let mut right_cursor: Cursor = right;
+
+    while let ?left_element = left_cursor.next()
+    {
+        match right_cursor.next()
+        {
+            case ?right_element
+            {
+                match left_element.compare(right_element)
+                {
+                    case ?Ordering.Equal {}
+                    case ?different { return different; }
+                    case none { return none; }
+                }
+            }
+            case none { return Ordering.Greater; }
+        }
+    }
+
+    if right_cursor.next() matches ?_
+    {
+        return Ordering.Less;
+    }
+
+    return Ordering.Equal;
+}
+
+impl ListEquatable = List<T>(Equatable<List<T>>)
+    with(T: Equatable<T>)
+{
+    func equals(pos rhs: &List<T>) -> bool
+    {
+        return self.as_slice().* == rhs.as_slice().*;
+    }
+}
+
+impl ListComparable = List<T>(Comparable<List<T>>)
+    with(T: Comparable<T>)
+{
+    func compare(pos rhs: &List<T>) -> Ordering?
+        when(T: TotalOrder<T>)
+        {
+            ensures(result matches ?_)
+        }
+    {
+        return self.as_slice().*.compare(rhs.as_slice());
+    }
+}
+
+impl StackEquatable = Stack<T>(Equatable<Stack<T>>)
+    with(T: Equatable<T>)
+{
+    func equals(pos rhs: &Stack<T>) -> bool
+    {
+        return self.as_slice().* == rhs.as_slice().*;
+    }
+}
+
+impl StackComparable = Stack<T>(Comparable<Stack<T>>)
+    with(T: Comparable<T>)
+{
+    func compare(pos rhs: &Stack<T>) -> Ordering?
+        when(T: TotalOrder<T>)
+        {
+            ensures(result matches ?_)
+        }
+    {
+        return self.as_slice().*.compare(rhs.as_slice());
+    }
+}
+
+impl DequeEquatable = Deque<T>(Equatable<Deque<T>>)
+    with(T: Equatable<T>)
+{
+    func equals(pos rhs: &Deque<T>) -> bool
+    {
+        return self.length() == rhs.length() && gives_equal_elements<T, DequeReadCursor<T>>(
+            (&self).iterate(),
+            rhs.iterate()
+        );
+    }
+}
+
+impl DequeComparable = Deque<T>(Comparable<Deque<T>>)
+    with(T: Comparable<T>)
+{
+    func compare(pos rhs: &Deque<T>) -> Ordering?
+        when(T: TotalOrder<T>)
+        {
+            ensures(result matches ?_)
+        }
+    {
+        return compare_elements<T, DequeReadCursor<T>>((&self).iterate(), rhs.iterate());
+    }
+}
+
+impl QueueEquatable = Queue<T>(Equatable<Queue<T>>)
+    with(T: Equatable<T>)
+{
+    func equals(pos rhs: &Queue<T>) -> bool
+    {
+        return self.as_deque().* == rhs.as_deque().*;
+    }
+}
+
+impl QueueComparable = Queue<T>(Comparable<Queue<T>>)
+    with(T: Comparable<T>)
+{
+    func compare(pos rhs: &Queue<T>) -> Ordering?
+        when(T: TotalOrder<T>)
+        {
+            ensures(result matches ?_)
+        }
+    {
+        return self.as_deque().*.compare(rhs.as_deque());
+    }
+}
+
+impl OrderedSetEquatable = OrderedSet<T>(Equatable<OrderedSet<T>>)
+    with(T: Equatable<T>)
+{
+    func equals(pos rhs: &OrderedSet<T>) -> bool
+    {
+        return self.length() == rhs.length() && gives_equal_elements<T, OrderedSetReadCursor<T>>(
+            (&self).iterate(),
+            rhs.iterate()
+        );
+    }
+}
+
+impl OrderedSetComparable = OrderedSet<T>(Comparable<OrderedSet<T>>)
+    with(T: Comparable<T>)
+{
+    func compare(pos rhs: &OrderedSet<T>) -> Ordering?
+        when(T: TotalOrder<T>)
+        {
+            ensures(result matches ?_)
+        }
+    {
+        return compare_elements<T, OrderedSetReadCursor<T>>((&self).iterate(), rhs.iterate());
+    }
+}
+
+impl OrderedMapEquatable = OrderedMap<Key, Value>(Equatable<OrderedMap<Key, Value>>)
+    with(Key: Equatable<Key>, Value: Equatable<Value>)
+{
+    func equals(pos rhs: &OrderedMap<Key, Value>) -> bool
+    {
+        if self.length() != rhs.length()
+        {
+            return false;
+        }
+
+        let mut right = rhs.iterate();
+
+        for (key, value) in self
+        {
+            match right.next()
+            {
+                case ?(right_key, right_value)
+                {
+                    if key.* != right_key.* || value.* != right_value.*
+                    {
+                        return false;
+                    }
+                }
+                case none { return false; }
+            }
+        }
+
+        return true;
+    }
+}
+
+impl OrderedMapComparable = OrderedMap<Key, Value>(Comparable<OrderedMap<Key, Value>>)
+    with(Key: Comparable<Key>, Value: Comparable<Value>)
+{
+    func compare(pos rhs: &OrderedMap<Key, Value>) -> Ordering?
+        when(Key: TotalOrder<Key>)
+        {
+            when(Value: TotalOrder<Value>)
+            {
+                ensures(result matches ?_)
+            }
+        }
+    {
+        let mut right = rhs.iterate();
+
+        for entry in self
+        {
+            match right.next()
+            {
+                case ?right_entry
+                {
+                    match entry.compare(&right_entry)
+                    {
+                        case ?Ordering.Equal {}
+                        case ?different { return different; }
+                        case none { return none; }
+                    }
+                }
+                case none { return Ordering.Greater; }
+            }
+        }
+
+        if right.next() matches ?_
+        {
+            return Ordering.Less;
+        }
+
+        return Ordering.Equal;
+    }
+}
+
+impl HashSetEquatable = HashSet<T>(Equatable<HashSet<T>>)
+    with(T: Equatable<T>, T: std.hash.Hashable<std.hash.StableHasher>)
+{
+    func equals(pos rhs: &HashSet<T>) -> bool
+    {
+        if self.length() != rhs.length()
+        {
+            return false;
+        }
+
+        for element in self
+        {
+            if !rhs.contains(element)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
+impl HashMapEquatable = HashMap<Key, Value>(Equatable<HashMap<Key, Value>>)
+    with(Key: Equatable<Key>, Key: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+{
+    func equals(pos rhs: &HashMap<Key, Value>) -> bool
+    {
+        if self.length() != rhs.length()
+        {
+            return false;
+        }
+
+        for (key, value) in self
+        {
+            match rhs.get(key)
+            {
+                case ?right_value
+                {
+                    if value.* != right_value.*
+                    {
+                        return false;
+                    }
+                }
+                case none { return false; }
+            }
+        }
+
+        return true;
+    }
+}
