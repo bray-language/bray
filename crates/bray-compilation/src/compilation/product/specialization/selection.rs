@@ -10,7 +10,7 @@ use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
 use crate::compilation::implementation::{implementation_callable_instance, implementation_fulfillments};
 use crate::compilation::product::realization::{
-    codegen_instance_contextual_self, substitute_callable_instance, substitute_contextual_self,
+    substitute_callable_instance, substitute_contextual_self,
     substitute_contextual_self_in_application, substitute_contextual_self_in_substitution,
 };
 use crate::compilation::product::specialization::identity::encoding::structural_type_identity;
@@ -59,8 +59,7 @@ impl Compilation {
                 None => reference.substitution(),
             };
 
-            let binding_context = self.binding_context(cancellation)?;
-            let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+            let contextual_self = self.codegen_instance_contextual_self(owner, cancellation)?;
 
             let substitution = substitute_contextual_self_in_substitution(values, substitution, contextual_self)?;
 
@@ -256,8 +255,7 @@ impl Compilation {
         }
 
         let values = self.semantic_value_store()?;
-        let binding_context = self.binding_context(cancellation)?;
-        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+        let contextual_self = self.codegen_instance_contextual_self(owner, cancellation)?;
         let reference = demand.reference();
         let callable = reference.instance();
 
@@ -303,7 +301,7 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
-        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+        let contextual_self = self.codegen_instance_contextual_self(owner, cancellation)?;
 
         let subject = requirement.subject();
         let application = requirement.trait_application();
@@ -362,8 +360,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<(CallableInstanceData, Vec<ImplementationInstanceId>, ImplementationInstanceId), CodegenPreparationError>
     {
-        let binding_context = self.binding_context(cancellation)?;
-        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+        let contextual_self = self.codegen_instance_contextual_self(owner, cancellation)?;
 
         let CodegenDispatch { requirement, mut witnesses, implementation } =
             self.concrete_codegen_dispatch(owner, requirement, witnesses, false, cancellation)?;
@@ -389,14 +386,13 @@ impl Compilation {
         let declaration = self.normalize_codegen_callable_arguments(declaration, owner, cancellation)?;
         let substitution = self.realize_codegen_substitution(declaration.substitution())?;
 
-        witnesses.extend(self.concrete_codegen_trait_member_witnesses(
+        self.add_trait_member_witnesses(
+            &mut witnesses,
             owner,
-            declaration,
-            requirement,
+            (declaration.definition().symbol(), declaration.substitution()),
             implementation,
-            &witnesses,
             cancellation,
-        )?);
+        )?;
 
         Ok((
             CallableInstanceData::new(declaration.definition(), substitution),
@@ -420,7 +416,7 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
         let binding_context = self.binding_context(cancellation)?;
-        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+        let contextual_self = self.codegen_instance_contextual_self(owner, cancellation)?;
 
         let CodegenDispatch { requirement, mut witnesses, implementation } = self.concrete_codegen_dispatch(
             owner,
@@ -476,6 +472,14 @@ impl Compilation {
 
         let declaration = self.normalize_codegen_callable_arguments(declaration, owner, cancellation)?;
 
+        self.add_trait_member_witnesses(
+            &mut witnesses,
+            owner,
+            (declaration.definition().symbol(), declaration.substitution()),
+            witness,
+            cancellation,
+        )?;
+
         if default_provider.is_some() {
             return self
                 .concrete_codegen_callable_with_context(
@@ -524,15 +528,6 @@ impl Compilation {
         )?;
 
         let selected = self.normalize_codegen_callable_arguments(selected, owner, cancellation)?;
-
-        witnesses.extend(self.concrete_codegen_trait_member_witnesses(
-            owner,
-            declaration,
-            requirement,
-            witness,
-            &witnesses,
-            cancellation,
-        )?);
 
         self.concrete_codegen_callable_with_context(
             selected,
@@ -587,8 +582,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenInstance, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
-        let binding_context = self.binding_context(cancellation)?;
-        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+        let contextual_self = self.codegen_instance_contextual_self(owner, cancellation)?;
 
         let mut witnesses =
             self.concrete_codegen_demand_witnesses(implementation.as_slice(), owner.substitution(), contextual_self)?;

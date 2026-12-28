@@ -14,7 +14,7 @@ use super::super::super::CodegenPreparationError;
 use super::super::super::Compilation;
 use super::super::super::checker::CompilationCheckerContext;
 use super::super::specialization::ConcreteCodegenInstance;
-use super::contextual_self::{codegen_instance_contextual_self, substitute_contextual_self};
+use super::contextual_self::{substitute_contextual_self};
 use super::support::{
     callable_type_signature, codegen_checker_error, invocation_signature, is_void_result, void_signature,
 };
@@ -104,7 +104,7 @@ impl Compilation {
         let substitution = callable.substitution();
         let binding_context = self.binding_context(cancellation)?;
 
-        let contextual_self = codegen_instance_contextual_self(&binding_context, instance)?;
+        let contextual_self = self.codegen_instance_contextual_self(instance, cancellation)?;
 
         let template = binding_context
             .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(definition.callable_symbol()))

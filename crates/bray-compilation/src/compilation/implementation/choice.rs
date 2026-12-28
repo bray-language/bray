@@ -126,7 +126,7 @@ impl Compilation {
         Ok(choices)
     }
 
-    fn is_about_trait_self(
+    pub(in crate::compilation) fn is_about_trait_self(
         &self,
         constraint: ImplementationRequirementKey,
         cancellation: &CancellationToken,
@@ -535,6 +535,23 @@ impl Compilation {
         let owner =
             GenericOwnerId::try_new(implementation.into_any()).expect("an implementation is a generic declaration");
 
+        let template = context
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
+            .map_err(binding_query_error)?;
+
+        let instance = values
+            .intern_implementation_instance(ImplementationInstanceData::new(
+                implementation,
+                identity_substitution(values, owner, template.value().parameters())?,
+            ))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        // A condition can name a type member, which the implementation gives a type.
+        let checker = self
+            .checker_context(cancellation)?
+            .with_implementation_witnesses([instance]);
+
+        let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
         let promised = self.declared_constraints(&BTreeSet::from([owner]), cancellation)?;
         let mut implementations = Vec::new();
 
@@ -557,6 +574,9 @@ impl Compilation {
                     implementing,
                 )
                 .map_err(FactQueryError::SemanticValueStore)?;
+
+            let subject = normalizer.normalize_type(subject)?;
+            let application = normalizer.normalize_trait_application(application)?;
 
             let selection = self.implementation_selection_with_constraint_evidence(
                 ImplementationRequirementKey::new(subject, application),

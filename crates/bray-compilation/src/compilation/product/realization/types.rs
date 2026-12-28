@@ -19,7 +19,7 @@ use super::super::super::basic_types::BasicType;
 use super::super::super::checker::CompilationCheckerContext;
 use super::super::super::substitution::open_named_type;
 use super::super::specialization::ConcreteCodegenInstance;
-use super::contextual_self::{codegen_instance_contextual_self, implementation_subject, substitute_contextual_self};
+use super::contextual_self::{implementation_subject, substitute_contextual_self};
 use super::support::{
     callable_mapping, callable_type_signature, closed_array_length, codegen_checker_error, pointer_mapping,
     target_layout_contract,
@@ -228,7 +228,7 @@ impl Compilation {
         let binding_context = self.binding_context(cancellation)?;
 
         let contextual_self = instance
-            .map(|instance| codegen_instance_contextual_self(&binding_context, instance))
+            .map(|instance| self.codegen_instance_contextual_self(instance, cancellation))
             .transpose()?
             .flatten();
 
@@ -268,7 +268,9 @@ impl Compilation {
         }
 
         let binding_context = self.binding_context(cancellation)?;
-        let contextual_self = codegen_instance_contextual_self(&binding_context, owner)?;
+        let contextual_self = self
+            .codegen_instance_contextual_self(owner, cancellation)?
+            .and_then(|substitution| values.generic_substitution_data(substitution).contextual_self());
 
         let checker = CompilationCheckerContext::new(binding_context)
             .with_implementation_witnesses(owner.implementation_witnesses().iter().copied());
