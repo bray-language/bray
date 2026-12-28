@@ -10,3 +10,23 @@ internal func expected_count<Cursor>(pos cursor: &Cursor) -> usize
         case none { yield 0; }
     };
 }
+
+/// Returns the index of the first element that a range of a slice expression covers.
+internal func slice_start(pos start: usize?) -> usize
+{
+    return match start
+    {
+        case ?value { yield value; }
+        case none { yield 0; }
+    };
+}
+
+/// Returns the index behind the last element that a range of a slice expression covers.
+internal func slice_end(pos end: usize?, length: usize) -> usize
+{
+    return match end
+    {
+        case ?value { yield value; }
+        case none { yield length; }
+    };
+}
