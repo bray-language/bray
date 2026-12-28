@@ -41,6 +41,39 @@ fn terminal_destructor_rejects_installation_of_graceful_owner() {
 }
 
 #[test]
+fn terminal_destructor_finds_a_finalizer_in_types_that_own_each_other() {
+    // The answer must not depend on which of the two types the check comes to first.
+    for fields in [
+        "mut other: Outer; mut slot: Inner;",
+        "mut slot: Inner; mut other: Outer;",
+    ] {
+        let compilation = compilation(&format!(
+            r#"
+            module app;
+
+            struct Child {{ finalize() {{}} }}
+            struct Outer {{ inner: (box Inner)?; child: Child; }}
+            struct Inner {{ outer: (box Outer)?; }}
+
+            func make() -> Inner {{ return {{ outer = none }}; }}
+
+            struct Owner
+            {{
+                {fields}
+
+                destruct() {{ self.slot = make(); }}
+            }}
+            "#
+        ));
+
+        assert_goal_state_diagnostic_kind(
+            compilation.check_diagnostics(),
+            DiagnosticKind::CheckingDestructorOwnershipIntroduction,
+        );
+    }
+}
+
+#[test]
 fn terminal_destructor_rejects_helper_installation_before_abnormal_exit() {
     let compilation = compilation(
         r#"

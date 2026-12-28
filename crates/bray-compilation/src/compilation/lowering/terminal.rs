@@ -6,7 +6,7 @@ use bray_checker::terminal_breach_diagnostics;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_ir::{MirOperand, MirUnit};
-use bray_symbols::{SymbolKind, TypeAssociatedLifecycleSlot, TypeData, TypeId};
+use bray_symbols::{SymbolKind, TypeAssociatedLifecycleSlot, TypeData, TypeId, TypeWalk};
 
 use super::super::Compilation;
 use super::elaboration::BodyAnalysis;
@@ -68,86 +68,82 @@ impl Compilation {
         })
     }
 
-    /// Whether the end of a value of a type may run a finalizer. A type that its own parts lead back to adds nothing
-    /// through them.
+    /// Whether the end of a value of a type may run a finalizer: its own, or one of a part that it owns.
     fn is_graceful(&self, ty: TypeId, known: &mut HashMap<TypeId, bool>) -> Result<bool, FactQueryError> {
         if let Some(graceful) = known.get(&ty) {
             return Ok(*graceful);
         }
 
-        known.insert(ty, false);
-
         let values = self.semantic_value_store()?;
 
-        let graceful = match values.type_data(ty) {
-            TypeData::Borrow { target, .. } => {
-                // What a borrow leads to may be asked about, but its end runs nothing.
-                self.is_graceful(*target, known)?;
+        // What a borrow leads to may be asked about, but its end runs nothing.
+        if let TypeData::Borrow { target, .. } = values.type_data(ty) {
+            self.is_graceful(*target, known)?;
+        }
 
-                false
+        let mut walk = TypeWalk::new(values, [ty]);
+        let mut graceful = false;
+
+        while !graceful && let Some(part) = walk.next_type() {
+            if let Some(known) = known.get(&part) {
+                graceful = *known;
+
+                continue;
             }
-            TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) => false,
-            TypeData::Array { element: part, .. }
-            | TypeData::FlexibleArray(part)
-            | TypeData::Slice(part)
-            | TypeData::Nullable(part)
-            | TypeData::OwnedIndirection { target: part, .. } => self.is_graceful(*part, known)?,
-            TypeData::Tuple(elements) => {
-                let mut graceful = false;
 
-                for element in elements.iter().copied() {
-                    graceful |= self.is_graceful(element, known)?;
+            match values.type_data(part) {
+                TypeData::Borrow { .. } | TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) => {}
+                TypeData::Array { element: part, .. }
+                | TypeData::FlexibleArray(part)
+                | TypeData::Slice(part)
+                | TypeData::Nullable(part)
+                | TypeData::OwnedIndirection { target: part, .. } => walk.add_parts([*part]),
+                TypeData::Tuple(elements) => walk.add_parts(elements.iter().copied()),
+                TypeData::Named { .. } if self.keeps_no_parts(part)? => {}
+                TypeData::Named { .. } => {
+                    graceful = self.has_finalizer(part)?;
+
+                    walk.add_parts(self.cleanup_parts(part)?.iter().map(|part| part.result_type()));
                 }
-
-                graceful
+                // What isn't known here may run anything.
+                TypeData::TypeParameter(_)
+                | TypeData::ContextualSelf(_)
+                | TypeData::TypeValuedMemberProjection { .. }
+                | TypeData::TraitView(_)
+                | TypeData::Generator(_) => graceful = true,
             }
-            TypeData::Named { .. } => self.named_is_graceful(ty, known)?,
-            // What isn't known here may run anything.
-            TypeData::TypeParameter(_)
-            | TypeData::ContextualSelf(_)
-            | TypeData::TypeValuedMemberProjection { .. }
-            | TypeData::TraitView(_)
-            | TypeData::Generator(_) => true,
-        };
+        }
+
+        let graceful = graceful || walk.is_endless();
 
         known.insert(ty, graceful);
 
         Ok(graceful)
     }
 
-    /// Whether the end of a value of a named type may run a finalizer: its own, or one of its parts. A compiler-known
-    /// representation runs none of its own.
-    fn named_is_graceful(&self, ty: TypeId, known: &mut HashMap<TypeId, bool>) -> Result<bool, FactQueryError> {
-        let values = self.semantic_value_store()?;
+    /// Whether a type has a compiler-known representation that runs no finalizer of its own and of no part.
+    fn keeps_no_parts(&self, ty: TypeId) -> Result<bool, FactQueryError> {
+        let representation = self
+            .available_compiler_known_symbols()
+            .type_representation(self.semantic_value_store()?, ty);
 
-        let representation = self.available_compiler_known_symbols().type_representation(values, ty);
-
-        let has_parts = matches!(
+        Ok(!matches!(
             representation,
             None | Some(
                 RepresentationRole::Result | RepresentationRole::RunResult | RepresentationRole::ConversionError
             )
-        );
+        ))
+    }
 
-        if !has_parts {
-            return Ok(false);
-        }
+    fn has_finalizer(&self, ty: TypeId) -> Result<bool, FactQueryError> {
+        let finalizer = self.selected_lifecycle_signature(
+            ty,
+            TypeAssociatedLifecycleSlot::Finalizer,
+            &KnownConditions::default(),
+            &self.state.cancellation,
+        )?;
 
-        let mut graceful = self
-            .selected_lifecycle_signature(
-                ty,
-                TypeAssociatedLifecycleSlot::Finalizer,
-                &KnownConditions::default(),
-                &self.state.cancellation,
-            )?
-            .value()
-            .is_some();
-
-        for part in self.cleanup_parts(ty)? {
-            graceful |= self.is_graceful(part.result_type(), known)?;
-        }
-
-        Ok(graceful)
+        Ok(finalizer.value().is_some())
     }
 
     /// Whether a value of a type borrows values whose end may run a finalizer, in the parts that it owns.

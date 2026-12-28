@@ -3,8 +3,8 @@ use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    BorrowKind, CallableAbi, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SemanticValueStore,
-    TypeCondition, TypeData, TypeId,
+    BorrowKind, CallableAbi, ENDLESS_REPETITIONS, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
+    SemanticValueStore, TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -13,10 +13,6 @@ use super::super::substitution::open_named_type;
 use super::elaboration::is_plain;
 use crate::compilation::overlap::type_parameter_may_be;
 use crate::fact::FactQueryError;
-
-/// How often a type may contain a larger version of itself before a search stops there. A trait implementation can select
-/// the type of a part, so a type that grew a few times can still end.
-const LARGER_VERSIONS: usize = 32;
 
 /// The named types that a search is in or has been in.
 #[derive(Default)]
@@ -720,7 +716,7 @@ impl Compilation {
             .filter(|(around, smaller)| *around == definition && values.enlarges(*smaller, substitution))
             .count();
 
-        if smaller_versions >= LARGER_VERSIONS {
+        if smaller_versions >= ENDLESS_REPETITIONS {
             return Ok(true);
         }
 

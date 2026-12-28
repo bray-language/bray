@@ -104,6 +104,33 @@ fn a_borrow_inside_another_version_of_the_same_type_needs_an_entry() {
 }
 
 #[test]
+fn a_type_with_many_versions_of_itself_can_hold_no_borrow() {
+    let levels = (0..40)
+        .map(|level| format!("impl Mark<{level}>(Kind) {{ type Child = Level<{}>; }}\n", level + 1))
+        .collect::<String>();
+
+    assert_accepted(&format!(
+        r#"
+        trait Kind {{ type Child; }}
+
+        struct Mark<const N: usize> {{}}
+
+        {levels}
+        impl Mark<40>(Kind) {{ type Child = u8; }}
+
+        struct Level<const N: usize> with(Mark<N>: Kind)
+        {{
+            mut count: usize;
+            child: (box Mark<N>(Kind).Child)?;
+        }}
+
+        func first(pos level: &Level<0>) -> &Inner borrows() {{ return found(level); }}
+        func found(pos level: &Level<0>) -> &Inner borrows(level.*) {{ panic("missing"); }}
+        "#
+    ));
+}
+
+#[test]
 fn an_entry_cannot_borrow_mutably_what_the_call_is_lent_shared() {
     for declaration in [
         "func left(pos pair: &Pair) -> &Inner borrows(&mut pair.left) { return &pair.left; }",
