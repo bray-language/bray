@@ -139,3 +139,12 @@ scope StandardFormat at std.format {
         surface { impl StringFormat = string(Format<Destination>) {} }
     }
 }
+
+scope StandardInputOutput at std.io {
+    declaration StandardPrintCommonTypes {
+        identity name print_common_types;
+        availability Allocation;
+
+        surface { internal func print_common_types() -> unit; }
+    }
+}

@@ -5,10 +5,10 @@ use bray_ir::MirExecutableTemplateId;
 use bray_symbols::InterfaceSymbolId;
 
 use crate::implementation::{
-    CURRENT_MIR_SCHEMA_REVISION, CURRENT_TEMPLATE_SCHEMA_REVISION, InterfaceConstantCallableBody,
-    InterfaceConstantCode, InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
-    InterfaceNativeBoundaryKind, InterfacePreSpecializedMir, PackageImplementationArtifactBuildError,
-    PackageImplementationConfiguration, PackageImplementationIdentity, invalid_executable_template_family,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, InterfaceConstantCallableBody, InterfaceConstantCode,
+    InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind,
+    PackageImplementationArtifactBuildError, PackageImplementationConfiguration, PackageImplementationIdentity,
+    invalid_executable_template_family,
 };
 use crate::{
     InterfaceArtifact, InterfaceCheckedTemplate, InterfaceSemantics, InterfaceValidationLimits,
@@ -25,7 +25,7 @@ impl PackageImplementationArtifact {
         index: &[u8],
         units: &[([u8; 32], std::sync::Arc<[u8]>)],
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
-        let bytes = encode_artifact(&self.identity, &[], &[], &[], &[], Some(index), units, &[])?;
+        let bytes = encode_artifact(&self.identity, &[], &[], &[], Some(index), units, &[])?;
 
         Self::try_from_bytes(bytes, self.limits).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)
     }
@@ -50,7 +50,6 @@ impl PackageImplementationArtifact {
             bundle.constant_callable_bodies().iter().cloned(),
             bundle.executable_templates().iter().cloned(),
             bundle.native_boundaries().iter().cloned(),
-            [],
             limits,
         )
     }
@@ -78,7 +77,6 @@ impl PackageImplementationArtifact {
             bundle.constant_callable_bodies().iter().cloned(),
             bundle.executable_templates().iter().cloned(),
             bundle.native_boundaries().iter().cloned(),
-            [],
             Some(native_index),
             native_units,
             native_bindings,
@@ -99,7 +97,6 @@ impl PackageImplementationArtifact {
         constant_callable_bodies: impl IntoIterator<Item = InterfaceConstantCallableBody>,
         executable_templates: impl IntoIterator<Item = InterfaceExecutableTemplate>,
         native_boundaries: impl IntoIterator<Item = InterfaceNativeBoundary>,
-        pre_specialized_mir: impl IntoIterator<Item = InterfacePreSpecializedMir>,
         limits: InterfaceValidationLimits,
     ) -> Result<Self, PackageImplementationArtifactBuildError> {
         Self::try_new_internal(
@@ -110,7 +107,6 @@ impl PackageImplementationArtifact {
             constant_callable_bodies,
             executable_templates,
             native_boundaries,
-            pre_specialized_mir,
             None,
             &[],
             &[],
@@ -130,7 +126,6 @@ impl PackageImplementationArtifact {
         constant_callable_bodies: impl IntoIterator<Item = InterfaceConstantCallableBody>,
         executable_templates: impl IntoIterator<Item = InterfaceExecutableTemplate>,
         native_boundaries: impl IntoIterator<Item = InterfaceNativeBoundary>,
-        pre_specialized_mir: impl IntoIterator<Item = InterfacePreSpecializedMir>,
         native_index: Option<&[u8]>,
         native_units: &[([u8; 32], std::sync::Arc<[u8]>)],
         native_bindings: &[InterfaceNativeBinding],
@@ -189,25 +184,6 @@ impl PackageImplementationArtifact {
             validate_native_boundary_owner(surface, boundary)?;
         }
 
-        let mut pre_specialized_mir = pre_specialized_mir.into_iter().collect::<Vec<_>>();
-
-        pre_specialized_mir.sort_by_key(|mir| mir.key().cache_identity());
-
-        for pair in pre_specialized_mir.windows(2) {
-            if pair[0].key() == pair[1].key() {
-                return Err(PackageImplementationArtifactBuildError::DuplicateSpecialization);
-            }
-        }
-
-        if pre_specialized_mir.iter().any(|mir| {
-            mir.key().configuration() != &configuration
-                || mir.key().template_schema_revision() != CURRENT_TEMPLATE_SCHEMA_REVISION
-                || mir.key().dependencies() != surface.dependencies()
-                || mir.mir_schema_revision() != CURRENT_MIR_SCHEMA_REVISION
-        }) {
-            return Err(PackageImplementationArtifactBuildError::SpecializationIdentityMismatch);
-        }
-
         let mut binding_keys = BTreeSet::new();
 
         for binding in native_bindings {
@@ -236,7 +212,6 @@ impl PackageImplementationArtifact {
             &bodies,
             &templates,
             &boundaries,
-            &pre_specialized_mir,
             native_index,
             native_units,
             native_bindings,

@@ -439,7 +439,7 @@ fn validate_payload_address(
             family_size_is_zero()?;
             no_platform_service()?;
         }
-        Some(ImplementationPayloadKind::PreSpecializedMir | ImplementationPayloadKind::NativeUnit) => {
+        Some(ImplementationPayloadKind::NativeUnit) => {
             owner_is_zero()?;
             family_size_is_zero()?;
             no_platform_service()?;

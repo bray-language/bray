@@ -35,7 +35,6 @@ fn artifacts_bound_executable_payloads_by_the_validation_policy() {
         [],
         [template],
         [],
-        [],
         InterfaceValidationLimits::default().with_blob_length(1_000),
     );
 
@@ -67,7 +66,6 @@ fn artifacts_bound_directory_entries_independently_of_interface_sections() {
         [],
         [template.clone()],
         [],
-        [],
         InterfaceValidationLimits::default().with_section_count(0),
     );
 
@@ -80,7 +78,6 @@ fn artifacts_bound_directory_entries_independently_of_interface_sections() {
         fixture.bundle.implementation_configuration().clone(),
         [],
         [template],
-        [],
         [],
         InterfaceValidationLimits::default().with_implementation_entry_count(1),
     );
@@ -113,7 +110,6 @@ fn concurrent_demands_share_one_lazily_decompressed_payload() {
         fixture.bundle.implementation_configuration().clone(),
         [],
         [template],
-        [],
         [],
         InterfaceValidationLimits::default(),
     )
@@ -163,8 +159,8 @@ fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
         fixture.bundle.implementation_configuration().clone(),
     );
 
-    let bytes = encode_artifact(&identity, &[], &[], &[], &[], None, &[], &[])
-        .expect("fixture implementation artifact must encode");
+    let bytes =
+        encode_artifact(&identity, &[], &[], &[], None, &[], &[]).expect("fixture implementation artifact must encode");
 
     let artifact = PackageImplementationArtifact::try_from_bytes(bytes.clone(), InterfaceValidationLimits::default())
         .expect("fixture from bytes must succeed");

@@ -695,6 +695,7 @@ mod tests {
             "StandardI8Hashable",
             "StandardIsizeFormat",
             "StandardIsizeHashable",
+            "StandardPrintCommonTypes",
             "StandardR128Format",
             "StandardR16Format",
             "StandardR32Format",

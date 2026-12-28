@@ -3101,7 +3101,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         [],
         interface.executable_templates().iter().cloned(),
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("formatting implementation must encode: {error:?}"));

@@ -57,6 +57,11 @@ A library carries one native form, its finished machine code, and every product 
 the small library functions that it calls again, up to a work bound, so that the backend can inline them. A larger
 function gains little from its caller and stays in the library's code.
 
+A library also generates the internal functions that its public generic code calls. A product links them when it
+generates that code. A product generates generic instances itself, because their code then fits its calls. The exception
+is an instance that the library keeps on purpose. The standard library keeps the instances that print values of the most
+common types, since they spend their time in the system and gain nothing from their callers.
+
 When a product is linked with link-time optimization, its own units are only prepared for it. The linker runs the full
 optimization once, with the rest of the product in view.
 

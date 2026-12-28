@@ -1,15 +1,14 @@
 use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
-use bray_binder::BindingQueryContext;
 use bray_codegen::{CodegenGenericArgument, CodegenValueKey};
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument,
     GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeId,
 };
 
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
-use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure, ProductValueKind};
+use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::product::{ProductQueryContext, ProductQueryFailure, ProductValueKind};
 use crate::fact::FactQueryError;
 
 pub(in crate::compilation) fn structural_type_identity(
@@ -144,11 +143,11 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     }
 
     pub(super) fn symbol(&mut self, id: AnySymbolId) -> Result<(), FactQueryError> {
+        // A library publishes the code of its instances under these identities, and other products look it up.
         let key = self
             .binding_context
-            .symbol_key(id)
-            .map_err(binding_query_error)?
-            .ok_or_else(|| ProductQueryFailure::missing(ProductQueryContext::Symbol(id), ProductDataKind::SymbolKey))?;
+            .compilation()
+            .portable_codegen_symbol_key(self.binding_context, id)?;
 
         key.hash(&mut self.digest);
 
