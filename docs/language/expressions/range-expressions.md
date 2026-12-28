@@ -67,14 +67,14 @@ Bray provides exact implementations for:
 ```text
 Range<T>(Iterator)
 &Range<T>(Iterable)
-Range<T>(Iterable)
 ```
 
 `Range<T>(Iterator).Element` is `T`. Calling `next` yields the current value and advances the cursor by one while the
 current value is less than the end bound. At exhaustion, `next` returns `none` and the cursor remains exhausted.
 
-`&Range<T>(Iterable)` copies the range value into its cursor. `Range<T>(Iterable)` consumes the range value as its
-cursor. Both implementations use `Range<T>` as `Cursor`, produce elements in ascending order, and are finite.
+`&Range<T>(Iterable)` copies the range value into its cursor, so its `Cursor` is `Range<T>`. A consumed range is its own
+cursor, as [every iterator](../types/implementations.md#iteration-traits) is. Both produce elements in ascending order,
+and are finite.
 
 A written range is therefore consumed as its own cursor. A range in a variable is copied into the cursor, or consumed
 with `move`:

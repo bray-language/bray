@@ -63,6 +63,21 @@ requires the source type itself to satisfy `Iterable`:
 SourceType: Iterable
 ```
 
+An [iterator](../types/implementations.md#iteration-traits) satisfies `Iterable` as its own cursor. Consuming iteration
+goes on where the iterator stands:
+
+```bray
+let mut words = split_words(text);
+let first = words.next();
+
+for word in move words
+{
+    take(word);
+}
+```
+
+The loop takes every word after the first one.
+
 For the selected iterable subject `S`, the source element type is:
 
 ```bray

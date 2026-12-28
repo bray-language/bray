@@ -2,7 +2,6 @@ use bray_bound_tree::{
     BoundCallResult, BoundExpression, BoundExpressionId, BoundOperator, BoundStructuredExpressionKind,
     CheckedMemoryOperation, CheckedMemoryOperationKind, SelectedCall, SelectedConstructionInput, SemanticSelection,
 };
-use bray_compiler_known::ImplementationHook;
 use bray_ir::{MirOperand, MirOperationKind, MirPlace, MirStorageKind, MirStoreKind};
 use bray_symbols::TypeId;
 
@@ -75,12 +74,7 @@ impl Lowerer<'_> {
                     ) || evaluates_defaults
                         || constructs && self.requires_outgoing_admission(self.expression_type(expression))
                 }
-                Some(SemanticSelection::Iteration(selection)) => !matches!(
-                    self.input
-                        .available_compiler_known_symbols()
-                        .symbol_implementation(selection.iterate().definition().symbol()),
-                    Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate)
-                ),
+                Some(SemanticSelection::Iteration(_)) => true,
                 Some(
                     SemanticSelection::Reference(_)
                     | SemanticSelection::CallableReference(_)

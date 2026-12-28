@@ -2881,7 +2881,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
-        | DiagnosticNoteKind::MakeIteratorIterable
         | DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::WriteViewOfTrait
@@ -4150,7 +4149,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
-        | DiagnosticNoteKind::MakeIteratorIterable
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTraitConstraints
         | DiagnosticNoteKind::ConstrainRefinedTrait
@@ -4406,9 +4404,6 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         )]),
         DiagnosticNoteKind::MoveIterationSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a loop borrows a value that has a name, and a loop can only consume a value of this type. Write `move` before the source",
-        )]),
-        DiagnosticNoteKind::MakeIteratorIterable => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the type implements `Iterator`, so it can be its own cursor. Implement `Iterable` for it with an `iterate` function that returns `self`",
         )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),

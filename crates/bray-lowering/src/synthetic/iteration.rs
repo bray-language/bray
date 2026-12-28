@@ -51,7 +51,7 @@ impl IterationLowerer<'_> {
             ImplementationHook::RangeSharedIterate => {
                 Ok((block, MirOperand::Copy(input.project(MirProjectionKind::Dereference, result))))
             }
-            ImplementationHook::RangeMoveIterate => Ok((block, MirOperand::Move(input))),
+            ImplementationHook::IteratorIterate => Ok((block, MirOperand::Move(input))),
             ImplementationHook::RangeNext => self.range_next(block, &cursor(), result),
             ImplementationHook::RangeRemaining => self.range_remaining(block, &cursor(), result),
             ImplementationHook::UnknownRemaining => {
