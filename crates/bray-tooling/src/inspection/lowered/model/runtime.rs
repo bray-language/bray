@@ -3,7 +3,7 @@ use bray_ir::{MirAsyncOperation, MirFrameReference, MirHostOperation, MirRuntime
 use super::data::MirInspectionModelError;
 use super::operation::{MirInspectionContext, OperationParts};
 use super::selection::call_parts;
-use super::text::{digest_text, format_abi};
+use super::text::format_abi;
 
 pub(super) fn async_operation(
     operation: &MirAsyncOperation,
@@ -30,7 +30,7 @@ pub(super) fn async_operation(
             "move_inactive_frame"
         }
         MirAsyncOperation::ResumeFrame { state, storage, runtime, frame } => {
-            parts.attribute("frame", digest_text(frame.digest()));
+            parts.attribute("frame", bray_base::lowercase_hex(&frame.digest()));
             parts.attribute("state", state.raw());
             parts.attribute("storage", storage.slot());
             runtime_reference("runtime", *runtime, parts);
@@ -50,7 +50,7 @@ pub(super) fn async_operation(
                 parts.attribute("completion_storage", completion.slot());
             }
 
-            parts.attribute("parent_frame", digest_text(parent.digest()));
+            parts.attribute("parent_frame", bray_base::lowercase_hex(&parent.digest()));
             parts.attribute("resume_state", resume_state.raw());
             frame_reference("child_frame", *child, parts);
             parts.operand("frame", frame, context)?;
@@ -146,7 +146,7 @@ fn frame_reference(role: &str, frame: MirFrameReference, parts: &mut OperationPa
     match frame {
         MirFrameReference::Known(frame) => {
             parts.attribute(format!("{role}_kind"), "known");
-            parts.attribute(role, digest_text(frame.digest()));
+            parts.attribute(role, bray_base::lowercase_hex(&frame.digest()));
         }
         MirFrameReference::Erased => parts.attribute(format!("{role}_kind"), "erased"),
     }
@@ -188,7 +188,7 @@ pub(super) fn host_operation(operation: &MirHostOperation, parts: &mut Operation
                 }
                 bray_runtime_interface::RootExecution::Asynchronous { frame } => {
                     parts.attribute("execution", "asynchronous");
-                    parts.attribute("frame", digest_text(frame.digest()));
+                    parts.attribute("frame", bray_base::lowercase_hex(&frame.digest()));
                 }
             }
 

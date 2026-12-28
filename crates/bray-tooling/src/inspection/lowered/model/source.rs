@@ -3,7 +3,7 @@ use bray_source::SourceStore;
 use bray_symbols::SymbolGraph;
 
 use super::data::{InspectionMirSource, InspectionMirSynthesis, InspectionMirUnitKey, InspectionPredicateReference};
-use super::text::{digest_text, generated_lifecycle_role};
+use super::text::generated_lifecycle_role;
 use crate::inspection::{InspectionSymbolIdentity, InspectionSyntaxAnchor};
 
 pub(super) fn inspection_unit_key(
@@ -35,7 +35,7 @@ pub(super) fn inspection_unit_key(
         },
         MirUnitKey::GeneratedLifecycle(key) => InspectionMirUnitKey::GeneratedLifecycle {
             role: generated_lifecycle_role(key.role()),
-            type_identity: digest_text(key.type_identity()),
+            type_identity: bray_base::lowercase_hex(&key.type_identity()),
             execution: match key.execution() {
                 bray_symbols::CallableExecution::Synchronous => "synchronous",
                 bray_symbols::CallableExecution::Asynchronous => "asynchronous",
