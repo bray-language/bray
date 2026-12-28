@@ -1,11 +1,26 @@
 module bray.standard_library_tests.process;
 
+using std.collection;
+using std.format;
+using std.format.TextSinkFormatting;
+using std.hash;
 using std.io;
+using std.io.IoErrorFormat;
 using std.path;
+using std.path.NativeTextComparable;
+using std.path.NativeTextEquatable;
 using std.process;
-using std.testing;
+using std.process.ChildErrorEquatable;
+using std.process.ChildErrorFormat;
 using internal std.process.ChildOutputReader;
+using std.process.EnvironmentEntryEquatable;
+using std.process.EnvironmentEntryFormat;
+using std.process.ExitStatusEquatable;
+using std.process.ExitStatusFormat;
 using std.process.IdEquatable;
+using std.process.IdHashable;
+using std.string;
+using std.testing;
 using std.process.current_environment_value;
 
 @test
@@ -13,27 +28,23 @@ func process_context_accessors_observe_one_snapshot()
 {
     _ = std.process.current_id();
     _ = std.process.current_directory();
-    let arguments: std.process.Arguments = std.process.arguments();
-    let argument_count: usize = arguments.length();
 
-    std.testing.assert_absent<std.path.NativeText>(arguments.value_at(argument_count));
+    let arguments: &std.collection.List<std.path.NativeText> = std.process.arguments();
 
-    if argument_count > 0
-    {
-        _ = std.testing.assert_present<std.path.NativeText>(arguments.value_at(0));
-    }
+    assert(arguments.get(arguments.length()) matches none);
 
     let environment: std.process.Environment = std.process.environment();
-    let environment_count: usize = environment.length();
+    let entries: &[std.process.EnvironmentEntry] = environment.entries();
+    let missing: std.path.NativeText = required_native_text("BRAY_A_VARIABLE_THAT_NOBODY_SETS");
 
-    std.testing.assert_absent<std.process.EnvironmentEntry>(environment.entry_at(environment_count));
+    assert(entries.length() > 0);
+    assert(environment.get(&missing) matches none);
+    assert(environment.get(&missing, default = &missing).* == missing);
 
-    if environment_count > 0
+    for index in 0..entries.length()
     {
-        let first_entry: std.process.EnvironmentEntry? = environment.entry_at(0);
-
-        let entry: std.process.EnvironmentEntry = std.testing.assert_present<std.process.EnvironmentEntry>(first_entry);
-        _ = std.testing.assert_present<std.path.NativeText>(environment.value(&entry.key));
+        assert(environment.get(&entries[index].key) matches ?_);
+        assert(index == 0 || entries[index - 1].key <= entries[index].key);
     }
 }
 
@@ -42,9 +53,8 @@ func direct_environment_lookup_matches_the_process_snapshot()
 {
     let key: std.path.NativeText = required_native_text("BRAY_STANDARD_LIBRARY_TEST_EXECUTABLE");
 
-    let snapshot: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(
-        std.process.environment().value(&key)
-    );
+    let environment: std.process.Environment = std.process.environment();
+    let snapshot: &std.path.NativeText = std.testing.assert_present<&std.path.NativeText>(environment.get(&key));
 
     let direct: std.path.NativeText? = std.testing.assert_ok<std.path.NativeText?, std.io.IoError>(
         std.process.current_environment_value(&key)
@@ -52,7 +62,7 @@ func direct_environment_lookup_matches_the_process_snapshot()
 
     let direct_value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(direct);
 
-    assert(snapshot == direct_value);
+    assert(snapshot.* == direct_value);
 }
 
 @test(serial)
@@ -160,11 +170,14 @@ func piped_command() -> std.process.ChildCommand
 func required_child_executable() -> std.path.Path
 {
     let key: std.path.NativeText = required_native_text("BRAY_STANDARD_LIBRARY_TEST_EXECUTABLE");
-    let environment: std.process.Environment = std.process.environment();
 
-    let value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(environment.value(&key));
+    let value: std.path.NativeText? = std.testing.assert_ok<std.path.NativeText?, std.io.IoError>(
+        std.process.current_environment_value(&key)
+    );
 
-    return std.testing.assert_present<std.path.Path>(std.path.Path.from_native(value));
+    return std.testing.assert_present<std.path.Path>(
+        std.path.Path.from_native(std.testing.assert_present<std.path.NativeText>(value))
+    );
 }
 
 func required_native_text(pos value: string) -> std.path.NativeText
@@ -214,4 +227,56 @@ func required_wait(pos mut child: std.process.ChildProcess) -> std.process.ExitS
     assert(child.is_complete());
 
     return status;
+}
+
+func printed<Value>(pos value: &Value) -> string
+    with(Value: std.format.Format<std.format.TextSink>)
+{
+    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
+
+    _ = std.format.Argument<Value>(value).write_to<std.format.TextSink>(&mut sink);
+
+    return std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string());
+}
+
+@test
+func process_values_print_and_compare()
+{
+    let entry: std.process.EnvironmentEntry =
+    {
+        key = required_native_text("HOME"),
+        value = required_native_text("/home/bray"),
+    };
+
+    assert(printed(&entry) == "HOME=/home/bray");
+    assert(entry == entry.clone());
+
+    let success: std.process.ExitStatus = .Code(0);
+    let killed: std.process.ExitStatus = .TargetTermination(9);
+
+    assert(printed(&success) == "exit code 0");
+    assert(printed(&killed) == "ended by the system with code 9");
+    assert(success == std.process.ExitStatus.Code(0));
+    assert(success != std.process.ExitStatus.TargetTermination(0));
+
+    let error: std.process.ChildError =
+    {
+        kind = Creation,
+        io =
+        {
+            kind = NotFound,
+            platform_code = 2,
+            transferred = 0,
+        },
+    };
+
+    assert(printed(&error) == "the child process couldn't be created: not found (error 2)");
+    assert(printed(&error.io) == "not found (error 2)");
+    assert(error == error);
+
+    let id: std.process.Id = std.process.current_id();
+
+    assert(
+        std.hash.stable_hash<std.process.Id>(&id) == std.hash.stable_hash<std.process.Id>(&std.process.current_id())
+    );
 }

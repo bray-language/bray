@@ -40,9 +40,7 @@ func value_length() -> usize
 {
     let name: std.path.NativeText = std.path.NativeText.from_string(&"BRAY_PROVIDER_START");
 
-    let value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(
-        std.process.environment().value(&name)
-    );
+    let environment: std.process.Environment = std.process.environment();
 
-    return text_length(&value);
+    return text_length(std.testing.assert_present<&std.path.NativeText>(environment.get(&name)));
 }

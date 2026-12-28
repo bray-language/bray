@@ -1,9 +1,12 @@
 trusted module std.process;
 
+using std.collection;
+using std.format;
+using std.hash;
 using std.io;
-using internal std.platform;
 using std.memory;
 using std.path;
+using internal std.platform;
 
 /// Names one lifetime of a process.
 struct Id
@@ -19,26 +22,26 @@ impl IdEquatable = Id(Equatable<Id>)
     }
 }
 
-struct Arguments
+impl IdHashable = Id(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
 {
-    internal state: &ProcessContextTable;
-
-    func length() -> usize
+    func contribute(pos sink: &mut Sink) -> unit
     {
-        return std.memory.initialized_count<ProcessContextEntry>(&self.state.entries);
+        self.identity.number(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.identity.started(std.hash.Hashable<Sink>).contribute(sink);
     }
+}
 
-    func value_at(pos index: usize) -> std.path.NativeText?
+/// Prints the number that the system gave to the process.
+impl IdFormat = Id(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        if index >= self.length()
-        {
-            return none;
-        }
-
-        let entry: ProcessContextEntry = internal table_entry(self.state, index = index);
-        let native: std.path.NativeText = internal required_native_slice(internal table_key(self.state, entry));
-
-        return native;
+        return self.identity.number(std.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -46,62 +49,95 @@ struct EnvironmentEntry
 {
     key: std.path.NativeText;
     value: std.path.NativeText;
+
+    /// Copies the entry into a value of its own.
+    func clone() -> EnvironmentEntry
+    {
+        return
+        {
+            key = self.key.clone(),
+            value = self.value.clone(),
+        };
+    }
 }
 
+impl EnvironmentEntryEquatable = EnvironmentEntry(Equatable<EnvironmentEntry>)
+{
+    func equals(pos rhs: &EnvironmentEntry) -> bool
+    {
+        return self.key == rhs.key && self.value == rhs.value;
+    }
+}
+
+/// Prints `key=value`.
+impl EnvironmentEntryFormat = EnvironmentEntry(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+        let plain: std.format.Options = std.format.Options();
+
+        _ = self.key(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+        _ = text.write("=".as_bytes());
+        _ = self.value(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+
+        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+    }
+}
+
+/// The environment variables of the process at its start.
 struct Environment
 {
-    internal state: &ProcessContextTable;
+    internal values: &[EnvironmentEntry];
 
-    func length() -> usize
+    /// Returns all variables, ordered by the native units of their keys.
+    func entries() -> &[EnvironmentEntry]
     {
-        return std.memory.initialized_count<ProcessContextEntry>(&self.state.entries);
+        return self.values;
     }
 
-    func value(pos key: &std.path.NativeText) -> std.path.NativeText?
+    internal func get_stored(pos key: &std.path.NativeText) -> (&std.path.NativeText)?
     {
         let expected: &[u8] = internal std.path.native_bytes(key);
 
-        for index in 0..self.length()
+        for entry in self.values.*
         {
-            let entry: ProcessContextEntry = internal table_entry(self.state, index = index);
-            let candidate: &[u8] = internal table_key(self.state, entry);
-
-            if internal std.platform.environment_keys_equal(expected, candidate)
+            if internal std.platform.environment_keys_equal(expected, internal std.path.native_bytes(&entry.key))
             {
-                let native: std.path.NativeText = internal required_native_slice(
-                    internal table_value(self.state, entry)
-                );
+                let value: &std.path.NativeText = &entry.value;
 
-                return native;
+                return value;
             }
         }
 
         return none;
     }
 
-    func entry_at(pos index: usize) -> EnvironmentEntry?
+    internal func get_stored_or(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText
     {
-        if index >= self.length()
+        return match self.get_stored(key)
         {
-            return none;
-        }
-
-        let native_entry: ProcessContextEntry = internal table_entry(self.state, index = index);
-
-        let entry: EnvironmentEntry =
-        {
-            key = internal required_native_slice(internal table_key(self.state, native_entry)),
-            value = internal required_native_slice(internal table_value(self.state, native_entry)),
+            case ?stored { yield stored; }
+            case none { yield default; }
         };
+    }
 
-        return entry;
+    /// Returns the value of the variable `key`. When there is none, returns `default`, or `none` without one. The
+    /// target decides which keys are equal. On Windows, upper and lower case make no difference.
+    overload get =
+    {
+        get_stored,
+        get_stored_or,
     }
 }
 
 /// Reads one current native environment value without initializing the cached process-context snapshot.
 /// Returns an I/O error when the target cannot retrieve the current environment.
-trusted func current_environment_value(pos key: &std.path.NativeText) -> Result<std.path.NativeText?, std.io.IoError>
-    uses(raw_memory)
+func current_environment_value(pos key: &std.path.NativeText) -> Result<std.path.NativeText?, std.io.IoError>
 {
     let expected: &[u8] = internal std.path.native_bytes(key);
 
@@ -123,47 +159,16 @@ trusted func current_environment_value(pos key: &std.path.NativeText) -> Result<
         }
     };
 
-    let source: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
-    let width: usize = internal std.platform.native_text_width() / 8;
+    let mut texts: ContextTexts = internal context_texts(&storage);
 
-    if width == 0 || source.length() % width != 0
+    while let ?text = texts.next()
     {
-        panic("the platform process environment contains invalid native text");
-    }
+        let (candidate, value) = internal environment_parts(text);
 
-    let mut start: usize = 0;
-    let mut index: usize = 0;
-
-    while index < source.length()
-    {
-        if internal native_unit_is_zero(source, index = index, width = width)
+        if internal std.platform.environment_keys_equal(expected, candidate)
         {
-            let entry: ProcessContextEntry = internal context_pair(
-                source,
-                start = start,
-                end = index,
-                width = width,
-                environment = true,
-            );
-
-            if internal std.platform.environment_keys_equal(expected, &source[entry.key_start..entry.key_end])
-            {
-                let native: std.path.NativeText = internal required_native_slice(
-                    &source[entry.value_start..entry.value_end]
-                );
-
-                return Ok(native);
-            }
-
-            start = index + width;
+            return Ok(internal required_native_text(value));
         }
-
-        index += width;
-    }
-
-    if start != source.length()
-    {
-        panic("the platform process environment contains invalid native text");
     }
 
     return Ok(none);
@@ -177,19 +182,17 @@ func current_id() -> Id
     };
 }
 
-func arguments() -> Arguments
+/// Returns the arguments of the program at its start, without the path of the program.
+func arguments() -> &std.collection.List<std.path.NativeText>
 {
-    return
-    {
-        state = internal argument_context_table(),
-    };
+    return internal argument_context();
 }
 
 func environment() -> Environment
 {
     return
     {
-        state = internal environment_context_table(),
+        values = internal environment_context(),
     };
 }
 
@@ -201,14 +204,5 @@ func current_directory() -> std.path.Path
     {
         case ?path { return path; }
         case none { panic("the platform startup working directory is invalid"); }
-    }
-}
-
-internal func required_native_slice(pos bytes: &[u8]) -> std.path.NativeText
-{
-    match consume internal std.path.native_text_from_bytes(bytes)
-    {
-        case ?native { return native; }
-        case none { panic("the platform process context contains invalid native text"); }
     }
 }

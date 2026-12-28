@@ -173,10 +173,11 @@ Bray does not expose mutation of the current process environment. A child-proces
 from an empty set or the immutable snapshot and applies explicit additions and removals. Inheritance is
 therefore a declared request policy rather than hidden ambient behavior.
 
-`std.process.Id`, `Arguments`, and `Environment` are nonforgeable value types with no public primary construction.
+`std.process.Id` and `Environment` are nonforgeable value types with no public primary construction.
 `EnvironmentEntry` is an ordinary owned product. The public process-context declarations are:
 
 ```bray
+using std.collection;
 using std.path;
 
 struct EnvironmentEntry
@@ -185,30 +186,24 @@ struct EnvironmentEntry
     value: std.path.NativeText;
 }
 
-impl Arguments
-{
-    func length() -> usize;
-    func value_at(pos index: usize) -> std.path.NativeText?;
-}
-
 impl Environment
 {
-    func length() -> usize;
-    func value(pos key: &std.path.NativeText) -> std.path.NativeText?;
-    func entry_at(pos index: usize) -> EnvironmentEntry?;
+    func get(pos key: &std.path.NativeText) -> (&std.path.NativeText)?;
+    func get(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText;
+    func entries() -> &[EnvironmentEntry];
 }
 
 func current_id() -> Id;
-func arguments() -> Arguments;
+func arguments() -> &std.collection.List<std.path.NativeText>;
 func environment() -> Environment;
 func current_directory() -> std.path.Path;
 ```
 
-`arguments()` excludes the executable path. Indexing is zero-based and `value_at` returns `none` outside the snapshot.
-`Environment.value` uses target environment-key equality. `Environment.entry_at` uses that code-unit order, making
-iteration deterministic and independent of host enumeration order. `current_directory()` returns the working directory in
-the snapshot and never observes later host-global mutation. Two `Id` values are equal exactly when they identify the same
-process lifetime in the same host observation domain.
+`arguments()` excludes the executable path. `Environment.get` uses target environment-key equality.
+`Environment.entries` uses that code-unit order, making iteration deterministic and independent of host enumeration
+order. `current_directory()` returns the working directory in the snapshot and never observes later host-global
+mutation. Two `Id` values are equal exactly when they identify the same process lifetime in the same host observation
+domain.
 
 ## Child processes
 

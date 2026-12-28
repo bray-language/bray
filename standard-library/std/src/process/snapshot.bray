@@ -1,48 +1,75 @@
 trusted module std.process;
 
 using core.atomic;
-using internal std.platform;
-using std.sync;
+using std.collection;
 using std.memory;
 using std.path;
-
-@copy
-internal struct ProcessContextEntry
-{
-    key_start: usize;
-    key_end: usize;
-    value_start: usize;
-    value_end: usize;
-}
-
-internal struct ProcessContextTable
-{
-    text: std.memory.RawBuffer<u8>;
-    entries: std.memory.RawBuffer<ProcessContextEntry>;
-}
+using internal std.platform;
+using internal std.process.context_order;
+using std.sync;
 
 // Each part has its own cell, so that a program only prepares the parts it asks for.
-internal static ARGUMENTS: std.sync.Once<ProcessContextTable> = std.sync.Once<ProcessContextTable>();
+internal static ARGUMENTS: std.sync.Once<std.collection.List<std.path.NativeText>> = std.sync.Once<
+    std.collection.List<std.path.NativeText>
+>();
 
-internal static ENVIRONMENT: std.sync.Once<ProcessContextTable> = std.sync.Once<ProcessContextTable>();
+internal static ENVIRONMENT: std.sync.Once<std.collection.List<EnvironmentEntry>> = std.sync.Once<
+    std.collection.List<EnvironmentEntry>
+>();
 
 // The process that observed its start time, and that time. The number is 0 as long as no process did.
 internal static OBSERVED_PROCESS: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
 
 internal static OBSERVED_START: core.atomic.Atomic<u64> = core.atomic.initialize<u64>(0);
 
-internal func create_argument_table() -> ProcessContextTable
+internal func read_arguments() -> std.collection.List<std.path.NativeText>
 {
-    return internal context_table(internal std.platform.argument_storage(), environment = false);
+    let storage: std.memory.RawBuffer<u8> = internal std.platform.argument_storage();
+    let mut texts: ContextTexts = internal context_texts(&storage);
+    let mut values: std.collection.List<std.path.NativeText> = std.collection.List<std.path.NativeText>();
+
+    // The first argument is the path of the program.
+    _ = texts.next();
+
+    while let ?text = texts.next()
+    {
+        values.push(internal required_native_text(text));
+    }
+
+    return values;
 }
 
-internal func create_environment_table() -> ProcessContextTable
+internal func read_environment() -> std.collection.List<EnvironmentEntry>
 {
-    match consume internal std.platform.start_environment()
+    let storage: std.memory.RawBuffer<u8> = match consume internal std.platform.start_environment()
     {
-        case Ok(storage) { return internal context_table(storage, environment = true); }
+        case Ok(value) { yield value; }
         case Error(_) { panic("the platform process environment is unavailable"); }
+    };
+
+    let mut texts: ContextTexts = internal context_texts(&storage);
+    let mut entries: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
+
+    while let ?text = texts.next()
+    {
+        let (key, value) = internal environment_parts(text);
+
+        entries.push(
+            {
+                key = internal required_native_text(key),
+                value = internal required_native_text(value),
+            }
+        );
     }
+
+    let mut order: std.process.context_order.EntriesByKey =
+    {
+        entries = entries.as_slice_mut(),
+    };
+
+    order.sort_stable();
+
+    return entries;
 }
 
 /// Returns the identity of this process and asks the system for the start time only once.
@@ -71,14 +98,14 @@ trusted internal func identity_context() -> std.platform.ProcessIdentity
     return identity;
 }
 
-trusted internal func argument_context_table() -> &ProcessContextTable
+trusted internal func argument_context() -> &std.collection.List<std.path.NativeText>
 {
-    return ARGUMENTS.get_or_init(create_argument_table);
+    return ARGUMENTS.get_or_init(read_arguments);
 }
 
-trusted internal func environment_context_table() -> &ProcessContextTable
+trusted internal func environment_context() -> &[EnvironmentEntry]
 {
-    return ENVIRONMENT.get_or_init(create_environment_table);
+    return ENVIRONMENT.get_or_init(read_environment).as_slice();
 }
 
 trusted internal func directory_context() -> &[u8]
