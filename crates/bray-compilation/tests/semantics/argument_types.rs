@@ -692,3 +692,23 @@ fn an_operand_with_an_error_blames_no_other_argument() {
         assert_ne!(found, [DiagnosticKind::CheckingIncompatibleExpressionType], "{argument}");
     }
 }
+
+#[test]
+fn an_operation_whose_operands_never_return_has_no_type() {
+    let declarations = "func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }";
+
+    for body in [
+        "let result: u8 = ~return;",
+        "let result: u8 = ~{ yield return; };",
+        "let result: u8 = { return; } + { yield return; };",
+        "let result: bool = { return; } == { yield return; };",
+        "let result = both(~return, small);",
+        "let result = both(small, ~{ yield return; });",
+    ] {
+        assert_eq!(
+            errors(declarations, body),
+            [DiagnosticKind::CheckingCannotInferExpressionType],
+            "{body}"
+        );
+    }
+}

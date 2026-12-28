@@ -198,6 +198,15 @@ where
         self.inference.add_evidence(variable, ty, expression);
     }
 
+    /// Forgets the type that an expression gave itself.
+    pub(crate) fn forget_evidence(&mut self, expression: BoundExpressionId) {
+        let Some(variable) = self.variables.get(expression) else {
+            panic!("expression {:?} must have a committed node and inference input", expression);
+        };
+
+        self.inference.forget_derived_evidence(variable, expression);
+    }
+
     fn replace_evidence(&mut self, expression: BoundExpressionId, ty: TypeId) {
         let Some(variable) = self.variables.get(expression) else {
             panic!("expression {:?} must have a committed node and inference input", expression);
