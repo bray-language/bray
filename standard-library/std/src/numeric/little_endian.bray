@@ -124,10 +124,12 @@ impl i128
 internal const func to_bytes<const N: usize>(pos value: u128) -> bytes<N>
 {
     let mut encoded: bytes<N> = [0; N];
+    let mut remaining: u128 = value;
 
     for index in 0..N
     {
-        encoded[index] = truncate_to<u8>(value >> index as u128 * 8);
+        encoded[index] = truncate_to<u8>(remaining);
+        remaining >>= 8;
     }
 
     return encoded;
@@ -139,7 +141,7 @@ internal const func from_bytes<const N: usize>(pos encoded: &bytes<N>) -> u128
 
     for index in 0..N
     {
-        value |= encoded[index] as u128 << index as u128 * 8;
+        value = value << 8 | encoded[N - 1 - index] as u128;
     }
 
     return value;

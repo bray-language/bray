@@ -360,16 +360,16 @@ func a_buffer_takes_everything_that_a_loop_goes_through()
     buffer.append(&b"\x05"[..]);
     buffer.append(std.collection.Deque<u8>.from([6]));
 
-    assert(buffer == std.bytes.Buffer.from(&[1, 2, 3, 4, 5, 6][..]));
+    assert(buffer == std.bytes.Buffer.from(&b"\x01\x02\x03\x04\x05\x06"[..]));
 
     let mut sum: u32 = 0;
 
-    for value in &mut buffer
+    for value in mut buffer
     {
         value.* += 1;
     }
 
-    for value in &buffer
+    for value in buffer
     {
         sum += value.* as u32;
     }
@@ -410,19 +410,19 @@ func buffers_compare_and_hash_their_bytes()
 {
     let short: std.bytes.Buffer = std.bytes.Buffer.from(&b"ab"[..]);
     let long: std.bytes.Buffer = std.bytes.Buffer.from(&b"abc"[..]);
-    let mut same: std.bytes.Buffer = std.bytes.Buffer.with_capacity(20);
+    let mut roomy: std.bytes.Buffer = std.bytes.Buffer.with_capacity(20);
 
-    same.append(&b"ab"[..]);
+    roomy.append(&b"ab"[..]);
 
-    assert(short == same);
+    assert(short == roomy);
     assert(short != long);
     assert(short < long);
-    assert(std.hash.stable_hash<std.bytes.Buffer>(&short) == std.hash.stable_hash<std.bytes.Buffer>(&same));
+    assert(std.hash.stable_hash<std.bytes.Buffer>(&short) == std.hash.stable_hash<std.bytes.Buffer>(&roomy));
     assert(std.hash.stable_hash<std.bytes.Buffer>(&short) != std.hash.stable_hash<std.bytes.Buffer>(&long));
 
     let mut sink: std.format.ByteSink = std.format.ByteSink();
 
-    _ = short.format(&mut sink, &std.format.Options());
+    _ = short(std.format.Format<std.format.ByteSink>).format(&mut sink, &std.format.Options());
 
     assert(sink.as_bytes().* == "[97, 98]".as_bytes().*);
 }

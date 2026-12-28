@@ -34,7 +34,11 @@ impl Utf8ErrorFormat = Utf8Error(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        return internal std.format.write_failure<Destination>(destination, "the bytes aren't valid UTF-8", options = options);
+        return internal std.format.write_failure<Destination>(
+            destination,
+            "the bytes aren't valid UTF-8",
+            options = options
+        );
     }
 }
 

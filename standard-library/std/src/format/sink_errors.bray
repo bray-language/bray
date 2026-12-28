@@ -11,21 +11,22 @@ impl CountingSinkErrorEquatable = CountingSinkError(Equatable<CountingSinkError>
     }
 }
 
-impl CountingSinkErrorHashable = CountingSinkError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
+impl CountingSinkErrorHashable = CountingSinkError(std.hash.Hashable<Hasher>)
+    with(Hasher: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit {}
+    func contribute(pos sink: &mut Hasher) -> unit {}
 }
 
 impl CountingSinkErrorFormat = CountingSinkError(Format<Destination>)
     with(Destination: Sink)
 {
-    func format(
-        pos destination: &mut Destination,
-        pos options: &Options,
-    ) -> Result<unit, Destination(Sink).Failure>
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
-        return write_failure<Destination>(destination, "the length of the text doesn't fit into a usize", options = options);
+        return write_failure<Destination>(
+            destination,
+            "the length of the text doesn't fit into a usize",
+            options = options
+        );
     }
 }
 
@@ -38,19 +39,16 @@ impl FixedSinkErrorEquatable = FixedSinkError(Equatable<FixedSinkError>)
     }
 }
 
-impl FixedSinkErrorHashable = FixedSinkError(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
+impl FixedSinkErrorHashable = FixedSinkError(std.hash.Hashable<Hasher>)
+    with(Hasher: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit {}
+    func contribute(pos sink: &mut Hasher) -> unit {}
 }
 
 impl FixedSinkErrorFormat = FixedSinkError(Format<Destination>)
     with(Destination: Sink)
 {
-    func format(
-        pos destination: &mut Destination,
-        pos options: &Options,
-    ) -> Result<unit, Destination(Sink).Failure>
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
         return write_failure<Destination>(destination, "the destination has no room for the text", options = options);
     }

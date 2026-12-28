@@ -23,12 +23,12 @@ impl RadixEquatable = Radix(Equatable<Radix>)
     }
 }
 
-impl RadixHashable = Radix(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
+impl RadixHashable = Radix(std.hash.Hashable<Hasher>)
+    with(Hasher: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit
+    func contribute(pos sink: &mut Hasher) -> unit
     {
-        radix_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+        radix_number(&self)(std.hash.Hashable<Hasher>).contribute(sink);
     }
 }
 
@@ -51,12 +51,12 @@ impl AlignmentEquatable = Alignment(Equatable<Alignment>)
     }
 }
 
-impl AlignmentHashable = Alignment(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
+impl AlignmentHashable = Alignment(std.hash.Hashable<Hasher>)
+    with(Hasher: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit
+    func contribute(pos sink: &mut Hasher) -> unit
     {
-        alignment_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+        alignment_number(&self)(std.hash.Hashable<Hasher>).contribute(sink);
     }
 }
 
@@ -79,12 +79,12 @@ impl SignEquatable = Sign(Equatable<Sign>)
     }
 }
 
-impl SignHashable = Sign(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
+impl SignHashable = Sign(std.hash.Hashable<Hasher>)
+    with(Hasher: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit
+    func contribute(pos sink: &mut Hasher) -> unit
     {
-        sign_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+        sign_number(&self)(std.hash.Hashable<Hasher>).contribute(sink);
     }
 }
 
@@ -106,12 +106,12 @@ impl EscapingEquatable = Escaping(Equatable<Escaping>)
     }
 }
 
-impl EscapingHashable = Escaping(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
+impl EscapingHashable = Escaping(std.hash.Hashable<Hasher>)
+    with(Hasher: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit
+    func contribute(pos sink: &mut Hasher) -> unit
     {
-        escaping_number(&self)(std.hash.Hashable<Sink>).contribute(sink);
+        escaping_number(&self)(std.hash.Hashable<Hasher>).contribute(sink);
     }
 }
 
@@ -124,16 +124,16 @@ impl OptionsEquatable = Options(Equatable<Options>)
     }
 }
 
-impl OptionsHashable = Options(std.hash.Hashable<Sink>)
-    with(Sink: std.hash.HashSink)
+impl OptionsHashable = Options(std.hash.Hashable<Hasher>)
+    with(Hasher: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit
+    func contribute(pos sink: &mut Hasher) -> unit
     {
-        self.radix(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.precision(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.width(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.alignment(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.sign(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.escaping(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.radix(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
+        self.precision(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
+        self.width(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
+        self.alignment(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
+        self.sign(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
+        self.escaping(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
     }
 }

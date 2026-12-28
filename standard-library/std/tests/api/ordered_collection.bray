@@ -226,9 +226,10 @@ trusted func assert_even_range(
         set.insert(value * 2);
     }
 
+    let mut cursor: std.collection.OrderedSetRangeCursor<u64> = set.range(start, end);
     let mut visited: u64 = 0;
 
-    for value in set.range(start, end)
+    for value in cursor
     {
         assert(value == first + visited * 2);
 
@@ -237,8 +238,7 @@ trusted func assert_even_range(
 
     assert(visited == count);
 
-    let mut cursor: std.collection.OrderedSetRangeCursor<u64> = set.range(start, end);
-
+    // The loop left the range where it was.
     for step in 0..count
     {
         let observed: &u64 = std.testing.assert_present(cursor.next());
