@@ -392,6 +392,50 @@ mod tests {
     }
 
     #[test]
+    fn a_default_body_that_checks_a_condition_about_self_keeps_its_implementation() {
+        let source = r#"
+            module app;
+
+            trait Shelf
+            {
+                const func size() -> i32
+                    executes(total, pure);
+
+                func next(pos n: i32) -> i32
+                    ensures(assert(result < self.size()))
+                {
+                    return n;
+                }
+            }
+
+            struct Board
+            {
+                length: i32;
+            }
+
+            impl Board(Shelf)
+            {
+                const func size() -> i32
+                    executes(total, pure)
+                {
+                    return self.length;
+                }
+            }
+
+            func main() -> i32
+            {
+                let board: Board = { length = 6 };
+
+                return board.next(3);
+            }
+        "#;
+
+        let full = reachability(source, crate::BuildConfiguration::Release.codegen_options());
+
+        assert!(direct_calls(&full) > 0);
+    }
+
+    #[test]
     fn recursive_calls_close_without_query_cycles() {
         let mutual = r#"
             module app;
