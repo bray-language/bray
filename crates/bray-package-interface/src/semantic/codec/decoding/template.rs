@@ -36,9 +36,7 @@ pub(super) fn decode_templates(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    semantics.declaration_templates = decode_template_table(section, context)?
-        .decode_all(context, decode_value)?
-        .into();
+    semantics.declaration_templates = decode_template_table(section, context)?.decode_all(context, decode_value)?;
 
     Ok(())
 }

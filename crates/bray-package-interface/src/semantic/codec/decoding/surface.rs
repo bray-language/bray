@@ -41,8 +41,8 @@ pub(super) fn decode_implementations(
 ) -> Result<(), InterfaceValidationError> {
     let tables = decode_implementation_tables(section, context)?;
 
-    semantics.implementations = tables.implementations.decode_all(context, decode_value)?.into();
-    semantics.conditional_overlaps = tables.conditional_overlaps.decode_all(context, decode_value)?.into();
+    semantics.implementations = tables.implementations.decode_all(context, decode_value)?;
+    semantics.conditional_overlaps = tables.conditional_overlaps.decode_all(context, decode_value)?;
 
     Ok(())
 }
@@ -84,9 +84,9 @@ pub(super) fn decode_target_dependencies(
         .runtimes
         .decode_all(context, |reader, context| decode_runtime_record(reader, limits, context))?;
 
-    semantics.target_dependencies = targets.into();
-    semantics.abi_dependencies = abis.into();
-    semantics.runtime_requirements = runtimes.into();
+    semantics.target_dependencies = targets;
+    semantics.abi_dependencies = abis;
+    semantics.runtime_requirements = runtimes;
 
     Ok(())
 }
@@ -287,7 +287,7 @@ pub(super) fn decode_provenance(
 
     reader.finish().map_err(map_wire_error)?;
 
-    semantics.provenance = values.into();
+    semantics.provenance = values;
 
     Ok(())
 }

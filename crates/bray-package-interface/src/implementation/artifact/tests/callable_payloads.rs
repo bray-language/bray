@@ -285,6 +285,7 @@ fn pre_specialized_mir_uses_the_complete_specialization_identity() {
     let properties = fixture
         .bundle
         .semantics()
+        .clone()
         .intern(&store, &resolver, &std::collections::BTreeSet::new())
         .unwrap_or_else(|error| panic!("test imported semantics must load: {error:?}"));
 

@@ -435,24 +435,24 @@ fn require_owned_semantic_record(
 }
 
 fn canonicalize_owner_addressed_semantics(mut semantics: InterfaceSemantics) -> InterfaceSemantics {
-    Arc::make_mut(&mut semantics.constraints).sort();
-    Arc::make_mut(&mut semantics.callable_contracts).sort();
-    Arc::make_mut(&mut semantics.call_facts).sort();
-    Arc::make_mut(&mut semantics.type_requirements).sort();
-    Arc::make_mut(&mut semantics.trait_refinements).sort();
-    Arc::make_mut(&mut semantics.generic_needs).sort();
-    Arc::make_mut(&mut semantics.callable_signatures).sort();
-    Arc::make_mut(&mut semantics.generic_declarations).sort();
-    Arc::make_mut(&mut semantics.callable_parameter_defaults).sort();
-    Arc::make_mut(&mut semantics.predicate_definitions).sort();
-    Arc::make_mut(&mut semantics.declared_types).sort();
-    Arc::make_mut(&mut semantics.type_representations).sort();
-    Arc::make_mut(&mut semantics.declaration_templates).sort();
-    Arc::make_mut(&mut semantics.implementations).sort();
-    Arc::make_mut(&mut semantics.conditional_overlaps).sort();
-    Arc::make_mut(&mut semantics.target_dependencies).sort();
-    Arc::make_mut(&mut semantics.abi_dependencies).sort();
-    Arc::make_mut(&mut semantics.provenance).sort();
+    semantics.constraints.sort();
+    semantics.callable_contracts.sort();
+    semantics.call_facts.sort();
+    semantics.type_requirements.sort();
+    semantics.trait_refinements.sort();
+    semantics.generic_needs.sort();
+    semantics.callable_signatures.sort();
+    semantics.generic_declarations.sort();
+    semantics.callable_parameter_defaults.sort();
+    semantics.predicate_definitions.sort();
+    semantics.declared_types.sort();
+    semantics.type_representations.sort();
+    semantics.declaration_templates.sort();
+    semantics.implementations.sort();
+    semantics.conditional_overlaps.sort();
+    semantics.target_dependencies.sort();
+    semantics.abi_dependencies.sort();
+    semantics.provenance.sort();
 
     semantics
 }

@@ -9,5 +9,5 @@ pub use encoding::{
     encode_pre_specialized_mir,
 };
 pub use field::ExecutableTemplateField;
-pub(crate) use support::TemplateTable;
 pub use support::{ExecutableTemplateReferences, ExecutableTemplateSlots};
+pub(crate) use support::{TemplateTable, selected_index};
