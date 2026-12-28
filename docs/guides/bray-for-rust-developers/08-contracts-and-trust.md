@@ -41,10 +41,8 @@ func main()
     let oats: usize = reserve(0, count = 3, capacity = 10);
     let reserved: usize = reserve(oats, count = 4, capacity = 10);
 
-    if reserved == 7
-    {
-        std.io.print_line("Room reserved for seven sacks");
-    }
+    std.io.print("Sacks with a reserved place: ");
+    std.io.print_line(reserved);
 }
 ```
 
@@ -57,7 +55,7 @@ bray run
 It prints:
 
 ```text
-Room reserved for seven sacks
+Sacks with a reserved place: 7
 ```
 
 `requires` lists what must be true when the function is called. That's the caller's job. `ensures` lists what is true when the function returns, and that's the function's job. `result` stands for the returned value.
@@ -167,16 +165,14 @@ let mut crate: Crate<10> = {};
 crate.pack(3);
 crate.pack(4);
 
-if crate.used == 7
-{
-    std.io.print_line("Seven sacks packed");
-}
+std.io.print("Sacks packed: ");
+std.io.print_line(crate.used);
 ```
 
 Run `bray run`. The new line is:
 
 ```text
-Seven sacks packed
+Sacks packed: 7
 ```
 
 There are two kinds of conditions on `Crate`, and they're about different things.
@@ -308,16 +304,14 @@ Append this to `main`:
 let code: u8 = 7;
 let pointer: DataPointer<u8> = core.memory.address_of<u8>(&code);
 
-if trusted read_code(pointer) == 7
-{
-    std.io.print_line("Crate code: seven");
-}
+std.io.print("Crate code: ");
+std.io.print_line(trusted read_code(pointer));
 ```
 
 Run `bray run`. The new line is:
 
 ```text
-Crate code: seven
+Crate code: 7
 ```
 
 Now that it works, let's take the pieces apart:
@@ -364,16 +358,14 @@ Append this to `main`:
 ```bray
 let codes: [u8; 3] = [4, 5, 6];
 
-if code_at(&codes[..], index = 2) == 6
-{
-    std.io.print_line("Third crate code: six");
-}
+std.io.print("Third crate code: ");
+std.io.print_line(code_at(&codes[..], index = 2));
 ```
 
 Run `bray run`. The new line is:
 
 ```text
-Third crate code: six
+Third crate code: 6
 ```
 
 `offset` calculates an address and promises nothing about it. We know that the new address is good, because the elements of a slice are next to each other and `index` is inside the slice. The compiler doesn't make that step. The `ensures(trusted ...)` clause of `code_address` makes it, and the compiler takes our word for it. It can do so only because the function is `trusted`. The same clause on an ordinary function is rejected.
@@ -402,12 +394,12 @@ bray run
 Apart from build progress, the full output is:
 
 ```text
-Room reserved for seven sacks
+Sacks with a reserved place: 7
 Too many sacks for one crate
-Seven sacks packed
+Sacks packed: 7
 The donkey refuses
-Crate code: seven
-Third crate code: six
+Crate code: 7
+Third crate code: 6
 ```
 
 For an optional exercise, let sacks leave the crate again. Add a `mut func unpack(pos count: usize)` to `Crate` that lowers `used`, with contracts strong enough for these lines at the end of `main`:

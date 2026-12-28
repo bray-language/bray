@@ -199,10 +199,8 @@ Append these statements to `main`:
 let item_code: i32 = label_code<Item>(&oats);
 let notice_code: string = label_code<Notice>(&notice);
 
-if item_code == 7
-{
-    std.io.print_line("Item code: seven");
-}
+std.io.print("Item code: ");
+std.io.print_line(item_code);
 
 std.io.print_line(notice_code);
 ```
@@ -210,7 +208,7 @@ std.io.print_line(notice_code);
 Run `bray run`. The application adds:
 
 ```text
-Item code: seven
+Item code: 7
 DRY
 ```
 
@@ -358,7 +356,7 @@ Apart from build progress, the full output is:
 oats
 Ready to ship
 Keep dry
-Item code: seven
+Item code: 7
 DRY
 oats
 oats

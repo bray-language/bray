@@ -1,8 +1,11 @@
 @link(name = "bray_platform_fixture")
 trusted module platform_provider_override;
 
+using std.bytes;
+using std.collection;
 using std.dynamic;
 using std.ffi;
+using std.format;
 using std.fs;
 using std.io;
 using std.path;
@@ -407,9 +410,14 @@ extern trusted func output_byte_count() -> u32
     uses(foreign_call);
 
 @abi(c)
+@symbol(name = "output_first_request_length")
+extern trusted func output_first_request_length() -> u32
+    uses(foreign_call);
+
+@abi(c)
 @symbol(name = "output_byte")
 extern trusted func output_byte(pos index: u32) -> u8
-    requires(index < 64)
+    requires(index < 1024)
     uses(foreign_call);
 
 func check_output_error(pos error: std.io.IoError, transferred: usize)
@@ -441,10 +449,159 @@ trusted func check_output_success()
     assert(trusted output_byte(5) == 10);
 }
 
+/// Prints a line of its own while it is formatted.
+struct Announced
+{
+    name: string;
+}
+
+impl AnnouncedFormat = Announced(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        std.io.print_line("now");
+
+        return self.name(std.format.Format<Destination>).format(destination, options);
+    }
+}
+
+trusted func check_output_text(pos expected: string)
+    uses(foreign_call)
+{
+    let bytes: &[u8] = expected.as_bytes();
+
+    assert(trusted output_byte_count() as usize == bytes.length());
+
+    let mut index: u32 = 0;
+
+    for byte in bytes.*
+    {
+        assert(index < 1024);
+        assert(trusted output_byte(index) == byte);
+
+        index += 1;
+    }
+}
+
+trusted func check_printed_values()
+    uses(foreign_call)
+{
+    trusted output_reset(0, 0);
+
+    std.io.print(5);
+    std.io.print_line(-7);
+    std.io.print_line(true);
+    std.io.print_line(&path("a/b"));
+    std.io.print_line(&std.collection.List<i32>.from([1, 2]));
+
+    check_output_text("5-7\ntrue\na/b\n[1, 2]\n");
+
+    assert(trusted output_flush_count() == 5);
+
+    // A value can print something while it is printed.
+    trusted output_reset(0, 0);
+
+    std.io.print_line(
+        &Announced
+        {
+            name = "later"
+        }
+    );
+
+    check_output_text("now\nlater\n");
+
+    check_collected_lengths();
+}
+
+/// Checks texts around the length that a print collects without allocating memory.
+trusted func check_collected_lengths()
+    uses(foreign_call)
+{
+    let shortest: u32 = 254;
+
+    for length in shortest..258
+    {
+        let text: string = repeated(120, count = length as usize);
+
+        trusted output_reset(0, 0);
+
+        std.io.print_line(text);
+
+        // The line ending is part of the first write.
+        assert(trusted output_first_request_length() == length + 1);
+
+        check_repeated(120, start = 0, count = length);
+        check_repeated(10, start = length, count = 1);
+
+        assert(trusted output_byte_count() == length + 1);
+    }
+
+    // The second part no longer fits, so the first one has to move with it.
+    trusted output_reset(0, 0);
+
+    std.io.print_line(
+        &Parts
+        {
+            first = repeated(120, count = 200),
+            second = repeated(121, count = 100),
+        }
+    );
+
+    assert(trusted output_first_request_length() == 301);
+    check_repeated(120, start = 0, count = 200);
+    check_repeated(121, start = 200, count = 100);
+    check_repeated(10, start = 300, count = 1);
+}
+
+/// Writes its text in two parts.
+struct Parts
+{
+    first: string;
+    second: string;
+}
+
+impl PartsFormat = Parts(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        try self.first(std.format.Format<Destination>).format(destination, options);
+
+        return self.second(std.format.Format<Destination>).format(destination, options);
+    }
+}
+
+func repeated(pos byte: u8, count: usize) -> string
+{
+    let mut bytes = std.bytes.Buffer();
+
+    bytes.append(byte, count = count);
+
+    return std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(bytes.as_slice()));
+}
+
+trusted func check_repeated(pos expected: u8, start: u32, count: u32)
+    uses(foreign_call)
+{
+    for index in start..start + count
+    {
+        assert(index < 1024);
+        assert(trusted output_byte(index) == expected);
+    }
+}
+
 trusted async func check_standard_output()
     uses(foreign_call)
 {
     check_output_success();
+    check_printed_values();
 
     let mut stage: u32 = 0;
 
