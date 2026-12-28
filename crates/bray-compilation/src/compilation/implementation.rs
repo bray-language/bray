@@ -18,6 +18,7 @@ mod traits;
 mod tuple;
 mod type_form;
 
+pub(in crate::compilation) use coherence::has_overlap;
 pub(in crate::compilation) use conformance::{FulfilledMember, entry_checked_requirements, inherited_contract_clauses};
 pub(in crate::compilation) use dispatch::witness_callable;
 pub(super) use fulfillment::{

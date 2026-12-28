@@ -19,6 +19,7 @@ use super::super::overlap::{implementation_may_satisfy, types_may_be_equal};
 use super::super::substitution::identity_substitution;
 
 use super::context::type_template_context;
+use crate::compilation::implementation::has_overlap;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -293,7 +294,12 @@ impl Compilation {
             .substituted_type_equality(constraint, substitution, cancellation)?
             .expect("a type equality states two types");
 
+        let values = self.semantic_value_store()?;
+
         Ok(equality.map(|types| match types {
+            Some((left, right)) if values.type_has_error(left) || values.type_has_error(right) => {
+                ProofOutcome::Recovered
+            }
             Some((left, right)) if left == right => ProofOutcome::Proven,
             Some(_) => ProofOutcome::Disproven,
             None => ProofOutcome::Recovered,
@@ -543,6 +549,12 @@ impl Compilation {
                     }
                 }
                 ImplementationSelection::Deferred => ProofOutcome::Unknown,
+                // The overlap of the implementations has its own error, also when another implementation needs one of them.
+                ImplementationSelection::Unavailable | ImplementationSelection::Ambiguous(_)
+                    if has_overlap(selection.diagnostics()) =>
+                {
+                    ProofOutcome::Recovered
+                }
                 ImplementationSelection::Unavailable | ImplementationSelection::Ambiguous(_) => ProofOutcome::Disproven,
             }
         } else if bray_checker::is_built_in_conversion(&context, subject, application)? {
@@ -559,6 +571,12 @@ impl Compilation {
             match selection.value() {
                 ImplementationSelection::Selected(_) => ProofOutcome::Proven,
                 ImplementationSelection::Deferred => ProofOutcome::Unknown,
+                // The overlap of the implementations has its own error, also when another implementation needs one of them.
+                ImplementationSelection::Unavailable | ImplementationSelection::Ambiguous(_)
+                    if has_overlap(selection.diagnostics()) =>
+                {
+                    ProofOutcome::Recovered
+                }
                 ImplementationSelection::Unavailable | ImplementationSelection::Ambiguous(_) => ProofOutcome::Disproven,
             }
         };

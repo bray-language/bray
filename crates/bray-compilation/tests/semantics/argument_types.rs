@@ -755,3 +755,131 @@ fn an_operation_whose_operands_never_return_has_no_type() {
         );
     }
 }
+
+#[test]
+fn a_use_of_overlapping_implementations_adds_no_error() {
+    let implementations = [
+        "Holder(Sized) { func size() -> i32 { return 1; } }",
+        "Holder(AnySized) { func size() -> i32? { return 1; } }",
+        "Holder(Add<Holder>) { type Output = i32; func add(pos rhs: &Holder) -> i32 { return 1; } }",
+        "Holder(ElementIndex<i32>) { type Output = i32; func index(pos selector: &i32) -> &i32 { return &self.number; } }",
+        "Holder(ConvertTo<u16>) { consume func convert() -> u16 { return 1; } }",
+        "Holder(Kinded) { type Kind = i32; }",
+        "&Holder(Iterable) { type Element = i32; type Cursor = Numbers; consume func iterate() -> Numbers { return {}; } }",
+    ];
+
+    let implementations = implementations.iter().enumerate().fold(String::new(), |text, (index, body)| {
+        format!("{text} impl First{index} = {body} impl Second{index} = {body}")
+    });
+
+    let declarations = format!(
+        "
+        struct Numbers {{}}
+        impl NumbersIterator = Numbers(Iterator)
+        {{
+            type Element = i32;
+            mut func next() -> i32? {{ return none; }}
+        }}
+
+        trait Sized {{ func size() -> i32; }}
+        trait AnySized {{ func size() -> i32?; }}
+        trait SureSized = AnySized {{ func size() -> i32; }}
+        trait Kinded {{ type Kind; }}
+        trait Described with(Self: Sized) {{ func describe() -> i32; }}
+
+        struct Wrapper<T> {{ value: T; }}
+        struct Boxed<T> with(T: Sized) {{ value: T; }}
+        struct Kept {{ value: Holder(Kinded).Kind; }}
+
+        {implementations}
+
+        impl HolderDescribed = Holder(Described) {{ func describe() -> i32 {{ return 1; }} }}
+        impl WrapperSized = Wrapper<T>(Sized) with(T: Sized) {{ func size() -> i32 {{ return 1; }} }}
+        func kind<T>(pos value: &T) with(T: Kinded, T(Kinded).Kind == i32) {{}}
+        func kind_of<T>(pos value: &T) -> T(Kinded).Kind with(T: Kinded) {{ panic(\"\"); }}
+        func boxed(pos value: &Boxed<Wrapper<Holder>>) {{}}
+        func wrapped(pos value: &Wrapper<Holder>) -> i32 {{ return measured(value); }}
+
+        func measured<T>(pos value: &T) -> i32 with(T: Sized) {{ return value.size(); }}
+        func numbered(pos value: i32) -> i32 {{ return value; }}
+        func sure<T>(pos value: &T) -> i32 with(T: SureSized) {{ return 1; }}
+
+        overload one_of = {{ measured, numbered, }}
+        "
+    );
+
+    let overlaps = errors(&declarations, "");
+
+    // Each overlap is an error of both implementations.
+    assert_eq!(overlaps, [DiagnosticKind::CheckingOverlappingImplementation; 14]);
+
+    for body in [
+        "_ = measured(&holder);",
+        "_ = measured<Holder>(&holder);",
+        "_ = one_of(&holder);",
+        "_ = sure(&holder);",
+        "_ = holder.size();",
+        "_ = (&holder).size();",
+        "_ = holder(Sized).size();",
+        "_ = holder.size() + number;",
+        "_ = holder + holder;",
+        "_ = (holder + holder) * number;",
+        "let mut total: Holder = holder; total += holder;",
+        "_ = holder[0];",
+        "_ = holder as u16;",
+        "let sized: &view Sized = &holder;",
+        "{ holder.size(); }",
+        "{ let size = holder.size(); }",
+        "{ -holder[0]; }",
+        "{ -(holder + holder); }",
+        "{ if flag { yield { holder.size(); }; } number; }",
+        "let double = { yield { yield holder.size(); }; };",
+        "let size = match number { case 1 { yield holder.size(); } case _ { yield holder(Sized).size(); } };",
+        "let first: Holder(Kinded).Kind = 1;",
+        "kind(&holder);",
+        "_ = measured(&Wrapper<Holder> { value = holder });",
+        "_ = one_of(&Wrapper<Holder> { value = holder });",
+        "let first: i32 = kind_of(&holder);",
+        "_ = kind_of(&holder) + 1;",
+        "_ = unchanged(holder + holder);",
+        "_ = unchanged((holder + holder) * number);",
+        "_ = unchanged(holder[0]);",
+        "_ = unchanged(holder + holder) + unchanged(holder.size());",
+        "_ = measured(&holder) + holder[holder.size()];",
+        "let short: u16 = if flag { yield holder as u16; } else { yield 1; };",
+        "for item in holder {}",
+        "for item in holder { let double = item * number; }",
+    ] {
+        assert_eq!(errors(&declarations, body), overlaps, "{body}");
+    }
+}
+
+/// The implementations overlap only under the constraint of the function, so nothing but the loop can have the error.
+#[test]
+fn a_loop_that_two_implementations_fit_is_ambiguous() {
+    let source = "module app;
+
+        trait Printable { func print() -> i32; }
+        struct Wrapper<T> { value: T; }
+        struct Numbers {}
+
+        impl NumbersIterator = Numbers(Iterator) { type Element = i32; mut func next() -> i32? { return none; } }
+        impl WrapperOfNumber = &Wrapper<i32>(Iterable)
+        {
+            type Element = i32;
+            type Cursor = Numbers;
+            consume func iterate() -> Numbers { return {}; }
+        }
+        impl WrapperOfPrintable = &Wrapper<T>(Iterable) with(T: Printable)
+        {
+            type Element = i32;
+            type Cursor = Numbers;
+            consume func iterate() -> Numbers { return {}; }
+        }
+
+        func loops(pos wrapper: Wrapper<i32>) with(i32: Printable) { for item in wrapper {} }";
+
+    let kinds = source_errors(source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+    assert_eq!(kinds, [DiagnosticKind::CheckingAmbiguousCandidate]);
+}

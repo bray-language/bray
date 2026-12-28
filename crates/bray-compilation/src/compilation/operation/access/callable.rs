@@ -11,7 +11,7 @@ use bray_diagnostics::{
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableParameterDefaultProviderSymbolId,
     CallableParameterDefaultTemplateQuery, CallableParameterSymbolId, CallableSignature,
-    GenericDeclarationTemplateQuery, GenericOwnerId, SymbolName, SymbolQueryRequest, TypeData,
+    GenericDeclarationTemplateQuery, GenericOwnerId, SymbolName, SymbolQueryRequest,
 };
 use bray_syntax::GenericArgumentSyntax;
 
@@ -82,18 +82,7 @@ pub(super) fn callable_member_value(
 
     diagnostics.add(diagnostic);
 
-    recovered_member(site).map(Some)
-}
-
-/// Returns what a member path selects after an error, so that nothing else reports the missing type.
-pub(super) fn recovered_member(site: &OperationSite<'_, '_>) -> Result<SemanticResolution, FactQueryError> {
-    let recovered = site
-        .binding_context
-        .semantic_values()
-        .intern_type(TypeData::Error)
-        .map_err(FactQueryError::SemanticValueStore)?;
-
-    Ok(SemanticResolution::new(site.expression, recovered, [], None))
+    super::super::query::recovered(site.binding_context, site.expression).map(Some)
 }
 
 /// Reports a path that only a call can use.

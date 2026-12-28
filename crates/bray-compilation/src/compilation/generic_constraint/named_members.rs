@@ -6,6 +6,7 @@ use bray_symbols::{CheckedConstraintKind, SemanticReference, TypeId};
 
 use super::application::TypePlace;
 use crate::compilation::Compilation;
+use crate::compilation::implementation::has_overlap;
 use crate::compilation::operation::inapplicable_member_diagnostic;
 use crate::compilation::type_cycles::named_type_members;
 use crate::fact::{CancellationToken, FactQueryError};
@@ -65,21 +66,23 @@ impl Compilation {
         // The declarations of the constraints report their own errors.
         let mut reported = DiagnosticBag::new();
 
-        let declaration = match place {
-            TypePlace::Unit(request) => {
-                return bray_checker::constraint_follows_in_unit(request, constraint, &mut reported)
-                    .map_err(FactQueryError::from);
-            }
-            TypePlace::Declaration(declaration) => declaration,
-            TypePlace::Subject(implementation) => implementation.into_any(),
+        let mut in_declaration = |declaration| {
+            bray_checker::constraint_follows_in_declaration(
+                &self.checker_context(cancellation)?,
+                declaration,
+                constraint,
+                &mut reported,
+            )
+            .map_err(FactQueryError::from)
         };
 
-        bray_checker::constraint_follows_in_declaration(
-            &self.checker_context(cancellation)?,
-            declaration,
-            constraint,
-            &mut reported,
-        )
-        .map_err(FactQueryError::from)
+        let follows = match place {
+            TypePlace::Declaration(declaration) => in_declaration(declaration)?,
+            TypePlace::Subject(implementation) => in_declaration(implementation.into_any())?,
+            TypePlace::Unit(request) => bray_checker::constraint_follows_in_unit(request, constraint, &mut reported)?,
+        };
+
+        // Overlapping implementations give the member, and have the error.
+        Ok(follows || has_overlap(&reported))
     }
 }

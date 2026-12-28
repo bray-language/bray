@@ -10,12 +10,13 @@ use bray_checker::{
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
 };
-use bray_symbols::{AnySymbolId, TypeId};
+use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
 use super::super::Compilation;
 use super::super::binder::CompilationBindingContext;
 use super::super::checker::checker_result;
 
+use crate::compilation::implementation::has_overlap;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -55,16 +56,25 @@ impl Compilation {
             // An operation reports its own error although another one has an error too.
             let mut operation_diagnostics = DiagnosticBag::new();
 
-            if let Some(resolution) = self.resolve_operation_selection(
+            let mut resolution = self.resolve_operation_selection(
                 &operation_key,
                 binding_context,
                 bound,
                 semantics,
                 cancellation,
                 &mut operation_diagnostics,
-            )? {
-                resolutions.insert(expression, resolution);
+            )?;
+
+            // Nothing else reports the missing type, because the implementations have the error. A conversion has the type
+            // that it names.
+            if resolution.is_none()
+                && has_overlap(&operation_diagnostics)
+                && !matches!(bound.view().expression(expression), Some(BoundExpression::Conversion(_)))
+            {
+                resolution = Some(recovered(binding_context, expression)?);
             }
+
+            resolutions.extend(resolution.map(|resolution| (expression, resolution)));
 
             diagnostics.add_range(operation_diagnostics);
         }
@@ -154,6 +164,12 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<SemanticResolution>, FactQueryError> {
+        let candidates = candidates.into_iter().collect::<Vec<_>>();
+
+        if candidates.is_empty() && has_overlap(diagnostics) {
+            return Ok(None);
+        }
+
         let context = self.checker_context_for(key.unit(), cancellation)?;
 
         let semantic_context = semantic_unit_context(binding_context.symbols(), unit);
@@ -195,6 +211,19 @@ impl Compilation {
             Some(operation),
         )))
     }
+}
+
+/// Returns what an operation selects after an error, so that nothing else reports the missing type.
+pub(super) fn recovered(
+    context: &CompilationBindingContext<'_>,
+    expression: BoundExpressionId,
+) -> Result<SemanticResolution, FactQueryError> {
+    let recovered = context
+        .semantic_values()
+        .intern_type(TypeData::Error)
+        .map_err(FactQueryError::SemanticValueStore)?;
+
+    Ok(SemanticResolution::new(expression, recovered, [], None))
 }
 
 fn selection_kind(expression: &BoundExpression) -> Option<bray_bound_tree::SelectionKind> {

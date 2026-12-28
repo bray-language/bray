@@ -6,6 +6,7 @@ use bray_diagnostics::{
     DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, SeverityKind,
 };
 
+use super::values::directly_given_values;
 use crate::diagnostic::{expression_category, expression_snippet, expression_span};
 use crate::typing::representation::is_unsized;
 use crate::{CheckerRequestContext, CheckerUnitView};
@@ -106,9 +107,26 @@ pub(super) fn add_unresolved_diagnostics<C>(
         })
     };
 
+    // A block has the type of what it yields, and its last expression decides whether it reaches its end.
+    let has_open_block = |expression| {
+        let bound = request.view().expression(expression);
+
+        let last_expressions = bound.into_iter().flat_map(BoundExpression::child_blocks).filter_map(|block| {
+            let block = request.view().block(block)?;
+
+            block.items().last()?.expression()
+        });
+
+        directly_given_values(request.view(), expression)
+            .into_iter()
+            .chain(last_expressions)
+            .any(|value| without_type.contains(&value) || has_reported_error.contains(&value))
+    };
+
     // An argument without a type leaves the call and its callee without one too.
     let is_explained = |expression| {
         wholes.contains(&expression)
+            || has_open_block(expression)
             || is_argument_of_unknown(expression)
             || call_of(request, expression).is_some_and(|call| {
                 call.arguments().iter().map(|argument| argument.expression()).any(|argument| {

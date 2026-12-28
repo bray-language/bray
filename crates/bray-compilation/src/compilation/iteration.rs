@@ -33,6 +33,7 @@ use super::operation::OperationSite;
 use super::trait_refinement::applied_refined_trait_application;
 use super::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::compilation::generic_constraint::ConstraintEvidence;
+use crate::compilation::implementation::has_overlap;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, IterationSourceQueryKey};
 
 #[derive(Clone, Copy)]
@@ -482,6 +483,18 @@ impl Compilation {
                 candidate.key().clone(),
                 SelectedIterationProtocolOperation::implemented(requirement, witness, declared, fulfillment.instance()),
             ));
+        }
+
+        // The implementations have the error when more than one of them applies wherever they are used.
+        if operations.len() > 1 {
+            let selection =
+                self.implementation_selection_with_constraint_evidence(requirement, evidence, cancellation)?;
+
+            if has_overlap(selection.diagnostics()) {
+                diagnostics.add_range(selection.diagnostics().iter().cloned());
+
+                return Ok((Vec::new(), false));
+            }
         }
 
         let is_constrained = evidence.contains(&CheckedConstraintKind::TraitSatisfaction {
