@@ -797,6 +797,7 @@ version = "0.0.0"
 dependencies = [
  "bray-driver",
  "bray-messages",
+ "bray-platform",
  "bray-testing",
  "mimalloc",
 ]
@@ -808,6 +809,7 @@ dependencies = [
  "bray-diagnostics",
  "bray-formatter",
  "bray-messages",
+ "bray-platform",
  "bray-source",
  "bray-testing",
  "bray-tooling",
