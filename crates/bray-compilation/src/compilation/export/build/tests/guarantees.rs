@@ -2639,7 +2639,7 @@ fn imported_callable_conversion_keeps_entry_guards_separate_from_exit_facts() {
 
         bray_testing::assert_goal_state_diagnostic_kind(
             consumer.check_diagnostics(),
-            bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
+            bray_diagnostics::DiagnosticKind::CheckingNoConversion,
         );
     }
 }

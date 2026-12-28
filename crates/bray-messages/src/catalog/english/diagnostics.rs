@@ -2937,6 +2937,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
+        | DiagnosticNoteKind::ConvertNumberByRule
+        | DiagnosticNoteKind::ImplementConversion
+        | DiagnosticNoteKind::NameBelongsOutsideFile
         | DiagnosticNoteKind::PropagateNullableValue
         | DiagnosticNoteKind::PropagateResult
         | DiagnosticNoteKind::StateEndInCallableType
@@ -3305,6 +3308,12 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingNoCompatiblePropagationBoundary => {
             MessageTemplate::new(CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY)
         }
+        DiagnosticKind::CheckingNoConversion => MessageTemplate::new(&[
+            MessageTemplatePart::Text("`as` can't convert "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" to "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ExpectedType),
+        ]),
         DiagnosticKind::CheckingTriedValueNotResult => MessageTemplate::new(&[
             MessageTemplatePart::Text("`try` needs a `Result` or a `RunResult`, but found "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -3933,7 +3942,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::AddTrustedToModule
         | DiagnosticNoteKind::RemoveTrustedFromModule
         | DiagnosticNoteKind::AcceptTrustedCode
-        | DiagnosticNoteKind::RemoveTrustedFromPackageEntry => module_note_template(kind),
+        | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
+        | DiagnosticNoteKind::NameBelongsOutsideFile => module_note_template(kind),
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
         DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
@@ -3950,6 +3960,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::PropagationBoundaryMustMatch
         | DiagnosticNoteKind::PropagateNullableValue
         | DiagnosticNoteKind::PropagateResult
+        | DiagnosticNoteKind::ConvertNumberByRule
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection => expression_note_template(kind),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
@@ -4028,24 +4039,20 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::TakeDefaultSourceByBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
             "A default value runs before the function gets its arguments, so it can only read an argument that the function takes by value. Take the earlier parameter by borrow, with `&` or `&mut`, or remove the default and let callers pass this argument.",
         )]),
-        DiagnosticNoteKind::SelectNewerCpu => MessageTemplate::new(NOTE_SELECT_NEWER_CPU),
+        DiagnosticNoteKind::SelectNewerCpu
+        | DiagnosticNoteKind::LinkPlanContext
+        | DiagnosticNoteKind::ExternalToolExitRequiresCorrection
+        | DiagnosticNoteKind::RuntimeArtifactMustBeUsable
+        | DiagnosticNoteKind::ExecutableEntrypointRequired
+        | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => product_note_template(kind),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
-        DiagnosticNoteKind::LinkPlanContext => MessageTemplate::new(NOTE_LINK_PLAN_CONTEXT),
-        DiagnosticNoteKind::ExternalToolExitRequiresCorrection => {
-            MessageTemplate::new(NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION)
-        }
-        DiagnosticNoteKind::RuntimeArtifactMustBeUsable => MessageTemplate::new(NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE),
         DiagnosticNoteKind::EscapingStorageDependencyResolution => {
             MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
         }
         DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
         DiagnosticNoteKind::WrapMethodInLambda => MessageTemplate::new(NOTE_WRAP_METHOD_IN_LAMBDA),
         DiagnosticNoteKind::NameOverloadedFunction => MessageTemplate::new(NOTE_NAME_OVERLOADED_FUNCTION),
-        DiagnosticNoteKind::ExecutableEntrypointRequired => MessageTemplate::new(NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED),
-        DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => {
-            MessageTemplate::new(NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT)
-        }
         DiagnosticNoteKind::ProductEntryRequirements => MessageTemplate::new(NOTE_PRODUCT_ENTRY_REQUIREMENTS),
         DiagnosticNoteKind::TestEntryRequirements => MessageTemplate::new(NOTE_TEST_ENTRY_REQUIREMENTS),
         DiagnosticNoteKind::TestDirectiveRequirements => MessageTemplate::new(NOTE_TEST_DIRECTIVE_REQUIREMENTS),
@@ -4141,7 +4148,25 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::RefineTraitItself
         | DiagnosticNoteKind::DeclareCopyDirective
+        | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about building a program and what it needs to be linked.
+const fn product_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::SelectNewerCpu => MessageTemplate::new(NOTE_SELECT_NEWER_CPU),
+        DiagnosticNoteKind::LinkPlanContext => MessageTemplate::new(NOTE_LINK_PLAN_CONTEXT),
+        DiagnosticNoteKind::ExternalToolExitRequiresCorrection => {
+            MessageTemplate::new(NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION)
+        }
+        DiagnosticNoteKind::RuntimeArtifactMustBeUsable => MessageTemplate::new(NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE),
+        DiagnosticNoteKind::ExecutableEntrypointRequired => MessageTemplate::new(NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED),
+        DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct => {
+            MessageTemplate::new(NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT)
+        }
+        _ => panic!("only a note about a product has a template here"),
     }
 }
 
@@ -4197,6 +4222,9 @@ const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PropagationBoundaryMustMatch => MessageTemplate::new(NOTE_PROPAGATION_BOUNDARY_MUST_MATCH),
         DiagnosticNoteKind::PropagateNullableValue => MessageTemplate::new(NOTE_PROPAGATE_NULLABLE_VALUE),
         DiagnosticNoteKind::PropagateResult => MessageTemplate::new(NOTE_PROPAGATE_RESULT),
+        DiagnosticNoteKind::ConvertNumberByRule => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "`as` converts a number only when every value of its type fits. `std.convert` returns an error for an integer that doesn't fit, and `std.numeric` has `round_to`, `truncate_to`, `saturate_to` and `wrap_to`.",
+        )]),
         _ => panic!("only a note about an expression has a template here"),
     }
 }
@@ -4240,6 +4268,9 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         )]),
         DiagnosticNoteKind::RemoveTrustedFromPackageEntry => MessageTemplate::new(&[MessageTemplatePart::Text(
             "remove `\"trusted\": true` from the entry of this package",
+        )]),
+        DiagnosticNoteKind::NameBelongsOutsideFile => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a module or an imported declaration already has this name, and a new declaration can't hide it. Choose another name.",
         )]),
         _ => panic!("only a note about modules has a template here"),
     }
@@ -4357,6 +4388,9 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
             "Write `@copy` above the declaration of the struct or union instead. It can be copied when all of its parts can.",
         )]),
         DiagnosticNoteKind::UseBuiltInImplementation => MessageTemplate::new(NOTE_USE_BUILT_IN_IMPLEMENTATION),
+        DiagnosticNoteKind::ImplementConversion => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a type gets a conversion through an implementation of `ConvertTo`, or of `CheckedConvertTo` when it can fail",
+        )]),
         _ => panic!("only a note about implementations has a template here"),
     }
 }

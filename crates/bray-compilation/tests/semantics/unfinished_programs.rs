@@ -363,3 +363,61 @@ fn a_trait_in_the_place_of_a_type_suggests_a_view() {
         );
     }
 }
+
+#[test]
+fn a_local_name_that_a_module_has_suggests_another_name() {
+    let compilation = compilation("module app; func f() -> i32 { let target = 1; return target; }");
+
+    let notes = compilation
+        .check_diagnostics()
+        .iter()
+        .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingNameAlreadyDefined)
+        .flat_map(|diagnostic| diagnostic.notes())
+        .map(|note| note.kind())
+        .collect::<Vec<_>>();
+
+    assert_eq!(notes, [DiagnosticNoteKind::NameBelongsOutsideFile]);
+}
+
+#[test]
+fn an_unknown_trait_in_a_constraint_gives_no_error_where_the_constraint_is_needed() {
+    let declarations = "module app;
+        trait Shown { func show() -> i32; }
+        func needs<T>(pos value: &T) -> i32 with(T: Shown) { return value.show(); }
+        func ends<T>(pos value: T) with(disposable<T>()) {}";
+
+    for (user, other_errors) in [
+        (
+            "func user<T>(pos value: T) -> i32 with(T: Missing) { return needs(&value); }",
+            &[][..],
+        ),
+        ("func user<T>(pos value: T) with(T: Missing) { ends(value); }", &[]),
+        (
+            "func user<T>(pos value: &T) -> i32 with(T: Missing) { return value.show(); }",
+            &[],
+        ),
+        (
+            "struct Holder<T> with(T: Missing) { value: T; }
+             impl Holder<T> { func count() -> i32 { return needs(&self.value); } }",
+            &[],
+        ),
+        (
+            "func user<T>(pos value: T, pos flag: bool) -> i32 with(T: Missing) { return needs(&flag); }",
+            &[DiagnosticKind::CheckingNoApplicableCandidate],
+        ),
+    ] {
+        let compilation = compilation(&format!("{declarations} {user}"));
+
+        let kinds = compilation
+            .check_diagnostics()
+            .errors()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            kinds,
+            [&[DiagnosticKind::BindingUnresolvedName], other_errors].concat(),
+            "{user}"
+        );
+    }
+}

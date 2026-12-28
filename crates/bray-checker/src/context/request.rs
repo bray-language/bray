@@ -167,13 +167,13 @@ pub trait CheckerRequestContext: Sync {
     fn placement_constraints(
         &self,
         context: &SemanticUnitContext,
-    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError>;
+    ) -> CheckerQueryResult<DiagnosticResult<Vec<bray_symbols::CheckedConstraint>>, Self::UpstreamError>;
 
     /// Returns the constraints that hold in the surface of a declaration because of its place, such as in its signature.
     fn declaration_placement_constraints(
         &self,
         declaration: bray_symbols::AnySymbolId,
-    ) -> CheckerQueryResult<Vec<bray_symbols::CheckedConstraint>, Self::UpstreamError>;
+    ) -> CheckerQueryResult<DiagnosticResult<Vec<bray_symbols::CheckedConstraint>>, Self::UpstreamError>;
 
     /// Identifies which owner premises precede the current checking unit.
     fn generic_constraint_scope(

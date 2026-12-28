@@ -147,7 +147,7 @@ impl Compilation {
 
         Ok(KnownConditions::default()
             .with_guards(declared)
-            .with_guards(implementation_header_constraints(&context, implementation)?))
+            .with_guards(implementation_header_constraints(&context, implementation)?.into_parts().0))
     }
 }
 
