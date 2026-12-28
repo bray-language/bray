@@ -502,6 +502,21 @@ trusted func check_printed_values()
 
     assert(trusted output_flush_count() == 5);
 
+    // A borrow of a value that holds borrows.
+    trusted output_reset(0, 0);
+
+    let name: string = "ab";
+    let names: std.collection.List<&string> = std.collection.List<&string>.from([&name]);
+
+    std.io.print_line(&names);
+
+    for each_name in names
+    {
+        std.io.print_line(each_name);
+    }
+
+    check_output_text("[\"ab\"]\nab\n");
+
     // A value can print something while it is printed.
     trusted output_reset(0, 0);
 
