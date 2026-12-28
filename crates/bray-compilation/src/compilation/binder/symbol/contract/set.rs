@@ -2,9 +2,10 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractClause, CallableContractClauseKind, CallableContractSet, CallableContractsQuery,
-    CallableExecution, CallableExecutionRequirement, CallablePhaseBehavior, CallablePredicateContractsQuery,
-    CallableSignatureQuery, CallableSymbolId, GenericConstraintsQuery, GenericOwnerId, StaticDependency,
-    StaticSymbolId, SymbolQueryContract, SymbolQueryRequest, TrustedCapabilityRequirement, TypeData,
+    CallableExecution, CallableExecutionContract, CallableExecutionRequirement, CallablePhaseBehavior,
+    CallablePredicateContractsQuery, CallableSignatureQuery, CallableSymbolId, GenericConstraintsQuery, GenericOwnerId,
+    StaticDependency, StaticSymbolId, SymbolOrigin, SymbolQueryContract, SymbolQueryRequest,
+    TrustedCapabilityRequirement, TypeData,
 };
 
 use super::super::binding::CompilationSymbolQueryEvaluator;
@@ -169,10 +170,22 @@ fn bind_callable_contracts(
 
     validate_declared_trusted_capabilities(context, trust, capabilities.value(), &mut diagnostics)?;
 
-    Ok(DiagnosticResult::new(
-        CallableContractSet::new(predicates, invocation_behavior, deferred_execution_behavior),
-        diagnostics,
-    ))
+    let mut contracts = CallableContractSet::new(predicates, invocation_behavior, deferred_execution_behavior);
+
+    // A declaration of this package has no execution contract here, because its clauses have units of their own.
+    if matches!(
+        context.symbols.symbol_origin(owner.into_any()),
+        Some(SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided)
+    ) {
+        let conditional = context
+            .compilation()
+            .built_in_conditional_contracts(owner, context.cancellation())
+            .map_err(super::super::binding::binder_error)?;
+
+        contracts = contracts.with_execution_contract(CallableExecutionContract { conditional, ..Default::default() });
+    }
+
+    Ok(DiagnosticResult::new(contracts, diagnostics))
 }
 
 fn callable_phase_behaviors(

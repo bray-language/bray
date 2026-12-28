@@ -7,7 +7,7 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_source::SourceSpan;
 use bray_symbols::{
     AccessClauses, AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraintKind, GenericArgument,
-    SymbolQueryRequest,
+    SymbolOrigin, SymbolQueryRequest,
 };
 
 use crate::compilation::Compilation;
@@ -158,7 +158,9 @@ impl Compilation {
 
             diagnostics.add_range(contract.diagnostics().iter().cloned());
 
-            if self.symbol_graph()?.symbol_origin(symbol) == Some(bray_symbols::SymbolOrigin::CompilerKnown) {
+            let origin = self.symbol_graph()?.symbol_origin(symbol);
+
+            if origin == Some(SymbolOrigin::CompilerKnown) {
                 domains.push(ConformanceExecutionDomain {
                     conditions: Vec::new(),
                     clauses: AccessClauses::default(),
@@ -209,8 +211,14 @@ impl Compilation {
 
             let unconditional = execution.domains.iter().map(|domain| (&[][..], domain));
 
-            let conditional = execution
-                .conditional
+            // What a built-in declaration promises under a condition is compared by its guards. Here the condition would ask
+            // whether the same type meets the same trait again.
+            let conditional = match origin {
+                Some(SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided) => &[],
+                _ => &execution.conditional[..],
+            };
+
+            let conditional = conditional
                 .iter()
                 .flat_map(|contract| contract.domains.iter().map(|domain| (&contract.conditions[..], domain)));
 

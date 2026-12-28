@@ -197,10 +197,6 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
         let origin = self.symbol_graph()?.symbol_origin(symbol);
 
-        if matches!(origin, Some(SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided)) {
-            return self.built_in_conditional_contracts(callable, cancellation);
-        }
-
         if origin != Some(SymbolOrigin::Source) {
             let contract = context
                 .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(callable))
@@ -279,7 +275,7 @@ impl Compilation {
 
     /// Returns what a built-in declaration promises in each `when(...)` group with a static guard: that it returns a
     /// value. Its clauses have no units, and no built-in declaration promises anything else there.
-    fn built_in_conditional_contracts(
+    pub(in crate::compilation) fn built_in_conditional_contracts(
         &self,
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
