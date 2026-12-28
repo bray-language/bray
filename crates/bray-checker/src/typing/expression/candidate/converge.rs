@@ -23,7 +23,7 @@ use crate::{
 use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
-use super::missing_implementation::{missing_implementation_error, names_type};
+use super::missing_implementation::missing_implementation_error;
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
 use super::uncallable::uncallable_diagnostic;
@@ -252,16 +252,12 @@ where
             prepared_call,
         );
 
-        // An unresolved name in the type of an argument has its own error.
-        let names_error = call_arguments(request, prepared_call)
-            .filter_map(|argument| types.expression(argument))
-            .any(|argument| {
-                names_type(request.semantic_values(), argument.ty(), |_, data| {
-                    matches!(data, TypeData::Error)
-                })
-            });
+        let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
 
-        let is_explained = has_reported_argument || names_error || has_recovered_member(request, types, prepared_call);
+        // An unresolved name in the type of an argument has its own error.
+        let has_unresolved_argument = call_arguments(request, prepared_call)
+            .filter_map(|argument| types.expression(argument))
+            .any(|argument| request.semantic_values().type_has_error(argument.ty()));
 
         // What is wrong with an argument says more than that some candidates have other parameters.
         let mut candidates = materialized.candidates;
@@ -284,7 +280,7 @@ where
                 let (selection, selection_diagnostics) = result.into_parts();
 
                 // The error about the argument also says why the call doesn't give its callee a type.
-                if (has_reported_argument || names_error) && !matches!(selection, CandidateSelection::Selected(_)) {
+                if has_reported_argument && !matches!(selection, CandidateSelection::Selected(_)) {
                     remove_missing_types(request, type_diagnostics, call_callee(request, prepared_call));
                 }
 
@@ -343,6 +339,16 @@ where
                     } else {
                         None
                     };
+
+                    // This error of the first check is what asks for the check that names a trait.
+                    if input.names_unimported()
+                        && missing.is_none()
+                        && is_unexplained
+                        && is_rejected
+                        && has_unresolved_argument
+                    {
+                        continue;
+                    }
 
                     diagnostics.add(match (missing, materialized.rejections.hint) {
                         (Some(missing), _) => missing,

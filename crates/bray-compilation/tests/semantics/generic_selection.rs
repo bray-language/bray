@@ -144,6 +144,18 @@ fn an_unresolved_name_or_an_endless_implementation_ends_the_search_for_a_missing
 
     assert_eq!(kinds("", "Missing"), [DiagnosticKind::BindingUnresolvedName]);
 
+    // The unresolved name says nothing about the other argument.
+    let other = "
+        struct Plain {}
+
+        func both<T, U>(pos value: &T, pos other: &U) with(T: Shown, U: Shown) {}
+        func other_caller(pos value: &Loop<Missing>, pos plain: &Plain) { both(value, plain); }
+    ";
+
+    let found = kinds(other, "Missing");
+
+    assert!(found.contains(&DiagnosticKind::CheckingTypeLacksTrait), "{found:?}");
+
     let endless = "impl LoopShown = Loop<T>(Shown) with(Loop<Loop<T>>: Shown) { func show() {} }";
 
     assert!(kinds(endless, "u32").contains(&DiagnosticKind::CheckingTypeLacksTrait));
@@ -189,6 +201,8 @@ fn a_call_names_the_trait_that_a_type_lacks() {
                     pos wrapped: &Wrap<T>,
                     pos plains: &Wrap<Plain>,
                     pos several: &[Plain; 2],
+                    pos tuple: &(u32, Plain),
+                    pos open_tuple: &(T, u32),
                     pos pair: &Pair<(u32, Plain)>,
                     pos open_pair: &Pair<T>,
                     pos absent: &T?,
@@ -218,6 +232,8 @@ fn a_call_names_the_trait_that_a_type_lacks() {
         ("equal(plain)", "Equatable<app.Plain>", "app.Plain", implement),
         ("equal(plains)", "Equatable<app.Plain>", "app.Plain", implement),
         ("equal(several)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(tuple)", "Equatable<app.Plain>", "app.Plain", implement),
+        ("equal(open_tuple)", "Equatable<T>", "T", constrain),
         ("copied(plain)", "Copyable", "app.Plain", mark),
         ("copied(pair)", "Copyable", "app.Plain", mark),
         ("copied(open_pair)", "Copyable", "T", constrain),

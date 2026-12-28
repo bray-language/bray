@@ -100,6 +100,11 @@ where
     let mut unimported = None;
 
     for &(subject, application) in lacked.missing.iter().chain(&lacked.open_members) {
+        // The unresolved name in the type has its own error.
+        if request.semantic_values().type_has_error(subject) {
+            continue;
+        }
+
         let lack = innermost_lack(request, subject, application, active)?;
 
         let found = request
@@ -153,13 +158,17 @@ where
         let implemented = context.refined_trait_application(application)?.unwrap_or(application);
         let requirement = ImplementationRequirementKey::new(subject, implemented);
 
-        let Some(substitution) = context.fitting_implementation(requirement)? else {
-            return Ok((subject, application));
-        };
+        let mut inner = None;
 
-        let inner = lacked_constraints(request, substitution, active)?
-            .and_then(|lacked| lacked.missing.iter().chain(&lacked.open_members).next().copied())
-            .filter(|(part, _)| *part != subject && names_type(values, subject, |ty, _| ty == *part));
+        for substitution in context.fitting_implementation(requirement)? {
+            inner = lacked_constraints(request, substitution, active)?
+                .and_then(|lacked| lacked.missing.iter().chain(&lacked.open_members).next().copied())
+                .filter(|(part, _)| *part != subject && names_type(values, subject, |ty, _| ty == *part));
+
+            if inner.is_some() {
+                break;
+            }
+        }
 
         match inner {
             Some(inner) => (subject, application) = inner,
@@ -323,11 +332,7 @@ fn names_open_member(values: &SemanticValueStore, ty: TypeId) -> bool {
 }
 
 /// Whether a type is or names a type that passes a test.
-pub(super) fn names_type(
-    values: &SemanticValueStore,
-    ty: TypeId,
-    is_match: impl Fn(TypeId, &TypeData) -> bool,
-) -> bool {
+fn names_type(values: &SemanticValueStore, ty: TypeId, is_match: impl Fn(TypeId, &TypeData) -> bool) -> bool {
     let mut pending = vec![SemanticReference::Type(ty)];
 
     while let Some(reference) = pending.pop() {

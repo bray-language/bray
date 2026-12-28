@@ -78,7 +78,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     fn fitting_implementation(
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,
-    ) -> CheckerQueryResult<Option<bray_symbols::GenericSubstitutionId>> {
+    ) -> CheckerQueryResult<Vec<bray_symbols::GenericSubstitutionId>> {
         let compilation = self.binding_context.compilation();
         let cancellation = self.binding_context.cancellation();
         let values = self.semantic_values();
@@ -93,17 +93,18 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)?;
 
         let mut fitting = candidates.value().candidates().iter().filter(|candidate| {
-            headers
-                .value()
-                .header(candidate.implementation())
-                .is_some_and(|header| !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_)))
+            headers.value().header(candidate.implementation()).is_some_and(|header| {
+                header.tuple_elements() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_))
+            })
         });
 
-        let first = fitting.next();
+        let (Some(candidate), None) = (fitting.next(), fitting.next()) else {
+            return Ok(Vec::new());
+        };
 
-        Ok(first
-            .filter(|_| fitting.next().is_none())
-            .map(|candidate| candidate.substitution()))
+        compilation
+            .element_substitutions(candidate.implementation().into_any(), candidate.substitution())
+            .map_err(checker_query_error)
     }
 
     fn stated_implementation(
