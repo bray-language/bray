@@ -15,6 +15,18 @@ internal func radix_number(pos value: &Radix) -> u8
     };
 }
 
+internal func radix_text(pos value: &Radix) -> string
+{
+    return match value
+    {
+        case Radix.Binary { yield "binary"; }
+        case Radix.Octal { yield "octal"; }
+        case Radix.Decimal { yield "decimal"; }
+        case Radix.HexadecimalLowercase { yield "lowercase hexadecimal"; }
+        case Radix.HexadecimalUppercase { yield "uppercase hexadecimal"; }
+    };
+}
+
 impl RadixEquatable = Radix(Equatable<Radix>)
 {
     func equals(pos rhs: &Radix) -> bool
@@ -32,6 +44,15 @@ impl RadixHashable = Radix(std.hash.Hashable<Hasher>)
     }
 }
 
+impl RadixFormat = Radix(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_aligned<Destination>(destination, radix_text(&self).as_bytes(), options = options);
+    }
+}
+
 /// Returns a number that tells the cases apart.
 internal func alignment_number(pos value: &Alignment) -> u8
 {
@@ -40,6 +61,16 @@ internal func alignment_number(pos value: &Alignment) -> u8
         case Alignment.Left { yield 0; }
         case Alignment.Center { yield 1; }
         case Alignment.Right { yield 2; }
+    };
+}
+
+internal func alignment_text(pos value: &Alignment) -> string
+{
+    return match value
+    {
+        case Alignment.Left { yield "left"; }
+        case Alignment.Center { yield "center"; }
+        case Alignment.Right { yield "right"; }
     };
 }
 
@@ -60,6 +91,15 @@ impl AlignmentHashable = Alignment(std.hash.Hashable<Hasher>)
     }
 }
 
+impl AlignmentFormat = Alignment(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_aligned<Destination>(destination, alignment_text(&self).as_bytes(), options = options);
+    }
+}
+
 /// Returns a number that tells the cases apart.
 internal func sign_number(pos value: &Sign) -> u8
 {
@@ -68,6 +108,16 @@ internal func sign_number(pos value: &Sign) -> u8
         case Sign.NegativeOnly { yield 0; }
         case Sign.Always { yield 1; }
         case Sign.Space { yield 2; }
+    };
+}
+
+internal func sign_text(pos value: &Sign) -> string
+{
+    return match value
+    {
+        case Sign.NegativeOnly { yield "sign for negative numbers"; }
+        case Sign.Always { yield "sign always"; }
+        case Sign.Space { yield "sign or space"; }
     };
 }
 
@@ -88,6 +138,15 @@ impl SignHashable = Sign(std.hash.Hashable<Hasher>)
     }
 }
 
+impl SignFormat = Sign(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_aligned<Destination>(destination, sign_text(&self).as_bytes(), options = options);
+    }
+}
+
 /// Returns a number that tells the cases apart.
 internal func escaping_number(pos value: &Escaping) -> u8
 {
@@ -95,6 +154,15 @@ internal func escaping_number(pos value: &Escaping) -> u8
     {
         case Escaping.Raw { yield 0; }
         case Escaping.Quoted { yield 1; }
+    };
+}
+
+internal func escaping_text(pos value: &Escaping) -> string
+{
+    return match value
+    {
+        case Escaping.Raw { yield "raw"; }
+        case Escaping.Quoted { yield "quoted"; }
     };
 }
 
@@ -112,6 +180,15 @@ impl EscapingHashable = Escaping(std.hash.Hashable<Hasher>)
     func contribute(pos sink: &mut Hasher) -> unit
     {
         escaping_number(&self)(std.hash.Hashable<Hasher>).contribute(sink);
+    }
+}
+
+impl EscapingFormat = Escaping(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_aligned<Destination>(destination, escaping_text(&self).as_bytes(), options = options);
     }
 }
 
@@ -135,5 +212,43 @@ impl OptionsHashable = Options(std.hash.Hashable<Hasher>)
         self.alignment(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
         self.sign(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
         self.escaping(std.hash.Hashable<Hasher>).contribute(&mut sink.*);
+    }
+}
+
+internal func options_text(pos value: &Options) -> ByteSink
+{
+    let mut text: ByteSink = ByteSink();
+    let plain: Options = Options();
+
+    _ = text.write(radix_text(&value.radix).as_bytes());
+
+    if let ?precision = value.precision
+    {
+        _ = text.write(", precision ".as_bytes());
+        _ = precision(Format<ByteSink>).format(&mut text, &plain);
+    }
+
+    if value.width != 0
+    {
+        _ = text.write(", width ".as_bytes());
+        _ = value.width(Format<ByteSink>).format(&mut text, &plain);
+    }
+
+    for part in [alignment_text(&value.alignment), sign_text(&value.sign), escaping_text(&value.escaping)]
+    {
+        _ = text.write(", ".as_bytes());
+        _ = text.write(part.as_bytes());
+    }
+
+    return text;
+}
+
+/// Prints for example `decimal, width 8, right, sign always, raw`.
+impl OptionsFormat = Options(Format<Destination>)
+    with(Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return write_aligned<Destination>(destination, options_text(&self).as_bytes(), options = options);
     }
 }

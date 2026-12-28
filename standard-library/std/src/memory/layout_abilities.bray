@@ -55,3 +55,32 @@ impl MemoryLayoutErrorFormat = MemoryLayoutError(std.format.Format<Destination>)
         return internal std.format.write_failure<Destination>(destination, description, options = options);
     }
 }
+
+internal func layout_text(pos value: &MemoryLayout) -> std.format.ByteSink
+{
+    let mut text: std.format.ByteSink = std.format.ByteSink();
+    let plain: std.format.Options = std.format.Options();
+
+    _ = value.bytes(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+    _ = text.write(" bytes aligned to ".as_bytes());
+    _ = value.align(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+
+    return text;
+}
+
+/// Prints for example `16 bytes aligned to 8`.
+impl MemoryLayoutFormat = MemoryLayout(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_aligned<Destination>(
+            destination,
+            layout_text(&self).as_bytes(),
+            options = options
+        );
+    }
+}

@@ -2,7 +2,9 @@ trusted module bray.standard_library_tests.format;
 
 using std.format;
 using std.bytes;
+using std.hash;
 using std.io;
+using std.memory;
 using std.string;
 using std.testing;
 
@@ -629,4 +631,41 @@ func options_compare_every_choice()
     assert(ordinary != std.format.Options(sign = std.format.Sign.Space));
     assert(ordinary != std.format.Options(escaping = std.format.Escaping.Quoted));
     assert(std.format.Radix.HexadecimalLowercase != std.format.Radix.HexadecimalUppercase);
+}
+
+@test
+func options_and_layouts_print_and_hash_their_parts()
+{
+    let plain: std.format.Options = std.format.Options();
+
+    let wide: std.format.Options = std.format.Options(
+        precision = 2,
+        width = 8,
+        alignment = std.format.Alignment.Right,
+        sign = std.format.Sign.Always,
+    );
+
+    let layout: std.memory.MemoryLayout = std.testing.assert_ok<std.memory.MemoryLayout, std.memory.MemoryLayoutError>(
+        std.memory.layout_of<u64>(count = 2)
+    );
+
+    let mut text: std.format.ByteSink = std.format.ByteSink();
+
+    _ = wide(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+    _ = text.write("\n".as_bytes());
+    _ = layout(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+
+    let expected: string = "decimal, precision 2, width 8, right, sign always, raw\n16 bytes aligned to 8";
+
+    assert(text.as_bytes().* == expected.as_bytes().*);
+
+    let hash: u64 = std.hash.stable_hash<std.format.Options>(&plain);
+
+    assert(hash == std.hash.stable_hash<std.format.Options>(&std.format.Options()));
+    assert(hash != std.hash.stable_hash<std.format.Options>(&wide));
+
+    assert(
+        std.hash.stable_hash<std.memory.MemoryLayoutError>(&std.memory.MemoryLayoutError.SizeOverflow) !=
+            std.hash.stable_hash<std.memory.MemoryLayoutError>(&std.memory.MemoryLayoutError.UnsupportedAlignment)
+    );
 }
