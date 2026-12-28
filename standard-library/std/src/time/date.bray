@@ -67,12 +67,17 @@ struct Date
 
     internal static func parse_string(pos text: &string) -> Result<Date, ParseError>
     {
-        return Date.read_text(text.as_bytes());
+        return Date.parse_slice(text.as_slice());
     }
 
     internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Date, ParseError>
     {
-        return Date.read_text(text.as_bytes());
+        let mut reader: TemporalReader = TemporalReader(text.as_bytes());
+        let date: Date = try reader.read_date(has_long_years = true);
+
+        try reader.finish();
+
+        return Ok(date);
     }
 
     /// Reads an ISO 8601 date, such as `2026-08-30`. A year above 9999 has a sign and six digits.
@@ -80,16 +85,6 @@ struct Date
     {
         parse_string,
         parse_slice,
-    }
-
-    internal static func read_text(pos bytes: &[u8]) -> Result<Date, ParseError>
-    {
-        let mut reader: TemporalReader = TemporalReader(bytes);
-        let date: Date = try reader.read_date(has_long_years = true);
-
-        try reader.finish();
-
-        return Ok(date);
     }
 
     /// Returns the year.

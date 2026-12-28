@@ -33,12 +33,17 @@ struct TimeOfDay
 
     internal static func parse_string(pos text: &string) -> Result<TimeOfDay, ParseError>
     {
-        return TimeOfDay.read_text(text.as_bytes());
+        return TimeOfDay.parse_slice(text.as_slice());
     }
 
     internal static func parse_slice(pos text: std.string.TextSlice) -> Result<TimeOfDay, ParseError>
     {
-        return TimeOfDay.read_text(text.as_bytes());
+        let mut reader: TemporalReader = TemporalReader(text.as_bytes());
+        let time: TimeOfDay = try reader.read_time();
+
+        try reader.finish();
+
+        return Ok(time);
     }
 
     /// Reads an ISO 8601 time, such as `14:45:00` or `14:45:00.125`.
@@ -46,16 +51,6 @@ struct TimeOfDay
     {
         parse_string,
         parse_slice,
-    }
-
-    internal static func read_text(pos bytes: &[u8]) -> Result<TimeOfDay, ParseError>
-    {
-        let mut reader: TemporalReader = TemporalReader(bytes);
-        let time: TimeOfDay = try reader.read_time();
-
-        try reader.finish();
-
-        return Ok(time);
     }
 
     /// Returns the hour, from 0 to 23.
@@ -175,12 +170,17 @@ struct LocalDateTime
 
     internal static func parse_string(pos text: &string) -> Result<LocalDateTime, ParseError>
     {
-        return LocalDateTime.read_text(text.as_bytes());
+        return LocalDateTime.parse_slice(text.as_slice());
     }
 
     internal static func parse_slice(pos text: std.string.TextSlice) -> Result<LocalDateTime, ParseError>
     {
-        return LocalDateTime.read_text(text.as_bytes());
+        let mut reader: TemporalReader = TemporalReader(text.as_bytes());
+        let local: LocalDateTime = try reader.read_local(has_long_years = true);
+
+        try reader.finish();
+
+        return Ok(local);
     }
 
     /// Reads an ISO 8601 date and time, such as `2026-08-30T14:45:00`.
@@ -188,16 +188,6 @@ struct LocalDateTime
     {
         parse_string,
         parse_slice,
-    }
-
-    internal static func read_text(pos bytes: &[u8]) -> Result<LocalDateTime, ParseError>
-    {
-        let mut reader: TemporalReader = TemporalReader(bytes);
-        let local: LocalDateTime = try reader.read_local(has_long_years = true);
-
-        try reader.finish();
-
-        return Ok(local);
     }
 
     /// Returns the date.

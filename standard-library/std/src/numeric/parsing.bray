@@ -241,8 +241,8 @@ impl u8
 
     /// Reads an integer, which can start with a `+`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -278,8 +278,8 @@ impl u16
 
     /// Reads an integer, which can start with a `+`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -315,8 +315,8 @@ impl u32
 
     /// Reads an integer, which can start with a `+`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -352,8 +352,8 @@ impl u64
 
     /// Reads an integer, which can start with a `+`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -389,8 +389,8 @@ impl u128
 
     /// Reads an integer, which can start with a `+`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -426,8 +426,8 @@ impl i8
 
     /// Reads an integer, which can start with a `+` or `-`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -463,8 +463,8 @@ impl i16
 
     /// Reads an integer, which can start with a `+` or `-`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -500,8 +500,8 @@ impl i32
 
     /// Reads an integer, which can start with a `+` or `-`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -537,8 +537,8 @@ impl i64
 
     /// Reads an integer, which can start with a `+` or `-`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -574,8 +574,8 @@ impl i128
 
     /// Reads an integer, which can start with a `+` or `-`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -611,8 +611,8 @@ impl usize
 
     /// Reads an integer, which can start with a `+`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
@@ -648,8 +648,8 @@ impl isize
 
     /// Reads an integer, which can start with a `+` or `-`.
     ///
-    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to 36
-    /// is a bug that panics.
+    /// A digit above 9 is a letter in either case. The radix is 10 without an argument for it. One that isn't from 2 to
+    /// 36 is a bug that panics.
     overload parse =
     {
         parse_string,
