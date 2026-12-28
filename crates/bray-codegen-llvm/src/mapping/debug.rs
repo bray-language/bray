@@ -1,29 +1,20 @@
-use std::collections::BTreeMap;
-
 use bray_codegen::{CodegenMappings, DebugInformationMode};
 use bray_ir::MirSourceAnchor;
 use bray_target::ObjectFormat;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
 use inkwell::debug_info::{
-    AsDIScope, DICompileUnit, DIFile, DIFlags, DIFlagsConstants, DISubprogram, DWARFEmissionKind, DWARFSourceLanguage,
+    AsDIScope, DICompileUnit, DIFlags, DIFlagsConstants, DISubprogram, DWARFEmissionKind, DWARFSourceLanguage,
     DebugInfoBuilder,
 };
 use inkwell::module::{FlagBehavior, Module};
 use inkwell::values::FunctionValue;
 
-#[derive(Clone, Copy)]
-struct LlvmDebugLocation<'context> {
-    file: DIFile<'context>,
-    line: u32,
-    column: u32,
-}
-
 pub(crate) struct LlvmDebugInfo<'context> {
     context: &'context Context,
     builder: DebugInfoBuilder<'context>,
     compile_unit: DICompileUnit<'context>,
-    locations: BTreeMap<MirSourceAnchor, LlvmDebugLocation<'context>>,
+    mappings: &'context CodegenMappings,
     optimized: bool,
 }
 
@@ -35,20 +26,22 @@ impl<'context> LlvmDebugInfo<'context> {
         linkage_name: &str,
         source: &MirSourceAnchor,
     ) -> Option<DISubprogram<'context>> {
-        let location = self.locations.get(source).copied()?;
+        let location = self.mappings.debug_location(source)?;
+        let file = self.builder.create_file(location.file().path(), "");
+        let line = location.line().get();
 
-        let function_type = self.builder.create_subroutine_type(location.file, None, &[], DIFlags::ZERO);
+        let function_type = self.builder.create_subroutine_type(file, None, &[], DIFlags::ZERO);
 
         let subprogram = self.builder.create_function(
             self.compile_unit.as_debug_info_scope(),
             display_name,
             Some(linkage_name),
-            location.file,
-            location.line,
+            file,
+            line,
             function_type,
             false,
             true,
-            location.line,
+            line,
             DIFlags::ZERO,
             self.optimized,
         );
@@ -64,7 +57,7 @@ impl<'context> LlvmDebugInfo<'context> {
         scope: DISubprogram<'context>,
         source: &MirSourceAnchor,
     ) {
-        let Some(location) = self.locations.get(source) else {
+        let Some(location) = self.mappings.debug_location(source) else {
             builder.unset_current_debug_location();
 
             return;
@@ -72,8 +65,8 @@ impl<'context> LlvmDebugInfo<'context> {
 
         let location = self.builder.create_debug_location(
             self.context,
-            location.line,
-            location.column,
+            location.line().get(),
+            location.column().get(),
             scope.as_debug_info_scope(),
             None,
         );
@@ -89,7 +82,7 @@ impl<'context> LlvmDebugInfo<'context> {
 pub(crate) fn create_debug_metadata<'context>(
     context: &'context Context,
     module: &Module<'context>,
-    mappings: &CodegenMappings,
+    mappings: &'context CodegenMappings,
     mode: DebugInformationMode,
     optimized: bool,
     object_format: ObjectFormat,
@@ -138,29 +131,11 @@ pub(crate) fn create_debug_metadata<'context>(
         "",
     );
 
-    let mut files = BTreeMap::new();
-    let mut locations = BTreeMap::new();
-
-    for location in mappings.debug_locations() {
-        let path = location.file().path();
-
-        let file = *files.entry(path.to_owned()).or_insert_with(|| builder.create_file(path, ""));
-
-        locations.insert(
-            location.anchor().clone(),
-            LlvmDebugLocation {
-                file,
-                line: location.line().get(),
-                column: location.column().get(),
-            },
-        );
-    }
-
     Some(LlvmDebugInfo {
         context,
         builder,
         compile_unit,
-        locations,
+        mappings,
         optimized,
     })
 }

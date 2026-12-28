@@ -112,16 +112,19 @@ fn other_choices(
         .iter()
         .filter_map(|satisfied| {
             let choice = match satisfied.choice() {
-                ConstraintChoice::Implementation { implementation, nested } => {
+                ConstraintChoice::Implementation { implementation, nested, .. } => {
                     let nested = other_choices(nested, participating);
 
-                    if nested.is_empty() && participating.contains(implementation) {
+                    let is_own = participating.contains(implementation);
+
+                    if is_own && nested.is_empty() {
                         return None;
                     }
 
                     ConstraintChoice::Implementation {
                         implementation: *implementation,
                         nested: nested.into(),
+                        is_own,
                     }
                 }
                 choice @ ConstraintChoice::Constraint { .. } => choice.clone(),

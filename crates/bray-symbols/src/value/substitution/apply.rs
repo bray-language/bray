@@ -1,13 +1,9 @@
 use super::context::{Substitution, SubstitutionMap};
 
 use crate::value::{
-    ConstantTermData, ConstantTermId, ConstantValueId, GenericArgument, GenericSubstitutionId, SemanticValueStore,
-    SemanticValueStoreError, TypeData, TypeId,
+    ConstantTermId, ConstantValueId, GenericSubstitutionId, SemanticValueStore, SemanticValueStoreError, TypeId,
 };
-use crate::{
-    ConstraintChoice, GenericParameterSymbolId, GenericSubstitutionData, IdMap, SatisfiedConstraint, SemanticValue,
-    SymbolIds,
-};
+use crate::{IdMap, SemanticValue, SymbolIds};
 
 impl SemanticValueStore {
     /// Applies one generic substitution throughout a canonical semantic type.
@@ -96,50 +92,6 @@ impl SemanticValueStore {
         let substitution = self.generic_substitution_data(substitution);
 
         SubstitutionMap::new(self, &Substitution::Generic(substitution)).trait_application(&application)
-    }
-
-    /// Replaces the choices that refer to constraints for which `outer` has arguments.
-    pub(super) fn substitute_choices(
-        &self,
-        choices: &[SatisfiedConstraint],
-        outer: &GenericSubstitutionData,
-    ) -> Vec<SatisfiedConstraint> {
-        choices
-            .iter()
-            .filter_map(|satisfied| {
-                let choice = match satisfied.choice() {
-                    ConstraintChoice::Implementation { implementation, nested } => ConstraintChoice::Implementation {
-                        implementation: *implementation,
-                        nested: self.substitute_choices(nested, outer).into(),
-                    },
-                    ConstraintChoice::Constraint { constraint, parameter } => match outer.choice(constraint) {
-                        // The nested choices are shared.
-                        Some(choice) => choice.clone(),
-                        // Without a stated choice, the package that supplies the argument selects the implementation.
-                        None if self.replaces_parameter(outer, *parameter) => return None,
-                        None => satisfied.choice().clone(),
-                    },
-                };
-
-                Some(SatisfiedConstraint::new(*satisfied.constraint(), choice))
-            })
-            .collect()
-    }
-
-    /// Whether a substitution has an argument for a parameter other than the parameter itself.
-    fn replaces_parameter(&self, substitution: &GenericSubstitutionData, parameter: GenericParameterSymbolId) -> bool {
-        match (substitution.argument_for(parameter), parameter) {
-            (None, _) => false,
-            (Some(GenericArgument::Type(ty)), GenericParameterSymbolId::Type(parameter)) => {
-                *self.type_data(ty) != TypeData::TypeParameter(parameter)
-            }
-            (Some(GenericArgument::Constant(term)), GenericParameterSymbolId::Const(parameter)) => {
-                *self.constant_term_data(term) != ConstantTermData::Parameter(parameter)
-            }
-            (Some(argument), parameter) => {
-                panic!("an argument has the kind of its parameter: {argument:?}, {parameter:?}")
-            }
-        }
     }
 }
 
