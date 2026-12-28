@@ -10,6 +10,8 @@ const API: &str = r#"
     trait Converts<T> { func convert() -> T; }
     trait Limited<const LIMIT: i32> { func limit() -> i32; }
     trait Pairs<A, B> { func first() -> A?; }
+    trait MaybeLabels { func maybe() -> i32?; }
+    trait SureLabels = MaybeLabels { func maybe() -> i32; }
     trait Fails { func failing() -> Result<i32, i32>; }
 
     struct Widget { size: i32; }
@@ -17,6 +19,8 @@ const API: &str = r#"
     struct Wrapper<T> { value: T; }
 
     impl WidgetLabels = Widget(Labels) { func label() -> i32 { return 1; } }
+    impl WidgetMaybeLabels = Widget(MaybeLabels) { func maybe() -> i32? { return none; } }
+    impl PlainMaybeLabels = Plain(MaybeLabels) { func maybe() -> i32 { return 1; } }
     impl WidgetLimited = Widget(Limited<N>) { func limit() -> i32 { return N; } }
     impl WidgetPairs = Widget(Pairs<Z, A>) { func first() -> Z? { return none; } }
     impl WidgetFails = Widget(Fails) { func failing() -> Result<i32, i32> { return Ok(1); } }
@@ -72,6 +76,7 @@ const NAMES: &str = "
     using example.package.api.Labels;
     using example.package.api.Limited;
     using example.package.api.Pairs;
+    using example.package.api.SureLabels;
     using example.package.api.Widget;
     using example.package.api.Wrapper;
     using example.package.api.plain;
@@ -153,6 +158,143 @@ fn a_use_of_an_implementation_that_is_not_imported_names_it() {
         );
 
         assert_eq!(errors(&format!("using {name};"), body), [], "{body}");
+    }
+}
+
+/// Returns the errors of a function that calls the declarations of a program with a `Widget` or a `Plain`.
+fn call_errors(declarations: &str, call: &str) -> Vec<(DiagnosticKind, String)> {
+    errors(
+        declarations,
+        &format!("let widget = example.package.api.widget(); let plain = example.package.api.plain(); _ = {call};"),
+    )
+}
+
+#[test]
+fn a_call_names_the_implementation_that_its_constraint_lacks() {
+    let declarations = "
+        struct Tag {}
+
+        impl Tag
+        {
+            func label_of<T>(pos value: &T) -> i32 with(T: example.package.api.Labels) { return value.label(); }
+        }
+
+        func labeled<T>(pos value: &T) -> i32 with(T: example.package.api.Labels) { return value.label(); }
+        func tagged<T>(pos value: &T, pos tag: &Tag) -> i32 with(T: example.package.api.Labels) { return 1; }
+        func numbered(pos value: i32) -> i32 { return value; }
+
+        func named<T>(pos value: &T) -> i32 with(T: example.package.api.Labels) { return 1; }
+
+        overload one_of = { labeled, numbered, }
+        overload either = { tagged, named, }
+    ";
+
+    for call in [
+        "labeled(&widget)",
+        "Tag {}.label_of(&widget)",
+        "labeled<example.package.api.Widget>(&widget)",
+        "one_of(&widget)",
+        "either(&widget)",
+    ] {
+        let found = call_errors(declarations, call);
+
+        let [(DiagnosticKind::CheckingImplementationNotImported, message)] = found.as_slice() else {
+            panic!("{call}: {found:?}");
+        };
+
+        assert!(message.contains("WidgetLabels"), "{call}: {message}");
+    }
+}
+
+#[test]
+fn a_call_that_an_import_does_not_help_with_names_no_implementation() {
+    let declarations = "
+        struct Tag {}
+
+        trait Own { func own() -> i32; }
+
+        impl Tag
+        {
+            mut func change<T>(pos value: &T) -> i32 with(T: example.package.api.Labels) { return 1; }
+        }
+
+        func labeled<T>(pos value: &T) -> i32 with(T: example.package.api.Labels) { return value.label(); }
+        func tagged<T>(pos value: &T, pos tag: &Tag) -> i32 with(T: example.package.api.Labels) { return 1; }
+        func numbered(pos value: i32) -> i32 { return value; }
+        func whole<T>(pos value: &T) -> i32 with(T: example.package.api.Labels, integer<T>()) { return 1; }
+        func owned<T>(pos value: &T) -> i32 with(T: example.package.api.Labels, T: Own) { return 1; }
+        func large<T, const N: i32>(pos value: &T) -> i32 with(T: example.package.api.Labels, N > 5) { return 1; }
+        func sure<T>(pos value: &T) -> i32 with(T: example.package.api.SureLabels) { return 1; }
+        func other_element<T>(pos value: &T) -> i32
+        with(T(ElementIndex<i32>).Output == bool, T: ElementIndex<i32>)
+        {
+            return 1;
+        }
+        func labeled_element<T>(pos value: &T) -> i32
+        with(T: ElementIndex<i32>, T(ElementIndex<i32>).Output: example.package.api.Labels)
+        {
+            return 1;
+        }
+
+        overload mixed = { tagged, numbered, }
+    ";
+
+    for call in [
+        "labeled(&plain)",
+        "labeled(&missing)",
+        "mixed(&widget)",
+        "mixed(&widget, 1)",
+        "tagged(&widget)",
+        "labeled<example.package.api.Widget>(&widget, 2)",
+        "labeled<example.package.api.Widget>(other = &widget)",
+        "{ let tag: Tag = {}; yield tag.change(&widget); }",
+        "whole(&widget)",
+        "owned(&widget)",
+        "large<example.package.api.Widget, 1>(&widget)",
+        "sure(&widget)",
+        "other_element(&widget)",
+        "labeled_element(&widget)",
+    ] {
+        let found = call_errors(declarations, call);
+
+        assert_eq!(found.len(), 1, "{call}: {found:?}");
+
+        assert_ne!(
+            found[0].0,
+            DiagnosticKind::CheckingImplementationNotImported,
+            "{call}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_call_names_an_implementation_that_other_constraints_build_on() {
+    let declarations = "
+        func counted<T>(pos value: &T) -> i32
+        with(
+            T: ElementIndex<i32>,
+            T(ElementIndex<i32>).Output == i32,
+        )
+        {
+            return 1;
+        }
+
+        func sure<T>(pos value: &T) -> i32 with(T: example.package.api.SureLabels) { return 1; }
+        func large<T, const N: i32>(pos value: &T) -> i32 with(T: example.package.api.Labels, N > 5) { return 1; }
+    ";
+
+    for (call, implementation) in [
+        ("counted(&widget)", "WidgetElements"),
+        ("sure(&plain)", "PlainMaybeLabels"),
+        ("large<example.package.api.Widget, 6>(&widget)", "WidgetLabels"),
+    ] {
+        let found = call_errors(declarations, call);
+
+        let [(DiagnosticKind::CheckingImplementationNotImported, message)] = found.as_slice() else {
+            panic!("{call}: {found:?}");
+        };
+
+        assert!(message.contains(implementation), "{call}: {message}");
     }
 }
 

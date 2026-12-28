@@ -8,10 +8,9 @@ use bray_symbols::{
 };
 
 use crate::representation::representation_type;
-use crate::typing::expression::is_boolean_result_operator;
 use crate::typing::inference::{
     given_values, has_default_type, has_type_by_itself, is_absence, is_never, makes_present_value, part_values,
-    possible_values,
+    possible_values, same_type_operands,
 };
 use crate::{CallableCandidate, CheckerRequestContext, CheckerUnitView};
 
@@ -313,18 +312,6 @@ where
 {
     matches!(request.view().expression(value), Some(BoundExpression::Structured(structured))
         if structured.kind() == BoundStructuredExpressionKind::Tuple)
-}
-
-/// Returns the operands of an operation whose type is the type of its operands, such as `1 + 2`.
-fn same_type_operands<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> &[BoundExpressionId]
-where
-    C: CheckerRequestContext + ?Sized,
-{
-    match request.view().expression(value) {
-        Some(BoundExpression::Unary(unary)) if !is_boolean_result_operator(unary.operator()) => unary.operands(),
-        Some(BoundExpression::Binary(binary)) if !is_boolean_result_operator(binary.operator()) => binary.operands(),
-        _ => &[],
-    }
 }
 
 /// Whether the type of an argument is only a default. An operand that never returns or that has no type by itself says

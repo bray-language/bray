@@ -12,7 +12,7 @@ use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeC
 use super::super::built_in_operator::{self};
 use super::super::generic_inference::InferenceFailure;
 use super::super::pattern_reference::PreparedPatternReferences;
-use crate::typing::inference::{ExpressionTypeSession, SessionProgress, has_reported_part};
+use crate::typing::inference::{ExpressionTypeInput, ExpressionTypeSession, SessionProgress, has_reported_part};
 use crate::typing::representation::is_unsized;
 use crate::typing::selection::CallableSelectionRequest;
 use crate::{
@@ -25,6 +25,7 @@ use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
+use super::unimported::unimported_implementation_error;
 use super::view::formed_views;
 
 pub(in crate::typing::expression) fn converge<C>(
@@ -213,6 +214,7 @@ pub(in crate::typing::expression) fn final_selections<C>(
     type_diagnostics: &mut DiagnosticBag,
     references: &PreparedPatternReferences,
     prepared: &SelectedExpressions<'_>,
+    input: &ExpressionTypeInput,
 ) -> crate::CheckerQueryResult<Option<(Vec<SemanticSelectionEntry>, DiagnosticBag)>, C::UpstreamError>
 where
     C: CheckerRequestContext
@@ -243,6 +245,7 @@ where
         let has_reported_argument = has_reported_argument(
             request,
             types,
+            input,
             &references.deferred,
             || type_diagnostics.errors().chain(references.diagnostics.errors()),
             prepared_call,
@@ -254,7 +257,7 @@ where
         let mut candidates = materialized.candidates;
 
         if materialized.is_incomplete
-            && (has_reported_argument || materialized.rejection_hint.is_some())
+            && (has_reported_argument || materialized.rejections.hint.is_some())
             && let Some(BoundExpression::Call(call)) = request.view().expression(prepared_call.expression)
         {
             candidates
@@ -286,15 +289,15 @@ where
                 for diagnostic in selection_diagnostics {
                     let is_rejected = diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate;
 
-                    if (takes_unsized || can_take_reported)
-                        && (is_rejected || diagnostic.kind() == DiagnosticKind::CheckingIncompatibleCandidate)
-                    {
+                    let is_mismatch = is_rejected || diagnostic.kind() == DiagnosticKind::CheckingIncompatibleCandidate;
+
+                    if (takes_unsized || can_take_reported) && is_mismatch {
                         continue;
                     }
 
                     // Nothing says what the call needs while its callee or an argument has no type.
                     let is_unexplained = matches!(
-                        materialized.rejection_hint,
+                        materialized.rejections.hint,
                         None | Some(CandidateRejection::GenericArguments(_))
                     );
 
@@ -309,9 +312,22 @@ where
                         call_callee(request, prepared_call).chain(call_arguments(request, prepared_call)),
                     );
 
-                    diagnostics.add(match materialized.rejection_hint {
-                        Some(rejection) => explained(request, diagnostic, rejection)?,
-                        None => diagnostic,
+                    let unimported = if is_mismatch && input.names_unimported() {
+                        unimported_implementation_error(
+                            request,
+                            types,
+                            prepared_call,
+                            &prepared.member_targets,
+                            &materialized.rejections.unmet,
+                        )?
+                    } else {
+                        None
+                    };
+
+                    diagnostics.add(match (unimported, materialized.rejections.hint) {
+                        (Some(unimported), _) => unimported,
+                        (None, Some(rejection)) => explained(request, diagnostic, rejection)?,
+                        (None, None) => diagnostic,
                     });
                 }
 
@@ -411,6 +427,7 @@ where
 fn has_reported_argument<'diagnostics, C, Errors>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
+    input: &ExpressionTypeInput,
     untyped_names: &BTreeSet<BoundExpressionId>,
     errors: impl Fn() -> Errors,
     prepared: &PreparedCall,
@@ -428,11 +445,19 @@ where
         bound => bound.is_some_and(BoundExpression::is_recovered),
     };
 
+    // The selection of an operation reports its own error, and gives the operation a type with an error.
+    let has_failed_operation = |id| input.evidence_of(id).any(|ty| request.semantic_values().type_has_error(ty));
+
     call_arguments(request, prepared).any(|argument| {
         has_reported_name(argument)
             || matches!(request.view().expression(argument), Some(BoundExpression::Call(call)) if has_reported_name(call.callee()))
             || is_recovered(argument)
-                && (names_any(request, argument, untyped_names) || has_reported_part(request, argument, errors()))
+                && (names_any(request, argument, untyped_names)
+                    || has_reported_part(request, argument, errors())
+                    || request
+                        .view()
+                        .expressions_in(argument)
+                        .any(|(part, _)| has_reported_name(part) || has_failed_operation(part)))
     })
 }
 
@@ -508,7 +533,7 @@ where
     })
 }
 
-fn select_prepared_call<C>(
+pub(super) fn select_prepared_call<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
     prepared: &PreparedCall,

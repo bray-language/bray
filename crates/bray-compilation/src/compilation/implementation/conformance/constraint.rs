@@ -55,7 +55,11 @@ impl Compilation {
 
             let known = known.as_ref().expect("the conditions were just found");
 
-            if self.static_condition_outcome(constraint, known, cancellation)? == ProofOutcome::Proven {
+            // A recovered outcome has an error of its own.
+            if matches!(
+                self.static_condition_outcome(constraint, known, cancellation)?,
+                ProofOutcome::Proven | ProofOutcome::Recovered
+            ) {
                 continue;
             }
 

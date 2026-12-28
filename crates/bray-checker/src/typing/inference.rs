@@ -35,4 +35,5 @@ pub(crate) use session::{ExpressionTypeSession, SessionProgress};
 pub(crate) use unresolved::has_reported_part;
 pub(crate) use values::{
     element_values, given_values, has_type_by_itself, is_absence, is_never, makes_value, part_values, possible_values,
+    same_type_operands,
 };

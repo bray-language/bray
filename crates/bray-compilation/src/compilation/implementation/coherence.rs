@@ -9,9 +9,10 @@ use bray_diagnostics::{
     DiagnosticResult, DiagnosticType,
 };
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSymbolId,
-    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, ParticipatingImplementation,
-    SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, diagnostic_symbol_kind,
+    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSelectionCandidate,
+    ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId,
+    ParticipatingImplementation, SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, TraitSymbolId,
+    diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -141,32 +142,12 @@ impl Compilation {
                     let overlap = self.headers_overlap([left, right], implementation_headers_overlap, cancellation)?;
 
                     if overlap == Overlap::Always {
-                        let left_context =
-                            self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
-
-                        let right_context =
-                            self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
-
-                        // A source implementation with the key of a built-in one adds nothing.
-                        let note = |other: Option<&ParticipatingImplementation>| {
-                            if other.is_some_and(|other| {
-                                other.evidence().kind() == ImplementationParticipationKind::CompilerKnown
-                            }) {
-                                DiagnosticNoteKind::UseBuiltInImplementation
-                            } else {
-                                DiagnosticNoteKind::SeparateOverlappingImplementations
-                            }
-                        };
-
-                        add_conflict(
-                            &mut diagnostics,
+                        diagnostics.add_range(self.overlap_diagnostics(
+                            [(left, left_participant), (right, right_participant)],
                             symbols,
-                            DiagnosticKind::CheckingOverlappingImplementation,
-                            [
-                                (left_participant, &left_context, note(right_participant)),
-                                (right_participant, &right_context, note(left_participant)),
-                            ],
-                        );
+                            imported,
+                            cancellation,
+                        )?);
 
                         continue;
                     }
@@ -257,6 +238,83 @@ impl Compilation {
         }
 
         Ok(Overlap::Always)
+    }
+
+    /// Returns the errors of the first two implementations that give a type the same trait. A use of such a type and trait has them
+    /// too, because it has no implementation until the overlap is gone. They equal the errors that the check of the
+    /// implementations reports, so each appears once.
+    pub(super) fn ambiguous_implementation_diagnostics(
+        &self,
+        definition: TraitSymbolId,
+        candidates: &[ImplementationSelectionCandidate],
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
+        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let index = self.implementation_header_index(definition, cancellation)?;
+        let values = self.semantic_value_store()?;
+        let symbols = self.symbol_graph()?;
+        let binding_context = self.binding_context(cancellation)?;
+        let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
+
+        let side = |candidate: &ImplementationSelectionCandidate| {
+            let implementation = values.implementation_instance_data(candidate.instance()).definition();
+
+            let header = index
+                .value()
+                .header(implementation)
+                .expect("a selected implementation has a header");
+
+            let participant = participation
+                .value()
+                .implementations()
+                .iter()
+                .find(|participant| participant.implementation() == implementation);
+
+            (header, participant)
+        };
+
+        let [first, second, ..] = candidates else {
+            panic!("an ambiguity has at least two implementations: {candidates:?}");
+        };
+
+        self.overlap_diagnostics([side(first), side(second)], symbols, imported, cancellation)
+    }
+
+    /// Returns the errors of two implementations that overlap.
+    fn overlap_diagnostics(
+        &self,
+        [(left, left_participant), (right, right_participant)]: [(&ImplementationHeader, Option<&ParticipatingImplementation>);
+            2],
+        symbols: &SymbolGraph,
+        imported: Option<&ImportedSymbolSkeleton>,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticBag, FactQueryError> {
+        let left_context = self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
+        let right_context = self.implementation_diagnostic_context(right, symbols, imported, cancellation)?;
+
+        // A source implementation with the key of a built-in one adds nothing.
+        let note = |other: Option<&ParticipatingImplementation>| {
+            if other.is_some_and(|other| other.evidence().kind() == ImplementationParticipationKind::CompilerKnown) {
+                DiagnosticNoteKind::UseBuiltInImplementation
+            } else {
+                DiagnosticNoteKind::SeparateOverlappingImplementations
+            }
+        };
+
+        let mut diagnostics = DiagnosticBag::new();
+
+        add_conflict(
+            &mut diagnostics,
+            symbols,
+            DiagnosticKind::CheckingOverlappingImplementation,
+            [
+                (left_participant, &left_context, note(right_participant)),
+                (right_participant, &right_context, note(left_participant)),
+            ],
+        );
+
+        Ok(diagnostics)
     }
 
     fn implementation_diagnostic_context(
@@ -603,6 +661,14 @@ fn bind_surface_path(
         | MemberLookupResult::Inaccessible(_)
         | MemberLookupResult::Malformed(_) => Ok(None),
     }
+}
+
+/// Whether something has no implementation because several of them overlap. The implementations have the error.
+pub(in crate::compilation) fn has_overlap(diagnostics: &DiagnosticBag) -> bool {
+    diagnostics
+        .by_kind(DiagnosticKind::CheckingOverlappingImplementation)
+        .next()
+        .is_some()
 }
 
 /// Reports a conflict at the place of each implementation: its declaration, or the first `using` that brings it in.

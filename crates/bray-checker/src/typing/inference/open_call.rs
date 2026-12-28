@@ -5,6 +5,45 @@ use bray_bound_tree::{AnyBoundNodeId, BoundExpression, BoundExpressionId, BoundW
 use super::values::has_type_by_itself;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
+/// How far the calls of a check are that have no type yet.
+#[derive(Default)]
+pub(super) struct CallProgress {
+    /// The calls whose arguments never get a type that they don't have by now.
+    finals: BTreeSet<BoundExpressionId>,
+    /// The final calls that had no type once everything around them was known.
+    failed: BTreeSet<BoundExpressionId>,
+}
+
+impl CallProgress {
+    /// Lets some calls stop waiting for the types that their arguments don't have by now.
+    pub(super) fn make_final(&mut self, calls: impl IntoIterator<Item = BoundExpressionId>) {
+        self.finals.extend(calls);
+    }
+
+    pub(super) fn is_final(&self, call: BoundExpressionId) -> bool {
+        self.finals.contains(&call)
+    }
+
+    /// Notes the final calls among some calls that have no type, and returns whether there is a new one.
+    pub(super) fn fail_final_calls(&mut self, open_calls: &BTreeSet<BoundExpressionId>) -> bool {
+        let before = self.failed.len();
+
+        self.failed.extend(open_calls.intersection(&self.finals));
+
+        self.failed.len() != before
+    }
+
+    /// Whether a call selected no candidate although its arguments had all their types.
+    pub(super) fn has_failed(&self, call: BoundExpressionId) -> bool {
+        self.failed.contains(&call)
+    }
+
+    /// Returns a number that grows with each step.
+    pub(super) fn revision(&self) -> u64 {
+        (self.finals.len() + self.failed.len()) as u64
+    }
+}
+
 /// The expressions in one call whose type is still open.
 struct OpenCall {
     expression: BoundExpressionId,

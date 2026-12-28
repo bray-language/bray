@@ -61,8 +61,9 @@ pub use context::{
     GenericConstraintScope, ImplementationHookResolution,
 };
 pub use diagnostic::{
-    declaration_path, diagnostic_borrow_kind, diagnostic_declaration_path, diagnostic_generic_argument,
-    diagnostic_generic_parameter, diagnostic_type, diagnostic_type_within, is_default_storage,
+    anchor_diagnostics, declaration_path, diagnostic_borrow_kind, diagnostic_declaration_path,
+    diagnostic_generic_argument, diagnostic_generic_parameter, diagnostic_type, diagnostic_type_within,
+    is_default_storage, unimported_implementation_diagnostic,
 };
 pub(crate) use execution_guarantees::PlaceRoot;
 pub use execution_guarantees::{
