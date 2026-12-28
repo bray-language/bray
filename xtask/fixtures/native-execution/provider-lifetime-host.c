@@ -100,15 +100,10 @@ extern uint32_t bray_allocation_probe_end(uint32_t);
 extern void bray_allocation_probe_snapshot(unsigned*, unsigned*, size_t*, size_t*);
 // Attaches the incident to the primary report in place and leaves the incident empty.
 extern void bray_runtime_panic_report_suppression(provider_report*, provider_report*);
-typedef struct
-{
-    size_t records;
-    const void* shapes;
-    size_t shape_count;
-} provider_bundle;
-extern void bray_runtime_outgoing_admission(const provider_bundle*, struct provider_outcome*);
+// An owner without a frame passes no frame descriptors.
+extern void bray_runtime_outgoing_admission(size_t records, const void* frames, struct provider_outcome*);
 extern void bray_runtime_outgoing_retention(struct provider_outcome*);
-extern void bray_runtime_outgoing_discharge(const provider_bundle*);
+extern void bray_runtime_outgoing_discharge(size_t records, const void* frames);
 
 static provider_report take_primary(provider_report* report)
 {
@@ -292,13 +287,11 @@ static void check_mixed_reports(const char* first, const char* second)
 
         // Native composition admits its outgoing record before accepting the
         // second primary, just as generated suppression does.
-        const provider_bundle bundle = {1, NULL, 0};
-
         if (index == 1)
         {
             struct provider_outcome admission = {0};
 
-            bray_runtime_outgoing_admission(&bundle, &admission);
+            bray_runtime_outgoing_admission(1, NULL, &admission);
             assert(admission.state == 0);
         }
 
@@ -310,7 +303,7 @@ static void check_mixed_reports(const char* first, const char* second)
 
             assert(failure.report.reserved == 0);
             bray_runtime_outgoing_retention(&failure);
-            bray_runtime_outgoing_discharge(&bundle);
+            bray_runtime_outgoing_discharge(1, NULL);
             assert(failure.report.reserved != 0);
             reports[index] = failure.report;
         }

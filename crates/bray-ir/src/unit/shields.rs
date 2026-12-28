@@ -7,7 +7,7 @@ use bray_runtime_interface::RuntimeAbiRole;
 use crate::{MirBlockId, MirCallTarget, MirOperationId, MirOperationKind, MirTerminatorKind, MirUnit};
 
 /// Returns shield entries and exits that can be omitted because every operation they shield
-/// runs only cancellation-free lifecycles and local data movement.
+/// runs only cancellation-free functions and local data movement.
 ///
 /// A shield only delays observation of current-run cancellation. When nothing between an entry
 /// and its exits can observe cancellation, the shield has no observable effect. Entries and exits
@@ -100,7 +100,6 @@ fn shielded_exits(
 
             let kind = unit.operation(*operation).expect("MIR block retains its operations").kind();
 
-            // A nested entry is a call like any other, so it is never local.
             unobservable &= match kind {
                 MirOperationKind::Store { .. }
                 | MirOperationKind::Borrow { .. }
@@ -114,11 +113,14 @@ fn shielded_exits(
                 | MirOperationKind::NullableQuery(_)
                 | MirOperationKind::PatternProjection { .. }
                 | MirOperationKind::SuppressReport { .. }
-                | MirOperationKind::ReportPanic { .. } => true,
+                | MirOperationKind::ReportPanic { .. }
+                | MirOperationKind::AdmitOutgoing { .. }
+                | MirOperationKind::DischargeOutgoing { .. } => true,
                 MirOperationKind::ReleaseBuffer { .. }
                 | MirOperationKind::ReleaseOwnedStorage { .. }
                 | MirOperationKind::Destroy { .. }
-                | MirOperationKind::Cleanup { .. } => cancellation_free(*operation),
+                | MirOperationKind::Cleanup { .. }
+                | MirOperationKind::Call(_) => cancellation_free(*operation),
                 _ => false,
             };
         }
@@ -133,6 +135,8 @@ fn shielded_exits(
                 | MirTerminatorKind::Switch { .. }
                 | MirTerminatorKind::BeginCleanup(_)
                 | MirTerminatorKind::ContinueCleanup(_)
+                // Its call is the last operation of the block.
+                | MirTerminatorKind::CheckCallOutcome { .. }
                 // A shielded failure route continues into its cleanup without observing cancellation.
                 | MirTerminatorKind::Panic { .. }
                 | MirTerminatorKind::CancelCurrentRun { .. }

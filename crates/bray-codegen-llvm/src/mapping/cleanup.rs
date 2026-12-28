@@ -25,15 +25,14 @@ pub(crate) fn descriptor_value<'context>(
     ])
 }
 
-/// Returns the address and the number of the descriptors that admit the frames of `requirements`. A synchronous
-/// invocation has no frame.
-pub(crate) fn descriptors<'context>(
+/// Returns the address of the descriptors of all frames that end an owner with `requirements`, or null if it has none.
+/// A synchronous invocation has no frame.
+pub(crate) fn frames<'context>(
     module: &Module<'context>,
     builder: &inkwell::builder::Builder<'context>,
     requirements: &[bray_codegen::CodegenCleanupRequirement],
     types: &super::LlvmTypeMappings<'context, '_>,
-) -> Result<(inkwell::values::PointerValue<'context>, inkwell::values::IntValue<'context>), bray_codegen::CodegenFailure>
-{
+) -> Result<inkwell::values::PointerValue<'context>, bray_codegen::CodegenFailure> {
     use bray_codegen::CodegenFailure;
 
     let context = types.context();
@@ -45,19 +44,15 @@ pub(crate) fn descriptors<'context>(
         .map(|requirement| storage_descriptor(module, types.mappings(), requirement.callable()).as_pointer_value())
         .collect::<Vec<_>>();
 
-    let count = crate::native::pointer_integer_type(context, types.target())
-        .const_int(u64::try_from(globals.len()).expect("descriptor count fits native ABI"), false);
-
     // One descriptor is an array of one descriptor.
-    if let [global] = globals[..] {
-        return Ok((global, count));
-    }
-
-    if globals.is_empty() {
-        return Ok((context.ptr_type(inkwell::AddressSpace::default()).const_null(), count));
+    match globals[..] {
+        [] => return Ok(context.ptr_type(inkwell::AddressSpace::default()).const_null()),
+        [global] => return frame_slice(builder, global, 1, types),
+        _ => {}
     }
 
     let ty = descriptor.array_type(u32::try_from(globals.len()).expect("cleanup descriptor count fits native array"));
+    let count = u64::try_from(globals.len()).expect("descriptor count fits native ABI");
     let mut value = ty.get_undef();
 
     for (index, global) in (0..).zip(globals) {
@@ -75,43 +70,33 @@ pub(crate) fn descriptors<'context>(
 
     builder.build_store(pointer, value).map_err(CodegenFailure::backend_library)?;
 
-    Ok((pointer, count))
+    frame_slice(builder, pointer, count, types)
 }
 
-pub(crate) fn bundle<'context>(
+/// Returns the address of a slice of `count` frame descriptors.
+pub(crate) fn frame_slice<'context>(
     builder: &inkwell::builder::Builder<'context>,
     descriptors: inkwell::values::PointerValue<'context>,
-    count: inkwell::values::IntValue<'context>,
-    records: inkwell::values::IntValue<'context>,
+    count: u64,
     types: &super::LlvmTypeMappings<'context, '_>,
 ) -> Result<inkwell::values::PointerValue<'context>, bray_codegen::CodegenFailure> {
     use bray_codegen::CodegenFailure;
 
     let context = types.context();
+    let count = crate::native::pointer_integer_type(context, types.target()).const_int(count, false);
+    let ty = context.struct_type(&[descriptors.get_type().into(), count.get_type().into()], false);
 
-    let span_type = context.struct_type(&[descriptors.get_type().into(), count.get_type().into()], false);
-
-    let span = builder
-        .build_insert_value(span_type.get_undef(), descriptors, 0, "cleanup.span.pointer")
+    let slice = builder
+        .build_insert_value(ty.get_undef(), descriptors, 0, "cleanup.frames.pointer")
         .map_err(CodegenFailure::backend_library)?;
 
-    let span = builder
-        .build_insert_value(span, count, 1, "cleanup.span.count")
+    let slice = builder
+        .build_insert_value(slice, count, 1, "cleanup.frames.count")
         .map_err(CodegenFailure::backend_library)?;
 
-    let bundle_type = context.struct_type(&[records.get_type().into(), span_type.into()], false);
+    let pointer = crate::translation::allocate_temporary(context, builder, ty, "cleanup.frames")?;
 
-    let value = builder
-        .build_insert_value(bundle_type.get_undef(), records, 0, "cleanup.bundle.records")
-        .map_err(CodegenFailure::backend_library)?;
-
-    let value = builder
-        .build_insert_value(value, span, 1, "cleanup.bundle.descriptors")
-        .map_err(CodegenFailure::backend_library)?;
-
-    let pointer = crate::translation::allocate_temporary(context, builder, bundle_type, "cleanup.bundle")?;
-
-    builder.build_store(pointer, value).map_err(CodegenFailure::backend_library)?;
+    builder.build_store(pointer, slice).map_err(CodegenFailure::backend_library)?;
 
     Ok(pointer)
 }

@@ -166,11 +166,15 @@ fn runtime_source_imports_share_generated_runtime_calls() {
     let source = r#"
             trusted module app;
             @abi(c)
-            extern trusted internal func reserve(pos count: usize, pos outcome: DataPointer<u8>) uses(foreign_call);
+            extern trusted internal func reserve(
+                pos records: usize,
+                pos frames: DataPointer<u8>,
+                pos outcome: DataPointer<u8>
+            ) uses(foreign_call);
             struct Guard { destruct() {} }
-            trusted func invoke(pos outcome: DataPointer<u8>) uses(foreign_call) {
+            trusted func invoke(pos frames: DataPointer<u8>, pos outcome: DataPointer<u8>) uses(foreign_call) {
                 let guard = Guard {};
-                trusted reserve(1, outcome);
+                trusted reserve(1, frames, outcome);
             }
         "#;
 

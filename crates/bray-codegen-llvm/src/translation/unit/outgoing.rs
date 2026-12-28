@@ -3,7 +3,7 @@ use super::support::llvm;
 use bray_codegen::{CodegenCleanupRequirement, CodegenFailure};
 use bray_ir::{MirOperationId, MirRuntimeReference};
 use bray_runtime_interface::RuntimeAbiRole;
-use inkwell::values::PointerValue;
+use inkwell::values::{BasicValueEnum, PointerValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     fn outgoing_requirements(&self, operation: MirOperationId) -> &'request [CodegenCleanupRequirement] {
@@ -14,28 +14,27 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR translation requires outgoing requirements")
     }
 
+    /// Secures the frame of the root and returns the arguments that discharge it.
     pub(super) fn admit_root_frame(
         &mut self,
         root: &bray_ir::BoundUnitKey,
         outcome: PointerValue<'context>,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
+    ) -> Result<[BasicValueEnum<'context>; 2], CodegenFailure> {
         let descriptor = crate::mapping::cleanup::storage_descriptor(
             self.module,
             self.request.mappings(),
             self.request.unit().executable_root_instance(root),
         );
 
-        let count = self.pointer_integer_type().const_int(1, false);
-
-        let bundle =
-            crate::mapping::cleanup::bundle(&self.builder, descriptor.as_pointer_value(), count, count, self.types)?;
+        let records = self.pointer_integer_type().const_int(1, false);
+        let frames = crate::mapping::cleanup::frame_slice(&self.builder, descriptor.as_pointer_value(), 1, self.types)?;
 
         self.invoke_native_runtime(
             MirRuntimeReference::new(RuntimeAbiRole::OutgoingAdmission, self.unit.target().runtime_abi()),
-            &[bundle.into(), outcome.into()],
+            &[records.into(), frames.into(), outcome.into()],
         )?;
 
-        Ok(bundle)
+        Ok([records.into(), frames.into()])
     }
 
     pub(super) fn outgoing_capacity(&self, operation: MirOperationId) -> u32 {
@@ -74,19 +73,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         }
 
-        let (descriptors, count) = match owner {
+        let frames = match owner {
             bray_ir::MirOutgoingOwner::FrameFactory(callee) => {
                 let factory = super::support::pointer_value(self.operand(callee)?)
                     .expect("asynchronous callable values retain their immutable factory record");
 
-                (
-                    crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?,
-                    self.pointer_integer_type().const_int(1, false),
-                )
+                let descriptor = crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?;
+
+                crate::mapping::cleanup::frame_slice(&self.builder, descriptor, 1, self.types)?
             }
             bray_ir::MirOutgoingOwner::Value(_)
             | bray_ir::MirOutgoingOwner::Contents(_)
-            | bray_ir::MirOutgoingOwner::Invocation { .. } => crate::mapping::cleanup::descriptors(
+            | bray_ir::MirOutgoingOwner::Invocation { .. } => crate::mapping::cleanup::frames(
                 self.module,
                 &self.builder,
                 self.outgoing_requirements(operation),
@@ -116,9 +114,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .pointer_integer_type()
             .const_int(u64::from(capacity) + waits.unwrap_or_default(), false);
 
-        let bundle = crate::mapping::cleanup::bundle(&self.builder, descriptors, count, records, self.types)?;
-
-        let mut arguments = vec![bundle.into()];
+        let mut arguments = vec![records.into(), frames.into()];
 
         if let Some(waits) = waits {
             arguments.push(self.pointer_integer_type().const_int(waits, false).into());

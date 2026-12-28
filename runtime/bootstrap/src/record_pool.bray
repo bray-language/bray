@@ -2,15 +2,14 @@
 trusted internal module bray.runtime.bootstrap;
 
 using internal bray.runtime.bootstrap.domain;
-using core.atomic;
 using core.target;
 using internal bray.runtime.bootstrap.heap;
 using internal bray.runtime.bootstrap.storage;
 using core.memory;
 using std.memory;
-using std.numeric;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap.pool;
+using internal bray.runtime.bootstrap.pool.spare;
 using internal std.memory;
 
 internal struct ReportSlab
@@ -40,63 +39,39 @@ trusted internal func slab_index(pos pool: &mut ReportPool) -> &mut std.memory.R
     trusted core.target.abort();
 }
 
-// Secures `count` records for an owner, or none. They stay in the pool until the owner fails or ends.
-trusted internal func reserve_records(pos count: usize) -> bool
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    return trusted take_spare(count) || trusted grow_records(count);
-}
-
-// Ends the claim of an owner to `count` records.
-trusted internal func return_records(pos count: usize)
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    let domain = trusted bray.runtime.bootstrap.pool.domain();
-
-    _ = core.atomic.fetch_add<isize, 2>(&domain.spare, value = std.numeric.truncate_to<isize, usize>(count));
-}
-
-// Leaves no spare record behind, unless an owner still holds one of the `total` records.
-trusted internal func retire_spare(total: usize) -> bool
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    let domain = trusted bray.runtime.bootstrap.pool.domain();
-
-    return core.atomic.compare_exchange<isize, 3, 0>(
-        &domain.spare,
-        expected = std.numeric.truncate_to<isize, usize>(total),
-        desired = 0
-    ).1;
-}
-
+// Secures `count` records if this thread has enough at hand.
 trusted internal func take_spare(pos count: usize) -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let domain = trusted bray.runtime.bootstrap.pool.domain();
-    let needed = std.numeric.truncate_to<isize, usize>(count);
-    let mut spare = core.atomic.load<isize, 0>(&domain.spare);
-
-    while needed >= 0 && spare >= needed
-    {
-        // Whoever returned the records put them into the pool before.
-        let (previous, taken) = core.atomic.compare_exchange<isize, 3, 0>(
-            &domain.spare,
-            expected = spare,
-            desired = spare - needed
-        );
-
-        if taken
-        {
-            return true;
-        }
-
-        spare = previous;
-    }
-
-    return false;
+    return bray.runtime.bootstrap.pool.spare.take(&(trusted bray.runtime.bootstrap.pool.domain()).spare, count);
 }
 
-trusted internal func grow_records(pos count: usize) -> bool
+// Ends the claim of an owner to `count` records if they don't have to make up for others.
+trusted internal func return_spare(pos count: usize) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    let spare = &(trusted bray.runtime.bootstrap.pool.domain()).spare;
+
+    if bray.runtime.bootstrap.pool.spare.is_owed(spare)
+    {
+        return false;
+    }
+
+    bray.runtime.bootstrap.pool.spare.add(spare, count);
+
+    return true;
+}
+
+// Ends the claim of an owner to `count` records under the lock of the pool.
+trusted internal func settle_records(pos count: usize)
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
+    bray.runtime.bootstrap.pool.spare.settle(&(trusted bray.runtime.bootstrap.pool.domain()).spare, count);
+}
+
+// Secures `count` records for an owner, or none, and enlarges the pool if necessary. They stay in the pool until the
+// owner fails or ends.
+trusted internal func reserve_records(pos count: usize) -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
     if count == 0
@@ -112,8 +87,10 @@ trusted internal func grow_records(pos count: usize) -> bool
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-            // Another thread can have added or returned records in the meantime.
-            if trusted take_spare(count)
+            let spare = &(trusted bray.runtime.bootstrap.pool.domain()).spare;
+
+            // Another thread can have records to spare, or have added some in the meantime.
+            if bray.runtime.bootstrap.pool.spare.collect(spare, count)
             {
                 return true;
             }
@@ -128,7 +105,7 @@ trusted internal func grow_records(pos count: usize) -> bool
                         return false;
                     }
 
-                    trusted return_records(added - count);
+                    bray.runtime.bootstrap.pool.spare.add(spare, added - count);
 
                     return true;
                 }
@@ -311,9 +288,7 @@ trusted internal func activate_records(pos pool: &mut ReportPool, count: usize) 
 trusted internal func activate_secured(pos pool: &mut ReportPool) -> ReportRecords
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let domain = trusted bray.runtime.bootstrap.pool.domain();
-
-    _ = core.atomic.fetch_sub<isize, 0>(&domain.spare, value = 1);
+    bray.runtime.bootstrap.pool.spare.owe(&(trusted bray.runtime.bootstrap.pool.domain()).spare);
 
     return activate_records(pool, count = 1);
 }
@@ -362,7 +337,7 @@ trusted internal func recycle_record(pos pool: &mut ReportPool, handle: usize)
     record(pool, handle = handle).next = pool.free;
     pool.free = handle;
 
-    trusted return_records(1);
+    trusted settle_records(1);
 }
 
 // Recycles records like `recycle_unused`, and takes the report of the first one that holds one.

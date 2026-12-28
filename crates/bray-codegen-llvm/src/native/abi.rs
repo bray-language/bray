@@ -90,8 +90,8 @@ pub(crate) fn runtime_attributes(
 
                 attributes.push((location, crate::mapping::enum_attribute("align", 8, context)?));
             }
-            // Later stores to other memory then leave the outcome unchanged.
-            RuntimeAbiType::OutcomePointer => {
+            // Later stores to other memory then leave the outcome or the report unchanged.
+            RuntimeAbiType::OutcomePointer | RuntimeAbiType::PanicReportPointer => {
                 attributes.push((location, crate::mapping::enum_attribute("captures", 0, context)?));
             }
             _ => {}
@@ -425,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn the_runtime_keeps_no_address_of_an_outcome() {
+    fn the_runtime_keeps_no_address_of_an_outcome_or_a_report() {
         let captures = inkwell::attributes::Attribute::get_named_enum_kind_id("captures");
 
         for native in NativeTarget::ALL {
@@ -434,11 +434,12 @@ mod tests {
             let target = CodegenTarget::for_native(native);
 
             for (role, outcome) in [
-                (RuntimeAbiRole::OutgoingAdmission, 1),
+                (RuntimeAbiRole::OutgoingAdmission, 2),
                 (RuntimeAbiRole::TaskStart, 2),
+                (RuntimeAbiRole::PanicPropagation, 0),
             ] {
                 let function = declare_runtime_function(&module, &context, &target, role)
-                    .expect("a role with an outcome has a native declaration");
+                    .expect("a role with an outcome or a report has a native declaration");
 
                 let kept = (0..function.count_params())
                     .filter(|index| {

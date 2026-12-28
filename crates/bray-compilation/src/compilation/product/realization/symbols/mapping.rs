@@ -112,7 +112,8 @@ impl Compilation {
 
             let mut symbol =
                 CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.key().clone()), name, linkage, signature)
-                    .with_growth(MirGrowth::of_body(instance.mir()));
+                    .with_growth(MirGrowth::of_body(instance.mir()))
+                    .with_cancellation_free(reachability.cancellation_free(instance.key()));
 
             if let Some(native_entry) = native_entry {
                 symbol = symbol.with_native_entry(native_entry);
@@ -156,7 +157,8 @@ impl Compilation {
 
             let mut symbol =
                 CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.clone()), name, linkage, signature)
-                    .with_growth(growth);
+                    .with_growth(growth)
+                    .with_cancellation_free(reachability.cancellation_free(instance));
 
             if let Some(native_entry) = native_entry {
                 symbol = symbol.with_native_entry(native_entry);

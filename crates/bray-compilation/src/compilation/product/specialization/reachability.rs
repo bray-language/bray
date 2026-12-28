@@ -141,7 +141,7 @@ impl ConcreteCodegenReachability {
         Ok(results)
     }
 
-    /// Returns whether a generated lifecycle can never enter current-run cancellation.
+    /// Returns whether a function can never observe the cancellation of the current run.
     pub(in crate::compilation::product) fn cancellation_free(&self, key: &CodegenInstanceKey) -> bool {
         self.cancellation_free.contains(key)
     }

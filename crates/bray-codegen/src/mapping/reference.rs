@@ -287,7 +287,6 @@ pub struct CodegenHelperMapping {
     reference: MirHelperReference,
     symbol: Option<CodegenSymbolKey>,
     execution_requirements: Option<&'static [bray_runtime_interface::ExecutionLaneRequirement]>,
-    cancellation_free: bool,
     hidden: bool,
 }
 
@@ -298,7 +297,6 @@ impl CodegenHelperMapping {
             reference,
             symbol: Some(symbol),
             execution_requirements: None,
-            cancellation_free: false,
             hidden: false,
         }
     }
@@ -310,7 +308,6 @@ impl CodegenHelperMapping {
             reference,
             symbol: None,
             execution_requirements: None,
-            cancellation_free: false,
             hidden: true,
         }
     }
@@ -321,7 +318,6 @@ impl CodegenHelperMapping {
             reference,
             symbol: None,
             execution_requirements: Some(&[]),
-            cancellation_free: false,
             hidden: false,
         }
     }
@@ -344,19 +340,6 @@ impl CodegenHelperMapping {
         self.execution_requirements = requirements;
 
         self
-    }
-
-    /// Publishes that the selected helper can never enter current-run cancellation.
-    pub const fn with_cancellation_free(mut self, cancellation_free: bool) -> Self {
-        self.cancellation_free = cancellation_free;
-
-        self
-    }
-
-    /// Returns whether the concrete lifecycle analysis proved the helper cannot enter
-    /// current-run cancellation, so a cleanup shield around it is unobservable.
-    pub const fn cancellation_free(&self) -> bool {
-        self.cancellation_free
     }
 
     /// Returns checked requirements, distinguishing absent analysis from no effects.

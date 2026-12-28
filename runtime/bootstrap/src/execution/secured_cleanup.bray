@@ -23,29 +23,27 @@ using internal bray.runtime.bootstrap.task;
 // The first level. Each further one doubles it, so a program rarely secures more storage.
 internal const FIRST_LEVEL: usize = 4;
 
-// Admits owners whose end can wait, `waits` of them. The bundle has an extra record for each task that ends one.
+// Admits owners whose end can wait, `waits` of them. `records` has an extra record for each task that ends one.
 @abi(c)
 trusted internal func waiting_admission(
-    pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>,
+    pos records: usize,
+    frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>,
     waits: usize,
     outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>
 )
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer, count = 1),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
+        trusted bray.runtime.bootstrap.outgoing.secured_frames(frames = frames),
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
     )
     uses(raw_memory, unchecked_alias)
 {
-    let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
     let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
     if trusted secure_waits(synchronization, waits = waits)
     {
-        if trusted bray.runtime.bootstrap.outgoing.accept(bundle)
+        if trusted bray.runtime.bootstrap.outgoing.accept(records, frames = frames)
         {
             return;
         }
@@ -53,35 +51,24 @@ trusted internal func waiting_admission(
 
     _ = core.atomic.fetch_sub<usize, 3>(&synchronization.cleanup_waits, waits);
 
-    trusted refuse_waits(outcome);
-}
-
-trusted internal func refuse_waits(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
-    requires(
-        trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
-    )
-    uses(raw_memory, unchecked_init)
-{
-    trusted std.memory.write<bray.runtime.bootstrap.ReportOutcome>(
-        outcome,
-        bray.runtime.bootstrap.allocation_failure(bray.runtime.bootstrap.consume_address())
-    );
+    trusted bray.runtime.bootstrap.outgoing.refuse(outcome);
 }
 
 @abi(c)
-trusted internal func waiting_discharge(pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>, waits: usize)
+trusted internal func waiting_discharge(
+    pos records: usize,
+    frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>,
+    waits: usize
+)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
-        trusted core.memory.valid_read<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer, count = 1),
-        trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
-        trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
+        trusted bray.runtime.bootstrap.outgoing.secured_frames(frames = frames)
     )
     uses(raw_memory, unchecked_alias, intrinsic)
 {
     let synchronization = trusted &bray.runtime.bootstrap.host.synchronization_pointer().*;
 
-    trusted bray.runtime.bootstrap.outgoing.discharge(pointer);
+    trusted bray.runtime.bootstrap.outgoing.discharge(records, frames = frames);
 
     if core.atomic.fetch_sub<usize, 3>(&synchronization.cleanup_waits, waits) < waits
     {
