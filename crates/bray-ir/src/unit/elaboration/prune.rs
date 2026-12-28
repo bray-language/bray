@@ -6,11 +6,11 @@ use bray_symbols::{ConstantValueId, TypeId};
 use super::checks::{unread_comparisons, unread_predicates};
 use super::merge::join_blocks;
 use crate::unit::reconstruction::{Edits, retained_blocks};
+use crate::unit::shields::unobservable_shields_in;
 use crate::walk::{for_each_operation_storage, for_each_terminator_storage};
 use crate::{
     MirBlockId, MirBlockKind, MirCapacityError, MirEdge, MirOperand, MirOperationId, MirOperationKind, MirPlace,
-    MirStorageId, MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit, reconstruct_with_edits,
-    unobservable_shields,
+    MirStorageId, MirStorageKind, MirSwitchCase, MirTerminatorKind, MirUnit,
 };
 
 /// What ending a value may report to the code that ends it, from the least to the most.
@@ -36,7 +36,7 @@ pub enum MirCleanupReport {
 ///
 /// Returns an error when the reduced body does not fit its identity spaces.
 pub fn prune_cleanup(
-    capability: MirConstructionCapability,
+    _capability: MirConstructionCapability,
     unit: MirUnit,
     reports: Option<&dyn Fn(TypeId) -> MirCleanupReport>,
 ) -> Result<MirUnit, MirCapacityError> {
@@ -46,31 +46,25 @@ pub fn prune_cleanup(
         reported.map_or(MirCleanupReport::Failure, |(reports, ty)| reports(ty))
     };
 
-    let routes = CollectionStates::new(&unit, &reported).possible_routes();
-    let mut unread = unread_predicates(&unit);
+    let mut terminators = CollectionStates::new(&unit, &reported).possible_routes();
+    let mut omitted = unread_predicates(&unit);
 
-    unread.extend(unread_comparisons(&unit));
+    omitted.extend(unread_comparisons(&unit));
 
-    let reaches_every_block = || retained_blocks(Edits::none(&unit)).len() == unit.blocks().len();
+    // What goes next follows from the body without these routes and operations, before anything rebuilds it.
+    let edits = Edits::new(&unit, &terminators, &omitted);
 
-    let unit = if routes.is_empty() && unread.is_empty() && reaches_every_block() {
-        unit
-    } else {
-        reconstruct_with_edits(capability, &unit, &routes, &unread, &BTreeMap::new())?.0
-    };
+    let blocks = retained_blocks(edits);
+    let mut unread = unobservable_shields_in(edits, &blocks, |_| false);
 
-    let mut omitted = unobservable_shields(&unit, |_| false);
+    unread.extend(unread_stores(edits, &blocks));
+    omitted.extend(unread);
 
-    omitted.extend(unread_stores(&unit));
+    let joined = joined_exits(Edits::new(&unit, &terminators, &omitted), &blocks);
 
-    let joined = joined_exits(&unit, &omitted);
+    terminators.extend(joined);
 
-    let joined = join_blocks(Edits {
-        unit: &unit,
-        terminators: &joined,
-        omitted: &omitted,
-        ..Edits::none(&unit)
-    })?;
+    let joined = join_blocks(Edits::new(&unit, &terminators, &omitted))?;
 
     Ok(joined.unwrap_or(unit))
 }
@@ -85,16 +79,18 @@ pub fn possible_routes(
 
 /// The temporaries that hold a cleanup state: only constants are stored to them, only switches read them, and only
 /// operations that report into a collection change them otherwise. What the flow checker has to prove reads none of them.
-fn state_storages(unit: &MirUnit) -> BTreeSet<MirStorageId> {
+fn state_storages(edits: Edits<'_>, blocks: &[MirBlockId]) -> BTreeSet<MirStorageId> {
+    let unit = edits.unit;
     let mut states = BTreeSet::new();
 
     let mut other = unit
         .required_proofs()
         .iter()
+        .filter(|(block, _)| blocks.binary_search(block).is_ok())
         .filter_map(|(_, proof)| proof.storage())
         .collect::<BTreeSet<_>>();
 
-    for operation in unit.operations() {
+    for (_, operation) in blocks.iter().flat_map(|block| edits.operations(*block)) {
         let kind = operation.kind();
 
         if let Some((storage, _)) = constant_store(kind) {
@@ -112,8 +108,8 @@ fn state_storages(unit: &MirUnit) -> BTreeSet<MirStorageId> {
         });
     }
 
-    for block in unit.blocks() {
-        let terminator = block.terminator().kind();
+    for block in blocks {
+        let terminator = edits.terminator(*block);
         let state = switched(terminator);
 
         for_each_terminator_storage(terminator, |storage| {
@@ -211,7 +207,9 @@ impl<'unit> CollectionStates<'unit> {
         unit: &'unit MirUnit,
         reported: &'unit dyn Fn(MirOperationId, &MirOperationKind) -> MirCleanupReport,
     ) -> Self {
-        let positions = state_storages(unit)
+        let blocks = unit.blocks_with_ids().map(|(id, _)| id).collect::<Vec<_>>();
+
+        let positions = state_storages(Edits::none(unit), &blocks)
             .into_iter()
             .enumerate()
             .map(|(position, storage)| (storage, position))
@@ -442,34 +440,36 @@ impl<'unit> CollectionStates<'unit> {
     }
 }
 
-/// Returns the stores to collection states that nothing reads.
-fn unread_stores(unit: &MirUnit) -> Vec<MirOperationId> {
-    let mut unread = state_storages(unit);
+/// Returns the stores to collection states that nothing in `blocks` reads.
+fn unread_stores(edits: Edits<'_>, blocks: &[MirBlockId]) -> Vec<MirOperationId> {
+    let mut unread = state_storages(edits, blocks);
+    let operations = || blocks.iter().flat_map(|block| edits.operations(*block));
 
-    for operation in unit.operations() {
+    for (_, operation) in operations() {
         for storage in collected(operation.kind()) {
             unread.remove(&storage);
         }
     }
 
-    for block in unit.blocks() {
-        if let Some(storage) = switched(block.terminator().kind()) {
+    for block in blocks {
+        if let Some(storage) = switched(edits.terminator(*block)) {
             unread.remove(&storage);
         }
     }
 
-    unit.operations_with_ids()
+    operations()
         .filter(|(_, operation)| constant_store(operation.kind()).is_some_and(|(storage, _)| unread.contains(&storage)))
         .map(|(id, _)| id)
         .collect()
 }
 
-/// Returns the exits whose phases only lead on to a later block, with the terminator that goes there directly.
-fn joined_exits(unit: &MirUnit, omitted: &BTreeSet<MirOperationId>) -> BTreeMap<MirBlockId, MirTerminatorKind> {
+/// Returns the exits of `blocks` whose phases only lead on to a later block, with the terminator that goes there
+/// directly.
+fn joined_exits(edits: Edits<'_>, blocks: &[MirBlockId]) -> BTreeMap<MirBlockId, MirTerminatorKind> {
     let mut joined = BTreeMap::new();
 
-    for (block, data) in unit.blocks_with_ids() {
-        let MirTerminatorKind::BeginCleanup(start) = data.terminator().kind() else {
+    for block in blocks {
+        let MirTerminatorKind::BeginCleanup(start) = edits.terminator(*block) else {
             continue;
         };
 
@@ -477,16 +477,16 @@ fn joined_exits(unit: &MirUnit, omitted: &BTreeSet<MirOperationId>) -> BTreeMap<
         let mut visited = BTreeSet::new();
 
         while edge.arguments().is_empty() && visited.insert(edge.target()) {
-            let target = unit.block(edge.target()).expect("an edge reaches a block of its body");
+            let target = edge.target();
 
-            if !target.parameters().is_empty() || target.operations().iter().any(|id| !omitted.contains(id)) {
+            if !edits.block(target).parameters().is_empty() || edits.operations(target).next().is_some() {
                 break;
             }
 
-            let terminator = target.terminator().kind();
+            let terminator = edits.terminator(target);
 
-            if continues(unit, data.kind(), terminator) {
-                joined.insert(block, terminator.clone());
+            if continues(edits.unit, edits.block(*block).kind(), terminator) {
+                joined.insert(*block, terminator.clone());
             }
 
             let Some(next) = jump(terminator) else {
