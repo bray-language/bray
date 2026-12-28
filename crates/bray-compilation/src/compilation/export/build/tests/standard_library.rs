@@ -1191,6 +1191,10 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
     let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
+        include_str!("../../../../../../../standard-library/std/src/simd/vector.bray"),
         r#"
             module app;
 

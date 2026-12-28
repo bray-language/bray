@@ -215,10 +215,10 @@ func byte_slice_comparison_boundaries()
 @test
 func byte_slice_comparison_finds_every_difference()
 {
-    let first: [u8; 25] = [7; 25];
-    let mut second: [u8; 25] = [7; 25];
+    let first: [u8; 67] = [7; 67];
+    let mut second: [u8; 67] = [7; 67];
 
-    for count in 0..26 as usize
+    for count in 0..68 as usize
     {
         assert(std.bytes.equals(&first[..count], &second[..count]));
 

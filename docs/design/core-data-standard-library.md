@@ -76,7 +76,9 @@ wrapping explicitly rather than weakening the language's ordinary arithmetic.
 `Simd` and `SimdMask` are ordinary structures around an array, and their operators and methods are written in Bray. The
 compiler knows a small set of internal functions on the elements of arrays, not the types. So layout, passing, storage
 and package interfaces need no rules for vectors, and packages built for different CPUs agree on them. Code generation
-loads an array into a vector register for each operation, and LLVM removes the memory between two operations.
+loads an array into a vector register for each operation, and LLVM removes the memory between two operations. Bray
+functions pass and return any array of numbers in one vector register if it has the size of the registers that every
+supported CPU has. Two general registers would split a vector, even after LLVM inlines the function.
 
 Constant evaluation and code generation define each operation on elements independently of the target. LLVM splits a
 vector that is larger than the registers.

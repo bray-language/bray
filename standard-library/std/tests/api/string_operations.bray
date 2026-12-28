@@ -116,13 +116,14 @@ func surrounded(pos sequence: &[u8], before: usize, after: usize) -> std.bytes.B
     return result;
 }
 
-// The standard library handles eight bytes at a time, so these tests put a sequence at every position of such a block.
+// The standard library handles a word and then blocks of 32 and 16 bytes at a time, so these tests put a sequence at
+// every position of each of them.
 @test
 func wide_characters_are_found_at_every_position()
 {
     let sequence: &[u8] = "é日😀".as_bytes();
 
-    for before in 0 as usize..17
+    for before in 0 as usize..58
     {
         let buffer: std.bytes.Buffer = surrounded(sequence, before = before, after = 20);
 
@@ -137,9 +138,19 @@ func wide_characters_are_found_at_every_position()
     }
 }
 
+@test
+func wide_characters_are_counted_in_long_texts()
+{
+    let buffer: std.bytes.Buffer = surrounded("é日😀".as_bytes(), before = 5000, after = 5000);
+    let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(buffer.as_slice()));
+
+    assert(text.length() == 10003);
+    assert(text.slice(start = 4999, end = 5004) == "aé日😀b");
+}
+
 func assert_rejected(pos sequence: &[u8])
 {
-    for before in 0 as usize..17
+    for before in 0 as usize..58
     {
         for after in 0 as usize..10
         {
@@ -217,10 +228,10 @@ func a_character_cursor_returns_every_character_once()
 @test
 func strings_compare_by_their_first_different_character() -> Result<unit, std.string.Utf8Error>
 {
-    let first: [u8; 25] = [98; 25];
-    let mut second: [u8; 25] = [98; 25];
+    let first: [u8; 67] = [98; 67];
+    let mut second: [u8; 67] = [98; 67];
 
-    for count in 1..26 as usize
+    for count in 1..68 as usize
     {
         let text: string = try string.from_utf8(&first[..count]);
 
@@ -252,9 +263,9 @@ func strings_compare_by_their_first_different_character() -> Result<unit, std.st
 @test
 func a_string_is_greater_than_its_start() -> Result<unit, std.string.Utf8Error>
 {
-    let letters: [u8; 25] = [98; 25];
+    let letters: [u8; 67] = [98; 67];
 
-    for count in 0..26 as usize
+    for count in 0..68 as usize
     {
         let text: string = try string.from_utf8(&letters[..count]);
 

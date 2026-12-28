@@ -2,6 +2,12 @@ trusted module std.bytes;
 
 using std.memory;
 using std.numeric;
+using std.simd;
+using internal std.simd;
+
+// The number of bytes that a loop over bytes handles at once. Longer vectors gain little on the default CPU, and need
+// more steps for short slices.
+internal const BLOCK_BYTES: usize = 16;
 
 struct Buffer
 {
@@ -214,18 +220,12 @@ struct Buffer
 internal func u64_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     requires(index <= bytes.length() && bytes.length() - index >= 8)
 {
-    // Written out like this, the eight bytes become a single load.
-    let mut value: u64 = bytes[index] as u64;
+    // One operation reads all bytes, so it stays a single load where the bytes before it are already known.
+    let word: [u64; 1] = internal std.simd.elements_reinterpret<u64, 1, u8, 8>(
+        internal std.simd.elements_load<u8, 8>(&bytes[index..])
+    );
 
-    value |= bytes[index + 1] as u64 << 8;
-    value |= bytes[index + 2] as u64 << 16;
-    value |= bytes[index + 3] as u64 << 24;
-    value |= bytes[index + 4] as u64 << 32;
-    value |= bytes[index + 5] as u64 << 40;
-    value |= bytes[index + 6] as u64 << 48;
-    value |= bytes[index + 7] as u64 << 56;
-
-    return value;
+    return word[0];
 }
 
 /// Decodes the bytes of `bytes` from `index` on, at most seven, in little-endian byte order.
@@ -260,14 +260,11 @@ internal func short_from_little_endian(pos bytes: &[u8], index: usize) -> u64
 internal func u32_from_little_endian(pos bytes: &[u8], index: usize) -> u64
     requires(index <= bytes.length() && bytes.length() - index >= 4)
 {
-    // Written out like this, the four bytes become a single load.
-    let mut value: u64 = bytes[index] as u64;
+    let word: [u32; 1] = internal std.simd.elements_reinterpret<u32, 1, u8, 4>(
+        internal std.simd.elements_load<u8, 4>(&bytes[index..])
+    );
 
-    value |= bytes[index + 1] as u64 << 8;
-    value |= bytes[index + 2] as u64 << 16;
-    value |= bytes[index + 3] as u64 << 24;
-
-    return value;
+    return word[0] as u64;
 }
 
 /// Returns the first `count` bytes, at most seven, as a number.
@@ -323,22 +320,80 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
         );
     }
 
+    // The last word and the last blocks can overlap the bytes before them.
+    if count < BLOCK_BYTES
+    {
+        let last: usize = count - 8;
+
+        let first_difference: u64 = internal u64_from_little_endian(left, index = 0) ^ internal u64_from_little_endian(
+            right,
+            index = 0
+        );
+
+        let last_difference: u64 = internal u64_from_little_endian(left, index = last) ^
+            internal u64_from_little_endian(right, index = last);
+
+        return first_difference | last_difference == 0;
+    }
+
+    if count < 2 * BLOCK_BYTES
+    {
+        return internal equal_block_pairs(left, right, first = 0, second = count - BLOCK_BYTES);
+    }
+
     let mut index: usize = 0;
 
-    while count - index > 8
+    while count - index > 2 * BLOCK_BYTES
     {
-        if internal u64_from_little_endian(left, index = index) != internal u64_from_little_endian(right, index = index)
+        if !internal equal_block_pairs(left, right, first = index, second = index + BLOCK_BYTES)
         {
             return false;
         }
 
-        index += 8;
+        index += 2 * BLOCK_BYTES;
     }
 
-    // The last word can overlap the one before it.
-    let last: usize = count - 8;
+    return internal equal_block_pairs(left, right, first = count - 2 * BLOCK_BYTES, second = count - BLOCK_BYTES);
+}
 
-    return internal u64_from_little_endian(left, index = last) == internal u64_from_little_endian(right, index = last);
+/// Returns whether the blocks at `first` are equal, and also the ones at `second`.
+internal func equal_block_pairs(pos left: &[u8], pos right: &[u8], first: usize, second: usize) -> bool
+    requires(
+        first <= left.length() && left.length() - first >= BLOCK_BYTES,
+        first <= right.length() && right.length() - first >= BLOCK_BYTES,
+        second <= left.length() && left.length() - second >= BLOCK_BYTES,
+        second <= right.length() && right.length() - second >= BLOCK_BYTES,
+    )
+{
+    let first_difference = internal block_difference(left, right, index = first);
+    let second_difference = internal block_difference(left, right, index = second);
+
+    return first_difference | second_difference == std.simd.Simd<u8, BLOCK_BYTES>.splat(0);
+}
+
+/// Returns the bits that differ between the blocks at `index`.
+internal func block_difference(pos left: &[u8], pos right: &[u8], index: usize) -> std.simd.Simd<u8, BLOCK_BYTES>
+    requires(
+        index <= left.length() && left.length() - index >= BLOCK_BYTES,
+        index <= right.length() && right.length() - index >= BLOCK_BYTES,
+    )
+{
+    return std.simd.Simd<u8, BLOCK_BYTES>.load(&left[index..]) ^ std.simd.Simd<u8, BLOCK_BYTES>.load(&right[index..]);
+}
+
+/// Returns how many bytes of the blocks at `index` are equal before the first difference.
+internal func equal_bytes_in_block(pos left: &[u8], pos right: &[u8], index: usize) -> usize
+    requires(
+        index <= left.length() && left.length() - index >= BLOCK_BYTES,
+        index <= right.length() && right.length() - index >= BLOCK_BYTES,
+    )
+{
+    let equal = std.simd.Simd<u8, BLOCK_BYTES>.load(&left[index..]).equal_elements(
+        std.simd.Simd<u8, BLOCK_BYTES>.load(&right[index..])
+    );
+
+    // The bits after the ones of the block count as differences, so the number is at most the size of a block.
+    return std.numeric.truncate_to<usize>(std.numeric.count_trailing_zeros<u64>(~equal.bits()));
 }
 
 /// Compares the bytes one after another. If one sequence is the start of the other, the shorter one is less.
@@ -397,29 +452,73 @@ internal func compare_same_length(pos left: &[u8], pos right: &[u8], when_equal:
         );
     }
 
-    let mut index: usize = 4;
-
-    while count - index > 8
+    if count < BLOCK_BYTES
     {
-        let left_word: u64 = internal u64_from_little_endian(left, index = index);
-        let right_word: u64 = internal u64_from_little_endian(right, index = index);
+        let mut left_word: u64 = internal u64_from_little_endian(left, index = count - 8);
+        let mut right_word: u64 = internal u64_from_little_endian(right, index = count - 8);
 
-        if left_word != right_word
+        // The first four bytes are equal, so only more than twelve leave bytes before the last word.
+        if count > 12
         {
-            return internal order_little_endian(left_word, right_word, when_equal = when_equal);
+            let left_before: u64 = internal u64_from_little_endian(left, index = 4);
+            let right_before: u64 = internal u64_from_little_endian(right, index = 4);
+
+            if left_before != right_before
+            {
+                left_word = left_before;
+                right_word = right_before;
+            }
         }
 
-        index += 8;
+        return internal order_little_endian(left_word, right_word, when_equal = when_equal);
     }
 
-    // The last word can overlap the one before it. The bytes that both contain are equal.
-    let last: usize = count - 8;
+    return internal compare_long(left, right, when_equal = when_equal);
+}
 
-    return internal order_little_endian(
-        internal u64_from_little_endian(left, index = last),
-        internal u64_from_little_endian(right, index = last),
-        when_equal = when_equal
-    );
+/// Compares sequences of at least one block. The code for shorter ones stays small without this part.
+internal func compare_long(pos left: &[u8], pos right: &[u8], when_equal: Ordering) -> Ordering
+    requires(left.length() == right.length() && left.length() >= BLOCK_BYTES)
+{
+    let count: usize = left.length();
+    let mut index: usize = 0;
+
+    while count - index > 2 * BLOCK_BYTES && internal equal_block_pairs(
+        left,
+        right,
+        first = index,
+        second = index + BLOCK_BYTES
+    )
+    {
+        index += 2 * BLOCK_BYTES;
+    }
+
+    while count - index > BLOCK_BYTES && internal block_difference(left, right, index = index) == std.simd.Simd<
+        u8,
+        BLOCK_BYTES
+    >.splat(0)
+    {
+        index += BLOCK_BYTES;
+    }
+
+    // The last block can overlap the bytes before it, which are equal.
+    let block: usize = if index > count - BLOCK_BYTES
+    {
+        yield count - BLOCK_BYTES;
+    }
+    else
+    {
+        yield index;
+    };
+
+    let equal: usize = internal equal_bytes_in_block(left, right, index = block);
+
+    if equal == BLOCK_BYTES
+    {
+        return when_equal;
+    }
+
+    return internal order_words(left[block + equal] as u64, right[block + equal] as u64, when_equal = when_equal);
 }
 
 /// Compares two numbers by their lowest byte first.

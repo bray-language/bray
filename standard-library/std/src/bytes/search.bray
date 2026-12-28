@@ -3,22 +3,19 @@ trusted module std.bytes;
 using std.numeric;
 using std.simd;
 
-// Longer vectors gain little on the default CPU, and need more steps for short slices.
-internal const SEARCH_WIDTH: usize = 16;
-
 /// Returns the position of the first byte equal to `value`, or `none` if `source` doesn't contain it.
 ///
 /// `std.order.OrderedSequence.find` returns the same for a slice of any ordered type, but compares one element at a
 /// time. This function compares many bytes at once, so prefer it for bytes.
 const func find(pos source: &[u8], pos value: u8) -> usize?
 {
-    let wanted = std.simd.Simd<u8, SEARCH_WIDTH>.splat(value);
+    let wanted = std.simd.Simd<u8, BLOCK_BYTES>.splat(value);
     let length: usize = source.length();
     let mut start: usize = 0;
 
-    while length - start >= SEARCH_WIDTH
+    while length - start >= BLOCK_BYTES
     {
-        let found = std.simd.Simd<u8, SEARCH_WIDTH>.load(&source[start..]).equal_elements(wanted);
+        let found = std.simd.Simd<u8, BLOCK_BYTES>.load(&source[start..]).equal_elements(wanted);
 
         // Asking first is faster on Arm, where making the bits takes several steps.
         if found.any()
@@ -26,7 +23,7 @@ const func find(pos source: &[u8], pos value: u8) -> usize?
             return start + std.numeric.count_trailing_zeros(found.bits()) as usize;
         }
 
-        start += SEARCH_WIDTH;
+        start += BLOCK_BYTES;
     }
 
     while start < length
