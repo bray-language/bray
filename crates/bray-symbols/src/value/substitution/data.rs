@@ -155,6 +155,9 @@ pub enum ConstraintChoice<I: SemanticIds = SymbolIds> {
         implementation: I::Symbol<ImplementationSymbolId>,
         /// The choices for the constraints of the implementation, in constraint order.
         nested: Arc<[SatisfiedConstraint<I>]>,
+        /// Whether the current package selects this implementation too, so that only `nested` can differ from what it
+        /// selects. The package that reads an interface decides this for itself.
+        is_own: bool,
     },
     /// The same as what satisfies a constraint of the generic declaration that contains the instance.
     #[semantic(tag = 2)]
@@ -195,8 +198,10 @@ impl InferredChoices {
             let matches = match (&satisfied.choice, actual) {
                 (ConstraintChoice::Constraint { constraint, .. }, actual) => self.record(*constraint, actual),
                 (
-                    ConstraintChoice::Implementation { implementation: pattern, nested: pattern_nested },
-                    Some(ConstraintChoice::Implementation { implementation, nested }),
+                    ConstraintChoice::Implementation {
+                        implementation: pattern, nested: pattern_nested, ..
+                    },
+                    Some(ConstraintChoice::Implementation { implementation, nested, .. }),
                 ) => pattern == implementation && self.match_choices(pattern_nested, nested),
                 (ConstraintChoice::Implementation { .. }, _) => false,
             };

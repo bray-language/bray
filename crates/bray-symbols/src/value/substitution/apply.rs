@@ -98,7 +98,8 @@ impl SemanticValueStore {
         SubstitutionMap::new(self, &Substitution::Generic(substitution)).trait_application(&application)
     }
 
-    /// Replaces the choices that refer to constraints for which `outer` has arguments.
+    /// Replaces the choices that refer to constraints for which `outer` has arguments. Removes those that no longer
+    /// differ from what the current package selects.
     pub(super) fn substitute_choices(
         &self,
         choices: &[SatisfiedConstraint],
@@ -108,10 +109,19 @@ impl SemanticValueStore {
             .iter()
             .filter_map(|satisfied| {
                 let choice = match satisfied.choice() {
-                    ConstraintChoice::Implementation { implementation, nested } => ConstraintChoice::Implementation {
-                        implementation: *implementation,
-                        nested: self.substitute_choices(nested, outer).into(),
-                    },
+                    ConstraintChoice::Implementation { implementation, nested, is_own } => {
+                        let nested = self.substitute_choices(nested, outer);
+
+                        if *is_own && nested.is_empty() {
+                            return None;
+                        }
+
+                        ConstraintChoice::Implementation {
+                            implementation: *implementation,
+                            nested: nested.into(),
+                            is_own: *is_own,
+                        }
+                    }
                     ConstraintChoice::Constraint { constraint, parameter } => match outer.choice(constraint) {
                         // The nested choices are shared.
                         Some(choice) => choice.clone(),

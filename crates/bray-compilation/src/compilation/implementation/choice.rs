@@ -82,28 +82,50 @@ impl Compilation {
             return Ok(Some(choice));
         }
 
-        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
-
         // An erroneous requirement has no implementation to state.
-        let ImplementationSelection::Selected(instance) = selection.value() else {
+        let Some((implementation, substitution)) = self.fitting_implementation(requirement, cancellation)? else {
             return Ok(None);
         };
 
-        let instance = self.semantic_value_store()?.implementation_instance_data(*instance);
-        let nested = self.stated_choices(instance.substitution(), cancellation)?;
+        let nested = self.stated_choices(substitution, cancellation)?;
 
-        let is_built_in = self
-            .available_compiler_known_symbols()
-            .contains(instance.definition().into_any());
+        let is_built_in = self.available_compiler_known_symbols().contains(implementation.into_any());
 
         if is_built_in && nested.is_empty() {
             return Ok(None);
         }
 
         Ok(Some(ConstraintChoice::Implementation {
-            implementation: instance.definition(),
+            implementation,
             nested: nested.into(),
+            is_own: false,
         }))
+    }
+
+    /// Returns the implementation that satisfies a requirement of a checked instance.
+    fn fitting_implementation(
+        &self,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(ImplementationSymbolId, GenericSubstitutionId)>, FactQueryError> {
+        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+
+        if let ImplementationSelection::Selected(instance) = selection.value() {
+            let instance = self.semantic_value_store()?.implementation_instance_data(*instance);
+
+            return Ok(Some((instance.definition(), instance.substitution())));
+        }
+
+        // The implementation can need what a declaration around the instance promises about its generic parameters.
+        // That promise was checked with the instance, so the only implementation that fits is the one.
+        let candidates = self.implementation_candidate_set_result_with_cancellation(requirement, cancellation)?;
+
+        Ok(match candidates.value().candidates() {
+            [candidate] if !self.requirement_is_concrete(requirement)? => {
+                Some((candidate.implementation(), candidate.substitution()))
+            }
+            _ => None,
+        })
     }
 
     /// Finds the constraint that asks for the same as a requirement about generic parameters.
@@ -206,7 +228,7 @@ impl Compilation {
             {
                 let reference = ConstraintReference::new(declaration, constraint.position);
 
-                if let Some(ConstraintChoice::Implementation { implementation, nested }) = data.choice(&reference) {
+                if let Some(ConstraintChoice::Implementation { implementation, nested, .. }) = data.choice(&reference) {
                     return self
                         .stated_implementation_instance(*implementation, nested, requirement, cancellation)
                         .map(Some);
@@ -380,8 +402,8 @@ fn first_difference(
         .zip(second)
         .find_map(|(first, second)| match (first.choice(), second.choice()) {
             (
-                ConstraintChoice::Implementation { implementation: first, nested: first_nested },
-                ConstraintChoice::Implementation { implementation: second, nested: second_nested },
+                ConstraintChoice::Implementation { implementation: first, nested: first_nested, .. },
+                ConstraintChoice::Implementation { implementation: second, nested: second_nested, .. },
             ) if first == second => first_difference(first_nested, second_nested),
             (
                 ConstraintChoice::Implementation { implementation: first, .. },

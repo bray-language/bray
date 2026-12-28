@@ -257,7 +257,7 @@ impl Compilation {
             .into_iter()
             .map(
                 |requirement| match data.choice(&ConstraintReference::new(owner, requirement.position)) {
-                    Some(ConstraintChoice::Implementation { implementation, nested }) => {
+                    Some(ConstraintChoice::Implementation { implementation, nested, .. }) => {
                         let instance = self.stated_implementation_instance(
                             *implementation,
                             nested,
@@ -669,6 +669,211 @@ mod tests {
                 }
             "#,
             );
+
+            for configuration in [
+                crate::BuildConfiguration::Development,
+                crate::BuildConfiguration::Release,
+            ] {
+                reachability_for_compilation(&consumer, configuration.codegen_options());
+            }
+        }
+    }
+
+    #[test]
+    fn an_implementation_with_an_open_condition_is_stated_for_other_packages() {
+        // `PartEnding` applies in `HolderEnding` only because `S` has the condition that it needs. The consumer
+        // doesn't import it, so the library has to say that it is the one.
+        let library = r#"
+            module templates;
+
+            trait Sink
+            {
+                mut func add();
+            }
+
+            trait Ending<S>
+            {
+                func end(pos sink: &mut S);
+            }
+
+            struct Part {}
+
+            impl PartEnding = Part(Ending<S>)
+                with(S: Sink)
+            {
+                func end(pos sink: &mut S)
+                {
+                    sink.add();
+                }
+            }
+
+            impl NullableEnding = T?(Ending<S>)
+                with(T: Ending<S>, S: Sink)
+            {
+                func end(pos sink: &mut S)
+                {
+                    if let ?value = &self
+                    {
+                        value.end(sink);
+                    }
+                }
+            }
+
+            struct Holder
+            {
+                part: Part?;
+            }
+
+            impl HolderEnding = Holder(Ending<S>)
+                with(S: Sink)
+            {
+                func end(pos sink: &mut S)
+                {
+                    self.part(Ending<S>).end(sink);
+                }
+            }
+
+            func holder() -> Holder
+            {
+                return { part = none };
+            }
+        "#;
+
+        let consumer = imported_consumer(
+            library,
+            r#"
+            module app;
+
+            using example.dependency.templates.Ending;
+            using example.dependency.templates.HolderEnding;
+            using example.dependency.templates.Sink;
+            using example.dependency.templates.holder;
+
+            struct Counter {}
+
+            impl CounterSink = Counter(example.dependency.templates.Sink)
+            {
+                mut func add() {}
+            }
+
+            func main()
+            {
+                let mut counter: Counter = {};
+
+                let made = example.dependency.templates.holder();
+
+                made(example.dependency.templates.Ending<Counter>).end(&mut counter);
+            }
+        "#,
+        );
+
+        for configuration in [
+            crate::BuildConfiguration::Development,
+            crate::BuildConfiguration::Release,
+        ] {
+            reachability_for_compilation(&consumer, configuration.codegen_options());
+        }
+    }
+
+    #[test]
+    fn an_open_implementation_leaves_a_type_equal_to_the_type_that_the_consumer_names() {
+        // The implementation of `Part` needs `T: Ending`, which a function states in `make` and a method in `Maker`. A
+        // consumer selects what satisfies it, so the types are the same whether the consumer imports `PartEnding` or not.
+        let library = r#"
+                module templates;
+
+                trait Ending
+                {
+                    func end();
+                }
+
+                struct Part<T>
+                {
+                    internal value: T;
+                }
+
+                impl PartEnding = Part<T>(Ending)
+                    with(T: Ending)
+                {
+                    func end()
+                    {
+                        self.value.end();
+                    }
+                }
+
+                struct Holder<A>
+                    with(A: Ending)
+                {
+                    internal value: A?;
+
+                    func finish()
+                    {
+                        if let ?value = &self.value
+                        {
+                            value.end();
+                        }
+                    }
+                }
+
+                func make<T>() -> Holder<Part<T>>
+                    with(T: Ending)
+                {
+                    return { value = none };
+                }
+
+                struct Maker<T>
+                {
+                    internal value: T?;
+
+                    func make() -> Holder<Part<T>>
+                        with(T: Ending)
+                    {
+                        return { value = none };
+                    }
+                }
+
+                func maker<T>() -> Maker<T>
+                {
+                    return { value = none };
+                }
+            "#;
+
+        let named = "using example.dependency.templates.Ending;
+            using example.dependency.templates.make;
+            using example.dependency.templates.maker;";
+
+        let annotation = ": example.dependency.templates.Holder<example.dependency.templates.Part<Mine>> ";
+
+        for (imports, annotation) in [
+            ("using example.dependency.templates;", annotation),
+            ("using example.dependency.templates;", ""),
+            (named, ""),
+        ] {
+            let consumer = r#"
+                module app;
+
+                IMPORTS
+
+                struct Mine {}
+
+                impl MineEnding = Mine(example.dependency.templates.Ending)
+                {
+                    func end() {}
+                }
+
+                func main()
+                {
+                    let mut made ANNOTATION= example.dependency.templates.make<Mine>();
+                    let maker = example.dependency.templates.maker<Mine>();
+
+                    made = maker.make();
+                    made.finish();
+                }
+            "#
+            .replace("IMPORTS", imports)
+            .replace("ANNOTATION", annotation);
+
+            let consumer = imported_consumer(library, &consumer);
 
             for configuration in [
                 crate::BuildConfiguration::Development,
