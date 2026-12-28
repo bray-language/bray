@@ -13,6 +13,8 @@ use super::elements::remove_statements;
 use super::failure::share_failures;
 use super::outcome::{keep_statements, settle_outcomes};
 use super::product::multiply_once;
+use super::rare::copy_for_rare_calls;
+use super::storage::separate_storage;
 use super::sum::add_in_groups;
 use crate::machine::LlvmTargetMachine;
 
@@ -82,6 +84,8 @@ fn optimize_for_speed<'context>(
     add_in_groups(module)?;
     multiply_once(module)?;
     remove_statements(module);
+    copy_for_rare_calls(context, module, machine)?;
+    separate_storage(module);
 
     // LLVM removes the copy of another unit's function when it has inlined all calls of it.
     let called = module
@@ -106,7 +110,9 @@ fn optimize_for_speed<'context>(
     machine.run_passes(module, FAILURE_SEPARATION)
 }
 
-fn instructions<'context>(function: FunctionValue<'context>) -> impl Iterator<Item = InstructionValue<'context>> {
+pub(super) fn instructions<'context>(
+    function: FunctionValue<'context>,
+) -> impl Iterator<Item = InstructionValue<'context>> {
     function.get_basic_block_iter().flat_map(|block| block.get_instructions())
 }
 

@@ -34,11 +34,23 @@ impl char
     func to_utf8() -> Utf8Encoding
     {
         let length: usize = internal utf8_length(self);
-        let mut bytes: bytes<4> = [0; 4];
 
-        for index in 0..length
+        // With a fixed index, the compiler knows the shift of each byte. In a loop, every byte would calculate its own.
+        let mut bytes: bytes<4> = [internal utf8_byte(self, index = 0), 0, 0, 0];
+
+        if length > 1
         {
-            bytes[index] = internal utf8_byte(self, index = index);
+            bytes[1] = internal utf8_byte(self, index = 1);
+        }
+
+        if length > 2
+        {
+            bytes[2] = internal utf8_byte(self, index = 2);
+        }
+
+        if length > 3
+        {
+            bytes[3] = internal utf8_byte(self, index = 3);
         }
 
         return Utf8Encoding

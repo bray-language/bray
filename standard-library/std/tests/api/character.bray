@@ -34,21 +34,26 @@ func character_operations()
 func character_boundaries()
 {
     let ascii: char = 'A';
+    let ideograph: char = '界';
     let supplementary: char = '😀';
     let ascii_encoding: std.character.Utf8Encoding = ascii.to_utf8();
+    let ideograph_encoding: std.character.Utf8Encoding = ideograph.to_utf8();
     let supplementary_encoding: std.character.Utf8Encoding = supplementary.to_utf8();
     let ascii_bytes: &[u8] = ascii_encoding.as_slice();
+    let ideograph_bytes: &[u8] = ideograph_encoding.as_slice();
     let supplementary_bytes: &[u8] = supplementary_encoding.as_slice();
     let ascii_expected: bytes = b"A";
+    let ideograph_expected: bytes = b"界";
     let supplementary_expected: bytes = b"😀";
 
     assert(ascii_bytes.length() == 1);
     assert(std.bytes.equals(ascii_bytes, &ascii_expected[..]));
+    assert(std.bytes.equals(ideograph_bytes, &ideograph_expected[..]));
     assert(supplementary_bytes.length() == 4);
     assert(std.bytes.equals(supplementary_bytes, &supplementary_expected[..]));
     assert('7'.is_numeric());
     assert('٧'.is_numeric());
-    assert('界'.is_alphabetic());
+    assert(ideograph.is_alphabetic());
     assert(' '.is_whitespace());
     assert(' '.is_whitespace());
 

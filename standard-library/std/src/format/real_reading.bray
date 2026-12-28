@@ -291,6 +291,14 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
         yield (-4966, 4933);
     };
 
+    if FRACTION_BITS == 52
+    {
+        if let ?value = exact_real64_quotient(numeral)
+        {
+            return real64_bits(&value);
+        }
+    }
+
     if numeral.coefficient == 0 || magnitude < smallest
     {
         return 0;
@@ -359,6 +367,48 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     }
 
     return bits;
+}
+
+/// The powers of ten that `r64` holds without rounding.
+internal const EXACT_REAL_64_POWERS: [r64; 23] = [
+    1.0,
+    1e1,
+    1e2,
+    1e3,
+    1e4,
+    1e5,
+    1e6,
+    1e7,
+    1e8,
+    1e9,
+    1e10,
+    1e11,
+    1e12,
+    1e13,
+    1e14,
+    1e15,
+    1e16,
+    1e17,
+    1e18,
+    1e19,
+    1e20,
+    1e21,
+    1e22,
+];
+
+/// Returns the value of a number with a point if both its digits and the power of ten are exact in `r64`.
+///
+/// Only the division rounds then, and it rounds to the closest value. Most numbers in texts are this short.
+internal func exact_real64_quotient(pos numeral: &RealNumeral) -> r64?
+{
+    if !numeral.complete || numeral.coefficient > 1 << 53 || numeral.exponent > 0 || numeral.exponent < -22
+    {
+        return none;
+    }
+
+    let digits: i64 = std.numeric.truncate_to<i64>(numeral.coefficient);
+
+    return std.numeric.round_to<r64>(digits) / EXACT_REAL_64_POWERS[std.numeric.truncate_to<usize>(-numeral.exponent)];
 }
 
 /// A number as `scaled * 2^scale`, where `scaled` has 127 bits. One bit stays free, so that a number just below a power

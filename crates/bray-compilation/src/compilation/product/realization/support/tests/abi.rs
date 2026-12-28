@@ -73,7 +73,7 @@ fn bray_abi_passes_large_composites_indirectly_and_rejects_unsized_values() {
 }
 
 #[test]
-fn only_the_frame_of_an_async_end_keeps_the_addresses_of_the_failure() {
+fn only_the_frame_of_an_async_end_keeps_its_addresses() {
     let compilation = compilation("module app;\n");
     let target = baseline_codegen_target();
     let cancellation = CancellationToken::new();
@@ -85,7 +85,7 @@ fn only_the_frame_of_an_async_end_keeps_the_addresses_of_the_failure() {
     let framed = MirHelperReference::LifecycleFrame { role: MirGeneratedLifecycleRole::Destroy, ty };
 
     for (reference, kept) in [
-        (MirHelperReference::Destroy(ty), [true, false, false]),
+        (MirHelperReference::Destroy(ty), [false, false, false]),
         (framed, [true, true, true]),
     ] {
         let signature = compilation

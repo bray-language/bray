@@ -200,6 +200,9 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         [
             ImplementationHook::CharacterUtf8Length,
             ImplementationHook::CharacterUtf8Byte,
+            ImplementationHook::CharacterUtf8Byte,
+            ImplementationHook::CharacterUtf8Byte,
+            ImplementationHook::CharacterUtf8Byte,
         ]
     );
 

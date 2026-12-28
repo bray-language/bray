@@ -56,6 +56,20 @@ func decimal_texts_have_their_closest_value()
     assert(parsed_single("3.4028235e38") == 340282350000000000000000000000000000000.0);
 }
 
+// The digits of the first text and its power of ten are exact, so one division gives the value. The second text has too
+// many digits for that.
+@test
+func short_and_long_texts_of_a_number_have_the_same_value()
+{
+    assert(bits(parsed("0.1")) == bits(parsed("0.1000000000000000000")));
+    assert(bits(parsed("2.675")) == bits(parsed("2.675000000000000000")));
+    assert(bits(parsed("-123.45")) == bits(parsed("-123.4500000000000000")));
+    assert(bits(parsed("0.9007199254740992")) == bits(parsed("0.9007199254740992000")));
+    assert(bits(parsed("9007199254740991e-22")) == bits(parsed("9007199254740991000e-25")));
+    assert(bits(parsed("9007199254740991e-23")) == bits(parsed("9007199254740991000e-26")));
+    assert(bits(parsed("7e-22")) == bits(parsed("7000000000000000000e-40")));
+}
+
 // 2^53 + 1 lies in the middle between two values. One more digit, however far away, decides.
 @test
 func the_middle_between_two_values_rounds_to_the_even_one()

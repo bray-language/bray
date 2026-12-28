@@ -58,13 +58,12 @@ impl Compilation {
             CodegenResultMapping::Void
         };
 
-        let mut parameters = vec![CodegenParameterMapping::direct(pointer, None, [])];
+        // The frame of an async end keeps the addresses of the value, the state and the report. Another end uses them
+        // only while it runs, because neither a finalizer nor a destructor can let `self` escape.
+        let attributes = (!framed).then_some(CodegenValueAttribute::NotKept);
+        let mut parameters = vec![CodegenParameterMapping::direct(pointer, None, attributes)];
 
         if !matches!(reference, MirHelperReference::StaticFinalize(_)) {
-            // The frame of an async end keeps the addresses of the state and the report. Another end uses them only
-            // while it runs, so a caller knows that nothing else fills them.
-            let attributes = (!framed).then_some(CodegenValueAttribute::NotKept);
-
             for role in [
                 RepresentationRole::ScalarU32,
                 RepresentationRole::PanicReport,
