@@ -95,14 +95,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ))?
         .into_int_value();
 
-        let completed = super::super::native_run_state_is(
-            &self.builder,
-            state,
-            bray_runtime_abi::NativeRunState::COMPLETED,
-            "call.completed",
-        )?;
-
-        let failed = llvm(self.builder.build_not(completed, "call.failed"))?;
+        let failed = super::super::native_run_failed(&self.builder, state)?;
 
         let consume = self.types.context().append_basic_block(self.function, "call.outcome.consume");
 
@@ -144,17 +137,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ))?
         .into_int_value();
 
-        let completed = super::super::native_run_state_is(
-            &self.builder,
-            state,
-            bray_runtime_abi::NativeRunState::COMPLETED,
-            "call.completed",
-        )?;
+        let failed = super::super::native_run_failed(&self.builder, state)?;
 
-        let failed = llvm(self.builder.build_not(completed, "call.failed"))?;
-
-        let propagate = self.types.context().append_basic_block(self.function, "call.outcome.forward");
-
+        let propagate = self.propagated_outcome_return()?;
         let continued = self.types.context().append_basic_block(self.function, "call.outcome.continue");
 
         crate::translation::panic::build_failure_branch(
@@ -165,8 +150,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             continued,
         )?;
 
-        self.builder.position_at_end(propagate);
-        self.return_propagated_outcome()?;
         self.builder.position_at_end(continued);
 
         Ok(())
