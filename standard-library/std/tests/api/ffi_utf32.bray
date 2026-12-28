@@ -18,7 +18,11 @@ trusted func c_wide_strings_encode_and_validate_target_text() -> Result<unit, st
     assert(units[2].value() == 0);
     assert(decoded == "A😀");
 
-    let invalid_units: [std.ffi.c.WideChar; 2] = [std.ffi.c.wide_char_wrapping(-1), std.ffi.c.wide_char_wrapping(0)];
+    let invalid_units: [std.ffi.c.WideChar; 2] = [
+        std.ffi.c.WideChar.wrap_integer(-1),
+        std.ffi.c.WideChar.wrap_integer(0)
+    ];
+
     let invalid: std.ffi.c.BorrowedWideString = try std.ffi.c.borrow_string(&invalid_units[..]);
 
     let error = std.testing.assert_error<string, std.ffi.c.StringError>(invalid.to_string());

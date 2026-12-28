@@ -423,7 +423,7 @@ extern trusted func output_byte(pos index: u32) -> u8
 func check_output_error(pos error: std.io.IoError, transferred: usize)
 {
     assert(error.kind matches std.io.IoErrorKind.Exhausted);
-    assert(std.testing.assert_present<i64>(error.platform_code) == 123);
+    assert(std.testing.assert_present<i64>(error.native_code) == 123);
     assert(error.transferred == transferred);
 }
 

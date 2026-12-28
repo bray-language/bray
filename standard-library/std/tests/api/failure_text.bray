@@ -2,6 +2,8 @@ module bray.standard_library_tests.failure_text;
 
 using std.bytes;
 using std.channel;
+using std.ffi;
+using std.ffi.c;
 using std.format;
 using std.memory;
 using std.numeric;
@@ -59,6 +61,25 @@ func numeric_errors_and_rules_describe_themselves() -> Result<unit, std.memory.M
     try assert_text<ConversionError>(&range, "the value is outside the range of the target type");
 
     return assert_text<std.numeric.RoundingRule>(&rule, "toward zero");
+}
+
+@test
+func foreign_errors_describe_themselves_and_compare() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let missing: std.ffi.ForeignError = std.ffi.ForeignError(UnavailableSymbol);
+    let refused: std.ffi.ForeignError = std.ffi.ForeignError(PermissionDenied, native_code = 13);
+    let ending: std.ffi.c.StringError = .MissingTerminator;
+
+    assert(refused == std.ffi.ForeignError(PermissionDenied, native_code = 13));
+    assert(refused != std.ffi.ForeignError(PermissionDenied));
+    assert(refused != missing);
+    assert(ending != std.ffi.c.StringError.InteriorNul);
+
+    try assert_text<std.ffi.ForeignError>(&missing, "the library has no such symbol");
+    try assert_text<std.ffi.ForeignError>(&refused, "the system denied the access (error 13)");
+    try assert_text<std.ffi.c.StringError>(&ending, "the C string has no NUL at its end");
+
+    return Ok(unit);
 }
 
 @test

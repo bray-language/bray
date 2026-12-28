@@ -6,7 +6,7 @@ using std.hash;
 using std.numeric;
 using std.random;
 
-const SECRET_BYTES: usize = 16;
+internal const SECRET_BYTES: usize = 16;
 
 /// The secret of the next table. The low part is zero until the program needs the first one.
 internal struct NextHashSecret

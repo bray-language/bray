@@ -100,8 +100,8 @@ pub(super) fn decode_constants(
     let values = tables.values.decode_all(context, decode_value)?;
     let terms = tables.terms.decode_all(context, decode_value)?;
 
-    semantics.constant_values = values.into();
-    semantics.constant_terms = terms.into();
+    semantics.constant_values = values;
+    semantics.constant_terms = terms;
 
     Ok(())
 }

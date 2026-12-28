@@ -127,7 +127,7 @@ func scaling_powers_have_the_leading_bits_of_the_exact_powers()
 
     assert(wide == 17925770974910091402);
 
-    // The table for the narrower formats has the first 126 bits plus one, from 10^-292 to 10^324.
+    // The table for the narrower formats has the first 126 bits plus one, from 10^-342 to 10^324.
     let mut native: u64 = 0;
 
     for power in std.format.NATIVE_REAL_POWERS
@@ -136,7 +136,7 @@ func scaling_powers_have_the_leading_bits_of_the_exact_powers()
         native = fold_word(native, std.numeric.truncate_to<u64>(power.* >> 64));
     }
 
-    assert(native == 17510364895497077006);
+    assert(native == 7953937708661003489);
 }
 
 trusted func assert_binary_real_format(

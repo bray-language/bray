@@ -5,7 +5,7 @@ using core.memory;
 /// Returns storage without a value.
 extern const func uninit<T>() -> Uninit<T>;
 
-/// Returns storage that holds a value. The value isn't destroyed when the storage ends.
+/// Returns storage that holds `value` and never ends it.
 extern const func uninit_from<T>(pos value: T) -> Uninit<T>
     requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     ensures(trusted core.memory.uninit_initialized<T>(storage = &result));
@@ -41,30 +41,30 @@ trusted internal func open_slot_pointer<T>(pos slot: &core.memory.Guarded<Uninit
     return trusted reinterpret<T, Uninit<T>>(core.memory.guarded_address<Uninit<T>>(slot));
 }
 
-/// Returns the address of the storage, for reading.
+/// Returns the address of the storage for reading.
 extern func uninit_pointer<T>(pos storage: &Uninit<T>) -> DataPointer<T>
     executes(pure, total);
 
-/// Returns the address of the storage, for reading and writing.
+/// Returns the address of the storage for writing.
 extern func uninit_pointer_mut<T>(pos storage: &mut Uninit<T>) -> DataPointer<T>
     executes(pure, total);
 
-/// Puts a value into the storage and borrows it. A value that is still there isn't destroyed.
+/// Puts a value into the storage and borrows it from there. A value that was there before doesn't end.
 extern func uninit_write<T>(pos storage: &mut Uninit<T>, pos value: T) -> &mut T
     requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     ensures(trusted core.memory.uninit_initialized<T>(storage = &storage.*));
 
-/// Moves the value out of storage that the caller vouches to hold one.
+/// Turns storage that holds a value into that value.
 extern trusted func assume_initialized<T>(pos mut storage: Uninit<T>) -> T
     requires(trusted core.memory.uninit_initialized<T>(storage = &storage))
     uses(unchecked_init);
 
-/// Moves the value out of borrowed storage that the caller vouches to hold one.
+/// Moves the value out of the storage, which has no value afterwards.
 extern trusted func move_initialized<T>(pos storage: &mut Uninit<T>) -> T
     requires(trusted core.memory.uninit_initialized<T>(storage = &storage.*))
     uses(unchecked_init);
 
-/// Ends the value in storage that the caller vouches to hold one.
+/// Ends the value in the storage, which has no value afterwards.
 trusted func destroy_initialized<T>(pos storage: &mut Uninit<T>) -> unit
     requires(trusted core.memory.uninit_initialized<T>(storage = &storage.*))
     with(disposable<T>())
@@ -73,7 +73,7 @@ trusted func destroy_initialized<T>(pos storage: &mut Uninit<T>) -> unit
     _ = trusted move_initialized<T>(storage);
 }
 
-/// Storage for a result that foreign code writes through a pointer.
+/// Storage for the result of a foreign function that writes it through a pointer.
 struct Output<T>
 {
     mut storage: Uninit<T>;
@@ -87,19 +87,19 @@ struct Output<T>
         };
     }
 
-    /// Stores a value and returns it.
+    /// Puts a value into the storage and returns it from there.
     consume mut func write(pos value: T) -> T
     {
         return internal write_out<T>(self.storage, value);
     }
 
-    /// Returns the address that the value goes to.
+    /// Returns the address to pass to the function that writes the result.
     trusted mut func pointer() -> DataPointer<T>
     {
         return uninit_pointer_mut<T>(&mut self.storage);
     }
 
-    /// Returns the value that was written through the pointer.
+    /// Returns the result that the function has written.
     trusted consume mut func into_value() -> T
         requires(trusted core.memory.uninit_initialized<T>(storage = &self.storage))
         uses(unchecked_init)
@@ -116,106 +116,103 @@ trusted internal func write_out<T>(pos mut storage: Uninit<T>, pos value: T) -> 
     return trusted assume_initialized<T>(storage);
 }
 
-/// A borrow of storage that a value is made in, without moving it there afterwards.
+/// Builds a value directly in the storage where it stays.
 struct InPlace<T>
 {
     internal storage: &mut Uninit<T>;
 
-    /// Makes the value in the storage and borrows it.
+    /// Chooses the storage for the value.
+    construct(pos storage: &mut Uninit<T>) -> Self
+    {
+        return
+        {
+            storage = storage,
+        };
+    }
+
+    /// Puts a value into the storage and borrows it from there.
     mut func write(pos value: T) -> &mut T
         requires(trusted core.memory.cleanup_taken_over<T>(value = &value))
     {
         return trusted uninit_write<T>(self.storage, value);
     }
 
-    /// Returns the address that the value goes to.
+    /// Returns the address of the storage for writing.
     trusted mut func pointer() -> DataPointer<T>
     {
         return uninit_pointer_mut<T>(self.storage);
     }
 }
 
-/// Borrows storage to make a value in it.
-func in_place<T>(pos storage: &mut Uninit<T>) -> InPlace<T>
-{
-    return
-    {
-        storage = storage,
-    };
-}
-
-/// A borrow of memory that lasts as long as the borrow of its owner.
+/// A borrow of memory that a raw pointer names. It lives no longer than the owner of that memory.
 @copy
 struct AnchoredView<T, Owner>
 {
     internal owner: &Owner;
     internal value: &T;
 
-    /// Borrows the value.
+    /// Borrows the value behind `pointer` for as long as `owner` is borrowed.
+    trusted construct(pos owner: &Owner, pointer: DataPointer<T>) -> Self
+        requires(
+            trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<T>(pointer = pointer),
+            trusted core.memory.initialized_as<T>(pointer = pointer),
+            trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
+        )
+        uses(raw_memory, unchecked_alias)
+    {
+        let value: &T = trusted &pointer.*;
+
+        return
+        {
+            owner = owner,
+            value = value,
+        };
+    }
+
+    /// Returns the borrow.
     func get() -> &T
     {
         return self.value;
     }
 }
 
-/// Borrows the value at an address for as long as the owner is borrowed.
-trusted func anchored_view<T, Owner>(pos owner: &Owner, pointer: DataPointer<T>) -> AnchoredView<T, Owner>
-    requires(
-        trusted core.memory.valid_read<T>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<T>(pointer = pointer),
-        trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.shared_alias_valid<T>(pointer = pointer, count = 1),
-        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
-        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
-        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
-        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
-    )
-    uses(raw_memory, unchecked_alias)
-{
-    let value: &T = trusted &pointer.*;
-
-    return
-    {
-        owner = owner,
-        value = value,
-    };
-}
-
-/// A borrow for changes of memory that lasts as long as the borrow of the capability.
+/// A mutable borrow of memory that a raw pointer names. It lives no longer than the value that permits the access.
 struct AnchoredViewMut<T, Capability>
 {
     internal value: &mut T;
 
-    /// Borrows the value for changes.
+    /// Borrows the value behind `pointer` for as long as `capability` is borrowed.
+    trusted construct(pos capability: &mut Capability, pointer: DataPointer<T>) -> Self
+        requires(
+            trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
+            trusted core.memory.aligned_for<T>(pointer = pointer),
+            trusted core.memory.initialized_as<T>(pointer = pointer),
+            trusted core.memory.exclusive_alias_valid<T>(pointer = pointer, count = 1),
+            trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
+            trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
+            trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
+            trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
+        )
+        uses(raw_memory, unchecked_alias)
+    {
+        _ = capability;
+
+        let value: &mut T = trusted &mut pointer.*;
+
+        return
+        {
+            value = value,
+        };
+    }
+
+    /// Returns the borrow.
     mut func get() -> &mut T
     {
         return self.value;
     }
-}
-
-/// Borrows the value at an address for changes, for as long as the capability is borrowed.
-trusted func anchored_view_mut<T, Capability>(
-    pos capability: &mut Capability,
-    pointer: DataPointer<T>,
-) -> AnchoredViewMut<T, Capability>
-    requires(
-        trusted core.memory.valid_write<T>(pointer = pointer, count = 1),
-        trusted core.memory.aligned_for<T>(pointer = pointer),
-        trusted core.memory.initialized_as<T>(pointer = pointer),
-        trusted core.memory.exclusive_alias_valid<T>(pointer = pointer, count = 1),
-        trusted core.memory.epoch_current<T>(pointer = pointer, count = 1),
-        trusted core.memory.synchronized_access<T>(pointer = pointer, count = 1),
-        trusted core.memory.movement_stable<T>(pointer = pointer, count = 1),
-        trusted core.memory.finalization_pending<T>(pointer = pointer, count = 1),
-    )
-    uses(raw_memory, unchecked_alias)
-{
-    _ = capability;
-
-    let value: &mut T = trusted &mut pointer.*;
-
-    return
-    {
-        value = value,
-    };
 }

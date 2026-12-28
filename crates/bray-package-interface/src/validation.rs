@@ -257,11 +257,9 @@ impl ValidatedPackageInterface {
 
     /// Decodes the source locations of the declarations that can fail in cleanup. Only reports of such failures need
     /// them, so no semantic decoding requests them.
-    pub fn decode_source_provenance(
-        &self,
-    ) -> Result<Arc<[crate::InterfaceSourceProvenance]>, InterfaceValidationError> {
+    pub fn decode_source_provenance(&self) -> Result<Vec<crate::InterfaceSourceProvenance>, InterfaceValidationError> {
         let Some(section) = self.section(crate::InterfaceSectionTag::SourceProvenance) else {
-            return Ok(Arc::from([]));
+            return Ok(Vec::new());
         };
 
         crate::semantic::decode_source_provenance(section, self.limits)

@@ -3,6 +3,7 @@ trusted module std.io;
 using std.format;
 using std.hash;
 
+/// The reasons why reading or writing fails.
 @copy
 union IoErrorKind
 {
@@ -85,19 +86,35 @@ impl IoErrorKindFormat = IoErrorKind(std.format.Format<Destination>)
     }
 }
 
+/// Why reading or writing failed, and how far it got.
 @copy
 struct IoError
 {
     kind: IoErrorKind;
-    platform_code: i64?;
+
+    /// The error number of the system, or `none` when it gave none.
+    native_code: i64?;
+
+    /// How many bytes were read or written before the failure.
     transferred: usize;
+
+    /// Creates an error, such as for a reader or a writer of a program itself.
+    const construct(pos kind: IoErrorKind, native_code: i64? = none, transferred: usize = 0) -> Self
+    {
+        return
+        {
+            kind = kind,
+            native_code = native_code,
+            transferred = transferred,
+        };
+    }
 }
 
 impl IoErrorEquatable = IoError(Equatable<IoError>)
 {
     func equals(pos rhs: &IoError) -> bool
     {
-        return self.kind == rhs.kind && self.platform_code == rhs.platform_code && self.transferred == rhs.transferred;
+        return self.kind == rhs.kind && self.native_code == rhs.native_code && self.transferred == rhs.transferred;
     }
 }
 
@@ -107,7 +124,7 @@ impl IoErrorHashable = IoError(std.hash.Hashable<Sink>)
     func contribute(pos sink: &mut Sink) -> unit
     {
         self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
-        self.platform_code(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.native_code(std.hash.Hashable<Sink>).contribute(&mut sink.*);
         self.transferred(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
@@ -123,7 +140,7 @@ impl IoErrorFormat = IoError(std.format.Format<Destination>)
         return internal std.format.write_failure<Destination>(
             destination,
             error_kind_text(&self.kind),
-            code = self.platform_code,
+            code = self.native_code,
             options = options
         );
     }

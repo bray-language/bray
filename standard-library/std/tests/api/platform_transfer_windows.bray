@@ -94,7 +94,7 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
     );
 
     assert(error.kind == std.io.IoErrorKind.Other);
-    assert(std.testing.assert_present<i64>(error.platform_code) == 234);
+    assert(std.testing.assert_present<i64>(error.native_code) == 234);
     assert(error.transferred == 2);
 
     trusted std.os.windows.set_last_error(std.os.windows.ERROR_OPERATION_ABORTED);
@@ -108,8 +108,7 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
     assert(interrupted_error.kind == std.io.IoErrorKind.Interrupted);
 
     assert(
-        std.testing.assert_present<i64>(interrupted_error.platform_code) ==
-            std.os.windows.ERROR_OPERATION_ABORTED as i64
+        std.testing.assert_present<i64>(interrupted_error.native_code) == std.os.windows.ERROR_OPERATION_ABORTED as i64
     );
 
     assert(interrupted_error.transferred == 1);

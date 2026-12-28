@@ -68,7 +68,7 @@ impl EntropyErrorFormat = EntropyError(std.format.Format<Destination>)
                 yield internal std.format.write_failure<Destination>(
                     destination,
                     "the system couldn't give random bytes",
-                    code = reported.platform_code,
+                    code = reported.native_code,
                     options = options
                 );
             }

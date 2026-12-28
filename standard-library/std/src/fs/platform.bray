@@ -128,7 +128,7 @@ internal func platform_status_from_io_error(pos error: std.io.IoError) -> std.pl
         case std.io.IoErrorKind.Other | std.io.IoErrorKind.Unflushed { yield 10; }
     };
 
-    let code: i64 = match error.platform_code
+    let code: i64 = match error.native_code
     {
         case ?value { yield value; }
         case none { yield 0; }

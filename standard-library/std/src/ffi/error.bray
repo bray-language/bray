@@ -1,7 +1,9 @@
 trusted module std.ffi;
 
+using std.format;
 using internal std.platform;
 
+/// The reasons why the use of a foreign library fails.
 @copy
 union ForeignErrorKind
 {
@@ -12,35 +14,108 @@ union ForeignErrorKind
     PermissionDenied;
     Exhausted;
     Interrupted;
+    /// The library answered in a form that this program doesn't know.
     IncompatibleAbi;
     InvalidResource;
     Other;
 }
 
-@copy
-struct ForeignError
+impl ForeignErrorKindEquatable = ForeignErrorKind(Equatable<ForeignErrorKind>)
 {
-    internal kind_value: ForeignErrorKind;
-    internal native_code_value: i64?;
-
-    func kind() -> ForeignErrorKind
+    func equals(pos rhs: &ForeignErrorKind) -> bool
     {
-        return self.kind_value;
-    }
-
-    func native_code() -> i64?
-    {
-        return self.native_code_value;
+        return match self
+        {
+            case ForeignErrorKind.Unsupported { yield rhs matches ForeignErrorKind.Unsupported; }
+            case ForeignErrorKind.InvalidInput { yield rhs matches ForeignErrorKind.InvalidInput; }
+            case ForeignErrorKind.UnavailableSymbol { yield rhs matches ForeignErrorKind.UnavailableSymbol; }
+            case ForeignErrorKind.UnavailableLibrary { yield rhs matches ForeignErrorKind.UnavailableLibrary; }
+            case ForeignErrorKind.PermissionDenied { yield rhs matches ForeignErrorKind.PermissionDenied; }
+            case ForeignErrorKind.Exhausted { yield rhs matches ForeignErrorKind.Exhausted; }
+            case ForeignErrorKind.Interrupted { yield rhs matches ForeignErrorKind.Interrupted; }
+            case ForeignErrorKind.IncompatibleAbi { yield rhs matches ForeignErrorKind.IncompatibleAbi; }
+            case ForeignErrorKind.InvalidResource { yield rhs matches ForeignErrorKind.InvalidResource; }
+            case ForeignErrorKind.Other { yield rhs matches ForeignErrorKind.Other; }
+        };
     }
 }
 
-func foreign_error(pos kind: ForeignErrorKind, native_code: i64? = none) -> ForeignError
+impl ForeignErrorKindFormat = ForeignErrorKind(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
 {
-    return
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        kind_value = kind,
-        native_code_value = native_code,
+        return internal std.format.write_failure<Destination>(
+            destination,
+            foreign_failure_text(&self),
+            options = options,
+        );
+    }
+}
+
+internal func foreign_failure_text(pos kind: &ForeignErrorKind) -> string
+{
+    return match kind
+    {
+        case ForeignErrorKind.Unsupported { yield "the target doesn't support this"; }
+        case ForeignErrorKind.InvalidInput { yield "an argument isn't valid"; }
+        case ForeignErrorKind.UnavailableSymbol { yield "the library has no such symbol"; }
+        case ForeignErrorKind.UnavailableLibrary { yield "the library was not found"; }
+        case ForeignErrorKind.PermissionDenied { yield "the system denied the access"; }
+        case ForeignErrorKind.Exhausted { yield "the system ran out of a resource"; }
+        case ForeignErrorKind.Interrupted { yield "the operation was interrupted"; }
+        case ForeignErrorKind.IncompatibleAbi { yield "the library doesn't fit this program"; }
+        case ForeignErrorKind.InvalidResource { yield "the library isn't open"; }
+        case ForeignErrorKind.Other { yield "the foreign code failed"; }
     };
+}
+
+/// Why the use of a foreign library failed.
+@copy
+struct ForeignError
+{
+    kind: ForeignErrorKind;
+
+    /// The error number of the system, or `none` when it gave none.
+    native_code: i64?;
+
+    /// Creates an error with the error number of the system, if there is one.
+    construct(pos kind: ForeignErrorKind, native_code: i64? = none) -> Self
+    {
+        return
+        {
+            kind = kind,
+            native_code = native_code,
+        };
+    }
+}
+
+impl ForeignErrorEquatable = ForeignError(Equatable<ForeignError>)
+{
+    func equals(pos rhs: &ForeignError) -> bool
+    {
+        return self.kind == rhs.kind && self.native_code == rhs.native_code;
+    }
+}
+
+impl ForeignErrorFormat = ForeignError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(
+            destination,
+            foreign_failure_text(&self.kind),
+            code = self.native_code,
+            options = options,
+        );
+    }
 }
 
 internal func platform_foreign_error_kind(pos category: u32, not_found_kind: ForeignErrorKind) -> ForeignErrorKind
@@ -69,8 +144,8 @@ internal func platform_foreign_error(
         native_code = status.native_code;
     }
 
-    return foreign_error(
-        kind = platform_foreign_error_kind(status.category, not_found_kind = not_found_kind),
+    return ForeignError(
+        platform_foreign_error_kind(status.category, not_found_kind = not_found_kind),
         native_code = native_code,
     );
 }
@@ -97,7 +172,7 @@ internal func checked_foreign_status_with_not_found(
 {
     if status.reserved != 0
     {
-        return Error(foreign_error(kind = ForeignErrorKind.IncompatibleAbi));
+        return Error(ForeignError(ForeignErrorKind.IncompatibleAbi));
     }
 
     if status.category != 0

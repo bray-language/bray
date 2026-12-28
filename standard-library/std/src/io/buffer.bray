@@ -15,6 +15,7 @@ struct BufferedReader<Source>
     internal mut start: usize;
     internal mut length: usize;
 
+    /// Creates a reader that asks `source` for up to `capacity` bytes at a time.
     construct(pos source: Source, capacity: usize = BUFFER_CAPACITY) -> Self
         requires(capacity > 0)
     {
@@ -38,6 +39,7 @@ struct BufferedWriter<Sink>
     /// Whether the writer holds no staged bytes, so that its end can't return an error.
     predicate drained(writer: &BufferedWriter<Sink>) = StagedBytes.empty(bytes = &writer.staging);
 
+    /// Creates a writer that collects up to `capacity` bytes before it passes them to `sink`.
     construct(pos sink: Sink, capacity: usize = BUFFER_CAPACITY) -> Self
         requires(capacity > 0)
         ensures(result matches { staging = { length = 0, .. }, .. })
@@ -76,7 +78,7 @@ struct StagedBytes
     {
         if self.length > 0
         {
-            return Error(io_error(kind = Unflushed, native_code = 0, transferred = 0));
+            return Error(IoError(Unflushed));
         }
 
         return Ok(unit);
@@ -94,16 +96,7 @@ internal func zeroed_buffer(pos length: usize) -> std.bytes.Buffer
 
 internal func transferred_error(pos error: IoError, transferred: usize) -> IoError
 {
-    let kind: IoErrorKind = error.kind;
-    let platform_code: i64? = error.platform_code;
-
-    let native_code: i64 = match platform_code
-    {
-        case ?code { yield code; }
-        case none { yield 0; }
-    };
-
-    return io_error(kind = kind, native_code = native_code, transferred = transferred);
+    return IoError(error.kind, native_code = error.native_code, transferred = transferred);
 }
 
 internal func prefixed_error(pos error: IoError, prefix: usize) -> IoError

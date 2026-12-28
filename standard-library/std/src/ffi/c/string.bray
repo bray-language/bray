@@ -1,15 +1,53 @@
 trusted module std.ffi.c;
 
 using std.bytes;
+using std.format;
 using std.memory;
 
+/// Why a text can't be a C string, or a C string can't be a text.
 union StringError
 {
+    /// The text has a NUL before its end, where C would stop reading.
     InteriorNul;
+    /// The units don't end with a NUL.
     MissingTerminator;
+    /// The units aren't valid text in their encoding.
     InvalidEncoding;
 }
 
+impl StringErrorEquatable = StringError(Equatable<StringError>)
+{
+    func equals(pos rhs: &StringError) -> bool
+    {
+        return match self
+        {
+            case StringError.InteriorNul { yield rhs matches StringError.InteriorNul; }
+            case StringError.MissingTerminator { yield rhs matches StringError.MissingTerminator; }
+            case StringError.InvalidEncoding { yield rhs matches StringError.InvalidEncoding; }
+        };
+    }
+}
+
+impl StringErrorFormat = StringError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let description: string = match self
+        {
+            case StringError.InteriorNul { yield "the text has a NUL before its end"; }
+            case StringError.MissingTerminator { yield "the C string has no NUL at its end"; }
+            case StringError.InvalidEncoding { yield "the C string isn't valid text"; }
+        };
+
+        return internal std.format.write_failure<Destination>(destination, description, options = options);
+    }
+}
+
+/// A C string of narrow characters that something else owns. It ends with a NUL and has none before.
 @copy
 struct BorrowedNarrowString
 {
@@ -29,6 +67,7 @@ struct BorrowedNarrowString
         return self.units;
     }
 
+    /// Returns the address to pass to C.
     func pointer() -> DataPointer<u8>
     {
         return std.memory.address_of<u8>(&self.units[0]);
@@ -68,6 +107,7 @@ internal func borrow_narrow_string(pos units: &[u8]) -> Result<BorrowedNarrowStr
     );
 }
 
+/// A C string of narrow characters in memory of its own.
 struct OwnedNarrowString
 {
     internal storage: std.bytes.Buffer;
@@ -92,7 +132,7 @@ struct OwnedNarrowString
     }
 
     /// Encodes UTF-8 text as an owned NUL-terminated narrow C string.
-    trusted construct from_utf8(pos value: &string) -> Result<Self, StringError>
+    trusted construct from_string(pos value: &string) -> Result<Self, StringError>
     {
         return OwnedNarrowString.from_bytes(value.as_bytes());
     }

@@ -50,31 +50,31 @@ impl From<SemanticValueStoreError> for InterfaceSemanticInternError {
 /// Immutable compilation-local IDs produced from one decoded semantic interface graph.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ImportedSemantics {
-    pub(super) interface_semantics: Arc<InterfaceSemantics>,
-    pub(super) types: Arc<[TypeId]>,
-    pub(super) constant_values: Arc<[ConstantValueId]>,
-    pub(super) constant_terms: Arc<[ConstantTermId]>,
-    pub(super) trait_applications: Arc<[TraitApplicationId]>,
-    pub(super) substitutions: Arc<[GenericSubstitutionId]>,
-    pub(super) implementation_instances: Arc<[ImplementationInstanceId]>,
-    pub(super) callable_instances: Arc<[CallableInstanceId]>,
-    pub(super) callable_signatures: Arc<[ImportedCallableSignature]>,
-    pub(super) generic_declarations: Arc<[ImportedGenericDeclaration]>,
-    pub(super) callable_parameter_defaults: Arc<[ImportedCallableParameterDefault]>,
-    pub(super) predicate_definitions: Arc<[ImportedPredicateDefinition]>,
-    pub(super) declared_types: Arc<[ImportedDeclaredType]>,
-    pub(super) type_representations: Arc<[bray_symbols::DeclaredTypeRepresentation]>,
-    pub(super) declaration_templates: Arc<[ImportedDeclarationTemplate]>,
-    pub(super) constraints: Arc<[ImportedConstraint]>,
-    pub(super) callable_contracts: Arc<[ImportedCallableContract]>,
-    pub(super) call_facts: Arc<[ImportedCallFacts]>,
-    pub(super) type_requirements: Arc<[ImportedTypeRequirements]>,
-    pub(super) trait_refinements: Arc<[ImportedTraitRefinement]>,
-    pub(super) generic_needs: Arc<[ImportedGenericNeeds]>,
-    pub(super) implementations: Arc<[ImportedImplementation]>,
-    pub(super) target_dependencies: Arc<[ImportedTargetProperty]>,
-    pub(super) abi_dependencies: Arc<[ImportedAbiDependency]>,
-    pub(super) runtime_requirements: Arc<[ImportedRuntimeRequirement]>,
+    pub(super) interface_semantics: InterfaceSemantics,
+    pub(super) types: Vec<TypeId>,
+    pub(super) constant_values: Vec<ConstantValueId>,
+    pub(super) constant_terms: Vec<ConstantTermId>,
+    pub(super) trait_applications: Vec<TraitApplicationId>,
+    pub(super) substitutions: Vec<GenericSubstitutionId>,
+    pub(super) implementation_instances: Vec<ImplementationInstanceId>,
+    pub(super) callable_instances: Vec<CallableInstanceId>,
+    pub(super) callable_signatures: Vec<ImportedCallableSignature>,
+    pub(super) generic_declarations: Vec<ImportedGenericDeclaration>,
+    pub(super) callable_parameter_defaults: Vec<ImportedCallableParameterDefault>,
+    pub(super) predicate_definitions: Vec<ImportedPredicateDefinition>,
+    pub(super) declared_types: Vec<ImportedDeclaredType>,
+    pub(super) type_representations: Vec<bray_symbols::DeclaredTypeRepresentation>,
+    pub(super) declaration_templates: Vec<ImportedDeclarationTemplate>,
+    pub(super) constraints: Vec<ImportedConstraint>,
+    pub(super) callable_contracts: Vec<ImportedCallableContract>,
+    pub(super) call_facts: Vec<ImportedCallFacts>,
+    pub(super) type_requirements: Vec<ImportedTypeRequirements>,
+    pub(super) trait_refinements: Vec<ImportedTraitRefinement>,
+    pub(super) generic_needs: Vec<ImportedGenericNeeds>,
+    pub(super) implementations: Vec<ImportedImplementation>,
+    pub(super) target_dependencies: Vec<ImportedTargetProperty>,
+    pub(super) abi_dependencies: Vec<ImportedAbiDependency>,
+    pub(super) runtime_requirements: Vec<ImportedRuntimeRequirement>,
 }
 
 /// One exact imported symbol-owned semantic record.
@@ -622,17 +622,17 @@ impl InterfaceSemantics {
     /// instance keeps the implementations that it states for its trait constraints, except those that are
     /// `participating` in the package that reads it, because that package selects them anyway.
     pub fn intern(
-        &self,
+        self,
         store: &SemanticValueStore,
         symbols: &impl InterfaceSymbolResolver,
         participating: &BTreeSet<ImplementationSymbolId>,
     ) -> Result<ImportedSemantics, InterfaceSemanticInternError> {
-        let mut state = InternState::new(self, store);
+        let mut state = InternState::new(&self, store);
 
         while state.has_pending() {
             let before = state.resolved_count();
 
-            state.intern_pass(self, store, symbols, participating)?;
+            state.intern_pass(&self, store, symbols, participating)?;
 
             if state.resolved_count() == before {
                 return Err(InterfaceSemanticInternError::UnresolvedValueGraph);

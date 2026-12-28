@@ -1,51 +1,47 @@
 @target(target.c.WCHAR == "i32")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `wchar_t` when `target.c.WCHAR` selects `i32`.
+/// A value of C `wchar_t`.
 struct WideChar
 {
     internal raw: i32;
 
-    /// Returns the selected `i32` representation.
+    /// Creates the value from the Bray type that this target uses for C `wchar_t`.
+    const construct(pos raw: i32) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `wchar_t` can't hold it on this target.
+    construct from_integer(pos value: i128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<i32>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `wchar_t` has no room for on this target.
+    construct wrap_integer(pos value: i128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<i32>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> i32
     {
         return self.raw;
     }
-}
-
-/// Creates a C `wchar_t` wrapper from its exact `i32` representation.
-const func wide_char_exact(pos raw: i32) -> WideChar
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `wchar_t` and reports `ConversionError.OutOfRange` when it does not fit.
-func wide_char_checked(pos value: i128) -> Result<WideChar, ConversionError>
-{
-    if value < i32.MIN as i128 || value > i32.MAX as i128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<i32>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `wchar_t` by wrapping it to the selected `i32` representation.
-func wide_char_wrapping(pos value: i128) -> WideChar
-{
-    return
-    {
-        raw = std.numeric.truncate_to<i32>(value)
-    };
 }

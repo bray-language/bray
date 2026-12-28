@@ -2,24 +2,27 @@ trusted module std.format;
 
 using std.numeric;
 
-// The decimal digits that every coefficient of 128 bits can hold.
-internal const REAL_COEFFICIENT_DIGITS: usize = 38;
+// The decimal digits that every integer of 64 bits can hold, and those that every integer of 128 bits can hold.
+internal const NATIVE_REAL_DIGITS: usize = 19;
+
+internal const WIDE_REAL_DIGITS: usize = 38;
 
 /// A decimal number in a text.
 @copy
 internal struct RealNumeral
 {
-    /// The first digits as an integer, from the first one that isn't zero on.
-    mut coefficient: u128;
+    /// The first digits as an integer, from the first one that isn't zero on. A format of at most 64 bits needs only
+    /// those that fit 64 bits.
+    mut coefficient: u128 = 0;
 
     /// The number of these digits.
-    mut digits: usize;
+    mut digits: usize = 0;
 
     /// The power of ten that scales the coefficient.
-    mut exponent: i64;
+    mut exponent: i64 = 0;
 
     /// Whether every other digit is zero.
-    mut complete: bool;
+    mut complete: bool = true;
 
     /// The position of the first digit that isn't zero.
     mut start: usize;
@@ -61,9 +64,15 @@ internal func read_real_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32,
         return Ok(sign | infinity | 1 << (FRACTION_BITS - 1) as u128);
     }
 
-    let numeral: RealNumeral = try read_real_numeral(bytes, start = start);
+    let mut numeral = RealNumeral
+    {
+        start = start,
+        end = count
+    };
 
-    let magnitude: u128 = round_real_numeral<FRACTION_BITS, EXPONENT_BITS, WORDS>(bytes, numeral = numeral);
+    try read_real_numeral<(FRACTION_BITS < 64)>(&mut numeral, bytes);
+
+    let magnitude: u128 = round_real_numeral<FRACTION_BITS, EXPONENT_BITS, WORDS>(bytes, numeral = &numeral);
 
     if magnitude >= infinity
     {
@@ -99,88 +108,124 @@ internal func is_real_name(pos text: &[u8], pos name: bytes<3>) -> bool
     return true;
 }
 
-internal func read_real_numeral(pos bytes: &[u8], start: usize) -> Result<RealNumeral, std.numeric.ParseError>
+/// Reads the text from the start of an empty number on.
+internal func read_real_numeral<const NATIVE: bool>(
+    pos numeral: &mut RealNumeral,
+    pos bytes: &[u8],
+) -> Result<unit, std.numeric.ParseError>
 {
-    let mut numeral: RealNumeral = RealNumeral
+    let count: usize = bytes.length();
+    let start: usize = numeral.start;
+    let mut position: usize = read_real_digits<NATIVE>(numeral, bytes, start = start, is_fraction = false);
+    let mut has_digits: bool = position > start;
+
+    if position < count && bytes[position] == b"."[0]
     {
-        coefficient = 0,
-        digits = 0,
-        exponent = 0,
-        complete = true,
-        start = start,
-        end = bytes.length(),
-    };
+        let fraction: usize = position + 1;
 
-    let mut has_digits: bool = false;
-    let mut has_point: bool = false;
-
-    for index in start..bytes.length()
-    {
-        let byte: u8 = bytes[index];
-
-        if byte == b"."[0] && !has_point
-        {
-            has_point = true;
-
-            continue;
-        }
-
-        if has_digits && byte | 32 == b"e"[0]
-        {
-            numeral.end = index;
-            numeral.exponent += try read_real_exponent(bytes, marker = index);
-
-            return Ok(numeral);
-        }
-
-        if byte < b"0"[0] || byte > b"9"[0]
-        {
-            return Error(std.numeric.ParseError.InvalidDigit(index));
-        }
-
-        has_digits = true;
-        add_real_digit(&mut numeral, byte - b"0"[0], position = index, is_fraction = has_point);
+        position = read_real_digits<NATIVE>(numeral, bytes, start = fraction, is_fraction = true);
+        has_digits = has_digits || position > fraction;
     }
 
-    if !has_digits
+    if position == count
     {
-        return Error(std.numeric.ParseError.Empty);
+        if !has_digits
+        {
+            return Error(std.numeric.ParseError.Empty);
+        }
+
+        return Ok(unit);
     }
 
-    return Ok(numeral);
+    if !has_digits || bytes[position] | 32 != b"e"[0]
+    {
+        return Error(std.numeric.ParseError.InvalidDigit(position));
+    }
+
+    numeral.end = position;
+    numeral.exponent += try read_real_exponent(bytes, marker = position);
+
+    return Ok(unit);
 }
 
-internal func add_real_digit(pos numeral: &mut RealNumeral, pos digit: u8, position: usize, is_fraction: bool)
+/// Adds the digits before or after the point to a number, and returns the position after them.
+internal func read_real_digits<const NATIVE: bool>(
+    pos numeral: &mut RealNumeral,
+    pos bytes: &[u8],
+    start: usize,
+    is_fraction: bool,
+) -> usize
 {
-    if numeral.digits == REAL_COEFFICIENT_DIGITS
-    {
-        numeral.complete = numeral.complete && digit == 0;
-
-        if !is_fraction
-        {
-            numeral.exponent += 1;
-        }
-
-        return;
-    }
-
-    if is_fraction
-    {
-        numeral.exponent -= 1;
-    }
+    let count: usize = bytes.length();
+    let mut position: usize = start;
 
     if numeral.digits == 0
     {
-        if digit == 0
+        while position < count && bytes[position] == b"0"[0]
         {
-            return;
+            position += 1;
         }
 
         numeral.start = position;
     }
 
-    numeral.coefficient = numeral.coefficient * 10 + digit as u128;
-    numeral.digits += 1;
+    let mut next: usize = position;
+
+    if numeral.digits < NATIVE_REAL_DIGITS
+    {
+        let mut word: u64 = std.numeric.truncate_to<u64>(numeral.coefficient);
+
+        // So many digits always fit, so nothing has to check that.
+        for byte in bytes[position..lesser(count, position + NATIVE_REAL_DIGITS - numeral.digits)]
+        {
+            let digit: u8 = std.numeric.wrapping_subtract(byte.*, b"0"[0]);
+
+            if digit > 9
+            {
+                break;
+            }
+
+            word = std.numeric.wrapping_add(std.numeric.wrapping_multiply(word, 10 as u64), digit as u64);
+            next += 1;
+        }
+
+        numeral.coefficient = word as u128;
+        numeral.digits += next - position;
+    }
+
+    if !NATIVE
+    {
+        while next < count && numeral.digits < WIDE_REAL_DIGITS && is_digit(bytes[next])
+        {
+            numeral.coefficient = numeral.coefficient * 10 + (bytes[next] - b"0"[0]) as u128;
+            numeral.digits += 1;
+            next += 1;
+        }
+    }
+
+    let kept: usize = next;
+
+    while next < count && is_digit(bytes[next])
+    {
+        numeral.complete = numeral.complete && bytes[next] == b"0"[0];
+        next += 1;
+    }
+
+    if is_fraction
+    {
+        numeral.exponent -= std.numeric.truncate_to<i64>(kept - start);
+    }
+    else
+    {
+        numeral.exponent += std.numeric.truncate_to<i64>(next - kept);
+    }
+
+    return next;
+}
+
+internal func is_digit(pos byte: u8) -> bool
+{
+    return byte >= b"0"[0] && byte <= b"9"[0];
 }
 
 /// Reads the exponent after its marker. An exponent that is too large for every text stops growing.
@@ -204,7 +249,7 @@ internal func read_real_exponent(pos bytes: &[u8], marker: usize) -> Result<i64,
     {
         let byte: u8 = bytes[index];
 
-        if byte < b"0"[0] || byte > b"9"[0]
+        if !is_digit(byte)
         {
             return Error(std.numeric.ParseError.InvalidDigit(index));
         }
@@ -223,45 +268,40 @@ internal func read_real_exponent(pos bytes: &[u8], marker: usize) -> Result<i64,
     return Ok(value);
 }
 
-/// Returns the bits of the value that is closest to a number, or at least those of infinity if the number is too large.
+/// Returns the bits of the value that is closest to a number, or at least those of infinity for a number that is too
+/// large.
 ///
-/// The product with a power of ten that has 249 bits decides almost every number. Only a number that is very close to
+/// The product with the first bits of a power of ten decides almost every number. Only a number that is very close to
 /// the middle between two values needs all its digits.
 internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos bytes: &[u8],
-    numeral: RealNumeral,
+    numeral: &RealNumeral,
 ) -> u128
 {
     let infinity: u128 = real_infinity_bits<FRACTION_BITS, EXPONENT_BITS>();
-    let magnitude: i64 = real_numeral_magnitude(&numeral);
+    let magnitude: i64 = real_numeral_magnitude(numeral);
 
-    // These are the limits of `r128`. They keep the exponent in the range of the powers.
-    if numeral.coefficient == 0 || magnitude < -4966
+    // Outside these limits of `r64` and `r128`, the result is known. They keep the exponent in the range of the powers.
+    let (smallest, largest): (i64, i64) = if FRACTION_BITS < 64
+    {
+        yield (-323, 309);
+    }
+    else
+    {
+        yield (-4966, 4933);
+    };
+
+    if numeral.coefficient == 0 || magnitude < smallest
     {
         return 0;
     }
 
-    if magnitude > 4933
+    if magnitude > largest
     {
         return infinity;
     }
 
-    let exponent: i32 = std.numeric.truncate_to<i32>(numeral.exponent);
-    let zeroes: u128 = std.numeric.count_leading_zeros<u128>(numeral.coefficient);
-
-    let product: [u64; 6] = real_product(numeral.coefficient << zeroes, power = &real_power(exponent));
-
-    // The first 127 bits of the product. The number is `scaled * 2^scale`, up to the error below. One bit stays free,
-    // so that a number just below a power of two can still be compared with it.
-    let mut scaled: u128 = product[5] as u128 << 70 | product[4] as u128 << 6 | (product[3] >> 58) as u128;
-
-    let mut scale: i32 = real_log2(exponent) - std.numeric.truncate_to<i32>(zeroes) + 2;
-
-    if scaled >> 126 == 0
-    {
-        scaled = scaled << 1 | (product[3] >> 57 & 1) as u128;
-        scale -= 1;
-    }
+    let RealApproximation { scaled, scale, above, below } = approximate_real<(FRACTION_BITS < 64)>(numeral);
 
     // The exponent of the last bit that the value can store. Subnormal values have that of the smallest normal one.
     let bias: i32 = std.numeric.truncate_to<i32>(infinity >> (FRACTION_BITS + 1) as u128);
@@ -284,22 +324,11 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     let significand: u128 = (scaled >> half) / 2;
     let middle: u128 = significand * 2 + 1 << half;
 
-    // The power is rounded up by less than one unit of the scaled number. The digits that the coefficient dropped are
-    // less than 65 units.
-    let missing: u128 = if numeral.complete
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 66;
-    };
-
-    let rounds_up: bool = if scaled > middle + 1
+    let rounds_up: bool = if scaled > middle + above
     {
         yield true;
     }
-    else if scaled < middle - missing
+    else if scaled < middle - below
     {
         yield false;
     }
@@ -307,7 +336,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     {
         yield match compare_real_middle<WORDS, (WORDS * REAL_WORD_TEXT_CAPACITY)>(
             bytes,
-            numeral = &numeral,
+            numeral = numeral,
             significand = significand * 2 + 1,
             exponent = last - 1
         )
@@ -330,6 +359,98 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     }
 
     return bits;
+}
+
+/// A number as `scaled * 2^scale`, where `scaled` has 127 bits. One bit stays free, so that a number just below a power
+/// of two can still be compared with it.
+internal struct RealApproximation
+{
+    scaled: u128;
+    scale: i32;
+
+    /// How far `scaled` can be above the exact value.
+    above: u128;
+
+    /// How far `scaled` can be below the exact value.
+    below: u128;
+}
+
+internal func approximate_real<const NATIVE: bool>(pos numeral: &RealNumeral) -> RealApproximation
+{
+    let exponent: i32 = std.numeric.truncate_to<i32>(numeral.exponent);
+
+    if NATIVE
+    {
+        let coefficient: u64 = std.numeric.truncate_to<u64>(numeral.coefficient);
+        let zeroes: u64 = std.numeric.count_leading_zeros<u64>(coefficient);
+        let factor: u128 = (coefficient << zeroes) as u128;
+        let power: u128 = NATIVE_REAL_POWERS[std.numeric.truncate_to<usize>(exponent - NATIVE_REAL_POWER_MINIMUM)];
+        let low: u128 = factor * std.numeric.truncate_to<u64>(power) as u128;
+        let high: u128 = factor * (power >> 64) + (low >> 64);
+        let scale: i32 = real_log2(exponent) - std.numeric.truncate_to<i32>(zeroes) - 62;
+
+        // The power is rounded up by at most one unit, which is up to four units here. The digits that the coefficient
+        // dropped are less than 2^68 units.
+        return normalized_real(
+            high,
+            std.numeric.truncate_to<u64>(low),
+            scale = scale,
+            above = 4,
+            dropped = 1 << 68,
+            complete = numeral.complete
+        );
+    }
+
+    let zeroes: u128 = std.numeric.count_leading_zeros<u128>(numeral.coefficient);
+    let product: [u64; 6] = real_product(numeral.coefficient << zeroes, power = &real_power(exponent));
+    let scale: i32 = real_log2(exponent) - std.numeric.truncate_to<i32>(zeroes) + 2;
+
+    // The power is rounded up by less than one unit. The digits that the coefficient dropped are less than 65 units.
+    return normalized_real(
+        product[5] as u128 << 69 | product[4] as u128 << 5 | (product[3] >> 59) as u128,
+        product[3] << 5,
+        scale = scale,
+        above = 1,
+        dropped = 65,
+        complete = numeral.complete
+    );
+}
+
+/// Takes the first 127 bits of a product, whose first word has 125 or 126 bits.
+internal func normalized_real(
+    pos high: u128,
+    pos low: u64,
+    scale: i32,
+    above: u128,
+    dropped: u128,
+    complete: bool,
+) -> RealApproximation
+{
+    let mut below: u128 = 1;
+
+    if !complete
+    {
+        below += dropped;
+    }
+
+    if high >> 125 == 0
+    {
+        return RealApproximation
+        {
+            scaled = high << 2 | (low >> 62) as u128,
+            scale = scale - 1,
+            above = above,
+            below = below,
+        };
+    }
+
+    return RealApproximation
+    {
+        scaled = high << 1 | (low >> 63) as u128,
+        scale = scale,
+        above = above,
+        below = below,
+    };
 }
 
 internal func greater(pos left: i32, pos right: i32) -> i32
@@ -371,11 +492,13 @@ internal func compare_real_middle<const WORDS: usize, const CAPACITY: usize>(
         precision = precision
     );
 
-    let middle: RealNumeral = match read_real_numeral(&storage[text.start..text.end], start = 0)
+    let mut middle = RealNumeral
     {
-        case Ok(middle) { yield middle; }
-        case Error(_) { yield panic("the text of a value is a number"); }
+        start = 0,
+        end = text.end - text.start
     };
+
+    assert(read_real_numeral<true>(&mut middle, &storage[text.start..text.end]) matches Ok(_));
 
     let magnitude: i64 = real_numeral_magnitude(numeral);
     let middle_magnitude: i64 = real_numeral_magnitude(&middle);

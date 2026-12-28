@@ -1,6 +1,6 @@
 use super::super::model::{InterfaceSemanticRecordKind, InterfaceSemantics};
 use super::model::{InterfaceSemanticCommitError, InterfaceSemanticIdRemap};
-use super::remap::{commit_fragment, extend_records, normalize_records};
+use super::remap::{commit_fragment, normalize_records};
 
 /// Commits declaration-owned semantic fragments onto one package-wide value table.
 ///
@@ -10,89 +10,23 @@ pub fn commit_interface_semantic_fragments(
     mut base: InterfaceSemantics,
     fragments: impl IntoIterator<Item = (InterfaceSemantics, InterfaceSemanticIdRemap)>,
 ) -> Result<InterfaceSemantics, InterfaceSemanticCommitError> {
-    let committed = fragments
-        .into_iter()
-        .map(|(fragment, remap)| commit_fragment(fragment, &remap))
-        .collect::<Result<Vec<_>, _>>()?;
+    for (fragment, remap) in fragments {
+        let fragment = commit_fragment(fragment, &remap)?;
 
-    extend_records(
-        &mut base.constraints,
-        committed.iter().flat_map(|fragment| fragment.constraints.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.callable_contracts,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.callable_contracts.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.call_facts,
-        committed.iter().flat_map(|fragment| fragment.call_facts.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.type_requirements,
-        committed.iter().flat_map(|fragment| fragment.type_requirements.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.trait_refinements,
-        committed.iter().flat_map(|fragment| fragment.trait_refinements.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.generic_needs,
-        committed.iter().flat_map(|fragment| fragment.generic_needs.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.callable_signatures,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.callable_signatures.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.generic_declarations,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.generic_declarations.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.callable_parameter_defaults,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.callable_parameter_defaults.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.predicate_definitions,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.predicate_definitions.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.declared_types,
-        committed.iter().flat_map(|fragment| fragment.declared_types.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.type_representations,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.type_representations.iter().cloned()),
-    );
-
-    extend_records(
-        &mut base.declaration_templates,
-        committed
-            .iter()
-            .flat_map(|fragment| fragment.declaration_templates.iter().cloned()),
-    );
+        base.constraints.extend(fragment.constraints);
+        base.callable_contracts.extend(fragment.callable_contracts);
+        base.call_facts.extend(fragment.call_facts);
+        base.type_requirements.extend(fragment.type_requirements);
+        base.trait_refinements.extend(fragment.trait_refinements);
+        base.generic_needs.extend(fragment.generic_needs);
+        base.callable_signatures.extend(fragment.callable_signatures);
+        base.generic_declarations.extend(fragment.generic_declarations);
+        base.callable_parameter_defaults.extend(fragment.callable_parameter_defaults);
+        base.predicate_definitions.extend(fragment.predicate_definitions);
+        base.declared_types.extend(fragment.declared_types);
+        base.type_representations.extend(fragment.type_representations);
+        base.declaration_templates.extend(fragment.declaration_templates);
+    }
 
     normalize_records(
         &mut base.constraints,

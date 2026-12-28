@@ -5,6 +5,9 @@ using std.ffi;
 using std.path;
 using internal std.platform;
 
+/// When the loader resolves the symbols of a library, and who can see them. A local library keeps its symbols to
+/// itself, and a global one offers them to libraries that are loaded later. A lazy library resolves a function at its
+/// first call.
 @copy
 union LoadPolicy
 {
@@ -15,6 +18,7 @@ union LoadPolicy
     GlobalLazy;
 }
 
+/// A library that every supported system has, whatever its file is called.
 @copy
 union SystemLibrary
 {
@@ -24,6 +28,7 @@ union SystemLibrary
 /// Evidence that the handle belongs to a loaded library that outlives the operation.
 trusted predicate library_handle_live(handle: u64);
 
+/// Owns a loaded library, and unloads it at the end.
 struct DynamicLibrary
     requires(DynamicLibrary.complete(value = &self) || trusted DynamicLibrary.owned(value = &self))
 {
@@ -76,6 +81,7 @@ struct DynamicLibrary
         }
     }
 
+    /// Unloads the library and returns an error when that fails.
     consume mut func close() -> Result<unit, std.ffi.ForeignError>
     {
         return release_dynamic_library(&mut self);
@@ -109,17 +115,20 @@ struct DynamicLibrary
     }
 }
 
+/// The address of a function or a variable in a loaded library.
 @copy
 struct DynamicSymbol<T>
 {
     internal owner: &DynamicLibrary;
     internal address: DataPointer<T>;
 
+    /// Returns the library that has this symbol.
     func library() -> &DynamicLibrary
     {
         return self.owner;
     }
 
+    /// Returns the address of this symbol.
     func pointer() -> DataPointer<T>
     {
         return self.address;

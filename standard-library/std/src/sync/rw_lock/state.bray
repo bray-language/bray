@@ -2,21 +2,23 @@ trusted module std.sync.rw_lock;
 
 using core.atomic;
 
-const WRITE_LOCKED: u32 = 2_147_483_648;
+internal const WRITE_LOCKED: u32 = 2_147_483_648;
 
-const WRITER_PENDING_ONE: u32 = 65_536;
+internal const WRITER_PENDING_ONE: u32 = 65_536;
 
-const WRITER_PENDING_MASK: u32 = 1_073_676_288;
+internal const WRITER_PENDING_MASK: u32 = 1_073_676_288;
 
 /// Tells the end of an access that a reader waits. It is only set while a writer has the lock or waits for it.
-const READER_WAITING: u32 = 1_073_741_824;
+internal const READER_WAITING: u32 = 1_073_741_824;
 
-const READER_COUNT_MASK: u32 = 65_535;
+internal const READER_COUNT_MASK: u32 = 65_535;
 
-const READER_BLOCKED_MASK: u32 = 4_294_901_760;
+internal const READER_BLOCKED_MASK: u32 = 4_294_901_760;
 
+/// A field of this type carries the predicates below, which are about the value around it.
 struct Marker {}
 
+/// Evidence that only the operations of the marked value have changed its state.
 trusted predicate valid(marker: &Marker);
 
 trusted internal func register_writer(pos word: &core.atomic.Atomic<u32>)

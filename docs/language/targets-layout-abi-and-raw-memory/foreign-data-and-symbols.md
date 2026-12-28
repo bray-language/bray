@@ -72,10 +72,10 @@ only through its address.
 using std.ffi.c;
 
 @symbol(name = "bray_abi_version")
-static ABI_VERSION: std.ffi.c.UnsignedInt = std.ffi.c.unsigned_int_exact(1);
+static ABI_VERSION: std.ffi.c.UnsignedInt = std.ffi.c.UnsignedInt(1);
 
 @symbol(name = "bray_flags")
-trusted static mut ABI_FLAGS: std.ffi.c.UnsignedInt = std.ffi.c.unsigned_int_exact(0);
+trusted static mut ABI_FLAGS: std.ffi.c.UnsignedInt = std.ffi.c.UnsignedInt(0);
 ```
 
 The static remains owned, initialized, retained, and cleaned by its Bray product. Native symbol visibility does not

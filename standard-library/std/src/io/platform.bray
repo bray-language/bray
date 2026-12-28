@@ -133,6 +133,7 @@ internal func unlocked_standard_output() -> UnlockedStandardOutput
     };
 }
 
+/// Returns the standard input of the program.
 func standard_input() -> StandardInput
 {
     return StandardInput
@@ -141,6 +142,7 @@ func standard_input() -> StandardInput
     };
 }
 
+/// Returns the standard output of the program.
 func standard_output() -> StandardOutput
 {
     return StandardOutput
@@ -149,6 +151,7 @@ func standard_output() -> StandardOutput
     };
 }
 
+/// Returns the standard error output of the program.
 func standard_error() -> StandardError
 {
     return StandardError
@@ -176,19 +179,16 @@ internal func platform_error_kind(pos category: u32) -> IoErrorKind
 
 internal func io_error(kind: IoErrorKind, native_code: i64, transferred: usize) -> IoError
 {
-    let mut platform_code: i64? = none;
-
-    if native_code != 0
+    let code: i64? = if native_code == 0
     {
-        platform_code = native_code;
+        yield none;
     }
-
-    return IoError
+    else
     {
-        kind = kind,
-        platform_code = platform_code,
-        transferred = transferred,
+        yield native_code;
     };
+
+    return IoError(kind, native_code = code, transferred = transferred);
 }
 
 internal func platform_status_error(pos status: std.platform.PlatformStatus, transferred: usize = 0) -> IoError
@@ -202,17 +202,17 @@ internal func platform_status_error(pos status: std.platform.PlatformStatus, tra
 
 internal func invalid_transfer_error(transferred: usize = 0) -> IoError
 {
-    return io_error(kind = Other, native_code = 0, transferred = transferred);
+    return IoError(Other, transferred = transferred);
 }
 
 internal func unavailable_stream_error() -> IoError
 {
-    return io_error(kind = Unsupported, native_code = 0, transferred = 0);
+    return IoError(Unsupported);
 }
 
 internal func no_progress_error(transferred: usize = 0) -> IoError
 {
-    return io_error(kind = BrokenStream, native_code = 0, transferred = transferred);
+    return IoError(BrokenStream, transferred = transferred);
 }
 
 internal func checked_transfer(

@@ -1,51 +1,47 @@
 @target(target.c.CHAR == "i8")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `char` when `target.c.CHAR` selects `i8`.
+/// A value of C `char`.
 struct Char
 {
     internal raw: i8;
 
-    /// Returns the selected `i8` representation.
+    /// Creates the value from the Bray type that this target uses for C `char`.
+    const construct(pos raw: i8) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `char` can't hold it on this target.
+    construct from_integer(pos value: i128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<i8>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `char` has no room for on this target.
+    construct wrap_integer(pos value: i128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<i8>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> i8
     {
         return self.raw;
     }
-}
-
-/// Creates a C `char` wrapper from its exact `i8` representation.
-const func char_exact(pos raw: i8) -> Char
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `char` and reports `ConversionError.OutOfRange` when it does not fit.
-func char_checked(pos value: i128) -> Result<Char, ConversionError>
-{
-    if value < i8.MIN as i128 || value > i8.MAX as i128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<i8>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `char` by wrapping it to the selected `i8` representation.
-func char_wrapping(pos value: i128) -> Char
-{
-    return
-    {
-        raw = std.numeric.truncate_to<i8>(value)
-    };
 }

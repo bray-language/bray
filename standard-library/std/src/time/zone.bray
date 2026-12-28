@@ -8,6 +8,7 @@ using internal std.format;
 using internal std.memory;
 using internal std.platform;
 
+/// The version of the time zone database that belongs to this standard library.
 const TIME_ZONE_DATABASE_VERSION: string = "2026c";
 
 /// Enough room for every name and abbreviation in the time zone database.
@@ -75,11 +76,13 @@ struct TimeZone
         return local_zone();
     }
 
+    /// Returns the name in the time zone database, such as `Europe/Stockholm`.
     func name() -> string
     {
         return zone_name(self.handle);
     }
 
+    /// Returns the version of the time zone database that describes this zone.
     func database_version() -> string
     {
         return TIME_ZONE_DATABASE_VERSION;
@@ -143,24 +146,28 @@ struct ZonedDateTime
     internal utc_offset: UtcOffset;
     internal has_daylight_saving: bool;
 
+    /// Returns the point in time.
     func timestamp() -> Timestamp
         executes(pure, total)
     {
         return self.moment;
     }
 
+    /// Returns the time zone.
     func zone() -> TimeZone
         executes(pure, total)
     {
         return self.time_zone;
     }
 
+    /// Returns the date and the time of day in the zone.
     func local() -> LocalDateTime
         executes(pure, total)
     {
         return self.local_time;
     }
 
+    /// Returns the offset from UTC that the zone has at this time.
     func offset() -> UtcOffset
         executes(pure, total)
     {

@@ -9,19 +9,27 @@ using std.path;
 using internal std.platform;
 using std.run;
 
+/// What a child process uses as one of its standard streams.
 union ChildStreamPolicy
 {
+    /// The stream of this program.
     Inherit;
+    /// Nothing. Reading finds the end at once, and written bytes are lost.
     Null;
+    /// A pipe that this program holds the other end of.
     Piped;
 }
 
+/// The environment variables with which a child process starts.
 union EnvironmentPolicy
 {
+    /// No variables.
     Empty;
+    /// The variables that this program had at its start.
     InheritSnapshot;
 }
 
+/// What went wrong with a child process.
 @copy
 union ChildErrorKind
 {
@@ -82,6 +90,7 @@ impl ChildErrorKindFormat = ChildErrorKind(std.format.Format<Destination>)
     }
 }
 
+/// Why the use of a child process failed.
 @copy
 struct ChildError
 {
@@ -119,7 +128,7 @@ impl ChildErrorFormat = ChildError(std.format.Format<Destination>)
             destination,
             child_error_text(&self.kind),
             cause = internal std.io.error_kind_text(&self.io.kind),
-            code = self.io.platform_code,
+            code = self.io.native_code,
             options = options
         );
     }
@@ -207,10 +216,13 @@ internal struct ChildCommandState
     mut error_policy: ChildStreamPolicy;
 }
 
+/// Describes a process to start.
 struct ChildCommand
 {
     internal mut state: ChildCommandState;
 
+    /// Creates a command for `executable`. The process gets the environment, the directory and the streams of this
+    /// program, unless the command changes them.
     construct(pos executable: std.path.Path) -> Self
     {
         return
@@ -228,11 +240,13 @@ struct ChildCommand
         };
     }
 
+    /// Adds an argument.
     mut func argument(pos value: std.path.NativeText)
     {
         self.state.argument_values.push(value);
     }
 
+    /// Replaces all variables of the command.
     mut func environment_policy(policy: EnvironmentPolicy)
     {
         self.state.environment_values = match policy
@@ -242,6 +256,7 @@ struct ChildCommand
         };
     }
 
+    /// Sets one variable.
     mut func set_environment(pos key: std.path.NativeText, pos value: std.path.NativeText)
     {
         remove_environment_entry(&mut self.state.environment_values, key = &key);
@@ -254,31 +269,37 @@ struct ChildCommand
         );
     }
 
+    /// Removes one variable, if it is set.
     mut func remove_environment(pos key: &std.path.NativeText) -> unit
     {
         remove_environment_entry(&mut self.state.environment_values, key = key);
     }
 
+    /// Sets the directory in which the process starts.
     mut func working_directory(pos path: std.path.Path) -> unit
     {
         self.state.working_directory = path;
     }
 
+    /// Sets where the process reads its input.
     mut func standard_input(policy: ChildStreamPolicy) -> unit
     {
         self.state.input_policy = policy;
     }
 
+    /// Sets where the process writes its output.
     mut func standard_output(policy: ChildStreamPolicy) -> unit
     {
         self.state.output_policy = policy;
     }
 
+    /// Sets where the process writes its errors.
     mut func standard_error(policy: ChildStreamPolicy) -> unit
     {
         self.state.error_policy = policy;
     }
 
+    /// Starts the process.
     consume func spawn() -> Result<ChildProcess, ChildError>
     {
         return spawn_child(self.state);
@@ -310,6 +331,7 @@ internal struct SpawnedChild
     }
 }
 
+/// A process that this program started. At the end, a process that still runs is terminated.
 struct ChildProcess
 {
     internal mut child: SpawnedChild;
@@ -366,32 +388,38 @@ struct ChildProcess
         };
     }
 
+    /// Returns the pipe to the input of the process, or `none` when it has none or was taken already.
     mut func take_standard_input() -> ChildInput?
     {
         return internal std.process.take_open_input(&mut self.standard_input);
     }
 
+    /// Returns the pipe from the output of the process, or `none` when it has none or was taken already.
     mut func take_standard_output() -> ChildOutput?
     {
         return internal std.process.take_open_output(&mut self.standard_output);
     }
 
+    /// Returns the pipe from the errors of the process, or `none` when it has none or was taken already.
     mut func take_standard_error() -> ChildOutput?
     {
         return internal std.process.take_open_output(&mut self.standard_error);
     }
 
+    /// Asks the process to end. It can refuse or take its time.
     mut func request_termination() -> Result<unit, ChildError>
     {
         return terminate_child(&self, mode = 0);
     }
 
+    /// Waits until the process has ended, and returns how it ended.
     mut func wait() -> Result<ExitStatus, ChildError>
         ensures(result matches Error(_) || ChildProcess.complete(value = &self))
     {
         return wait_for_child(&mut self);
     }
 
+    /// Ends the process at once, and returns how it ended.
     mut func force_termination() -> Result<ExitStatus, ChildError>
         ensures(result matches Error(_) || ChildProcess.complete(value = &self))
     {

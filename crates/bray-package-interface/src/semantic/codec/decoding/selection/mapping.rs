@@ -1,32 +1,32 @@
-use std::collections::BTreeMap;
-
-use super::model::{RecordSet, SelectedRecords};
+use super::model::SelectedRecords;
 use crate::InterfaceValidationError;
+use crate::implementation::selected_index;
 use crate::semantic::model::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,
     InterfaceImplementationInstanceId, InterfaceTraitApplicationId, InterfaceTypeId, RenumberIds,
 };
 
+/// The file indexes of the selected records in ascending order. A record's position is its index in the selection.
 pub(super) struct RecordMaps {
-    substitutions: BTreeMap<u32, u32>,
-    trait_applications: BTreeMap<u32, u32>,
-    callable_instances: BTreeMap<u32, u32>,
-    implementation_instances: BTreeMap<u32, u32>,
-    types: BTreeMap<u32, u32>,
-    constant_values: BTreeMap<u32, u32>,
-    constant_terms: BTreeMap<u32, u32>,
+    substitutions: Vec<u32>,
+    trait_applications: Vec<u32>,
+    callable_instances: Vec<u32>,
+    implementation_instances: Vec<u32>,
+    types: Vec<u32>,
+    constant_values: Vec<u32>,
+    constant_terms: Vec<u32>,
 }
 
 impl RecordMaps {
     pub(super) fn new(records: &SelectedRecords) -> Self {
         Self {
-            substitutions: record_map(&records.substitutions),
-            trait_applications: record_map(&records.trait_applications),
-            callable_instances: record_map(&records.callable_instances),
-            implementation_instances: record_map(&records.implementation_instances),
-            types: record_map(&records.types),
-            constant_values: record_map(&records.constant_values),
-            constant_terms: record_map(&records.constant_terms),
+            substitutions: records.substitutions.indexes(),
+            trait_applications: records.trait_applications.indexes(),
+            callable_instances: records.callable_instances.indexes(),
+            implementation_instances: records.implementation_instances.indexes(),
+            types: records.types.indexes(),
+            constant_values: records.constant_values.indexes(),
+            constant_terms: records.constant_terms.indexes(),
         }
     }
 }
@@ -83,38 +83,22 @@ impl RenumberIds for RecordMaps {
 
 impl RecordMaps {
     /// The renumbering of the tables that executable templates reference by slot.
-    pub(super) fn template_slots(&self) -> crate::ExecutableTemplateSlots {
+    pub(super) fn into_template_slots(self) -> crate::ExecutableTemplateSlots {
         crate::ExecutableTemplateSlots {
             tables: [
-                self.types.clone(),
-                self.constant_values.clone(),
-                self.constant_terms.clone(),
-                self.substitutions.clone(),
-                self.trait_applications.clone(),
-                self.implementation_instances.clone(),
+                self.types,
+                self.constant_values,
+                self.constant_terms,
+                self.substitutions,
+                self.trait_applications,
+                self.implementation_instances,
             ],
         }
     }
 }
 
-fn record_map<T>(records: &RecordSet<T>) -> BTreeMap<u32, u32> {
-    records
-        .values()
-        .keys()
-        .copied()
-        .enumerate()
-        .map(|(new, old)| {
-            let new = u32::try_from(new).expect("distinct u32 record keys renumber within u32");
-
-            (old, new)
-        })
-        .collect()
-}
-
-fn remap_id<T>(map: &BTreeMap<u32, u32>, old: u32, constructor: fn(u32) -> T) -> Result<T, InterfaceValidationError> {
-    let new = map
-        .get(&old)
-        .copied()
+fn remap_id<T>(indexes: &[u32], old: u32, constructor: fn(u32) -> T) -> Result<T, InterfaceValidationError> {
+    let new = selected_index(indexes, old)
         .unwrap_or_else(|| panic!("selected record {old} must be scheduled before it is renumbered"));
 
     Ok(constructor(new))

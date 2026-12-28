@@ -1,51 +1,47 @@
 @target(target.c.UNSIGNED_INT == "u32")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `unsigned int` when `target.c.UNSIGNED_INT` selects `u32`.
+/// A value of C `unsigned int`.
 struct UnsignedInt
 {
     internal raw: u32;
 
-    /// Returns the selected `u32` representation.
+    /// Creates the value from the Bray type that this target uses for C `unsigned int`.
+    const construct(pos raw: u32) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `unsigned int` can't hold it on this target.
+    construct from_integer(pos value: u128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<u32>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `unsigned int` has no room for on this target.
+    construct wrap_integer(pos value: u128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<u32>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> u32
     {
         return self.raw;
     }
-}
-
-/// Creates a C `unsigned int` wrapper from its exact `u32` representation.
-const func unsigned_int_exact(pos raw: u32) -> UnsignedInt
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `unsigned int` and reports `ConversionError.OutOfRange` when it does not fit.
-func unsigned_int_checked(pos value: u128) -> Result<UnsignedInt, ConversionError>
-{
-    if value > u32.MAX as u128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<u32>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `unsigned int` by wrapping it to the selected `u32` representation.
-func unsigned_int_wrapping(pos value: u128) -> UnsignedInt
-{
-    return
-    {
-        raw = std.numeric.truncate_to<u32>(value)
-    };
 }

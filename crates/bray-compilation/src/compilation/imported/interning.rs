@@ -1,5 +1,4 @@
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use bray_diagnostics::DiagnosticResult;
 use bray_package_interface::{ImportedInterfaceSymbolResolver, ImportedSemantics};
@@ -17,7 +16,7 @@ impl super::super::Compilation {
         decoded: bray_package_interface::InterfaceSemantics,
         skeleton: &ImportedSymbolSkeleton,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Option<Arc<ImportedSemantics>>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<Option<ImportedSemantics>>, FactQueryError> {
         cancellation.check()?;
 
         let resolver = self.imported_symbol_resolver(interface, skeleton, cancellation)?;
@@ -33,7 +32,7 @@ impl super::super::Compilation {
         cancellation.check()?;
 
         match decoded.intern(semantic_values, &resolver, &participating) {
-            Ok(semantics) => Ok(DiagnosticResult::without_diagnostics(Some(Arc::new(semantics)))),
+            Ok(semantics) => Ok(DiagnosticResult::without_diagnostics(Some(semantics))),
             Err(error) => Ok(DiagnosticResult::new(None, semantic_content_diagnostics(error, input))),
         }
     }
