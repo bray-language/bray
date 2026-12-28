@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 
-use crate::collection::{SymbolTable, TypedSymbolRecords};
+use crate::collection::TypedSymbolRecords;
 use crate::record::{DeclarationSymbolIdentity, ImportedSymbolBacking, ModuleSymbolInput, for_each_declaration_symbol};
 use crate::relationship::{ModuleRelationships, RelationshipIndex, callable_owner};
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, ExternalSymbolKeyData, ImportedSymbolSkeleton,
-    ImportedSymbolSkeletonBuildError, MemberEntry, MemberLookupIndex, MemberValidity, MemberVisibility, ModuleOwnerId,
-    ModuleSymbol, PackageSymbol, ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolKey, SymbolOrigin,
-    SymbolRootKey, UnionPayloadDefaultProviderSymbol,
+    ImportedSymbolSkeletonBuildError, MemberLookupIndex, ModuleOwnerId, ModuleSymbol, PackageSymbol,
+    ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, SymbolKey, SymbolOrigin, SymbolRootKey,
+    UnionPayloadDefaultProviderSymbol,
 };
 
 use super::build::{AssignedIdentity, SymbolContainers};
@@ -66,8 +66,9 @@ macro_rules! define_record_vectors {
             pub(super) fn finish(
                 self,
                 external_index: Vec<(crate::ExternalSymbolKey, AnySymbolId)>,
+                local_index: super::snapshot::LocalSymbolIndex,
                 lookups: super::snapshot::ImportedLookups,
-                member_names: SymbolTable<Option<(crate::SymbolName, MemberVisibility)>>,
+                member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
                 relationship_index: &RelationshipIndex,
             ) -> ImportedSymbolSkeleton {
                 let modules = self
@@ -95,39 +96,6 @@ macro_rules! define_record_vectors {
                         .insert(module.path().clone(), module.id());
                 }
 
-                let member_indexes = external_index
-                    .iter()
-                    .filter_map(|&(_, owner)| {
-                        let entries = relationship_index
-                            .children(owner)
-                            .iter()
-                            .filter_map(|member| {
-                                member_names.get(member.symbol_id())?.as_ref().map(|(name, visibility)| {
-                                    MemberEntry::new(
-                                        *member,
-                                        name.clone(),
-                                        *visibility,
-                                        MemberValidity::Valid,
-                                    )
-                                })
-                            })
-                            .collect::<Vec<_>>();
-
-                        if entries.is_empty() {
-                            return None;
-                        }
-
-                        let index = match MemberLookupIndex::new(entries) {
-                            Ok(index) => index,
-                            Err(_) => panic!(
-                                "validated imported relationships must contain distinct members"
-                            ),
-                        };
-
-                        Some((owner, index))
-                    })
-                    .collect();
-
                 ImportedSymbolSkeleton {
                     packages: TypedSymbolRecords::new(self.packages, PackageSymbol::id),
                     modules: TypedSymbolRecords::new(modules, ModuleSymbol::id),
@@ -148,6 +116,7 @@ macro_rules! define_record_vectors {
                         UnionPayloadDefaultProviderSymbol::id,
                     ),
                     external_index: external_index.into_boxed_slice(),
+                    local_index,
                     lookups,
                     member_indexes,
                     module_paths,

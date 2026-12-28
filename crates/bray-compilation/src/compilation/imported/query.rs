@@ -236,25 +236,14 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::new(Arc::from([]), graph.diagnostics().clone()));
         };
 
-        let loaded = self
-            .loaded_dependency_interface_with_cancellation(key.interface(), cancellation)?
-            .unwrap_or_else(|| panic!("imported publication invariant MissingLoadedInterface: {:?}", key.interface()));
-
-        let surface = loaded
-            .surface()
-            .unwrap_or_else(|| panic!("imported publication invariant MissingInterfaceSurface: {:?}", key));
-
-        let identity = surface
-            .symbols()
-            .symbol(key.owner())
-            .unwrap_or_else(|| panic!("imported publication invariant MissingInterfaceSymbol: {:?}", key));
-
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
         let owner = skeleton
             .value()
             .as_ref()
-            .and_then(|skeleton| skeleton.symbol_by_external_key(identity.key()))
+            .and_then(|skeleton| {
+                skeleton.symbol_by_address(bray_symbols::ImportedSemanticAddress::new(key.interface(), key.owner()))
+            })
             .unwrap_or_else(|| panic!("imported publication invariant MissingImportedSymbol: {:?}", key));
 
         cancellation.check()?;

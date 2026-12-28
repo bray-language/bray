@@ -5,21 +5,26 @@ use crate::provider::symbol_key_from_provider;
 use crate::record::for_each_declaration_symbol;
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
-    MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleSymbol, ModuleSymbolId, PackageSymbol,
-    PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbol,
-    StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider, UnionPayloadDefaultProviderSymbol,
-    UnionPayloadDefaultProviderSymbolId,
+    ImportedInterfaceId, ImportedSemanticAddress, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberVisibility,
+    ModuleSymbol, ModuleSymbolId, PackageSymbol, PackageSymbolId, ReceiverParameterSymbol, ReceiverParameterSymbolId,
+    StructFieldDefaultProviderSymbol, StructFieldDefaultProviderSymbolId, SymbolName, SymbolProvider,
+    UnionPayloadDefaultProviderSymbol, UnionPayloadDefaultProviderSymbolId,
 };
 
 pub(super) type ImportedLookups = BTreeMap<AnySymbolId, BTreeMap<SymbolName, (AnySymbolId, MemberVisibility)>>;
 
-pub(super) fn symbol_by_external_key(
-    index: &[(ExternalSymbolKey, AnySymbolId)],
-    key: &ExternalSymbolKey,
-) -> Option<AnySymbolId> {
-    let position = index.binary_search_by(|(candidate, _)| candidate.cmp(key)).ok()?;
+/// The symbols of each interface, in the order of their interface-local IDs.
+#[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
+pub(crate) struct LocalSymbolIndex(BTreeMap<ImportedInterfaceId, Vec<AnySymbolId>>);
 
-    Some(index[position].1)
+impl LocalSymbolIndex {
+    pub(super) fn push(&mut self, interface: ImportedInterfaceId, symbol: AnySymbolId) {
+        self.0.entry(interface).or_default().push(symbol);
+    }
+
+    pub(super) fn symbol(&self, address: ImportedSemanticAddress) -> Option<AnySymbolId> {
+        self.0.get(&address.interface())?.get(address.symbol().to_index()?).copied()
+    }
 }
 
 macro_rules! define_imported_symbol_skeleton {
@@ -45,6 +50,7 @@ macro_rules! define_imported_symbol_skeleton {
             >,
             /// All symbols with their keys, in key order.
             pub(crate) external_index: Box<[(ExternalSymbolKey, AnySymbolId)]>,
+            pub(crate) local_index: LocalSymbolIndex,
             pub(crate) lookups: ImportedLookups,
             pub(crate) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
             pub(crate) module_paths:
@@ -113,7 +119,17 @@ macro_rules! define_imported_symbol_skeleton {
                 &self,
                 key: &ExternalSymbolKey,
             ) -> Option<AnySymbolId> {
-                symbol_by_external_key(&self.external_index, key)
+                let position = self
+                    .external_index
+                    .binary_search_by(|(candidate, _)| candidate.cmp(key))
+                    .ok()?;
+
+                Some(self.external_index[position].1)
+            }
+
+            /// Returns the symbol at one position of a loaded interface.
+            pub fn symbol_by_address(&self, address: ImportedSemanticAddress) -> Option<AnySymbolId> {
+                self.local_index.symbol(address)
             }
 
             /// Returns one imported symbol's stable compilation semantic key.
