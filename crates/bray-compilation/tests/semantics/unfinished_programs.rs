@@ -1,6 +1,6 @@
 //! Programs that don't work yet. Each one gets the errors that say what is wrong, and never stops the compiler.
 
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use super::support::fixtures::source_errors;
@@ -332,4 +332,34 @@ fn an_unfinished_link_directive_is_the_only_error_of_the_function_that_needs_it(
             DiagnosticKind::BindingMalformedDirectiveArgument,
         ]
     );
+}
+
+#[test]
+fn a_trait_in_the_place_of_a_type_suggests_a_view() {
+    for (declaration, suggests_view) in [
+        ("func area(pos shape: &Shape) -> i32 { return 1; }", true),
+        ("struct Holder { shape: box Shape; }", true),
+        ("func area(pos shape: &LIMIT) -> i32 { return 1; }", false),
+    ] {
+        let application = compilation(&format!(
+            "module app;\ntrait Shape {{ func area() -> i32; }}\nconst LIMIT: i32 = 1;\n{declaration}"
+        ));
+
+        let errors = application.check_diagnostics().errors().collect::<Vec<_>>();
+
+        let [error] = errors.as_slice() else {
+            panic!("{declaration}: {errors:?}");
+        };
+
+        assert_eq!(error.kind(), DiagnosticKind::BindingWrongNameKind, "{declaration}");
+
+        assert_eq!(
+            error
+                .notes()
+                .iter()
+                .any(|note| note.kind() == DiagnosticNoteKind::WriteViewOfTrait),
+            suggests_view,
+            "{declaration}: {error:?}"
+        );
+    }
 }

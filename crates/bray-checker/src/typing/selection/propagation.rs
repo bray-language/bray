@@ -142,22 +142,33 @@ where
         return Ok(None);
     }
 
-    let operand_diagnostic = |kind| -> Result<_, CheckerQueryError<C::UpstreamError>> {
-        let span = expression_span(request, operand);
+    let operand_diagnostic =
+        |kind, other_form: Option<DiagnosticNoteKind>| -> Result<_, CheckerQueryError<C::UpstreamError>> {
+            let span = expression_span(request, operand);
 
-        Ok(Some(Err(Diagnostic::new(kind, SeverityKind::Error)
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
-            .with_arg(DiagnosticArg::actual_type(diagnostic_type(
-                request,
-                operand_type.ty(),
-            )?)))))
-    };
+            let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
+                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request, operand_type.ty())?));
+
+            Ok(Some(Err(match other_form {
+                Some(note) => diagnostic.with_note(DiagnosticNote::new(note)),
+                None => diagnostic,
+            })))
+        };
+
+    let representation = type_representation(request, operand_type.ty());
+    let is_nullable = matches!(request.semantic_values().type_data(operand_type.ty()), TypeData::Nullable(_));
 
     if structured.kind() == BoundStructuredExpressionKind::NullablePropagation {
-        let TypeData::Nullable(_) = request.semantic_values().type_data(operand_type.ty()) else {
-            return operand_diagnostic(DiagnosticKind::CheckingPropagatedValueNotNullable);
-        };
+        if !is_nullable {
+            let is_result = matches!(representation, Some(RepresentationRole::Result | RepresentationRole::RunResult));
+
+            return operand_diagnostic(
+                DiagnosticKind::CheckingPropagatedValueNotNullable,
+                is_result.then_some(DiagnosticNoteKind::PropagateResult),
+            );
+        }
 
         return Ok(Some(match select_nullable_boundary(request, types, boundaries) {
             Some(boundary) => Ok(SelectedPropagation::Nullable {
@@ -174,8 +185,6 @@ where
             )),
         }));
     }
-
-    let representation = type_representation(request, operand_type.ty());
 
     match representation {
         Some(RepresentationRole::RunResult) => Ok(Some(Ok(SelectedPropagation::CurrentRun {
@@ -224,7 +233,10 @@ where
                 )),
             }))
         }
-        _ => operand_diagnostic(DiagnosticKind::CheckingTriedValueNotResult),
+        _ => operand_diagnostic(
+            DiagnosticKind::CheckingTriedValueNotResult,
+            is_nullable.then_some(DiagnosticNoteKind::PropagateNullableValue),
+        ),
     }
 }
 

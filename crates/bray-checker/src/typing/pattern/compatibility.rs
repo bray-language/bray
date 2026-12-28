@@ -4,7 +4,7 @@ use bray_bound_tree::{BoundPattern, BoundPatternId, BoundPatternKind, BoundPatte
 use bray_compiler_known::{NumericRepresentationKind, RepresentationRole};
 use bray_symbols::{
     AnySymbolId, ConstantTermData, ConstantValueKind, NamedTypeSymbolId, StructFieldTypeQuery, TypeData,
-    UnionPayloadFieldTypeQuery,
+    UnionPayloadFieldTypeQuery, UnionVariantSymbol,
 };
 
 use super::check::{PatternChecker, available_dependency};
@@ -249,24 +249,32 @@ where
         Ok(accepts)
     }
 
+    /// Returns the variant that a pattern names if the union of the matched value has it.
+    pub(super) fn matched_variant(
+        &self,
+        target: Option<BoundPatternTarget>,
+        subject: &TypeData,
+    ) -> Result<Option<&UnionVariantSymbol>, CheckerQueryError<C::UpstreamError>> {
+        let (
+            Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))),
+            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. },
+        ) = (target, subject)
+        else {
+            return Ok(None);
+        };
+
+        Ok(available_dependency(self.request.union_variant(variant))?
+            .flatten()
+            .filter(|record| record.union() == *union))
+    }
+
     fn variant_shape_is_compatible(
         &self,
         pattern: &BoundPattern,
         target: Option<BoundPatternTarget>,
         subject: &TypeData,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-        let (
-            Some(BoundPatternTarget::Surface(AnySymbolId::UnionVariant(variant))),
-            TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. },
-        ) = (target, subject)
-        else {
-            return Ok(false);
-        };
-
-        let Some(variant) = available_dependency(self.request.union_variant(variant))?
-            .flatten()
-            .filter(|record| record.union() == *union)
-        else {
+        let Some(variant) = self.matched_variant(target, subject)? else {
             return Ok(false);
         };
 

@@ -46,7 +46,6 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
         let context = self.binding_context(cancellation)?;
 
-        let values = self.semantic_value_store()?;
         let mut conditions = Vec::new();
         let mut equalities = Vec::new();
         let mut stated = guards.to_vec();
@@ -62,17 +61,11 @@ impl Compilation {
         stated.extend(enclosing_header_type_constraints(&context, own)?);
 
         for constraint in stated {
-            match constraint {
-                CheckedConstraintKind::Condition { condition, subject } => conditions.push((condition, subject)),
-                CheckedConstraintKind::TypeEquality { left, right } => equalities.push((left, right)),
-                // A copyable type declares no finalizer or destructor, so it can end anywhere.
-                CheckedConstraintKind::TraitSatisfaction { subject, application } => {
-                    if self.is_copyable_trait(values.trait_application_data(application).definition())? {
-                        conditions.push((TypeCondition::Disposable, subject));
-                    }
-                }
-                CheckedConstraintKind::Predicate(_) => {}
+            if let CheckedConstraintKind::TypeEquality { left, right } = constraint {
+                equalities.push((left, right));
             }
+
+            conditions.extend(self.condition_stated_by(constraint)?);
         }
 
         // Equal types satisfy the same conditions, through any chain of stated equalities.
@@ -95,6 +88,24 @@ impl Compilation {
         }
 
         Ok(conditions)
+    }
+
+    /// Returns the type condition that a constraint states or implies.
+    pub(in crate::compilation) fn condition_stated_by(
+        &self,
+        constraint: CheckedConstraintKind,
+    ) -> Result<Option<(TypeCondition, TypeId)>, FactQueryError> {
+        Ok(match constraint {
+            CheckedConstraintKind::Condition { condition, subject } => Some((condition, subject)),
+            // A copyable type declares no finalizer or destructor, so it can end anywhere.
+            CheckedConstraintKind::TraitSatisfaction { subject, application } => {
+                let definition = self.semantic_value_store()?.trait_application_data(application).definition();
+
+                self.is_copyable_trait(definition)?
+                    .then_some((TypeCondition::Disposable, subject))
+            }
+            CheckedConstraintKind::TypeEquality { .. } | CheckedConstraintKind::Predicate(_) => None,
+        })
     }
 }
 

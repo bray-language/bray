@@ -130,8 +130,7 @@ func recording_registration() -> bray_runtime_bootstrap.bray.runtime.bootstrap.e
 
 func record(pos event: bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event) -> u32
 {
-    if let bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Outcome(state = 3, payload = payload) =
-        event
+    if let bray_runtime_bootstrap.bray.runtime.bootstrap.entry.test_host.Event.Outcome(state = 3, payload) = event
     {
         core.atomic.store<u64, 0>(&OBSERVED_STATUS, payload as u64);
     }

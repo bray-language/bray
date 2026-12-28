@@ -1,6 +1,7 @@
+use super::surface::{CatalogSurfaceElement, CatalogSurfaceSyntax};
 use super::{
-    CatalogDeclarationSurface, CatalogScopeLocation, CatalogSourceAnchor, CatalogSurfaceElement, CatalogTypeSurface,
-    CompilerKnownCatalog, CompilerKnownDeclarationOwner, RecognizedStandardLibraryDeclarationIdentity,
+    CatalogDeclarationSurface, CatalogScopeLocation, CatalogSourceAnchor, CatalogTypeSurface, CompilerKnownCatalog,
+    CompilerKnownDeclarationOwner, RecognizedStandardLibraryDeclarationIdentity,
     RecognizedStandardLibraryDeclarationOwner,
 };
 use crate::CatalogGrammarRevision;
@@ -17,7 +18,9 @@ pub(super) fn render_catalog(
          use bray_source::{TextRange, TextSize};\n\
          use bray_syntax::SyntaxKind;\n\n\
          use crate::{AvailabilityRule, CatalogGrammarRevision, CompilerKnownIterationRole, CompilerKnownOperationRole, ImplementationHook, RepresentationRole};\n\n\
-         use super::super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogPath, CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceId, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTokenSpelling, CatalogTypeSurface, CatalogTypeSurfaceSyntax, CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownImplementationBinding, CompilerKnownIterationBinding, CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey};\n\n",
+         use super::super::surface::CatalogSurfaceElement::{EnterNode, ExitNode, Token};\n\
+         use super::super::surface::CatalogSurfaceSyntax;\n\
+         use super::super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogPath, CatalogScopeLocation, CatalogSourceAnchor, CatalogSourceId, CatalogTokenSpelling, CatalogTypeSurface, CatalogTypeSurfaceSyntax, CompilerKnownCatalog, CompilerKnownCatalogRoleRegistry, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId, CompilerKnownDeclarationKey, CompilerKnownDeclarationOwner, CompilerKnownImplementationBinding, CompilerKnownIterationBinding, CompilerKnownOperationBinding, CompilerKnownRepresentationBinding, CompilerKnownRepresentationTarget, CompilerKnownScopeDescriptor, CompilerKnownScopeId, CompilerKnownScopeKey, CompilerKnownValueDescriptor, CompilerKnownValueId, CompilerKnownValueKey, RecognizedStandardLibraryDeclarationDescriptor, RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeDescriptor, RecognizedStandardLibraryScopeId, RecognizedStandardLibraryScopeKey};\n\n",
     );
 
     output.push_str(&format!(
@@ -278,10 +281,10 @@ fn render_surfaces(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     for surface in catalog.declaration_surfaces() {
         output.push_str(&format!(
-            "    CatalogDeclarationSurfaceSyntax {{\n        surface: {},\n        kind: CatalogDeclarationKind::{:?},\n        elements: Cow::Borrowed(&[{}]),\n    }},\n",
+            "    CatalogDeclarationSurfaceSyntax {{\n        surface: {},\n        kind: CatalogDeclarationKind::{:?},\n        syntax: {},\n    }},\n",
             render_declaration_surface(surface.surface()),
             surface.kind(),
-            render_surface_elements(surface.elements()),
+            render_surface_syntax(&surface.syntax),
         ));
     }
 
@@ -289,33 +292,28 @@ fn render_surfaces(output: &mut String, catalog: &CompilerKnownCatalog) {
 
     for surface in catalog.type_surfaces() {
         output.push_str(&format!(
-            "    CatalogTypeSurfaceSyntax {{\n        surface: {},\n        elements: Cow::Borrowed(&[{}]),\n    }},\n",
+            "    CatalogTypeSurfaceSyntax {{\n        surface: {},\n        syntax: {},\n    }},\n",
             render_type_surface(surface.surface()),
-            render_surface_elements(surface.elements()),
+            render_surface_syntax(&surface.syntax),
         ));
     }
 
     output.push_str("];\n\n");
 }
 
-fn render_surface_elements(elements: &[CatalogSurfaceElement]) -> String {
-    elements
+fn render_surface_syntax(syntax: &CatalogSurfaceSyntax) -> String {
+    let elements = syntax
+        .elements()
         .iter()
         .map(|element| match element {
-            CatalogSurfaceElement::EnterNode(kind) => {
-                format!("CatalogSurfaceElement::EnterNode(SyntaxKind::{kind:?})")
-            }
-            CatalogSurfaceElement::Token(token) => format!(
-                "CatalogSurfaceElement::Token(CatalogSurfaceToken::from_static(SyntaxKind::{:?}, {:?}))",
-                token.kind(),
-                token.spelling()
-            ),
-            CatalogSurfaceElement::ExitNode(kind) => {
-                format!("CatalogSurfaceElement::ExitNode(SyntaxKind::{kind:?})")
-            }
+            CatalogSurfaceElement::EnterNode(kind) => format!("EnterNode(SyntaxKind::{kind:?})"),
+            CatalogSurfaceElement::Token(kind, length) => format!("Token(SyntaxKind::{kind:?}, {length})"),
+            CatalogSurfaceElement::ExitNode(kind) => format!("ExitNode(SyntaxKind::{kind:?})"),
         })
         .collect::<Vec<_>>()
-        .join(", ")
+        .join(", ");
+
+    format!("CatalogSurfaceSyntax::from_static({:?}, &[{elements}])", syntax.text())
 }
 
 fn render_ids<T>(ids: &[T], type_name: &str) -> String

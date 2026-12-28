@@ -136,7 +136,9 @@ pub(super) fn apply_evidence<C>(
         } else if let Some(ty) =
             numeric_operation_type(request, operation.expression, expression, operation.operator, session)
         {
-            session.add_evidence(operation.expression, ty);
+            if !has_only_literal_types(request, expression, session) {
+                session.add_evidence(operation.expression, ty);
+            }
 
             for operand in expression.child_expressions() {
                 session.add_expectation(operand, ty);
@@ -207,13 +209,17 @@ pub(super) fn apply_operand_expectations<C>(
         if let Some(ty) = built_in_operand_type(request, types, *left, operation.operator) {
             add_operand_expectation(request, session, operation.operator, *right, ty);
 
-            if operation.kind == PreparedBuiltInOperatorKind::Ordinary {
+            if operation.kind == PreparedBuiltInOperatorKind::Ordinary
+                && !has_only_literal_types(request, source, session)
+            {
                 session.add_evidence(operation.expression, result_type(request, operation.operator, ty));
             }
         } else if let Some(ty) = built_in_operand_type(request, types, *right, operation.operator) {
             add_operand_expectation(request, session, operation.operator, *left, ty);
 
-            if operation.kind == PreparedBuiltInOperatorKind::Ordinary {
+            if operation.kind == PreparedBuiltInOperatorKind::Ordinary
+                && !has_only_literal_types(request, source, session)
+            {
                 session.add_evidence(operation.expression, result_type(request, operation.operator, ty));
             }
         }
@@ -431,6 +437,32 @@ where
     expression
         .child_expressions()
         .all(|operand| session.expression_type(operand).is_some_and(|ty| is_never(request, ty)))
+}
+
+/// Whether only numeric literals have a type so far, and another operand has none.
+///
+/// Such an operation gets its type once the other operand has one. An operand with an error never gets one, and the
+/// type of the literal would then lead to a second error.
+fn has_only_literal_types<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: &BoundExpression,
+    session: &mut ExpressionTypeSession<'_, C>,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    // A name that leads nowhere could be a variant, so it takes the type that the literal gives its place.
+    let is_unknown_name =
+        |operand| matches!(request.view().expression(operand), Some(BoundExpression::UnqualifiedVariant(_)));
+
+    let (typed, untyped): (Vec<_>, Vec<_>) = expression.child_expressions().partition(|operand| {
+        !is_unknown_name(*operand) && session.expression_type(*operand).is_some_and(|result| !result.is_recovered())
+    });
+
+    !untyped.is_empty()
+        && typed
+            .into_iter()
+            .all(|operand| contextual_numeric_kind(request, operand).is_some())
 }
 
 fn numeric_operation_type<C>(

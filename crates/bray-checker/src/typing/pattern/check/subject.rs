@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use bray_bound_tree::{BoundPattern, BoundPatternEntry, BoundPatternKind, BoundPatternTarget, PatternProjection};
 use bray_symbols::{
     AnySymbolId, CallablePosition, GenericSubstitutionId, MemberLookupResult, NamedTypeSymbolId, StructFieldTypeQuery,
-    SymbolQueryContract, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId, UnionPayloadFieldSymbolId,
-    UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
+    SymbolName, SymbolQueryContract, SymbolQueryRequest, TypeData, TypeExpressionTemplate, TypeId,
+    UnionPayloadFieldSymbolId, UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
 };
 
 use super::result::{effective_pattern_kind, symbol_ordinal};
@@ -193,7 +193,7 @@ where
                     let Some((field, consumes_position)) = self.union_payload_field(variant, entry, position)? else {
                         self.push_recovered_entry(entry, &mut children);
 
-                        if entry.name().is_none() || entry.binding().is_some() {
+                        if entry.name().is_none() {
                             position += 1;
                         }
 
@@ -279,40 +279,60 @@ where
         children.is_recovered = true;
     }
 
+    /// Returns the payload field that an entry matches, and whether the entry fills the next positional slot.
     pub(in crate::typing::pattern) fn union_payload_field(
         &self,
         variant: UnionVariantSymbolId,
         entry: &BoundPatternEntry,
         position: usize,
     ) -> Result<Option<(UnionPayloadFieldSymbolId, bool)>, CheckerQueryError<C::UpstreamError>> {
-        let positional = available_dependency(self.request.union_variant(variant))?
-            .flatten()
-            .and_then(|variant| variant.payload_fields().get(position).copied());
-
-        let positional = match positional {
-            Some(field) => available_dependency(self.request.union_payload_field(field))?
-                .flatten()
-                .filter(|field| field.position() == CallablePosition::PositionalOrNamed)
-                .map(|_| field),
-            None => None,
+        let name = if let Some(name) = entry.name() {
+            name
+        } else if let Some(field) = self.positional_payload_field(variant, position)? {
+            return Ok(Some((field, true)));
+        } else if let Some(name) = self.shorthand_field_name(entry) {
+            name
+        } else {
+            return Ok(None);
         };
 
-        if entry.name().is_none() || entry.binding().is_some() && positional.is_some() {
-            return Ok(positional.map(|field| (field, true)));
-        }
+        let lookup = available_dependency(self.request.lookup_member(variant.into(), name.as_str()))?
+            .unwrap_or(MemberLookupResult::NotFound);
 
-        if let Some(name) = entry.name() {
-            let lookup = available_dependency(self.request.lookup_member(variant.into(), name.as_str()))?
-                .unwrap_or(MemberLookupResult::NotFound);
+        Ok(match lookup {
+            MemberLookupResult::Found(AnySymbolId::UnionPayloadField(field)) => Some((field, false)),
+            _ => None,
+        })
+    }
 
-            let MemberLookupResult::Found(AnySymbolId::UnionPayloadField(field)) = lookup else {
-                return Ok(None);
-            };
+    fn positional_payload_field(
+        &self,
+        variant: UnionVariantSymbolId,
+        position: usize,
+    ) -> Result<Option<UnionPayloadFieldSymbolId>, CheckerQueryError<C::UpstreamError>> {
+        let Some(field) = available_dependency(self.request.union_variant(variant))?
+            .flatten()
+            .and_then(|variant| variant.payload_fields().get(position).copied())
+        else {
+            return Ok(None);
+        };
 
-            return Ok(Some((field, false)));
-        }
+        let is_positional = available_dependency(self.request.union_payload_field(field))?
+            .flatten()
+            .is_some_and(|field| field.position() == CallablePosition::PositionalOrNamed);
 
-        Ok(None)
+        Ok(is_positional.then_some(field))
+    }
+
+    /// Returns the field that `name` stands for in `Variant(name)`, which is short for `Variant(name = name)`.
+    ///
+    /// The shorthand of a struct field can't say `mut`, so this one can't either.
+    fn shorthand_field_name(&self, entry: &BoundPatternEntry) -> Option<&SymbolName> {
+        self.request
+            .view()
+            .pattern(entry.pattern()?)
+            .filter(|pattern| pattern.kind() == BoundPatternKind::Binding && !pattern.is_mutable())?
+            .name()
     }
 
     fn field_subject<F>(

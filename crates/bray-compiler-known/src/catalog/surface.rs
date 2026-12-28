@@ -5,56 +5,81 @@ use bray_syntax::{PreparsedSyntaxEvent, PreparsedSyntaxFragment, PreparsedSyntax
 
 use super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogSourceAnchor, CatalogTypeSurface};
 
-/// One pre-parsed token in a generated catalog surface.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct CatalogSurfaceToken {
-    kind: SyntaxKind,
-    spelling: Cow<'static, str>,
+/// One structural element of a pre-parsed catalog surface, without its text.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(super) enum CatalogSurfaceElement {
+    EnterNode(SyntaxKind),
+    /// A token with the byte length of its text.
+    Token(SyntaxKind, u16),
+    ExitNode(SyntaxKind),
 }
 
-impl CatalogSurfaceToken {
-    #[cfg(any(test, feature = "generation"))]
-    pub(super) fn new(kind: SyntaxKind, spelling: impl AsRef<str>) -> Self {
+/// The pre-parsed syntax of one surface.
+///
+/// The generated catalog holds tens of thousands of elements. They contain no pointers, because the loader would
+/// rewrite each one whenever the compiler starts.
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(super) struct CatalogSurfaceSyntax {
+    text: Cow<'static, str>,
+    elements: Cow<'static, [CatalogSurfaceElement]>,
+}
+
+impl CatalogSurfaceSyntax {
+    pub(super) const fn from_static(text: &'static str, elements: &'static [CatalogSurfaceElement]) -> Self {
         Self {
-            kind,
-            spelling: Cow::Owned(spelling.as_ref().to_owned()),
+            text: Cow::Borrowed(text),
+            elements: Cow::Borrowed(elements),
         }
     }
 
-    pub(super) const fn from_static(kind: SyntaxKind, spelling: &'static str) -> Self {
-        Self { kind, spelling: Cow::Borrowed(spelling) }
+    #[cfg(any(test, feature = "generation"))]
+    pub(super) const fn empty() -> Self {
+        Self::from_static("", &[])
     }
 
-    /// Returns the token's stable Bray syntax kind.
-    pub const fn kind(&self) -> SyntaxKind {
-        self.kind
+    #[cfg(any(test, feature = "generation"))]
+    pub(super) fn push(&mut self, event: PreparsedSyntaxEvent<'_>) {
+        let element = match event {
+            PreparsedSyntaxEvent::EnterNode(kind) => CatalogSurfaceElement::EnterNode(kind),
+            PreparsedSyntaxEvent::Token { kind, text } => {
+                self.text.to_mut().push_str(text);
+
+                CatalogSurfaceElement::Token(
+                    kind,
+                    u16::try_from(text.len()).expect("catalog tokens are shorter than 64 KiB"),
+                )
+            }
+            PreparsedSyntaxEvent::ExitNode(kind) => CatalogSurfaceElement::ExitNode(kind),
+        };
+
+        self.elements.to_mut().push(element);
     }
 
-    /// Returns the token spelling without source trivia.
-    pub fn spelling(&self) -> &str {
-        &self.spelling
+    #[cfg(any(test, feature = "generation"))]
+    pub(super) fn text(&self) -> &str {
+        &self.text
     }
 
-    /// Returns whether this token is an ordinary identifier.
-    pub fn is_identifier(&self) -> bool {
-        self.kind == SyntaxKind::IdentifierToken
+    #[cfg(any(test, feature = "generation"))]
+    pub(super) fn elements(&self) -> &[CatalogSurfaceElement] {
+        &self.elements
     }
 
-    /// Returns whether this token declares internal visibility.
-    pub fn is_internal_visibility(&self) -> bool {
-        self.kind == SyntaxKind::InternalKeyword
-    }
-}
+    fn events(&self) -> impl Iterator<Item = PreparsedSyntaxEvent<'_>> {
+        let mut rest = self.text.as_ref();
 
-/// One structural event in a pre-parsed catalog syntax tree.
-#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub enum CatalogSurfaceElement {
-    /// Traversal enters a syntax node of the given stable kind.
-    EnterNode(SyntaxKind),
-    /// Traversal reaches one source token.
-    Token(CatalogSurfaceToken),
-    /// Traversal exits a syntax node of the given stable kind.
-    ExitNode(SyntaxKind),
+        self.elements.iter().map(move |element| match *element {
+            CatalogSurfaceElement::EnterNode(kind) => PreparsedSyntaxEvent::EnterNode(kind),
+            CatalogSurfaceElement::Token(kind, length) => {
+                let (text, after) = rest.split_at(usize::from(length));
+
+                rest = after;
+
+                PreparsedSyntaxEvent::Token { kind, text }
+            }
+            CatalogSurfaceElement::ExitNode(kind) => PreparsedSyntaxEvent::ExitNode(kind),
+        })
+    }
 }
 
 /// Pre-parsed source-independent syntax for one declaration surface.
@@ -62,7 +87,7 @@ pub enum CatalogSurfaceElement {
 pub struct CatalogDeclarationSurfaceSyntax {
     pub(super) surface: CatalogDeclarationSurface,
     pub(super) kind: CatalogDeclarationKind,
-    pub(super) elements: Cow<'static, [CatalogSurfaceElement]>,
+    pub(super) syntax: CatalogSurfaceSyntax,
 }
 
 impl CatalogDeclarationSurfaceSyntax {
@@ -77,13 +102,13 @@ impl CatalogDeclarationSurfaceSyntax {
     }
 
     /// Returns balanced node and token events in source order.
-    pub fn elements(&self) -> &[CatalogSurfaceElement] {
-        &self.elements
+    pub fn events(&self) -> impl Iterator<Item = PreparsedSyntaxEvent<'_>> {
+        self.syntax.events()
     }
 
     /// Reconstructs the generated declaration as ordinary typed Bray syntax.
     pub fn syntax_fragment(&self) -> Result<PreparsedSyntaxFragment, PreparsedSyntaxFragmentError> {
-        preparsed_fragment(self.surface.anchor(), &self.elements)
+        preparsed_fragment(self.surface.anchor(), &self.syntax)
     }
 
     /// Returns the generated source ID of this surface's syntax.
@@ -95,7 +120,8 @@ impl CatalogDeclarationSurfaceSyntax {
 
     /// Returns the number of nodes in this surface's syntax.
     pub fn node_count(&self) -> usize {
-        self.elements
+        self.syntax
+            .elements
             .iter()
             .filter(|element| matches!(element, CatalogSurfaceElement::EnterNode(_)))
             .count()
@@ -103,7 +129,7 @@ impl CatalogDeclarationSurfaceSyntax {
 
     /// Returns signature-owned child metadata derived from the generated syntax tree.
     pub fn signature(&self) -> CatalogDeclarationSignature {
-        declaration_signature(&self.elements)
+        declaration_signature(self.syntax.events())
     }
 }
 
@@ -216,7 +242,7 @@ impl CatalogDeclarationSignature {
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct CatalogTypeSurfaceSyntax {
     pub(super) surface: CatalogTypeSurface,
-    pub(super) elements: Cow<'static, [CatalogSurfaceElement]>,
+    pub(super) syntax: CatalogSurfaceSyntax,
 }
 
 impl CatalogTypeSurfaceSyntax {
@@ -226,13 +252,13 @@ impl CatalogTypeSurfaceSyntax {
     }
 
     /// Returns balanced node and token events in source order.
-    pub fn elements(&self) -> &[CatalogSurfaceElement] {
-        &self.elements
+    pub fn events(&self) -> impl Iterator<Item = PreparsedSyntaxEvent<'_>> {
+        self.syntax.events()
     }
 
     /// Reconstructs the generated type expression as ordinary typed Bray syntax.
     pub fn syntax_fragment(&self) -> Result<PreparsedSyntaxFragment, PreparsedSyntaxFragmentError> {
-        preparsed_fragment(self.surface.anchor(), &self.elements)
+        preparsed_fragment(self.surface.anchor(), &self.syntax)
     }
 }
 
@@ -255,7 +281,7 @@ fn surface_source_ordinal(anchor: CatalogSourceAnchor) -> Option<u32> {
 
 fn preparsed_fragment(
     anchor: CatalogSourceAnchor,
-    elements: &[CatalogSurfaceElement],
+    syntax: &CatalogSurfaceSyntax,
 ) -> Result<PreparsedSyntaxFragment, PreparsedSyntaxFragmentError> {
     let source = surface_source_ordinal(anchor).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 
@@ -264,21 +290,17 @@ fn preparsed_fragment(
     let identity =
         SourceIdentity::generated(source).ok_or(PreparsedSyntaxFragmentError::GeneratedSourceIdOutOfRange)?;
 
-    let events = elements.iter().map(|element| match element {
-        CatalogSurfaceElement::EnterNode(kind) => PreparsedSyntaxEvent::EnterNode(*kind),
-        CatalogSurfaceElement::Token(token) => {
-            PreparsedSyntaxEvent::Token { kind: token.kind(), text: token.spelling() }
-        }
-        CatalogSurfaceElement::ExitNode(kind) => PreparsedSyntaxEvent::ExitNode(*kind),
-    });
-
-    PreparsedSyntaxFragment::try_new(source_id, identity, "generated-catalog-surface", events)
+    PreparsedSyntaxFragment::try_new(source_id, identity, "generated-catalog-surface", syntax.events())
 }
 
-fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarationSignature {
+fn declaration_signature<'text>(
+    events: impl IntoIterator<Item = PreparsedSyntaxEvent<'text>>,
+) -> CatalogDeclarationSignature {
+    let mut events = events.into_iter().peekable();
+
     let is_implementation = matches!(
-        elements.first(),
-        Some(CatalogSurfaceElement::EnterNode(
+        events.peek(),
+        Some(PreparsedSyntaxEvent::EnterNode(
             SyntaxKind::InherentImplementationDeclaration
                 | SyntaxKind::NamedTraitImplementationDeclaration
                 | SyntaxKind::UnnamedTraitImplementationDeclaration
@@ -304,18 +326,18 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
     let mut path = None;
     let mut argument_lists: Vec<(Option<String>, usize)> = Vec::new();
 
-    for element in elements {
-        match element {
-            CatalogSurfaceElement::EnterNode(kind) => {
+    for event in events {
+        match event {
+            PreparsedSyntaxEvent::EnterNode(kind) => {
                 depth = depth.saturating_add(1);
-                nodes.push(*kind);
+                nodes.push(kind);
 
                 // The last path before a list of generic arguments names the declaration that takes them.
-                if *kind == SyntaxKind::GenericArgumentList {
+                if kind == SyntaxKind::GenericArgumentList {
                     argument_lists.push((path.take(), 0));
                 }
 
-                match (*kind, depth) {
+                match (kind, depth) {
                     (SyntaxKind::GenericParameterList, 2) => generic_list_depth = Some(depth),
                     (SyntaxKind::ParameterList, 2) => parameter_list_depth = Some(depth),
                     (SyntaxKind::PredicateParameterList, 2) => {
@@ -339,36 +361,36 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                     _ => {}
                 }
             }
-            CatalogSurfaceElement::Token(token) => {
-                is_static |= depth <= 2 && token.kind() == SyntaxKind::StaticKeyword;
+            PreparsedSyntaxEvent::Token { kind, text } => {
+                let is_identifier = kind == SyntaxKind::IdentifierToken;
 
-                is_mutable |= mutable_modifier_depth == Some(depth) && token.kind() == SyntaxKind::MutKeyword;
+                is_static |= depth <= 2 && kind == SyntaxKind::StaticKeyword;
 
-                is_positional |= mutable_modifier_depth == Some(depth) && token.kind() == SyntaxKind::PosKeyword;
+                is_mutable |= mutable_modifier_depth == Some(depth) && kind == SyntaxKind::MutKeyword;
 
-                if token.is_identifier()
-                    && let Some((kind, _)) = generic_parameter.take()
-                {
-                    generic_parameters.push(CatalogGenericParameter { kind, name: token.spelling().to_owned() });
+                is_positional |= mutable_modifier_depth == Some(depth) && kind == SyntaxKind::PosKeyword;
+
+                if is_identifier && let Some((parameter, _)) = generic_parameter.take() {
+                    generic_parameters.push(CatalogGenericParameter { kind: parameter, name: text.to_owned() });
                 }
 
-                if token.is_identifier() && callable_parameter_depth.is_some() {
-                    callable_parameters.push(token.spelling().to_owned());
+                if is_identifier && callable_parameter_depth.is_some() {
+                    callable_parameters.push(text.to_owned());
                     callable_parameter_depth = None;
                 }
 
-                if token.is_identifier() && predicate_parameter_depth.is_some() {
-                    predicate_parameters.push(token.spelling().to_owned());
+                if is_identifier && predicate_parameter_depth.is_some() {
+                    predicate_parameters.push(text.to_owned());
                     predicate_parameter_depth = None;
                 }
 
                 let candidate_kind = is_implementation.then(|| implementation_parameter_kind(&nodes)).flatten();
 
-                if token.is_identifier()
-                    && let Some(kind) = candidate_kind
+                if is_identifier
+                    && let Some(candidate_kind) = candidate_kind
                     && !implementation_parameter_candidates
                         .iter()
-                        .any(|candidate: &CatalogImplementationParameterCandidate| candidate.name == token.spelling())
+                        .any(|candidate: &CatalogImplementationParameterCandidate| candidate.name == text)
                 {
                     let argument_of = nodes
                         .ends_with(&[
@@ -381,44 +403,44 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
                         .and_then(|(declaration, ordinal)| Some((declaration.clone()?, *ordinal)));
 
                     implementation_parameter_candidates.push(CatalogImplementationParameterCandidate {
-                        name: token.spelling().to_owned(),
-                        kind,
+                        name: text.to_owned(),
+                        kind: candidate_kind,
                         argument_of,
                     });
                 }
 
-                if token.is_identifier() && nodes.last() == Some(&SyntaxKind::Path) {
-                    path = Some(token.spelling().to_owned());
+                if is_identifier && nodes.last() == Some(&SyntaxKind::Path) {
+                    path = Some(text.to_owned());
                 }
             }
-            CatalogSurfaceElement::ExitNode(kind) => {
-                if *kind == SyntaxKind::GenericArgumentList {
+            PreparsedSyntaxEvent::ExitNode(kind) => {
+                if kind == SyntaxKind::GenericArgumentList {
                     argument_lists.pop();
                 }
 
-                if *kind == SyntaxKind::GenericArgument
+                if kind == SyntaxKind::GenericArgument
                     && let Some((_, ordinal)) = argument_lists.last_mut()
                 {
                     *ordinal += 1;
                 }
 
-                if *kind == SyntaxKind::GenericParameterList && generic_list_depth == Some(depth) {
+                if kind == SyntaxKind::GenericParameterList && generic_list_depth == Some(depth) {
                     generic_list_depth = None;
                 }
 
-                if *kind == SyntaxKind::ParameterList && parameter_list_depth == Some(depth) {
+                if kind == SyntaxKind::ParameterList && parameter_list_depth == Some(depth) {
                     parameter_list_depth = None;
                 }
 
-                if *kind == SyntaxKind::Parameter && callable_parameter_depth == Some(depth) {
+                if kind == SyntaxKind::Parameter && callable_parameter_depth == Some(depth) {
                     callable_parameter_depth = None;
                 }
 
-                if *kind == SyntaxKind::PredicateParameter && predicate_parameter_depth == Some(depth) {
+                if kind == SyntaxKind::PredicateParameter && predicate_parameter_depth == Some(depth) {
                     predicate_parameter_depth = None;
                 }
 
-                if *kind == SyntaxKind::PredicateParameterList && predicate_parameter_list_depth == Some(depth) {
+                if kind == SyntaxKind::PredicateParameterList && predicate_parameter_list_depth == Some(depth) {
                     predicate_parameter_list_depth = None;
                 }
 
@@ -468,8 +490,8 @@ fn implementation_parameter_kind(nodes: &[SyntaxKind]) -> Option<CatalogGenericP
 
 #[cfg(test)]
 mod tests {
-    use super::{CatalogGenericParameterKind, CatalogSurfaceElement, CatalogSurfaceToken, declaration_signature};
-    use bray_syntax::SyntaxKind;
+    use super::{CatalogGenericParameterKind, declaration_signature};
+    use bray_syntax::{PreparsedSyntaxEvent, SyntaxKind};
 
     use crate::COMPILER_KNOWN_CATALOG;
 
@@ -491,22 +513,22 @@ mod tests {
 
     #[test]
     fn signature_scanning_ignores_nested_callable_modifiers() {
-        let direct = declaration_signature(&[
-            CatalogSurfaceElement::EnterNode(SyntaxKind::FunctionDeclaration),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::FunctionModifiers),
+        let direct = declaration_signature([
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::FunctionDeclaration),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::FunctionModifiers),
             token(SyntaxKind::StaticKeyword, "static"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::FunctionModifiers),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::FunctionDeclaration),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::FunctionModifiers),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::FunctionDeclaration),
         ]);
 
-        let nested = declaration_signature(&[
-            CatalogSurfaceElement::EnterNode(SyntaxKind::CallableContractDeclaration),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::TypeExpression),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::CallableModifiers),
+        let nested = declaration_signature([
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::CallableContractDeclaration),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::TypeExpression),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::CallableModifiers),
             token(SyntaxKind::StaticKeyword, "static"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::CallableModifiers),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::TypeExpression),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::CallableContractDeclaration),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::CallableModifiers),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::TypeExpression),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::CallableContractDeclaration),
         ]);
 
         assert!(direct.is_static());
@@ -515,20 +537,20 @@ mod tests {
 
     #[test]
     fn signature_scanning_distinguishes_field_mutability_from_nested_borrows() {
-        let mutable_field = declaration_signature(&[
-            CatalogSurfaceElement::EnterNode(SyntaxKind::StructFieldDeclaration),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::FieldModifiers),
+        let mutable_field = declaration_signature([
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::StructFieldDeclaration),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::FieldModifiers),
             token(SyntaxKind::MutKeyword, "mut"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::FieldModifiers),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::StructFieldDeclaration),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::FieldModifiers),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::StructFieldDeclaration),
         ]);
 
-        let borrowed_field = declaration_signature(&[
-            CatalogSurfaceElement::EnterNode(SyntaxKind::StructFieldDeclaration),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::TypeExpression),
+        let borrowed_field = declaration_signature([
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::StructFieldDeclaration),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::TypeExpression),
             token(SyntaxKind::MutKeyword, "mut"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::TypeExpression),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::StructFieldDeclaration),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::TypeExpression),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::StructFieldDeclaration),
         ]);
 
         assert!(mutable_field.is_mutable());
@@ -537,17 +559,17 @@ mod tests {
 
     #[test]
     fn signature_scanning_retains_generic_names_and_combined_order() {
-        let signature = declaration_signature(&[
-            CatalogSurfaceElement::EnterNode(SyntaxKind::StructDeclaration),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::GenericParameterList),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::GenericTypeParameter),
+        let signature = declaration_signature([
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::StructDeclaration),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::GenericParameterList),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::GenericTypeParameter),
             token(SyntaxKind::IdentifierToken, "T"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::GenericTypeParameter),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::GenericConstParameter),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::GenericTypeParameter),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::GenericConstParameter),
             token(SyntaxKind::IdentifierToken, "N"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::GenericConstParameter),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::GenericParameterList),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::StructDeclaration),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::GenericConstParameter),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::GenericParameterList),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::StructDeclaration),
         ]);
 
         assert_eq!(signature.generic_parameters().len(), 2);
@@ -562,11 +584,11 @@ mod tests {
 
     #[test]
     fn signature_scanning_collects_names_in_type_form_subjects() {
-        let enter = CatalogSurfaceElement::EnterNode;
-        let exit = CatalogSurfaceElement::ExitNode;
+        let enter = PreparsedSyntaxEvent::EnterNode;
+        let exit = PreparsedSyntaxEvent::ExitNode;
 
         // The subject `[T; N]` with a callable parameter name that is not a parameter.
-        let signature = declaration_signature(&[
+        let signature = declaration_signature([
             enter(SyntaxKind::NamedTraitImplementationDeclaration),
             enter(SyntaxKind::ImplementationSubject),
             enter(SyntaxKind::TypeExpression),
@@ -609,26 +631,26 @@ mod tests {
 
     #[test]
     fn signature_scanning_retains_only_implementation_head_candidates() {
-        let implementation = declaration_signature(&[
-            CatalogSurfaceElement::EnterNode(SyntaxKind::NamedTraitImplementationDeclaration),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::GenericArgument),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::TypeExpression),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::Path),
+        let implementation = declaration_signature([
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::NamedTraitImplementationDeclaration),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::GenericArgument),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::TypeExpression),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::Path),
             token(SyntaxKind::IdentifierToken, "T"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::Path),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::TypeExpression),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::GenericArgument),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::NamedTraitImplementationDeclaration),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::Path),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::TypeExpression),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::GenericArgument),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::NamedTraitImplementationDeclaration),
         ]);
 
-        let callable = declaration_signature(&[
-            CatalogSurfaceElement::EnterNode(SyntaxKind::FunctionDeclaration),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::GenericArgument),
-            CatalogSurfaceElement::EnterNode(SyntaxKind::TypeExpression),
+        let callable = declaration_signature([
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::FunctionDeclaration),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::GenericArgument),
+            PreparsedSyntaxEvent::EnterNode(SyntaxKind::TypeExpression),
             token(SyntaxKind::IdentifierToken, "T"),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::TypeExpression),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::GenericArgument),
-            CatalogSurfaceElement::ExitNode(SyntaxKind::FunctionDeclaration),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::TypeExpression),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::GenericArgument),
+            PreparsedSyntaxEvent::ExitNode(SyntaxKind::FunctionDeclaration),
         ]);
 
         let [candidate] = implementation.implementation_parameter_candidates() else {
@@ -640,7 +662,7 @@ mod tests {
         assert!(callable.implementation_parameter_candidates().is_empty());
     }
 
-    fn token(kind: SyntaxKind, spelling: &str) -> CatalogSurfaceElement {
-        CatalogSurfaceElement::Token(CatalogSurfaceToken::new(kind, spelling))
+    fn token(kind: SyntaxKind, text: &str) -> PreparsedSyntaxEvent<'_> {
+        PreparsedSyntaxEvent::Token { kind, text }
     }
 }

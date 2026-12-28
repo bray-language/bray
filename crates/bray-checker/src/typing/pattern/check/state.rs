@@ -5,7 +5,7 @@ use bray_bound_tree::{
     BoundPatternTarget, BoundStructuredExpressionKind, CheckedExpressionTypes, CheckedPatterns, MatchCoverageEntry,
     PatternBindingTypeEntry, PatternCheckEntry, PatternProjection, PatternRefutability,
 };
-use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticResult};
+use bray_diagnostics::{Diagnostic, DiagnosticBag, DiagnosticNoteKind, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, MemberLookupResult, NamedTypeSymbolId, StructFieldTypeQuery, TypeData, TypeId,
     UnionPayloadFieldTypeQuery, UnionVariantSymbolId,
@@ -403,7 +403,11 @@ where
         } else if let Some(error) = literal_error {
             self.report_literal(id, error, subject.ty)?;
         } else if !compatible && !matches!(type_data, TypeData::Error) {
-            self.report_incompatible(id, subject.ty)?;
+            let note = self
+                .matched_variant(target, type_data)?
+                .map(|_| DiagnosticNoteKind::MatchPayloadFieldsByName);
+
+            self.report_incompatible(id, subject.ty, note)?;
         } else if !pattern_mode_accepts_refutable(pattern.mode()) && refutability == PatternRefutability::Refutable {
             self.report_refutable(id, subject.ty)?;
         }

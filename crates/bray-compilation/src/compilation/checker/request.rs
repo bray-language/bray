@@ -510,7 +510,21 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
 
                 let diagnostics = selection.diagnostics().clone();
 
-                let ImplementationSelection::Selected(instance) = selection.value() else {
+                let instance = match selection.value() {
+                    ImplementationSelection::Selected(instance) => Some(*instance),
+                    // The conditions of an implementation for an open type can follow from what is known here.
+                    _ => self
+                        .binding_context
+                        .compilation()
+                        .selected_implementation(
+                            requirement,
+                            self.known_constraints()?,
+                            self.binding_context.cancellation(),
+                        )
+                        .map_err(checker_query_error)?,
+                };
+
+                let Some(instance) = instance else {
                     let error = has_overlap(&diagnostics)
                         .then(|| self.semantic_values().intern_type(TypeData::Error))
                         .transpose()
@@ -519,7 +533,7 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                     return Ok(DiagnosticResult::new(error, diagnostics));
                 };
 
-                (*instance, diagnostics)
+                (instance, diagnostics)
             };
 
         let instance = self.semantic_values().implementation_instance_data(instance);
