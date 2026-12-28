@@ -4,6 +4,7 @@ use bray_codegen::CodegenFailure;
 use bray_ir::{
     MirBlockId, MirCallReportEdge, MirEdge, MirOperand, MirOperationId, MirPlace, MirTerminatorKind, MirUnit,
 };
+use bray_runtime_abi::NativeRunState;
 use inkwell::basic_block::BasicBlock;
 use inkwell::context::Context;
 use inkwell::values::{FunctionValue, PointerValue};
@@ -12,6 +13,9 @@ use super::core::UnitTranslator;
 use super::merge::MergedValue;
 use super::propagation::{direct_cancellation_propagation, direct_panic_propagation};
 use super::support::pointer_value;
+
+/// An edge for a call that failed, with the state in which the call left its outcome.
+pub(super) type CallExit<'unit> = (&'unit MirCallReportEdge, NativeRunState);
 
 pub(super) fn reachable_blocks(
     unit: &MirUnit,
@@ -111,12 +115,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok((source, std::mem::take(&mut self.moved_reports)))
     }
 
+    /// Returns the block that a branch goes to for an edge, which does the work of the edge if it has any.
     pub(super) fn route_edge(
         &mut self,
         edge: &MirEdge,
         name: &str,
         moved_reports: &[MirPlace],
     ) -> Result<BasicBlock<'context>, CodegenFailure> {
+        if moved_reports.is_empty() && !self.passes_values(edge) {
+            return Ok(self.block(edge.target()));
+        }
+
         let route = self.begin_route(name, moved_reports);
 
         self.add_edge_arguments(edge)?;
@@ -125,23 +134,53 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(route)
     }
 
+    /// Whether an edge gives its target a value with contents.
+    fn passes_values(&self, edge: &MirEdge) -> bool {
+        let target = self.unit.block(edge.target()).expect("an edge leads to a block of its unit");
+
+        target
+            .parameters()
+            .iter()
+            .any(|parameter| !self.phis.get(parameter).is_some_and(MergedValue::is_empty))
+    }
+
+    /// Whether nothing happens between the failure of a call and the end of the unit.
+    fn propagates_call_failure(&self, &(edge, state): &CallExit<'_>) -> bool {
+        if state == NativeRunState::PANICKED {
+            direct_panic_propagation(self.unit, edge)
+        } else {
+            direct_cancellation_propagation(self.unit, edge)
+        }
+    }
+
+    /// Whether a call that fails only returns to the caller, which receives the report where the call left it.
+    pub(super) fn returns_call_failure(&self, exit: &CallExit<'_>, context: PointerValue<'context>) -> bool {
+        self.panic_report_context == Some(context) && self.propagates_call_failure(exit)
+    }
+
     pub(super) fn route_call_exit(
         &mut self,
-        &(edge, state): &(&MirCallReportEdge, bray_runtime_abi::NativeRunState),
+        exit: &CallExit<'_>,
         context: PointerValue<'context>,
         moved_reports: &[MirPlace],
     ) -> Result<BasicBlock<'context>, CodegenFailure> {
-        let (name, direct) = if state == bray_runtime_abi::NativeRunState::PANICKED {
-            ("call.panicked", direct_panic_propagation(self.unit, edge))
+        let returns = self.returns_call_failure(exit, context);
+
+        if returns && moved_reports.is_empty() {
+            return self.propagated_outcome_return();
+        }
+
+        let (edge, state) = *exit;
+
+        let name = if state == NativeRunState::PANICKED {
+            "call.panicked"
         } else {
-            ("call.cancelled", direct_cancellation_propagation(self.unit, edge))
+            "call.cancelled"
         };
 
         let route = self.begin_route(name, moved_reports);
 
-        // An empty propagation path transfers this same report back to the caller.
-        // Keep its ownership in the incoming context instead of materializing a temporary.
-        if self.panic_report_context == Some(context) && direct {
+        if returns {
             self.clear_moved_reports()?;
             self.return_propagated_outcome()?;
 
@@ -149,7 +188,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         // Without an outcome to publish to, the same path consumes the report where it rests.
-        if direct && self.panic_report_context.is_none() && !self.frame_broadcast && self.frame_context().is_none() {
+        if self.propagates_call_failure(exit)
+            && self.panic_report_context.is_none()
+            && !self.frame_broadcast
+            && self.frame_context().is_none()
+        {
             let outcome_type = crate::native::run_outcome_type(self.types.context(), self.request.target());
 
             let report = llvm(self.builder.build_struct_gep(outcome_type, context, 2, "call.outcome.report"))?;

@@ -264,6 +264,47 @@ fn local_union_payloads_scalarize_through_checked_physical_projections() {
 
 #[test]
 #[ignore = "tier:native"]
+fn branches_without_work_go_straight_to_their_target() {
+    let ir = library_ir(
+        r"
+        module app;
+
+        func repeat(pos operation: func(), pos limit: u32, pos wanted: bool)
+        {
+            let mut index: u32 = 0;
+
+            while index < limit
+            {
+                index += 1;
+
+                if wanted { operation(); } else { operation(); operation(); }
+            }
+        }
+        ",
+        bray_codegen::OptimizationLevel::None,
+    );
+
+    for block in [
+        "branch.then",
+        "branch.else",
+        "call.completed",
+        "call.panicked",
+        "call.cancelled",
+    ] {
+        assert_eq!(super::support::artifacts::ir_blocks(&ir, block), Vec::<&str>::new(), "{ir}");
+    }
+
+    // The caller finds out how the call failed.
+    assert!(!ir.contains("call.outcome.inspect"), "{ir}");
+
+    assert!(
+        ir.contains("br i1 %call.failed, label %outcome.propagated, label %block."),
+        "{ir}"
+    );
+}
+
+#[test]
+#[ignore = "tier:native"]
 fn completed_empty_reports_do_not_copy_or_reset_the_incoming_context() {
     let ir = library_ir(
         r"
