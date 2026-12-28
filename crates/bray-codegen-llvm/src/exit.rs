@@ -14,9 +14,9 @@ unsafe extern "C" {
 
 /// Makes a panic on any thread end the process right after it is reported.
 ///
-/// A panic in a command-line tool is a bug that nothing recovers from. Ending the process here gives the same exit code
-/// in every build, also where the profile aborts on a panic. No destructor runs, so files must only become visible
-/// under their final name when they are complete.
+/// A panic in the compiler is a bug that nothing recovers from. Ending the process here gives the same exit code in every
+/// build, also where the profile aborts on a panic. No destructor runs, so files must only become visible under their
+/// final name when they are complete.
 pub fn exit_on_panic() {
     let report = std::panic::take_hook();
 
@@ -37,11 +37,7 @@ mod tests {
     #[test]
     fn a_panic_on_any_thread_is_reported_and_ends_the_process() {
         let output = Command::new(std::env::current_exe().expect("the test executable has a path"))
-            .args([
-                "--exact",
-                "panic::tests::panicking_child",
-                "--nocapture",
-            ])
+            .args(["--exact", "exit::tests::panicking_child", "--nocapture"])
             .env(CHILD, "1")
             .output()
             .expect("the child process starts");
@@ -49,7 +45,7 @@ mod tests {
         let stderr = String::from_utf8_lossy(&output.stderr);
 
         assert_eq!(output.status.code(), Some(101), "{stderr}");
-        assert!(stderr.contains("panic.rs") && stderr.contains("injected panic"), "{stderr}");
+        assert!(stderr.contains("exit.rs") && stderr.contains("injected panic"), "{stderr}");
     }
 
     #[test]

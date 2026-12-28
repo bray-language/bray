@@ -93,7 +93,7 @@ it saves after a compiler edit.
 ## Build the compiler for distribution
 
 The `dist` profile builds the compiler as users get it. It inherits release settings, optimizes the whole program at
-link time, uses one codegen unit and ends the process on a panic:
+link time, uses one codegen unit and leaves out the code that unwinds a panic:
 
 ```text
 cargo build --profile dist --bin brayc

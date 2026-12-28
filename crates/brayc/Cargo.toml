@@ -6,8 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+bray-codegen-llvm = { path = "../bray-codegen-llvm" }
 bray-driver = { path = "../bray-driver" }
-bray-platform = { path = "../bray-platform" }
 mimalloc = { workspace = true }
 
 [dev-dependencies]
