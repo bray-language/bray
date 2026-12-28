@@ -2,20 +2,6 @@ module std.testing;
 
 // Retain rejected owners until fail starts abnormal cleanup.
 
-/// Returns the successful value or fails the current test when the result is an error.
-func assert_ok<T, E>(pos result: Result<T, E>) -> T
-    when(result matches Error(_))
-    {
-        ensures(false)
-    }
-{
-    match consume result
-    {
-        case Ok(value) { return value; }
-        case Error(error) { fail(&"expected Result.Ok"); }
-    }
-}
-
 /// Returns the error value or fails the current test when the result is successful.
 func assert_error<T, E>(pos result: Result<T, E>) -> E
     when(result matches Ok(_))
