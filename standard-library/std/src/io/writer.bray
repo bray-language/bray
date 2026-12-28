@@ -121,7 +121,7 @@ internal func buffer_bytes<Sink>(pos writer: &mut BufferedWriter<Sink>, pos sour
 
 impl BufferedWriter<Sink>
 {
-    mut func drain_buffered() -> Result<usize, IoError>
+    internal mut func drain_buffered() -> Result<usize, IoError>
         with(Sink: Writer)
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
@@ -166,7 +166,7 @@ impl BufferedWriter<Sink>
         return Ok(committed);
     }
 
-    mut func flush_buffered() -> Result<unit, IoError>
+    internal mut func flush_buffered() -> Result<unit, IoError>
         with(Sink: Writer)
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
@@ -180,7 +180,7 @@ impl BufferedWriter<Sink>
         }
     }
 
-    mut func write_buffered(pos source: &[u8]) -> Result<usize, IoError>
+    internal mut func write_buffered(pos source: &[u8]) -> Result<usize, IoError>
         with(Sink: Writer)
     {
         let source_length: usize = source.length();
@@ -216,7 +216,7 @@ impl BufferedWriter<Sink>
         return Ok(buffer_bytes(&mut self, source));
     }
 
-    mut async func drain_buffered_async() -> Result<usize, IoError>
+    internal mut async func drain_buffered_async() -> Result<usize, IoError>
         with(Sink: AsyncWriter)
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
@@ -261,7 +261,7 @@ impl BufferedWriter<Sink>
         return Ok(committed);
     }
 
-    mut async func flush_buffered_async() -> Result<unit, IoError>
+    internal mut async func flush_buffered_async() -> Result<unit, IoError>
         with(Sink: AsyncWriter)
         ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
     {
@@ -275,7 +275,7 @@ impl BufferedWriter<Sink>
         }
     }
 
-    mut async func write_buffered_async(pos source: &[u8]) -> Result<usize, IoError>
+    internal mut async func write_buffered_async(pos source: &[u8]) -> Result<usize, IoError>
         with(Sink: AsyncWriter)
     {
         let source_length: usize = source.length();
@@ -311,6 +311,7 @@ impl BufferedWriter<Sink>
         return Ok(buffer_bytes(&mut self, source));
     }
 
+    /// Flushes the writer, ends it and returns its sink, as `into_sink` does.
     consume mut async func into_sink_async() -> Result<Sink, IoError>
         with(Sink: AsyncWriter)
     {
@@ -347,6 +348,8 @@ impl BufferedWriter<Sink>
         return result;
     }
 
+    /// Flushes the writer, ends it and returns its sink. When the flush fails, the staged bytes are lost. A program
+    /// that wants to try again calls `flush` first.
     consume mut func into_sink() -> Result<Sink, IoError>
         with(Sink: Writer)
     {
