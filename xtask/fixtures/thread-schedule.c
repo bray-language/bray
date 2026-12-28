@@ -99,7 +99,7 @@ static NativeThread create_native(void* (*entry)(void*), void* context)
 enum
 {
     MAXIMUM_THREADS = 64,
-    MAXIMUM_STEPS = 2000000
+    MAXIMUM_STEPS = 20000000
 };
 
 typedef struct
@@ -107,7 +107,6 @@ typedef struct
     Gate gate;
     // The address that the thread waits on, or null when it can run.
     const void* address;
-    int has_timeout;
     int pauses_at_spin;
     int finished;
 #if defined(_WIN32)
@@ -126,13 +125,14 @@ static uint64_t seed;
 static uint64_t random_state;
 static uint64_t steps;
 
+// The low bits of the state depend on those of the state before, so the result comes from the high bits of a product.
 static uint64_t next_random(void)
 {
     random_state ^= random_state << 13;
     random_state ^= random_state >> 7;
     random_state ^= random_state << 17;
 
-    return random_state;
+    return (random_state * 0x2545F4914F6CDD1Du) >> 32;
 }
 
 static void fail(const char* reason)
@@ -190,12 +190,13 @@ static void give_turn(int next)
     unlock_turn();
 }
 
-// A timed wait ends only when nothing else can run, so the clock never affects the order.
+// A wait ends without a notification only when a thread paused at a spin and nothing else can run. The clock never ends
+// one. A thread that needs it to continue has lost a notification, because the program doesn't use the clock.
 static int choose(void)
 {
     int candidates[MAXIMUM_THREADS];
 
-    for (int timed = 0; timed < 2; timed++)
+    for (int paused = 0; paused < 2; paused++)
     {
         int count = 0;
 
@@ -203,7 +204,7 @@ static int choose(void)
         {
             Thread* thread = &threads[index];
 
-            if (!thread->finished && (thread->address == NULL || (timed && thread->has_timeout)))
+            if (!thread->finished && (thread->address == NULL || (paused && thread->address == &thread->pauses_at_spin)))
             {
                 candidates[count++] = index;
             }
@@ -254,10 +255,9 @@ void bray_thread_step(void)
     }
 }
 
-static void wait_on(const void* address, int has_timeout)
+static void wait_on(const void* address)
 {
     threads[self].address = address;
-    threads[self].has_timeout = has_timeout;
     change_thread();
 }
 
@@ -268,27 +268,28 @@ void bray_thread_pause_at_spin(int enabled)
     threads[self].pauses_at_spin = enabled;
 }
 
+// With an even seed a spinning thread always lets another one run. With an odd seed it mostly spins until it sleeps.
 void bray_thread_spin(void)
 {
     bray_thread_step();
 
     if (threads[self].pauses_at_spin)
     {
-        wait_on(&threads[self].pauses_at_spin, 1);
+        wait_on(&threads[self].pauses_at_spin);
     }
-    else
+    else if (seed % 2 == 0)
     {
         change_thread();
     }
 }
 
-static void wait_for_value(const void* address, const void* expected, size_t size, int has_timeout)
+static void wait_for_value(const void* address, const void* expected, size_t size)
 {
     bray_thread_step();
 
     if (memcmp(address, expected, size) == 0)
     {
-        wait_on(address, has_timeout);
+        wait_on(address);
     }
 }
 
@@ -374,14 +375,21 @@ static void join_thread(Thread* thread)
 
     if (!thread->finished)
     {
-        wait_on(thread, 0);
+        wait_on(thread);
     }
 }
 
 #if defined(_WIN32)
 BOOL WINAPI bray_thread_WaitOnAddress(void* address, void* expected, SIZE_T size, DWORD timeout)
 {
-    wait_for_value(address, expected, size, timeout != INFINITE);
+    wait_for_value(address, expected, size);
+
+    return TRUE;
+}
+
+BOOL WINAPI bray_thread_SwitchToThread(void)
+{
+    bray_thread_spin();
 
     return TRUE;
 }
@@ -455,6 +463,13 @@ int bray_thread_pthread_detach(pthread_t identity)
 {
     return 0;
 }
+
+int bray_thread_sched_yield(void)
+{
+    bray_thread_spin();
+
+    return 0;
+}
 #endif
 
 #if defined(__linux__)
@@ -484,7 +499,7 @@ long bray_thread_syscall(long number, ...)
     {
         uint32_t expected = (uint32_t)arguments[2];
 
-        wait_for_value((const void*)arguments[0], &expected, sizeof expected, arguments[3] != 0);
+        wait_for_value((const void*)arguments[0], &expected, sizeof expected);
     }
     else
     {
@@ -496,7 +511,7 @@ long bray_thread_syscall(long number, ...)
 #elif defined(__APPLE__)
 int bray_thread_os_sync_wait_on_address(void* address, uint64_t expected, size_t size, uint32_t flags)
 {
-    wait_for_value(address, &expected, size, 0);
+    wait_for_value(address, &expected, size);
 
     return 0;
 }
@@ -510,7 +525,7 @@ int bray_thread_os_sync_wait_on_address_with_timeout(
     uint64_t timeout
 )
 {
-    wait_for_value(address, &expected, size, 1);
+    wait_for_value(address, &expected, size);
 
     return 0;
 }

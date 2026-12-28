@@ -9,6 +9,11 @@ using internal std.atomic;
 // thread to sleep and to wake it, so a short wait saves that time and a long one at most doubles it.
 const SPINS: usize = 512;
 
+// The part of a number of changes that says that a thread sleeps, or is about to, until the next change.
+const SLEEPING: u32 = 1;
+
+const ONE_CHANGE: u32 = 2;
+
 // Which idle threads can act on a change.
 @copy
 internal union Audience
@@ -23,8 +28,7 @@ internal func idle() -> Idle
 {
     return
     {
-        changes = core.atomic.initialize<u32>(0),
-        sleeping = core.atomic.initialize<u32>(0)
+        changes = core.atomic.initialize<u32>(0)
     };
 }
 
@@ -47,7 +51,7 @@ trusted internal func changes(pos owner: &Reference, lanes: u32) -> u32
     requires(trusted retained(owner = owner))
     ensures(trusted retained(owner = owner))
 {
-    return core.atomic.load<u32, 1>(&idle_threads(trusted domain(owner), lanes = lanes).changes);
+    return core.atomic.load<u32, 1>(&idle_threads(trusted domain(owner), lanes = lanes).changes) & ~SLEEPING;
 }
 
 // Waits until the number of changes differs from `seen`, or for `milliseconds` at most.
@@ -60,7 +64,7 @@ trusted internal func park_reference(pos owner: &Reference, lanes: u32, seen: u3
 
     for _ in 0..SPINS
     {
-        if core.atomic.load<u32, 0>(&threads.changes) != seen
+        if core.atomic.load<u32, 0>(&threads.changes) & ~SLEEPING != seen
         {
             return;
         }
@@ -68,13 +72,19 @@ trusted internal func park_reference(pos owner: &Reference, lanes: u32, seen: u3
         trusted core.target.spin_loop_hint();
     }
 
-    core.atomic.store<u32, 4>(&threads.sleeping, 1);
+    // The announcement only succeeds while the number is the same. A change after it therefore finds it and wakes the
+    // thread, and the notification of an earlier change can't take it back.
+    let (observed, announced) = core.atomic.compare_exchange<u32, 0, 0>(
+        &threads.changes,
+        expected = seen,
+        desired = seen | SLEEPING
+    );
 
-    if core.atomic.load<u32, 4>(&threads.changes) == seen
+    if announced || observed == seen | SLEEPING
     {
         internal std.atomic.platform_wait_word_for(
             &threads.changes,
-            expected = seen,
+            expected = seen | SLEEPING,
             timeout_milliseconds = milliseconds
         );
     }
@@ -97,11 +107,12 @@ internal func announce(pos value: &Domain, pos audience: Audience)
 
 internal func wake(pos threads: &Idle)
 {
-    _ = core.atomic.fetch_add<u32, 4>(&threads.changes, 1);
+    let previous = core.atomic.fetch_add<u32, 2>(&threads.changes, ONE_CHANGE);
 
     // The first change wakes every sleeping thread, so the next ones make no system call.
-    if core.atomic.load<u32, 4>(&threads.sleeping) != 0 && core.atomic.exchange<u32, 4>(&threads.sleeping, 0) != 0
+    if previous & SLEEPING != 0
     {
+        _ = core.atomic.fetch_and<u32, 0>(&threads.changes, ~SLEEPING);
         core.atomic.notify_all<u32>(&threads.changes);
     }
 }
