@@ -187,6 +187,8 @@ trusted internal func sort_short_stable<T>(
         return;
     }
 
+    let part: DataPointer<T> = place<T>(places.first, start, count = count);
+
     // How many elements belong in front of each one.
     let mut ranks: [usize; 16] = [0; 16];
 
@@ -196,19 +198,10 @@ trusted internal func sort_short_stable<T>(
 
         for earlier in 0..index
         {
-            let is_greater: bool = places.compare_indices(start + earlier, start + index) == Ordering.Greater;
+            let is_less: bool = comes_before<T>(borrow_place<T>(part, index), borrow_place<T>(part, earlier));
 
-            let amount: usize = if is_greater
-            {
-                yield 1;
-            }
-            else
-            {
-                yield 0;
-            };
-
-            ranks[earlier] += amount;
-            rank += 1 - amount;
+            ranks[earlier] = one_more_if(ranks[earlier], is_less);
+            rank = one_more_if(rank, !is_less);
         }
 
         ranks[index] = rank;
@@ -231,10 +224,10 @@ trusted internal func sort_short_stable<T>(
 
     for index in 0..count
     {
-        copy_place<T>(places.first, from = start + index, destination = spare, to = ranks[index], count = 1);
+        copy_place<T>(part, from = index, destination = spare, to = ranks[index], count = 1);
     }
 
-    copy_place<T>(spare, from = 0, destination = places.first, to = start, count = count);
+    copy_place<T>(spare, from = 0, destination = part, to = 0, count = count);
 }
 
 /// Sorts a short part by insertion and preserves the relative order of equal elements.

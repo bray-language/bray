@@ -97,9 +97,15 @@ A map is iterated as tuples of a key and its value, both borrowed. Mutable itera
 changes. `from` and `append` accept the same tuples, and the last value of a repeated key stays.
 
 Hash collections require equal keys to produce the same hash under the selected hashing policy. Hash collisions do not
-establish equality. These collections provide expected constant-time lookup under healthy load.
-Borrowed lookup does not allocate or copy the queried value. Stored keys cannot be mutated through collection access.
-Hash iteration order is unspecified.
+establish equality. These collections provide expected constant-time lookup under healthy load. Borrowed lookup does not
+allocate or copy the queried value. Stored keys cannot be mutated through collection access. Hash iteration order is
+unspecified.
+
+A hash collection mixes a random secret into the hashes of its keys. The secret differs between collections and between
+runs, and the program can't read it. Whoever chooses the keys can't choose many with equal hashes, so they can't make
+the collection slow. The first insertion panics when the system has no random bytes. `reproducible` creates an empty
+collection without a secret, which hashes with `std.hash.StableHasher`. The same operations then give the same order in
+every run of a program. Only keys that the program trusts belong in it.
 
 Ordered collections require a consistent, transitive total key ordering. They iterate in ascending order unless reverse
 traversal is explicit. Range bounds distinguish inclusion and exclusion. Lookup, insertion, and removal are logarithmic,

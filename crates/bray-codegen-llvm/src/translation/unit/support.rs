@@ -178,6 +178,19 @@ pub(crate) fn native_run_state_is<'context>(
     ))
 }
 
+/// Returns whether a run ended without completing.
+pub(crate) fn native_run_failed<'context>(
+    builder: &Builder<'context>,
+    state: IntValue<'context>,
+) -> Result<IntValue<'context>, CodegenFailure> {
+    llvm(builder.build_int_compare(
+        IntPredicate::NE,
+        state,
+        state.get_type().const_int(u64::from(NativeRunState::COMPLETED.code()), false),
+        "call.failed",
+    ))
+}
+
 pub(super) fn aggregate_value_length(value: BasicValueEnum<'_>) -> u32 {
     match value {
         BasicValueEnum::ArrayValue(value) => value.get_type().len(),

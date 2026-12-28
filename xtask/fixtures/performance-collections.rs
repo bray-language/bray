@@ -2,7 +2,8 @@
 use std::collections::VecDeque;
 #[cfg(any(
     peer_workload = "hash_map_collision_lookup",
-    peer_workload = "hash_map_growth_and_healthy_lookup"
+    peer_workload = "hash_map_growth_and_healthy_lookup",
+    peer_workload = "hash_map_text_keys"
 ))]
 use std::collections::HashMap;
 #[cfg(peer_workload = "ordered_collections_monotonic_updates")]
@@ -130,6 +131,28 @@ fn workload() -> bool {
     std::hint::black_box(&map);
 
     map.len() == 4_096
+}
+
+#[cfg(peer_workload = "hash_map_text_keys")]
+fn workload() -> bool {
+    let mut names = Vec::new();
+    let mut map = HashMap::new();
+    let mut sum = 0;
+
+    for number in 0_u64..1_024 {
+        names.push((1_000_000_000 + number).to_string());
+        map.insert((1_000_000_000 + number).to_string(), number);
+    }
+
+    for _ in 0..16 {
+        for name in &names {
+            sum += map.get(name).copied().unwrap_or(0);
+        }
+    }
+
+    std::hint::black_box(&map);
+
+    sum == 8_380_416
 }
 
 #[cfg(peer_workload = "hash_map_collision_lookup")]

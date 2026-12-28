@@ -2,8 +2,6 @@ trusted module std.collection;
 
 using std.memory;
 using std.hash;
-// Hash maps and sets hash their keys with this hasher, so a program that uses them needs this implementation too.
-export std.hash.StableHasherSink;
 
 internal struct MapItem<Key, Value>
 {
@@ -34,6 +32,18 @@ struct HashMap<Key, Value>
         };
     }
 
+    /// Creates an empty map whose hashes are the same in every run.
+    ///
+    /// Whoever chooses the keys of such a map can make it slow, so it is only for keys that the program trusts. Short
+    /// keys are found faster, and the same operations give the same order in every run.
+    const construct reproducible() -> Self
+    {
+        return
+        {
+            table = HashTable<MapItem<Key, Value>>(secret = HASH_SECRET_REPRODUCIBLE),
+        };
+    }
+
     /// Creates an empty map able to retain at least `capacity` entries without growing.
     trusted construct with_capacity(pos capacity: usize) -> Self
     {
@@ -47,7 +57,7 @@ struct HashMap<Key, Value>
 
     internal static func from_values<Values>(pos values: Values) -> Self
         with(
-            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: std.hash.Hashable<KeyHasher>,
             Key: Equatable<Key>,
             disposable<Key>(),
             disposable<Value>(),
@@ -67,7 +77,7 @@ struct HashMap<Key, Value>
 
     internal static func from_copies<Values>(pos values: Values) -> Self
         with(
-            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: std.hash.Hashable<KeyHasher>,
             Key: Equatable<Key>,
             disposable<Key>(),
             disposable<Value>(),
@@ -125,9 +135,9 @@ struct HashMap<Key, Value>
     }
 
     internal func get_stored(pos key: &Key) -> (&Value)?
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
+        let hash: usize = hash_table_hash<MapItem<Key, Value>, Key>(&self.table, key);
         let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);
 
         if !slot.occupied
@@ -142,7 +152,7 @@ struct HashMap<Key, Value>
     }
 
     internal func get_stored_or(pos key: &Key, default: &Value) -> &Value
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
     {
         return match self.get_stored(key)
         {
@@ -160,9 +170,9 @@ struct HashMap<Key, Value>
 
     /// Returns the value of `key` for a change, or `none` when the map has no such key.
     mut func get_mut(pos key: &Key) -> (&mut Value)?
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
+        let hash: usize = hash_table_hash<MapItem<Key, Value>, Key>(&self.table, key);
         let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);
 
         if !slot.occupied
@@ -182,18 +192,18 @@ struct HashMap<Key, Value>
 
     /// Reports whether the map has `key`.
     func contains(pos key: &Key) -> bool
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
+        let hash: usize = hash_table_hash<MapItem<Key, Value>, Key>(&self.table, key);
 
         return hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash).occupied;
     }
 
     /// Returns the value of `key` for a change, after storing `value` when the map has no such key.
     trusted mut func get_or_insert(pos key: Key, pos value: Value) -> &mut Value
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
+        let hash: usize = hash_table_hash_for_insertion<MapItem<Key, Value>, Key>(&mut self.table, &key);
         let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, &key, hash = hash);
         let mut index: usize = slot.index;
 
@@ -217,14 +227,14 @@ struct HashMap<Key, Value>
 
     /// Stores `value` for `key`, in place of the value that the key had before.
     mut func insert(pos key: Key, pos value: Value)
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
     {
         _ = self.replace(key, value);
     }
 
     internal mut func append_values<Values>(pos values: Values)
         with(
-            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: std.hash.Hashable<KeyHasher>,
             Key: Equatable<Key>,
             disposable<Key>(),
             disposable<Value>(),
@@ -247,7 +257,7 @@ struct HashMap<Key, Value>
 
     internal mut func append_copies<Values>(pos values: Values)
         with(
-            Key: std.hash.Hashable<std.hash.StableHasher>,
+            Key: std.hash.Hashable<KeyHasher>,
             Key: Equatable<Key>,
             disposable<Key>(),
             disposable<Value>(),
@@ -279,9 +289,9 @@ struct HashMap<Key, Value>
 
     /// Stores `value` for `key` and returns the value that the key had before, or `none` when it had none.
     trusted mut func replace(pos key: Key, pos value: Value) -> Value?
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>, disposable<Key>())
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(&key));
+        let hash: usize = hash_table_hash_for_insertion<MapItem<Key, Value>, Key>(&mut self.table, &key);
 
         let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, &key, hash = hash);
 
@@ -312,14 +322,14 @@ struct HashMap<Key, Value>
 
     /// Removes `key` and its value. A key that the map doesn't have changes nothing.
     mut func remove(pos key: &Key)
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>, disposable<Key>(), disposable<Value>())
     {
         _ = self.take_entry(key);
     }
 
     /// Removes `key` and returns its value, or `none` when the map has no such key.
     mut func take(pos key: &Key) -> Value?
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>, disposable<Key>())
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>, disposable<Key>())
     {
         let (_, value) = self.take_entry(key)?;
 
@@ -328,9 +338,9 @@ struct HashMap<Key, Value>
 
     /// Removes `key` and returns it with its value, or `none` when the map has no such key.
     trusted mut func take_entry(pos key: &Key) -> (Key, Value)?
-        with(Key: std.hash.Hashable<std.hash.StableHasher>, Key: Equatable<Key>)
+        with(Key: std.hash.Hashable<KeyHasher>, Key: Equatable<Key>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Key>(key));
+        let hash: usize = hash_table_hash<MapItem<Key, Value>, Key>(&self.table, key);
         let slot: HashTableSlot = hash_table_find<MapItem<Key, Value>, Key>(&self.table, key, hash = hash);
 
         if !slot.occupied

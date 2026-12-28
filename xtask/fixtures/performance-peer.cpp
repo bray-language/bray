@@ -40,7 +40,7 @@
 #include <deque>
 #endif
 
-#if BRAY_WORKLOAD == 18 || BRAY_WORKLOAD == 19
+#if BRAY_WORKLOAD == 18 || BRAY_WORKLOAD == 19 || BRAY_WORKLOAD == 34
 #include <unordered_map>
 #endif
 
@@ -60,6 +60,11 @@
 
 #if BRAY_WORKLOAD == 31
 #include <string_view>
+#endif
+
+#if BRAY_WORKLOAD == 34
+#include <string>
+#include <vector>
 #endif
 
 #if BRAY_WORKLOAD == 7
@@ -125,7 +130,8 @@ constexpr std::uint8_t controlled_duration_record = 3;
     BRAY_WORKLOAD == 12 ||                                                                                             \
     BRAY_WORKLOAD == 15 ||                                                                                             \
     (BRAY_WORKLOAD >= 17 && BRAY_WORKLOAD <= 25) ||                                                                    \
-    (BRAY_WORKLOAD >= 29 && BRAY_WORKLOAD <= 31)
+    (BRAY_WORKLOAD >= 29 && BRAY_WORKLOAD <= 31) ||                                                                    \
+    BRAY_WORKLOAD == 34
 template <typename Value> void retain_work(Value const& value)
 {
     __asm__ volatile("" : : "g"(&value) : "memory");
@@ -216,6 +222,27 @@ bool workload()
     retain_work(map);
 
     return map.size() == 48;
+}
+#elif BRAY_WORKLOAD == 34
+bool workload()
+{
+    std::vector<std::string> names;
+    std::unordered_map<std::string, std::uint64_t> map;
+    std::uint64_t sum = 0;
+
+    for (std::uint64_t number = 0; number < 1024; ++number)
+    {
+        names.push_back(std::to_string(1000000000 + number));
+        map.emplace(std::to_string(1000000000 + number), number);
+    }
+
+    for (int round = 0; round < 16; ++round)
+        for (const std::string& name : names)
+            sum += map.at(name);
+
+    retain_work(map);
+
+    return sum == 8380416;
 }
 #elif BRAY_WORKLOAD == 20
 bool workload()

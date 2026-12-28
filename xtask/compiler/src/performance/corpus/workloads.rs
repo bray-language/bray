@@ -5,7 +5,7 @@ use super::model::{
     NO_RETENTION_CONTRACT, RetentionContract, StorageExpectation, Workload,
 };
 
-pub(in crate::performance) const WORKLOADS: [Workload; 33] = [
+pub(in crate::performance) const WORKLOADS: [Workload; 34] = [
     Workload {
         id: "small_output",
         category: WorkloadCategory::Small,
@@ -96,6 +96,7 @@ func main()
     crate::performance::workloads::DEQUE_MIXED_ENDS,
     crate::performance::workloads::HASH_MAP_GROWTH_AND_HEALTHY_LOOKUP,
     crate::performance::workloads::HASH_MAP_COLLISION_LOOKUP,
+    crate::performance::workloads::HASH_MAP_TEXT_KEYS,
     crate::performance::workloads::ORDERED_COLLECTIONS_MONOTONIC_UPDATES,
     crate::performance::workloads::BOXED_TREE,
     crate::performance::workloads::UNSTABLE_SORT,
