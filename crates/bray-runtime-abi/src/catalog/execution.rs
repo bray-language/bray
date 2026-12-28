@@ -719,23 +719,13 @@ macro_rules! runtime_role_catalog {
                 capabilities: [CooperativeExecution],
                 effects: [DestroyPanicReport]
             }
-            OutgoingActivation {
-                "Activate an admitted outgoing record before entering a local cleanup action.", "outgoing_activation",
-                native: (OUTGOING_ACTIVATION_SYMBOL = "bray_runtime_outgoing_activation", [] -> Usize),
+            OutgoingRetention {
+                "Keep the record that an owner secured with the report of its failed cleanup action.", "outgoing_retention",
+                native: (OUTGOING_RETENTION_SYMBOL = "bray_runtime_outgoing_retention", [OutcomePointer] -> Void),
                 service: Report,
                 call_hook: (),
-                compiler: C [] -> Usize,
-                owner: Bootstrap, availability: All, bootstrap: ("outgoing.activation"), host_control: false,
-                capabilities: [],
-                effects: [TransferCleanupIncident]
-            }
-            OutgoingRetirement {
-                "Retire an action record or transfer it with its outgoing report.", "outgoing_retirement",
-                native: (OUTGOING_RETIREMENT_SYMBOL = "bray_runtime_outgoing_retirement", [Usize, OutcomePointer] -> Void),
-                service: Report,
-                call_hook: (),
-                compiler: C [Usize, Pointer] -> Void,
-                owner: Bootstrap, availability: All, bootstrap: ("outgoing.retirement"), host_control: false,
+                compiler: C [Pointer] -> Void,
+                owner: Bootstrap, availability: All, bootstrap: ("outgoing.retention"), host_control: false,
                 capabilities: [],
                 effects: [TransferCleanupIncident]
             }

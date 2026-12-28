@@ -255,48 +255,18 @@ trusted internal func allocate_message_storage(pos source: DataPointer<u8>, coun
 trusted internal func retain_message_storage(pos storage: std.memory.RawBuffer<u8>) -> usize
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
-    let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
-
-    while true
+    if !trusted reserve_records(1)
     {
-        let request =
-        {
-            let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-            let pool = guard.get_mut();
-            let maximum: usize = usize.MAX;
-
-            if pool.credits == maximum
-            {
-                return 0;
-            }
-
-            let requested = pool.credits + 1;
-
-            yield match consume reserve_records(pool, count = requested, prepared = &mut prepared)
-            {
-                case Error(request) { yield request; }
-                case Ok(ready)
-                {
-                    if !ready
-                    {
-                        return 0;
-                    }
-
-                    let handle = activate_records(pool, count = 1).head;
-                    let entry = record(pool, handle = handle);
-
-                    entry.message = storage;
-
-                    return handle;
-                }
-            };
-        };
-
-        if !bray.runtime.bootstrap.pool.growth.prepare(&mut prepared, request)
-        {
-            return 0;
-        }
+        return 0;
     }
+
+    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+    let pool = guard.get_mut();
+    let handle = activate_records(pool, count = 1).head;
+
+    record(pool, handle = handle).message = storage;
+
+    return handle;
 }
 
 trusted internal func message_copy_lock(
@@ -389,7 +359,6 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
 {
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
     let pool: &mut ReportPool = guard.get_mut();
-    let next: usize = pool.free;
 
     let storage: std.memory.RawBuffer<u8>? =
     {
@@ -400,8 +369,6 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
             none
         );
 
-        entry.next = next;
-
         if previous matches none
         {
             trusted core.target.abort();
@@ -410,8 +377,7 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
         yield previous;
     };
 
-    pool.free = handle;
-    pool.available += 1;
+    trusted recycle_record(pool, handle = handle);
 
     return storage;
 }

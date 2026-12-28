@@ -393,6 +393,10 @@ pub(super) struct FunctionDescription {
     /// none, as for a function that returns memory it allocates.
     #[serde(default)]
     pub(super) borrows: Option<Vec<String>>,
+    /// The storage that a call can change, when the binding limits it. An empty list says that it changes none that its
+    /// caller can reach.
+    #[serde(default)]
+    pub(super) writes: Option<Vec<String>>,
     #[serde(default)]
     pub(super) dependencies: Vec<String>,
 }

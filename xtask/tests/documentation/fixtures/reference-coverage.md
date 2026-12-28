@@ -229,7 +229,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `case-pattern-primary`                       | `patterns.md`            | `2.0i`                                                              |
 | `shared-pattern-primary`                     | `patterns.md`            | `_`                                                                 |
 | `irrefutable-recursive-pattern`              | `patterns.md`            | `(only,)`                                                           |
-| `case-recursive-pattern`                     | `patterns.md`            | `.Failed(code = code, ..)`                                          |
+| `case-recursive-pattern`                     | `patterns.md`            | `.Failed(code, ..)`                                                 |
 | `discard-pattern`                            | `patterns.md`            | `_`                                                                 |
 | `mutable-binding-pattern`                    | `patterns.md`            | `mut counter`                                                       |
 | `literal-pattern`                            | `patterns.md`            | `2.0i`                                                              |
@@ -239,7 +239,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `irrefutable-box-pattern`                    | `patterns.md`            | `box(message)`                                                      |
 | `case-box-pattern`                           | `patterns.md`            | `box(Envelope { header, .. })`                                      |
 | `leading-dot-irrefutable-pattern`            | `patterns.md`            | `.Sample(sensor, value = measured)`                                 |
-| `leading-dot-case-pattern`                   | `patterns.md`            | `.Failed(code = code, ..)`                                          |
+| `leading-dot-case-pattern`                   | `patterns.md`            | `.Failed(code, ..)`                                                 |
 | `path-irrefutable-pattern`                   | `patterns.md`            | `Point { x, y }`                                                    |
 | `path-case-pattern`                          | `patterns.md`            | `Event.Idle`                                                        |
 | `path-irrefutable-pattern-continuation`      | `patterns.md`            | `Point { x, y }`                                                    |
@@ -273,7 +273,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `case-payload-pattern-body`                  | `patterns.md`            | `Ok(_)`                                                             |
 | `case-payload-pattern-entry-sequence`        | `patterns.md`            | `Data(_, ..)`                                                       |
 | `case-payload-pattern-entry`                 | `patterns.md`            | `Ok(_)`                                                             |
-| `named-case-payload-pattern`                 | `patterns.md`            | `.Failed(code = code, ..)`                                          |
+| `named-case-payload-pattern`                 | `patterns.md`            | `Data(header, payload = body, ..)`                                  |
 | `remaining-pattern`                          | `patterns.md`            | `[0, ..]`                                                           |
 | `constant-expression`                        | `declarations.md`        | `const VERSION: usize = 1;`                                         |
 | `predicate-expression`                       | `contracts-and-trust.md` | `requires(offset <= length)`                                        |

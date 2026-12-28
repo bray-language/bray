@@ -1,6 +1,8 @@
 trusted module std.sync.spin_lock;
 
+using core.atomic;
 using std.sync;
+using internal std.sync;
 
 struct Marker {}
 
@@ -16,5 +18,29 @@ const func marker<T>(pos guard: &(std.sync.SpinLockGuard<T>?)) -> &Marker
     {
         case ?held { return &held.acquisition; }
         case none { panic("missing spin lock acquisition"); }
+    }
+}
+
+/// Waits for a lock that another thread has, and takes it.
+///
+/// A fixed order would make the lock wait for threads that have no processor.
+trusted internal func acquire_taken(pos locked: &core.atomic.Atomic<u32>)
+    writes(locked)
+{
+    let mut wait: std.sync.ActiveWait = std.sync.ActiveWait {};
+
+    while true
+    {
+        while core.atomic.load<u32, 0>(locked) != 0
+        {
+            wait.pause();
+        }
+
+        let (_, taken) = core.atomic.compare_exchange<u32, 1, 0>(locked, expected = 0, desired = 1);
+
+        if taken
+        {
+            return;
+        }
     }
 }

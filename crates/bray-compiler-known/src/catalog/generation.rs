@@ -6,16 +6,17 @@ use bray_parser::{
 };
 use bray_source::{SourceIdentity, SourceOrigin, SourceStore, SourceVersion};
 use bray_syntax::{
-    ExpressionSyntax, StaticTypeOperandSyntax, SyntaxWalkControl, SyntaxWalkEvent, SyntaxWalkRoot, WithClauseSyntax,
-    walk_syntax_node,
+    ExpressionSyntax, PreparsedSyntaxEvent, StaticTypeOperandSyntax, SyntaxWalkControl, SyntaxWalkEvent,
+    SyntaxWalkRoot, WithClauseSyntax, walk_syntax_node,
 };
 
 use super::rendering::render_catalog;
+use super::surface::CatalogSurfaceSyntax;
 use super::{
     CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDeclarationSurfaceSyntax, CatalogDiagnostic,
     CatalogDiagnosticKind, CatalogDiagnostics, CatalogFragmentValidator, CatalogKind, CatalogSource,
-    CatalogSourceAnchor, CatalogSurfaceContext, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTypeSurface,
-    CatalogTypeSurfaceSyntax, build_catalog, generator_input_inventory,
+    CatalogSourceAnchor, CatalogSurfaceContext, CatalogTypeSurface, CatalogTypeSurfaceSyntax, build_catalog,
+    generator_input_inventory,
 };
 use crate::catalog_digest::source_digest;
 
@@ -191,13 +192,11 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
 
         let kind = declaration_kind(declaration);
 
-        let elements =
-            declaration_elements(declaration, source.kind()).map_err(|kind| invalid_surface(surface.anchor(), kind))?;
+        let syntax =
+            declaration_syntax(declaration, source.kind()).map_err(|kind| invalid_surface(surface.anchor(), kind))?;
 
-        self.declaration_surfaces.insert(
-            surface.anchor(),
-            CatalogDeclarationSurfaceSyntax { surface, kind, elements: elements.into() },
-        );
+        self.declaration_surfaces
+            .insert(surface.anchor(), CatalogDeclarationSurfaceSyntax { surface, kind, syntax });
 
         Ok(kind)
     }
@@ -225,13 +224,11 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
             return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         }
 
-        let elements = collect_surface_elements(result.type_expression(), source.kind())
+        let syntax = collect_surface_syntax(result.type_expression(), source.kind())
             .map_err(|kind| invalid_surface(surface.anchor(), kind))?;
 
-        self.type_surfaces.insert(
-            surface.anchor(),
-            CatalogTypeSurfaceSyntax { surface, elements: elements.into() },
-        );
+        self.type_surfaces
+            .insert(surface.anchor(), CatalogTypeSurfaceSyntax { surface, syntax });
 
         Ok(())
     }
@@ -314,62 +311,62 @@ pub(super) fn declaration_kind(declaration: &DeclarationFragmentSyntax) -> Catal
     }
 }
 
-fn declaration_elements(
+fn declaration_syntax(
     declaration: &DeclarationFragmentSyntax,
     catalog: CatalogKind,
-) -> Result<Vec<CatalogSurfaceElement>, CatalogDiagnosticKind> {
-    macro_rules! elements {
+) -> Result<CatalogSurfaceSyntax, CatalogDiagnosticKind> {
+    macro_rules! collect {
         ($syntax:expr) => {
-            collect_surface_elements($syntax, catalog)
+            collect_surface_syntax($syntax, catalog)
         };
     }
 
     match declaration {
-        DeclarationFragmentSyntax::Constant(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::Static(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::Function(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::Predicate(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::CallableContract(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::CallableOverload(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::ImplementationOverload(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::Struct(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::Union(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::Trait(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::InherentImplementation(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::UnnamedTraitImplementation(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::NamedTraitImplementation(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::StructField(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::UnionVariant(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::UnionPayloadField(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TypeConstructorMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TypeCallableMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::FinalizerMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::DestructorMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::ScopeEnterMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::ScopeExitMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitConstantMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitTypeMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitPredicateMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitCallableMember(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitFinalizerRequirement(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitDestructorRequirement(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitScopeEnterRequirement(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::TraitScopeExitRequirement(syntax) => elements!(syntax),
-        DeclarationFragmentSyntax::ImplementationTypeMemberBinding(syntax) => elements!(syntax),
+        DeclarationFragmentSyntax::Constant(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::Static(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::Function(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::Predicate(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::CallableContract(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::CallableOverload(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::ImplementationOverload(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::Struct(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::Union(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::Trait(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::InherentImplementation(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::UnnamedTraitImplementation(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::NamedTraitImplementation(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::StructField(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::UnionVariant(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::UnionPayloadField(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TypeConstructorMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TypeCallableMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::FinalizerMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::DestructorMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::ScopeEnterMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::ScopeExitMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitConstantMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitTypeMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitPredicateMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitCallableMember(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitFinalizerRequirement(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitDestructorRequirement(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitScopeEnterRequirement(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::TraitScopeExitRequirement(syntax) => collect!(syntax),
+        DeclarationFragmentSyntax::ImplementationTypeMemberBinding(syntax) => collect!(syntax),
     }
 }
 
-/// Collects the elements of a surface. A compiler-known declaration has no code in which the compiler could evaluate an
+/// Collects the syntax of a surface. A compiler-known declaration has no code in which the compiler could evaluate an
 /// expression, while a recognized one is evaluated where the standard library declares it.
-fn collect_surface_elements(
+fn collect_surface_syntax(
     node: &impl SyntaxWalkRoot,
     catalog: CatalogKind,
-) -> Result<Vec<CatalogSurfaceElement>, CatalogDiagnosticKind> {
-    let mut elements = Vec::new();
+) -> Result<CatalogSurfaceSyntax, CatalogDiagnosticKind> {
+    let mut syntax = CatalogSurfaceSyntax::empty();
     let mut failure = None;
 
     walk_syntax_node(node, |event| {
-        let element = match event {
+        let event = match event {
             SyntaxWalkEvent::EnterNode(node) => {
                 if catalog == CatalogKind::CompilerKnown
                     && let Some(clause) = node.cast::<WithClauseSyntax>()
@@ -380,20 +377,18 @@ fn collect_surface_elements(
                     return SyntaxWalkControl::Stop;
                 }
 
-                CatalogSurfaceElement::EnterNode(node.kind())
+                PreparsedSyntaxEvent::EnterNode(node.kind())
             }
-            SyntaxWalkEvent::Token(token) => {
-                CatalogSurfaceElement::Token(CatalogSurfaceToken::new(token.kind(), token.text()))
-            }
-            SyntaxWalkEvent::ExitNode(node) => CatalogSurfaceElement::ExitNode(node.kind()),
+            SyntaxWalkEvent::Token(token) => PreparsedSyntaxEvent::Token { kind: token.kind(), text: token.text() },
+            SyntaxWalkEvent::ExitNode(node) => PreparsedSyntaxEvent::ExitNode(node.kind()),
         };
 
-        elements.push(element);
+        syntax.push(event);
 
         SyntaxWalkControl::Continue
     });
 
-    failure.map_or(Ok(elements), Err)
+    failure.map_or(Ok(syntax), Err)
 }
 
 /// Whether an item of a `with` clause is a trait, a type condition or an equality of types, which the compiler decides
@@ -416,15 +411,13 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::{Path, PathBuf};
 
-    use bray_syntax::SyntaxKind;
+    use bray_syntax::{PreparsedSyntaxEvent, SyntaxKind};
 
     use super::{
-        CatalogGenerationError, MANIFEST, declaration_elements, fragment_sources, generate_catalog_output,
-        render_catalog,
+        CatalogGenerationError, MANIFEST, declaration_syntax, fragment_sources, generate_catalog_output, render_catalog,
     };
     use crate::{
-        CATALOG_GRAMMAR_REVISION, CATALOG_SOURCE_DIGEST, COMPILER_KNOWN_CATALOG, CatalogKind, CatalogSurfaceElement,
-        generator_input_inventory,
+        CATALOG_GRAMMAR_REVISION, CATALOG_SOURCE_DIGEST, COMPILER_KNOWN_CATALOG, CatalogKind, generator_input_inventory,
     };
 
     #[test]
@@ -446,7 +439,7 @@ mod tests {
             let declaration = parsed.declaration().expect("the fragment declares a struct");
 
             assert_eq!(
-                declaration_elements(declaration, CatalogKind::CompilerKnown).is_ok(),
+                declaration_syntax(declaration, CatalogKind::CompilerKnown).is_ok(),
                 accepted,
                 "{with}"
             );
@@ -574,11 +567,11 @@ mod tests {
 
         assert!(
             surface
-                .elements()
-                .contains(&CatalogSurfaceElement::EnterNode(SyntaxKind::GenericParameterList))
+                .events()
+                .any(|event| event == PreparsedSyntaxEvent::EnterNode(SyntaxKind::GenericParameterList))
         );
 
-        assert_balanced(surface.elements());
+        assert_balanced(surface.events());
 
         let Some(value) = COMPILER_KNOWN_CATALOG
             .compiler_known_values()
@@ -592,14 +585,15 @@ mod tests {
             panic!("published value should retain pre-parsed type syntax");
         };
 
-        assert!(type_surface.elements().iter().any(|element| matches!(
-            element,
-            CatalogSurfaceElement::Token(token) if token.kind() == SyntaxKind::QuestionToken
-        )));
+        assert!(
+            type_surface
+                .events()
+                .any(|event| matches!(event, PreparsedSyntaxEvent::Token { kind: SyntaxKind::QuestionToken, .. }))
+        );
 
-        assert!(maximum_depth(type_surface.elements()) >= 3);
+        assert!(maximum_depth(type_surface.events()) >= 3);
 
-        assert_balanced(type_surface.elements());
+        assert_balanced(type_surface.events());
     }
 
     #[test]
@@ -970,19 +964,19 @@ mod tests {
         assert_eq!(recognized, expected);
     }
 
-    fn assert_balanced(elements: &[CatalogSurfaceElement]) {
+    fn assert_balanced(events: impl Iterator<Item = PreparsedSyntaxEvent<'static>>) {
         let mut stack = Vec::new();
 
-        for element in elements {
-            match element {
-                CatalogSurfaceElement::EnterNode(kind) => stack.push(*kind),
-                CatalogSurfaceElement::Token(_) => {}
-                CatalogSurfaceElement::ExitNode(kind) => {
+        for event in events {
+            match event {
+                PreparsedSyntaxEvent::EnterNode(kind) => stack.push(kind),
+                PreparsedSyntaxEvent::Token { .. } => {}
+                PreparsedSyntaxEvent::ExitNode(kind) => {
                     let Some(entered) = stack.pop() else {
                         panic!("surface exits a node that was not entered");
                     };
 
-                    assert_eq!(entered, *kind);
+                    assert_eq!(entered, kind);
                 }
             }
         }
@@ -990,18 +984,18 @@ mod tests {
         assert!(stack.is_empty());
     }
 
-    fn maximum_depth(elements: &[CatalogSurfaceElement]) -> usize {
+    fn maximum_depth(events: impl Iterator<Item = PreparsedSyntaxEvent<'static>>) -> usize {
         let mut depth = 0_usize;
         let mut maximum = 0_usize;
 
-        for element in elements {
-            match element {
-                CatalogSurfaceElement::EnterNode(_) => {
+        for event in events {
+            match event {
+                PreparsedSyntaxEvent::EnterNode(_) => {
                     depth += 1;
                     maximum = maximum.max(depth);
                 }
-                CatalogSurfaceElement::Token(_) => {}
-                CatalogSurfaceElement::ExitNode(_) => depth -= 1,
+                PreparsedSyntaxEvent::Token { .. } => {}
+                PreparsedSyntaxEvent::ExitNode(_) => depth -= 1,
             }
         }
 

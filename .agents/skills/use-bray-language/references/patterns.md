@@ -154,7 +154,7 @@ func describe_event(pos event: Event) -> string
 
             yield "data";
         }
-        case .Failed(code = code, ..) { yield describe_failure(code); }
+        case .Failed(code, ..) { yield describe_failure(code); }
     };
 }
 

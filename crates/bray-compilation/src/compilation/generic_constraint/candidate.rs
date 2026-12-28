@@ -218,7 +218,48 @@ impl Compilation {
         Ok(evidence
             .declared
             .contains(&CheckedConstraintKind::TraitSatisfaction { subject, application })
+            || self.evidence_shows_copyable(evidence, subject, application, cancellation)?
             || self.evidence_selects_implementation(candidate, subject, application, evidence, cancellation)?)
+    }
+
+    /// Whether an implementation needs a copyable type, and the types that the declared constraints call copyable make
+    /// that type copyable.
+    fn evidence_shows_copyable(
+        &self,
+        evidence: ConstraintEvidence<'_>,
+        subject: TypeId,
+        application: TraitApplicationId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let copyable = values.trait_application_data(application).definition();
+
+        if !self.is_copyable_trait(copyable)? {
+            return Ok(false);
+        }
+
+        let known = evidence
+            .declared
+            .iter()
+            .filter_map(|declared| match declared {
+                CheckedConstraintKind::TraitSatisfaction { subject, application }
+                    if values.trait_application_data(*application).definition() == copyable =>
+                {
+                    Some(*subject)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+
+        if known.is_empty() {
+            return Ok(false);
+        }
+
+        // The declarations of the types report their own errors.
+        let mut reported = DiagnosticBag::new();
+
+        bray_checker::type_is_copyable_with(&self.checker_context(cancellation)?, &known, subject, &mut reported)
+            .map_err(FactQueryError::from)
     }
 
     /// Whether the type conditions that the declared constraints state show the one that a candidate requires.
@@ -232,11 +273,8 @@ impl Compilation {
         let premises = evidence
             .declared
             .iter()
-            .filter_map(|declared| match declared {
-                CheckedConstraintKind::Condition { condition, subject } => Some((*condition, *subject)),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+            .filter_map(|declared| self.condition_stated_by(*declared).transpose())
+            .collect::<Result<Vec<_>, _>>()?;
 
         if premises.is_empty() {
             return Ok(false);

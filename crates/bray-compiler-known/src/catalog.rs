@@ -60,7 +60,7 @@ pub use source::{CatalogDeclarationSurface, CatalogSourceAnchor, CatalogTokenSpe
 pub use source::{CatalogKind, CatalogSource, CatalogSourceInventory};
 pub use surface::{
     CatalogDeclarationSignature, CatalogDeclarationSurfaceSyntax, CatalogGenericParameter, CatalogGenericParameterKind,
-    CatalogImplementationParameterCandidate, CatalogSurfaceElement, CatalogSurfaceToken, CatalogTypeSurfaceSyntax,
+    CatalogImplementationParameterCandidate, CatalogTypeSurfaceSyntax,
 };
 
 #[cfg(feature = "generation")]

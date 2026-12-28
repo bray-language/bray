@@ -203,13 +203,10 @@ fn operation_runtime_references(
         ],
         MirOperationKind::Call(call) if call.is_cleanup() => [
             Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::OutgoingActivation,
+                bray_runtime_interface::RuntimeAbiRole::OutgoingRetention,
                 abi,
             )),
-            Some(MirRuntimeReference::new(
-                bray_runtime_interface::RuntimeAbiRole::OutgoingRetirement,
-                abi,
-            )),
+            None,
             None,
         ],
         MirOperationKind::Call(call) => match call.target() {

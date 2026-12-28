@@ -225,6 +225,24 @@ pub(super) const MEMORY_SOURCES: [&str; 8] = [
     include_str!("../../../../../../../standard-library/std/src/memory/function.bray"),
 ];
 
+/// The spin lock of the standard library, with a processor that no other thread wants.
+pub(super) const SPIN_LOCK_SOURCES: [&str; 7] = [
+    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
+    include_str!("../../../../../../../standard-library/std/src/sync/active_waiting.bray"),
+    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
+    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
+    include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
+    include_str!("../../../../../../../standard-library/std/src/run.bray"),
+    r#"
+        module std.atomic;
+
+        internal func platform_yield_processor()
+            writes()
+        {
+        }
+    "#,
+];
+
 /// Compiles the standard-library memory sources followed by `sources` as the `std` package.
 pub(super) fn memory_library_compilation<'source>(sources: impl IntoIterator<Item = &'source str>) -> Compilation {
     standard_library_compilation(MEMORY_SOURCES.into_iter().chain(sources))

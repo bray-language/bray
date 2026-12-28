@@ -190,3 +190,71 @@ fn a_function_that_a_requirement_calls_cannot_run_code_that_relies_on_it() {
         );
     }
 }
+
+/// The message names the types that the implementation has to write, not `Rhs`, `Self` or `Item` of the trait.
+#[test]
+fn a_wrong_member_type_names_the_types_of_the_implementation() {
+    const SOURCE: &str = r#"
+        module app;
+
+        trait Combine<Rhs>
+        {
+            type Item;
+
+            func combine(pos rhs: &Rhs) -> Item;
+            func keep() -> Self;
+            func count() -> i32;
+        }
+
+        @copy
+        struct Vector { x: i32; }
+    "#;
+
+    for (combine, keep, count, required, provided) in [
+        (
+            "pos rhs: Vector) -> i64 { return 1; }",
+            "Vector",
+            "i32",
+            "&app.Vector",
+            "app.Vector",
+        ),
+        ("pos rhs: &Vector) -> u8 { return 1; }", "Vector", "i32", "i64", "u8"),
+        (
+            "pos rhs: &Vector) -> i64 { return 1; }",
+            "&Vector",
+            "i32",
+            "app.Vector",
+            "&app.Vector",
+        ),
+        ("pos rhs: &Vector) -> i64 { return 1; }", "Vector", "&i32", "i32", "&i32"),
+    ] {
+        let application = compilation(&format!(
+            r#"{SOURCE}
+            impl Vector(Combine<Vector>)
+            {{
+                type Item = i64;
+
+                func combine({combine}
+                func keep() -> {keep} {{ return self; }}
+                func count() -> {count} {{ return self.x; }}
+            }}
+            "#
+        ));
+
+        let messages = application
+            .check_diagnostics()
+            .errors()
+            .filter(|error| error.kind() == DiagnosticKind::CheckingIncompatibleTraitFulfillment)
+            .map(|error| bray_messages::DiagnosticRenderer::english().render(error).message().to_owned())
+            .collect::<Vec<_>>();
+
+        let [message] = messages.as_slice() else {
+            panic!("expected one wrong member: {messages:?}");
+        };
+
+        assert!(
+            message.contains(&format!("{provided}, but the trait requires {required}")),
+            "{message}"
+        );
+    }
+}

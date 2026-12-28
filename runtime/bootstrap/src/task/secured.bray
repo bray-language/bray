@@ -2,6 +2,7 @@
 trusted internal module bray.runtime.bootstrap.task;
 
 using core.target;
+using internal std.sync;
 using internal bray.runtime.bootstrap;
 using internal bray.runtime.bootstrap.execution;
 using internal bray.runtime.bootstrap.host;
@@ -84,6 +85,8 @@ trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execu
 {
     let mut record = trusted bray.runtime.bootstrap.activate_secured_record();
 
+    let mut wait: std.sync.ActiveWait = std.sync.ActiveWait {};
+
     let reference = loop
     {
         {
@@ -107,7 +110,7 @@ trusted internal func admit_secured(pos execution: &bray.runtime.bootstrap.execu
             }
         }
 
-        trusted core.target.spin_loop_hint();
+        wait.pause();
     };
 
     if record.count != 0

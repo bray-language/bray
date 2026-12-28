@@ -38,15 +38,17 @@ const PROGRAM: &str = include_str!("../../../fixtures/native-execution/thread-sc
 const PROGRAM_NAME: &str = "thread-schedules";
 
 /// System functions that the controller replaces on the targets that have them.
-const SYSTEM_FUNCTIONS: [&str; 13] = [
+const SYSTEM_FUNCTIONS: [&str; 15] = [
     "WaitOnAddress",
     "WakeByAddressAll",
     "WakeByAddressSingle",
     "_beginthreadex",
     "WaitForSingleObject",
+    "SwitchToThread",
     "pthread_create",
     "pthread_join",
     "pthread_detach",
+    "sched_yield",
     "syscall",
     "os_sync_wait_on_address",
     "os_sync_wait_on_address_with_timeout",

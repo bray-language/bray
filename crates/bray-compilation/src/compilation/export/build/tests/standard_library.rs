@@ -27,8 +27,8 @@ use crate::{
 };
 
 use super::fixtures::{
-    MEMORY_SOURCES, compilation_from_sources_for_product_with_platform_services, export, memory_library_compilation,
-    standard_library_compilation, standard_library_compilation_with_options,
+    MEMORY_SOURCES, SPIN_LOCK_SOURCES, compilation_from_sources_for_product_with_platform_services, export,
+    memory_library_compilation, standard_library_compilation, standard_library_compilation_with_options,
 };
 
 #[test]
@@ -947,15 +947,7 @@ func conflict<S>(pos pair: &mut Pair<S>)
 
 #[test]
 fn values_from_guard_helpers_keep_what_the_guard_requires() {
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/tickets.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
-    ];
-
-    let compilation = memory_library_compilation(sources.into_iter().chain([r#"
+    let compilation = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([r#"
         module app;
 
         using std.sync;
@@ -992,15 +984,7 @@ fn values_from_guard_helpers_keep_what_the_guard_requires() {
 
 #[test]
 fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
-    let sources = [
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/tickets.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
-    ];
-
-    let compilation = memory_library_compilation(sources.into_iter().chain([r#"
+    let compilation = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([r#"
         module app;
 
         using core.target;
@@ -1064,7 +1048,7 @@ fn lock_guard_borrows_end_before_unlock_and_keep_the_lock_alive() {
             bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow,
         ),
     ] {
-        let compilation = memory_library_compilation(sources.into_iter().chain([source]));
+        let compilation = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([source]));
 
         bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
     }
@@ -3747,14 +3731,6 @@ fn production_path_view_preserves_its_borrowed_storage() {
 
 #[test]
 fn guard_lifetime_anchors_are_not_opaque_call_targets() {
-    let declarations = [
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/tickets.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/lock.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/guard.bray"),
-        include_str!("../../../../../../../standard-library/std/src/sync/spin_lock/state.bray"),
-    ];
-
     let caller = r#"
         trusted module app;
         using core.atomic;
@@ -3817,7 +3793,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         }
     "#;
 
-    let source = memory_library_compilation(declarations.into_iter().chain([caller]));
+    let source = memory_library_compilation(SPIN_LOCK_SOURCES.into_iter().chain([caller]));
 
     for name in ["caller", "static_caller", "moved_caller"] {
         let checked = crate::test_support::source_function_lowering(&source, name);
@@ -3825,7 +3801,7 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
         assert!(!checked.diagnostics().has_errors(), "{name}: {:?}", checked.diagnostics());
     }
 
-    let provider = memory_library_compilation(declarations);
+    let provider = memory_library_compilation(SPIN_LOCK_SOURCES);
     let consumer = super::fixtures::execution_consumer(&provider, caller);
 
     for name in ["caller", "static_caller", "moved_caller"] {

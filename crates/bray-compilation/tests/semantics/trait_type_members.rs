@@ -221,3 +221,57 @@ fn an_implementation_fulfills_its_trait_with_the_type_that_the_member_stands_for
         assert_eq!(errors(&format!("{takes} {declarations}")), expected, "{declarations}");
     }
 }
+
+/// Two types that implement a trait only for some arguments, and functions that use the trait.
+const CONDITIONAL: &str = "trait Store with(Item: Copyable) { type Item; func get() -> Item; }
+    struct Small<T> { value: T; }
+    struct Holder<S> with(S: Store, S(Store).Item: Copyable) { store: S; }
+    impl Small<T>(Store) with(T: Copyable, disposable<T>()) { type Item = T; func get() -> T { return self.value; } }
+    func inner<S>(pos store: &S) -> S(Store).Item with(S: Store, S(Store).Item: Copyable) { return store.get(); }";
+
+#[test]
+fn a_member_of_a_conditional_implementation_is_known_where_its_conditions_hold() {
+    for (signature, body) in [
+        ("func f<T>(pos small: &Small<T>) -> T", "{ return inner(small); }"),
+        (
+            "func f<T>(pos small: &Small<T>) -> Small<T>(Store).Item",
+            "{ return small.value; }",
+        ),
+        (
+            "func f<T>(pos small: Small<T>) -> Holder<Small<T>>",
+            "{ return { store = small }; }",
+        ),
+        (
+            "impl Holder<Small<T>>(Store)",
+            "{ type Item = Small<T>(Store).Item; func get() -> T { return self.store.get(); } }",
+        ),
+    ] {
+        for (conditions, holds) in [
+            ("T: Copyable, disposable<T>()", true),
+            ("T: Copyable", true),
+            ("disposable<T>()", false),
+        ] {
+            let found = errors(&format!("{CONDITIONAL} {signature} with({conditions}) {body}"));
+
+            assert_eq!(found.is_empty(), holds, "{signature} with({conditions}): {found:?}");
+        }
+    }
+}
+
+#[test]
+fn a_type_made_from_copyable_types_meets_the_conditions_of_an_implementation() {
+    for (part, holds) in [
+        ("(T, i32)", true),
+        ("T?", true),
+        ("[T; 2]", true),
+        ("(T, Plain)", false),
+    ] {
+        for body in ["small.get()", "inner(small)"] {
+            let found = errors(&format!(
+                "{CONDITIONAL} func f<T>(pos small: &Small<{part}>) -> {part} with(T: Copyable) {{ return {body}; }}"
+            ));
+
+            assert_eq!(found.is_empty(), holds, "{part} {body}: {found:?}");
+        }
+    }
+}

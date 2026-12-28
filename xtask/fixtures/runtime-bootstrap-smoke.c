@@ -367,8 +367,7 @@ typedef struct
 } CleanupBundle;
 
 extern void bray_runtime_outgoing_admission(const CleanupBundle* bundle, RunOutcome* outcome);
-extern uintptr_t bray_runtime_outgoing_activation(void);
-extern void bray_runtime_outgoing_retirement(uintptr_t record, RunOutcome* outcome);
+extern void bray_runtime_outgoing_retention(RunOutcome* outcome);
 extern void bray_runtime_outgoing_discharge(const CleanupBundle* bundle);
 
 static void reenter_pool_on_release(void)
@@ -413,9 +412,7 @@ static void reentrant_release(uintptr_t message, uintptr_t length, RunOutcome* o
     if (admitted.state != 0)
         abort();
 
-    uintptr_t record = bray_runtime_outgoing_activation();
-
-    bray_runtime_outgoing_retirement(record, &admitted);
+    bray_runtime_outgoing_retention(&admitted);
     bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 }
 
@@ -503,9 +500,6 @@ static int consume_after_allocator_failure(void)
     if (admission.state != 0)
         return 10;
 
-    uintptr_t first = bray_runtime_outgoing_activation();
-    uintptr_t second = bray_runtime_outgoing_activation();
-
     atomic_store(&reject_allocations, 1);
 
     for (unsigned index = 0; index < 8; ++index)
@@ -540,8 +534,8 @@ static int consume_after_allocator_failure(void)
 
     unsigned before = atomic_load(&allocation_attempts);
 
-    bray_runtime_outgoing_retirement(first, &primary);
-    bray_runtime_outgoing_retirement(second, &incident);
+    bray_runtime_outgoing_retention(&primary);
+    bray_runtime_outgoing_retention(&incident);
     bray_runtime_outgoing_discharge(&(CleanupBundle){2, NULL, 0});
 
     bray_runtime_panic_report_suppression(&primary.report, &incident.report);
@@ -596,8 +590,6 @@ static PanicReport nested_report(uintptr_t message)
     if (outcome.state != 0)
         abort();
 
-    uintptr_t record = bray_runtime_outgoing_activation();
-
     outcome = (RunOutcome){
         .state = 2,
         .report = {
@@ -608,7 +600,7 @@ static PanicReport nested_report(uintptr_t message)
         },
     };
 
-    bray_runtime_outgoing_retirement(record, &outcome);
+    bray_runtime_outgoing_retention(&outcome);
     bray_runtime_outgoing_discharge(&bundle);
 
     return outcome.report;
@@ -1099,7 +1091,6 @@ static int check_pool_retirement(void)
     if (outcome.state != 0)
         return 43;
 
-    uintptr_t record = bray_runtime_outgoing_activation();
     unsigned before = atomic_load(&allocation_attempts);
 
     atomic_store(&reject_allocations, 1);
@@ -1107,7 +1098,6 @@ static int check_pool_retirement(void)
     if (shutdown_product() != 4)
         return 44;
 
-    bray_runtime_outgoing_retirement(record, &outcome);
     bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 
     uint32_t shutdown_status = shutdown_product();
@@ -1138,8 +1128,6 @@ static int check_pool_retirement(void)
     if (outcome.state != 0)
         return 47;
 
-    record = bray_runtime_outgoing_activation();
-    bray_runtime_outgoing_retirement(record, &outcome);
     bray_runtime_outgoing_discharge(&(CleanupBundle){1, NULL, 0});
 
     if (shutdown_product() != 0 || atomic_load(&live_allocations) != 0)

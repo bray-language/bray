@@ -137,6 +137,8 @@ define_diagnostic_categories! {
     NameTraitArguments,
     /// A box of a trait view can store only a value that can end anywhere.
     BoxDisposableValueInView,
+    /// A trait is not a type, but a view of it or a type parameter with it can stand where a type does.
+    WriteViewOfTrait,
     /// A method that consumes the value of a trait view needs the box that owns the value.
     ConsumeOwnedView,
     /// Explicit acknowledgement of an intentionally unused expression result.
@@ -181,6 +183,10 @@ define_diagnostic_categories! {
     PredicateControlFlowRequiresConstHelper,
     /// Recovery guidance for a type that cannot be stored inline.
     StoredTypeRequiresIndirection,
+    /// `?` leaves the function early for a nullable value, as `try` does for a result.
+    PropagateNullableValue,
+    /// `try` leaves the function early for a result, as `?` does for a nullable value.
+    PropagateResult,
     /// Recovery guidance for propagation without a compatible result boundary.
     PropagationBoundaryMustMatch,
     /// Yield exactly once on every path through the body of an array generator.
@@ -215,6 +221,8 @@ define_diagnostic_categories! {
     RefutablePatternRequiresConditionalContext,
     /// Recovery guidance for a binding inside a structural boolean test.
     PatternTestMustNotBind,
+    /// A pattern for the payload of a variant names its fields and covers all of them.
+    MatchPayloadFieldsByName,
     /// Recovery guidance for an ambiguous semantic selection.
     SelectionMustBeDisambiguated,
     /// Package-selection context for an external interface diagnostic.
@@ -282,6 +290,8 @@ define_diagnostic_categories! {
     UseBuiltInImplementation,
     /// Complete or transfer the finalization obligation before ownership ends.
     ResolveFinalization,
+    /// Generic code can ask for a type whose values can end anywhere.
+    RequireDisposableType,
     /// Supply or expose a trusted condition at its callable boundary.
     TrustedObligationEvidenceRequired,
     /// Establish what a type requires again after a change of memory that a value of the type may lead to.
@@ -507,6 +517,7 @@ impl DiagnosticNoteKind {
             Self::NameTraitArguments => "name_trait_arguments",
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
+            Self::WriteViewOfTrait => "write_view_of_trait",
             Self::ConsumeOwnedView => "consume_owned_view",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
@@ -529,6 +540,8 @@ impl DiagnosticNoteKind {
             Self::ConstructArrayElementsIndividually => "construct_array_elements_individually",
             Self::PredicateControlFlowRequiresConstHelper => "predicate_control_flow_requires_const_helper",
             Self::StoredTypeRequiresIndirection => "stored_type_requires_indirection",
+            Self::PropagateNullableValue => "propagate_nullable_value",
+            Self::PropagateResult => "propagate_result",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
             Self::ArrayGeneratorMustYieldOncePerElement => "array_generator_must_yield_once_per_element",
             Self::ArrayGeneratorMustNotBreak => "array_generator_must_not_break",
@@ -546,6 +559,7 @@ impl DiagnosticNoteKind {
             Self::CallbackStateRequirements => "callback_state_requirements",
             Self::RefutablePatternRequiresConditionalContext => "refutable_pattern_requires_conditional_context",
             Self::PatternTestMustNotBind => "pattern_test_must_not_bind",
+            Self::MatchPayloadFieldsByName => "match_payload_fields_by_name",
             Self::SelectionMustBeDisambiguated => "selection_must_be_disambiguated",
             Self::InterfaceDependencyContext => "interface_dependency_context",
             Self::LinkPlanContext => "link_plan_context",
@@ -579,6 +593,7 @@ impl DiagnosticNoteKind {
             Self::GuardIntegerOperation => "guard_integer_operation",
             Self::UseBuiltInImplementation => "use_built_in_implementation",
             Self::ResolveFinalization => "resolve_finalization",
+            Self::RequireDisposableType => "require_disposable_type",
             Self::TrustedObligationEvidenceRequired => "trusted_obligation_evidence_required",
             Self::StateEndOfRequirement => "state_end_of_requirement",
             Self::ReachedValueRequirement => "reached_value_requirement",

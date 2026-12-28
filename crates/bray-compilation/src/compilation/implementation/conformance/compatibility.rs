@@ -10,4 +10,5 @@ pub(super) use check::{CompatibilityContext, fulfillment_is_compatible, subject_
 pub(super) use mismatch::{
     CallableBehaviorComponent, CallableBehaviorPhase, CallableContractMismatch, ConstraintCategory,
     GenericConstraintMismatch, GenericParameterCategory, GenericSurfaceMismatch, TraitFulfillmentMismatch,
+    TypeMismatch,
 };
