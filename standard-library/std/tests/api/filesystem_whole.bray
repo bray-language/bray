@@ -322,8 +322,18 @@ module bray.standard_library_tests.filesystem_whole
 
         // A junction is a link that needs no privilege.
         run_tool(
-            test_path("C:\\Windows\\System32\\cmd.exe"),
-            &["/c", "mklink", "/J", "bray-link-conformance\\link", "bray-link-conformance\\target"][..]
+            test_path("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"),
+            &[
+                "-NoProfile",
+                "-Command",
+                "New-Item",
+                "-ItemType",
+                "Junction",
+                "-Path",
+                "bray-link-conformance\\link",
+                "-Target",
+                "(Resolve-Path bray-link-conformance\\target).Path",
+            ][..]
         );
 
         let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<

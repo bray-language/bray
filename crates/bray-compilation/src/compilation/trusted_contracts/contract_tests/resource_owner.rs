@@ -117,7 +117,11 @@ fn a_directory_cannot_be_built_around_another_handle() {
 #[test]
 fn a_directory_handle_without_an_owner_cannot_be_closed_or_read() {
     assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.platform_directory_close(5);");
-    assert_requires_an_owner("std.fs", "_ = trusted internal std.fs.directory_next(5);");
+
+    assert_requires_an_owner(
+        "std.fs",
+        "let mut bytes: [u8; 4] = [0; 4]; _ = trusted internal std.fs.read_directory_entry(5, &mut bytes[..]);",
+    );
 }
 
 #[test]
