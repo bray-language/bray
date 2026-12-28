@@ -539,7 +539,7 @@ When the syntax grammar changes, update this fixture and the reference examples 
 |--------------------------------------------|------------|-------------------------------------------------------------------------|
 | `implementation-declaration`               | `types.md` | `impl Sequence<T> with(T: Copyable) { type Cursor = SequenceCursor<T>;` |
 | `inherent-implementation-declaration`      | `types.md` | `impl Sequence<T> with(T: Copyable) { type Cursor = SequenceCursor<T>;` |
-| `unnamed-trait-implementation-declaration` | `types.md` | `impl Point(Equatable<Point>) { func equals(pos other: &Point) -> bool` |
+| `unnamed-trait-implementation-declaration` | `types.md` | `impl Point(Equatable<Point>) { func equals(pos rhs: &Point) -> bool` |
 | `named-trait-implementation-declaration`   | `types.md` | `impl BufferBytesReader = Buffer(Reader<Bytes>) { type Element = u8;`   |
 | `implementation-constraints`               | `types.md` | `impl Sequence<T> with(T: Copyable) { type Cursor = SequenceCursor<T>;` |
 
