@@ -65,6 +65,12 @@ impl Compilation {
                 &mut operation_diagnostics,
             )?;
 
+            bray_checker::anchor_diagnostics(&mut operation_diagnostics, DiagnosticLabelKind::SelectionFailure, || {
+                let bound = bound.view().expression(expression)?;
+
+                Some(bound.origin().source_anchor().span())
+            });
+
             // Nothing else reports the missing type, because the implementations have the error. A conversion has the type
             // that it names.
             if resolution.is_none()

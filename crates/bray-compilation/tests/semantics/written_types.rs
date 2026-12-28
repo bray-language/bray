@@ -287,3 +287,18 @@ fn an_unknown_name_in_the_header_of_a_declaration_is_an_error() {
         );
     }
 }
+
+#[test]
+fn a_constant_without_a_value_in_the_clause_of_an_implementation_has_its_error_at_the_use() {
+    let errors = source_errors(&format!(
+        "{TYPES}
+        struct Part<const N: usize> {{}}
+        impl PartShown = Part<N>(Shown) with([i32; 10 / N] == [i32; 5]) {{ func show() {{}} }}
+        func f(pos part: &Part<0>) {{ part.show(); }}"
+    ));
+
+    assert!(
+        errors.contains(&(DiagnosticKind::CheckingConstantDivisionByZero, "part.show".to_owned())),
+        "{errors:?}"
+    );
+}

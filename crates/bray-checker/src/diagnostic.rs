@@ -591,7 +591,7 @@ pub(crate) fn escaping_storage_dependency_diagnostic(primary: SourceSpan, depend
 }
 
 /// Attaches caller context to diagnostics that have no more specific source location.
-pub(crate) fn anchor_diagnostics(
+pub fn anchor_diagnostics(
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
     label: DiagnosticLabelKind,
     source: impl FnOnce() -> Option<SourceSpan>,
