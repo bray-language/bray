@@ -362,6 +362,22 @@ func a_buffer_takes_everything_that_a_loop_goes_through()
 
     assert(buffer == std.bytes.Buffer.from(&b"\x01\x02\x03\x04\x05\x06"[..]));
 
+    let list: std.collection.List<u8> = std.collection.List<u8>.from([1, 2]);
+    let set: std.collection.OrderedSet<u8> = std.collection.OrderedSet<u8>.from([3, 4, 5]);
+    let mut copies: std.bytes.Buffer = std.bytes.Buffer.from(&list);
+
+    copies.append(set.range(std.collection.Bound.Included(&3), std.collection.Bound.Unbounded));
+    copies.append(&std.bytes.Buffer.from([6]));
+
+    assert(copies == buffer);
+
+    assert(
+        std.bytes.Buffer.from(set.range(std.collection.Bound.Included(&4), std.collection.Bound.Unbounded)) ==
+            std.bytes.Buffer.from([4, 5])
+    );
+
+    assert(std.collection.List<u8>.from(copies) == std.collection.List<u8>.from([1, 2, 3, 4, 5, 6]));
+
     let mut sum: u32 = 0;
 
     for value in mut buffer
@@ -398,6 +414,20 @@ func the_bytes_of_a_buffer_are_read_like_the_elements_of_a_list()
     }
 
     buffer[2] = 9;
+
+    assert(buffer[1..].* == [0, 9]);
+
+    buffer[..1][0] = b"a"[0];
+
+    if let ?last = buffer.last_mut()
+    {
+        last.* = 9;
+    }
+
+    if let ?first = buffer.first_mut()
+    {
+        first.* = b"a"[0];
+    }
 
     assert(buffer[0] == b"a"[0]);
     assert(buffer[1] == 0);

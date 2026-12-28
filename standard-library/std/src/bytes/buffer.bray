@@ -75,11 +75,47 @@ struct Buffer
         return result;
     }
 
-    /// Creates a buffer from a byte slice, or from all bytes that a loop over the argument gives.
+    internal static func from_borrowed<Values>(pos values: &Values) -> Self
+        with(
+            Values: Iterable,
+            (&Values): Iterable,
+            (&Values)(Iterable).Element == &u8,
+            (&Values)(Iterable).Cursor: IndependentIterator,
+            (&Values)(Iterable).Cursor: FiniteIterator,
+            disposable<(&Values)(Iterable).Cursor>(),
+        )
+    {
+        let mut result: Self = Buffer();
+
+        result.append(values);
+
+        return result;
+    }
+
+    internal static func from_cursor<Values>(pos values: Values) -> Self
+        with(
+            Values: Iterable,
+            Values(Iterable).Cursor == Values,
+            Values(Iterable).Element == &u8,
+            Values: IndependentIterator,
+            Values: FiniteIterator,
+            disposable<Values>(),
+        )
+    {
+        let mut result: Self = Buffer();
+
+        result.append(values);
+
+        return result;
+    }
+
+    /// Creates a buffer from all bytes that a loop over the argument gives. Borrowed bytes are copied.
     overload from =
     {
         from_slice,
         from_values,
+        from_borrowed,
+        from_cursor,
     }
 
     /// Views the bytes as a slice.
@@ -168,6 +204,25 @@ struct Buffer
         }
 
         return self.get(self.length() - 1);
+    }
+
+    /// Returns the first byte for a change, or `none` for an empty buffer.
+    mut func first_mut() -> (&mut u8)?
+    {
+        return self.get_mut(0);
+    }
+
+    /// Returns the last byte for a change, or `none` for an empty buffer.
+    mut func last_mut() -> (&mut u8)?
+    {
+        if self.is_empty()
+        {
+            return none;
+        }
+
+        let last: usize = self.length() - 1;
+
+        return self.get_mut(last);
     }
 
     /// Reserves capacity for at least `additional` more bytes.
@@ -293,12 +348,55 @@ struct Buffer
         }
     }
 
-    /// Appends a byte slice, one repeated byte, or all bytes that a loop over the argument gives.
+    // A slice can't be moved into a loop, so it matches `append_slice` alone.
+    internal mut func append_borrowed<Values>(pos values: &Values)
+        with(
+            Values: Iterable,
+            (&Values): Iterable,
+            (&Values)(Iterable).Element == &u8,
+            (&Values)(Iterable).Cursor: IndependentIterator,
+            (&Values)(Iterable).Cursor: FiniteIterator,
+            disposable<(&Values)(Iterable).Cursor>(),
+        )
+    {
+        self.append_copies(values(Iterable).iterate());
+    }
+
+    // A part of a collection that goes through borrowed bytes itself, such as a range of an ordered set.
+    internal mut func append_cursor<Values>(pos values: Values)
+        with(
+            Values: Iterable,
+            Values(Iterable).Cursor == Values,
+            Values(Iterable).Element == &u8,
+            Values: IndependentIterator,
+            Values: FiniteIterator,
+            disposable<Values>(),
+        )
+    {
+        self.append_copies(values.iterate());
+    }
+
+    internal mut func append_copies<Cursor>(pos cursor: Cursor)
+        with(Cursor: IndependentIterator, Cursor: FiniteIterator, Cursor(Iterator).Element == &u8, disposable<Cursor>())
+    {
+        let mut bytes: Cursor = cursor;
+
+        self.reserve(additional = internal std.collection.expected_count(&bytes));
+
+        while let ?value = bytes(Iterator).next()
+        {
+            self.push(value.*);
+        }
+    }
+
+    /// Appends one byte `count` times, or all bytes that a loop over the argument gives. Borrowed bytes are copied.
     overload append =
     {
         append_slice,
         append_repeated,
         append_values,
+        append_borrowed,
+        append_cursor,
     }
 
     /// Removes and returns the last byte, or returns `none` for an empty buffer.
@@ -332,6 +430,86 @@ impl BufferMutableElementIndex = Buffer(MutableElementIndex<usize>)
     mut func index(pos selector: &usize) -> &mut u8
     {
         return &mut self.as_slice_mut()[selector.*];
+    }
+}
+
+impl BufferSliceIndex = Buffer(SliceIndex<usize>)
+{
+    type Output = [u8];
+
+    func slice(pos start: usize?, pos end: usize?) -> &[u8]
+    {
+        let bytes: &[u8] = self.as_slice();
+        let lower: usize = internal std.collection.slice_start(start);
+        let upper: usize = internal std.collection.slice_end(end, length = bytes.length());
+
+        return &bytes[lower..upper];
+    }
+}
+
+impl BufferMutableSliceIndex = Buffer(MutableSliceIndex<usize>)
+{
+    type Output = [u8];
+
+    mut func slice(pos start: usize?, pos end: usize?) -> &mut [u8]
+    {
+        let lower: usize = internal std.collection.slice_start(start);
+        let upper: usize = internal std.collection.slice_end(end, length = self.length());
+
+        return &mut self.as_slice_mut()[lower..upper];
+    }
+}
+
+/// Goes through the bytes of a buffer that it owns.
+struct BufferMoveCursor
+{
+    internal bytes: Buffer;
+    internal mut left: usize;
+}
+
+impl BufferMoveCursorIterator = BufferMoveCursor(Iterator)
+{
+    type Element = u8;
+
+    mut func next() -> u8?
+        borrows(self)
+    {
+        if self.left == 0
+        {
+            return none;
+        }
+
+        let bytes: &[u8] = self.bytes.as_slice();
+        let value: u8 = bytes[bytes.length() - self.left];
+
+        self.left -= 1;
+
+        return value;
+    }
+}
+
+impl BufferMoveCursorFinite = BufferMoveCursor(FiniteIterator)
+{
+    const func remaining() -> usize
+    {
+        return self.left;
+    }
+}
+
+impl BufferMoveIterable = Buffer(Iterable)
+{
+    type Element = u8;
+    type Cursor = BufferMoveCursor;
+
+    consume func iterate() -> BufferMoveCursor
+    {
+        let left: usize = self.length();
+
+        return
+        {
+            bytes = self,
+            left = left
+        };
     }
 }
 
