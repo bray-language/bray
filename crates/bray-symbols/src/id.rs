@@ -47,6 +47,9 @@ impl SemanticSymbol for AnySymbolId {
 pub struct SymbolId(u32);
 
 impl SymbolId {
+    /// The lowest ID of a compiler-known or source symbol.
+    pub(crate) const FIRST: Self = Self(0);
+
     /// The lowest ID of an imported symbol. The IDs below it belong to compiler-known and source symbols, so a new
     /// declaration leaves the IDs of the imported symbols as they are.
     pub(crate) const FIRST_IMPORTED: Self = Self(1 << 31);

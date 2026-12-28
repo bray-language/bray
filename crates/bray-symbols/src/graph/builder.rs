@@ -4,14 +4,14 @@ use std::sync::Arc;
 use bray_declarations::{DeclarationId, SyntaxAnchor};
 
 use super::{SymbolGraph, SymbolGraphRoots};
-use crate::collection::TypedSymbolRecords;
+use crate::collection::RecordPositions;
 use crate::record::{
     CallableParameterDefaultProviderSymbol, DeclarationSymbolIdentity, ModuleSymbol, PackageSymbol,
     ReceiverParameterSymbol, StructFieldDefaultProviderSymbol, UnionPayloadDefaultProviderSymbol,
     for_each_declaration_symbol,
 };
 use crate::relationship::{ModuleRelationships, RelationshipIndex};
-use crate::{AnySymbolId, CompilerKnownSymbolProvider, MemberEntry, MemberLookupIndex, SymbolKind};
+use crate::{AnySymbolId, CompilerKnownSymbolProvider, MemberEntry, MemberLookupIndex, SymbolId, SymbolKind};
 
 macro_rules! define_symbol_graph_builder {
     ($($record:ident, $id:ident, $variant:ident, $singular:ident, $plural:ident, $relationships:ty;)+) => {
@@ -20,7 +20,7 @@ macro_rules! define_symbol_graph_builder {
             compiler_known: Arc<CompilerKnownSymbolProvider>,
             packages: Vec<PackageSymbol>,
             modules: Vec<ModuleSymbol>,
-            declaration_index: BTreeMap<DeclarationId, AnySymbolId>,
+            declaration_index: Vec<Option<AnySymbolId>>,
             pending_sources: Vec<(AnySymbolId, DeclarationSymbolIdentity)>,
             member_entries: BTreeMap<AnySymbolId, Vec<MemberEntry<AnySymbolId>>>,
             relationship_index: RelationshipIndex,
@@ -43,7 +43,7 @@ macro_rules! define_symbol_graph_builder {
                 $(let $plural = compiler_known.$plural();)+
                 let receiver_parameters = compiler_known.receivers();
 
-                let first_symbol = crate::SymbolId::try_from_index(compiler_known.next_symbol_index())
+                let first_symbol = SymbolId::try_from_index(compiler_known.next_symbol_index())
                     .expect("the symbols of a package follow the compiler-known symbols");
 
                 Self {
@@ -51,7 +51,7 @@ macro_rules! define_symbol_graph_builder {
                     compiler_known,
                     packages,
                     modules,
-                    declaration_index: BTreeMap::new(),
+                    declaration_index: Vec::new(),
                     pending_sources: Vec::new(),
                     member_entries: BTreeMap::new(),
                     relationship_index: RelationshipIndex::new(first_symbol),
@@ -208,7 +208,13 @@ macro_rules! define_symbol_graph_builder {
                 declaration: DeclarationId,
                 symbol: AnySymbolId,
             ) {
-                self.declaration_index.insert(declaration, symbol);
+                let position = declaration.to_index().expect("supported hosts address 32-bit declaration IDs");
+
+                if position >= self.declaration_index.len() {
+                    self.declaration_index.resize(position + 1, None);
+                }
+
+                self.declaration_index[position] = Some(symbol);
             }
 
             pub(crate) fn finish(
@@ -240,7 +246,9 @@ macro_rules! define_symbol_graph_builder {
                     }
                 }
 
-                let packages = TypedSymbolRecords::new(self.packages, PackageSymbol::id);
+                let mut positions = RecordPositions::new(SymbolId::FIRST);
+
+                let packages = positions.add(self.packages, PackageSymbol::id);
 
                 let modules = self
                     .modules
@@ -255,78 +263,33 @@ macro_rules! define_symbol_graph_builder {
                     })
                     .collect();
 
-                let modules = TypedSymbolRecords::new(modules, ModuleSymbol::id);
+                let modules = positions.add(modules, ModuleSymbol::id);
 
-                let callable_parameter_default_providers = TypedSymbolRecords::new(
+                let callable_parameter_default_providers = positions.add(
                     self.callable_parameter_default_providers,
                     CallableParameterDefaultProviderSymbol::id,
                 );
 
-                let struct_field_default_providers = TypedSymbolRecords::new(
+                let struct_field_default_providers = positions.add(
                     self.struct_field_default_providers,
                     StructFieldDefaultProviderSymbol::id,
                 );
 
-                let union_payload_default_providers = TypedSymbolRecords::new(
+                let union_payload_default_providers = positions.add(
                     self.union_payload_default_providers,
                     UnionPayloadDefaultProviderSymbol::id,
                 );
 
-                let receiver_parameters = TypedSymbolRecords::new(
+                let receiver_parameters = positions.add(
                     self.receiver_parameters,
                     ReceiverParameterSymbol::id,
                 );
 
                 $(
-                    let $plural = TypedSymbolRecords::new(self.$plural, crate::$record::id);
+                    let $plural = positions.add(self.$plural, crate::$record::id);
                 )+
 
-                let symbol_index = std::iter::once((
-                    self.compiler_known.environment().key().clone(),
-                    self.compiler_known.environment().id().into(),
-                ))
-                    .chain(
-                        packages
-                            .records()
-                            .iter()
-                            .map(|symbol| (symbol.key().clone(), symbol.id().into())),
-                    )
-                    .chain(
-                        modules
-                            .records()
-                            .iter()
-                            .map(|symbol| (symbol.key().clone(), symbol.id().into())),
-                    )
-                    .chain(
-                        callable_parameter_default_providers
-                            .records()
-                            .iter()
-                            .map(|symbol| (symbol.key().clone(), symbol.id().into())),
-                    )
-                    .chain(
-                        struct_field_default_providers
-                            .records()
-                            .iter()
-                            .map(|symbol| (symbol.key().clone(), symbol.id().into())),
-                    )
-                    .chain(
-                        union_payload_default_providers
-                            .records()
-                            .iter()
-                            .map(|symbol| (symbol.key().clone(), symbol.id().into())),
-                    )
-                    .chain(
-                        receiver_parameters
-                            .records()
-                            .iter()
-                            .map(|symbol| (symbol.key().clone(), symbol.id().into())),
-                    )
-                    $(.chain($plural.records().iter().map(|symbol| {
-                        (symbol.key().clone(), symbol.id().into())
-                    })))+
-                    .collect();
-
-                let module_index = modules.records().iter().fold(
+                let module_index = modules.iter().fold(
                     BTreeMap::new(),
                     |mut index, module| {
                         index
@@ -339,7 +302,6 @@ macro_rules! define_symbol_graph_builder {
                 );
 
                 let module_part_index = modules
-                    .records()
                     .iter()
                     .flat_map(|module| {
                         module
@@ -367,7 +329,7 @@ macro_rules! define_symbol_graph_builder {
 
                 let mut completion_children = self.relationship_index.into_completion_children();
 
-                for package in packages.records() {
+                for package in &packages {
                     completion_children.insert(
                         package.id().into(),
                         package.modules().iter().copied().map(Into::into).collect(),
@@ -378,12 +340,12 @@ macro_rules! define_symbol_graph_builder {
                     roots: self.roots,
                     next_symbol_index,
                     compiler_known: self.compiler_known,
+                    positions,
                     packages,
                     modules,
                     module_index,
                     module_part_index,
                     member_indexes,
-                    symbol_index,
                     declaration_index: self.declaration_index,
                     completion_children,
                     callable_parameter_default_providers,

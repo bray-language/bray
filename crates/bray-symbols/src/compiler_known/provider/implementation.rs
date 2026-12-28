@@ -18,7 +18,7 @@ use super::support::required_declaration_value;
 use super::validation::{resolve_declaration_symbol_kinds, validate_scope_id};
 use crate::allocator::SymbolIdAllocator;
 use crate::build::declaration_symbol_id;
-use crate::collection::TypedSymbolRecords;
+use crate::collection::RecordPositions;
 use crate::record::{
     CompilerKnownEnvironmentSymbol, DeclarationSymbolIdentity, ModuleSymbol, ModuleSymbolInput,
     ReceiverParameterSymbol, for_each_declaration_symbol,
@@ -122,7 +122,8 @@ for_each_declaration_symbol!(define_compiler_known_records);
 pub struct CompilerKnownSymbolProvider {
     catalog: &'static CompilerKnownCatalog,
     environment: CompilerKnownEnvironmentSymbol,
-    modules: TypedSymbolRecords<ModuleSymbolId, ModuleSymbol>,
+    positions: RecordPositions,
+    modules: Box<[ModuleSymbol]>,
     scope_symbols: BTreeMap<CompilerKnownScopeKey, CompilerKnownScopeSymbolId>,
     declaration_symbols: BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>,
     symbol_keys: BTreeMap<SymbolKey, AnySymbolId>,
@@ -133,7 +134,7 @@ pub struct CompilerKnownSymbolProvider {
     pub(super) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
     pub(super) internal_types: BTreeMap<SymbolName, NamedTypeSymbolId>,
     completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
-    receivers: TypedSymbolRecords<ReceiverParameterSymbolId, ReceiverParameterSymbol>,
+    receivers: Box<[ReceiverParameterSymbol]>,
     records: BTreeMap<SymbolId, CompilerKnownRecord>,
     next_symbol_index: usize,
 }
@@ -211,8 +212,9 @@ impl CompilerKnownSymbolProvider {
             })
             .collect();
 
-        let modules = TypedSymbolRecords::new(modules, ModuleSymbol::id);
-        let module_ids = modules.records().iter().map(ModuleSymbol::id).collect();
+        let mut positions = RecordPositions::new(SymbolId::FIRST);
+        let modules = positions.add(modules, ModuleSymbol::id);
+        let module_ids = modules.iter().map(ModuleSymbol::id).collect();
 
         // Record construction still needs the relationship index after completion takes ownership
         // of an independently mutable child map.
@@ -220,12 +222,7 @@ impl CompilerKnownSymbolProvider {
 
         let mut completion_children = order_completion_children(completion_children, signature_completion_children);
 
-        let mut environment_children = modules
-            .records()
-            .iter()
-            .map(ModuleSymbol::id)
-            .map(Into::into)
-            .collect::<Vec<_>>();
+        let mut environment_children = modules.iter().map(ModuleSymbol::id).map(Into::into).collect::<Vec<_>>();
 
         environment_children.extend(match completion_children.remove(&AnySymbolId::from(environment_id)) {
             Some(children) => children,
@@ -240,7 +237,7 @@ impl CompilerKnownSymbolProvider {
             .chain(receivers.iter().map(|receiver| (receiver.key().clone(), receiver.id().into())))
             .collect();
 
-        let receivers = TypedSymbolRecords::new(receivers, ReceiverParameterSymbol::id);
+        let receivers = positions.add(receivers, ReceiverParameterSymbol::id);
 
         let environment = CompilerKnownEnvironmentSymbol::new(
             environment_id,
@@ -252,6 +249,7 @@ impl CompilerKnownSymbolProvider {
         let mut provider = Self {
             catalog,
             environment,
+            positions,
             modules,
             scope_symbols,
             declaration_symbols,
@@ -283,7 +281,7 @@ impl CompilerKnownSymbolProvider {
 
     /// Returns compiler-known module records in canonical scope order.
     pub fn modules(&self) -> &[ModuleSymbol] {
-        self.modules.records()
+        &self.modules
     }
 
     /// Returns the symbol represented by a stable compiler-known scope key.
@@ -418,7 +416,7 @@ impl CompilerKnownSymbolProvider {
     }
 
     pub(crate) fn receivers(&self) -> Vec<ReceiverParameterSymbol> {
-        self.receivers.records().to_vec()
+        self.receivers.to_vec()
     }
 
     pub(in crate::compiler_known) fn declaration_id(&self, symbol: AnySymbolId) -> Option<CompilerKnownDeclarationId> {
@@ -434,13 +432,13 @@ impl SymbolProvider<CompilerKnownEnvironmentSymbolId> for CompilerKnownSymbolPro
 
 impl SymbolProvider<ModuleSymbolId> for CompilerKnownSymbolProvider {
     fn symbol(&self, id: ModuleSymbolId) -> Option<&ModuleSymbol> {
-        self.modules.get(id)
+        self.positions.get(&self.modules, id)
     }
 }
 
 impl SymbolProvider<ReceiverParameterSymbolId> for CompilerKnownSymbolProvider {
     fn symbol(&self, id: ReceiverParameterSymbolId) -> Option<&ReceiverParameterSymbol> {
-        self.receivers.get(id)
+        self.positions.get(&self.receivers, id)
     }
 }
 
