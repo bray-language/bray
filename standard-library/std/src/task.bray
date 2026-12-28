@@ -1,5 +1,6 @@
 trusted module std.task;
 
+/// Lets other tasks run before this one continues.
 async func yield_now()
 {
     yield_current_task();

@@ -170,8 +170,8 @@ impl InterfaceSemantics {
             left.owner < right.owner
         })?;
 
-        if !is_strictly_sorted(&self.coherence) {
-            return Err(broken_declaration_rule(Rule::CoherenceOrder, None));
+        if !is_strictly_sorted(&self.conditional_overlaps) {
+            return Err(broken_declaration_rule(Rule::ConditionalOverlapOrder, None));
         }
 
         if !is_strictly_sorted(&self.provenance) {
@@ -354,15 +354,11 @@ impl InterfaceSemantics {
                 .map_err(|error| semantic_record_error(error, InterfaceSemanticRecordKind::Implementation, index))?;
         }
 
-        for coherence in &*self.coherence {
-            self.validate_references(coherence, symbol_count, dependency_count)?;
+        for overlap in &*self.conditional_overlaps {
+            self.validate_references(overlap, symbol_count, dependency_count)?;
 
-            if coherence.implementations.is_empty() {
-                return Err(broken_declaration_rule(Rule::CoherenceEmpty, None));
-            }
-
-            if !coherence.implementations.windows(2).all(|pair| pair[0] < pair[1]) {
-                return Err(broken_declaration_rule(Rule::CoherenceImplementationOrder, None));
+            if overlap.first >= overlap.second {
+                return Err(broken_declaration_rule(Rule::ConditionalOverlapOrder, None));
             }
         }
 

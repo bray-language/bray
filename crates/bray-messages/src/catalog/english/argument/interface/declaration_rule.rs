@@ -31,7 +31,7 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::TraitApplicationNotTrait => "applies a symbol that is not a trait as a trait",
         Rule::RefinementOwnerNotTrait => "gives a refined trait to a declaration that is not a trait",
         Rule::RecordOrder => "is not in strictly increasing key order after the previous record",
-        Rule::CoherenceOrder => "lists coherence records out of strictly increasing order",
+        Rule::ConditionalOverlapOrder => "lists overlapping implementations out of strictly increasing order",
         Rule::ProvenanceOrder => "lists provenance records out of strictly increasing order",
         Rule::RepresentationOwnerKind => {
             "gives a type representation to a declaration that is neither a struct nor a union"
@@ -51,8 +51,6 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         }
         Rule::CopyDependencyKind => "names a copy dependency that is not a generic type parameter",
         Rule::CopyDependencyOwner => "names a copy dependency that its type does not declare as a generic parameter",
-        Rule::CoherenceEmpty => "lists no implementations in a coherence record",
-        Rule::CoherenceImplementationOrder => "lists coherence implementations out of strictly increasing order",
         Rule::ProvenanceLine => "gives a provenance line of zero",
         Rule::RuntimeRequirementRuntime => "names a runtime in an exported runtime requirement",
         Rule::RuntimeRequirementRoles => "names runtime roles in an exported runtime requirement",
@@ -103,9 +101,6 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         Rule::DefaultParameterKind => "gives a default to a symbol that is not a callable parameter",
         Rule::DefaultWithoutProvider => "marks a parameter default present when no default provider is declared",
         Rule::ProviderWithoutDefault => "marks a parameter default absent when a default provider is declared",
-        Rule::ImplementationCoherenceMismatch => {
-            "lists coherence records for an implementation that differ from the records that list the implementation"
-        }
         Rule::PredicateDefinitionRecovered => "exports a predicate definition that was recovered from an error",
         Rule::PredicateDefinitionTrusted => "marks a defined predicate as trusted although its meaning is checked",
         Rule::PredicateDefinitionUntrusted => {
@@ -118,9 +113,6 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
             "lists predicate parameters that differ from the declared predicate parameters"
         }
         Rule::ProvenanceDocumentEmpty => "gives a provenance record an empty document name",
-        Rule::CoherenceOmitsImplementation => {
-            "refers an implementation to a coherence record that does not list the implementation"
-        }
         Rule::DirectoryRecordOwner => "lists a record under an owner that the record does not name",
         Rule::DirectoryRecordSection => "lists a record in a section that does not hold that record kind",
         Rule::DirectoryRecordMissing => "lists no record for an owner that requires exactly one",

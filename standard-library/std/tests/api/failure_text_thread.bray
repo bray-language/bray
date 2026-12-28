@@ -70,3 +70,54 @@ func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, s
 
     return Ok(unit);
 }
+
+@test
+func thread_errors_differ_by_reason_and_code_and_can_be_counted() -> Result<unit, std.memory.MemoryLayoutError>
+{
+    let failure: std.thread.ThreadFailure = internal std.thread.ThreadFailure
+    {
+        code = 11
+    };
+
+    let unknown: std.thread.ThreadFailure = internal std.thread.ThreadFailure
+    {
+        code = none
+    };
+
+    let refused: std.thread.ThreadError = std.thread.ThreadError.Creation(failure);
+
+    assert(refused == std.thread.ThreadError.Creation(failure));
+    assert(refused != std.thread.ThreadError.Creation(unknown));
+    assert(std.thread.ThreadError.Capacity != std.thread.ThreadError.Creation(unknown));
+    assert(std.thread.ThreadError.Capacity == std.thread.ThreadError.Capacity);
+
+    let unnamed: std.thread.ThreadNameError = std.thread.ThreadNameError.Platform(unknown);
+
+    assert(unnamed == std.thread.ThreadNameError.Platform(unknown));
+    assert(unnamed != std.thread.ThreadNameError.Platform(failure));
+    assert(unnamed != std.thread.ThreadNameError.Invalid);
+
+    let mut counts: std.collection.HashMap<std.thread.ThreadError, i32> = std.collection.HashMap<
+        std.thread.ThreadError,
+        i32
+    >();
+
+    counts.get_or_insert(refused, 0).* += 1;
+    counts.get_or_insert(std.thread.ThreadError.Capacity, 0).* += 1;
+    counts.get_or_insert(refused, 0).* += 1;
+
+    assert(counts.get(&refused, default = &0) == 2);
+    assert(counts.length() == 2);
+
+    let mut names: std.collection.HashMap<std.thread.ThreadNameError, i32> = std.collection.HashMap<
+        std.thread.ThreadNameError,
+        i32
+    >();
+
+    names.insert(unnamed, 1);
+
+    assert(names.contains(&unnamed));
+    assert(!names.contains(&std.thread.ThreadNameError.Invalid));
+
+    return assert_text<std.thread.ThreadFailure>(&failure, "the system reported a failure (error 11)");
+}

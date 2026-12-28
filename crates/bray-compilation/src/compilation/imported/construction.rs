@@ -316,7 +316,7 @@ fn substitution_problem(error: GenericSubstitutionShapeError) -> DiagnosticInter
     }
 }
 
-pub(super) fn semantic_content_diagnostics(
+pub(in crate::compilation) fn semantic_content_diagnostics(
     error: InterfaceSemanticInternError,
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {
@@ -341,10 +341,6 @@ pub(super) fn semantic_content_diagnostic(error: InterfaceSemanticInternError) -
         InterfaceSemanticInternError::InvalidSubstitution(error) => {
             (DiagnosticKind::InterfaceSemanticValueInvalid, substitution_problem(error))
         }
-        InterfaceSemanticInternError::ConflictingCoherenceParticipant => (
-            DiagnosticKind::InterfaceSemanticValueInvalid,
-            DiagnosticInterfaceSemanticProblem::ConflictingCoherenceParticipant,
-        ),
         InterfaceSemanticInternError::SemanticStore(error) => (
             DiagnosticKind::InterfaceSemanticValueInvalid,
             DiagnosticInterfaceSemanticProblem::SemanticContent(semantic_content_problem(error)),
@@ -624,10 +620,6 @@ mod tests {
                     GenericSubstitutionShapeError::ArgumentCountMismatch { parameter_count: 2, argument_count: 1 },
                 ),
                 DiagnosticInterfaceSemanticProblem::SubstitutionArgumentCount { parameters: 2, arguments: 1 },
-            ),
-            (
-                InterfaceSemanticInternError::ConflictingCoherenceParticipant,
-                DiagnosticInterfaceSemanticProblem::ConflictingCoherenceParticipant,
             ),
         ];
 

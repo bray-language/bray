@@ -43,7 +43,7 @@ impl InterfaceSemantics {
             self.type_representations.len(),
             self.declaration_templates.len(),
             self.implementations.len(),
-            self.coherence.len(),
+            self.conditional_overlaps.len(),
             self.target_dependencies.len(),
             self.abi_dependencies.len(),
             self.runtime_requirements.len(),

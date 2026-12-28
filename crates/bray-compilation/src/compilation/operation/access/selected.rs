@@ -1,9 +1,11 @@
+use std::sync::Arc;
+
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundMemberSelector, MemberArm, MemberTarget, SelectedImplementationWitness,
     SelectedOperation,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticKind};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableSignatureQuery, ExactSymbolId, ImplementationInstanceId,
     ImplementationRequirementKey, ImplementationSelection, MemberLookupResult, NamedTypeSymbolId, ReceiverMode,
@@ -14,6 +16,7 @@ use bray_syntax::GenericArgumentListSyntax;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_binder};
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::implementation::ImplementationHeaderIndex;
 use crate::compilation::implementation::{implementation_callable_instance, implementation_fulfillments};
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation};
 use crate::fact::FactQueryError;
@@ -37,7 +40,33 @@ type ParticipatingMember = (
     ImplementationInstanceId,
 );
 
+/// The callable member that a trait declares under a name, with the headers of the implementations of the trait.
+type TraitMember = (TraitCallableMemberSymbolId, Arc<DiagnosticResult<ImplementationHeaderIndex>>);
+
 impl Compilation {
+    /// Returns the callable member with a name of each trait that a participating implementation implements, with the
+    /// headers of its implementations.
+    fn participating_trait_members(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        name: &SymbolName,
+    ) -> Result<Vec<TraitMember>, FactQueryError> {
+        let cancellation = binding_context.cancellation();
+        let mut members = Vec::new();
+
+        for definition in self.implemented_traits(cancellation)?.value().traits() {
+            if let MemberLookupResult::Found(member) = binding_context
+                .lookup_member(definition.into(), name.as_str())
+                .map_err(binding_query_error)?
+                && let Some(member) = TraitCallableMemberSymbolId::try_from_any(member)
+            {
+                members.push((member, self.implementation_header_index(definition, cancellation)?));
+            }
+        }
+
+        Ok(members)
+    }
+
     pub(super) fn resolve_participating_trait_member_operation(
         &self,
         site: &OperationSite<'_, '_>,
@@ -51,9 +80,16 @@ impl Compilation {
         let unit = site.unit;
         let expression = site.expression;
 
-        let index = self.implementation_header_index(binding_context.cancellation())?;
+        let members = self.participating_trait_members(binding_context, name)?;
+        let mut headers = Vec::new();
 
-        *diagnostics = diagnostics.merged(index.diagnostics());
+        for (member, index) in &members {
+            *diagnostics = diagnostics.merged(index.diagnostics());
+
+            headers.extend(index.value().headers().iter().map(|header| (header, *member)));
+        }
+
+        headers.sort_by(|(left, _), (right, _)| left.key().cmp(right.key()));
 
         let constraints = unit_generic_constraints(binding_context, unit.key(), diagnostics)?;
         let evidence = constraint_evidence(&constraints);
@@ -64,20 +100,8 @@ impl Compilation {
         let mut undetermined = None;
 
         for subject_type in subjects.iter().copied() {
-            for header in index.value().headers() {
-                let application = values.trait_application_data(header.trait_application());
-                let definition = application.definition();
-
-                let MemberLookupResult::Found(member) = binding_context
-                    .lookup_member(definition.into(), name.as_str())
-                    .map_err(binding_query_error)?
-                else {
-                    continue;
-                };
-
-                let Some(member) = TraitCallableMemberSymbolId::try_from_any(member) else {
-                    continue;
-                };
+            for &(header, member) in &headers {
+                let definition = values.trait_application_data(header.trait_application()).definition();
 
                 let Some(substitution) = self.match_implementation_subject(
                     header.implementation(),

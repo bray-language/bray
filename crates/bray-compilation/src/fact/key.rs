@@ -12,7 +12,7 @@ use bray_symbols::{
     FunctionSymbolId, GenericConstraintObligationKey, GenericSubstitutionId, ImplementationCoherenceDomainKey,
     ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId, ImportedInterfaceId,
     ImportedSemanticAddress, InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity, SymbolOrdinal, SymbolQueryKind,
-    TypeId,
+    TraitSymbolId, TypeId,
 };
 use bray_target::TargetProfile;
 
@@ -498,8 +498,10 @@ pub(crate) enum CompilationFactKey {
     DependencyImplementation(ImportedInterfaceId),
     /// Diagnostics owned by all selected compiled dependency interfaces.
     ImportedDiagnostics,
-    /// The immutable index over available implementation declaration headers.
-    ImplementationHeaderIndex,
+    /// The trait of each participating implementation.
+    ImplementedTraits,
+    /// The headers of the participating implementations of one trait.
+    ImplementationHeaderIndex(TraitSymbolId),
     /// Uncommitted implementation candidates for one exact requirement.
     ImplementationCandidateSet(ImplementationRequirementKey),
     /// Checked member fulfillment validity for one trait implementation.
@@ -601,6 +603,7 @@ impl CompilationFactKey {
                 | Self::ConstantInstance(_)
                 | Self::ConstantCall(_)
                 | Self::ConstantCallCycle(_)
+                | Self::ImplementationHeaderIndex(_)
                 | Self::ImplementationCandidateSet(_)
                 | Self::TraitImplementationConformance(_)
                 | Self::GenericConstraintSatisfaction(_)
@@ -660,7 +663,8 @@ impl CompilationFactKey {
             | Self::DependencyInterface(_)
             | Self::DependencyImplementation(_)
             | Self::ImportedDiagnostics
-            | Self::ImplementationHeaderIndex
+            | Self::ImplementedTraits
+            | Self::ImplementationHeaderIndex(_)
             | Self::ImplementationCandidateSet(_)
             | Self::TraitImplementationConformance(_)
             | Self::GenericConstraintSatisfaction(_)

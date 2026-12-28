@@ -211,8 +211,6 @@ pub enum InterfaceValidationField {
     TargetIdentity,
     /// Panic calling convention of a runtime requirement.
     PanicAbi,
-    /// Coherence record index listed by an implementation.
-    CoherenceIndex,
     /// Runtime identity named by an implementation configuration.
     RuntimeIdentity,
     /// Public surface identity of a package interface.

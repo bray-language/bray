@@ -11,6 +11,7 @@ use bray_symbols::{
 };
 
 use super::InterfaceIds;
+use crate::InterfaceSymbolReference;
 
 /// A checked type of one declaration.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
@@ -438,29 +439,50 @@ impl<I: SemanticIds> ImplementationRecord<I> {
     }
 }
 
-/// Trait implementations that overlap in one subject and trait application.
+/// Two trait implementations that overlap apart from a constraint that nothing satisfies.
+///
+/// A package that depends on this one can satisfy the constraint with an implementation of its own.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
-pub struct CoherenceRecord<I: SemanticIds = SymbolIds> {
-    pub(crate) subject: I::Ty,
-    pub(crate) trait_application: I::TraitApplication,
-    pub(crate) implementations: Arc<[I::Symbol<ImplementationSymbolId>]>,
+pub struct ConditionalOverlap<I: SemanticIds = SymbolIds> {
+    pub(crate) first: I::Symbol<ImplementationSymbolId>,
+    pub(crate) second: I::Symbol<ImplementationSymbolId>,
 }
 
-/// A `CoherenceRecord` with artifact-local identities.
-pub type InterfaceCoherenceRecord = CoherenceRecord<InterfaceIds>;
+/// A `ConditionalOverlap` with artifact-local identities.
+pub type InterfaceConditionalOverlap = ConditionalOverlap<InterfaceIds>;
 
-impl<I: SemanticIds> CoherenceRecord<I> {
-    /// Creates the record.
-    pub fn new(
-        subject: I::Ty,
-        trait_application: I::TraitApplication,
-        implementations: impl IntoIterator<Item = I::Symbol<ImplementationSymbolId>>,
-    ) -> Self {
-        Self {
-            subject,
-            trait_application,
-            implementations: shared_slice(implementations),
+impl InterfaceConditionalOverlap {
+    /// Creates the record from the two implementations in any order.
+    pub fn new(first: InterfaceSymbolReference, second: InterfaceSymbolReference) -> Self {
+        if first < second {
+            Self { first, second }
+        } else {
+            Self { first: second, second: first }
         }
+    }
+
+    /// Returns the two implementations.
+    pub const fn implementations(&self) -> [&InterfaceSymbolReference; 2] {
+        [&self.first, &self.second]
+    }
+}
+
+/// What a package interface says about some of its trait implementations without their headers.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ImplementationOutline {
+    pub(crate) traits: Vec<InterfaceSymbolReference>,
+    pub(crate) conditional_overlaps: Vec<InterfaceConditionalOverlap>,
+}
+
+impl ImplementationOutline {
+    /// Returns the trait of each requested implementation, in the order of the request.
+    pub fn traits(&self) -> &[InterfaceSymbolReference] {
+        &self.traits
+    }
+
+    /// Returns all implementations of the package that overlap apart from a constraint.
+    pub fn conditional_overlaps(&self) -> &[InterfaceConditionalOverlap] {
+        &self.conditional_overlaps
     }
 }
 
