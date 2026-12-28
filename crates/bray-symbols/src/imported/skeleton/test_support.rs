@@ -1,7 +1,7 @@
 use crate::{
     ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedPackageIdentitySurface,
-    ImportedSymbolIdentityInput, ImportedSymbolRelationship, ImportedSymbolSkeletonInput, InterfaceSymbolId,
-    ModulePathKey, PackageIdentity, SymbolKind, SymbolName, SymbolRelationshipKind,
+    ImportedSymbolIdentityInput, ImportedSymbolSkeletonInput, InterfaceSymbolId, ModulePathKey, PackageIdentity,
+    SymbolKind, SymbolName, SymbolRelationship, SymbolRelationshipKind,
 };
 
 #[cfg(test)]
@@ -199,7 +199,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         .iter()
         .enumerate()
         .map(|(index, _)| {
-            ImportedSymbolRelationship::new(
+            SymbolRelationship::new(
                 SymbolRelationshipKind::PackageModule,
                 InterfaceSymbolId::new(0),
                 interface_symbol_id(index + 1),
@@ -208,7 +208,7 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         })
         .collect::<Vec<_>>();
 
-    relationships.push(ImportedSymbolRelationship::new(
+    relationships.push(SymbolRelationship::new(
         SymbolRelationshipKind::ModuleMember,
         defining_module_id,
         declaration_id,
@@ -218,11 +218,12 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
     let lookups = [ImportedLookupEdge::new(
         exporting_module_id,
         symbol_name(spec.lookup_name),
-        declaration_key.clone(),
+        crate::ImportedSemanticAddress::new(ImportedInterfaceId::new(interface), declaration_id),
         crate::MemberVisibility::Public,
     )];
 
-    let input = ImportedSymbolSkeletonInput::new(ImportedInterfaceId::new(interface), symbols, relationships, lookups);
+    let input =
+        ImportedSymbolSkeletonInput::new(ImportedInterfaceId::new(interface), symbols, relationships.into(), lookups);
 
     LookupInputFixture { input, declaration_key }
 }

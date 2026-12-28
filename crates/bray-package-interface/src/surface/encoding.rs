@@ -229,7 +229,7 @@ fn encode_declaration_identity(
 fn encode_relationships(surface: &PackageInterfaceSurface) -> EncodedSurfaceSection {
     let mut encoder = WireEncoder::new();
 
-    for relationship in surface.relationships() {
+    for relationship in surface.relationships().iter() {
         encoder.write_u32(relationship.kind().to_wire());
         encoder.write_u32(relationship.owner().raw());
         encoder.write_u32(relationship.member().raw());
