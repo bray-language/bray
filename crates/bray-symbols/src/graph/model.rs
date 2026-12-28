@@ -1,12 +1,10 @@
-use hashbrown::HashMap;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_base::ContentHashBuilder;
 use bray_declarations::{DeclarationId, ModulePartId, SyntaxAnchor};
 use bray_syntax::SyntaxTree;
 
-use crate::collection::TypedSymbolRecords;
+use crate::collection::RecordPositions;
 use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::{
     CallableParameterDefaultProviderSymbol, CompilerKnownEnvironmentSymbol, ModuleSymbol, PackageSymbol,
@@ -17,7 +15,8 @@ use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbolId, CompilerKnownEnvironmentSymbolId,
     CompilerKnownSymbolProvider, MemberLookupIndex, MemberLookupResult, MemberVisibility, ModuleOwnerId, ModulePathKey,
     ModuleSymbolId, PackageIdentity, PackageSymbolId, ReceiverParameterSymbolId, StructFieldDefaultProviderSymbolId,
-    SymbolGraphBuildError, SymbolProvider, SymbolRecordId, SymbolRootId, UnionPayloadDefaultProviderSymbolId,
+    SymbolGraphBuildError, SymbolKeyData, SymbolProvider, SymbolRecordId, SymbolRootId, SymbolRootKey,
+    UnionPayloadDefaultProviderSymbolId,
 };
 
 /// The deterministic roots of an immutable compilation-wide symbol graph.
@@ -81,31 +80,23 @@ macro_rules! define_symbol_graph {
             pub(super) roots: SymbolGraphRoots,
             pub(super) next_symbol_index: usize,
             pub(super) compiler_known: Arc<CompilerKnownSymbolProvider>,
-            pub(super) packages: TypedSymbolRecords<PackageSymbolId, PackageSymbol>,
-            pub(super) modules: TypedSymbolRecords<ModuleSymbolId, ModuleSymbol>,
+            pub(super) positions: RecordPositions,
+            pub(super) packages: Box<[PackageSymbol]>,
+            pub(super) modules: Box<[ModuleSymbol]>,
             pub(super) module_index:
                 BTreeMap<ModuleOwnerId, BTreeMap<ModulePathKey, ModuleSymbolId>>,
             pub(super) module_part_index: BTreeMap<ModulePartId, ModuleSymbolId>,
             pub(super) member_indexes: BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
-            pub(super) symbol_index: HashMap<crate::SymbolKey, AnySymbolId, ContentHashBuilder>,
-            pub(super) declaration_index: BTreeMap<DeclarationId, AnySymbolId>,
+            /// The symbol of each declaration, at the position of the declaration ID.
+            pub(super) declaration_index: Vec<Option<AnySymbolId>>,
             pub(super) completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
-            pub(super) callable_parameter_default_providers: TypedSymbolRecords<
-                CallableParameterDefaultProviderSymbolId,
-                CallableParameterDefaultProviderSymbol,
-            >,
-            pub(super) struct_field_default_providers: TypedSymbolRecords<
-                StructFieldDefaultProviderSymbolId,
-                StructFieldDefaultProviderSymbol,
-            >,
-            pub(super) union_payload_default_providers: TypedSymbolRecords<
-                UnionPayloadDefaultProviderSymbolId,
-                UnionPayloadDefaultProviderSymbol,
-            >,
+            pub(super) callable_parameter_default_providers: Box<[CallableParameterDefaultProviderSymbol]>,
+            pub(super) struct_field_default_providers: Box<[StructFieldDefaultProviderSymbol]>,
+            pub(super) union_payload_default_providers: Box<[UnionPayloadDefaultProviderSymbol]>,
             pub(super) receiver_parameters:
-                TypedSymbolRecords<ReceiverParameterSymbolId, ReceiverParameterSymbol>,
+                Box<[ReceiverParameterSymbol]>,
             $(
-                pub(super) $plural: TypedSymbolRecords<crate::$id, crate::$record>,
+                pub(super) $plural: Box<[crate::$record]>,
             )+
         }
 
@@ -175,22 +166,22 @@ macro_rules! define_symbol_graph {
 
             /// Returns package records in stable identity order.
             pub fn packages(&self) -> &[PackageSymbol] {
-                self.packages.records()
+                &self.packages
             }
 
             /// Returns a package record through checked exact-ID access.
             pub fn package(&self, id: PackageSymbolId) -> Option<&PackageSymbol> {
-                self.packages.get(id)
+                self.positions.get(&self.packages, id)
             }
 
             /// Returns module records in stable identity order.
             pub fn modules(&self) -> &[ModuleSymbol] {
-                self.modules.records()
+                &self.modules
             }
 
             /// Returns a module record through checked exact-ID access.
             pub fn module(&self, id: ModuleSymbolId) -> Option<&ModuleSymbol> {
-                self.modules.get(id)
+                self.positions.get(&self.modules, id)
             }
 
             /// Returns a module by exact owner and full logical path.
@@ -275,7 +266,7 @@ macro_rules! define_symbol_graph {
 
             /// Returns the semantic identity introduced by a declaration when it creates one.
             pub fn symbol_for_declaration(&self, declaration: DeclarationId) -> Option<AnySymbolId> {
-                self.declaration_index.get(&declaration).copied()
+                self.declaration_index.get(declaration.to_index()?).copied().flatten()
             }
 
             /// Returns the source syntax anchor that introduced one exact symbol.
@@ -351,12 +342,45 @@ macro_rules! define_symbol_graph {
 
             /// Returns whether this graph owns an exact stable symbol key.
             pub fn contains_symbol_key(&self, key: &crate::SymbolKey) -> bool {
-                self.symbol_index.contains_key(key)
+                self.symbol_for_key(key).is_some()
             }
 
             /// Returns the exact compilation-local symbol identified by a stable key.
             pub fn symbol_for_key(&self, key: &crate::SymbolKey) -> Option<AnySymbolId> {
-                self.symbol_index.get(key).copied()
+                let symbol = match key.data() {
+                    SymbolKeyData::Root(root) => self.root_for_key(root)?.into_any(),
+                    SymbolKeyData::Module { owner, path } => {
+                        self.module_by_path(self.root_for_key(owner)?, path)?.id().into()
+                    }
+                    SymbolKeyData::CompilerKnownDeclaration { key, .. } => {
+                        *self.compiler_known.declaration_symbols().get(key)?
+                    }
+                    SymbolKeyData::SourceDeclaration { declaration, .. } => {
+                        self.symbol_for_declaration(*declaration)?
+                    }
+                    SymbolKeyData::Synthesized(synthesized) => {
+                        let subject = self.symbol_for_key(synthesized.subject())?;
+
+                        return self.declaration_children(subject).iter().copied().find(|child| {
+                            child.kind() == synthesized.kind() && self.symbol_key(*child) == Some(key)
+                        });
+                    }
+                    SymbolKeyData::External(_) => return None,
+                };
+
+                // A declaration of another source snapshot can have the same ID.
+                (self.symbol_key(symbol) == Some(key)).then_some(symbol)
+            }
+
+            fn root_for_key(&self, key: &SymbolRootKey) -> Option<ModuleOwnerId> {
+                match key {
+                    SymbolRootKey::CompilerKnownEnvironment => Some(self.compiler_known.environment().id().into()),
+                    SymbolRootKey::Package(identity) => self
+                        .packages()
+                        .iter()
+                        .find(|package| package.identity() == identity)
+                        .map(|package| package.id().into()),
+                }
             }
 
             /// Returns the immediate semantic container of one symbol when it has one.
@@ -380,22 +404,16 @@ macro_rules! define_symbol_graph {
                 match symbol {
                     AnySymbolId::CompilerKnownEnvironment(id) =>
                         (self.compiler_known.environment().id() == id).then_some(false),
-                    AnySymbolId::Package(id) => self.packages.get(id).map(|_| false),
-                    AnySymbolId::Module(id) => self.modules.get(id).map(ModuleSymbol::is_recovered),
-                    AnySymbolId::CallableParameterDefaultProvider(id) => self
-                        .callable_parameter_default_providers
-                        .get(id)
+                    AnySymbolId::Package(id) => self.positions.get(&self.packages, id).map(|_| false),
+                    AnySymbolId::Module(id) => self.positions.get(&self.modules, id).map(ModuleSymbol::is_recovered),
+                    AnySymbolId::CallableParameterDefaultProvider(id) => self.positions.get(&self.callable_parameter_default_providers, id)
                         .map(|_| false),
-                    AnySymbolId::StructFieldDefaultProvider(id) => self
-                        .struct_field_default_providers
-                        .get(id)
+                    AnySymbolId::StructFieldDefaultProvider(id) => self.positions.get(&self.struct_field_default_providers, id)
                         .map(|_| false),
-                    AnySymbolId::UnionPayloadDefaultProvider(id) => self
-                        .union_payload_default_providers
-                        .get(id)
+                    AnySymbolId::UnionPayloadDefaultProvider(id) => self.positions.get(&self.union_payload_default_providers, id)
                         .map(|_| false),
                     AnySymbolId::ReceiverParameter(id) => {
-                        self.receiver_parameters.get(id).map(|_| false)
+                        self.positions.get(&self.receiver_parameters, id).map(|_| false)
                     }
                     $(AnySymbolId::$variant(id) => self.$singular(id).map(crate::$record::is_recovered),)+
                 }
@@ -418,27 +436,27 @@ macro_rules! define_symbol_graph {
                     AnySymbolId::CompilerKnownEnvironment(id) => {
                         self.compiler_known.environment().id() == id
                     }
-                    AnySymbolId::Package(id) => self.packages.get(id).is_some(),
-                    AnySymbolId::Module(id) => self.modules.get(id).is_some(),
+                    AnySymbolId::Package(id) => self.positions.get(&self.packages, id).is_some(),
+                    AnySymbolId::Module(id) => self.positions.get(&self.modules, id).is_some(),
                     AnySymbolId::CallableParameterDefaultProvider(id) => {
-                        self.callable_parameter_default_providers.get(id).is_some()
+                        self.positions.get(&self.callable_parameter_default_providers, id).is_some()
                     }
                     AnySymbolId::StructFieldDefaultProvider(id) => {
-                        self.struct_field_default_providers.get(id).is_some()
+                        self.positions.get(&self.struct_field_default_providers, id).is_some()
                     }
                     AnySymbolId::UnionPayloadDefaultProvider(id) => {
-                        self.union_payload_default_providers.get(id).is_some()
+                        self.positions.get(&self.union_payload_default_providers, id).is_some()
                     }
                     AnySymbolId::ReceiverParameter(id) => {
-                        self.receiver_parameters.get(id).is_some()
+                        self.positions.get(&self.receiver_parameters, id).is_some()
                     }
-                    $(AnySymbolId::$variant(id) => self.$plural.get(id).is_some(),)+
+                    $(AnySymbolId::$variant(id) => self.positions.get(&self.$plural, id).is_some(),)+
                 }
             }
 
             /// Returns synthesized receiver parameters in stable ID order.
             pub fn receiver_parameters(&self) -> &[ReceiverParameterSymbol] {
-                self.receiver_parameters.records()
+                &self.receiver_parameters
             }
 
             /// Returns a receiver parameter through checked exact-ID access.
@@ -446,14 +464,14 @@ macro_rules! define_symbol_graph {
                 &self,
                 id: ReceiverParameterSymbolId,
             ) -> Option<&ReceiverParameterSymbol> {
-                self.receiver_parameters.get(id)
+                self.positions.get(&self.receiver_parameters, id)
             }
 
             /// Returns synthesized callable-parameter default providers in stable ID order.
             pub fn callable_parameter_default_providers(
                 &self,
             ) -> &[CallableParameterDefaultProviderSymbol] {
-                self.callable_parameter_default_providers.records()
+                &self.callable_parameter_default_providers
             }
 
             /// Returns a callable-parameter provider through checked exact-ID access.
@@ -461,12 +479,12 @@ macro_rules! define_symbol_graph {
                 &self,
                 id: CallableParameterDefaultProviderSymbolId,
             ) -> Option<&CallableParameterDefaultProviderSymbol> {
-                self.callable_parameter_default_providers.get(id)
+                self.positions.get(&self.callable_parameter_default_providers, id)
             }
 
             /// Returns synthesized struct-field default providers in stable ID order.
             pub fn struct_field_default_providers(&self) -> &[StructFieldDefaultProviderSymbol] {
-                self.struct_field_default_providers.records()
+                &self.struct_field_default_providers
             }
 
             /// Returns a struct-field provider through checked exact-ID access.
@@ -474,14 +492,14 @@ macro_rules! define_symbol_graph {
                 &self,
                 id: StructFieldDefaultProviderSymbolId,
             ) -> Option<&StructFieldDefaultProviderSymbol> {
-                self.struct_field_default_providers.get(id)
+                self.positions.get(&self.struct_field_default_providers, id)
             }
 
             /// Returns synthesized union-payload default providers in stable ID order.
             pub fn union_payload_default_providers(
                 &self,
             ) -> &[UnionPayloadDefaultProviderSymbol] {
-                self.union_payload_default_providers.records()
+                &self.union_payload_default_providers
             }
 
             /// Returns a union-payload provider through checked exact-ID access.
@@ -489,19 +507,18 @@ macro_rules! define_symbol_graph {
                 &self,
                 id: UnionPayloadDefaultProviderSymbolId,
             ) -> Option<&UnionPayloadDefaultProviderSymbol> {
-                self.union_payload_default_providers.get(id)
+                self.positions.get(&self.union_payload_default_providers, id)
             }
 
             $(
                 #[doc = concat!("Returns all `", stringify!($variant), "` records in stable identity order.")]
                 pub fn $plural(&self) -> &[crate::$record] {
-                    self.$plural.records()
+                    &self.$plural
                 }
 
                 #[doc = concat!("Returns a `", stringify!($variant), "` record through checked exact-ID access.")]
                 pub fn $singular(&self, id: crate::$id) -> Option<&crate::$record> {
-                    self.$plural
-                        .get(id)
+                    self.positions.get(&self.$plural, id)
                         .or_else(|| {
                             SymbolProvider::<crate::$id>::symbol(
                                 self.compiler_known.as_ref(),
@@ -582,6 +599,35 @@ mod tests {
 
         assert_send_sync::<SymbolGraph>();
         assert_send_sync::<super::SymbolGraphRoots>();
+    }
+
+    #[test]
+    fn every_symbol_is_found_by_its_key() {
+        let source = "module app.parts;\n\
+            struct Pair<T>\n{\n    first: T;\n    second: i32 = 2;\n}\n\
+            union Shape\n{\n    Circle(radius: i32 = 1);\n    Empty;\n}\n\
+            trait Sized\n{\n    func size() -> i32;\n}\n\
+            impl<T> Sized for Pair<T>\n{\n    func size() -> i32\n    {\n        return 1;\n    }\n}\n\
+            predicate Small(value: i32) = value < 3;\n\
+            func main(value: i32 = 1)\n{\n}\n";
+
+        let table = crate::test_support::declaration_table(&[source]);
+        let package = PackageIdentity::try_new("test.package").expect("the package identity must be valid");
+        let syntax = bray_syntax::SyntaxTree::compilation_unit([]);
+        let graph = SymbolGraph::build_source(package, &table, &syntax).expect("the symbol graph must build");
+
+        assert!(
+            graph
+                .receiver_parameters()
+                .iter()
+                .any(|receiver| receiver.key().package_identity().is_some())
+        );
+
+        for symbol in graph.symbols() {
+            let key = graph.symbol_key(symbol).expect("each symbol must have a key");
+
+            assert_eq!(graph.symbol_for_key(key), Some(symbol), "{key:?}");
+        }
     }
 
     #[test]
