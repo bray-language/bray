@@ -1,5 +1,6 @@
 use bray_diagnostics::{DiagnosticInterfaceDeclarationRule as Rule, DiagnosticInterfaceSemanticSubject as Subject};
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use bray_symbols::{SemanticReference, SemanticValue};
 
@@ -20,24 +21,37 @@ use crate::{
     ValidatedInterfaceSection,
 };
 
+/// Returns nothing for an owner without records of the kind.
 pub(in crate::semantic::codec::decoding) fn decode_selected_record_graph(
     sections: &[ValidatedInterfaceSection<'_>],
     surface: &PackageInterfaceSurface,
     owner: InterfaceSymbolId,
     kind: InterfaceSemanticRecordKind,
-    context: SemanticDecodeContext,
-) -> Result<InterfaceSemantics, InterfaceValidationError> {
+    mut context: SemanticDecodeContext,
+) -> Result<Option<InterfaceSemantics>, InterfaceValidationError> {
     let limits = context.limits();
+    let directory = read_directory(sections, &mut context)?;
+    let requested = requested_records(&directory, owner, kind)?;
 
-    let records = select_records(sections, owner, kind, context, |builder| {
-        builder.include_requested_semantics(kind)
-    })?;
+    if requested.is_empty() {
+        return Ok(None);
+    }
 
-    let semantics = remap_selected_records(records)?;
+    let tables = SelectedTables::read(sections, kind, &mut context)?;
+    let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
+
+    for record in requested {
+        builder.enqueue(record);
+    }
+
+    builder.include_pending_records()?;
+    builder.include_execution_signature_contracts()?;
+
+    let semantics = remap_selected_records(builder.records)?;
 
     semantics.validate(surface, limits)?;
 
-    Ok(semantics)
+    Ok(Some(semantics))
 }
 
 /// Decodes the closure of the interface values that one executable template references.
@@ -52,7 +66,7 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_template_values(
 
     let limits = context.limits();
 
-    let records = select_records(sections, owner, VALUE_SELECTION, context, |builder| {
+    let records = select_values(sections, owner, context, |builder| {
         for (table, record) in [
             (TemplateTable::Type, PendingRecord::Type as fn(u32) -> PendingRecord),
             (TemplateTable::ConstantValue, PendingRecord::ConstantValue),
@@ -87,7 +101,7 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_checked_template(
 ) -> Result<(InterfaceSemantics, InterfaceCheckedTemplate), InterfaceValidationError> {
     let limits = context.limits();
 
-    let records = select_records(sections, owner, VALUE_SELECTION, context, |builder| {
+    let records = select_values(sections, owner, context, |builder| {
         builder.include_value(template);
 
         builder.include_pending_records()
@@ -103,24 +117,150 @@ pub(in crate::semantic::codec::decoding) fn decode_selected_checked_template(
 /// Selects no records but values. Every selection reads their tables.
 const VALUE_SELECTION: InterfaceSemanticRecordKind = InterfaceSemanticRecordKind::GenericConstraint;
 
-fn select_records(
+fn select_values(
     sections: &[ValidatedInterfaceSection<'_>],
     owner: InterfaceSymbolId,
-    kind: InterfaceSemanticRecordKind,
     mut context: SemanticDecodeContext,
     include: impl FnOnce(&mut SelectionBuilder<'_, '_>) -> Result<(), InterfaceValidationError>,
 ) -> Result<SelectedRecords, InterfaceValidationError> {
-    let limits = context.limits();
-
-    let directory = bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
-    let directory = directory::decode_semantic_directory(directory, limits, &mut context)?;
-
-    let tables = SelectedTables::read(sections, kind, &mut context)?;
+    let directory = read_directory(sections, &mut context)?;
+    let tables = SelectedTables::read(sections, VALUE_SELECTION, &mut context)?;
     let mut builder = SelectionBuilder::new(tables, context, owner, &directory);
 
     include(&mut builder)?;
 
     Ok(builder.records)
+}
+
+fn read_directory(
+    sections: &[ValidatedInterfaceSection<'_>],
+    context: &mut SemanticDecodeContext,
+) -> Result<Arc<[InterfaceSemanticRecord]>, InterfaceValidationError> {
+    let directory = bundle::required_section(sections, InterfaceSectionTag::SemanticRecordDirectory)?;
+
+    directory::decode_semantic_directory(directory, context.limits(), context)
+}
+
+/// Finds the records that a request for one kind starts with. A symbol can lack a record of an optional kind.
+fn requested_records(
+    directory: &[InterfaceSemanticRecord],
+    owner: InterfaceSymbolId,
+    kind: InterfaceSemanticRecordKind,
+) -> Result<Vec<PendingRecord>, InterfaceValidationError> {
+    use InterfaceSectionTag as Section;
+    use InterfaceSemanticRecordKind as Kind;
+
+    let reference = InterfaceSymbolReference::Local(owner);
+    let all = |kind, section| owned_records(directory, &reference, kind, section);
+    let one = |section| one_owned_record(directory, &reference, kind, section);
+    let optional = |kind, section| optional_owned_record(directory, &reference, kind, section);
+
+    let mut records = Vec::new();
+
+    match kind {
+        Kind::GenericConstraint => {
+            records.extend(all(kind, Section::Contracts)?.map(PendingRecord::Constraint));
+        }
+        Kind::GenericDeclaration => {
+            records.extend(all(Kind::GenericConstraint, Section::Contracts)?.map(PendingRecord::Constraint));
+            records.extend(optional(kind, Section::DeclarationSemantics)?.map(PendingRecord::GenericDeclaration));
+        }
+        Kind::Implementation => {
+            records.extend(all(Kind::GenericConstraint, Section::Contracts)?.map(PendingRecord::Constraint));
+            records.push(PendingRecord::Implementation(one(Section::Implementations)?));
+            records.extend(all(Kind::TargetProperty, Section::TargetDependencies)?.map(PendingRecord::Target));
+        }
+        Kind::CallableSignature => {
+            records.push(PendingRecord::CallableSignature(one(Section::DeclarationSemantics)?, owner));
+        }
+        Kind::CallableContracts => {
+            records.push(PendingRecord::CallableContract(one(Section::Contracts)?, owner));
+        }
+        Kind::CallFacts => {
+            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::CallFacts));
+        }
+        Kind::TypeRequirements => {
+            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::TypeRequirements));
+        }
+        Kind::TraitRefinement => {
+            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::TraitRefinement));
+        }
+        Kind::GenericNeeds => {
+            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::GenericNeeds));
+        }
+        Kind::DeclaredType => {
+            records.push(PendingRecord::DeclaredType(one(Section::DeclarationSemantics)?));
+        }
+        Kind::CallableParameterDefault => {
+            records.push(PendingRecord::CallableParameterDefault(one(Section::DeclarationSemantics)?));
+        }
+        // Validation pairs the definition of a predicate with its template.
+        Kind::PredicateDefinition => {
+            records.push(PendingRecord::PredicateDefinition(one(Section::DeclarationSemantics)?));
+
+            records.extend(
+                all(Kind::DeclarationTemplate, Section::DeclarationTemplates)?.map(PendingRecord::DeclarationTemplate),
+            );
+        }
+        Kind::DeclarationTemplate => {
+            records.extend(
+                optional(Kind::PredicateDefinition, Section::DeclarationSemantics)?
+                    .map(PendingRecord::PredicateDefinition),
+            );
+
+            records.extend(all(kind, Section::DeclarationTemplates)?.map(PendingRecord::DeclarationTemplate));
+        }
+        Kind::TypeRepresentation => {
+            records.extend(all(kind, Section::DeclarationSemantics)?.map(PendingRecord::TypeRepresentation));
+        }
+        Kind::TargetProperty => {
+            records.extend(all(kind, Section::TargetDependencies)?.map(PendingRecord::Target));
+        }
+        Kind::Abi => records.push(PendingRecord::Abi(one(Section::TargetDependencies)?)),
+        Kind::Runtime => records.push(PendingRecord::Runtime(one(Section::TargetDependencies)?)),
+    }
+
+    Ok(records)
+}
+
+fn owned_records(
+    directory: &[InterfaceSemanticRecord],
+    owner: &InterfaceSymbolReference,
+    kind: InterfaceSemanticRecordKind,
+    section: InterfaceSectionTag,
+) -> Result<impl ExactSizeIterator<Item = u32>, InterfaceValidationError> {
+    let entries = directory::records_for_owner(directory, owner, kind);
+
+    if entries.iter().any(|entry| entry.section() != section) {
+        return Err(directory_rule(Rule::DirectoryRecordSection, owner));
+    }
+
+    Ok(entries.iter().map(InterfaceSemanticRecord::record))
+}
+
+fn optional_owned_record(
+    directory: &[InterfaceSemanticRecord],
+    owner: &InterfaceSymbolReference,
+    kind: InterfaceSemanticRecordKind,
+    section: InterfaceSectionTag,
+) -> Result<Option<u32>, InterfaceValidationError> {
+    let mut records = owned_records(directory, owner, kind, section)?;
+
+    if records.len() > 1 {
+        return Err(directory_rule(Rule::DirectoryRecordDuplicate, owner));
+    }
+
+    Ok(records.next())
+}
+
+fn one_owned_record(
+    directory: &[InterfaceSemanticRecord],
+    owner: &InterfaceSymbolReference,
+    kind: InterfaceSemanticRecordKind,
+    section: InterfaceSectionTag,
+) -> Result<u32, InterfaceValidationError> {
+    optional_owned_record(directory, owner, kind, section)?
+        .ok_or_else(|| directory_rule(Rule::DirectoryRecordMissing, owner))
 }
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -177,173 +317,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             records: SelectedRecords::new(),
             directory,
         }
-    }
-
-    fn include_requested_semantics(
-        &mut self,
-        kind: InterfaceSemanticRecordKind,
-    ) -> Result<(), InterfaceValidationError> {
-        let InterfaceSymbolReference::Local(owner) = self.owner else {
-            unreachable!("selected semantics belong to a local interface symbol");
-        };
-
-        if matches!(
-            kind,
-            InterfaceSemanticRecordKind::GenericConstraint
-                | InterfaceSemanticRecordKind::GenericDeclaration
-                | InterfaceSemanticRecordKind::Implementation
-        ) {
-            for index in
-                self.record_indexes(InterfaceSemanticRecordKind::GenericConstraint, InterfaceSectionTag::Contracts)?
-            {
-                self.enqueue(PendingRecord::Constraint(index));
-            }
-        }
-
-        if kind == InterfaceSemanticRecordKind::CallableSignature {
-            let index = self.one_record_index(
-                InterfaceSemanticRecordKind::CallableSignature,
-                InterfaceSectionTag::DeclarationSemantics,
-            )?;
-
-            self.enqueue(PendingRecord::CallableSignature(index, owner));
-        }
-
-        if kind == InterfaceSemanticRecordKind::CallableContracts {
-            let index = self.one_record_index(kind, InterfaceSectionTag::Contracts)?;
-
-            self.enqueue(PendingRecord::CallableContract(index, owner));
-        }
-
-        if kind == InterfaceSemanticRecordKind::CallFacts
-            && let Some(index) = self.optional_record_index(kind, InterfaceSectionTag::Contracts)?
-        {
-            self.enqueue(PendingRecord::CallFacts(index));
-        }
-
-        if kind == InterfaceSemanticRecordKind::TypeRequirements
-            && let Some(index) = self.optional_record_index(kind, InterfaceSectionTag::Contracts)?
-        {
-            self.enqueue(PendingRecord::TypeRequirements(index));
-        }
-
-        if kind == InterfaceSemanticRecordKind::TraitRefinement
-            && let Some(index) = self.optional_record_index(kind, InterfaceSectionTag::Contracts)?
-        {
-            self.enqueue(PendingRecord::TraitRefinement(index));
-        }
-
-        if kind == InterfaceSemanticRecordKind::GenericNeeds
-            && let Some(index) = self.optional_record_index(kind, InterfaceSectionTag::Contracts)?
-        {
-            self.enqueue(PendingRecord::GenericNeeds(index));
-        }
-
-        if kind == InterfaceSemanticRecordKind::GenericDeclaration {
-            let index = self.optional_record_index(
-                InterfaceSemanticRecordKind::GenericDeclaration,
-                InterfaceSectionTag::DeclarationSemantics,
-            )?;
-
-            if let Some(index) = index {
-                self.enqueue(PendingRecord::GenericDeclaration(index));
-            }
-        }
-
-        if kind == InterfaceSemanticRecordKind::DeclaredType {
-            let index = self.one_record_index(
-                InterfaceSemanticRecordKind::DeclaredType,
-                InterfaceSectionTag::DeclarationSemantics,
-            )?;
-
-            self.enqueue(PendingRecord::DeclaredType(index));
-        }
-
-        if kind == InterfaceSemanticRecordKind::CallableParameterDefault {
-            let index = self.one_record_index(kind, InterfaceSectionTag::DeclarationSemantics)?;
-
-            self.enqueue(PendingRecord::CallableParameterDefault(index));
-        }
-
-        // Validation pairs the definition of a predicate with its template.
-        if matches!(
-            kind,
-            InterfaceSemanticRecordKind::PredicateDefinition | InterfaceSemanticRecordKind::DeclarationTemplate
-        ) {
-            let index = self.optional_record_index(
-                InterfaceSemanticRecordKind::PredicateDefinition,
-                InterfaceSectionTag::DeclarationSemantics,
-            )?;
-
-            match index {
-                Some(index) => self.enqueue(PendingRecord::PredicateDefinition(index)),
-                None if kind == InterfaceSemanticRecordKind::PredicateDefinition => {
-                    return Err(self.directory_rule(Rule::DirectoryRecordMissing));
-                }
-                None => {}
-            }
-
-            for index in self.record_indexes(
-                InterfaceSemanticRecordKind::DeclarationTemplate,
-                InterfaceSectionTag::DeclarationTemplates,
-            )? {
-                self.enqueue(PendingRecord::DeclarationTemplate(index));
-            }
-        }
-
-        if kind == InterfaceSemanticRecordKind::TypeRepresentation {
-            for index in self.record_indexes(
-                InterfaceSemanticRecordKind::TypeRepresentation,
-                InterfaceSectionTag::DeclarationSemantics,
-            )? {
-                self.enqueue(PendingRecord::TypeRepresentation(index));
-            }
-        }
-
-        if kind == InterfaceSemanticRecordKind::Implementation {
-            let indexes = self.record_indexes(
-                InterfaceSemanticRecordKind::Implementation,
-                InterfaceSectionTag::Implementations,
-            )?;
-
-            let index = match indexes.as_slice() {
-                [index] => *index,
-                [] => return Err(self.directory_rule(Rule::DirectoryRecordMissing)),
-                _ => return Err(self.directory_rule(Rule::DirectoryRecordDuplicate)),
-            };
-
-            self.enqueue(PendingRecord::Implementation(index));
-        }
-
-        if matches!(
-            kind,
-            InterfaceSemanticRecordKind::Implementation | InterfaceSemanticRecordKind::TargetProperty
-        ) {
-            for index in self.record_indexes(
-                InterfaceSemanticRecordKind::TargetProperty,
-                InterfaceSectionTag::TargetDependencies,
-            )? {
-                self.enqueue(PendingRecord::Target(index));
-            }
-        }
-
-        if kind == InterfaceSemanticRecordKind::Abi {
-            let index = self.one_record_index(kind, InterfaceSectionTag::TargetDependencies)?;
-
-            self.enqueue(PendingRecord::Abi(index));
-        }
-
-        if kind == InterfaceSemanticRecordKind::Runtime {
-            let index =
-                self.one_record_index(InterfaceSemanticRecordKind::Runtime, InterfaceSectionTag::TargetDependencies)?;
-
-            self.enqueue(PendingRecord::Runtime(index));
-        }
-
-        self.include_pending_records()?;
-        self.include_execution_signature_contracts()?;
-
-        Ok(())
     }
 
     /// Execution validation pairs a signature whose callable type carries execution
@@ -431,54 +404,6 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         Ok(())
     }
 
-    fn record_indexes(
-        &self,
-        kind: InterfaceSemanticRecordKind,
-        section: InterfaceSectionTag,
-    ) -> Result<Vec<u32>, InterfaceValidationError> {
-        let entries = directory::records_for_owner(self.directory, &self.owner, kind);
-
-        let mut indexes = Vec::new();
-
-        for entry in entries {
-            if entry.section() != section {
-                return Err(self.directory_rule(Rule::DirectoryRecordSection));
-            }
-
-            indexes.push(entry.record());
-        }
-
-        Ok(indexes)
-    }
-
-    fn one_record_index(
-        &self,
-        kind: InterfaceSemanticRecordKind,
-        section: InterfaceSectionTag,
-    ) -> Result<u32, InterfaceValidationError> {
-        let indexes = self.record_indexes(kind, section)?;
-
-        match indexes.as_slice() {
-            [index] => Ok(*index),
-            [] => Err(self.directory_rule(Rule::DirectoryRecordMissing)),
-            _ => Err(self.directory_rule(Rule::DirectoryRecordDuplicate)),
-        }
-    }
-
-    fn optional_record_index(
-        &self,
-        kind: InterfaceSemanticRecordKind,
-        section: InterfaceSectionTag,
-    ) -> Result<Option<u32>, InterfaceValidationError> {
-        let indexes = self.record_indexes(kind, section)?;
-
-        match indexes.as_slice() {
-            [] => Ok(None),
-            [index] => Ok(Some(*index)),
-            _ => Err(self.directory_rule(Rule::DirectoryRecordDuplicate)),
-        }
-    }
-
     /// Schedules the single signature or contract record owned by a local callable.
     pub(super) fn enqueue_owned_record(
         &mut self,
@@ -495,19 +420,9 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
             _ => unreachable!("only callable signatures and contracts join an execution proof graph"),
         };
 
-        let owner_reference = InterfaceSymbolReference::Local(owner);
+        let index = one_owned_record(self.directory, &InterfaceSymbolReference::Local(owner), kind, section)?;
 
-        let entry = match directory::records_for_owner(self.directory, &owner_reference, kind) {
-            [entry] => entry,
-            [] => return Err(directory_rule(Rule::DirectoryRecordMissing, &owner_reference)),
-            _ => return Err(directory_rule(Rule::DirectoryRecordDuplicate, &owner_reference)),
-        };
-
-        if entry.section() != section {
-            return Err(directory_rule(Rule::DirectoryRecordSection, &owner_reference));
-        }
-
-        self.enqueue(record(entry.record(), owner));
+        self.enqueue(record(index, owner));
 
         Ok(())
     }

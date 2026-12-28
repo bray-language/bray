@@ -214,13 +214,14 @@ impl ValidatedPackageInterface {
         )
     }
 
-    /// Decodes the records of one kind that a symbol owns, with everything that they refer to.
+    /// Decodes the records of one kind that a symbol owns, with everything that they refer to. Returns nothing when the
+    /// symbol owns no such record.
     pub fn decode_selected_semantic_graph(
         &self,
         surface: &crate::PackageInterfaceSurface,
         owner: bray_symbols::InterfaceSymbolId,
         kind: crate::InterfaceSemanticRecordKind,
-    ) -> Result<crate::InterfaceSemantics, InterfaceValidationError> {
+    ) -> Result<Option<crate::InterfaceSemantics>, InterfaceValidationError> {
         let sections = self.sections_by_tag(crate::semantic::selected_semantic_sections(kind))?;
 
         crate::semantic::decode_selected_semantic_graph(
