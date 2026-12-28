@@ -1,7 +1,6 @@
 @target(target.platform.native_threads)
 trusted internal module bray.runtime.bootstrap.outgoing;
 
-using core.target;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
@@ -39,6 +38,24 @@ trusted internal func admission(
 trusted internal func accept(pos bundle: bray.runtime.bootstrap.storage.Bundle) -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access())
 {
+    if !trusted bray.runtime.bootstrap.reserve_records(bundle.records)
+    {
+        return false;
+    }
+
+    if bundle.descriptors.length() == 0 || trusted accept_frames(bundle.descriptors)
+    {
+        return true;
+    }
+
+    trusted bray.runtime.bootstrap.return_records(bundle.records);
+
+    return false;
+}
+
+trusted func accept_frames(pos descriptors: &[bray.runtime.bootstrap.storage.Descriptor]) -> bool
+    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
+{
     let mut prepared = bray.runtime.bootstrap.pool.growth.empty();
 
     while true
@@ -47,7 +64,11 @@ trusted internal func accept(pos bundle: bray.runtime.bootstrap.storage.Bundle) 
         {
             let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
-            yield match consume accept_locked(guard.get_mut(), bundle, prepared = &mut prepared)
+            yield match consume bray.runtime.bootstrap.storage.reserve_bundle(
+                guard.get_mut(),
+                descriptors,
+                prepared = &mut prepared
+            )
             {
                 case Ok(accepted) { return accepted; }
                 case Error(request) { yield request; }
@@ -61,50 +82,6 @@ trusted internal func accept(pos bundle: bray.runtime.bootstrap.storage.Bundle) 
     }
 }
 
-trusted internal func accept_locked(
-    pos pool: &mut bray.runtime.bootstrap.ReportPool,
-    pos bundle: bray.runtime.bootstrap.storage.Bundle,
-    prepared: &mut bray.runtime.bootstrap.pool.growth.Prepared
-) -> Result<bool, bray.runtime.bootstrap.pool.growth.Request>
-{
-    let maximum: usize = usize.MAX;
-
-    if bundle.records > maximum - pool.credits
-    {
-        return Ok(false);
-    }
-
-    let requested = pool.credits + bundle.records;
-
-    match consume bray.runtime.bootstrap.reserve_records(pool, count = requested, prepared = prepared)
-    {
-        case Ok(ready)
-        {
-            if !ready
-            {
-                return Ok(false);
-            }
-        }
-        case Error(request) { return Error(request); }
-    }
-
-    match consume bray.runtime.bootstrap.storage.reserve_bundle(pool, bundle.descriptors, prepared = prepared)
-    {
-        case Ok(ready)
-        {
-            if !ready
-            {
-                return Ok(false);
-            }
-        }
-        case Error(request) { return Error(request); }
-    }
-
-    pool.credits += bundle.records;
-
-    return Ok(true);
-}
-
 @abi(c)
 trusted internal func discharge(pos pointer: DataPointer<bray.runtime.bootstrap.storage.Bundle>)
     requires(
@@ -113,17 +90,20 @@ trusted internal func discharge(pos pointer: DataPointer<bray.runtime.bootstrap.
         trusted core.memory.initialized_as<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
         trusted core.memory.aligned_for<bray.runtime.bootstrap.storage.Bundle>(pointer = pointer),
     )
-    uses(raw_memory, intrinsic)
+    uses(raw_memory)
 {
     let bundle = trusted std.memory.read<bray.runtime.bootstrap.storage.Bundle>(pointer);
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-    let pool = guard.get_mut();
 
-    if bundle.records > pool.credits
+    if bundle.descriptors.length() != 0
     {
-        trusted core.target.abort();
+        let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+
+        bray.runtime.bootstrap.storage.discharge_bundle(
+            guard.get_mut(),
+            bundle.descriptors,
+            acquired = bundle.descriptors.length()
+        );
     }
 
-    bray.runtime.bootstrap.storage.discharge_bundle(pool, bundle.descriptors, acquired = bundle.descriptors.length());
-    pool.credits -= bundle.records;
+    trusted bray.runtime.bootstrap.return_records(bundle.records);
 }

@@ -172,5 +172,5 @@ trusted internal func destroy(
         block = trusted core.target.expose_address<bray.runtime.bootstrap.activation.Header>(cursor.pointer)
     );
 
-    return bray.runtime.bootstrap.recycle_unused(pool, records);
+    return trusted bray.runtime.bootstrap.recycle_unused(pool, records);
 }

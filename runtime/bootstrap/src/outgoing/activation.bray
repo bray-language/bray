@@ -5,18 +5,9 @@ using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
 
-// Takes the record that a cleanup action secured for its failure.
+// Keeps the record that a cleanup action secured with the report of its failure.
 @abi(c)
-trusted internal func activation() -> usize
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access())
-{
-    let mut guard = trusted bray.runtime.bootstrap.pool.lock();
-
-    return bray.runtime.bootstrap.activate_records(guard.get_mut(), count = 1).head;
-}
-
-@abi(c)
-trusted internal func retirement(pos handle: usize, outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
+trusted internal func retention(pos outcome: DataPointer<bray.runtime.bootstrap.ReportOutcome>)
     requires(
         trusted bray.runtime.bootstrap.pool.protocol_access(),
         trusted core.memory.valid_write<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome, count = 1),
@@ -25,7 +16,14 @@ trusted internal func retirement(pos handle: usize, outcome: DataPointer<bray.ru
         trusted core.memory.initialized_as<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome)
     )
 {
-    trusted bray.runtime.bootstrap.recycle_reservation(trusted keep_reservation(handle, outcome = outcome));
+    let reserved =
+    {
+        let mut guard = trusted bray.runtime.bootstrap.pool.lock();
+
+        yield (trusted bray.runtime.bootstrap.activate_secured(guard.get_mut())).head;
+    };
+
+    trusted bray.runtime.bootstrap.recycle_reservation(trusted keep_reservation(reserved, outcome = outcome));
 }
 
 // Takes the storage and the record that a frame secured before.
@@ -62,7 +60,7 @@ trusted internal func take_claim(
     return
     {
         address = bray.runtime.bootstrap.storage.take_block(pool, descriptor),
-        record = bray.runtime.bootstrap.activate_records(pool, count = 1).head
+        record = (trusted bray.runtime.bootstrap.activate_secured(pool)).head
     };
 }
 

@@ -19,6 +19,9 @@ trusted internal predicate protocol_access();
 internal struct ReportDomain
 {
     pool: std.sync.SpinLock<bray.runtime.bootstrap.ReportPool>;
+    // How many free records no owner has secured. An owner whose record already left the pool counts twice until it ends,
+    // so the number can be negative.
+    spare: core.atomic.Atomic<isize>;
     constructed: core.atomic.Atomic<u64>;
     consumed: core.atomic.Atomic<u64>;
 }
@@ -29,13 +32,12 @@ internal static STORAGE: Uninit<ReportDomain> = internal std.memory.store_withou
             {
                 slabs = none,
                 free = 0,
-                available = 0,
                 total = 0,
-                credits = 0,
                 regions = none,
                 classes = [bray.runtime.bootstrap.storage.empty_class(); bray.runtime.bootstrap.storage.CLASS_COUNT],
             }
         ),
+        spare = core.atomic.initialize<isize>(0),
         constructed = core.atomic.initialize<u64>(0),
         consumed = core.atomic.initialize<u64>(0)
     }
@@ -93,9 +95,8 @@ trusted internal func release() -> bool
             let mut guard = trusted lock();
             let pool = guard.get_mut();
 
-            if pool.credits != 0 || pool.available != pool.total || !bray.runtime.bootstrap.storage.blocks_released(
-                &pool.*
-            )
+            if !bray.runtime.bootstrap.storage.blocks_released(&pool.*) ||
+                !(trusted bray.runtime.bootstrap.retire_spare(total = pool.total))
             {
                 return false;
             }
@@ -111,7 +112,6 @@ trusted internal func release() -> bool
             );
 
             pool.free = 0;
-            pool.available = 0;
             pool.total = 0;
 
             pool.classes = [bray.runtime.bootstrap.storage.empty_class(); bray.runtime.bootstrap.storage.CLASS_COUNT];
@@ -125,7 +125,7 @@ trusted internal func release() -> bool
 
     let pool = guard.get();
 
-    return pool.slabs matches none && pool.regions matches none && pool.credits == 0;
+    return pool.slabs matches none && pool.regions matches none;
 }
 
 trusted internal func report_constructed()
