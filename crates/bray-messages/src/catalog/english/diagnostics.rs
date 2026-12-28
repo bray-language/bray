@@ -1835,6 +1835,12 @@ const CHECKING_MISSING_VIEW_IMPLEMENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(", because the type does not implement the trait"),
 ];
 
+const CHECKING_UNITERABLE_SOURCE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("cannot iterate over a value of type "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+    MessageTemplatePart::Text(", because the type does not implement `Iterable`"),
+];
+
 const CHECKING_UNMET_VIEW_REFINEMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("a value of type "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -2874,6 +2880,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ImportImplementation
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
+        | DiagnosticNoteKind::MoveIterationSource
+        | DiagnosticNoteKind::MakeIteratorIterable
         | DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::BoxDisposableValueInView
         | DiagnosticNoteKind::WriteViewOfTrait
@@ -3145,6 +3153,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         }
         DiagnosticKind::CheckingDifferentValueTypes => MessageTemplate::new(CHECKING_DIFFERENT_VALUE_TYPES),
         DiagnosticKind::CheckingMissingViewImplementation => MessageTemplate::new(CHECKING_MISSING_VIEW_IMPLEMENTATION),
+        DiagnosticKind::CheckingUniterableSource => MessageTemplate::new(CHECKING_UNITERABLE_SOURCE),
         DiagnosticKind::CheckingUnmetViewRefinement => MessageTemplate::new(CHECKING_UNMET_VIEW_REFINEMENT),
         DiagnosticKind::CheckingImplementationNotImported => MessageTemplate::new(CHECKING_IMPLEMENTATION_NOT_IMPORTED),
         DiagnosticKind::CheckingForeignInherentImplementation => {
@@ -4133,6 +4142,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
+        | DiagnosticNoteKind::MoveIterationSource
+        | DiagnosticNoteKind::MakeIteratorIterable
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
         | DiagnosticNoteKind::MeetTraitConstraints
         | DiagnosticNoteKind::ConstrainRefinedTrait
@@ -4367,6 +4378,12 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         )]),
         DiagnosticNoteKind::StoreValueBeforeLoop => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a loop consumes a value that has no name, and a loop can only borrow a value of this type. Store the value in a variable first, and loop over the variable",
+        )]),
+        DiagnosticNoteKind::MoveIterationSource => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a loop borrows a value that has a name, and a loop can only consume a value of this type. Write `move` before the source",
+        )]),
+        DiagnosticNoteKind::MakeIteratorIterable => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the type implements `Iterator`, so it can be its own cursor. Implement `Iterable` for it with an `iterate` function that returns `self`",
         )]),
         DiagnosticNoteKind::ImplementForSatisfyingTypes => MessageTemplate::new(NOTE_IMPLEMENT_FOR_SATISFYING_TYPES),
         DiagnosticNoteKind::MeetTraitConstraints => MessageTemplate::new(NOTE_MEET_TRAIT_CONSTRAINTS),

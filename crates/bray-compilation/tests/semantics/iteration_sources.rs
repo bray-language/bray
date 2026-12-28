@@ -74,6 +74,68 @@ fn a_loop_borrows_a_source_that_an_access_path_names() {
 }
 
 #[test]
+fn a_source_that_no_loop_can_take_points_to_what_is_missing() {
+    const COUNTER: &str = "module app;
+
+        struct Counter { mut value: i32; }
+
+        impl Counter(Iterator)
+        {
+            type Element = i32;
+
+            mut func next() -> i32? { return none; }
+        }
+        ";
+
+    const ITERABLE: &str = "impl Counter(Iterable)
+        {
+            type Element = i32;
+            type Cursor = Counter;
+
+            consume func iterate() -> Counter { return self; }
+        }
+        ";
+
+    for (iterable, source, help) in [
+        ("", "counter", DiagnosticNoteKind::MakeIteratorIterable),
+        ("", "mut counter", DiagnosticNoteKind::MakeIteratorIterable),
+        ("", "move counter", DiagnosticNoteKind::MakeIteratorIterable),
+        (ITERABLE, "counter", DiagnosticNoteKind::MoveIterationSource),
+        (ITERABLE, "mut counter", DiagnosticNoteKind::MoveIterationSource),
+        ("", "number", DiagnosticNoteKind::ImplementTraitOfView),
+    ] {
+        let source_text = format!(
+            "{COUNTER} {iterable} func run() {{
+                let number = 1;
+                let mut counter: Counter = {{ value = 0 }};
+
+                _ = number;
+                counter.value = 1;
+
+                for value in {source} {{ _ = value; }}
+            }}"
+        );
+
+        let compilation = compilation(&source_text);
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUniterableSource);
+
+        let [diagnostic] = diagnostics.errors().collect::<Vec<_>>()[..] else {
+            panic!("{source}: {diagnostics:#?}");
+        };
+
+        let notes = diagnostic.notes().iter().map(|note| note.kind()).collect::<Vec<_>>();
+        let span = diagnostic.primary_span().expect("the error has a place");
+        let place = compilation.text_span(span).range().slice_str(&source_text);
+        let name = source.rsplit(' ').next();
+
+        assert_eq!(notes, [help], "{source}");
+        assert_eq!(place, name, "{source}");
+    }
+}
+
+#[test]
 fn a_type_that_only_a_borrow_can_iterate_has_to_be_stored_first() {
     let declarations = "module app;
 
@@ -97,7 +159,7 @@ fn a_type_that_only_a_borrow_can_iterate_has_to_be_stored_first() {
     let compilation = compilation(&format!("{declarations} func run() {{ for bit in bits() {{ _ = bit; }} }}"));
     let diagnostics = compilation.check_diagnostics();
 
-    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMissingViewImplementation);
+    assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingUniterableSource);
 
     assert!(
         diagnostics
