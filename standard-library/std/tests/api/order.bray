@@ -2,7 +2,6 @@ module bray.standard_library_tests.order;
 
 using std.order;
 using std.testing;
-using std.order.OrderingEquatable;
 
 struct NumberSequence
 {

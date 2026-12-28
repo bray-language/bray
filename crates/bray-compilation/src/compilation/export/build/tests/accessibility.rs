@@ -1039,8 +1039,6 @@ fn inaccessible_trait_candidates_do_not_make_public_member_selection_ambiguous()
             module app;
 
             using example.package.api;
-            using example.package.api.VisibleImpl;
-            using internal example.package.api.HiddenImpl;
 
             func check(pos value: &example.package.api.Value) -> {result}
             {{
@@ -1156,7 +1154,6 @@ fn trait_type_projections_reuse_the_admitted_trait_visibility() {
                 module consumer;
 
                 using {scope_access}example.package.api;
-                using {scope_access}example.package.api.Provided;
                 {acknowledgement}
 
                 internal struct Holder

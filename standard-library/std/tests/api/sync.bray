@@ -4,7 +4,6 @@ using core.atomic;
 using std.atomic;
 using std.memory;
 using std.sync;
-using std.sync.BarrierWaitEquatable;
 using std.task;
 using std.testing;
 

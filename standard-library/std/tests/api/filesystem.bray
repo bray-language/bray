@@ -5,17 +5,11 @@ using std.fs;
 using internal std.fs.PlatformPath;
 using internal std.fs.PreparedPath;
 using internal std.fs.prepare_native_path;
-using internal std.fs.FileReader;
-using internal std.fs.FileWriter;
-using internal std.fs.FileAsyncWriter;
 using std.io;
 using std.memory;
 using internal std.memory.slice_pointer;
 using internal std.platform;
 using internal std.platform.PlatformStatus;
-using std.io.IoErrorKindEquatable;
-using internal std.io.BufferedReaderSourceReader;
-using internal std.io.BufferedWriterSinkWriter;
 using std.path;
 using std.testing;
 

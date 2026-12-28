@@ -168,6 +168,14 @@ macro_rules! define_imported_symbol_skeleton {
                 self.lookup_with_access(owner, name, |_, _| true)
             }
 
+            /// Returns the declarations that an imported module re-exports, in name order, with the visibility of each name.
+            pub fn re_exports(
+                &self,
+                module: ModuleSymbolId,
+            ) -> impl Iterator<Item = (AnySymbolId, MemberVisibility)> {
+                self.lookups.get(&module.into()).into_iter().flat_map(BTreeMap::values).copied()
+            }
+
             /// Resolves an imported name through the caller's accessibility policy.
             pub fn lookup_with_access(
                 &self,

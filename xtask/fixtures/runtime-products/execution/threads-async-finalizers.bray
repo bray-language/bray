@@ -2,7 +2,6 @@ module threads_async_finalizers;
 
 using core.atomic;
 using std.task;
-using std.thread.IdEquatable;
 using std.thread;
 
 static FINISHED: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);

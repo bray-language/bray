@@ -995,7 +995,9 @@ fn associated_constants_keep_provider_witnesses_for_imported_default_extents() {
         r#"
         module app;
 
-        using example.package.api;
+        using example.package.api.Capacity;
+        using example.package.api.Small;
+        using example.package.api.values;
 
         impl ConsumerCapacity = example.package.api.Small(example.package.api.Capacity)
         {
@@ -1150,7 +1152,17 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
         r#"
         module app;
 
-        using example.package.api;
+        using example.package.api.CAPTURED;
+        using example.package.api.First;
+        using example.package.api.Second;
+        using example.package.api.Small;
+        using example.package.api.generated;
+        using example.package.api.literal;
+        using example.package.api.method;
+        using example.package.api.selected;
+        using example.package.api.selected_method;
+        using example.package.api.sum;
+        using example.package.api.values;
 
         impl ConsumerFirst = example.package.api.Small(example.package.api.First)
         {

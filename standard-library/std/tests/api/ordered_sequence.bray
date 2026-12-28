@@ -3,18 +3,10 @@ trusted module bray.standard_library_tests.ordered_sequence;
 using core.atomic;
 using std.bytes;
 using std.collection;
-using std.collection.DequeElementIndex;
-using std.collection.DequeOrderedSequence;
-using std.collection.ListElementIndex;
-using std.collection.ListOrderedSequence;
-using std.collection.ListReadIterable;
 using std.memory;
 using std.numeric;
 using std.order;
 using internal std.order;
-using std.order.ArrayOrderedSequence;
-using internal std.order.InsertionPartSort;
-using std.order.SliceOrderedSequence;
 using std.testing;
 
 /// Orders by the key only, so that the position tells apart the values that compare equal.

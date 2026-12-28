@@ -2,20 +2,6 @@ module bray.standard_library_tests.hash;
 
 using std.collection;
 using std.hash;
-using std.hash.BooleanHashable;
-using std.hash.CharacterHashable;
-using std.hash.I128Hashable;
-using std.hash.I16Hashable;
-using std.hash.I32Hashable;
-using std.hash.I64Hashable;
-using std.hash.I8Hashable;
-using std.hash.IsizeHashable;
-using std.hash.StableHasherSink;
-using std.hash.StringHashable;
-using std.hash.U128Hashable;
-using std.hash.U64Hashable;
-using std.hash.U8Hashable;
-using std.hash.UsizeHashable;
 
 @test
 func stable_hashing_is_deterministic()

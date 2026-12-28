@@ -1,9 +1,6 @@
 trusted module bray.standard_library_tests.ordered_tree;
 
 using std.collection;
-using std.collection.OrderedMapRangeCursorIterator;
-using std.collection.OrderedMapReadCursorIterator;
-using std.collection.OrderedMapReadIterable;
 using std.memory;
 using std.numeric;
 using std.testing;

@@ -254,18 +254,13 @@ Here, `selected` refers to the rice because its quantity is smaller. The functio
 
 Rust usually expresses the three iteration modes through `&items`, `&mut items`, and an owned `items`. Bray puts the choice directly after `in`: ordinary iteration borrows the source, `in mut` borrows it mutably, and `in move` consumes it.
 
-We'll use `std.collection.List<Item>` to own both items. Add these imports after `using std.io`:
+We'll use `std.collection.List<Item>` to own both items. Add this import after `using std.io`:
 
 ```bray
 using std.collection;
-using std.collection.ListReadIterable;
-using std.collection.ListWriteIterable;
-using std.collection.ListMoveIterable;
-using std.collection.MoveCursorIterator;
-using std.collection.ListElementIndex;
 ```
 
-These named implementations provide the list's iteration and indexing operations. We'll explain how they are selected in part 4.
+It also brings in the implementations that let us loop over the list and use an index. We'll explain how that works in part 4.
 
 Add the list after the last use of `selected`:
 

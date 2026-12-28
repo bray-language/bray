@@ -452,7 +452,6 @@ const fn format_english_semantic_data(data: bray_diagnostics::DiagnosticSemantic
         Data::GenericConstraint => "generic constraints",
         Data::GenericSubstitution => "generic substitutions",
         Data::Implementation => "implementations",
-        Data::ImplementationUsing => "implementation using clauses",
         Data::ImportedTemplate => "imported templates",
         Data::IterationProtocol => "iteration protocols",
         Data::IterationSource => "iteration sources",

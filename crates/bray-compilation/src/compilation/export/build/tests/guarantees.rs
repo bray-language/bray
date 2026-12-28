@@ -3524,7 +3524,6 @@ fn recursion_through_imported_generic_code_ends_when_every_call_goes_deeper() {
                 module app;
 
                 using example.package.api;
-                using example.package.api.ListSame;
 
                 union Tree {{ Leaf(pos value: u32); Node(pos children: box example.package.api.List<Tree>); }}
 

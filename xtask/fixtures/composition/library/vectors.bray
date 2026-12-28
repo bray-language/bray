@@ -1,7 +1,6 @@
 module api;
 
 using std.simd;
-using std.simd.SimdAdd;
 
 @copy
 struct Samples

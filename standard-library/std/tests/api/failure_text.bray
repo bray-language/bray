@@ -2,28 +2,12 @@ module bray.standard_library_tests.failure_text;
 
 using std.bytes;
 using std.channel;
-using std.channel.SendErrorFormat;
-using std.channel.SendNowErrorFormat;
 using std.format;
-using std.format.ByteSinkFormatting;
-using std.format.ConversionErrorFormat;
 using std.memory;
 using std.numeric;
-using std.numeric.ParseErrorFormat;
-using std.numeric.RoundingRuleEquatable;
-using std.numeric.RoundingRuleFormat;
 using std.sync;
-using std.sync.LockErrorFormat;
 using std.testing;
 using std.time;
-using std.time.CalendarPeriodFormat;
-using std.time.DateFormat;
-using std.time.DurationFormat;
-using std.time.ParseErrorFormat;
-using std.time.TimeZoneErrorFormat;
-using std.time.TimeZoneFormat;
-using std.time.TimestampFormat;
-using std.time.ZonedDateTimeFormat;
 
 internal func assert_text<Value>(
     pos value: &Value,

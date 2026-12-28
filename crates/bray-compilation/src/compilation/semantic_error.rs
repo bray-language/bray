@@ -256,7 +256,6 @@ pub(crate) enum SemanticDataKind {
     GenericConstraint,
     GenericSubstitution,
     Implementation,
-    ImplementationUsing,
     ImportedTemplate,
     IterationProtocol,
     IterationSource,

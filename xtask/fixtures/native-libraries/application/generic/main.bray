@@ -1,8 +1,14 @@
 module app;
 
-using fixture.base.marks;
+// The two packages have different implementations of one trait for one type, and nothing here needs either.
+using fixture.base.marks.ended_marks;
+using fixture.base.marks.hold_key;
+using fixture.base.marks.own_mark;
+using fixture.base.marks.shared_mark;
 using fixture.base.numbers;
-using fixture.middle.marks;
+using fixture.middle.marks.base_mark;
+using fixture.middle.marks.hold_key;
+using fixture.middle.marks.own_mark;
 using fixture.middle.numbers;
 
 func main() -> i32

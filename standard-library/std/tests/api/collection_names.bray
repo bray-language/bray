@@ -1,32 +1,7 @@
 module bray.standard_library_tests.collection_names;
 
-using std.collection.DequeReadCursorIterator;
-using std.collection.DequeReadIterable;
-using std.collection.HashMapReadCursorFinite;
-using std.collection.HashMapReadCursorIterator;
-using std.collection.HashMapReadIterable;
-using std.collection.HashSetReadCursorFinite;
-using std.collection.HashSetReadCursorIterator;
-using std.collection.HashSetReadIterable;
-using std.collection.ListElementIndex;
-using std.collection.ListMoveIterable;
-using std.collection.ListReadIterable;
-using std.collection.MoveCursorFinite;
-using std.collection.MoveCursorIterator;
-using std.collection.OrderedMapReadCursorFinite;
-using std.collection.OrderedMapReadCursorIterator;
-using std.collection.OrderedMapReadIterable;
-using std.collection.OrderedSetReadCursorFinite;
-using std.collection.OrderedSetReadCursorIterator;
-using std.collection.OrderedSetReadIterable;
-using std.collection.QueueReadIterable;
-using std.collection.StackReadCursorIterator;
-using std.collection.StackReadIterable;
 using std.collection;
-using std.hash.StableHasherSink;
-using std.hash.StringHashable;
-using std.hash.U64Hashable;
-using std.hash.UsizeHashable;
+using std.hash;
 using std.testing;
 
 /// Hides an index from the compiler, so that the program decides when it runs whether the index is out of range.

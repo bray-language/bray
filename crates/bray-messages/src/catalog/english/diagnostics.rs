@@ -1259,7 +1259,8 @@ const CHECKING_OVERLAPPING_IMPLEMENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
     MessageTemplatePart::Text(" for "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
-    MessageTemplatePart::Text(" overlaps another participating implementation"),
+    MessageTemplatePart::Text(" overlaps another implementation for "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ConflictingType),
 ];
 
 const CHECKING_UNGROUPED_IMPLEMENTATION_OVERLOADS: &[MessageTemplatePart] = &[
@@ -1267,7 +1268,9 @@ const CHECKING_UNGROUPED_IMPLEMENTATION_OVERLOADS: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::InterfaceSymbolIdentity),
     MessageTemplatePart::Text(" for "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
-    MessageTemplatePart::Text(" conflicts with an implementation outside its overload family"),
+    MessageTemplatePart::Text(" conflicts with the implementation for "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ConflictingType),
+    MessageTemplatePart::Text(", which is outside its overload family"),
 ];
 
 const CHECKING_INVALID_IMPLEMENTATION_OVERLOAD_HEADER: &[MessageTemplatePart] = &[
@@ -2288,7 +2291,7 @@ const NOTE_BLOCK_END_GIVES_UNIT: &[MessageTemplatePart] = &[MessageTemplatePart:
 )];
 
 const NOTE_IMPLEMENT_TRAIT_OF_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "implement the trait for this type, or use a value of a type that implements it. A named implementation of another package needs a `using` declaration for it here, and an implementation with a `with(...)` clause only applies where its conditions hold",
+    "implement the trait for this type, or use a value of a type that implements it. An implementation of another package needs a `using` declaration for its module here, and an implementation with a `with(...)` clause only applies where its conditions hold",
 )];
 
 const NOTE_GUARD_INTEGER_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2296,7 +2299,7 @@ const NOTE_GUARD_INTEGER_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePa
 )];
 
 const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "a named implementation of another package only counts where it is imported. Add a `using` declaration for it below the module header",
+    "an implementation of another package only counts when a `using` declaration covers it. Add a `using` declaration for its module below the module header",
 )];
 
 const NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2542,7 +2545,7 @@ const NOTE_ADD_BEHAVIOR_OUTSIDE_TYPE: &[MessageTemplatePart] = &[MessageTemplate
     "A package can add members only to the structs and unions that it declares. Write a function that takes the value, or declare a trait and implement it for this type.",
 )];
 const NOTE_SEPARATE_OVERLAPPING_IMPLEMENTATIONS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "Remove one of the two implementations, or make them apply to different types.",
+    "Remove one of the two implementations, narrow the `using` declaration that brings one in, or make them apply to different types.",
 )];
 const NOTE_GROUP_IMPLEMENTATION_OVERLOADS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Name both implementations and list them in one `overload` declaration for this type and trait.",

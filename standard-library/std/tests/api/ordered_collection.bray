@@ -2,18 +2,6 @@ trusted module bray.standard_library_tests.ordered_collection;
 
 using std.bytes;
 using std.collection;
-using std.collection.OrderedMapMoveCursorIterator;
-using std.collection.OrderedMapMoveIterable;
-using std.collection.OrderedMapRangeCursorIterator;
-using std.collection.OrderedMapReadCursorIterator;
-using std.collection.OrderedMapReadIterable;
-using std.collection.OrderedMapWriteCursorIterator;
-using std.collection.OrderedMapWriteIterable;
-using std.collection.OrderedSetMoveCursorIterator;
-using std.collection.OrderedSetMoveIterable;
-using std.collection.OrderedSetRangeCursorIterator;
-using std.collection.OrderedSetReadCursorIterator;
-using std.collection.OrderedSetReadIterable;
 using std.testing;
 
 struct OwnedOrderedValue

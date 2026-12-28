@@ -1,10 +1,6 @@
 module bray.standard_library_tests.list;
 
 using std.collection;
-using std.collection.ListElementIndex;
-using std.collection.ListMutableElementIndex;
-using std.collection.ListMutableSliceIndex;
-using std.collection.ListSliceIndex;
 using std.testing;
 
 /// Creates a list with the numbers below `count` in order.

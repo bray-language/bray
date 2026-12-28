@@ -226,7 +226,7 @@ When you need to handle an output failure, use a writer. The writer operations r
 For example, this standalone helper writes and flushes a message:
 
 ```bray
-using std.io.StandardOutputWriter;
+using std.io;
 
 func write_message(pos text: string) -> Result<unit, std.io.IoError>
 {

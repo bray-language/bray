@@ -13,8 +13,6 @@ pub(super) const SHORTEST: Workload = Workload {
     source: r#"module format_real_shortest;
 
 using std.format;
-using std.format.R64Format;
-using std.format.FixedSinkFormatting;
 
 func main()
 {
@@ -60,8 +58,6 @@ pub(super) const PRECISION: Workload = Workload {
     source: r#"module format_real_precision;
 
 using std.format;
-using std.format.R64Format;
-using std.format.FixedSinkFormatting;
 
 func main()
 {
@@ -109,8 +105,6 @@ pub(super) const LARGE_WIDTH: Workload = Workload {
     source: r#"module format_real_large_width;
 
 using std.format;
-using std.format.R64Format;
-using std.format.CountingSinkFormatting;
 
 func main()
 {
@@ -152,8 +146,6 @@ pub(super) const COLLECTION: Workload = Workload {
     source: r#"module format_real_collection;
 
 using std.format;
-using std.format.R64Format;
-using std.format.ByteSinkFormatting;
 using std.memory;
 
 func main()
@@ -192,9 +184,7 @@ pub(super) const COMPLEX_WRITER: Workload = Workload {
     source: r#"module format_complex_writer;
 
 using std.format;
-using std.format.C128Format;
 using std.io;
-using std.io.WriterFormattingSink;
 
 struct ValidatingWriter
 {

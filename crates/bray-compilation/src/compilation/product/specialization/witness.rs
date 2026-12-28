@@ -445,26 +445,48 @@ mod tests {
 
     #[test]
     fn an_imported_value_uses_the_implementations_of_its_type() {
-        // An implementation of the consumer satisfies the same constraint, and must not be mixed in.
-        let own = "impl OtherEnding = example.dependency.templates.Child(example.dependency.templates.Ending) { func end() executes(pure, total) {} }";
+        // An implementation of the consumer satisfies the same constraint, and must not be mixed in. A `using` for the
+        // whole module would bring in the one that it replaces.
+        let own = "using example.dependency.templates.Child; using example.dependency.templates.Ending; impl OtherEnding = example.dependency.templates.Child(example.dependency.templates.Ending) { func end() executes(pure, total) {} }";
 
-        for (visibility, declaration) in [("", ""), ("internal ", ""), ("", own)] {
+        let module = "using example.dependency.templates;";
+
+        for (visibility, declarations) in [("", module), ("internal ", module), ("", own)] {
             for end in [
                 "destruct() { self.value.end(); }",
                 "finalize() { self.value.end(); }",
             ] {
-                for body in [
-                    "let owner = example.dependency.templates.make(); _ = owner.peek();",
-                    "example.dependency.templates.finish(example.dependency.templates.make());",
-                    "let owners = [example.dependency.templates.make()]; _ = owners;",
-                    "_ = example.dependency.templates.make_holder();",
-                    "let owner = example.dependency.templates.make_nested(); _ = owner.peek();",
+                for (functions, body) in [
+                    (
+                        ["make"].as_slice(),
+                        "let owner = example.dependency.templates.make(); _ = owner.peek();",
+                    ),
+                    (
+                        ["finish", "make"].as_slice(),
+                        "example.dependency.templates.finish(example.dependency.templates.make());",
+                    ),
+                    (
+                        ["make"].as_slice(),
+                        "let owners = [example.dependency.templates.make()]; _ = owners;",
+                    ),
+                    (["make_holder"].as_slice(), "_ = example.dependency.templates.make_holder();"),
+                    (
+                        ["make_nested"].as_slice(),
+                        "let owner = example.dependency.templates.make_nested(); _ = owner.peek();",
+                    ),
                 ] {
+                    let usings = if declarations == own {
+                        functions
+                            .iter()
+                            .map(|function| format!("using example.dependency.templates.{function};\n"))
+                            .collect()
+                    } else {
+                        String::new()
+                    };
+
                     let consumer = imported_consumer(
                         &ending_library(visibility, end),
-                        &format!(
-                            "module app;\n\nusing example.dependency.templates;\n\n{declaration}\n\nfunc main()\n{{\n{body}\n}}\n"
-                        ),
+                        &format!("module app;\n\n{declarations}\n{usings}\n\nfunc main()\n{{\n{body}\n}}\n"),
                     );
 
                     let reachability = reachability_for_compilation(
@@ -547,7 +569,6 @@ mod tests {
                 module app;
 
                 using example.dependency.templates;
-                using example.dependency.templates.WalkerVisitor;
 
                 func main()
                 {
@@ -666,7 +687,6 @@ mod tests {
             format!(
                 r#"
                 module app;
-                using example.dependency.templates;
                 {declarations}
 
                 func take(pos owner: example.dependency.templates.Owner<example.dependency.templates.Child>)
@@ -691,12 +711,17 @@ mod tests {
             )
         };
 
-        imported_consumer(&library, &consumer("using example.dependency.templates.ChildEnding;"));
+        imported_consumer(&library, &consumer("using example.dependency.templates;"));
 
         let mixed = unchecked_imported_consumer(
             &library,
             &consumer(
-                "impl OtherEnding = example.dependency.templates.Child(example.dependency.templates.Ending) { func end() executes(pure, total) {} }",
+                "using example.dependency.templates.Child;
+                using example.dependency.templates.Ending;
+                using example.dependency.templates.Owner;
+                using example.dependency.templates.make;
+                impl OtherEnding = example.dependency.templates.Child(example.dependency.templates.Ending)
+                    { func end() executes(pure, total) {} }",
             ),
             &[],
         );

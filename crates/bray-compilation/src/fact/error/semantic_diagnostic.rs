@@ -50,7 +50,6 @@ const fn semantic_data_kind(kind: SemanticDataKind) -> bray_diagnostics::Diagnos
         SemanticDataKind::GenericConstraint => Data::GenericConstraint,
         SemanticDataKind::GenericSubstitution => Data::GenericSubstitution,
         SemanticDataKind::Implementation => Data::Implementation,
-        SemanticDataKind::ImplementationUsing => Data::ImplementationUsing,
         SemanticDataKind::ImportedTemplate => Data::ImportedTemplate,
         SemanticDataKind::IterationProtocol => Data::IterationProtocol,
         SemanticDataKind::IterationSource => Data::IterationSource,

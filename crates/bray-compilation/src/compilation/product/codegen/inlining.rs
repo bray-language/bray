@@ -1047,7 +1047,6 @@ mod tests {
             r"
             module app;
             using example.dependency.adapters;
-            using example.dependency.adapters.SinkWriter;
             func main() {
                 let mut sink: example.dependency.adapters.Sink = { length = 0 };
                 let bytes: [u8; 4] = [1; 4];

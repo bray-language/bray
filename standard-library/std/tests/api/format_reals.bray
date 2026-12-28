@@ -3,12 +3,6 @@ trusted module bray.standard_library_tests.format_reals;
 using core.memory;
 using std.bytes;
 using std.format;
-using std.format.C64Format;
-using std.format.C128Format;
-using std.format.CountingSinkFormatting;
-using std.format.FixedSinkFormatting;
-using std.format.R32Format;
-using std.format.R64Format;
 using std.memory;
 using std.testing;
 

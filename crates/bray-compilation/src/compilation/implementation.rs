@@ -1,6 +1,7 @@
 mod choice;
 mod coherence;
 mod conformance;
+mod coverage;
 mod dispatch;
 mod family;
 mod fulfillment;
