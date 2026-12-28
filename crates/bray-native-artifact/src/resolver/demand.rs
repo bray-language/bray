@@ -45,6 +45,8 @@ pub struct NativeUnitResolver {
     archive_providers: BTreeMap<NonEmptySharedStr, Vec<(usize, usize)>>,
     // Archives whose short import records bind a symbol to a dynamic library export.
     import_providers: BTreeMap<NonEmptySharedStr, Vec<usize>>,
+    // Units that can define a symbol without naming it, which are opaque ones and archives.
+    open_units: Vec<usize>,
     selections: Mutex<BTreeMap<Vec<NativeSymbolContract>, SelectionResult>>,
 }
 
@@ -59,6 +61,7 @@ impl NativeUnitResolver {
         let mut groups: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
         let mut archive_providers: BTreeMap<_, Vec<_>> = BTreeMap::new();
         let mut import_providers: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        let mut open_units = Vec::new();
 
         for (artifact, index) in artifacts.iter().enumerate() {
             let offset = locations.len();
@@ -86,6 +89,8 @@ impl NativeUnitResolver {
                             .or_default()
                             .push((unit_index, definition_index));
                     }
+                } else {
+                    open_units.push(unit_index);
                 }
 
                 if let NativeUnitSummary::LazyArchive { members, imports, .. } = unit.summary() {
@@ -132,6 +137,7 @@ impl NativeUnitResolver {
             groups,
             archive_providers,
             import_providers,
+            open_units,
             selections: Mutex::new(BTreeMap::new()),
         }
     }
@@ -378,7 +384,8 @@ impl NativeUnitResolver {
             }
         }
 
-        for providers in self.providers.values() {
+        // A symbol with one provider has no duplicate.
+        for providers in self.providers.values().filter(|providers| providers.len() > 1) {
             let selected = providers
                 .iter()
                 .filter(|(unit_index, _)| state.reasons.contains_key(unit_index))
@@ -536,12 +543,9 @@ impl NativeUnitResolver {
 
             let mut opaque_terminal = false;
 
-            for unit_index in 0..self.locations.len() {
-                let unit = self.unit(unit_index);
-
-                if matches!(unit.summary(), NativeUnitSummary::Opaque { .. })
-                    || (matches!(unit.summary(), NativeUnitSummary::LazyArchive { .. })
-                        && state.reasons.contains_key(&unit_index))
+            for &unit_index in &self.open_units {
+                if matches!(self.unit(unit_index).summary(), NativeUnitSummary::Opaque { .. })
+                    || state.reasons.contains_key(&unit_index)
                 {
                     opaque_terminal = true;
 
