@@ -20,7 +20,7 @@ use bray_bound_tree::{
     ExpressionCandidateSet,
 };
 
-use super::constraints::admit_candidate;
+use super::constraints::{CandidateRejections, admit_candidate};
 use super::expectation::{defer_callable_selection, nested_callable_target};
 use super::materialize::dependency_progress;
 use super::resolved::ResolvedTemplates;
@@ -37,9 +37,7 @@ pub(super) struct PreparedCall {
     pub(super) generic_candidates: Vec<CallableCandidateTemplate>,
     pub(super) values: Vec<CallableValueCandidateTemplate>,
     pub(super) anonymous_target: Option<(bray_symbols::AnonymousCallableSymbolId, bray_bound_tree::BoundUnitKey)>,
-    /// The hint for a call whose candidates were all left out, from the first candidate whose disproven constraints
-    /// have one, such as an integer arithmetic policy called with a type that isn't an integer type.
-    pub(super) rejection_hint: Option<super::constraints::CandidateRejection>,
+    pub(super) rejections: CandidateRejections,
     /// What the earlier checks of the call resolved.
     pub(super) resolved: RefCell<ResolvedTemplates>,
 }
@@ -170,7 +168,7 @@ where
                 let mut generic_candidates = Vec::new();
                 let mut values = Vec::new();
                 let mut defer_call = false;
-                let mut rejection_hint = None;
+                let mut rejections = CandidateRejections::default();
 
                 let arguments = resolve_candidate_arguments(request, candidates.iter(), &mut diagnostics)?;
 
@@ -217,7 +215,7 @@ where
                                 request,
                                 materialized,
                                 &mut resolved,
-                                &mut rejection_hint,
+                                &mut rejections,
                                 &mut diagnostics,
                             )?;
                         }
@@ -242,7 +240,7 @@ where
                                 request,
                                 materialized,
                                 &mut resolved,
-                                &mut rejection_hint,
+                                &mut rejections,
                                 &mut diagnostics,
                             )?;
                         }
@@ -266,7 +264,7 @@ where
                             nested_callables,
                             &immutable_initializers,
                         )?,
-                        rejection_hint,
+                        rejections,
                         resolved: RefCell::default(),
                     });
                 }
@@ -280,7 +278,7 @@ where
                 generic_candidates: Vec::new(),
                 values: Vec::new(),
                 anonymous_target: None,
-                rejection_hint: None,
+                rejections: CandidateRejections::default(),
                 resolved: RefCell::default(),
             }),
             ExpressionCandidateSet::Callable(CallableCandidateTemplates::Absent {
@@ -300,7 +298,7 @@ where
                         bray_bound_tree::CallableCandidateTemplateState::Visible,
                     )],
                     anonymous_target: None,
-                    rejection_hint: None,
+                    rejections: CandidateRejections::default(),
                     resolved: RefCell::default(),
                 });
             }
@@ -349,7 +347,7 @@ fn prepare_resolved_candidate<C>(
     request: CheckerUnitView<'_, C>,
     materialized: TemplateResolution<CallableCandidate>,
     resolved: &mut Vec<CallableCandidate>,
-    rejection_hint: &mut Option<super::constraints::CandidateRejection>,
+    rejections: &mut CandidateRejections,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, CheckerQueryError<C::UpstreamError>>
 where
@@ -362,7 +360,7 @@ where
         return Ok(true);
     };
 
-    admit_candidate(request, candidate, resolved, rejection_hint, diagnostics)?;
+    admit_candidate(request, candidate, resolved, rejections, diagnostics)?;
 
     Ok(false)
 }

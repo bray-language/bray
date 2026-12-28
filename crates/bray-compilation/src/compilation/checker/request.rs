@@ -63,6 +63,18 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn unimported_implementation(
+        &self,
+        context: &bray_checker::SemanticUnitContext,
+        missing: &[(TypeId, TraitApplicationId)],
+        dependent: &[CheckedConstraintKind],
+    ) -> CheckerQueryResult<Option<(TypeId, bray_symbols::ImplementationSymbolId)>> {
+        self.binding_context
+            .compilation()
+            .unimported_implementation_of_constraints(&self.binding_context, context.key(), missing, dependent)
+            .map_err(checker_query_error)
+    }
+
     fn stated_implementation(
         &self,
         substitution: bray_symbols::GenericSubstitutionId,

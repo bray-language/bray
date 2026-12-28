@@ -190,6 +190,18 @@ pub trait CheckerRequestContext: Sync {
         second: bray_symbols::TypeId,
     ) -> CheckerQueryResult<Option<[bray_symbols::ImplementationSymbolId; 2]>, Self::UpstreamError>;
 
+    /// Returns the first type with an implementation of another package that a `using` declaration has to bring in, so that
+    /// each of the `missing` types implements its trait where the constraints around the unit hold. The `dependent`
+    /// constraints are about what these implementations give, and have to hold with them.
+    ///
+    /// This looks at every implementation of every dependency, so only an error asks for it.
+    fn unimported_implementation(
+        &self,
+        context: &SemanticUnitContext,
+        missing: &[(bray_symbols::TypeId, bray_symbols::TraitApplicationId)],
+        dependent: &[bray_symbols::CheckedConstraintKind],
+    ) -> CheckerQueryResult<Option<(bray_symbols::TypeId, bray_symbols::ImplementationSymbolId)>, Self::UpstreamError>;
+
     /// Returns the implementation that a generic instance states for a requirement of its trait constraints, or `None`
     /// where the current package selects one.
     fn stated_implementation(

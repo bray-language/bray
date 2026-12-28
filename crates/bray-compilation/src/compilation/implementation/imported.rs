@@ -1,8 +1,8 @@
 use bray_binder::{BindingQueryContext, SymbolQueryProvider, can_access_symbol};
 use bray_symbols::{
-    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationRequirementKey, ImplementationSymbolId,
-    MemberLookupResult, NameAccess, ProofOutcome, SymbolKey, SymbolName, SymbolQueryRequest, TraitApplicationId,
-    TypeId,
+    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationInstanceData, ImplementationInstanceId,
+    ImplementationRequirementKey, ImplementationSymbolId, MemberLookupResult, NameAccess, ProofOutcome, SymbolKey,
+    SymbolName, SymbolQueryRequest, TraitApplicationId, TypeId,
 };
 
 use super::index::ImplementationHeader;
@@ -24,6 +24,7 @@ pub(in crate::compilation) enum NeededTrait<'name> {
 #[derive(Clone, Copy, Debug)]
 pub(in crate::compilation) struct UnimportedImplementation {
     pub(in crate::compilation) implementation: ImplementationSymbolId,
+    pub(in crate::compilation) instance: ImplementationInstanceId,
     pub(in crate::compilation) subject: TypeId,
 }
 
@@ -129,8 +130,8 @@ impl Compilation {
             }
 
             for &subject in subjects {
-                if self.header_applies(context, &header, subject, needed, evidence)? {
-                    return Ok(Some(UnimportedImplementation { implementation, subject }));
+                if let Some(instance) = self.applicable_instance(context, &header, subject, needed, evidence)? {
+                    return Ok(Some(UnimportedImplementation { implementation, instance, subject }));
                 }
             }
         }
@@ -138,15 +139,15 @@ impl Compilation {
         Ok(None)
     }
 
-    /// Whether an implementation gives a type the trait that a use needs, with its constraints.
-    fn header_applies(
+    /// Returns the instance of an implementation that gives a type the trait that a use needs, if its constraints hold.
+    fn applicable_instance(
         &self,
         context: &CompilationBindingContext<'_>,
         header: &ImplementationHeader,
         subject: TypeId,
         needed: NeededTrait<'_>,
         evidence: ConstraintEvidence<'_>,
-    ) -> Result<bool, FactQueryError> {
+    ) -> Result<Option<ImplementationInstanceId>, FactQueryError> {
         let cancellation = context.cancellation();
 
         let matched = match needed {
@@ -172,7 +173,7 @@ impl Compilation {
         };
 
         let Some((application, substitution)) = matched else {
-            return Ok(false);
+            return Ok(None);
         };
 
         let requirement = ImplementationRequirementKey::new(subject, application);
@@ -190,6 +191,17 @@ impl Compilation {
             &mut bray_diagnostics::DiagnosticBag::new(),
         )?;
 
-        Ok(outcome == ProofOutcome::Proven)
+        if outcome != ProofOutcome::Proven {
+            return Ok(None);
+        }
+
+        context
+            .semantic_values()
+            .intern_implementation_instance(ImplementationInstanceData::new(
+                candidate.implementation(),
+                candidate.substitution(),
+            ))
+            .map(Some)
+            .map_err(FactQueryError::SemanticValueStore)
     }
 }

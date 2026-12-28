@@ -375,7 +375,7 @@ where
 
     let (types, mut type_diagnostics) = type_result.into_parts();
 
-    let selected = final_selections(request, &types, &mut type_diagnostics, &references, &prepared);
+    let selected = final_selections(request, &types, &mut type_diagnostics, &references, &prepared, operation_input);
 
     let (mut entries, selection_diagnostics) = match selected {
         Ok(Some(result)) => result,
