@@ -6,12 +6,12 @@ use inkwell::context::ContextRef;
 use inkwell::llvm_sys::core::{LLVMReplaceMDNodeOperandWith, LLVMValueAsMetadata};
 use inkwell::module::Module;
 use inkwell::values::{
-    AsValueRef, BasicMetadataValueEnum, BasicValue, BasicValueEnum, FunctionValue, InstructionOpcode, InstructionValue,
-    MetadataValue, PointerValue,
+    AsValueRef, BasicMetadataValueEnum, BasicValue, BasicValueEnum, CallSiteValue, FunctionValue, InstructionOpcode,
+    InstructionValue, MetadataValue, PointerValue,
 };
 
 use super::arm::operand;
-use super::outcome::{keeps, user};
+use super::outcome::{constant_step, intrinsic_starts_with, keeps, user};
 
 /// Marks each access to storage that only its function can reach, and each access that goes elsewhere.
 ///
@@ -26,12 +26,12 @@ pub(super) fn separate_storage(module: &Module<'_>) {
         let mut scopes = Vec::new();
         let mut owners = HashMap::new();
 
-        for addresses in storages(function).filter_map(addresses) {
+        for uses in storages(function).filter_map(Uses::of).filter(|uses| uses.is_accessed) {
             let domain = *domain.get_or_insert_with(|| unique_node(context, None));
             let scope = unique_node(context, Some(domain)).into();
 
             scopes.push(scope);
-            owners.extend(addresses.into_iter().map(|address| (address, scope)));
+            owners.extend(uses.addresses.into_iter().map(|address| (address.pointer, scope)));
         }
 
         if !scopes.is_empty() {
@@ -62,7 +62,7 @@ fn mark_accesses<'context>(
 }
 
 /// Returns the storage that a function takes when it starts.
-fn storages<'context>(function: FunctionValue<'context>) -> impl Iterator<Item = PointerValue<'context>> {
+pub(super) fn storages<'context>(function: FunctionValue<'context>) -> impl Iterator<Item = PointerValue<'context>> {
     function
         .get_first_basic_block()
         .into_iter()
@@ -71,35 +71,83 @@ fn storages<'context>(function: FunctionValue<'context>) -> impl Iterator<Item =
         .map(|allocation| PointerValue::try_from(allocation).expect("an allocation gives an address"))
 }
 
-/// Returns all addresses in a storage, or `None` if one of them could get to a place where this doesn't find it.
-///
-/// Storage that the function never loads from or stores to gives nothing to mark, so this returns `None` for it too.
-fn addresses(storage: PointerValue<'_>) -> Option<Vec<PointerValue<'_>>> {
-    let mut addresses = vec![storage];
-    let mut visited = 0;
-    let mut is_accessed = false;
+/// What a function does with a storage of its own.
+pub(super) struct Uses<'context> {
+    pub(super) addresses: Vec<Address<'context>>,
+    /// The calls that receive an address, together with the index of the argument.
+    pub(super) calls: Vec<(InstructionValue<'context>, u32, Address<'context>)>,
+    /// Whether the function loads from the storage or stores to it.
+    is_accessed: bool,
+}
 
-    while let Some(address) = addresses.get(visited).copied() {
-        visited += 1;
+/// An address in a storage.
+#[derive(Clone, Copy)]
+pub(super) struct Address<'context> {
+    pub(super) pointer: PointerValue<'context>,
+    /// By how many bytes the address is behind the start of the storage, if it always is.
+    pub(super) offset: Option<u64>,
+}
 
-        let mut next = address.get_first_use();
+impl<'context> Uses<'context> {
+    /// Returns all uses of a storage, or `None` if one of its addresses could get to a place where this doesn't find it.
+    pub(super) fn of(storage: PointerValue<'context>) -> Option<Self> {
+        let mut uses = Self {
+            addresses: vec![Address { pointer: storage, offset: Some(0) }],
+            calls: Vec::new(),
+            is_accessed: false,
+        };
 
-        while let Some(address_use) = next {
-            next = address_use.get_next_use();
+        let mut visited = 0;
 
-            let user = user(address_use)?;
+        while let Some(address) = uses.addresses.get(visited).copied() {
+            visited += 1;
 
-            match user.get_opcode() {
-                InstructionOpcode::GetElementPtr => addresses.push(PointerValue::try_from(user).ok()?),
-                InstructionOpcode::Load => is_accessed = true,
-                InstructionOpcode::Store if operand(user, 0) != Some(address.into()) => is_accessed = true,
-                InstructionOpcode::Call if !keeps(user, address) => {}
-                _ => return None,
+            let mut next = address.pointer.get_first_use();
+
+            while let Some(address_use) = next {
+                next = address_use.get_next_use();
+                uses.add(address, user(address_use)?)?;
             }
         }
+
+        Some(uses)
     }
 
-    is_accessed.then_some(addresses)
+    fn add(&mut self, address: Address<'context>, user: InstructionValue<'context>) -> Option<()> {
+        match user.get_opcode() {
+            InstructionOpcode::GetElementPtr => {
+                let offset = address.offset.zip(constant_step(user));
+
+                self.addresses.push(Address {
+                    pointer: PointerValue::try_from(user).ok()?,
+                    offset: offset.and_then(|(offset, step)| offset.checked_add(step)),
+                });
+            }
+            InstructionOpcode::Load => self.is_accessed = true,
+            InstructionOpcode::Store if operand(user, 0) != Some(address.pointer.into()) => self.is_accessed = true,
+            InstructionOpcode::Call if !keeps(user, address.pointer) => {
+                if !is_memory_intrinsic(user) {
+                    let site = CallSiteValue::try_from(user).expect("a call is a call site");
+
+                    self.calls.extend(
+                        (0..site.count_arguments())
+                            .filter(|index| operand(user, *index) == Some(address.pointer.into()))
+                            .map(|index| (user, index, address)),
+                    );
+                }
+            }
+            _ => return None,
+        }
+
+        Some(())
+    }
+}
+
+/// Whether a call only copies or fills memory, or says how long the program needs it.
+fn is_memory_intrinsic(call: InstructionValue<'_>) -> bool {
+    ["llvm.mem", "llvm.lifetime."]
+        .into_iter()
+        .any(|prefix| intrinsic_starts_with(call, prefix))
 }
 
 fn accessed_address(access: InstructionValue<'_>) -> Option<PointerValue<'_>> {
@@ -146,7 +194,13 @@ fn unique_node<'context>(
     parent: Option<MetadataValue<'context>>,
 ) -> MetadataValue<'context> {
     let placeholder = context.metadata_string("bray.storage");
-    let operands = [Some(placeholder), parent].into_iter().flatten().map(Into::into).collect::<Vec<_>>();
+
+    let operands = [Some(placeholder), parent]
+        .into_iter()
+        .flatten()
+        .map(Into::into)
+        .collect::<Vec<_>>();
+
     let node = context.metadata_node(&operands);
 
     // SAFETY: The node belongs to the context and has a first operand. The reference to the node itself makes it
@@ -219,6 +273,7 @@ mod tests {
     #[test]
     fn a_function_that_calls_itself_keeps_the_storage_of_each_call_apart() {
         let context = Context::create();
+
         let module = fixture::module(
             &context,
             "define i64 @pass(ptr captures(none) %previous, i64 %index, i1 %again) {

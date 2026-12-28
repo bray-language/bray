@@ -601,12 +601,12 @@ fn clears(call: InstructionValue<'_>) -> bool {
             .is_some_and(|bytes| bytes >= STATE_BYTES)
 }
 
-fn intrinsic_starts_with(call: InstructionValue<'_>, prefix: &str) -> bool {
+pub(super) fn intrinsic_starts_with(call: InstructionValue<'_>, prefix: &str) -> bool {
     called_function(call).is_some_and(|function| function.get_name().to_bytes().starts_with(prefix.as_bytes()))
 }
 
 /// Returns by how many bytes an address calculation moves an address forward, if the program always moves it as far.
-fn constant_step(calculation: InstructionValue<'_>) -> Option<u64> {
+pub(super) fn constant_step(calculation: InstructionValue<'_>) -> Option<u64> {
     let element = calculation
         .get_gep_source_element_type()
         .expect("an address calculation has an element type");
