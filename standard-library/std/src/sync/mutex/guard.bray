@@ -68,8 +68,7 @@ struct MutexGuard<T>
         return trusted &value.*;
     }
 
-    /// Starts a change to the value. The change is unfinished until `keep`.
-    /// Returns the value for changes. The guard can only end once `keep` says that the change is finished.
+    /// Starts a change to the value. The change is unfinished until `keep`, and code that succeeds can't leave it so.
     trusted mut func get_mut() -> &mut T
         executes(confined, total)
         borrows(&mut self)
@@ -91,7 +90,6 @@ struct MutexGuard<T>
     }
 
     /// Finishes the change to the value.
-    /// Says that the change to the value is finished.
     mut func keep()
         ensures(MutexGuard<T>.settled(guard = &self))
         executes(confined, total)

@@ -14,6 +14,7 @@ struct RwLock<T>
     interrupted: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
+    /// Creates a lock with this value.
     trusted const construct(pos value: T) -> Self
         ensures(trusted std.sync.rw_lock.valid(&result.instance))
     {
@@ -28,7 +29,8 @@ struct RwLock<T>
 
     /// Waits until no thread changes the value, or waits to change it, and returns access for reading.
     ///
-    /// Panics when a thread failed in the middle of a change. `write_for_repair` still gives access then.
+    /// Panics when a guard ended in the middle of a change, for example because of a panic, a cancellation or a
+    /// returned error. `write_for_repair` still gives access then.
     trusted func read() -> RwLockReadGuard<T>
         ensures(trusted std.sync.rw_lock.read.acquired(&result.acquisition))
     {

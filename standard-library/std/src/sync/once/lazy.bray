@@ -18,7 +18,8 @@ struct Lazy<T>
         };
     }
 
-    /// Returns the value, and computes it first if nobody read it before.
+    /// Returns the value, and computes it first if there is none. After a panic of the initializer, the next call
+    /// tries again.
     func get() -> &T
     {
         return self.once.get_or_init(self.initializer);

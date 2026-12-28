@@ -16,6 +16,7 @@ struct ConditionVariable
     instance: std.sync.condition.Marker;
     storage: Uninit<SpinLock<std.sync.condition.Queue>>;
 
+    /// Creates a condition variable that no thread waits for.
     trusted const construct() -> Self
         ensures(trusted std.sync.condition.valid(&result.instance))
     {
@@ -77,6 +78,7 @@ struct ConditionVariable
     /// Opens the mutex, waits for a notification and closes the mutex again.
     ///
     /// It can also return without a notification, so callers check in a loop what they wait for.
+    /// Panics as `Mutex.lock` does.
     trusted func wait<T>(pos guard: MutexGuard<T>) -> MutexGuard<T>
         requires(MutexGuard<T>.settled(guard = &guard))
         ensures(
