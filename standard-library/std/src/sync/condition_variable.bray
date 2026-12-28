@@ -1,0 +1,81 @@
+trusted module std.sync;
+
+using core.atomic;
+using internal std.sync.mutex;
+
+/// Lets a thread that holds a `Mutex` wait until another thread changes the value.
+struct ConditionVariable
+{
+    generation: core.atomic.Atomic<u32>;
+    waiting: core.atomic.Atomic<u32>;
+
+    /// Creates a condition variable that no thread waits for.
+    const construct() -> Self
+    {
+        return
+        {
+            generation = core.atomic.initialize<u32>(0),
+            waiting = core.atomic.initialize<u32>(0),
+        };
+    }
+
+    /// Opens the mutex, waits for a notification and closes the mutex again.
+    ///
+    /// It can also return without a notification, so callers check in a loop what they wait for.
+    /// Panics as `Mutex.lock` does.
+    trusted func wait<T>(pos guard: MutexGuard<T>) -> MutexGuard<T>
+        requires(MutexGuard<T>.settled(guard = &guard))
+        ensures(
+            trusted std.sync.mutex.acquired(&result.acquisition),
+            MutexGuard<T>.settled(guard = &result),
+            trusted isolated(storage = guard.mutex.*, from = self),
+        )
+    {
+        let mutex = guard.owner();
+
+        // The guard still keeps other threads from changing the value. Whoever changes it later sees that this thread
+        // waits, and moves on from this generation.
+        _ = core.atomic.fetch_add<u32, 0>(&self.waiting, 1);
+
+        let generation: u32 = core.atomic.load<u32, 0>(&self.generation);
+
+        guard.unlock();
+
+        internal wait_for_change(&self.generation, expected = generation);
+
+        _ = core.atomic.fetch_sub<u32, 0>(&self.waiting, 1);
+
+        return mutex.lock();
+    }
+
+    /// Wakes one waiting thread.
+    func notify_one()
+    {
+        if self.start_generation()
+        {
+            core.atomic.notify_one<u32>(&self.generation);
+        }
+    }
+
+    /// Wakes all waiting threads.
+    func notify_all()
+    {
+        if self.start_generation()
+        {
+            core.atomic.notify_all<u32>(&self.generation);
+        }
+    }
+
+    /// Starts a new generation if a thread waits in this one, and returns whether one does.
+    internal func start_generation() -> bool
+    {
+        if core.atomic.load<u32, 0>(&self.waiting) == 0
+        {
+            return false;
+        }
+
+        _ = core.atomic.fetch_add<u32, 2>(&self.generation, 1);
+
+        return true;
+    }
+}

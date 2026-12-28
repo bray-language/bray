@@ -2,7 +2,6 @@ trusted module std.sync;
 
 using core.atomic;
 using core.memory;
-using std.run;
 using internal std.sync.rw_lock;
 
 /// Protects a value that many threads can read at the same time, while a change needs it alone.
@@ -74,10 +73,23 @@ struct RwLock<T>
                 continue;
             }
 
-            with _ = std.run.blocking()
+            let waiting: u32 = state | std.sync.rw_lock.READER_WAITING;
+
+            if state != waiting
             {
-                core.atomic.wait<u32, 1>(&self.state, expected = state);
+                let (_, announced) = core.atomic.compare_exchange<u32, 0, 0>(
+                    &self.state,
+                    expected = state,
+                    desired = waiting,
+                );
+
+                if !announced
+                {
+                    continue;
+                }
             }
+
+            internal wait_for_change(&self.state, expected = waiting);
         }
     }
 
@@ -146,10 +158,7 @@ struct RwLock<T>
                 continue;
             }
 
-            with _ = std.run.blocking()
-            {
-                core.atomic.wait<u32, 1>(&self.state, expected = state);
-            }
+            internal wait_for_change(&self.state, expected = state);
         }
     }
 

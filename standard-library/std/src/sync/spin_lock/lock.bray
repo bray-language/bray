@@ -1,6 +1,5 @@
 trusted module std.sync;
 
-using core.target;
 using core.atomic;
 using core.memory;
 using internal std.sync.spin_lock;
@@ -34,6 +33,8 @@ struct SpinLock<T>
         ensures(trusted std.sync.spin_lock.acquired(&result.acquisition))
         writes(self)
     {
+        let mut wait: ActiveWait = ActiveWait {};
+
         // A fixed order would make the lock wait for threads that have no processor.
         while true
         {
@@ -46,7 +47,7 @@ struct SpinLock<T>
 
             while core.atomic.load<u32, 0>(&self.locked) != 0
             {
-                internal spin_loop();
+                wait.pause();
             }
         }
 
@@ -76,11 +77,4 @@ struct SpinLock<T>
 
         return guard;
     }
-}
-
-trusted internal func spin_loop()
-    writes()
-    uses(intrinsic)
-{
-    trusted core.target.spin_loop_hint();
 }

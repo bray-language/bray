@@ -597,6 +597,23 @@
           ]
         },
         {
+          "name": "sched_yield",
+          "native": "sched_yield",
+          "abi": "c",
+          "parameters": [],
+          "result": "i32",
+          "native_result": "int",
+          "link": "c",
+          "error_state": "returns minus one and sets the C runtime error state",
+          "ownership": "no resource transfer",
+          "initialization": "no output storage",
+          "writes": [],
+          "dependencies": [
+            "foreign_call",
+            "native_thread"
+          ]
+        },
+        {
           "name": "spawn_actions_add_chdir",
           "native": "posix_spawn_file_actions_addchdir_np",
           "abi": "c",

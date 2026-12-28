@@ -2,11 +2,11 @@
 trusted internal module bray.runtime.bootstrap.host;
 
 using internal bray.runtime.bootstrap.domain;
-using core.target;
 using core.atomic;
 using core.memory;
 using std.memory;
 using internal bray.runtime.bootstrap;
+using internal std.sync;
 using internal std.thread;
 
 @layout(c)
@@ -137,7 +137,7 @@ internal struct HostLease
 trusted internal func host_access() -> HostLease
     borrows(&bray.runtime.bootstrap.domain.BINDING, &HOST_OWNER, &SYNCHRONIZATION)
     ensures(trusted host_access_live(owner = &result.acquisition))
-    uses(intrinsic, raw_memory, unchecked_alias)
+    uses(raw_memory, unchecked_alias)
 {
     let synchronization = trusted &synchronization_pointer().*;
 
@@ -153,6 +153,8 @@ trusted internal func host_access() -> HostLease
             active = false
         };
     }
+
+    let mut wait: std.sync.ActiveWait = std.sync.ActiveWait {};
 
     while true
     {
@@ -186,7 +188,7 @@ trusted internal func host_access() -> HostLease
             };
         }
 
-        trusted core.target.spin_loop_hint();
+        wait.pause();
     }
 }
 

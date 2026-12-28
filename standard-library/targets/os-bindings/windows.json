@@ -1411,6 +1411,23 @@
           ]
         },
         {
+          "name": "switch_to_thread",
+          "native": "SwitchToThread",
+          "abi": "system",
+          "parameters": [],
+          "result": "i32",
+          "native_result": "BOOL",
+          "link": "Kernel32",
+          "error_state": "returns zero when no other thread was ready",
+          "ownership": "no resource transfer",
+          "initialization": "no output storage",
+          "writes": [],
+          "dependencies": [
+            "foreign_call",
+            "native_thread"
+          ]
+        },
+        {
           "name": "terminate_process",
           "native": "TerminateProcess",
           "abi": "system",

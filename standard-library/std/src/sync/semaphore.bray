@@ -1,13 +1,13 @@
 trusted module std.sync;
 
 using core.atomic;
-using std.run;
 
 /// Limits how many threads do something at the same time. Each of them takes a permit and gives it back.
 struct Semaphore
 {
     internal permits: core.atomic.Atomic<usize>;
     internal generation: core.atomic.Atomic<u32>;
+    internal waiting: core.atomic.Atomic<u32>;
     internal maximum: usize;
 
     /// Creates a semaphore with `initial` permits, which never has more than `maximum`.
@@ -21,6 +21,7 @@ struct Semaphore
         {
             permits = core.atomic.initialize<usize>(initial),
             generation = core.atomic.initialize<u32>(0),
+            waiting = core.atomic.initialize<u32>(0),
             maximum = maximum,
         };
     }
@@ -28,18 +29,28 @@ struct Semaphore
     /// Takes a permit, and blocks the thread until there is one.
     func acquire()
     {
-        while self.try_acquire() matches none
+        if self.try_acquire() matches ?_
         {
-            let generation: u32 = core.atomic.load<u32, 0>(&self.generation);
-
-            if core.atomic.load<usize, 0>(&self.permits) == 0
-            {
-                with _ = std.run.blocking()
-                {
-                    core.atomic.wait<u32, 1>(&self.generation, expected = generation);
-                }
-            }
+            return;
         }
+
+        // `release` adds its permit before it looks for waiting threads. Either it sees this one, or this one sees the
+        // permit.
+        _ = core.atomic.fetch_add<u32, 3>(&self.waiting, 1);
+
+        while true
+        {
+            let generation: u32 = core.atomic.load<u32, 1>(&self.generation);
+
+            if self.try_acquire() matches ?_
+            {
+                break;
+            }
+
+            internal wait_for_change(&self.generation, expected = generation);
+        }
+
+        _ = core.atomic.fetch_sub<u32, 0>(&self.waiting, 1);
     }
 
     /// Takes a permit if there is one right now.
@@ -88,6 +99,12 @@ struct Semaphore
 
             if released
             {
+                // A change reads the newest number, where a load could still return an older one.
+                if core.atomic.fetch_add<u32, 3>(&self.waiting, 0) == 0
+                {
+                    return unit;
+                }
+
                 _ = core.atomic.fetch_add<u32, 2>(&self.generation, 1);
 
                 if count == 1
