@@ -242,6 +242,16 @@ impl MemoryOrigins<'_, '_> {
     }
 }
 
+/// Whether an operation stores values in raw memory or moves values out of it through a pointer.
+pub(in crate::flow) fn changes_memory(operation: &CheckedMemoryOperationKind) -> bool {
+    use CheckedMemoryOperationKind as Kind;
+
+    matches!(
+        operation,
+        Kind::Copy { .. } | Kind::Write { .. } | Kind::VolatileWrite { .. } | Kind::UninitWrite { .. }
+    ) || operation.moving_read_type().is_some()
+}
+
 /// Whether an operation only reads raw memory, makes pointers to it, or changes it in the way that its contract says.
 const fn leaves_memory(operation: &CheckedMemoryOperationKind) -> bool {
     use CheckedMemoryOperationKind as Kind;
