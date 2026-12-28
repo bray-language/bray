@@ -223,7 +223,7 @@ pub(super) fn exported_code(
     code: InterfaceConstantCode,
     template: &bray_bound_tree::CheckedTemplate,
 ) -> Result<InterfaceConstantCallableBody, PackageInterfaceExportError> {
-    let template = export.value(template)?;
+    let template = export.within(symbol, |export| export.value(template))?;
 
     let InterfaceSymbolReference::Local(owner) = export.symbol_reference(symbol)? else {
         return Err(super::super::export_contract_error(

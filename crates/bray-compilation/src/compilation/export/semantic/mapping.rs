@@ -8,7 +8,7 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     CallableInstanceId, ConstantTermId, GenericSubstitutionId, IdMap, ImplementationInstanceId,
-    ImplementationRequirementKey, SemanticValue, StaticReferenceId, SymbolIds, TraitApplicationId,
+    ImplementationRequirementKey, SemanticReference, SemanticValue, StaticReferenceId, SymbolIds, TraitApplicationId,
     TypeExpressionTemplate, TypeId,
 };
 
@@ -49,7 +49,9 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         id: GenericSubstitutionId,
     ) -> Result<InterfaceGenericSubstitutionId, PackageInterfaceExportError> {
-        if let Some(id) = self.substitution_ids.get(&id) {
+        let key = self.scoped(id, SemanticReference::Substitution);
+
+        if let Some(id) = self.substitution_ids.get(&key) {
             return Ok(*id);
         }
 
@@ -61,7 +63,7 @@ impl<'a> SemanticExporter<'a> {
             {
                 let choices = self
                     .compilation
-                    .stated_choices(id, &self.compilation.state.cancellation)
+                    .stated_choices(id, self.scope, &self.compilation.state.cancellation)
                     .map_err(super::super::fact_query_export_error)?;
 
                 let substitution = self.values.generic_substitution_data(id);
@@ -75,7 +77,7 @@ impl<'a> SemanticExporter<'a> {
                 let exported = InterfaceGenericSubstitutionId::new(index(self.substitutions.len())?);
 
                 self.substitutions.push(substitution);
-                self.substitution_ids.insert(id, exported);
+                self.substitution_ids.insert(key, exported);
 
                 Ok(exported)
             }
@@ -86,7 +88,9 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         id: TraitApplicationId,
     ) -> Result<InterfaceTraitApplicationId, PackageInterfaceExportError> {
-        if let Some(id) = self.trait_application_ids.get(&id) {
+        let key = self.scoped(id, SemanticReference::TraitApplication);
+
+        if let Some(id) = self.trait_application_ids.get(&key) {
             return Ok(*id);
         }
 
@@ -94,7 +98,7 @@ impl<'a> SemanticExporter<'a> {
         let exported = InterfaceTraitApplicationId::new(index(self.trait_applications.len())?);
 
         self.trait_applications.push(application);
-        self.trait_application_ids.insert(id, exported);
+        self.trait_application_ids.insert(key, exported);
 
         Ok(exported)
     }
@@ -103,7 +107,9 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         id: CallableInstanceId,
     ) -> Result<InterfaceCallableInstanceId, PackageInterfaceExportError> {
-        if let Some(id) = self.callable_instance_ids.get(&id) {
+        let key = self.scoped(id, SemanticReference::CallableInstance);
+
+        if let Some(id) = self.callable_instance_ids.get(&key) {
             return Ok(*id);
         }
 
@@ -111,7 +117,7 @@ impl<'a> SemanticExporter<'a> {
         let exported = InterfaceCallableInstanceId::new(index(self.callable_instances.len())?);
 
         self.callable_instances.push(instance);
-        self.callable_instance_ids.insert(id, exported);
+        self.callable_instance_ids.insert(key, exported);
 
         Ok(exported)
     }
@@ -120,7 +126,9 @@ impl<'a> SemanticExporter<'a> {
         &mut self,
         id: ImplementationInstanceId,
     ) -> Result<InterfaceImplementationInstanceId, PackageInterfaceExportError> {
-        if let Some(id) = self.implementation_instance_ids.get(&id) {
+        let key = self.scoped(id, SemanticReference::ImplementationInstance);
+
+        if let Some(id) = self.implementation_instance_ids.get(&key) {
             return Ok(*id);
         }
 
@@ -129,7 +137,7 @@ impl<'a> SemanticExporter<'a> {
         let exported = InterfaceImplementationInstanceId::new(index(self.implementation_instances.len())?);
 
         self.implementation_instances.push(instance);
-        self.implementation_instance_ids.insert(id, exported);
+        self.implementation_instance_ids.insert(key, exported);
 
         Ok(exported)
     }

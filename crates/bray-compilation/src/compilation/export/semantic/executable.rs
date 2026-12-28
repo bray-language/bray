@@ -70,8 +70,9 @@ pub(super) fn executable_templates(
             ));
         };
 
-        let (family_templates, family_requirement) =
-            export_executable_template_family(compilation, graph, (symbol, owner), &declaration, root, export)?;
+        let (family_templates, family_requirement) = export.within(symbol, |export| {
+            export_executable_template_family(compilation, graph, (symbol, owner), &declaration, root, export)
+        })?;
 
         templates.extend(family_templates);
 

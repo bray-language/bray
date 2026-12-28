@@ -48,11 +48,18 @@ pub(super) fn implementation_semantics(
             .map(|application| export.trait_application_id(application))
             .transpose()?;
 
-        implementations.push(InterfaceImplementationRecord::new(
-            export.symbol_reference(symbol)?,
-            subject,
-            trait_application,
-        ));
+        let trait_conditions = binder
+            .compilation()
+            .trait_condition_implementations(implementation, &binder.compilation().state.cancellation)
+            .map_err(super::super::fact_query_export_error)?
+            .into_iter()
+            .map(|condition| export.implementation_instance_id(condition))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        implementations.push(
+            InterfaceImplementationRecord::new(export.symbol_reference(symbol)?, subject, trait_application)
+                .with_trait_conditions(trait_conditions),
+        );
     }
 
     Ok(implementations)

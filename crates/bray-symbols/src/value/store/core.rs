@@ -397,7 +397,7 @@ impl SemanticValueStore {
     }
 
     /// Returns whether a generic substitution can change a value.
-    pub(in crate::value) fn is_generic(&self, reference: SemanticReference) -> bool {
+    pub fn is_generic(&self, reference: SemanticReference) -> bool {
         self.contents().reference(reference).is_generic()
     }
 
