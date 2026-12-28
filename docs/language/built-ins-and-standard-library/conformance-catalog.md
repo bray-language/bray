@@ -350,8 +350,8 @@ Device-memory declarations are target-specific ordinary standard-library APIs an
 catalog.
 
 Channels, operating-system threads, child processes, parallel algorithms, task combinators, synchronization types,
-universal run and task checkpoints, cancellation observation, and runtime selection types are ordinary standard-library
-or product declarations. They are not built-in or recognized by source name.
+checkpoints, cancellation observation, and runtime selection types are ordinary standard-library or product
+declarations. They are not built-in or recognized by source name.
 
 Recognized standard-library entries are usable only through ordinary visibility, import, and path rules.
 

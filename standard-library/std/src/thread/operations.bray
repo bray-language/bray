@@ -174,18 +174,6 @@ trusted internal func idle_thread<T>(pos storage: DataPointer<ThreadStorage<T>>)
     };
 }
 
-/// Returns whether something asked this thread to stop.
-func cancellation_requested() -> bool
-{
-    return std.run.cancellation_requested();
-}
-
-/// Ends this thread as cancelled when something asked it to stop. Cleanup always continues.
-func checkpoint()
-{
-    std.run.checkpoint();
-}
-
 internal func current_thread_control() -> &ThreadControl
 {
     let address: usize = core.atomic.load<usize, 1>(&CURRENT_THREAD_CONTROL);

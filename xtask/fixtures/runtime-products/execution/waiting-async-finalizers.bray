@@ -3,6 +3,7 @@ trusted module waiting_async_finalizers;
 using core.atomic;
 using core.memory;
 using std.memory;
+using std.run;
 using std.sync;
 using std.task;
 using std.thread;
@@ -375,7 +376,7 @@ async func inner_background()
 
     loop
     {
-        await std.task.checkpoint();
+        std.run.checkpoint();
         await std.task.yield_now();
     }
 }
