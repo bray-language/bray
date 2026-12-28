@@ -1,6 +1,6 @@
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use bray_base::{StableDigestHasher, shared_slice, sorted_unique_shared_slice};
 use bray_ir::{MirTargetContract, MirUnit, MirUnitKey, MirUnitKind};
@@ -97,9 +97,39 @@ struct CodegenInstanceData {
     target: MirTargetContract,
 }
 
+#[derive(Debug)]
+struct SharedInstanceData {
+    data: CodegenInstanceData,
+    /// The digest of `data`, computed when something first hashes the key.
+    digest: OnceLock<[u8; 32]>,
+}
+
 /// Stable identity of one concrete MIR definition generated for one target.
-#[derive(Clone, Debug, Eq, Hash, PartialEq)]
-pub struct CodegenInstanceKey(Arc<CodegenInstanceData>);
+#[derive(Clone, Debug)]
+pub struct CodegenInstanceKey(Arc<SharedInstanceData>);
+
+impl Eq for CodegenInstanceKey {}
+
+impl PartialEq for CodegenInstanceKey {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0.data == other.0.data
+    }
+}
+
+impl Hash for CodegenInstanceKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        // Every caller of a definition hashes its key again, and the parts of a key are long.
+        let digest = self.0.digest.get_or_init(|| {
+            let mut hasher = StableDigestHasher::new();
+
+            self.0.data.hash(&mut hasher);
+
+            hasher.finalize()
+        });
+
+        state.write(digest);
+    }
+}
 
 impl Ord for CodegenInstanceKey {
     fn cmp(&self, other: &Self) -> Ordering {
@@ -107,7 +137,7 @@ impl Ord for CodegenInstanceKey {
         if Arc::ptr_eq(&self.0, &other.0) {
             Ordering::Equal
         } else {
-            self.0.cmp(&other.0)
+            self.0.data.cmp(&other.0.data)
         }
     }
 }
@@ -119,6 +149,10 @@ impl PartialOrd for CodegenInstanceKey {
 }
 
 impl CodegenInstanceKey {
+    fn from_data(data: CodegenInstanceData) -> Self {
+        Self(Arc::new(SharedInstanceData { data, digest: OnceLock::new() }))
+    }
+
     /// Creates a concrete identity from its template, specialization, witnesses, and target.
     pub fn new(
         template: MirUnitKey,
@@ -126,7 +160,7 @@ impl CodegenInstanceKey {
         witnesses: impl IntoIterator<Item = CodegenImplementationWitness>,
         target: MirTargetContract,
     ) -> Self {
-        Self(Arc::new(CodegenInstanceData {
+        Self::from_data(CodegenInstanceData {
             template,
             specialization,
             witnesses: sorted_unique_shared_slice(witnesses),
@@ -134,40 +168,34 @@ impl CodegenInstanceKey {
             runs_entry_checks: false,
             completes_directly: false,
             target,
-        }))
+        })
     }
 
     /// Selects the implementation witness that supplies contextual `Self` for a trait default body.
     pub fn try_with_contextual_self_witness(self, witness: CodegenImplementationWitness) -> Option<Self> {
-        if !self.0.witnesses.contains(&witness) {
+        if !self.0.data.witnesses.contains(&witness) {
             return None;
         }
 
-        Some(Self(Arc::new(CodegenInstanceData {
-            template: self.0.template.clone(),
-            specialization: self.0.specialization.clone(),
-            witnesses: Arc::clone(&self.0.witnesses),
+        Some(Self::from_data(CodegenInstanceData {
             contextual_self_witness: Some(witness),
-            runs_entry_checks: self.0.runs_entry_checks,
-            completes_directly: self.0.completes_directly,
-            target: self.0.target.clone(),
-        })))
+            // The new key owns its Arc-backed parts independently of this one.
+            ..self.0.data.clone()
+        }))
     }
 
     /// Selects the definition that calls enter through a trait. It checks what the declaration asserts beyond the trait
     /// member that it fulfills.
-    pub fn with_entry_checks(mut self) -> Self {
-        Arc::make_mut(&mut self.0).runs_entry_checks = true;
-
-        self
+    pub fn with_entry_checks(self) -> Self {
+        // The new key owns its Arc-backed parts independently of this one.
+        Self::from_data(CodegenInstanceData { runs_entry_checks: true, ..self.0.data.clone() })
     }
 
     /// Selects the ordinary function that runs the body of an async function which never suspends and returns its
     /// completion.
-    pub fn with_direct_completion(mut self, completes_directly: bool) -> Self {
-        Arc::make_mut(&mut self.0).completes_directly = completes_directly;
-
-        self
+    pub fn with_direct_completion(self, completes_directly: bool) -> Self {
+        // The new key owns its Arc-backed parts independently of this one.
+        Self::from_data(CodegenInstanceData { completes_directly, ..self.0.data.clone() })
     }
 
     /// Creates the identity of a non-generic MIR definition without implementation witnesses.
@@ -177,37 +205,37 @@ impl CodegenInstanceKey {
 
     /// Returns the MIR template identity.
     pub fn template(&self) -> &MirUnitKey {
-        &self.0.template
+        &self.0.data.template
     }
 
     /// Returns the exact generic specialization.
     pub fn specialization(&self) -> &CodegenSpecialization {
-        &self.0.specialization
+        &self.0.data.specialization
     }
 
     /// Returns selected implementation witnesses in canonical order.
     pub fn witnesses(&self) -> &[CodegenImplementationWitness] {
-        &self.0.witnesses
+        &self.0.data.witnesses
     }
 
     /// Returns the implementation witness that supplies contextual `Self`, when required.
     pub fn contextual_self_witness(&self) -> Option<&CodegenImplementationWitness> {
-        self.0.contextual_self_witness.as_ref()
+        self.0.data.contextual_self_witness.as_ref()
     }
 
     /// Whether the definition checks what its declaration asserts beyond the trait member that it fulfills.
     pub fn runs_entry_checks(&self) -> bool {
-        self.0.runs_entry_checks
+        self.0.data.runs_entry_checks
     }
 
     /// Whether the definition is the ordinary function that runs the body of an async function which never suspends.
     pub fn completes_directly(&self) -> bool {
-        self.0.completes_directly
+        self.0.data.completes_directly
     }
 
     /// Returns the target affecting this generated definition.
     pub fn target(&self) -> &MirTargetContract {
-        &self.0.target
+        &self.0.data.target
     }
 }
 
@@ -355,6 +383,9 @@ pub enum CodegenInstanceBuildError {
 
 #[cfg(test)]
 mod tests {
+    use std::hash::Hash;
+
+    use bray_base::StableDigestHasher;
     use bray_ir::{
         MirBlockKind, MirFrameDescriptor, MirFrameState, MirFrameStateId, MirSourceAnchor, MirTargetContract,
         MirTerminatorKind, MirUnitBuilder, MirUnitKind,
@@ -368,6 +399,17 @@ mod tests {
         CodegenGenericArgument, CodegenInstance, CodegenInstanceBuildError, CodegenInstanceDependency,
         CodegenInstanceDependencyKind, CodegenInstanceKey, CodegenSpecialization, CodegenValueKey,
     };
+
+    #[test]
+    fn keys_hash_by_content_after_an_earlier_hash() {
+        let mir = test_mir_unit(4);
+        let key = CodegenInstanceKey::non_generic(&mir);
+        let digest = stable_digest(&key);
+
+        assert_eq!(digest, stable_digest(&CodegenInstanceKey::non_generic(&mir)));
+        assert_ne!(digest, stable_digest(&key.clone().with_entry_checks()));
+        assert_ne!(digest, stable_digest(&key.with_direct_completion(true)));
+    }
 
     #[test]
     fn instances_validate_template_and_target_identity() {
@@ -564,5 +606,13 @@ mod tests {
         builder.set_frame_descriptor(descriptor);
 
         builder.finish(entry)
+    }
+
+    fn stable_digest(key: &CodegenInstanceKey) -> [u8; 32] {
+        let mut hasher = StableDigestHasher::new();
+
+        key.hash(&mut hasher);
+
+        hasher.finalize()
     }
 }
