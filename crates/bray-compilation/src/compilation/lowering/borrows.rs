@@ -1,10 +1,10 @@
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bray_compiler_known::RepresentationRole;
 use bray_symbols::{
-    BorrowKind, CallableAbi, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
-    SemanticValueStore, TypeCondition, TypeData, TypeId,
+    BorrowKind, CallableAbi, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SemanticValueStore,
+    TypeCondition, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -13,6 +13,19 @@ use super::super::substitution::open_named_type;
 use super::elaboration::is_plain;
 use crate::compilation::overlap::type_parameter_may_be;
 use crate::fact::FactQueryError;
+
+/// How often a type may contain a larger version of itself before a search stops there. A trait implementation can select
+/// the type of a part, so a type that grew a few times can still end.
+const LARGER_VERSIONS: usize = 32;
+
+/// The named types that a search is in or has been in.
+#[derive(Default)]
+struct Visiting {
+    /// The types around the current one, from the outermost one on.
+    around: Vec<(NamedTypeSymbolId, GenericSubstitutionId)>,
+    /// All types that the search went into from the outermost one. It finds what it looks for once, wherever that is.
+    entered: HashSet<(NamedTypeSymbolId, GenericSubstitutionId)>,
+}
 
 /// What a type is searched for.
 #[derive(Clone, Copy)]
@@ -93,6 +106,26 @@ enum Content {
         /// Whether a value of a type that the body doesn't know can hold a borrow that the body makes.
         unknown_takes_borrows: bool,
     },
+}
+
+impl Content {
+    /// Whether a search looks at what a basic type owns in memory instead of at the address of that memory.
+    fn looks_into_owned_memory(self, basic: BasicType) -> bool {
+        basic.owns_address()
+            && match self {
+                // Others can reach shared memory too, so its address leads to what they can borrow.
+                Self::Borrow => !basic.shares_content,
+                // Nobody lends memory that a value owns, so a pointer to it addresses no lent borrow.
+                Self::LentBorrow
+                | Self::LentReference
+                | Self::Behind
+                | Self::UnknownPart
+                | Self::UnknownPartOrPointer
+                | Self::ChangingBorrow { .. }
+                | Self::Place { .. } => true,
+                _ => false,
+            }
+    }
 }
 
 /// Which types can contain something. A type whose structure isn't known here, such as a trait view or an opaque
@@ -360,13 +393,13 @@ impl Compilation {
 
     /// Returns whether a value of a type can contain what `known` is about.
     pub(super) fn may_contain(&self, ty: TypeId, known: &mut TypeContents) -> Result<bool, FactQueryError> {
-        self.may_contain_within(ty, &mut Vec::new(), known)
+        self.may_contain_within(ty, &mut Visiting::default(), known)
     }
 
     fn may_contain_within(
         &self,
         ty: TypeId,
-        visiting: &mut Vec<NamedTypeSymbolId>,
+        visiting: &mut Visiting,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         if let Some(contains) = known.types.get(&ty) {
@@ -448,20 +481,9 @@ impl Compilation {
             {
                 self.may_contain(content, known.changed_targets())?
             }
-            // Nobody lends memory that a value owns, so a pointer to it addresses no lent borrow.
             TypeData::Named { definition, substitution }
-                if matches!(
-                    known.content,
-                    Content::Borrow
-                        | Content::LentBorrow
-                        | Content::LentReference
-                        | Content::Behind
-                        | Content::UnknownPart
-                        | Content::UnknownPartOrPointer
-                        | Content::ChangingBorrow { .. }
-                        | Content::Place { .. }
-                ) && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
-                    && basic.owns_address() =>
+                if let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
+                    && known.content.looks_into_owned_memory(basic) =>
             {
                 self.may_contain_within(content, visiting, known)?
             }
@@ -605,7 +627,7 @@ impl Compilation {
         };
 
         // A type that is still being visited counted as containing nothing, so only the outermost answer is final.
-        if contains || visiting.is_empty() {
+        if contains || visiting.around.is_empty() {
             known.types.insert(ty, contains);
         }
 
@@ -617,7 +639,7 @@ impl Compilation {
         &self,
         kind: BorrowKind,
         target: TypeId,
-        visiting: &mut Vec<NamedTypeSymbolId>,
+        visiting: &mut Visiting,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         let contains = match known.content {
@@ -670,7 +692,7 @@ impl Compilation {
     fn leads_to_contents(
         &self,
         target: TypeId,
-        visiting: &mut Vec<NamedTypeSymbolId>,
+        visiting: &mut Visiting,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         let targets = known.targets.as_mut().expect("a search behind borrows looks at their targets");
@@ -678,34 +700,40 @@ impl Compilation {
         Ok(self.may_contain(target, targets)? || self.may_contain_within(target, visiting, known)?)
     }
 
-    /// Returns whether some field of a named type can contain it. A type reached again through its own fields has the same
-    /// fields, so only its generic arguments can add something.
+    /// Returns whether some field of a named type can contain it. A type that keeps growing within itself can.
     fn fields_may_contain(
         &self,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
-        visiting: &mut Vec<NamedTypeSymbolId>,
+        visiting: &mut Visiting,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
-        if visiting.contains(&definition) {
-            let substitution = self.semantic_value_store()?.generic_substitution_data(substitution);
+        let values = self.semantic_value_store()?;
 
-            for binding in substitution.bindings() {
-                if let GenericArgument::Type(argument) = binding.argument()
-                    && self.may_contain_within(argument, visiting, known)?
-                {
-                    return Ok(true);
-                }
-            }
-
+        if !visiting.entered.insert((definition, substitution)) {
             return Ok(false);
         }
 
-        visiting.push(definition);
+        let smaller_versions = visiting
+            .around
+            .iter()
+            .filter(|(around, smaller)| *around == definition && values.enlarges(*smaller, substitution))
+            .count();
+
+        if smaller_versions >= LARGER_VERSIONS {
+            return Ok(true);
+        }
+
+        visiting.around.push((definition, substitution));
 
         let contains = self.some_field_may_contain(definition, substitution, visiting, known);
 
-        visiting.pop();
+        visiting.around.pop();
+
+        // An answer below the outermost type can lack what the types around it contain, so the next search starts anew.
+        if visiting.around.is_empty() {
+            visiting.entered.clear();
+        }
 
         contains
     }
@@ -714,7 +742,7 @@ impl Compilation {
         &self,
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
-        visiting: &mut Vec<NamedTypeSymbolId>,
+        visiting: &mut Visiting,
         known: &mut TypeContents,
     ) -> Result<bool, FactQueryError> {
         let cancellation = &self.state.cancellation;
