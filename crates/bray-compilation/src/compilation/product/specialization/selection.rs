@@ -284,6 +284,8 @@ impl Compilation {
             cancellation,
         )?);
 
+        self.add_unstated_codegen_witnesses(&mut witnesses, owner, cancellation)?;
+
         self.concrete_codegen_callable_with_context(callable, witnesses, None, default_provider, cancellation)
             .map(ConcreteCodegenCallee::Instance)
     }
@@ -594,6 +596,8 @@ impl Compilation {
             &witnesses,
             cancellation,
         )?);
+
+        self.add_unstated_codegen_witnesses(&mut witnesses, owner, cancellation)?;
 
         self.concrete_codegen_callable_with_context(callable, witnesses, implementation, None, cancellation)
     }
