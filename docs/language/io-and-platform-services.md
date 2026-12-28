@@ -128,6 +128,13 @@ the returned owner. `File.close` and `Directory.close`, including their asynchro
 return the error of the platform. When an owner ends without `close`, its finalizer releases the resource and
 [reports](async-and-concurrency/cancellation.md#cleanup-reports) an error from the platform.
 
+Without options, `File.open` opens an existing file for reading.
+
+`std.fs.read` returns the whole content of a file. `std.fs.write` creates a file with the given content or replaces the
+content of a file that exists. It empties the file first and then writes from its start. Until it returns, others can
+observe an empty file or only a first part of the content, and an error or the end of the process can leave the file
+that way. A program that must not expose such a state writes another file, calls `File.sync` and renames it.
+
 The result of closing a file does not show whether its data reached the disk. `File.sync` writes the data to the disk
 and returns an error when that fails. Source that must know calls it before the file ends.
 
@@ -136,9 +143,11 @@ Relative filesystem paths resolve against the working directory in the
 process-wide current directory. A child process can instead receive an explicit working directory in its construction
 request.
 
-An API that promises deterministic directory traversal orders entries by the target path ordering before exposing them.
-An incremental native-order traversal can explicitly leave ordering unspecified. Source requiring reproducible behavior
-must choose a deterministic traversal or sort the results.
+`std.fs.entries` returns all entries of a directory in one list, ordered by the target path ordering of their names. The
+whole list is in memory at once. `Directory` returns the entries one by one in an order that the target chooses, and is
+meant for large directories. The name of an entry is relative to its directory. Its metadata describes the entry itself.
+For a symbolic link, that is the link and not its target. `std.fs.metadata` describes what a path leads to. For a
+symbolic link, that is its target, and a link without a target is an error.
 
 ## Process context
 

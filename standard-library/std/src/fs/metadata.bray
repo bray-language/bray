@@ -6,29 +6,38 @@ using std.memory;
 using internal std.platform;
 using std.time;
 
+/// What a program does with an open file.
+@copy
 union FileAccess
 {
     Read;
     Write;
     ReadWrite;
+    /// Writes at the end of the file, wherever its position is.
     Append;
 }
 
+/// What opening a file does when the file exists or is missing.
+@copy
 union FileCreation
 {
+    /// Fails when the file is missing.
     OpenExisting;
     CreateIfMissing;
+    /// Fails when the file exists.
     CreateNew;
+    /// Removes the content of the file, and fails when the file is missing.
     Truncate;
     CreateOrTruncate;
 }
 
+@copy
 struct OpenOptions
 {
     access: FileAccess;
     creation: FileCreation;
 
-    const construct(access: FileAccess, creation: FileCreation) -> Self
+    const construct(access: FileAccess = FileAccess.Read, creation: FileCreation = FileCreation.OpenExisting) -> Self
     {
         return
         {
@@ -38,6 +47,7 @@ struct OpenOptions
     }
 }
 
+@copy
 union FileKind
 {
     File;
@@ -45,6 +55,7 @@ union FileKind
     Other;
 }
 
+@copy
 struct FileMetadata
 {
     kind: FileKind;
@@ -52,6 +63,7 @@ struct FileMetadata
     modified: std.time.Timestamp?;
 }
 
+/// Describes the file or directory that `path` names. For a symbolic link, that is the target of the link.
 func metadata(pos path: &std.path.Path) -> Result<FileMetadata, std.io.IoError>
 {
     return path_metadata(path);

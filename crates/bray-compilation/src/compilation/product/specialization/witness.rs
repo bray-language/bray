@@ -81,9 +81,12 @@ impl Compilation {
         Ok(forwarded)
     }
 
+    /// Returns the implementations that satisfy the trait constraints of an implementation. The `available` ones are
+    /// those of the code that uses it, because this package can't select an implementation that another one keeps.
     pub(in crate::compilation::product) fn concrete_codegen_implementation_constraint_witnesses(
         &self,
         implementation: ImplementationInstanceId,
+        available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
@@ -97,7 +100,7 @@ impl Compilation {
             )
         })?;
 
-        self.concrete_codegen_constraint_witnesses(owner, instance.substitution(), &[], cancellation)
+        self.concrete_codegen_constraint_witnesses(owner, instance.substitution(), available, cancellation)
     }
 
     /// Replaces the associated types in a requirement, such as `[i32; 3](Iterable).Cursor`, with the types that the
@@ -173,6 +176,75 @@ impl Compilation {
         available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
+        let witnesses = self.concrete_codegen_constraint_choices(owner, substitution, available, cancellation)?;
+
+        Ok(witnesses.into_iter().map(|(witness, _)| witness).collect())
+    }
+
+    /// Adds the implementations that the conditions of `witnesses` need and that only the caller knows, so it hands them
+    /// over with the call. No substitution states those for a condition about the `Self` of a trait. What this package
+    /// selects anyway stays out, because the same function would otherwise have several identities.
+    pub(super) fn add_private_codegen_witnesses(
+        &self,
+        witnesses: &mut Vec<ImplementationInstanceId>,
+        owner: &ConcreteCodegenInstance,
+        cancellation: &CancellationToken,
+    ) -> Result<(), CodegenPreparationError> {
+        let values = self.semantic_value_store()?;
+        let available = [witnesses.as_slice(), owner.implementation_witnesses()].concat();
+        let mut pending = witnesses.clone();
+        let mut visited = hashbrown::HashSet::new();
+
+        while let Some(witness) = pending.pop() {
+            if !visited.insert(witness) {
+                continue;
+            }
+
+            let instance = values.implementation_instance_data(witness);
+
+            let declaration = GenericOwnerId::try_new(instance.definition().into_any())
+                .expect("an implementation is a generic declaration");
+
+            for (needed, stated) in self.concrete_codegen_constraint_choices(
+                declaration,
+                instance.substitution(),
+                &available,
+                cancellation,
+            )? {
+                if !stated && !witnesses.contains(&needed) && !self.selects_codegen_witness(needed, cancellation)? {
+                    witnesses.push(needed);
+                }
+
+                pending.push(needed);
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Returns whether this package selects an implementation for what it provides.
+    fn selects_codegen_witness(
+        &self,
+        witness: ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, CodegenPreparationError> {
+        let requirement = self.concrete_codegen_witness_requirement(witness, cancellation)?;
+        let selection = self.implementation_selection_result_with_cancellation(requirement, cancellation)?;
+
+        match selection.value() {
+            ImplementationSelection::Selected(selected) => Ok(self.realize_codegen_witness(*selected)? == witness),
+            _ => Ok(false),
+        }
+    }
+
+    /// Returns the implementation for each trait constraint of a declaration, and whether the substitution states it.
+    fn concrete_codegen_constraint_choices(
+        &self,
+        owner: GenericOwnerId,
+        substitution: GenericSubstitutionId,
+        available: &[ImplementationInstanceId],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(ImplementationInstanceId, bool)>, CodegenPreparationError> {
         let (requirements, diagnostics) = self.constraint_requirements(owner, substitution, cancellation)?.into_parts();
 
         if diagnostics.has_errors() {
@@ -193,16 +265,20 @@ impl Compilation {
                             cancellation,
                         )?;
 
-                        self.realize_codegen_witness(instance)
+                        Ok((self.realize_codegen_witness(instance)?, true))
                     }
                     Some(choice @ ConstraintChoice::Constraint { .. }) => {
                         panic!("a concrete instance names the implementations of its constraints: {choice:?}")
                     }
-                    None => self.concrete_codegen_requirement_witness(
-                        available.iter().copied(),
-                        requirement.required,
-                        cancellation,
-                    ),
+                    None => {
+                        let witness = self.concrete_codegen_requirement_witness(
+                            available.iter().copied(),
+                            requirement.required,
+                            cancellation,
+                        )?;
+
+                        Ok((witness, false))
+                    }
                 },
             )
             .collect()
@@ -487,6 +563,98 @@ mod tests {
             crate::BuildConfiguration::Release,
         ] {
             reachability_for_compilation(&consumer, configuration.codegen_options());
+        }
+    }
+
+    #[test]
+    fn an_implementation_uses_the_implementations_that_its_caller_has() {
+        // `run` names a type whose implementation needs `Self: Ordered`. Only the library knows how `Names` has it. The
+        // functions in between don't have to repeat that condition.
+        let library = |constraints: &str| {
+            r#"
+                module templates;
+
+                trait Ordered
+                {
+                    func length() -> usize
+                        executes(pure, total);
+
+                    func run() -> usize
+                    {
+                        return forwarded<Self, Direct<Self>>(&self);
+                    }
+                }
+
+                internal trait Strategy<S>
+                {
+                    static func measure(pos sequence: &S) -> usize;
+                }
+
+                internal struct Direct<S> {}
+
+                impl DirectStrategy = Direct<S>(Strategy<S>)
+                    with(S: Ordered)
+                {
+                    static func measure(pos sequence: &S) -> usize
+                    {
+                        return sequence.length();
+                    }
+                }
+
+                internal func forwarded<S, Chosen>(pos sequence: &S) -> usize
+                    with(CONSTRAINTS)
+                {
+                    return measured<S, Chosen>(sequence);
+                }
+
+                internal func measured<S, Chosen>(pos sequence: &S) -> usize
+                    with(CONSTRAINTS)
+                {
+                    return Chosen(Strategy<S>).measure(sequence);
+                }
+
+                internal struct Names {}
+
+                impl NamesOrdered = Names(Ordered)
+                {
+                    func length() -> usize
+                        executes(pure, total)
+                    {
+                        return 3;
+                    }
+                }
+
+                func count() -> usize
+                {
+                    let names: Names = {};
+
+                    return names.run();
+                }
+            "#
+            .replace("CONSTRAINTS", constraints)
+        };
+
+        for constraints in ["S: Ordered, Chosen: Strategy<S>", "Chosen: Strategy<S>"] {
+            let consumer = imported_consumer(
+                &library(constraints),
+                r#"
+                module app;
+
+                using example.dependency.templates;
+
+                func main()
+                {
+                    _ = example.dependency.templates.count();
+                }
+            "#,
+            );
+
+            for configuration in [
+                crate::BuildConfiguration::Development,
+                crate::BuildConfiguration::Release,
+            ] {
+                reachability_for_compilation(&consumer, configuration.codegen_options());
+            }
         }
     }
 

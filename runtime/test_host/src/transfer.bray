@@ -26,12 +26,6 @@ trusted internal func read_exactly(pos destination: &mut [u8]) -> bool
             std.memory.address_of_mut<u64>(&mut transferred)
         );
 
-        // A signal handler of the test can interrupt a read without ending the stream.
-        if internal std.platform.is_interrupted_status(status)
-        {
-            continue;
-        }
-
         if !(internal std.platform.successful_status(status)) || transferred == 0
         {
             return false;
@@ -58,20 +52,5 @@ trusted internal func write_error(pos text: &[u8])
 
 trusted internal func write_file(pos path: &std.path.Path, pos contents: &[u8]) -> bool
 {
-    let options = std.fs.OpenOptions(access = std.fs.FileAccess.Write, creation = std.fs.FileCreation.CreateOrTruncate);
-
-    let handle = match consume internal std.fs.open_file_handle(path, options = options)
-    {
-        case Ok(value) { yield value; }
-        case Error(_) { return false; }
-    };
-
-    // The end of the process closes the file.
-    let opened = trusted lambda(pos handle: u64)
-        ensures(trusted std.fs.file_handle_live(handle = handle))
-        executes(pure, total) {};
-
-    opened(handle);
-
-    return (trusted internal std.fs.write_all_file_handle(handle, contents)) matches Ok(_);
+    return std.fs.write(path, contents) matches Ok(_);
 }

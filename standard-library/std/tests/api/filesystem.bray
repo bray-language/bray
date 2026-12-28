@@ -376,7 +376,7 @@ func entry_name_equals(pos candidate: &std.fs.DirectoryEntry?, pos expected: str
 {
     match candidate
     {
-        case ?entry { return entry.path == test_path(expected); }
+        case ?entry { return entry.name == test_path(expected); }
         case none { return false; }
     }
 }
@@ -498,17 +498,9 @@ func assert_renamed_byte(
 
     assert(absent.kind == std.io.IoErrorKind.NotFound);
 
-    let options = std.fs.OpenOptions(access = std.fs.FileAccess.Read, creation = std.fs.FileCreation.OpenExisting);
-    let mut moved = try std.fs.File.open(current, options = options);
-    let mut contents: bytes<1> = [0];
-    let count: usize = std.testing.assert_ok<usize, std.io.IoError>(moved.read(&mut contents[..]));
+    let content: std.bytes.Buffer = try std.fs.read(current);
 
-    assert(count == 1 && contents[0] == value);
-
-    let eof: usize = std.testing.assert_ok<usize, std.io.IoError>(moved.read(&mut contents[..]));
-
-    assert(eof == 0);
-    std.testing.assert_ok<unit, std.io.IoError>(moved.close());
+    assert(content.length() == 1 && content.as_slice()[0] == value);
 
     return Ok(unit);
 }

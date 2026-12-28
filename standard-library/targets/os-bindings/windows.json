@@ -47,6 +47,12 @@
           "value": 183
         },
         {
+          "name": "ERROR_CANT_ACCESS_FILE",
+          "native": "ERROR_CANT_ACCESS_FILE",
+          "type": "u32",
+          "value": 1920
+        },
+        {
           "name": "ERROR_BROKEN_PIPE",
           "native": "ERROR_BROKEN_PIPE",
           "type": "u32",
@@ -179,10 +185,28 @@
           "value": 16
         },
         {
+          "name": "FILE_ATTRIBUTE_HIDDEN",
+          "native": "FILE_ATTRIBUTE_HIDDEN",
+          "type": "u32",
+          "value": 2
+        },
+        {
           "name": "FILE_ATTRIBUTE_NORMAL",
           "native": "FILE_ATTRIBUTE_NORMAL",
           "type": "u32",
           "value": 128
+        },
+        {
+          "name": "FILE_ATTRIBUTE_REPARSE_POINT",
+          "native": "FILE_ATTRIBUTE_REPARSE_POINT",
+          "type": "u32",
+          "value": 1024
+        },
+        {
+          "name": "FILE_ATTRIBUTE_SYSTEM",
+          "native": "FILE_ATTRIBUTE_SYSTEM",
+          "type": "u32",
+          "value": 4
         },
         {
           "name": "FILE_BEGIN",
@@ -201,6 +225,24 @@
           "native": "FILE_END",
           "type": "u32",
           "value": 2
+        },
+        {
+          "name": "FILE_FLAG_BACKUP_SEMANTICS",
+          "native": "FILE_FLAG_BACKUP_SEMANTICS",
+          "type": "u32",
+          "value": 33554432
+        },
+        {
+          "name": "IO_REPARSE_TAG_MOUNT_POINT",
+          "native": "IO_REPARSE_TAG_MOUNT_POINT",
+          "type": "u32",
+          "value": 2684354563
+        },
+        {
+          "name": "IO_REPARSE_TAG_SYMLINK",
+          "native": "IO_REPARSE_TAG_SYMLINK",
+          "type": "u32",
+          "value": 2684354572
         },
         {
           "name": "FIND_EX_INFO_BASIC",

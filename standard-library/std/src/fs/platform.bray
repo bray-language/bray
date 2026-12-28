@@ -55,13 +55,6 @@ internal func empty_platform_metadata() -> PlatformFileMetadata
 internal func encode_platform_metadata(pos value: FileMetadata) -> PlatformFileMetadata
     executes(pure, total)
 {
-    let kind: u32 = match value.kind
-    {
-        case FileKind.File { yield 0; }
-        case FileKind.Directory { yield 1; }
-        case FileKind.Other { yield 2; }
-    };
-
     let mut present: u32 = 0;
     let mut seconds: i64 = 0;
     let mut nanoseconds: u32 = 0;
@@ -79,7 +72,7 @@ internal func encode_platform_metadata(pos value: FileMetadata) -> PlatformFileM
 
     return
     {
-        kind = kind,
+        kind = file_kind_value(value.kind),
         present = present,
         bytes = value.bytes,
         modified_seconds = seconds,
@@ -260,6 +253,17 @@ internal func platform_path(pos path: &std.path.Path) -> PlatformPath
         address = internal std.memory.slice_pointer(bytes, count = bytes.length()),
         length = bytes.length() as u64,
         terminated = terminated,
+    };
+}
+
+internal func file_kind_value(pos value: FileKind) -> u32
+    executes(pure, total)
+{
+    return match value
+    {
+        case File { yield 0; }
+        case Directory { yield 1; }
+        case Other { yield 2; }
     };
 }
 
