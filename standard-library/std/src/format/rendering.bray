@@ -561,6 +561,12 @@ impl StringFormat = string(Format<Destination>)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
     {
+        // A text without options needs none of the code that applies them.
+        if options.width == 0 && options.escaping matches Raw
+        {
+            return destination.write(self.as_bytes());
+        }
+
         return write_string_value<Destination>(destination, &self, options = options);
     }
 }

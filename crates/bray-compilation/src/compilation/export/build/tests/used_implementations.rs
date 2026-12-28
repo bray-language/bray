@@ -213,7 +213,7 @@ fn the_implementations_of_the_standard_library_for_scalar_types_need_no_using() 
             .into_iter()
             .map(|(kind, _)| kind)
             .collect::<Vec<_>>(),
-        [DiagnosticKind::CheckingNoApplicableCandidate]
+        [DiagnosticKind::CheckingImplementationNotImported]
     );
 
     assert_eq!(messages(&check("using std.hash;", "", array), SeverityKind::Error), []);

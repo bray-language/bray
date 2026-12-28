@@ -687,7 +687,7 @@ impl Compilation {
                 ));
             }
 
-            return super::callable::recovered_member(site).map(Some);
+            return super::super::query::recovered(binding_context, expression).map(Some);
         };
 
         self.resolve_selected_trait_member_operation(

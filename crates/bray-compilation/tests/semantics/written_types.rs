@@ -265,3 +265,40 @@ fn an_error_about_a_type_names_the_unmet_constraint() {
         assert_eq!(named, expected, "{written}");
     }
 }
+
+#[test]
+fn an_unknown_name_in_the_header_of_a_declaration_is_an_error() {
+    for declaration in [
+        "trait Wanted with(Self: Missing) {}",
+        "trait Wanted with(Self: Missing) { func f(); }",
+        "trait Wanted<T> with(T: Missing) {}",
+        "impl PlainHas = Plain(Has<u32>) with(Plain: Missing) {}",
+        "impl PlainShown = Plain(Shown) with(Plain: Missing) { func show() {} }",
+        "impl PlainMissing = Plain(Missing) {}",
+        "impl Missing { func size() -> u32 { return 0; } }",
+        "impl Plain with(Plain: Missing) { func size() -> u32 { return 0; } }",
+        "struct Page<T> with(T: Missing) { value: T; }",
+        "func f<T>() with(T: Missing) {}",
+    ] {
+        assert_eq!(
+            source_errors(&format!("{TYPES}\n{declaration}")),
+            [(DiagnosticKind::BindingUnresolvedName, "Missing".to_owned())],
+            "{declaration}"
+        );
+    }
+}
+
+#[test]
+fn a_constant_without_a_value_in_the_clause_of_an_implementation_has_its_error_at_the_use() {
+    let errors = source_errors(&format!(
+        "{TYPES}
+        struct Part<const N: usize> {{}}
+        impl PartShown = Part<N>(Shown) with([i32; 10 / N] == [i32; 5]) {{ func show() {{}} }}
+        func f(pos part: &Part<0>) {{ part.show(); }}"
+    ));
+
+    assert!(
+        errors.contains(&(DiagnosticKind::CheckingConstantDivisionByZero, "part.show".to_owned())),
+        "{errors:?}"
+    );
+}

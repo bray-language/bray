@@ -1,16 +1,19 @@
+use std::collections::BTreeSet;
+
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{
-    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundUnit, CheckedSemanticSelections, SelectedOperation,
-    SemanticSelection,
+    BoundExpression, BoundExpressionId, BoundMemberSelector, BoundUnit, BoundUnitKey, CheckedSemanticSelections,
+    SelectedOperation, SemanticSelection,
 };
+use bray_checker::TypeNormalizer;
 use bray_compiler_known::CompilerKnownOperationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, SeverityKind,
 };
 use bray_symbols::{
-    AnySymbolId, CallImplementation, GenericBinding, GenericSubstitutionId, ImplementationSymbolId, SemanticValueStore,
-    SymbolName, TraitApplicationId, TypeData, TypeId,
+    AnySymbolId, CallImplementation, CheckedConstraintKind, GenericBinding, GenericSubstitutionId,
+    ImplementationSymbolId, SemanticValueStore, SymbolName, TraitApplicationId, TypeData, TypeId,
 };
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
@@ -19,7 +22,7 @@ use super::trait_view::{expression_span, is_unresolved};
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::generic_constraint::ConstraintEvidence;
-use crate::compilation::implementation::NeededTrait;
+use crate::compilation::implementation::{NeededTrait, UnimportedImplementation};
 use crate::compilation::trait_refinement::applied_refined_trait_application;
 use crate::fact::FactQueryError;
 
@@ -289,28 +292,120 @@ impl Compilation {
     ) -> Result<Option<Diagnostic>, FactQueryError> {
         let context = site.binding_context;
 
-        // The search for an imported implementation already reported what is wrong with a constraint.
-        let constraints = unit_generic_constraints(context, site.unit.key(), &mut DiagnosticBag::new())?;
-        let evidence = constraint_evidence(&constraints);
-
-        let Some(found) =
-            self.unimported_implementation(context, subjects, needed, ConstraintEvidence::new(&evidence))?
-        else {
+        let Some(found) = self.unimported_implementation_of_unit(context, site.unit.key(), subjects, needed)? else {
             return Ok(None);
         };
 
-        let checker = self.checker_context(context.cancellation())?;
-        let path = bray_checker::declaration_path(&checker, found.implementation.into_any())?;
+        let diagnostic = bray_checker::unimported_implementation_diagnostic(
+            &self.checker_context(context.cancellation())?,
+            expression_span(site.unit, site.expression),
+            found.implementation,
+            found.subject,
+        )?;
 
-        Ok(Some(
-            missing_implementation(site.unit, site.expression, DiagnosticKind::CheckingImplementationNotImported)
-                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&path)))
-                .with_arg(DiagnosticArg::actual_type(bray_checker::diagnostic_type(
-                    &checker,
-                    found.subject,
-                )?))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImportImplementation)),
-        ))
+        Ok(Some(diagnostic))
+    }
+
+    /// Returns the first type with an implementation that a `using` declaration has to bring in, so that each of the
+    /// `missing` types implements its trait. Returns nothing when an import can't help with one of them, or when one of
+    /// the constraints on what the implementations give, the `dependent` ones, doesn't hold with them.
+    pub(in crate::compilation) fn unimported_implementation_of_constraints(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &BoundUnitKey,
+        missing: &[(TypeId, TraitApplicationId)],
+        dependent: &[CheckedConstraintKind],
+    ) -> Result<Option<(TypeId, ImplementationSymbolId)>, FactQueryError> {
+        let mut found = Vec::with_capacity(missing.len());
+
+        for &(subject, application) in missing {
+            let Some(unimported) = self.unimported_implementation_of_trait(context, unit, subject, application)? else {
+                return Ok(None);
+            };
+
+            found.push(unimported);
+        }
+
+        let checker = self
+            .checker_context(context.cancellation())?
+            .with_implementation_witnesses(found.iter().map(|unimported| unimported.instance));
+
+        // The check of the candidate already reported what is wrong with a constraint.
+        let mut reported = DiagnosticBag::new();
+        let mut normalizer = TypeNormalizer::new(&checker, None);
+
+        let known = constraint_evidence(&unit_generic_constraints(context, unit, &mut reported)?)
+            .into_iter()
+            .collect::<BTreeSet<_>>();
+
+        for &constraint in dependent {
+            if bray_checker::constraint_follows(&checker, constraint, &known, &mut reported)? {
+                continue;
+            }
+
+            // What an implementation gives can need another one that isn't imported.
+            let CheckedConstraintKind::TraitSatisfaction { subject, application } =
+                normalizer.normalize_constraint_types(constraint)?
+            else {
+                return Ok(None);
+            };
+
+            if self
+                .unimported_implementation_of_trait(context, unit, subject, application)?
+                .is_none()
+            {
+                return Ok(None);
+            }
+        }
+
+        Ok(found.first().map(|unimported| (unimported.subject, unimported.implementation)))
+    }
+
+    /// Returns an implementation that a `using` declaration could bring in so that a type implements a trait or meets a
+    /// refinement.
+    fn unimported_implementation_of_trait(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &BoundUnitKey,
+        subject: TypeId,
+        application: TraitApplicationId,
+    ) -> Result<Option<UnimportedImplementation>, FactQueryError> {
+        // Nothing implements a refinement, only the trait that it refines.
+        let refined = applied_refined_trait_application(context, application).map_err(binding_query_error)?;
+        let needed = NeededTrait::Application(refined.unwrap_or(application));
+
+        let Some(found) = self.unimported_implementation_of_unit(context, unit, &[subject], needed)? else {
+            return Ok(None);
+        };
+
+        if refined.is_some()
+            && !self.implementation_meets_refinement(
+                (subject, application),
+                found.instance,
+                &[],
+                context.cancellation(),
+            )?
+        {
+            return Ok(None);
+        }
+
+        Ok(Some(found))
+    }
+
+    /// Returns an implementation that a `using` declaration could bring in for one of the subjects, where the constraints
+    /// around a unit hold.
+    fn unimported_implementation_of_unit(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        unit: &BoundUnitKey,
+        subjects: &[TypeId],
+        needed: NeededTrait<'_>,
+    ) -> Result<Option<UnimportedImplementation>, FactQueryError> {
+        // The search for an imported implementation already reported what is wrong with a constraint.
+        let constraints = unit_generic_constraints(context, unit, &mut DiagnosticBag::new())?;
+        let evidence = constraint_evidence(&constraints);
+
+        self.unimported_implementation(context, subjects, needed, ConstraintEvidence::new(&evidence))
     }
 }
 
