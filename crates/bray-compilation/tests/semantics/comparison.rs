@@ -745,3 +745,46 @@ fn a_write_through_a_local_borrow_ends_what_a_comparison_said() {
         "{diagnostics:?}"
     );
 }
+
+#[test]
+fn a_type_form_with_a_total_order_always_gives_a_result() {
+    for form in ["T?", "(T, i32)", "[T; 2]", "[T]"] {
+        let source = |guard: &str| {
+            format!(
+                "module app;
+
+                func forward<T>(pos left: &{form}, pos right: &{form}) -> Ordering?
+                    with(T: Comparable<T>)
+                    {guard}
+                {{
+                    return left.*.compare(right);
+                }}"
+            )
+        };
+
+        let promised = source("when(T: TotalOrder<T>) { ensures(result matches ?_) }");
+
+        assert_eq!(source_errors(&promised), Vec::new(), "{form}");
+
+        let errors = source_errors(&source("ensures(result matches ?_)"));
+
+        assert!(
+            matches!(errors.as_slice(), [(DiagnosticKind::CheckingPostconditionNotProven, _)]),
+            "{form}: {errors:#?}"
+        );
+    }
+}
+
+#[test]
+fn the_comparisons_of_a_type_form_can_be_called() {
+    for form in ["i32?", "(i32, i32)", "[i32; 2]", "[i32]"] {
+        let source = format!(
+            "module app;
+
+            func order(pos left: &{form}, pos right: &{form}) -> Ordering? {{ return left.*.compare(right); }}
+            func alike(pos left: &{form}, pos right: &{form}) -> bool {{ return left.*.equals(right); }}"
+        );
+
+        assert_eq!(source_errors(&source), Vec::new(), "{form}");
+    }
+}

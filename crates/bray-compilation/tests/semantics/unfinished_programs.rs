@@ -80,7 +80,6 @@ fn a_member_that_a_value_does_not_have_is_reported() {
     for (parameter, member) in [
         ("(i32, bool)", "value.2"),
         ("(i32, bool)", "value.99999999999999999999"),
-        ("(i32, bool)", "value.first"),
         ("&(i32, bool)", "value.2"),
         ("Item", "value.0"),
         ("i32", "value.0"),
@@ -93,10 +92,12 @@ fn a_member_that_a_value_does_not_have_is_reported() {
         );
     }
 
-    assert_errors(
-        "func f(pos value: Item) { let member = value.name; }",
-        &[(DiagnosticKind::BindingUnresolvedName, "value.name")],
-    );
+    for parameter in ["Item", "(i32, bool)"] {
+        assert_errors(
+            &format!("func f(pos value: {parameter}) {{ let member = value.name; }}"),
+            &[(DiagnosticKind::BindingUnresolvedName, "value.name")],
+        );
+    }
 
     assert_errors("func f(pos value: (i32, bool)) -> bool { return value.1; }", &[]);
 

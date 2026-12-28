@@ -293,3 +293,65 @@ impl StringHashable = string(Hashable<Sink>)
         contribute_bytes<Sink>(self.as_bytes(), sink);
     }
 }
+
+impl SliceHashable = [T](Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        // The number of elements keeps nested sequences apart, such as [[1], [2]] and [[1, 2], []].
+        self.length()(Hashable<Sink>).contribute(&mut sink.*);
+
+        for element in self
+        {
+            element.contribute(&mut sink.*);
+        }
+    }
+}
+
+impl ArrayHashable = [T; N](Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        for element in self
+        {
+            element.contribute(&mut sink.*);
+        }
+    }
+}
+
+impl NullableHashable = T?(Hashable<Sink>)
+    with(T: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        (self matches ?_)(Hashable<Sink>).contribute(&mut sink.*);
+
+        if let ?value = &self
+        {
+            value.contribute(sink);
+        }
+    }
+}
+
+impl PairHashable = (First, Second)(Hashable<Sink>)
+    with(First: Hashable<Sink>, Second: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.0.contribute(&mut sink.*);
+        self.1.contribute(sink);
+    }
+}
+
+impl TripleHashable = (First, Second, Third)(Hashable<Sink>)
+    with(First: Hashable<Sink>, Second: Hashable<Sink>, Third: Hashable<Sink>, Sink: HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.0.contribute(&mut sink.*);
+        self.1.contribute(&mut sink.*);
+        self.2.contribute(sink);
+    }
+}

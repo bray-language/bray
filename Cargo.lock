@@ -795,6 +795,7 @@ version = "0.0.0"
 name = "brayc"
 version = "0.0.0"
 dependencies = [
+ "bray-codegen-llvm",
  "bray-driver",
  "bray-messages",
  "bray-testing",

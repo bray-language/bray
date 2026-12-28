@@ -61,8 +61,9 @@ A type supports each of these where it makes sense:
 - printing,
 - copying automatically.
 
-An open file can't be compared, a hash map has no order, and a type that owns memory isn't copied automatically. A
-collection supports the first four if its elements do. Every error can be printed.
+An open file can't be compared, and a type that owns memory isn't copied automatically. A collection supports the first
+four if its elements do. A hash map and a hash set have no order, so they only support `==` and printing. Every error
+can be printed.
 
 Add a trait only when generic code needs it. Types can share names without one.
 
