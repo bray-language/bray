@@ -30,10 +30,15 @@ internal const func empty() -> Spare
 {
     return
     {
-        shares = [each _ in 0..SHARES
-        {
-            yield Share { records = core.atomic.initialize<usize>(0) };
-        }],
+        shares = [
+            each _ in 0..SHARES
+            {
+                yield Share
+                {
+                    records = core.atomic.initialize<usize>(0)
+                };
+            }
+        ],
         owed = core.atomic.initialize<usize>(0)
     };
 }

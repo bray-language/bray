@@ -151,11 +151,7 @@ trusted func release(records: usize, descriptors: (&[bray.runtime.bootstrap.stor
 
     if let ?secured = descriptors
     {
-        bray.runtime.bootstrap.storage.discharge_bundle(
-            guard.get_mut(),
-            secured,
-            acquired = secured.length()
-        );
+        bray.runtime.bootstrap.storage.discharge_bundle(guard.get_mut(), secured, acquired = secured.length());
     }
 
     trusted bray.runtime.bootstrap.settle_records(records);

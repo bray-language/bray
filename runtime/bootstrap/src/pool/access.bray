@@ -95,8 +95,12 @@ trusted internal func release() -> bool
             let pool = guard.get_mut();
             let spare = &(trusted domain()).spare;
 
-            if !bray.runtime.bootstrap.storage.blocks_released(&pool.*) ||
-                !bray.runtime.bootstrap.pool.spare.collect(spare, pool.total)
+            if !bray.runtime.bootstrap.storage.blocks_released(&pool.*)
+            {
+                return false;
+            }
+
+            if !bray.runtime.bootstrap.pool.spare.collect(spare, pool.total)
             {
                 return false;
             }

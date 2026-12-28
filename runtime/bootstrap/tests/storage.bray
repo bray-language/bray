@@ -88,9 +88,7 @@ trusted func released_storage_serves_the_next_frame()
 
 trusted func permit_frames(pos frames: DataPointer<&[bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor]>)
     ensures(trusted bray_runtime_bootstrap.bray.runtime.bootstrap.outgoing.secured_frames(frames = frames))
-    executes(pure, total)
-{
-}
+    executes(pure, total) {}
 
 trusted func release(
     pos descriptor: &bray_runtime_bootstrap.bray.runtime.bootstrap.storage.Descriptor,

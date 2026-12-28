@@ -233,11 +233,7 @@ struct OutcomeStates<'context> {
 impl<'context> OutcomeStates<'context> {
     /// Follows the outcome from its state at the start of the function. Returns `None` if the function doesn't only use
     /// it directly.
-    fn of(
-        function: FunctionValue<'context>,
-        outcome: PointerValue<'context>,
-        start: State<'context>,
-    ) -> Option<Self> {
+    fn of(function: FunctionValue<'context>, outcome: PointerValue<'context>, start: State<'context>) -> Option<Self> {
         let entry = function.get_first_basic_block().expect("the function has a body");
         let zero = function.get_type().get_context().i32_type().const_zero();
 
@@ -854,9 +850,7 @@ mod tests {
                 ret i32 %sum
             }",
             |module| {
-                let function = module
-                    .get_function("finishes")
-                    .expect("the fixture defines the function");
+                let function = module.get_function("finishes").expect("the fixture defines the function");
 
                 let [outcome] = local_outcomes(function, module.get_context().i32_type().into())[..] else {
                     panic!("the function has storage for one outcome");

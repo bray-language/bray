@@ -21,7 +21,12 @@ pub(in crate::compilation::product) fn cancellation_free_instances<'a>(
 
     for (instance, owner) in instances {
         let key = instance.key();
-        let cancellable_calls = instance.mir().blocks().iter().any(|block| can_end_cancelled(instance.mir(), block));
+
+        let cancellable_calls = instance
+            .mir()
+            .blocks()
+            .iter()
+            .any(|block| can_end_cancelled(instance.mir(), block));
 
         if observes_cancellation(instance.mir()) || selects_hidden_value(instance.mir(), owner, values) {
             observing.push(key);
@@ -81,9 +86,7 @@ fn observes_cancellation(mir: &MirUnit) -> bool {
     operations
         || mir.blocks().iter().any(|block| match block.terminator().kind() {
             // The function behind a callable value is unknown here.
-            MirTerminatorKind::CheckCallOutcome { .. } => {
-                can_end_cancelled(mir, block) && calls_indirectly(mir, block)
-            }
+            MirTerminatorKind::CheckCallOutcome { .. } => can_end_cancelled(mir, block) && calls_indirectly(mir, block),
             MirTerminatorKind::InlineAssembly(_)
             | MirTerminatorKind::Suspend { .. }
             | MirTerminatorKind::ForwardRunResult { .. } => true,

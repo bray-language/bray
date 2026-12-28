@@ -78,8 +78,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let factory = super::support::pointer_value(self.operand(callee)?)
                     .expect("asynchronous callable values retain their immutable factory record");
 
-                let descriptor =
-                    crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?;
+                let descriptor = crate::mapping::frame::factory_field(self.types.context(), &self.builder, factory, 1)?;
 
                 crate::mapping::cleanup::frame_slice(&self.builder, descriptor, 1, self.types)?
             }
