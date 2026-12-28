@@ -307,7 +307,6 @@ pub enum MirStandardLibraryHelper {
     StringCompare,
     /// Select one Unicode scalar from UTF-8 text.
     StringScalarAt,
-    /// Copy one Unicode scalar range into owned text.
     /// Validate and copy one UTF-8 byte sequence.
     StringFromUtf8,
     /// Return one character's Unicode scalar value.

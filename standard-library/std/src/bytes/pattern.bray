@@ -1,5 +1,6 @@
 trusted module std.bytes;
 
+using std.character;
 using std.numeric;
 using std.simd;
 
@@ -10,12 +11,14 @@ trait BytePattern
     consume func into_pattern() -> PatternBytes;
 }
 
-/// The bytes that a search looks for.
+/// The bytes that a search in bytes or in a text looks for.
 @copy
 union PatternBytes
 {
     One(pos value: bytes<1>);
     Several(pos part: &[u8]);
+    Text(pos text: string);
+    Character(pos encoding: std.character.Utf8Encoding);
 
     /// Views the bytes.
     func as_slice() -> &[u8]
@@ -24,6 +27,8 @@ union PatternBytes
         {
             case One(byte) { return &byte[0..1]; }
             case Several(part) { return part; }
+            case Text(text) { return text.as_bytes(); }
+            case Character(encoding) { return encoding.as_slice(); }
         }
     }
 }

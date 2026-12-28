@@ -36,7 +36,8 @@ struct TextSlice
         return rest.next();
     }
 
-    /// Views the characters from `start` up to `end`, without the one at `end`.
+    /// Views the characters from `start` up to `end`, without the one at `end`. Panics when the range is
+    /// reversed or ends after the text.
     func slice(start: usize, end: usize) -> TextSlice
         borrows(self.bytes)
     {
@@ -153,27 +154,24 @@ struct TextSlice
     }
 
     /// Goes through the parts between the separators. Two separators in a row have an empty part between them.
+    /// Panics when the separator is empty.
     func split<Separator>(pos separator: Separator) -> TextSplit
         with(Separator: TextPattern)
         borrows(self.bytes, separator)
     {
-        let pattern: PatternText = separator.into_pattern();
-
-        assert(pattern.as_slice().length() > 0, "a separator has at least one character");
-
         return
         {
-            source = self.bytes,
-            separator = pattern,
+            parts = internal std.bytes.split_bytes(self.bytes, separator.into_pattern()),
         };
     }
 
     /// Returns what comes before and after the first separator, or `none` when there is no separator.
+    /// Panics when the separator is empty.
     func split_first<Separator>(pos separator: Separator) -> (TextSlice, TextSlice)?
         with(Separator: TextPattern)
         borrows(self.bytes)
     {
-        let pattern: PatternText = separator.into_pattern();
+        let pattern: std.bytes.PatternBytes = separator.into_pattern();
 
         assert(pattern.as_slice().length() > 0, "a separator has at least one character");
 
@@ -197,11 +195,15 @@ struct TextSlice
     {
         return
         {
-            source = self.bytes,
+            lines =
+            {
+                source = self.bytes,
+            },
         };
     }
 
-    /// Returns the position of the first character of `part`, or `none` when the part doesn't contain it.
+    /// Returns the position of the first character of `part`, or `none` when the part doesn't contain it. An empty part
+    /// is at the start.
     func find<Part>(pos part: Part) -> usize?
         with(Part: TextPattern)
     {
@@ -231,12 +233,12 @@ struct TextSlice
         return internal std.bytes.finishes_with(self.bytes, part.into_pattern().as_slice());
     }
 
-    /// Returns a copy with `new` in every place where `old` is.
+    /// Returns a copy with `new` in every place where `old` is. Panics when `old` is empty.
     func replace_all<Old, New>(pos old: Old, new: New) -> string
         with(Old: TextPattern, New: TextPattern)
     {
-        let wanted: PatternText = old.into_pattern();
-        let replacement: PatternText = new.into_pattern();
+        let wanted: std.bytes.PatternBytes = old.into_pattern();
+        let replacement: std.bytes.PatternBytes = new.into_pattern();
 
         assert(wanted.as_slice().length() > 0, "a text to replace has at least one character");
 

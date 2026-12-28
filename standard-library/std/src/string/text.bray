@@ -1,7 +1,5 @@
 module std.string;
 
-using std.bytes;
-
 /// Why bytes aren't the text of a string.
 @copy
 union Utf8Error

@@ -6,7 +6,7 @@ using std.simd;
 /// Searches bytes for one byte or for several in a row, and takes them apart. Positions count bytes.
 trait ByteSearch
 {
-    /// Returns where `part` first is. Nothing is at the start of all bytes.
+    /// Returns where `part` first is. An empty part is at the start.
     func find<Part>(pos part: Part) -> usize?
         with(Part: BytePattern);
 
@@ -23,10 +23,12 @@ trait ByteSearch
         with(Part: BytePattern);
 
     /// Goes through the parts between the separators. Two separators in a row have an empty part between them.
+    /// Panics when the separator is empty.
     func split<Separator>(pos separator: Separator) -> Split
         with(Separator: BytePattern);
 
     /// Returns what comes before and after the first separator, or `none` when there is no separator.
+    /// Panics when the separator is empty.
     func split_first<Separator>(pos separator: Separator) -> (&[u8], &[u8])?
         with(Separator: BytePattern)
         borrows(&self);
@@ -64,15 +66,7 @@ impl SliceByteSearch = [u8](ByteSearch)
     func split<Separator>(pos separator: Separator) -> Split
         with(Separator: BytePattern)
     {
-        let pattern: PatternBytes = separator.into_pattern();
-
-        assert(pattern.as_slice().length() > 0, "a separator has at least one byte");
-
-        return
-        {
-            source = &self,
-            separator = pattern,
-        };
+        return internal split_bytes(&self, separator.into_pattern());
     }
 
     func split_first<Separator>(pos separator: Separator) -> (&[u8], &[u8])?

@@ -11,7 +11,8 @@ returns an owning string or `Utf8Error.InvalidEncoding`.
 
 A `std.string.TextSlice` is a view of a part of a text and holds whole scalars. It depends on that text and copies
 nothing. `to_string` returns a string of its own with the same scalars. A text slice has every method that this
-section describes for a string. A string and a text slice are equal when they have the same scalars.
+section describes for a string. `==` compares the scalars of a text slice on the left with those of a string or a text
+slice on the right.
 
 `slice` views a half-open range of scalars and panics for reversed or out-of-bounds ranges. `trim`, `trim_start` and
 `trim_end` view the text without the scalars at its ends for which `char.is_whitespace` returns `true`.

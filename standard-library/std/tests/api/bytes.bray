@@ -497,3 +497,13 @@ func bytes_are_taken_apart_at_separators_and_lines()
 
     assert(lengths == std.collection.List<usize>.from([2, 0, 2]));
 }
+
+@test
+func an_empty_part_of_bytes_separates_nothing()
+{
+    let nothing: bytes<0> = b"";
+    let letters: bytes<1> = b"a";
+
+    _ = std.testing.assert_error<bool, PanicReport>(catch (letters[..].split(&nothing[..]) matches _));
+    _ = std.testing.assert_error<bool, PanicReport>(catch (letters[..].split_first(&nothing[..]) matches ?_));
+}

@@ -1,15 +1,13 @@
 module std.string;
 
+using std.bytes;
 using internal std.bytes;
 
 /// Goes through the parts of a text between the separators.
 @copy
 struct TextSplit
 {
-    internal source: &[u8];
-    /// Where the next part starts. It's behind the end of the source after the last part.
-    internal mut start: usize = 0;
-    internal separator: PatternText;
+    internal mut parts: std.bytes.Split;
 }
 
 impl TextSplitIterator = TextSplit(Iterator)
@@ -17,33 +15,11 @@ impl TextSplitIterator = TextSplit(Iterator)
     type Element = TextSlice;
 
     mut func next() -> TextSlice?
-        borrows(self)
+        borrows(self.parts.source)
     {
-        if self.start > self.source.length()
-        {
-            return none;
-        }
-
-        let rest: &[u8] = &self.source[self.start..];
-        let separator: &[u8] = self.separator.as_slice();
-
-        self.start += 1;
-
-        if let ?end = internal std.bytes.find_bytes(rest, separator)
-        {
-            self.start += end + separator.length() - 1;
-
-            return TextSlice
-            {
-                bytes = &rest[0..end],
-            };
-        }
-
-        self.start += rest.length();
-
         return TextSlice
         {
-            bytes = rest,
+            bytes = self.parts.next()?,
         };
     }
 }
@@ -77,9 +53,7 @@ impl TextSplitMoveIterable = TextSplit(Iterable)
 @copy
 struct TextLines
 {
-    internal source: &[u8];
-    /// Where the next line starts.
-    internal mut start: usize = 0;
+    internal mut lines: std.bytes.Lines;
 }
 
 impl TextLinesIterator = TextLines(Iterator)
@@ -87,33 +61,11 @@ impl TextLinesIterator = TextLines(Iterator)
     type Element = TextSlice;
 
     mut func next() -> TextSlice?
-        borrows(self)
+        borrows(self.lines.source)
     {
-        if self.start >= self.source.length()
-        {
-            return none;
-        }
-
-        let rest: &[u8] = &self.source[self.start..];
-        let mut end: usize = rest.length();
-
-        self.start += 1;
-
-        if let ?found = internal std.bytes.find_byte(rest, b"\n"[0])
-        {
-            end = found;
-        }
-
-        self.start += end;
-
-        if end < rest.length() && end > 0 && rest[end - 1] == b"\r"[0]
-        {
-            end -= 1;
-        }
-
         return TextSlice
         {
-            bytes = &rest[0..end],
+            bytes = self.lines.next()?,
         };
     }
 }

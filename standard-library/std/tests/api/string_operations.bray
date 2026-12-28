@@ -3,6 +3,7 @@ module bray.standard_library_tests.string_operations;
 using std.collection;
 using std.string;
 using std.bytes;
+using std.format;
 using std.hash;
 using std.testing;
 
@@ -437,4 +438,41 @@ func text_slices_compare_and_hash_their_characters()
     assert(first == second && first != last && first < last);
     assert(std.hash.stable_hash<std.string.TextSlice>(&first) == std.hash.stable_hash<std.string.TextSlice>(&second));
     assert(std.hash.stable_hash<std.string.TextSlice>(&first) == std.hash.stable_hash<string>(&"ab"));
+}
+
+@test
+func a_text_slice_prints_like_a_text()
+{
+    let part: std.string.TextSlice = "a\"b c".slice(start = 0, end = 3);
+    let mut sink: std.format.TextSink = std.format.TextSink();
+
+    std.testing.assert_ok<unit, never>(
+        part(std.format.Format<std.format.TextSink>).format(&mut sink, &std.format.Options(width = 5))
+    );
+    std.testing.assert_ok<unit, never>(
+        part(std.format.Format<std.format.TextSink>).format(
+            &mut sink,
+            &std.format.Options(escaping = std.format.Escaping.Quoted)
+        )
+    );
+
+    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "a\"b  \"a\\\"b\"");
+}
+
+@test
+func wrong_bounds_of_a_text_slice_panic()
+{
+    let text: string = "äö";
+
+    _ = std.testing.assert_error<usize, PanicReport>(catch text.slice(start = 2, end = 1).length());
+    _ = std.testing.assert_error<usize, PanicReport>(catch text.slice(start = 0, end = 3).length());
+    _ = std.testing.assert_error<usize, PanicReport>(catch text.slice(start = 3, end = 3).length());
+}
+
+@test
+func an_empty_part_of_a_text_separates_nothing()
+{
+    _ = std.testing.assert_error<bool, PanicReport>(catch ("a".split("") matches _));
+    _ = std.testing.assert_error<bool, PanicReport>(catch ("a".split_first("") matches ?_));
+    _ = std.testing.assert_error<string, PanicReport>(catch "a".replace_all("", new = "b"));
 }

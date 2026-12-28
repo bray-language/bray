@@ -10,12 +10,24 @@ struct Split
     internal separator: PatternBytes;
 }
 
+internal func split_bytes(pos source: &[u8], pos separator: PatternBytes) -> Split
+    borrows(source, separator)
+{
+    assert(separator.as_slice().length() > 0, "a separator has at least one byte");
+
+    return
+    {
+        source = source,
+        separator = separator,
+    };
+}
+
 impl SplitIterator = Split(Iterator)
 {
     type Element = &[u8];
 
     mut func next() -> (&[u8])?
-        borrows(self)
+        borrows(self.source)
     {
         if self.start > self.source.length()
         {
@@ -79,7 +91,7 @@ impl LinesIterator = Lines(Iterator)
     type Element = &[u8];
 
     mut func next() -> (&[u8])?
-        borrows(self)
+        borrows(self.source)
     {
         if self.start >= self.source.length()
         {

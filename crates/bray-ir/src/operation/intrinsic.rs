@@ -19,7 +19,6 @@ pub enum MirTextOperationKind {
     Compare,
     /// Select one Unicode scalar by scalar index.
     ScalarAt,
-    /// Copy one half-open scalar range into owned text.
     /// Borrow the underlying valid UTF-8 bytes.
     Utf8,
     /// Validate and copy borrowed UTF-8 bytes into owned text.
