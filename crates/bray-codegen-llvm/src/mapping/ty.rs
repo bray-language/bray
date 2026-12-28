@@ -124,14 +124,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         if mapping.backend_type() != ty {
             let mut mapped = self.representation(mapping.backend_type())?;
 
-            if matches!(
-                mapping.behavior(),
-                Some(
-                    CodegenTypeBehavior::PanicReport
-                        | CodegenTypeBehavior::String
-                        | CodegenTypeBehavior::FlexibleAggregate { .. }
-                )
-            ) {
+            if mapping.behavior() == Some(CodegenTypeBehavior::PanicReport) {
                 mapped.address = false;
             }
 
@@ -156,27 +149,12 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             );
         }
 
-        // Preserve large aggregate values as storage instead of byte-array SSA values.
-        // Protected descriptors keep their established value protocols.
-        let ordinary = match mapping.behavior() {
-            None | Some(CodegenTypeBehavior::HeapStorage | CodegenTypeBehavior::Result { .. }) => true,
-            Some(
-                CodegenTypeBehavior::PanicReport
-                | CodegenTypeBehavior::String
-                | CodegenTypeBehavior::FlexibleAggregate { .. },
-            ) => false,
-        };
-
+        // LLVM selects instructions for scalars much faster than for whole aggregates, so a value with parts stays in
+        // memory. Only a panic report travels as one LLVM value, because the runtime takes and returns it like that.
         let address = match mapping.kind() {
             CodegenTypeKind::Nullable { element, .. } => self.is_address_value(*element)?,
             CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. } => {
-                ordinary
-                    && mapping.layout().is_some_and(|layout| {
-                        layout.size() > u64::from(self.target_data.get_pointer_byte_size(None)) * 2
-                            || mapping.kind().has_long_array(&|ty| {
-                                self.mappings.ty(ty).expect("the parts of a mapped type have mappings")
-                            })
-                    })
+                mapping.behavior() != Some(CodegenTypeBehavior::PanicReport)
             }
             _ => false,
         };
@@ -242,6 +220,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
                 .custom_width_int_type(NonZeroU32::new(u32::from(width.get())).expect("ABI integer width is nonzero"))
                 .unwrap_or_else(|report| panic!("ABI integer width {width} must be representable in LLVM: {report}"))
                 .into(),
+            CodegenAbiScalar::Pointer => self.default_pointer_type()?,
             CodegenAbiScalar::Float32 => self.context.f32_type().into(),
             CodegenAbiScalar::Float64 => self.context.f64_type().into(),
             CodegenAbiScalar::Float32Pair => self.context.f32_type().vec_type(2).into(),
@@ -451,7 +430,7 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
             .layout()
             .expect("LLVM type realization requires an established mapping or value");
 
-        // Words as wide as the alignment allows let a small value travel in registers.
+        // Words as wide as the alignment allows keep the number of parts small.
         let word = layout
             .alignment()
             .get()

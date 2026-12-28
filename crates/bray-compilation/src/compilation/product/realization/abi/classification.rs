@@ -257,7 +257,7 @@ mod tests {
     use crate::{CancellationToken, Compilation, CompilationOptions, CompilationRequest, SelectedTarget, WorkerBudget};
 
     #[test]
-    fn foreign_aggregate_coercion_preserves_other_target_and_bray_contracts() {
+    fn aggregates_travel_as_the_calling_convention_of_each_target_wants() {
         let compilation = compilation("module app;");
 
         let (scalar, pair) = pair_types(&compilation);
@@ -274,8 +274,8 @@ mod tests {
                 let target = CodegenTarget::for_native(native);
                 let signature = classify(&compilation, &target, abi, [pair], pair);
 
-                let sysv = abi != CallableAbi::Bray
-                    && matches!(native, NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs);
+                let words = abi == CallableAbi::Bray
+                    || matches!(native, NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs);
 
                 let arm64 = abi != CallableAbi::Bray
                     && matches!(
@@ -293,7 +293,7 @@ mod tests {
                                 .collect::<Vec<_>>()
                         });
 
-                        let expected = if sysv {
+                        let expected = if words {
                             Some(vec![(0, integer(64)), (8, integer(64))])
                         } else if arm64 {
                             Some(vec![(0, CodegenAbiScalar::ConsecutiveIntegers)])
@@ -313,7 +313,7 @@ mod tests {
 
                 match signature.result() {
                     CodegenResultMapping::Direct { coercion, .. } => {
-                        assert_eq!(coercion.is_some(), sysv || arm64)
+                        assert_eq!(coercion.is_some(), words || arm64)
                     }
                     CodegenResultMapping::Indirect { .. } => {
                         assert_eq!(native, NativeTarget::X86_64WindowsMsvc)
@@ -680,10 +680,10 @@ mod tests {
 
             assert!(matches!(
                 bray.parameters(),
-                [CodegenParameterMapping::Direct { coercion: None, .. }]
+                [CodegenParameterMapping::Direct { coercion: Some(_), .. }]
             ));
 
-            assert!(matches!(bray.result(), CodegenResultMapping::Direct { coercion: None, .. }));
+            assert!(matches!(bray.result(), CodegenResultMapping::Direct { coercion: Some(_), .. }));
         }
 
         let scalar = compilation
@@ -777,7 +777,7 @@ mod tests {
         ]);
 
         assert!(
-            sysv::coercion(pair, &mappings)
+            sysv::coercion(pair, CallableAbi::C, &mappings)
                 .expect("fixture `sysv::coercion` call must succeed")
                 .is_none()
         );
@@ -801,6 +801,27 @@ mod tests {
         );
 
         assert!(matches!(signature.result(), CodegenResultMapping::Indirect { alignment, .. } if alignment.get() == 1));
+    }
+
+    #[test]
+    fn addresses_in_bray_aggregates_stay_addresses() {
+        let compilation = compilation("module app;");
+
+        let (scalar, _) = pair_types(&compilation);
+
+        let values = compilation.semantic_value_store().expect("semantic values must be available");
+        let borrow = intern_type(values, TypeData::Borrow { kind: BorrowKind::Shared, target: scalar });
+        let pair = intern_type(values, TypeData::tuple([borrow, scalar]));
+        let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
+        let signature = classify(&compilation, &target, CallableAbi::Bray, [pair], pair);
+
+        let CodegenParameterMapping::Direct { coercion: Some(coercion), .. } = &signature.parameters()[0] else {
+            panic!("two words travel in registers: {signature:?}");
+        };
+
+        let scalars = coercion.pieces().iter().map(|piece| piece.scalar).collect::<Vec<_>>();
+
+        assert_eq!(scalars, [CodegenAbiScalar::Pointer, integer(64)]);
     }
 
     #[test]

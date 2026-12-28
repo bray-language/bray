@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticKind, SeverityKind};
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
 
 use super::fixtures::{compilation, execution_consumer};
@@ -12,7 +12,7 @@ const API: &str = r#"
     trait Pairs<A, B> { func first() -> A?; }
     trait Fails { func failing() -> Result<i32, i32>; }
 
-    struct Widget {}
+    struct Widget { size: i32; }
     struct Plain {}
     struct Wrapper<T> { value: T; }
 
@@ -27,7 +27,41 @@ const API: &str = r#"
 
     impl WrapperLabels = Wrapper<T>(Labels) with(T: Labels) { func label() -> i32 { return 1; } }
 
-    func widget() -> Widget { return {}; }
+    impl WidgetElements = Widget(ElementIndex<i32>)
+    {
+        type Output = i32;
+
+        func index(pos selector: &i32) -> &i32 { return &self.size; }
+    }
+
+    impl WidgetEquals = Widget(Equatable<Widget>) { func equals(pos rhs: &Widget) -> bool { return true; } }
+    impl WidgetToTruth = Widget(ConvertTo<bool>) { consume func convert() -> bool { return true; } }
+
+    struct Counter { mut left: i32; }
+
+    impl WidgetCounts = &Widget(Iterable)
+    {
+        type Element = i32;
+        type Cursor = Counter;
+
+        consume func iterate() -> Counter { return { left = 3 }; }
+    }
+
+    impl CounterCounts = Counter(Iterator)
+    {
+        type Element = i32;
+
+        mut func next() -> i32?
+        {
+            if self.left <= 0 { return none; }
+
+            self.left -= 1;
+
+            return self.left;
+        }
+    }
+
+    func widget() -> Widget { return { size = 1 }; }
     func plain() -> Plain { return {}; }
 "#;
 
@@ -82,6 +116,15 @@ fn a_use_of_an_implementation_that_is_not_imported_names_it() {
             "_ = example.package.api.widget()(example.package.api.Converts<bool>).convert();",
             "WidgetConvertsToTruth",
         ),
+        (
+            "let widget = example.package.api.widget(); let element: i32 = widget[0];",
+            "WidgetElements",
+        ),
+        (
+            "let widget = example.package.api.widget(); _ = widget == example.package.api.widget();",
+            "WidgetEquals",
+        ),
+        ("let truth: bool = example.package.api.widget() as bool;", "WidgetToTruth"),
     ];
 
     for (body, implementation) in uses {
@@ -98,6 +141,50 @@ fn a_use_of_an_implementation_that_is_not_imported_names_it() {
 
         assert_eq!(errors(&format!("using {name};"), body), [], "{body}");
     }
+}
+
+#[test]
+fn a_loop_names_each_implementation_that_is_not_imported() {
+    let body = "let widget = example.package.api.widget(); for count in widget { _ = count; }";
+    let iterable = "using example.package.api.WidgetCounts;";
+    let iterator = "using example.package.api.CounterCounts;";
+
+    let expected = |name: &str, ty: &str| {
+        [(
+            DiagnosticKind::CheckingImplementationNotImported,
+            format!("the implementation 'example.package.api.{name}' for {ty} is not imported"),
+        )]
+    };
+
+    assert_eq!(errors("", body), expected("WidgetCounts", "&example.package.api.Widget"));
+    assert_eq!(errors(iterable, body), expected("CounterCounts", "example.package.api.Counter"));
+    assert_eq!(errors(&format!("{iterable} {iterator}"), body), []);
+}
+
+#[test]
+fn a_loop_over_the_borrow_of_a_value_says_that_the_loop_borrows_it() {
+    let provider = compilation(API);
+
+    let consumer = execution_consumer(
+        &provider,
+        "module app;
+        using example.package.api;
+        using example.package.api.WidgetCounts;
+        using example.package.api.CounterCounts;
+        func f() { let widget = example.package.api.widget(); for count in &widget { _ = count; } }",
+    );
+
+    let diagnostics = consumer.check_diagnostics();
+
+    bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingMissingViewImplementation);
+
+    let notes = diagnostics
+        .iter()
+        .flat_map(|diagnostic| diagnostic.notes())
+        .map(|note| note.kind())
+        .collect::<Vec<_>>();
+
+    assert_eq!(notes, [DiagnosticNoteKind::IterateOverBorrowedValue]);
 }
 
 #[test]

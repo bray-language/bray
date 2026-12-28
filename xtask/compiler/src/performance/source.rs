@@ -119,8 +119,8 @@ func output_path() -> std.path.Path
 {
     match std.path.Path.from_string(&"bray-performance-file-output")
     {
-        case Ok(path) { return path; }
-        case Error(_) { panic("performance output path must be valid"); }
+        case ?path { return path; }
+        case none { panic("performance output path must be valid"); }
     }
 }
 "#;
@@ -286,8 +286,8 @@ func run_pipe_parent() -> Result<unit, std.io.IoError>
 
     let executable: std.path.Path = match consume std.path.Path.from_native(executable_text)
     {
-        case Ok(path) { yield path; }
-        case Error(_) { panic("performance executable path must be valid"); }
+        case ?path { yield path; }
+        case none { panic("performance executable path must be valid"); }
     };
 
     let mut command: std.process.ChildCommand = std.process.ChildCommand(executable);
@@ -345,7 +345,7 @@ using std.testing;
 
 func path(pos text: string) -> std.path.Path
 {
-    return std.testing.assert_ok<std.path.Path, std.path.PathError>(std.path.Path.from_string(&text));
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&text));
 }
 
 func create_file(pos name: &std.path.Path) -> Result<unit, std.io.IoError>

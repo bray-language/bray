@@ -1,105 +1,88 @@
 trusted module bray.standard_library_tests.path;
 
 using std.bytes;
+using std.format;
+using std.format.TextSinkFormatting;
+using std.hash;
 using std.memory;
 using std.path;
-using std.path.PathEquatable;
+using std.path.NativeTextComparable;
+using std.path.NativeTextEquatable;
 using std.path.PathComparable;
+using std.path.PathEquatable;
+using std.path.PathFormat;
+using std.path.PathHashable;
 using internal std.platform;
+using std.string;
 using std.testing;
 
-@test
-trusted func native_paths_round_trip_join_and_normalize() -> Result<unit, std.path.PathError>
+func path(pos text: string) -> std.path.Path
 {
-    let native: std.path.NativeText = std.path.NativeText.from_string(&"native");
-    let native_path: std.path.Path = try std.path.Path.from_native(native);
-    let base: std.path.Path = try std.path.Path.from_string(&"alpha/./beta");
-    let child: std.path.Path = try std.path.Path.from_string(&"../gamma");
-    let joined: std.path.Path = base.join(&child);
-    let normalized: std.path.Path = joined.normalize();
-    let text: string = try normalized.to_string();
-    let native_text: string = try native_path.to_string();
-    let windows = target.identity.SYSTEM == "windows";
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&text));
+}
 
-    assert(native_text == "native");
+func printed(pos path: &std.path.Path) -> string
+{
+    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
 
-    let unresolved: std.path.Path = try std.path.Path.from_string(&"../../alpha");
-    let normalized_unresolved: std.path.Path = unresolved.normalize();
-    let unresolved_text: string = try normalized_unresolved.to_string();
-    let unicode: std.path.Path = try std.path.Path.from_string(&"data/Bray-λ-🦀");
-    let unicode_text: string = try unicode.to_string();
+    _ = std.format.Argument<std.path.Path>(path).write_to<std.format.TextSink>(&mut sink);
 
-    assert(unicode_text == "data/Bray-λ-🦀");
+    return std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string());
+}
 
-    if windows
+/// Tests that a path has this text on Windows and the other text elsewhere.
+trusted func assert_path(pos path: &std.path.Path, unix: string, windows: string)
+{
+    let actual: string = std.testing.assert_present<string>(path.to_string());
+
+    if target.identity.SYSTEM == "windows"
     {
-        assert(text == "alpha\\gamma");
-        assert(unresolved_text == "..\\..\\alpha");
-
-        let drive_base: std.path.Path = try std.path.Path.from_string(&"C:\\base");
-        let rooted_child: std.path.Path = try std.path.Path.from_string(&"\\child");
-        let rooted_join: std.path.Path = drive_base.join(&rooted_child);
-        let rooted_text: string = try rooted_join.to_string();
-
-        assert(rooted_text == "C:\\child");
-
-        let drive_child: std.path.Path = try std.path.Path.from_string(&"D:child");
-        let drive_join: std.path.Path = drive_base.join(&drive_child);
-        let drive_text: string = try drive_join.to_string();
-
-        assert(drive_text == "D:child");
-
-        let drive_relative: std.path.Path = try std.path.Path.from_string(&"C:base\\..\\child");
-        let normalized_drive_relative: std.path.Path = drive_relative.normalize();
-        let normalized_drive_text: string = try normalized_drive_relative.to_string();
-
-        assert(normalized_drive_text == "C:child");
+        assert(actual == windows);
     }
     else
     {
-        assert(text == "alpha/gamma");
-        assert(unresolved_text == "../../alpha");
+        assert(actual == unix);
     }
-
-    return Ok(unit);
 }
 
 @test
-trusted func owned_paths_keep_a_terminated_native_view() -> Result<unit, std.path.PathError>
+trusted func paths_join_and_normalize()
 {
-    let empty: std.path.Path = try std.path.Path.from_string(&"");
-    let source: std.path.Path = try std.path.Path.from_string(&"alpha/./beta");
+    let joined: std.path.Path = path("alpha/./beta").join(&path("../gamma"));
+
+    assert_path(&joined.normalize(), unix = "alpha/gamma", windows = "alpha\\gamma");
+    assert_path(&path("../../alpha").normalize(), unix = "../../alpha", windows = "..\\..\\alpha");
+    assert_path(&path("data/Bray-λ-🦀"), unix = "data/Bray-λ-🦀", windows = "data/Bray-λ-🦀");
+
+    if target.identity.SYSTEM == "windows"
+    {
+        let drive: std.path.Path = path("C:\\base");
+
+        assert(drive.join(&path("\\child")) == path("C:\\child"));
+        assert(drive.join(&path("D:child")) == path("D:child"));
+        assert(path("C:base\\..\\child").normalize() == path("C:child"));
+    }
+}
+
+@test
+trusted func owned_paths_keep_a_terminated_native_view()
+{
+    let source: std.path.Path = path("alpha/./beta");
     let normalized: std.path.Path = source.normalize();
-    let child: std.path.Path = try std.path.Path.from_string(&"gamma");
-    let joined: std.path.Path = normalized.join(&child);
-    let same_source: std.path.Path = try std.path.Path.from_string(&"alpha/./beta");
-    let unchanged: std.path.Path = same_source.normalize();
+    let joined: std.path.Path = normalized.join(&path("gamma"));
 
-    assert(normalized == unchanged);
+    assert(normalized == path("alpha/beta").normalize());
     assert(source != normalized);
+    assert(std.path.Path.from_string(&"a\0b") matches none);
 
-    _ = std.testing.assert_error<std.path.Path, std.path.PathError>(std.path.Path.from_string(&"a\0b"));
-
-    assert_terminated(&empty);
+    assert_terminated(&path(""));
     assert_terminated(&source);
     assert_terminated(&normalized);
     assert_terminated(&joined);
 
-    let empty_text: string = try empty.to_string();
-    let joined_text: string = try joined.to_string();
-
-    assert(empty_text == "");
-
-    if target.identity.SYSTEM == "windows"
-    {
-        assert(joined_text == "alpha\\beta\\gamma");
-    }
-    else
-    {
-        assert(joined_text == "alpha/beta/gamma");
-    }
-
-    return Ok(unit);
+    assert_path(&path(""), unix = "", windows = "");
+    assert(printed(&path("name λ")) == "name λ");
+    assert_path(&joined, unix = "alpha/beta/gamma", windows = "alpha\\beta\\gamma");
 }
 
 trusted func assert_terminated(pos path: &std.path.Path)
@@ -119,46 +102,51 @@ trusted func assert_terminated(pos path: &std.path.Path)
 }
 
 @test
-trusted func path_ordering_uses_native_units() -> Result<unit, std.path.PathError>
+func paths_and_native_text_compare_by_native_units()
 {
-    let empty: std.path.Path = try std.path.Path.from_string(&"");
-    let short: std.path.Path = try std.path.Path.from_string(&"a");
-    let long: std.path.Path = try std.path.Path.from_string(&"aa");
-    let lower: std.path.Path = try std.path.Path.from_string(&"ÿ");
-    let higher: std.path.Path = try std.path.Path.from_string(&"Ā");
+    assert(path("") < path("a"));
+    assert(path("a") < path("aa"));
+    assert(path("ÿ") < path("Ā"));
+    assert(path("Ā") > path("ÿ"));
 
-    assert(empty < short);
-    assert(short < long);
-    assert(lower < higher);
-    assert(higher > lower);
+    let name: std.path.NativeText = std.path.NativeText.from_string(&"name");
 
-    return Ok(unit);
+    assert(name == std.path.NativeText.from_string(&"name"));
+    assert(name < std.path.NativeText.from_string(&"names"));
+
+    let hash: u128 = std.hash.stable_hash<std.path.Path>(&path("a path with more than one block of bytes"));
+
+    assert(hash == std.hash.stable_hash<std.path.Path>(&path("a path with more than one block of bytes")));
+    assert(hash != std.hash.stable_hash<std.path.Path>(&path("a path with more than one block of byteS")));
 }
 
 @test
-trusted func native_paths_preserve_non_utf8_units() -> Result<unit, std.path.PathError>
+trusted func paths_keep_parts_that_are_not_unicode()
 {
-    let width: usize = internal std.platform.native_text_width() / 8;
+    // Unix: a `λ`, a wrong byte, a `b`, and the start of a character that is cut off.
+    // Windows: a `λ`, the second half of a pair, the whole pair of a crab, and the first half of a pair.
+    let unix: bytes<6> = [206, 187, 255, 98, 226, 130];
 
-    let bytes: bytes<2> = if width == 2
+    let windows: bytes<10> = [187, 3, 0, 220, 62, 216, 128, 221, 0, 216];
+
+    let (bytes, expected): (&[u8], string) = if target.identity.SYSTEM == "windows"
     {
-        yield [0, 216];
+        yield (&windows[..], "λ\u{FFFD}🦀\u{FFFD}");
     }
     else
     {
-        yield [255, 0];
+        yield (&unix[..], "λ\u{FFFD}b\u{FFFD}\u{FFFD}");
     };
 
-    let native: std.path.NativeText = try internal std.path.native_text_from_bytes(&bytes[0..width]);
-    let path: std.path.Path = try std.path.Path.from_native(native);
-    let actual: &[u8] = internal std.path.native_bytes(path.as_native());
+    let native: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(
+        internal std.path.native_text_from_bytes(bytes)
+    );
 
-    assert(std.bytes.equals(actual, &bytes[0..width]));
-    assert_terminated(&path);
+    let kept: std.path.Path = std.testing.assert_present<std.path.Path>(std.path.Path.from_native(native));
 
-    let error = std.testing.assert_error<string, std.path.PathError>(path.to_string());
+    assert(std.bytes.equals(internal std.path.native_bytes(kept.as_native()), bytes));
+    assert_terminated(&kept);
 
-    assert(error matches std.path.PathError.NotUtf8);
-
-    return Ok(unit);
+    assert(kept.to_string() matches none);
+    assert(printed(&kept) == expected);
 }

@@ -8,8 +8,9 @@ use super::support::{aggregate_value_length, extract_value, insert_value, llvm, 
 
 /// A value that several blocks provide to one block.
 ///
-/// An aggregate merges field by field when the backend optimizes the code. LLVM can then follow the tag of an optional
-/// value from the block that sets it to the check that reads it. It can't do that through a merge of whole aggregates.
+/// An aggregate merges field by field when the backend optimizes the code. LLVM can then follow the state of a
+/// panic report or an optional Boolean from the block that sets it to the check that reads it. It can't do that through
+/// a merge of whole aggregates.
 pub(super) enum MergedValue<'context> {
     Whole(PhiValue<'context>),
     Fields {

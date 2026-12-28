@@ -129,6 +129,8 @@ define_diagnostic_categories! {
     BlockEndGivesUnit,
     /// A value of a type that implements the trait of a view can become the view.
     ImplementTraitOfView,
+    /// A loop borrows its source by itself, so the source is the value and not a borrow of it.
+    IterateOverBorrowedValue,
     /// A `using` declaration makes a named implementation of another package count.
     ImportImplementation,
     /// A receiver that names the trait with its arguments determines every parameter of the implementation.
@@ -503,6 +505,7 @@ impl DiagnosticNoteKind {
             Self::ImplementTraitOfView => "implement_trait_of_view",
             Self::ImportImplementation => "import_implementation",
             Self::NameTraitArguments => "name_trait_arguments",
+            Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
             Self::ConsumeOwnedView => "consume_owned_view",
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",

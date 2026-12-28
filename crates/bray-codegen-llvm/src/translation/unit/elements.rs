@@ -9,7 +9,7 @@ use inkwell::values::{BasicMetadataValueEnum, BasicValue, BasicValueEnum, IntVal
 use super::core::UnitTranslator;
 use crate::translation::clear_storage;
 
-use super::support::{extract_value, float_predicate, integer_predicate, llvm, pointer_value};
+use super::support::{float_predicate, integer_predicate, llvm, pointer_value};
 
 /// The elements of an array.
 #[derive(Clone, Copy)]
@@ -49,8 +49,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         match (elements.operation(), operands) {
             (Operation::Load, [slice]) => {
+                let ty = self.operand_type(slice);
                 let slice = self.operand(slice)?;
-                let data = extract_value(&self.builder, slice, 0)?;
+                let data = self.aggregate_field_value(slice, ty, 0)?;
                 let data = pointer_value(data).expect("a borrowed slice starts with its data");
                 let result = self.elements(result);
                 let value = self.load_elements(data, result, result.element)?;
@@ -510,7 +511,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(value);
         };
 
-        let address = self.value_address(value, ty)?;
+        let address = self.value_storage(value, ty)?;
 
         self.load_elements(address, elements, ty).map(Into::into)
     }
@@ -625,28 +626,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         self.place_value(storage, of.array, "elements.result")
     }
 
-    /// Returns where the elements of an array operand are. A small array is a value that needs storage first.
+    /// Returns where the elements of an array operand are.
     fn array_address(&mut self, operand: &MirOperand) -> Result<PointerValue<'context>, CodegenFailure> {
-        let value = self.operand(operand)?;
-
-        self.value_address(value, self.operand_type(operand))
-    }
-
-    /// Returns where a value of `ty` is. A value outside memory gets storage first.
-    fn value_address(
-        &mut self,
-        value: BasicValueEnum<'context>,
-        ty: TypeId,
-    ) -> Result<PointerValue<'context>, CodegenFailure> {
-        if self.types.is_address_value(ty)? {
-            return Ok(pointer_value(value).expect("an array value in memory is its address"));
-        }
-
-        let storage = self.allocate_temporary(value.get_type(), "elements.operand")?;
-
-        llvm(self.builder.build_store(storage, value))?;
-
-        Ok(storage)
+        self.operand(operand)
+            .map(|value| pointer_value(value).expect("an array value is the address of its storage"))
     }
 
     fn alignment_of(&self, ty: TypeId) -> u32 {

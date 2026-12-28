@@ -116,10 +116,11 @@ guard.
 
 A `std.path` value preserves one target-native path losslessly. A path is not required to be valid UTF-8. Converting
 text into a path validates the selected target's path restrictions, and converting a path into text is fallible when the
-native value has no lossless UTF-8 representation.
+native value has no lossless UTF-8 representation. Printing a path replaces each part that has no UTF-8 representation
+with the character U+FFFD.
 
-Path value equality and ordering operate on the exact native representation through a target-defined total ordering.
-They do not query the filesystem or claim that two differently represented paths identify the same object. Lexical
+Path value equality, ordering and hashing operate on the exact native representation, and the total ordering is
+target-defined. They do not query the filesystem or claim that two differently represented paths identify the same object. Lexical
 normalization is explicit and produces another path value.
 
 Filesystem resources are non-copyable owned values. Opening a file or directory transfers one resource obligation into

@@ -1,0 +1,27 @@
+module std.numeric;
+
+using std.format;
+
+impl r32
+{
+    /// Reads a decimal number, which can have a sign, a point and an exponent, such as `-1.5e3`.
+    ///
+    /// The result is the closest value, and the even one of two that are as close. A number too close to zero gives
+    /// zero, and one beyond the largest value is an overflow. The text can also be `inf` or `nan` in either case.
+    static func parse(pos text: &string) -> Result<r32, ParseError>
+    {
+        return internal std.format.read_real32(text);
+    }
+}
+
+impl r64
+{
+    /// Reads a decimal number, which can have a sign, a point and an exponent, such as `-1.5e3`.
+    ///
+    /// The result is the closest value, and the even one of two that are as close. A number too close to zero gives
+    /// zero, and one beyond the largest value is an overflow. The text can also be `inf` or `nan` in either case.
+    static func parse(pos text: &string) -> Result<r64, ParseError>
+    {
+        return internal std.format.read_real64(text);
+    }
+}

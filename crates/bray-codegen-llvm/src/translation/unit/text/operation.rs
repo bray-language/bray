@@ -6,7 +6,7 @@ use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, integer_constant, llvm};
+use super::super::support::{integer_constant, llvm};
 use crate::translation::clear_storage;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -234,13 +234,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.string_parts(value, ty);
         };
 
-        let target = *target;
-
-        let pointer = value.into_pointer_value();
-
-        let value = llvm(self.builder.build_load(self.types.map(target)?, pointer, "string.borrowed"))?;
-
-        self.string_parts(value, target)
+        // The value of a string is its address too.
+        self.string_parts(value, *target)
     }
 
     /// Compares the text of two strings.
@@ -324,71 +319,31 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn string_parts(
-        &self,
+        &mut self,
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
     ) -> Result<(PointerValue<'context>, IntValue<'context>, PointerValue<'context>), CodegenFailure> {
         let fields = self.text_aggregate_fields(ty, 3);
 
-        let data = extract_value(
-            &self.builder,
-            value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 0)?,
-                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
-            )?,
-        )?
-        .into_pointer_value();
+        let data = self.layout_field_value(value, &fields, 0)?.into_pointer_value();
 
-        let owner = extract_value(
-            &self.builder,
-            value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 1)?,
-                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
-            )?,
-        )?
-        .into_pointer_value();
+        let owner = self.layout_field_value(value, &fields, 1)?.into_pointer_value();
 
-        let length = extract_value(
-            &self.builder,
-            value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 2)?,
-                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
-            )?,
-        )?
-        .into_int_value();
+        let length = self.layout_field_value(value, &fields, 2)?.into_int_value();
 
         Ok((data, length, owner))
     }
 
     fn slice_parts_value(
-        &self,
+        &mut self,
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
     ) -> Result<(PointerValue<'context>, IntValue<'context>), CodegenFailure> {
         let fields = self.text_aggregate_fields(ty, 2);
 
-        let data = extract_value(
-            &self.builder,
-            value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 0)?,
-                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
-            )?,
-        )?
-        .into_pointer_value();
+        let data = self.layout_field_value(value, &fields, 0)?.into_pointer_value();
 
-        let length = extract_value(
-            &self.builder,
-            value,
-            crate::conversion::resource_limit(
-                self.aggregate_value_element(&fields, 1)?,
-                bray_diagnostics::DiagnosticCodegenResource::TextValueFieldIndex,
-            )?,
-        )?
-        .into_int_value();
+        let length = self.layout_field_value(value, &fields, 1)?.into_int_value();
 
         Ok((data, length))
     }

@@ -1,6 +1,7 @@
-use super::support::artifacts::library_ir;
+use super::support::artifacts::{library_ir, plan_ir};
 use super::support::compilation::{
-    codegen_compilation, product_codegen_reachability, source_request_with_runtime, test_product_identity,
+    codegen_compilation, development_native_plan, product_codegen_reachability, source_request_with_runtime,
+    test_product_identity,
 };
 use super::support::dependencies::{
     GenericDependencyFixture, generic_consumer_for_target_with_source, generic_dependency_from_fixture,
@@ -10,7 +11,9 @@ use crate::compilation::product::specialization::ConcreteCodegenReachability;
 use crate::{CancellationToken, CompilationOptions, SelectedTarget, WorkerBudget};
 use bray_codegen::{CodegenOptions, CodegenPartitionPolicy, CodegenSpecialization, partition_codegen_units};
 use bray_ir::{MirBinaryOperator, MirOperationKind, MirTerminatorKind};
-use bray_symbols::{ConstantTermData, ConstantValueKind, GenericArgument, ProductKind};
+use bray_symbols::{
+    ConstantTermData, ConstantValueKind, GenericArgument, NativeLinkKind, NativeLinkRequirement, ProductKind,
+};
 use std::collections::BTreeSet;
 
 #[test]
@@ -73,6 +76,58 @@ fn abnormal_bray_calls_leave_language_results_unobserved_and_native_results_defi
         }
 
         assert_eq!(indirect.contains("(ptr align 1 %call.result"), !abi.is_empty(), "{indirect}");
+    }
+}
+
+#[test]
+#[ignore = "tier:native"]
+fn registers_larger_than_their_structure_never_read_past_it() {
+    for target in bray_target::NativeTarget::ALL {
+        let (backend, compilation) = codegen_compilation(source_request_with_runtime(
+            &[r#"
+                trusted module app;
+                @layout(c)
+                struct Small { value: i32; }
+                @link(name = "native")
+                @symbol(name = "foreign")
+                @abi(c)
+                extern trusted func foreign(pos value: Small) -> Small uses(foreign_call);
+                @symbol(name = "forward")
+                @abi(c)
+                trusted func forward(pos value: Small) -> Small uses(foreign_call) {
+                    return trusted foreign({ value = value.value + 1 });
+                }
+            "#],
+            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::for_native(target))
+                .with_native_link_inputs([NativeLinkRequirement::new(
+                    bray_base::NonEmptySharedStr::try_new("native").expect("fixture library name must be valid"),
+                    NativeLinkKind::Dynamic,
+                )]),
+        ));
+
+        let plan = development_native_plan(&compilation).expect("test library must reach native lowering");
+        let ir = plan_ir(&backend, &plan, bray_codegen::OptimizationLevel::None);
+
+        let loads = ir
+            .lines()
+            .filter(|line| line.contains("%abi.piece") && line.contains("= load i64, ptr "))
+            .collect::<Vec<_>>();
+
+        // The C convention of ARM passes the structure in a register of eight bytes, the one of x86-64 in four bytes.
+        assert_eq!(
+            loads.is_empty(),
+            !target.identity().as_str().starts_with("aarch64"),
+            "{target:?}: {ir}"
+        );
+
+        for load in loads {
+            let (_, address) = load.split_once("ptr ").expect("a load names its address");
+
+            let address = address.split(',').next().expect("a load names its address");
+            let storage = format!("  {address} = alloca i64");
+
+            assert!(ir.contains(&storage), "{target:?}: {load}\n{ir}");
+        }
     }
 }
 

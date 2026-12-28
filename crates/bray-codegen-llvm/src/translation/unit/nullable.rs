@@ -8,7 +8,7 @@ use crate::optimization::optimizes_for_speed;
 
 use super::core::UnitTranslator;
 use super::packed::PlacePointer;
-use super::support::{assume, insert_value, int_value, llvm, nonzero_integer, pointer_value};
+use super::support::{assume, int_value, llvm, nonzero_integer};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     /// Returns whether a nullable value is present.
@@ -157,31 +157,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let fields = self.aggregate_fields(ty);
-        let mut value = self.unwritten_value(ty, "nullable.value")?;
 
         let BasicTypeEnum::IntType(state) = self.types.map(fields[0].ty())? else {
             panic!("a nullable value has an integer state");
         };
 
-        let state = state.const_int(1, false).into();
+        let value = self.unwritten_value(ty, "nullable.value")?;
 
-        if self.types.is_address_value(ty)? {
-            let storage = pointer_value(value).expect("nullable value retains its storage");
+        self.store_aggregate_field(value, &fields, 0, state.const_int(1, false).into())?;
+        self.store_aggregate_field(value, &fields, 1, child)?;
 
-            for (field, part) in fields.iter().zip([state, child]) {
-                let destination = self.representation_offset_pointer(storage, field.offset_bytes())?;
-
-                self.store_value(destination, part, field.ty())?;
-            }
-
-            Ok(value)
-        } else {
-            for (index, part) in [state, child].into_iter().enumerate() {
-                value = insert_value(&self.builder, value, part, self.aggregate_value_element(&fields, index)?)?;
-            }
-
-            Ok(value)
-        }
+        Ok(value.into())
     }
 
     /// Builds an absent nullable value. Every byte that doesn't say so is zero.

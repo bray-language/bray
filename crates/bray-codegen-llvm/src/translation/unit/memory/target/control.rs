@@ -31,7 +31,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .set_volatile(true)
             .map_err(CodegenFailure::backend_library)?;
 
-        Ok(value)
+        self.initialize_value(value, pointee, "memory.volatile.value")
     }
 
     pub(in crate::translation::unit::memory) fn translate_volatile_write(
@@ -39,12 +39,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         memory: &MirMemoryOperation,
         address_space: VolatileAddressSpace,
     ) -> Result<(), CodegenFailure> {
+        let ty = memory.operand_types()[1];
+
         let [pointer, value] = memory.operands() else {
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
         let pointer = self.checked_volatile_pointer(pointer, address_space)?;
         let value = self.operand(value)?;
+        let value = self.abi_register_value(value, ty)?;
         let store = llvm(self.builder.build_store(pointer, value))?;
 
         store.set_volatile(true).map_err(CodegenFailure::backend_library)

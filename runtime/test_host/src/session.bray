@@ -459,8 +459,8 @@ internal func write_result(pos result: &[u8]) -> bool
 
     let path = match consume std.path.Path.from_native(value)
     {
-        case Ok(found) { yield found; }
-        case Error(_) { return false; }
+        case ?found { yield found; }
+        case none { return false; }
     };
 
     return write_file(&path, result);

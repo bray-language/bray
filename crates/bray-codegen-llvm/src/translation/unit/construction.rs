@@ -29,21 +29,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(|mapping| mapping.kind().clone())
             .expect("checked MIR construction translation requires an established mapping or value");
 
-        if aggregate.kind() == MirAggregateKind::RepeatedArray
-            && self.types.is_address_value(result)?
-            && let CodegenTypeKind::Array { element: element_type, length } = &kind
-        {
-            let [element] = aggregate.operands() else {
-                panic!("a checked repeated array has exactly one element operand");
-            };
-
-            let element = self.operand(element)?;
-
-            return self.repeated_array(result, *element_type, *length, element).map(Into::into);
-        }
-
-        let mut value = self.unwritten_value(result, "aggregate.value")?;
-
         match aggregate.kind() {
             MirAggregateKind::Tuple | MirAggregateKind::Range => {
                 let CodegenTypeKind::Aggregate(fields) = &kind else {
@@ -52,11 +37,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 assert_eq!(aggregate.operands().len(), fields.len(), "an aggregate value has every field");
 
+                let value = self.unwritten_value(result, "aggregate.value")?;
+
                 for (index, operand) in aggregate.operands().iter().enumerate() {
                     let operand = self.operand(operand)?;
 
-                    value = self.insert_aggregate_field(value, fields, index, operand)?;
+                    self.store_aggregate_field(value, fields, index, operand)?;
                 }
+
+                Ok(value.into())
             }
             MirAggregateKind::Array => {
                 let CodegenTypeKind::Array { length, .. } = kind else {
@@ -65,31 +54,28 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 assert_eq!(aggregate.operands().len() as u64, length, "an array value has every element");
 
-                for (index, operand) in aggregate.operands().iter().enumerate() {
+                let value = self.unwritten_value(result, "aggregate.value")?;
+
+                for (index, operand) in (0..length).zip(aggregate.operands()) {
                     let operand = self.operand(operand)?;
 
-                    value = self.insert_array_element(value, result, index, operand)?;
+                    self.store_array_element(value, result, index, operand)?;
                 }
+
+                Ok(value.into())
             }
             MirAggregateKind::RepeatedArray => {
                 let [element] = aggregate.operands() else {
-                    panic!("checked MIR construction translation violated an established compiler contract");
+                    panic!("a checked repeated array has exactly one element operand");
                 };
 
-                let CodegenTypeKind::Array { length, .. } = kind else {
+                let CodegenTypeKind::Array { element: element_type, length } = kind else {
                     panic!("checked MIR construction translation violated an established compiler contract");
                 };
 
                 let element = self.operand(element)?;
 
-                let length = crate::conversion::resource_limit(
-                    length,
-                    bray_diagnostics::DiagnosticCodegenResource::ArrayLength,
-                )?;
-
-                for index in 0..length {
-                    value = self.insert_array_element(value, result, index, element)?;
-                }
+                self.repeated_array(result, element_type, length, element).map(Into::into)
             }
             MirAggregateKind::NullablePresent => {
                 let [operand] = aggregate.operands() else {
@@ -98,14 +84,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let operand = self.operand(operand)?;
 
-                value = self.construct_nullable_present(result, operand)?;
+                self.construct_nullable_present(result, operand)
             }
         }
-
-        Ok(value)
     }
 
-    /// Builds an address-valued array whose elements all have the same value.
+    /// Builds an array whose elements all have the same value.
     ///
     /// The number of instructions must not depend on a large array length, because one store per element makes the
     /// optimization time of the unit grow much faster than the array.
@@ -255,7 +239,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "a constructed product has every field"
         );
 
-        let mut value = self.unwritten_value(result, "construction.product")?;
+        let value = self.unwritten_value(result, "construction.product")?;
 
         for construction_input in construction.inputs() {
             let input = construction_input.input();
@@ -276,10 +260,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 .position(|layout| layout.reference() == Some(bray_ir::MirFieldReference::Struct(field)))
                 .expect("checked MIR construction translation requires an established mapping or value");
 
-            value = self.insert_aggregate_field(value, &fields, index, *input_value)?;
+            self.store_aggregate_field(value, &fields, index, *input_value)?;
         }
 
-        Ok(value)
+        Ok(value.into())
     }
 
     fn construct_union(
@@ -360,17 +344,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             ConversionTarget::Composite(children) => {
                 let target_fields = self.aggregate_fields(conversion.target_type());
-                let mut result = self.unwritten_value(conversion.target_type(), "conversion.value")?;
+                let result = self.unwritten_value(conversion.target_type(), "conversion.value")?;
 
                 for (index, child) in children.iter().enumerate() {
                     let child_value = self.aggregate_field_value(value, conversion.source_type(), index)?;
 
                     let child_value = self.translate_conversion_plan(child_value, child)?;
 
-                    result = self.insert_aggregate_field(result, &target_fields, index, child_value)?;
+                    self.store_aggregate_field(result, &target_fields, index, child_value)?;
                 }
 
-                Ok(result)
+                Ok(result.into())
             }
         }
     }

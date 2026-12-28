@@ -501,27 +501,6 @@ impl CodegenTypeKind {
         variants.iter().find(|layout| layout.variant() == variant)
     }
 
-    /// Whether a value stays in memory although it fits two registers, because it has an array of more than two
-    /// elements. Each element would otherwise take a register of its own.
-    pub fn has_long_array<'mapping>(&self, mapping: &impl Fn(TypeId) -> &'mapping CodegenTypeMapping) -> bool {
-        let inside = |ty| mapping(ty).kind().has_long_array(mapping);
-
-        match self {
-            Self::Array { element, length } => {
-                let sized = mapping(*element).layout().is_some_and(|layout| layout.size() > 0);
-
-                *length > 2 && sized || inside(*element)
-            }
-            Self::Nullable { element, .. } => inside(*element),
-            Self::Aggregate(fields) => fields.iter().any(|field| inside(field.ty())),
-            Self::Union { variants, .. } => variants
-                .iter()
-                .flat_map(CodegenUnionVariantLayout::fields)
-                .any(|field| inside(field.ty())),
-            _ => false,
-        }
-    }
-
     /// Returns the single error payload of an established fallible result mapping.
     pub fn fallible_error_field(
         &self,

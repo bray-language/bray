@@ -52,12 +52,7 @@ func direct_environment_lookup_matches_the_process_snapshot()
 
     let direct_value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(direct);
 
-    assert(
-        std.testing.assert_ok<string, std.path.PathError>(snapshot.to_string()) == std.testing.assert_ok<
-            string,
-            std.path.PathError
-        >(direct_value.to_string())
-    );
+    assert(snapshot == direct_value);
 }
 
 @test(serial)
@@ -169,7 +164,7 @@ func required_child_executable() -> std.path.Path
 
     let value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(environment.value(&key));
 
-    return std.testing.assert_ok<std.path.Path, std.path.PathError>(std.path.Path.from_native(value));
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_native(value));
 }
 
 func required_native_text(pos value: string) -> std.path.NativeText

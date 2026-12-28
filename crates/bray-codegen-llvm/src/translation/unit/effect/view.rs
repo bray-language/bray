@@ -1,5 +1,5 @@
 use super::super::core::UnitTranslator;
-use super::super::support::{extract_value, insert_value, llvm, pointer_value};
+use super::super::support::{llvm, pointer_value};
 use bray_codegen::{
     CodegenCallableSignature, CodegenFailure, CodegenFieldLayout, CodegenParameterMapping, CodegenResultMapping,
     CodegenTypeBehavior,
@@ -98,19 +98,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.construct_positional_product(result, &[data, witnesses.into()]);
         }
 
-        self.borrowed_view(result, data, table.as_pointer_value())
-    }
-
-    fn borrowed_view(
-        &mut self,
-        ty: TypeId,
-        data: BasicValueEnum<'context>,
-        witnesses: PointerValue<'context>,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let view = self.types.map(ty)?.into_struct_type().get_undef();
-        let view = insert_value(&self.builder, view.into(), data, 0)?;
-
-        insert_value(&self.builder, view, witnesses.into(), 1)
+        self.construct_positional_product(result, &[data, table.as_pointer_value().into()])
     }
 
     /// Borrows the value that a box of a trait view hides, with the borrow of its storage policy that the view keeps.
@@ -167,7 +155,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("a storage borrow returns the address of the value")
         };
 
-        self.borrowed_view(self.operation_result_type(operation), data, witnesses)
+        self.construct_positional_product(self.operation_result_type(operation), &[data, witnesses.into()])
     }
 
     /// Ends the box that a box of a trait view hides, which starts at the same address. A destruction
@@ -257,17 +245,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operand: &MirOperand,
         slot: bray_symbols::SymbolOrdinal,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let view = match operand {
+        let operand = match operand {
             // A consumed value stays where it is until the method takes it, so its borrow says all there is to know.
-            MirOperand::Move(value) if let Some(borrow) = value.dereferenced() => {
-                self.operand(&MirOperand::Copy(borrow))?
-            }
-            borrow => self.operand(borrow)?,
+            MirOperand::Move(value) if let Some(borrow) = value.dereferenced() => &MirOperand::Copy(borrow),
+            borrow => borrow,
         };
 
-        let data = extract_value(&self.builder, view, 0)?;
+        let view_type = self.operand_type(operand);
+        let view = self.operand(operand)?;
+        let data = self.aggregate_field_value(view, view_type, 0)?;
 
-        let table = pointer_value(extract_value(&self.builder, view, 1)?).expect("view witness is a table pointer");
+        let table =
+            pointer_value(self.aggregate_field_value(view, view_type, 1)?).expect("view witness is a table pointer");
 
         let pointer = self.types.context().ptr_type(AddressSpace::default());
 
@@ -277,14 +266,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let entry = self.dynamic_offset_pointer(table, index, u64::from(stride))?;
         let method = llvm(self.builder.build_load(pointer, entry, "view.method"))?;
 
-        let result = self
-            .types
-            .map(self.operation_result_type(operation))?
-            .into_struct_type()
-            .get_undef();
-
-        let result = insert_value(&self.builder, result.into(), method, 0)?;
-
-        insert_value(&self.builder, result, data, 1)
+        self.construct_positional_product(self.operation_result_type(operation), &[method, data])
     }
 }

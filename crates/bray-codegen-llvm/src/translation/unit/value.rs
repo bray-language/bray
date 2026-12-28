@@ -1,5 +1,5 @@
 use super::core::UnitTranslator;
-use super::support::{insert_value, integer_constant, llvm, real_width, real_words};
+use super::support::{integer_constant, llvm, pointer_value, real_width, real_words};
 use bray_codegen::{CodegenConstantMapping, CodegenFailure, CodegenTypeBehavior, CodegenTypeKind, CodegenTypeMapping};
 use bray_ir::{MirImmediateValue, MirOperand, MirPlace, MirUnitKey};
 use bray_symbols::{ConstantValueId, ConstantValueKind, RealConstantBits};
@@ -181,7 +181,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
         variants: &[bray_codegen::CodegenUnionVariantLayout],
     ) -> Result<(), CodegenFailure> {
-        let storage = self.value_storage(value, ty)?;
+        let storage = pointer_value(value).expect("a union value is the address of its storage");
         let tag = self.stored_union_tag(storage, ty)?;
         let done = self.types.context().append_basic_block(self.function, "copy.union.retained");
 
@@ -273,15 +273,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             ConstantValueKind::Integer(value) => self.integer_constant(ty, value),
             ConstantValueKind::Real(bits) => self.real_constant(ty, *bits),
             ConstantValueKind::Complex { real, imaginary } => {
-                let mut value = self.types.map(ty)?.const_zero();
                 let real = self.real_constant_component(*real)?;
                 let imaginary = self.real_constant_component(*imaginary)?;
 
-                value = insert_value(&self.builder, value, real, 0)?;
-
-                let value = insert_value(&self.builder, value, imaginary, 1)?;
-
-                self.initialize_value(value, ty, "constant.complex")
+                self.construct_positional_product(ty, &[real, imaginary])
             }
             ConstantValueKind::String(text) => self.string_constant(mapping.semantic_type(), ty, text),
             ConstantValueKind::Unit | ConstantValueKind::NullPointer => self.zeroed_value(ty, "constant.empty"),
@@ -417,41 +412,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .type_mapping(representation)
             .expect("checked MIR value translation requires an established mapping or value");
 
-        match mapping.kind() {
-            CodegenTypeKind::Pointer { .. } => {
-                let value = self
-                    .string_value_constant(semantic_type, global.as_pointer_value(), text.len())?
-                    .into();
+        // A borrowed string is the address of a string, and so is the value of an owned one.
+        let ty = match mapping.kind() {
+            CodegenTypeKind::Pointer { .. } => semantic_type,
+            CodegenTypeKind::Aggregate(_) if mapping.behavior() == Some(CodegenTypeBehavior::String) => representation,
+            unexpected => panic!("a string constant is a string or a borrow of one: {unexpected:?}"),
+        };
 
-                let name = format!("{identity}.value");
+        let value = self.string_value_constant(ty, global.as_pointer_value(), text.len())?.into();
+        let name = format!("{identity}.value");
+        let global = crate::translation::publish_shared_constant(self.module, self.request.target(), &name, value);
 
-                let global =
-                    crate::translation::publish_shared_constant(self.module, self.request.target(), &name, value);
-
-                Ok(global.as_pointer_value().into())
-            }
-            CodegenTypeKind::Aggregate(fields)
-                if fields.len() == 3 && mapping.behavior() == Some(CodegenTypeBehavior::String) =>
-            {
-                self.string_value_constant(representation, global.as_pointer_value(), text.len())
-                    .map(Into::into)
-            }
-            CodegenTypeKind::Unit
-            | CodegenTypeKind::Boolean
-            | CodegenTypeKind::SignedInteger(_)
-            | CodegenTypeKind::UnsignedInteger(_)
-            | CodegenTypeKind::Float(_)
-            | CodegenTypeKind::Aggregate(_)
-            | CodegenTypeKind::Nullable { .. }
-            | CodegenTypeKind::Opaque
-            | CodegenTypeKind::Array { .. }
-            | CodegenTypeKind::UnsizedSlice { .. }
-            | CodegenTypeKind::UnsizedTraitView
-            | CodegenTypeKind::Union { .. }
-            | CodegenTypeKind::Callable(_) => {
-                panic!("checked MIR value translation violated an established compiler contract")
-            }
-        }
+        Ok(global.as_pointer_value().into())
     }
 
     fn string_value_constant(
@@ -713,8 +685,12 @@ mod tests {
         let second = immutable_text_literal_ir(&backend, "canonical text", false);
         let name = string_constant_name("canonical text");
 
-        assert_eq!(first.matches(&name).count(), 4, "{first}");
-        assert_eq!(second.matches(&name).count(), 4, "{second}");
+        for part in ["data", "value"] {
+            let definition = format!("@{name}.{part} = linkonce_odr");
+
+            assert_eq!(first.matches(&definition).count(), 1, "{first}");
+            assert_eq!(second.matches(&definition).count(), 1, "{second}");
+        }
 
         assert!(
             first.contains("linkonce_odr unnamed_addr constant [14 x i8] c\"canonical text\""),

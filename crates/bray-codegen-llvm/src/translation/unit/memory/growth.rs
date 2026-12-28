@@ -3,12 +3,11 @@
 use bray_bound_tree::{CheckedMemoryOperationKind, MemoryLayoutQueryKind};
 use bray_codegen::{CodegenFailure, CodegenFieldLayout};
 use bray_ir::{MirCall, MirCallArgument, MirOperationKind, MirUnit};
-use inkwell::types::BasicTypeEnum;
+use bray_symbols::TypeId;
 use inkwell::values::{BasicValueEnum, PointerValue};
 use std::sync::Arc;
 
 use super::super::core::UnitTranslator;
-use crate::translation::llvm;
 
 /// What a function gives new memory to when an element doesn't fit any more.
 ///
@@ -61,7 +60,7 @@ pub(in crate::translation::unit) struct LentStorage<'context> {
     growth: Growth,
     original: PointerValue<'context>,
     copy: PointerValue<'context>,
-    llvm_type: BasicTypeEnum<'context>,
+    ty: TypeId,
     fields: Arc<[CodegenFieldLayout]>,
 }
 
@@ -83,16 +82,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             _ => panic!("a growth gets what it grows first: {call:?}"),
         };
 
-        let (original, llvm_type, value, fields) =
-            self.load_owned_memory(storage, self.operand_type(storage), "memory.storage")?;
+        let (original, ty, fields) = self.owned_memory(storage, self.operand_type(storage))?;
 
-        let copy = self.allocate_temporary(llvm_type, "memory.storage.lent")?;
+        let mapped = self.types.map(ty)?;
+        let copy = self.allocate_temporary(mapped, "memory.storage.lent")?;
 
-        llvm(self.builder.build_store(copy, value))?;
+        self.store_value(copy, original.into(), ty)?;
 
         arguments[0] = copy.into();
 
-        Ok(LentStorage { growth, original, copy, llvm_type, fields })
+        Ok(LentStorage { growth, original, copy, ty, fields })
     }
 
     /// Takes over what a growth changed in the copy.
@@ -100,26 +99,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         lent: LentStorage<'context>,
     ) -> Result<(), CodegenFailure> {
-        let LentStorage { growth, original, copy, llvm_type, fields } = lent;
-        let grown = llvm(self.builder.build_load(llvm_type, copy, "memory.storage.returned"))?;
+        let LentStorage { growth, original, copy, ty, fields } = lent;
 
         if growth == Growth::Collection {
-            llvm(self.builder.build_store(original, grown))?;
-
-            return Ok(());
+            return self.store_value(original, copy.into(), ty);
         }
 
         // LLVM knows that the number of elements stays the same when only the memory and the capacity return.
         for index in [0, 1] {
-            let element = self.aggregate_element(&fields, index)?;
+            let value = self.layout_field_value(copy.into(), &fields, index)?;
 
-            let value = llvm(self.builder.build_extract_value(
-                grown.into_struct_value(),
-                element,
-                "memory.storage.returned.field",
-            ))?;
-
-            self.store_raw_buffer_field(original, llvm_type, &fields, index, value, "memory.storage.returned.target")?;
+            self.store_aggregate_field(original, &fields, index, value)?;
         }
 
         Ok(())

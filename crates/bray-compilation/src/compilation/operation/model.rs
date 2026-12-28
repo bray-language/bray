@@ -37,14 +37,14 @@ impl OperationSubject {
 }
 
 /// The bound expression whose operation is being resolved, with its unit and binding context.
-pub(in crate::compilation::operation) struct OperationSite<'site, 'compilation> {
+pub(in crate::compilation) struct OperationSite<'site, 'compilation> {
     pub(in crate::compilation::operation) binding_context: &'site CompilationBindingContext<'compilation>,
     pub(in crate::compilation::operation) unit: &'site BoundUnit,
     pub(in crate::compilation::operation) expression: BoundExpressionId,
 }
 
 impl<'site, 'compilation> OperationSite<'site, 'compilation> {
-    pub(in crate::compilation::operation) const fn new(
+    pub(in crate::compilation) const fn new(
         binding_context: &'site CompilationBindingContext<'compilation>,
         unit: &'site BoundUnit,
         expression: BoundExpressionId,

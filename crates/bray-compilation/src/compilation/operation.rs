@@ -7,6 +7,7 @@ mod conversion;
 mod missing_implementation;
 mod model;
 mod query;
+mod requirement;
 mod scoped_use;
 mod signature;
 mod storage;
@@ -19,7 +20,7 @@ pub(in crate::compilation) use access::{
 pub(super) use constraint::{
     declaration_placement_constraints, enclosing_generic_constraints, placement_constraints, unit_generic_constraints,
 };
-pub(super) use model::{OperationSubject, SemanticResolution};
+pub(super) use model::{OperationSite, OperationSubject, SemanticResolution};
 pub(super) use query::{is_operation, selection_type_input, trait_view_borrows};
 pub(super) use signature::substitute_callable_self;
 pub(super) use storage::{constrained_storage_callable, raw_place_callable, selected_storage_callable};

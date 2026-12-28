@@ -350,7 +350,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let fields = fields.clone();
 
-        let mut result = self.zeroed_value(output_type, "assembly.result")?;
+        let result = self.unwritten_value(output_type, "assembly.result")?;
 
         for (ordinal, output) in outputs.iter().enumerate() {
             let value = if outputs.len() == 1 {
@@ -368,10 +368,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             let value = self.value_from_register(value, output.ty())?;
 
-            result = self.insert_aggregate_field(result, &fields, ordinal, value)?;
+            self.store_aggregate_field(result, &fields, ordinal, value)?;
         }
 
-        Ok(result)
+        Ok(result.into())
     }
 
     pub(super) fn translate_empty_assembly(
