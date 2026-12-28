@@ -486,11 +486,7 @@ trusted func audit_dynamic_library()
             std.ffi.ForeignError
         >(library.symbol<u8>(&missing_name[..]));
 
-        match error.kind()
-        {
-            case std.ffi.ForeignErrorKind.UnavailableSymbol {}
-            case _ { assert(false); }
-        }
+        assert(error.kind == std.ffi.ForeignErrorKind.UnavailableSymbol);
     }
 
     std.testing.assert_ok<unit, std.ffi.ForeignError>(library.close());
