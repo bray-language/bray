@@ -171,16 +171,6 @@ trusted internal func idle_thread<T>(pos storage: DataPointer<ThreadStorage<T>>)
     };
 }
 
-func cancellation_requested() -> bool
-{
-    return std.run.cancellation_requested();
-}
-
-func checkpoint()
-{
-    std.run.checkpoint();
-}
-
 internal func current_thread_control() -> &ThreadControl
 {
     let address: usize = core.atomic.load<usize, 1>(&CURRENT_THREAD_CONTROL);

@@ -87,16 +87,13 @@ state.
 thread counts as blocked and other ready tasks can continue on another thread. Outside a thread that runs tasks, it has
 no effect. [Blocking](execution-requirements.md#blocking) defines when to use it.
 
-`std.task` provides these async-domain declarations:
+`std.task` provides this async-domain declaration:
 
 ```bray
-func cancellation_requested() -> bool;
-async func checkpoint();
 async func yield_now();
 ```
 
-The task helpers observe the same logical state as `std.run`. `yield_now()` additionally permits another ready task to
-execute before the calling task resumes. Native-thread helpers under `std.thread` observe the same logical run state.
+`yield_now()` permits another ready task to execute before the calling task resumes.
 
 ## Atomic storage
 
@@ -524,8 +521,6 @@ func start<State, T>(
 ) -> Result<Thread<T>, ThreadError>
     with(transferable<State>(), self_contained<State>(), transferable<T>());
 
-func cancellation_requested() -> bool;
-func checkpoint();
 func park();
 
 func set_current_name(pos name: &string) -> Result<unit, ThreadNameError>;
@@ -576,11 +571,11 @@ The end of a `Thread<T>` waits for the thread and then ends its result. A `Threa
 [disposable](../contracts-and-trust/static-constraints.md#type-conditions) when `T` is. Otherwise, source must consume
 the owner with `join()` or `cancel()` on a successful exit and handle the completed payload.
 
-Thread cancellation is observed through `std.thread.cancellation_requested()` or `std.run.cancellation_requested()`.
-Outside shielded cleanup, `std.thread.checkpoint()` and `std.run.checkpoint()` terminate the thread run with
-`RunResult.Cancelled` when a request is pending. Otherwise they return normally. Native or noncooperative work can delay
-cancellation indefinitely. The safe contracts of `Entry`, `Thread`, and `start` carry every ownership, dependency, and
-cross-run visibility rule required by the transferred state.
+Thread cancellation is observed through `std.run.cancellation_requested()`. Outside shielded cleanup,
+`std.run.checkpoint()` terminates the thread run with `RunResult.Cancelled` when a request is pending. Otherwise it
+returns normally. Native or noncooperative work can delay cancellation indefinitely. The safe contracts of `Entry`,
+`Thread`, and `start` carry every ownership, dependency, and cross-run visibility rule required by the transferred
+state.
 
 `run` is the async bridge. It creates an operating-system thread without blocking a thread that runs tasks and suspends
 the current task until the thread completes. Creation failure produces `Result.Error(ThreadError)`. Normal thread

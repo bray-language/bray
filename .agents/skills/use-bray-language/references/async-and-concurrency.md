@@ -251,11 +251,6 @@ async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
 {
     while !items.empty()
     {
-        if std.task.cancellation_requested()
-        {
-            await std.task.checkpoint();
-        }
-
         handle(items.pop());
         std.run.checkpoint();
         await std.task.yield_now();
@@ -265,7 +260,7 @@ async func process(pos items: &mut Queue<Item>) -> Result<unit, ProcessError>
 }
 ```
 
-`std.run.cancellation_requested()` and `std.task.cancellation_requested()` observe the current logical run. `std.run.checkpoint()` is synchronous. The task checkpoint and yield operations are async and therefore must be awaited.
+`std.run.cancellation_requested()` observes the current logical run. `std.run.checkpoint()` ends it when a request is pending, in every run and without an `await`. `std.task.yield_now()` lets other ready tasks run and must be awaited.
 
 A cancellation request proves neither completion nor memory visibility.
 
