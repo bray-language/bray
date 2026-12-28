@@ -243,6 +243,7 @@ impl Compilation {
                 trait_implementation_conformance: FactCellMap::new(),
                 generic_constraint_satisfaction: FactCellMap::new(),
                 implementation_selections: FactCellMap::new(),
+                refinement_conformance: FactCellMap::new(),
                 iteration_sources: FactCellMap::new(),
                 semantic_diagnostics: FactCell::new(),
                 execution_guarantee_diagnostics: FactCell::new(),

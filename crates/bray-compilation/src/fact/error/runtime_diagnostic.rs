@@ -138,6 +138,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::TraitImplementationConformance(_) => "trait_implementation_conformance",
         Value::GenericConstraintSatisfaction(_) => "generic_constraint_satisfaction",
         Value::ImplementationSelection(_) => "implementation_selection",
+        Value::RefinementConformance(..) => "refinement_conformance",
         Value::IterationSource(_) => "iteration_source",
         Value::ImportedSemanticRecord(_) => "imported_semantic_record",
         Value::ImportedConstantCallableBody(_) => "imported_constant_callable_body",

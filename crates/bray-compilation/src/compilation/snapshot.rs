@@ -471,6 +471,10 @@ fn reuse_mapped_cells(
         CompilationFactKey::ImplementationSelection(*key)
     });
 
+    reuse!(refinement_conformance, |key| {
+        CompilationFactKey::RefinementConformance(key.0, key.1)
+    });
+
     reuse!(iteration_sources, |key| { CompilationFactKey::IterationSource(key.clone()) });
 
     reuse!(native_products, |key| {

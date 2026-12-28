@@ -982,6 +982,10 @@ impl Pair<A, B>(Comparable<Pair<A, B>>)
 
 `Pair<i32, string>` meets `TotalOrder`, and `Pair<i32, r64>` doesn't.
 
+Whether a type meets a refinement can't depend on itself. A type doesn't meet a refinement when a guard of its
+declaration needs that same answer, directly or through other types, or needs it for ever larger types. A recursive type
+needs no such guard, because its declaration can state the contract without one.
+
 A trait view of a refinement can be formed only from a value whose type meets the refinement. A call through the view
 follows the restated contracts.
 

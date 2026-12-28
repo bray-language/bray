@@ -40,7 +40,7 @@ impl Compilation {
 
     /// Whether `substitution` grows from one of the `earlier` substitutions of the same implementation, or the search
     /// needs that implementation again and again without reaching a smaller type.
-    pub(super) fn grows_from_any(
+    pub(in crate::compilation) fn grows_from_any(
         &self,
         substitution: GenericSubstitutionId,
         earlier: &[GenericSubstitutionId],

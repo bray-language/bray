@@ -145,6 +145,8 @@ pub(in crate::compilation) struct CompilationState {
         FactCellMap<GenericConstraintObligationKey, Arc<DiagnosticResult<ProofOutcome>>>,
     pub(in crate::compilation) implementation_selections:
         FactCellMap<ImplementationRequirementKey, Arc<DiagnosticResult<ImplementationSelection>>>,
+    pub(in crate::compilation) refinement_conformance:
+        FactCellMap<(ImplementationRequirementKey, bray_symbols::ImplementationInstanceId), bool>,
     pub(in crate::compilation) iteration_sources:
         FactCellMap<crate::fact::IterationSourceQueryKey, Arc<DiagnosticResult<Option<SelectedIterationSource>>>>,
     pub(in crate::compilation) semantic_diagnostics:

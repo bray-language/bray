@@ -508,6 +508,8 @@ pub(crate) enum CompilationFactKey {
     GenericConstraintSatisfaction(GenericConstraintObligationKey),
     /// The selected implementation witness for one exact requirement.
     ImplementationSelection(ImplementationRequirementKey),
+    /// Whether an implementation of the refined trait promises what the trait refinement in the requirement restates.
+    RefinementConformance(ImplementationRequirementKey, ImplementationInstanceId),
     /// The exact protocol operations selected for one iteration source occurrence.
     IterationSource(IterationSourceQueryKey),
     /// One exact decoded and remapped imported symbol-owned semantic record.
@@ -603,6 +605,7 @@ impl CompilationFactKey {
                 | Self::TraitImplementationConformance(_)
                 | Self::GenericConstraintSatisfaction(_)
                 | Self::ImplementationSelection(_)
+                | Self::RefinementConformance(..)
                 | Self::ImplementationParticipation(_)
                 | Self::ForeignCallableContract(_)
                 | Self::ForeignStaticContract(_)
@@ -662,6 +665,7 @@ impl CompilationFactKey {
             | Self::TraitImplementationConformance(_)
             | Self::GenericConstraintSatisfaction(_)
             | Self::ImplementationSelection(_)
+            | Self::RefinementConformance(..)
             | Self::ImportedSemanticRecord(_)
             | Self::ImportedConstantCallableBody(_)
             | Self::ImportedExecutableTemplate(_)

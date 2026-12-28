@@ -7,9 +7,9 @@ use bray_bound_tree::BoundUnitKey;
 use bray_source::SourceSpan;
 use bray_symbols::{
     AccessClauses, AnySymbolId, CallableSignatureQuery, CallableSymbolId, CheckedConstraint, CheckedConstraintKind,
-    ImplementationInstanceId, RefinedTraitApplicationQuery, SelfTypeContext, SemanticValueStore,
-    SemanticValueStoreError, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId, TraitSymbolId,
-    TypeData, TypeId,
+    ImplementationInstanceId, ImplementationRequirementKey, RefinedTraitApplicationQuery, SelfTypeContext,
+    SemanticValueStore, SemanticValueStoreError, SymbolQueryRequest, TraitApplicationId, TraitCallableMemberSymbolId,
+    TraitSymbolId, TypeData, TypeId,
 };
 use bray_syntax::{SourceSyntaxNode, TraitDeclarationSyntax};
 
@@ -21,7 +21,7 @@ use crate::compilation::execution_guarantees::ContractComparison;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::implementation::FulfilledMember;
 use crate::compilation::operation::{trait_declaration, view_member};
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::{CancellationToken, CompilationFactKey, FactCycle, FactQueryError};
 
 /// Returns the trait application that `refinement` refines, or nothing when it is an ordinary trait.
 pub(in crate::compilation) fn refined_trait_application(
@@ -378,6 +378,87 @@ impl Compilation {
     /// Whether the declarations of `implementation`, which `subject` selects for the refined application,
     /// promise at least what the applied refinement `refinement` restates. Only declarations count, never bodies.
     pub(in crate::compilation) fn implementation_meets_refinement(
+        &self,
+        requirement: (TypeId, TraitApplicationId),
+        implementation: ImplementationInstanceId,
+        known: &[CheckedConstraintKind],
+        cancellation: &CancellationToken,
+    ) -> Result<bool, FactQueryError> {
+        let compute = || self.compute_refinement_conformance(requirement, implementation, known, cancellation);
+
+        // What a declaration knows about its generic arguments is only its own answer.
+        if !known.is_empty() {
+            return compute();
+        }
+
+        let requirement = ImplementationRequirementKey::new(requirement.0, requirement.1);
+        let runtime = &self.state.fact_runtime;
+
+        let result = self
+            .state
+            .refinement_conformance
+            .cell((requirement, implementation))
+            .get_or_compute(
+                runtime,
+                CompilationFactKey::RefinementConformance(requirement, implementation),
+                cancellation,
+                || match self.growing_refinement_cycle(requirement, implementation)? {
+                    Some(cycle) => Err(FactQueryError::Cycle(cycle)),
+                    None => compute(),
+                },
+            )
+            .copied();
+
+        let Err(FactQueryError::Cycle(cycle)) = &result else {
+            return result;
+        };
+
+        // A guard needs the answer that it is part of. Every answer on the way back fails too, so that none of them
+        // depends on which type is asked about first.
+        let leads_back = runtime.active_facts(|fact| cycle.facts().contains(fact).then_some(()))?;
+
+        if leads_back.is_empty() {
+            Ok(false)
+        } else {
+            result
+        }
+    }
+
+    /// Returns the way back to the first question about a refinement where the guards of an implementation ask it again
+    /// for ever larger types.
+    fn growing_refinement_cycle(
+        &self,
+        requirement: ImplementationRequirementKey,
+        implementation: ImplementationInstanceId,
+    ) -> Result<Option<FactCycle>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let refinement = values.trait_application_data(requirement.trait_application()).definition();
+        let instance = values.implementation_instance_data(implementation);
+
+        let earlier = self.state.fact_runtime.active_facts(|fact| match fact {
+            CompilationFactKey::RefinementConformance(earlier, implementation) => {
+                let earlier = values.trait_application_data(earlier.trait_application()).definition();
+                let implementation = values.implementation_instance_data(*implementation);
+
+                (earlier == refinement && implementation.definition() == instance.definition())
+                    .then(|| (fact.clone(), implementation.substitution()))
+            }
+            _ => None,
+        })?;
+
+        let (facts, substitutions): (Vec<_>, Vec<_>) = earlier.into_iter().unzip();
+
+        if !self.grows_from_any(instance.substitution(), &substitutions)? {
+            return Ok(None);
+        }
+
+        let first = facts[0].clone();
+        let last = CompilationFactKey::RefinementConformance(requirement, implementation);
+
+        Ok(Some(FactCycle::new([first.clone(), last, first])))
+    }
+
+    fn compute_refinement_conformance(
         &self,
         (subject, refinement): (TypeId, TraitApplicationId),
         implementation: ImplementationInstanceId,
