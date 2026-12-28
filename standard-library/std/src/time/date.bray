@@ -3,6 +3,7 @@ trusted module std.time;
 using std.format;
 using std.hash;
 using std.numeric;
+using std.string;
 
 /// The last year that dates have. The first one is its negative.
 internal const LAST_YEAR: i32 = 32767;
@@ -64,15 +65,26 @@ struct Date
         };
     }
 
-    /// Reads an ISO 8601 date, such as `2026-08-30`. A year above 9999 has a sign and six digits.
-    construct parse(pos text: &string) -> Result<Self, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<Date, ParseError>
     {
-        let mut reader: TemporalReader = TemporalReader(text);
+        return Date.parse_slice(text.as_slice());
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Date, ParseError>
+    {
+        let mut reader: TemporalReader = TemporalReader(text.as_bytes());
         let date: Date = try reader.read_date(has_long_years = true);
 
         try reader.finish();
 
         return Ok(date);
+    }
+
+    /// Reads an ISO 8601 date, such as `2026-08-30`. A year above 9999 has a sign and six digits.
+    overload parse =
+    {
+        parse_string,
+        parse_slice,
     }
 
     /// Returns the year.

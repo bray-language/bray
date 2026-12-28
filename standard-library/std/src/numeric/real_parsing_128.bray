@@ -2,15 +2,27 @@
 module std.numeric;
 
 using std.format;
+using std.string;
 
 impl r128
 {
+    internal static func parse_string(pos text: &string) -> Result<r128, ParseError>
+    {
+        return internal std.format.read_real128(text.as_bytes());
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<r128, ParseError>
+    {
+        return internal std.format.read_real128(text.as_bytes());
+    }
+
     /// Reads a decimal number, which can have a sign, a point and an exponent, such as `-1.5e3`.
     ///
     /// The result is the closest value, and the even one of two that are as close. A number too close to zero gives
     /// zero, and one beyond the largest value is an overflow. The text can also be `inf` or `nan` in either case.
-    static func parse(pos text: &string) -> Result<r128, ParseError>
+    overload parse =
     {
-        return internal std.format.read_real128(text);
+        parse_string,
+        parse_slice,
     }
 }

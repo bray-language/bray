@@ -3,6 +3,7 @@ trusted module std.time;
 using std.format;
 using std.hash;
 using std.numeric;
+using std.string;
 
 /// A time of the day without a date. A minute always has 60 seconds here, so there are no leap seconds.
 @copy
@@ -30,15 +31,26 @@ struct TimeOfDay
         };
     }
 
-    /// Reads an ISO 8601 time, such as `14:45:00` or `14:45:00.125`.
-    construct parse(pos text: &string) -> Result<Self, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<TimeOfDay, ParseError>
     {
-        let mut reader: TemporalReader = TemporalReader(text);
+        return TimeOfDay.parse_slice(text.as_slice());
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<TimeOfDay, ParseError>
+    {
+        let mut reader: TemporalReader = TemporalReader(text.as_bytes());
         let time: TimeOfDay = try reader.read_time();
 
         try reader.finish();
 
         return Ok(time);
+    }
+
+    /// Reads an ISO 8601 time, such as `14:45:00` or `14:45:00.125`.
+    overload parse =
+    {
+        parse_string,
+        parse_slice,
     }
 
     /// Returns the hour, from 0 to 23.
@@ -156,15 +168,26 @@ struct LocalDateTime
         };
     }
 
-    /// Reads an ISO 8601 date and time, such as `2026-08-30T14:45:00`.
-    construct parse(pos text: &string) -> Result<Self, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<LocalDateTime, ParseError>
     {
-        let mut reader: TemporalReader = TemporalReader(text);
+        return LocalDateTime.parse_slice(text.as_slice());
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<LocalDateTime, ParseError>
+    {
+        let mut reader: TemporalReader = TemporalReader(text.as_bytes());
         let local: LocalDateTime = try reader.read_local(has_long_years = true);
 
         try reader.finish();
 
         return Ok(local);
+    }
+
+    /// Reads an ISO 8601 date and time, such as `2026-08-30T14:45:00`.
+    overload parse =
+    {
+        parse_string,
+        parse_slice,
     }
 
     /// Returns the date.

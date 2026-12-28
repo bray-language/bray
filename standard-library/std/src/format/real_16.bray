@@ -13,9 +13,9 @@ internal func real16_from_bits(pos bits: u16) -> r16
     return same_bits<r16, u16>(bits);
 }
 
-internal func read_real16(pos text: &string) -> Result<r16, std.numeric.ParseError>
+internal func read_real16(pos bytes: &[u8]) -> Result<r16, std.numeric.ParseError>
 {
-    let bits: u128 = try read_real_bits<10, 5, REAL_16_WORDS>(text);
+    let bits: u128 = try read_real_bits<10, 5, REAL_16_WORDS>(bytes);
 
     return Ok(real16_from_bits(std.numeric.truncate_to<u16>(bits)));
 }

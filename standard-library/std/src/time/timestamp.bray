@@ -5,6 +5,7 @@ using std.hash;
 using std.io;
 using std.memory;
 using std.numeric;
+using std.string;
 using internal std.platform;
 
 /// A moment, counted from 1970-01-01T00:00:00Z without leap seconds.
@@ -33,16 +34,27 @@ struct Timestamp
         return wall_clock_reading();
     }
 
-    /// Reads an RFC 3339 timestamp, such as `2026-08-30T14:45:00.125Z`.
-    construct parse(pos text: &string) -> Result<Self, ParseError>
+    internal static func parse_string(pos text: &string) -> Result<Timestamp, ParseError>
     {
-        let mut reader: TemporalReader = TemporalReader(text);
+        return Timestamp.parse_slice(text.as_slice());
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Timestamp, ParseError>
+    {
+        let mut reader: TemporalReader = TemporalReader(text.as_bytes());
         let local: LocalDateTime = try reader.read_local(has_long_years = false);
         let offset: UtcOffset = try reader.read_offset();
 
         try reader.finish();
 
         return Ok(local.at_offset(offset));
+    }
+
+    /// Reads an RFC 3339 timestamp, such as `2026-08-30T14:45:00.125Z`.
+    overload parse =
+    {
+        parse_string,
+        parse_slice,
     }
 
     /// Returns the whole seconds since the start of 1970 in UTC, rounded down.

@@ -13,9 +13,9 @@ internal func real128_from_bits(pos bits: u128) -> r128
     return same_bits<r128, u128>(bits);
 }
 
-internal func read_real128(pos text: &string) -> Result<r128, std.numeric.ParseError>
+internal func read_real128(pos bytes: &[u8]) -> Result<r128, std.numeric.ParseError>
 {
-    let bits: u128 = try read_real_bits<112, 15, REAL_128_WORDS>(text);
+    let bits: u128 = try read_real_bits<112, 15, REAL_128_WORDS>(bytes);
 
     return Ok(real128_from_bits(bits));
 }
