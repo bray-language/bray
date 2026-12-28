@@ -6,8 +6,10 @@ using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap;
 
-// Secures `records` records and the frames of an owner before it exists. An owner without a frame passes no address, and
-// most of those find their records at hand.
+// Every value with its own end runs `admission` and `discharge`. Most values have no frame and find their records at hand,
+// so the other parts have functions of their own.
+
+// Secures `records` records and the frames of an owner before it exists. An owner without a frame passes no address.
 @abi(c)
 trusted internal func admission(
     pos records: usize,
@@ -123,18 +125,21 @@ trusted func accept_frames(pos descriptors: &[bray.runtime.bootstrap.storage.Des
 trusted internal func discharge(pos records: usize, frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
 {
-    trusted discharge_frames(frames);
+    if !core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames)
+    {
+        trusted discharge_frames(frames);
+    }
+
     trusted bray.runtime.bootstrap.return_records(records);
 }
 
-trusted internal func discharge_frames(pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
-    requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
+trusted func discharge_frames(pos frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
+    requires(
+        trusted bray.runtime.bootstrap.pool.protocol_access(),
+        trusted secured_frames(frames = frames),
+        !core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames)
+    )
 {
-    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames)
-    {
-        return;
-    }
-
     let secured = trusted descriptors(frames);
     let mut guard = trusted bray.runtime.bootstrap.pool.lock();
 
