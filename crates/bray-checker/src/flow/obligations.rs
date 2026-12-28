@@ -35,7 +35,7 @@ use super::types::BodyTypes;
 use super::unproven::{MissingProof, UnprovenClauses};
 use super::values::{TypeRequirement, TypeRequirements, changed_types};
 use crate::ExecutionCondition;
-use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, Statement};
+use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts};
 
 /// What the declaration or the lambda of a body states about it.
 #[derive(Clone, Copy)]
@@ -98,19 +98,6 @@ impl BodyClauses<'_> {
         self.types
             .values()
             .any(|requirement| requirement.known_trusted().next().is_some())
-    }
-
-    /// Whether a type of the body's values may require that a trusted predicate is false.
-    fn deny_of_values(&self, values: &SemanticValueStore) -> Result<bool, SemanticValueStoreError> {
-        for term in self.types.values().flat_map(TypeRequirement::known_trusted) {
-            let condition = crate::execution_condition_from_type_term(values, term, 1)?;
-
-            if Statement::of(&condition).iter().any(|statement| statement.denies) {
-                return Ok(true);
-            }
-        }
-
-        Ok(false)
     }
 
     /// Whether a type of the body's values has an ordinary condition that says which storage the places in a value name.
@@ -280,7 +267,7 @@ impl<'body> Obligations<'body> {
             || clauses.promise_evident_conditions()
             || transfers_witnesses
             || may_end_requirement
-            || self.may_break_trusted_values()?
+            || self.may_break_trusted_values()
         {
             let trusted = self.premises.unproven_trusted_clauses(self.known()?)?;
 
@@ -298,7 +285,7 @@ impl<'body> Obligations<'body> {
 
     /// Whether the body may break what the type of a value requires with a trusted part: by making or changing the value,
     /// by changing or ending the memory that the value leads to, or by getting evidence that says the opposite.
-    fn may_break_trusted_values(&self) -> Result<bool, SemanticValueStoreError> {
+    fn may_break_trusted_values(&self) -> bool {
         let BodyPremises { unit, clauses, constants, callees, .. } = &self.premises;
 
         let changes_value = || {
@@ -309,12 +296,11 @@ impl<'body> Obligations<'body> {
             })
         };
 
-        Ok(clauses.require_trusted_of_values()
+        clauses.require_trusted_of_values()
             && (changes_raw_memory(unit)
                 || loses_borrowed_storage(unit)
                 || gets_trusted_evidence(unit, callees.known())
-                || changes_value()
-                || clauses.deny_of_values(constants)?))
+                || changes_value())
     }
 
     /// Returns the positions of the requirements of a type's own finalizer or destructor that don't follow from what the

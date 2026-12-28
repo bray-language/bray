@@ -486,6 +486,7 @@ define_diagnostic_categories! {
     StoreRecursiveFieldIndirectly,
     EndValueBeforeAwait,
     MarkTrustedPredicate,
+    DeclareOppositePredicate,
 }
 
 impl DiagnosticNoteKind {
@@ -732,6 +733,7 @@ impl DiagnosticNoteKind {
             Self::StoreRecursiveFieldIndirectly => "store_recursive_field_indirectly",
             Self::EndValueBeforeAwait => "end_value_before_await",
             Self::MarkTrustedPredicate => "mark_trusted_predicate",
+            Self::DeclareOppositePredicate => "declare_opposite_predicate",
         }
     }
 }

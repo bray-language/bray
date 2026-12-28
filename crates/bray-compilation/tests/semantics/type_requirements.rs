@@ -1,5 +1,6 @@
 use bray_diagnostics::{DiagnosticKind, SeverityKind};
 use bray_messages::DiagnosticRenderer;
+use bray_testing::assert_goal_state_diagnostic_outcome;
 
 use crate::test_support::compilation;
 
@@ -382,19 +383,61 @@ fn code_relies_on_and_proves_trusted_requirements() {
 }
 
 #[test]
-fn a_value_whose_type_says_the_opposite_ends_what_another_type_requires() {
+fn a_type_requires_a_trusted_predicate_only_where_it_has_to_be_true() {
+    let declarations = "trusted predicate ready();
+        predicate idle() = !ready();";
+
+    let cases = [
+        ("struct S requires(!(trusted ready())) { id: u32; }", true),
+        ("struct S requires(self.idle || !(trusted ready())) { idle: bool; }", true),
+        ("struct S requires(self.idle != (trusted ready())) { idle: bool; }", true),
+        ("struct S requires(trusted idle()) { id: u32; }", true),
+        ("union S requires(!(trusted ready())) { First; Second; }", true),
+        ("trait T requires(!(trusted ready())) {}", true),
+        ("struct S requires(self.idle || trusted ready()) { idle: bool; }", false),
+        ("struct S requires(!(trusted idle())) { id: u32; }", false),
+        // These predicates aren't trusted.
+        (
+            "struct S requires(!same(self.left.*, self.right.*)) { left: &u32; right: &u32; }",
+            false,
+        ),
+        (
+            "struct S requires(self.moves || !main_thread_execution()) { moves: bool; }",
+            false,
+        ),
+        (
+            "trait Limit { predicate reached(value: u32); }
+            struct S<T> requires(!T(Limit).reached(self.count)) with(T: Limit) { count: u32; }",
+            false,
+        ),
+        ("trait T requires(trusted ready()) {}", false),
+        ("func f() requires(!(trusted ready())) ensures(!(trusted ready())) {}", false),
+    ];
+
+    for (declaration, is_rejected) in cases {
+        let compilation = compilation(&format!("trusted module app;\n{declarations}\n{declaration}"));
+
+        assert_goal_state_diagnostic_outcome(
+            compilation.check_diagnostics(),
+            is_rejected.then_some(DiagnosticKind::CheckingTypeRequiresFalsePredicate),
+            declaration,
+        );
+    }
+}
+
+#[test]
+fn a_call_that_says_the_opposite_ends_what_a_type_requires() {
     let declarations = "trusted predicate ready();
         struct Running requires(trusted ready()) { id: u32; }
-        struct Stopped requires(!(trusted ready())) { id: u32; }
         @link(name = \"native\")
         @symbol(name = \"stop\")
-        extern func stop() -> Stopped;
-        func run(pos running: &Running, pos count: u32) requires(count > 0) {}
-        func halted(pos running: &Running) { let stopped = stop(); run(running, 1); }";
+        extern func stop() ensures(!(trusted ready()));
+        func run(pos running: &Running) {}
+        func halted(pos running: &Running) { stop(); run(running); }";
 
     assert_eq!(
         trusted_errors(declarations),
-        [(DiagnosticKind::CheckingTrustedObligationNotProven, 9)]
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, 8)]
     );
 }
 

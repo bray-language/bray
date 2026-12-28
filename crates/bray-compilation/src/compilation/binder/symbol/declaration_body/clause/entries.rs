@@ -5,8 +5,13 @@ use bray_binder::{
 };
 use bray_bound_tree::{BoundExpressionId, BoundReferenceTarget, BoundUnitId, BoundUnitKey};
 use bray_declarations::SyntaxAnchor;
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_symbols::{AnySymbolId, ConstantValueId, PredicateDomain, PredicateSemanticSummary};
+use bray_diagnostics::{
+    Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, SeverityKind,
+};
+use bray_symbols::{
+    AnySymbolId, ConstantValueId, PredicateDefinitionSymbolId, PredicateDomain, PredicateSemanticSummary,
+};
 use bray_syntax::{ExpressionSyntax, RequiresClauseSyntax, SyntaxNodeView};
 
 use crate::compilation::Compilation;
@@ -146,6 +151,11 @@ impl Compilation {
         let mut entries = Vec::with_capacity(normalized.len());
 
         for entry in normalized {
+            if key.is_type_requirement() {
+                check_false_requirement(&context, bound.value(), &entry, &mut diagnostics)
+                    .map_err(crate::compilation::binder::binding_query_error)?;
+            }
+
             let message = super::super::shared::contract_assertion(
                 &context,
                 bound.value(),
@@ -179,6 +189,60 @@ impl Compilation {
     }
 }
 
+/// Reports a condition of a type or a trait that can hold because a predicate declared `trusted` is false. A value of the
+/// type would then end what other values and calls say about the predicate, wherever a body gets it.
+fn check_false_requirement(
+    context: &CompilationBindingContext<'_>,
+    unit: &bray_bound_tree::BoundUnit,
+    entry: &bray_checker::PredicateEntry,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<()> {
+    for predicate in bray_checker::denied_predicates(&entry.condition) {
+        if !is_declared_trusted(context, predicate)? {
+            continue;
+        }
+
+        let span = unit
+            .view()
+            .expression(entry.expression)
+            .expect("a normalized condition belongs to its clause")
+            .origin()
+            .source_anchor()
+            .span();
+
+        let name = context
+            .member_name(predicate.into_any())?
+            .expect("a selected predicate has a name");
+
+        diagnostics.add(
+            Diagnostic::new(DiagnosticKind::CheckingTypeRequiresFalsePredicate, SeverityKind::Error)
+                .with_primary_span(span)
+                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+                .with_arg(DiagnosticArg::declaration_name(DiagnosticName::of(&name)))
+                .with_note(DiagnosticNote::new(DiagnosticNoteKind::DeclareOppositePredicate)),
+        );
+
+        // The error points at the whole condition.
+        break;
+    }
+
+    Ok(())
+}
+
+/// Whether a predicate is declared `trusted`. A built-in condition and a predicate whose body uses trusted parts are
+/// trusted too, but not declared so.
+fn is_declared_trusted(
+    context: &CompilationBindingContext<'_>,
+    predicate: PredicateDefinitionSymbolId,
+) -> BindingQueryResult<bool> {
+    let signature = bray_binder::SymbolQueryProvider::resolve_symbol_query(
+        context,
+        bray_symbols::SymbolQueryRequest::<bray_symbols::PredicateSignatureTemplateQuery>::new(predicate),
+    )?;
+
+    Ok(signature.value().is_trusted())
+}
+
 /// Reports each call of a predicate declared `trusted` that a contract clause makes without `trusted` in front of it.
 fn unmarked_trusted_predicates(
     context: &CompilationBindingContext<'_>,
@@ -188,11 +252,6 @@ fn unmarked_trusted_predicates(
     diagnostics: &mut DiagnosticBag,
 ) -> BindingQueryResult<()> {
     use bray_bound_tree::{AnyBoundNodeId, BoundExpression, BoundStructuredExpressionKind, SemanticSelection};
-
-    use bray_diagnostics::{
-        Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-        DiagnosticNote, DiagnosticNoteKind, SeverityKind,
-    };
 
     let roots = match unit.root() {
         bray_bound_tree::BoundUnitRoot::Expression(expression) => vec![expression],
@@ -251,16 +310,8 @@ fn unmarked_trusted_predicates(
     };
 
     for (expression, predicate) in unmarked {
-        // A built-in condition and a predicate whose body uses trusted parts are trusted too, but only a predicate
-        // declared `trusted` needs the prefix.
-        let signature = bray_binder::SymbolQueryProvider::resolve_symbol_query(
-            context,
-            bray_symbols::SymbolQueryRequest::<bray_symbols::PredicateSignatureTemplateQuery>::new(
-                predicate.definition(),
-            ),
-        )?;
-
-        if !signature.value().is_trusted() {
+        // Only a predicate declared `trusted` needs the prefix.
+        if !is_declared_trusted(context, predicate.definition())? {
             continue;
         }
 

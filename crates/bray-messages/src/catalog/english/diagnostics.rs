@@ -2607,6 +2607,9 @@ const NOTE_STORE_RECURSIVE_FIELD_INDIRECTLY: &[MessageTemplatePart] = &[MessageT
 const NOTE_MARK_TRUSTED_PREDICATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Write `trusted` in front of the call, so that the contract shows that it relies on trusted code.",
 )];
+const NOTE_DECLARE_OPPOSITE_PREDICATE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Declare a trusted predicate for the opposite, such as `stopped()` next to `running()`, and require that one.",
+)];
 const NOTE_WRAP_METHOD_IN_LAMBDA: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "call it, or write a lambda that takes the receiver as a parameter and calls the method",
 )];
@@ -2842,7 +2845,8 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ImplementRefinedTrait
         | DiagnosticNoteKind::RefineTraitItself
         | DiagnosticNoteKind::DeclareCopyDirective
-        | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::MarkTrustedPredicate
+        | DiagnosticNoteKind::DeclareOppositePredicate => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization | DiagnosticNoteKind::RequireDisposableType => {
             RenderedDiagnosticNoteKind::Help
         }
@@ -3509,6 +3513,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
             MessageTemplatePart::Text(" needs `trusted` in front of it in a contract"),
         ]),
+        DiagnosticKind::CheckingTypeRequiresFalsePredicate => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a type or a trait can only require that trusted predicate "),
+            MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+            MessageTemplatePart::Text(" is true, not that it is false"),
+        ]),
         DiagnosticKind::CheckingTargetSelectionNeedsIndirection => MessageTemplate::new(&[
             MessageTemplatePart::Text("`.*` doesn't apply to a value of type "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
@@ -4149,6 +4158,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ShrinkCursorBeforeElement => MessageTemplate::new(NOTE_SHRINK_CURSOR_BEFORE_ELEMENT),
         DiagnosticNoteKind::KeepRemainingExact => MessageTemplate::new(NOTE_KEEP_REMAINING_EXACT),
         DiagnosticNoteKind::MarkTrustedPredicate => MessageTemplate::new(NOTE_MARK_TRUSTED_PREDICATE),
+        DiagnosticNoteKind::DeclareOppositePredicate => MessageTemplate::new(NOTE_DECLARE_OPPOSITE_PREDICATE),
         DiagnosticNoteKind::GenericArgumentCountMustMatch
         | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
         | DiagnosticNoteKind::GenericArgumentRequiresConstant
