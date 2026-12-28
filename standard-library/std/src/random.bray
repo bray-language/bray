@@ -137,6 +137,66 @@ struct Generator
         return result;
     }
 
+    /// Returns a number from zero up to, but not including, `limit`. Each one is equally likely.
+    ///
+    /// Panics when `limit` isn't positive.
+    mut func next_below<T>(pos limit: T) -> T
+        with(T: Copyable, T: TotalOrder<T>, integer<T>())
+    {
+        assert(limit > std.numeric.wrap_to<T>(0 as u8), "a random number needs a positive limit");
+
+        return std.numeric.wrap_to<T>(self.next_offset(std.numeric.wrap_to<u128>(limit)));
+    }
+
+    /// Puts the elements of `values` in a random order.
+    mut func shuffle<T>(pos values: &mut [T])
+    {
+        for placed in 1..values.length()
+        {
+            let other: usize = self.next_below(placed + 1);
+
+            internal std.memory.swap_elements<T>(values, left = placed, right = other);
+        }
+    }
+
+    /// Returns a number from zero up to, but not including, `count`.
+    internal mut func next_offset(pos count: u128) -> u128
+    {
+        if count > u64.MAX as u128
+        {
+            // A number with more bits than `count` could never fit, so at least every second try does.
+            let unused: u128 = std.numeric.count_leading_zeros<u128>(count - 1);
+
+            loop
+            {
+                let high: u128 = self.next_u64() as u128 << 64;
+                let offset: u128 = (high | self.next_u64() as u128) >> unused;
+
+                if offset < count
+                {
+                    return offset;
+                }
+            }
+        }
+
+        // The high half of the product is spread over all offsets. Some of them would get one number more than others,
+        // so the numbers whose low half is below `excess` don't count. Lemire describes this in "Fast Random Integer
+        // Generation in an Interval".
+        let mut product: u128 = self.next_u64() as u128 * count;
+
+        if product & u64.MAX as u128 < count
+        {
+            let excess: u128 = (1 << 64) % count;
+
+            while product & u64.MAX as u128 < excess
+            {
+                product = self.next_u64() as u128 * count;
+            }
+        }
+
+        return product >> 64;
+    }
+
     /// Overwrites all of `destination` with random bytes.
     mut func fill(pos destination: &mut [u8])
     {
