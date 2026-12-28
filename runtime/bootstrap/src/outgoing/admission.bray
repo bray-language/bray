@@ -6,8 +6,8 @@ using std.memory;
 using internal bray.runtime.bootstrap.pool.growth;
 using internal bray.runtime.bootstrap;
 
-// Every value with its own end runs `admission` and `discharge`. Most values have no frame and need no lock, so everything
-// else has functions of its own.
+// Every value with its own end runs `admission` and `discharge`. Most values have no frame and need no lock, so
+// everything else has functions of its own.
 
 // Secures `records` records and the frames of an owner before it exists. An owner without a frame passes no address.
 @abi(c)
@@ -23,9 +23,9 @@ trusted internal func admission(
         trusted core.memory.aligned_for<bray.runtime.bootstrap.ReportOutcome>(pointer = outcome),
     )
 {
-    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames) && trusted bray.runtime.bootstrap.take_spare(
-        records
-    )
+    let is_frameless = core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames);
+
+    if is_frameless && trusted bray.runtime.bootstrap.take_spare(records)
     {
         return;
     }
@@ -52,7 +52,10 @@ trusted internal func refuse(pos outcome: DataPointer<bray.runtime.bootstrap.Rep
     );
 }
 
-trusted internal func accept(pos records: usize, frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>) -> bool
+trusted internal func accept(
+    pos records: usize,
+    frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>
+) -> bool
     requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
 {
     let secured = trusted secured_descriptors(frames);
@@ -130,9 +133,9 @@ trusted func accept_frames(pos descriptors: &[bray.runtime.bootstrap.storage.Des
 trusted internal func discharge(pos records: usize, frames: DataPointer<&[bray.runtime.bootstrap.storage.Descriptor]>)
     requires(trusted bray.runtime.bootstrap.pool.protocol_access(), trusted secured_frames(frames = frames))
 {
-    if core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames) && trusted bray.runtime.bootstrap.return_spare(
-        records
-    )
+    let is_frameless = core.memory.is_null<&[bray.runtime.bootstrap.storage.Descriptor]>(frames);
+
+    if is_frameless && trusted bray.runtime.bootstrap.return_spare(records)
     {
         return;
     }

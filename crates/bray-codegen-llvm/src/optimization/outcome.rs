@@ -25,9 +25,10 @@ const STATE_BYTES: u64 = 4;
 
 /// Takes the state of an outcome as empty wherever no failure can have reached it, and tells LLVM where that ends.
 ///
-/// A function clears an outcome of its own before it uses it. A caller leaves the outcome empty that it passes on, and nothing but a call that receives it can fill it. LLVM
-/// can't rely on that. It keeps the check of a call that it inlined when the callee wrote through an address that could
-/// be the outcome as far as LLVM knows. An address that changes in a loop is enough for that.
+/// A function clears an outcome of its own before it uses it. A caller leaves the outcome empty that it passes on, and
+/// nothing but a call that receives it can fill it. LLVM can't rely on that. It keeps the check of a call that it
+/// inlined when the callee wrote through an address that could be the outcome as far as LLVM knows. An address that
+/// changes in a loop is enough for that.
 ///
 /// The statements for LLVM stand at the end of a function, where a caller that inlines it checks the outcome next.
 pub(super) fn settle_outcomes<'context>(

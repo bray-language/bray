@@ -25,8 +25,8 @@ pub(crate) fn descriptor_value<'context>(
     ])
 }
 
-/// Returns the address of the descriptors of all frames that end an owner with `requirements`, or null if it has none. A
-/// synchronous invocation has no frame.
+/// Returns the address of the descriptors of all frames that end an owner with `requirements`, or null if it has none.
+/// A synchronous invocation has no frame.
 pub(crate) fn frames<'context>(
     module: &Module<'context>,
     builder: &inkwell::builder::Builder<'context>,

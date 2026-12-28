@@ -6,14 +6,14 @@ using core.target;
 using std.memory;
 using std.numeric;
 
-// How many records the owners can still secure. Threads secure and return records all the time, so each one mostly uses
-// a share of its own. A record belongs to no particular share, and an owner can return one to another share than it took
-// it from.
+// How many records the owners can still secure. Threads secure and return records all the time, so each one mostly
+// uses a share of its own. A record belongs to no particular share, and an owner can return one to another share than
+// it took it from.
 internal struct Spare
 {
     shares: [Share; SHARES];
-    // How many owners still claim a record that has already left the pool. The next returned records make up for them, so
-    // the shares never have more records than the pool. It only changes under the lock of the pool.
+    // How many owners still claim a record that has already left the pool. The next returned records make up for them,
+    // so the shares never have more records than the pool. It only changes under the lock of the pool.
     owed: core.atomic.Atomic<usize>;
 }
 
