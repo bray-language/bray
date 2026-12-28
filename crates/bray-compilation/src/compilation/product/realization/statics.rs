@@ -20,7 +20,7 @@ use super::types::CodegenTypeRealization;
 use crate::compilation::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::CancellationToken;
 
-pub(super) struct ConcreteStaticRealization {
+pub(in crate::compilation::product) struct ConcreteStaticRealization {
     pub(super) key: CodegenStaticInstanceKey,
     symbol: BinarySymbolName,
     pub(super) initializer: ConcreteCodegenInstance,
@@ -37,6 +37,11 @@ pub(super) struct ConcreteStaticRealization {
 impl ConcreteStaticRealization {
     pub(super) fn has_cleanup(&self) -> bool {
         !self.outgoing_calls.is_empty() || self.finalize.is_some() || self.destroy.is_some()
+    }
+
+    /// Returns the functions that start and end the static.
+    pub(super) fn lifecycle_functions(&self) -> impl Iterator<Item = &ConcreteCodegenInstance> {
+        [&self.initializer].into_iter().chain(&self.finalize).chain(&self.destroy)
     }
 }
 
