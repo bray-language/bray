@@ -31,7 +31,7 @@ trusted internal func acquire_library_path(
 
     if handle == 0
     {
-        return Error(internal std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidResource));
+        return Error(std.ffi.ForeignError(std.ffi.ForeignErrorKind.InvalidResource));
     }
 
     adopt_library_handle(&mut library, handle = handle);
@@ -62,7 +62,7 @@ trusted internal func acquire_library_system(
 
     if handle == 0
     {
-        return Error(internal std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidResource));
+        return Error(std.ffi.ForeignError(std.ffi.ForeignErrorKind.InvalidResource));
     }
 
     adopt_library_handle(&mut library, handle = handle);
@@ -87,7 +87,7 @@ trusted internal func open_library_handle(pos library: &DynamicLibrary) -> Resul
     match library.handle
     {
         case ?handle { return Ok(handle); }
-        case none { return Error(internal std.ffi.foreign_error(kind = std.ffi.ForeignErrorKind.InvalidResource)); }
+        case none { return Error(std.ffi.ForeignError(std.ffi.ForeignErrorKind.InvalidResource)); }
     }
 }
 

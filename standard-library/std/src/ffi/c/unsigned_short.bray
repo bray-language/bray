@@ -1,51 +1,47 @@
 @target(target.c.UNSIGNED_SHORT == "u16")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `unsigned short` when `target.c.UNSIGNED_SHORT` selects `u16`.
+/// A value of C `unsigned short`.
 struct UnsignedShort
 {
     internal raw: u16;
 
-    /// Returns the selected `u16` representation.
+    /// Creates the value from the Bray type that this target uses for C `unsigned short`.
+    const construct(pos raw: u16) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `unsigned short` can't hold it on this target.
+    construct from_integer(pos value: u128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<u16>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `unsigned short` has no room for on this target.
+    construct wrap_integer(pos value: u128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<u16>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> u16
     {
         return self.raw;
     }
-}
-
-/// Creates a C `unsigned short` wrapper from its exact `u16` representation.
-const func unsigned_short_exact(pos raw: u16) -> UnsignedShort
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `unsigned short` and reports `ConversionError.OutOfRange` when it does not fit.
-func unsigned_short_checked(pos value: u128) -> Result<UnsignedShort, ConversionError>
-{
-    if value > u16.MAX as u128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<u16>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `unsigned short` by wrapping it to the selected `u16` representation.
-func unsigned_short_wrapping(pos value: u128) -> UnsignedShort
-{
-    return
-    {
-        raw = std.numeric.truncate_to<u16>(value)
-    };
 }

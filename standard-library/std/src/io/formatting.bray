@@ -7,6 +7,7 @@ struct FormattingSink<Destination>
 {
     internal mut destination: &mut Destination;
 
+    /// Creates a sink that writes to `destination`.
     construct(pos destination: &mut Destination) -> Self
     {
         return

@@ -3,9 +3,9 @@ trusted module std.time;
 using internal std.memory;
 using internal std.platform;
 
-const TEMPORAL_SUCCESS: u32 = 0;
+internal const TEMPORAL_SUCCESS: u32 = 0;
 
-const TEMPORAL_UNKNOWN_ZONE: u32 = 3;
+internal const TEMPORAL_UNKNOWN_ZONE: u32 = 3;
 
 @layout(c)
 internal struct PlatformTemporalObservation

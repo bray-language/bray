@@ -17,7 +17,7 @@ trusted func darwin_descriptor_interruption_preserves_the_native_error()
 @test
 func darwin_native_values_are_typed_and_target_gated()
 {
-    let descriptor: std.os.darwin.FileDescriptor = std.os.darwin.file_descriptor(7);
+    let descriptor: std.os.darwin.FileDescriptor = std.os.darwin.FileDescriptor(7);
 
     assert(descriptor.value() == 7);
     assert(std.os.darwin.AT_FDCWD == -2);

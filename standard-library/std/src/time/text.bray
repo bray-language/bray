@@ -13,6 +13,7 @@ struct ParseError
 {
     internal position: usize;
 
+    /// Returns the index of the byte at which the text stops being valid.
     func offset() -> usize
         executes(pure, total)
     {

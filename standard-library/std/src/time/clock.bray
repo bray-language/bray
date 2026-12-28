@@ -63,7 +63,7 @@ impl ClockErrorFormat = ClockError(std.format.Format<Destination>)
                 yield internal std.format.write_failure<Destination>(
                     destination,
                     "the system couldn't use its clock",
-                    code = error.platform_code,
+                    code = error.native_code,
                     options = options,
                 );
             }

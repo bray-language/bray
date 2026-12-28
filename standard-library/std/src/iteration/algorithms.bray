@@ -3,6 +3,7 @@ module std.iteration;
 /// Provides derived operations for every iterator.
 trait IteratorOperations
 {
+    /// The type of the elements.
     type Element;
 
     /// Returns the first remaining item, or `none` when there is none.

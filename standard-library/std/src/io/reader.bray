@@ -3,8 +3,10 @@ trusted module std.io;
 using std.bytes;
 using std.memory;
 
+/// Gives bytes one part after the other, such as a file does.
 trait Reader
 {
+    /// Reads up to `destination.length()` bytes and returns how many it read, which can be fewer. Zero means the end.
     mut func read(pos destination: &mut [u8]) -> Result<usize, IoError>;
 
     /// Fills the borrowed byte range or reports the exact initialized prefix.
@@ -55,8 +57,10 @@ trait Reader
     }
 }
 
+/// Gives bytes one part after the other in async code.
 trait AsyncReader
 {
+    /// Reads up to `destination.length()` bytes and returns how many it read, which can be fewer. Zero means the end.
     mut async func read_async(pos destination: &mut [u8]) -> Result<usize, IoError>;
 
     /// Asynchronously fills the borrowed byte range or reports the exact initialized prefix.
@@ -163,6 +167,7 @@ internal func read_rest<Source>(pos source: &mut Source, expected: usize) -> Res
     }
 }
 
+/// The standard input of the program.
 struct StandardInput
 {
     internal marker: bool;

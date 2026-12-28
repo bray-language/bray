@@ -8,7 +8,7 @@ using internal std.platform.PlatformStatus;
 @test
 func windows_native_values_are_typed_and_target_gated()
 {
-    let handle: std.os.windows.Handle = std.os.windows.handle(7);
+    let handle: std.os.windows.Handle = std.os.windows.Handle(7);
 
     let transient_exhaustion: std.platform.PlatformStatus = internal std.platform.windows_errno_status_from(
         std.os.windows.EAGAIN

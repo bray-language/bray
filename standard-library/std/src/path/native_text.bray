@@ -8,7 +8,7 @@ using std.memory;
 using std.numeric;
 using internal std.platform;
 
-const REPLACEMENT: char = '\u{FFFD}';
+internal const REPLACEMENT: char = '\u{FFFD}';
 
 /// Text as the operating system stores it, such as a file name, a program argument or an environment variable. It can
 /// have parts that are not valid Unicode.

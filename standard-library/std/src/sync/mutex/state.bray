@@ -4,12 +4,16 @@ using core.atomic;
 using std.sync;
 using internal std.sync.tickets;
 
+/// A field of this type carries the predicates below, which are about the value around it.
 struct Marker {}
 
+/// Evidence that the thread of the marked guard has the lock.
 trusted predicate acquired(marker: &Marker);
 
+/// Evidence that only the operations of the marked value have changed its state.
 trusted predicate valid(marker: &Marker);
 
+/// Returns the marker of a guard that exists.
 const func marker<T>(pos guard: &(std.sync.MutexGuard<T>?)) -> &Marker
     requires(guard matches ?_)
     executes(pure, total)

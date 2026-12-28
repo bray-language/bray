@@ -5,6 +5,7 @@ using std.memory;
 using std.path;
 using internal std.platform;
 
+/// A file or directory inside a directory.
 struct DirectoryEntry
 {
     /// The name of the entry in its directory. `directory.join(&entry.name)` is its path.
@@ -17,6 +18,7 @@ struct DirectoryEntry
 /// Evidence that the handle belongs to an open directory that outlives the operation.
 trusted internal predicate directory_handle_live(handle: u64);
 
+/// Reads the entries of a directory.
 struct Directory
     requires(Directory.complete(value = &self) || trusted Directory.owned(value = &self))
 {
@@ -26,6 +28,7 @@ struct Directory
     /// Evidence that this directory alone closes its handle.
     trusted predicate owned(value: &Directory);
 
+    /// Opens the directory that `path` names.
     construct open(pos path: &std.path.Path) -> Result<Self, std.io.IoError>
     {
         return acquire_directory(path);
@@ -60,16 +63,19 @@ struct Directory
         return directory_next(&mut self);
     }
 
+    /// Does the same as `next` in async code.
     mut async func next_async() -> Result<DirectoryEntry?, std.io.IoError>
     {
         return self.next();
     }
 
+    /// Closes the directory and returns an error when that fails.
     consume mut func close() -> Result<unit, std.io.IoError>
     {
         return close_directory(&mut self);
     }
 
+    /// Does the same as `close` in async code.
     consume mut async func close_async() -> Result<unit, std.io.IoError>
     {
         return self.close();

@@ -345,7 +345,7 @@ const fn target_handle_assertion(target: NativeTarget) -> &'static str {
         NativeTarget::X86_64WindowsMsvc | NativeTarget::Aarch64WindowsMsvc => {
             r#"trusted func audit_target_handle()
 {
-    let handle: std.os.windows.Handle = std.os.windows.handle(42);
+    let handle: std.os.windows.Handle = std.os.windows.Handle(42);
 
     assert(handle.value() == 42);
 }"#
@@ -353,7 +353,7 @@ const fn target_handle_assertion(target: NativeTarget) -> &'static str {
         NativeTarget::X86_64LinuxGnu | NativeTarget::Aarch64LinuxGnu => {
             r#"trusted func audit_target_handle()
 {
-    let descriptor: std.os.linux.FileDescriptor = std.os.linux.file_descriptor(42);
+    let descriptor: std.os.linux.FileDescriptor = std.os.linux.FileDescriptor(42);
 
     assert(descriptor.value() == 42);
 }"#
@@ -361,7 +361,7 @@ const fn target_handle_assertion(target: NativeTarget) -> &'static str {
         NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs => {
             r#"trusted func audit_target_handle()
 {
-    let descriptor: std.os.darwin.FileDescriptor = std.os.darwin.file_descriptor(42);
+    let descriptor: std.os.darwin.FileDescriptor = std.os.darwin.FileDescriptor(42);
 
     assert(descriptor.value() == 42);
 }"#

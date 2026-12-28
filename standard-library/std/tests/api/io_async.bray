@@ -119,14 +119,7 @@ impl AsyncRecoveringWriterIo = AsyncRecoveringWriter(std.io.AsyncWriter)
         {
             self.fail_drain = false;
 
-            return Error(
-                std.io.IoError
-                {
-                    kind = std.io.IoErrorKind.Exhausted,
-                    platform_code = none,
-                    transferred = accepted,
-                }
-            );
+            return Error(std.io.IoError(std.io.IoErrorKind.Exhausted, transferred = accepted));
         }
 
         return Ok(accepted);
@@ -138,14 +131,7 @@ impl AsyncRecoveringWriterIo = AsyncRecoveringWriter(std.io.AsyncWriter)
         {
             self.fail_flush = false;
 
-            return Error(
-                std.io.IoError
-                {
-                    kind = std.io.IoErrorKind.Exhausted,
-                    platform_code = none,
-                    transferred = 0,
-                }
-            );
+            return Error(std.io.IoError(std.io.IoErrorKind.Exhausted));
         }
 
         return Ok(unit);
