@@ -9,6 +9,7 @@ using internal std.sync.mutex;
 using internal std.sync.spin_lock;
 using internal std.sync.condition;
 
+/// Lets a thread that holds a `Mutex` wait until another thread changes the value.
 struct ConditionVariable
     requires(trusted std.sync.condition.valid(&self.instance))
 {
@@ -73,6 +74,9 @@ struct ConditionVariable
         authorize_queue(&queue);
     }
 
+    /// Opens the mutex, waits for a notification and closes the mutex again.
+    ///
+    /// It can also return without a notification, so callers check in a loop what they wait for.
     trusted func wait<T>(pos guard: MutexGuard<T>) -> MutexGuard<T>
         requires(MutexGuard<T>.settled(guard = &guard))
         ensures(
@@ -229,11 +233,13 @@ struct ConditionVariable
         return mutex.lock();
     }
 
+    /// Wakes one waiting thread.
     func notify_one()
     {
         self.notify(false);
     }
 
+    /// Wakes all waiting threads.
     func notify_all()
     {
         self.notify(true);

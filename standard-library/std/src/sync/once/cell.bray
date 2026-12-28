@@ -5,6 +5,7 @@ using core.memory;
 using std.memory;
 using internal std.sync.once;
 
+/// Holds a value that is computed at most once, by the first thread that needs it.
 struct Once<T>
     requires(trusted std.sync.once.valid(&self.instance))
 {

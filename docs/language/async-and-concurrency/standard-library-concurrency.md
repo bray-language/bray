@@ -14,8 +14,8 @@ General stream, path, filesystem, process-context, raw child-process, clock, and
 [I/O and platform services](../io-and-platform-services.md). This chapter defines the additional concurrency, typed
 child-process, and structured ownership contracts built over that surface.
 
-Every error type in this chapter can be printed. `BarrierWait` and `std.thread.Id` can be compared with `==`, and an
-`Id` can be the key of a map.
+Every error type in this chapter, `BarrierWait` and `std.thread.Id` can be printed, compared with `==` and used as the
+key of a map. `SendError<T>` and `SendNowError<T>` can be compared or used as a key only when `T` can.
 
 ## One-time initialization
 

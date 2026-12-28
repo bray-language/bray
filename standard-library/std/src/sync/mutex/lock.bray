@@ -6,6 +6,7 @@ using std.run;
 using internal std.sync.mutex;
 using internal std.sync.tickets;
 
+/// Protects a value, so that only one thread uses it at a time. Other threads wait in the order in which they came.
 struct Mutex<T>
     requires(trusted std.sync.mutex.valid(&self.instance))
 {
@@ -26,6 +27,9 @@ struct Mutex<T>
         };
     }
 
+    /// Waits for the value and returns access to it, which lasts until the guard ends.
+    ///
+    /// Panics when a thread failed in the middle of a change. `lock_for_repair` still gives access then.
     trusted func lock() -> MutexGuard<T>
         ensures(trusted std.sync.mutex.acquired(&result.acquisition), MutexGuard<T>.settled(guard = &result))
     {
@@ -115,6 +119,7 @@ struct Mutex<T>
         return guard;
     }
 
+    /// Returns access to the value if no other thread has it right now. Panics as `lock` does.
     trusted func try_lock() -> MutexGuard<T>?
         ensures(
             result matches none || trusted std.sync.mutex.acquired(std.sync.mutex.marker<T>(&result)),

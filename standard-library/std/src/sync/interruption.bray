@@ -2,12 +2,29 @@ trusted module std.sync;
 
 using core.atomic;
 using std.format;
+using std.hash;
 
 /// The failure that is reported when a guard ends before the code finished its change to the protected value.
 @copy
 union LockError
 {
+    /// A guard ended between `get_mut` and `keep`.
     Interrupted;
+}
+
+impl LockErrorEquatable = LockError(Equatable<LockError>)
+{
+    func equals(pos rhs: &LockError) -> bool
+    {
+        // There is only one reason.
+        return true;
+    }
+}
+
+impl LockErrorHashable = LockError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit {}
 }
 
 impl LockErrorFormat = LockError(std.format.Format<Destination>)

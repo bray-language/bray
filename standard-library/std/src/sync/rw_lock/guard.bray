@@ -5,6 +5,7 @@ using core.memory;
 using std.memory;
 using internal std.sync.rw_lock;
 
+/// Access for reading to the value of an `RwLock`.
 struct RwLockReadGuard<T>
     requires(trusted std.sync.rw_lock.read.acquired(&self.acquisition))
 {
@@ -38,6 +39,7 @@ struct RwLockReadGuard<T>
         return core.memory.guarded_address<T>(&self.lock.value);
     }
 
+    /// Returns the value for reading.
     trusted func get() -> &T
         executes(pure, total)
         borrows(&self)
@@ -48,9 +50,11 @@ struct RwLockReadGuard<T>
         return trusted &value.*;
     }
 
+    /// Ends the access.
     consume func unlock() {}
 }
 
+/// Access for changes to the value of an `RwLock`.
 struct RwLockWriteGuard<T>
     requires(trusted std.sync.rw_lock.write.acquired(&self.acquisition))
 {
@@ -102,6 +106,7 @@ struct RwLockWriteGuard<T>
         return core.memory.guarded_address<T>(&self.lock.value);
     }
 
+    /// Returns the value for reading.
     trusted func get() -> &T
         executes(pure, total)
         borrows(&self)
@@ -113,6 +118,7 @@ struct RwLockWriteGuard<T>
     }
 
     /// Starts a change to the value. The change is unfinished until `keep`.
+    /// Returns the value for changes. The guard can only end once `keep` says that the change is finished.
     trusted mut func get_mut() -> &mut T
         executes(confined, total)
         borrows(&mut self)
@@ -127,6 +133,7 @@ struct RwLockWriteGuard<T>
     }
 
     /// Finishes the change to the value.
+    /// Says that the change to the value is finished.
     mut func keep()
         ensures(RwLockWriteGuard<T>.settled(guard = &self))
         executes(confined, total)
@@ -135,6 +142,7 @@ struct RwLockWriteGuard<T>
         self.changing = false;
     }
 
+    /// Ends the access.
     consume func unlock()
         requires(RwLockWriteGuard<T>.settled(guard = &self)) {}
 }

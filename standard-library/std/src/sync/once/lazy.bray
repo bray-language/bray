@@ -2,11 +2,13 @@ trusted module std.sync;
 
 using internal std.sync.once;
 
+/// A value that is computed when it is first read.
 struct Lazy<T>
 {
     once: Once<T>;
     initializer: func() -> T;
 
+    /// Creates a value that `initializer` computes.
     const construct(pos initializer: func() -> T) -> Self
     {
         return
@@ -16,6 +18,7 @@ struct Lazy<T>
         };
     }
 
+    /// Returns the value, and computes it first if nobody read it before.
     func get() -> &T
     {
         return self.once.get_or_init(self.initializer);

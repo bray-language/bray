@@ -5,6 +5,9 @@ using core.atomic;
 using core.memory;
 using internal std.sync.spin_lock;
 
+/// Protects a value as a `Mutex` does, but a waiting thread stays busy instead of sleeping.
+///
+/// It suits parts that take only a few steps. It doesn't notice a thread that failed in the middle of a change.
 struct SpinLock<T>
     requires(trusted std.sync.spin_lock.valid(&self.instance))
 {
@@ -24,6 +27,7 @@ struct SpinLock<T>
         };
     }
 
+    /// Waits for the value and returns access to it, which lasts until the guard ends.
     trusted func lock() -> SpinLockGuard<T>
         ensures(trusted std.sync.spin_lock.acquired(&result.acquisition))
         writes(self)
@@ -51,6 +55,7 @@ struct SpinLock<T>
         };
     }
 
+    /// Returns access to the value if no other thread has it right now.
     trusted func try_lock() -> SpinLockGuard<T>?
         ensures(result matches none || trusted std.sync.spin_lock.acquired(std.sync.spin_lock.marker<T>(&result)))
     {

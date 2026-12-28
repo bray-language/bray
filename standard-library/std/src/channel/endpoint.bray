@@ -4,6 +4,7 @@ using core.memory;
 using std.channel.owner;
 using std.task;
 
+/// The end of a channel that sends messages. Every sender of a channel can belong to another task or thread.
 struct Sender<T>
     with(transferable<T>(), self_contained<T>())
     requires(
@@ -26,6 +27,7 @@ struct Sender<T>
         trusted internal release_sender<T>(shared);
     }
 
+    /// Returns another sender of the same channel.
     trusted func duplicate() -> Sender<T>
         ensures(
             trusted std.channel.owner.live(&result.owner.instance),
@@ -53,6 +55,7 @@ struct Sender<T>
         };
     }
 
+    /// Sends a message, and waits until the channel has room for it.
     async func send(pos value: T) -> Result<unit, SendError<T>>
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
@@ -172,6 +175,7 @@ struct Sender<T>
         return Error(unreachable_failure);
     }
 
+    /// Sends a message if the channel has room for it right now.
     func send_now(pos value: T) -> Result<unit, SendNowError<T>>
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
@@ -211,6 +215,7 @@ struct Sender<T>
         return Ok(unit);
     }
 
+    /// Ends this sender. The channel is closed when its last sender ends.
     consume func close()
     {
         // The receiver ends the queued messages when it ends, so the last owner of the channel holds none.
@@ -222,6 +227,7 @@ struct Sender<T>
     }
 }
 
+/// The end of a channel that receives messages. It owns the messages that wait in the channel.
 struct Receiver<T>
     with(transferable<T>(), self_contained<T>())
     requires(
@@ -262,6 +268,7 @@ struct Receiver<T>
         vouch(&messages, &self);
     }
 
+    /// Waits for the next message and returns it, or `none` when the channel is closed and empty.
     trusted async func receive() -> T?
         ensures(!(result matches none) || trusted core.memory.finished<Receiver<T>>(value = &self))
     {
@@ -344,6 +351,7 @@ struct Receiver<T>
         return none;
     }
 
+    /// Returns the next message if there is one right now.
     func try_receive() -> T?
     {
         let authorize = trusted lambda(pos marker: &std.channel.owner.Marker)
@@ -374,6 +382,7 @@ struct Receiver<T>
         return message;
     }
 
+    /// Returns whether no message can come anymore, because all senders ended and every message was received.
     trusted func is_closed() -> bool
         ensures(!result || trusted core.memory.finished<Receiver<T>>(value = &self))
     {
@@ -390,6 +399,7 @@ struct Receiver<T>
         return internal all_senders_closed<T>(shared) && state.get().storage.occupancy.count == 0;
     }
 
+    /// Ends the receiver and the messages that wait in the channel. Senders get back what they still try to send.
     consume func close()
         with(disposable<T>()) {}
 }
