@@ -109,13 +109,12 @@ internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseE
 
     for byte in bytes[unchecked_end..]
     {
-        if let ?digit = digit_value(byte.*, radix = radix)
-            && let ?number = shifted_number<T>(
-                value,
-                base = base,
-                digit = wrap_to<T>(digit),
-                is_negative = is_negative
-            )
+        if let ?digit = digit_value(byte.*, radix = radix) && let ?number = shifted_number<T>(
+            value,
+            base = base,
+            digit = wrap_to<T>(digit),
+            is_negative = is_negative
+        )
         {
             value = number;
 

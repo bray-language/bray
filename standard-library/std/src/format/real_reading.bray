@@ -13,16 +13,16 @@ internal struct RealNumeral
 {
     /// The first digits as an integer, from the first one that isn't zero on. A format of at most 64 bits needs only
     /// those that fit 64 bits.
-    mut coefficient: u128;
+    mut coefficient: u128 = 0;
 
     /// The number of these digits.
-    mut digits: usize;
+    mut digits: usize = 0;
 
     /// The power of ten that scales the coefficient.
-    mut exponent: i64;
+    mut exponent: i64 = 0;
 
     /// Whether every other digit is zero.
-    mut complete: bool;
+    mut complete: bool = true;
 
     /// The position of the first digit that isn't zero.
     mut start: usize;
@@ -64,9 +64,15 @@ internal func read_real_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32,
         return Ok(sign | infinity | 1 << (FRACTION_BITS - 1) as u128);
     }
 
-    let numeral: RealNumeral = try read_real_numeral<(FRACTION_BITS < 64)>(bytes, start = start);
+    let mut numeral = RealNumeral
+    {
+        start = start,
+        end = count
+    };
 
-    let magnitude: u128 = round_real_numeral<FRACTION_BITS, EXPONENT_BITS, WORDS>(bytes, numeral = numeral);
+    try read_real_numeral<(FRACTION_BITS < 64)>(&mut numeral, bytes);
+
+    let magnitude: u128 = round_real_numeral<FRACTION_BITS, EXPONENT_BITS, WORDS>(bytes, numeral = &numeral);
 
     if magnitude >= infinity
     {
@@ -102,30 +108,22 @@ internal func is_real_name(pos text: &[u8], pos name: bytes<3>) -> bool
     return true;
 }
 
+/// Reads the text from the start of an empty number on.
 internal func read_real_numeral<const NATIVE: bool>(
+    pos numeral: &mut RealNumeral,
     pos bytes: &[u8],
-    start: usize,
-) -> Result<RealNumeral, std.numeric.ParseError>
+) -> Result<unit, std.numeric.ParseError>
 {
     let count: usize = bytes.length();
-    let mut numeral: RealNumeral = RealNumeral
-    {
-        coefficient = 0,
-        digits = 0,
-        exponent = 0,
-        complete = true,
-        start = start,
-        end = count,
-    };
-
-    let mut position: usize = read_real_digits<NATIVE>(&mut numeral, bytes, start = start, is_fraction = false);
+    let start: usize = numeral.start;
+    let mut position: usize = read_real_digits<NATIVE>(numeral, bytes, start = start, is_fraction = false);
     let mut has_digits: bool = position > start;
 
     if position < count && bytes[position] == b"."[0]
     {
         let fraction: usize = position + 1;
 
-        position = read_real_digits<NATIVE>(&mut numeral, bytes, start = fraction, is_fraction = true);
+        position = read_real_digits<NATIVE>(numeral, bytes, start = fraction, is_fraction = true);
         has_digits = has_digits || position > fraction;
     }
 
@@ -136,7 +134,7 @@ internal func read_real_numeral<const NATIVE: bool>(
             return Error(std.numeric.ParseError.Empty);
         }
 
-        return Ok(numeral);
+        return Ok(unit);
     }
 
     if !has_digits || bytes[position] | 32 != b"e"[0]
@@ -147,7 +145,7 @@ internal func read_real_numeral<const NATIVE: bool>(
     numeral.end = position;
     numeral.exponent += try read_real_exponent(bytes, marker = position);
 
-    return Ok(numeral);
+    return Ok(unit);
 }
 
 /// Adds the digits before or after the point to a number, and returns the position after them.
@@ -276,11 +274,11 @@ internal func read_real_exponent(pos bytes: &[u8], marker: usize) -> Result<i64,
 /// middle between two values needs all its digits.
 internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: u32, const WORDS: usize>(
     pos bytes: &[u8],
-    numeral: RealNumeral,
+    numeral: &RealNumeral,
 ) -> u128
 {
     let infinity: u128 = real_infinity_bits<FRACTION_BITS, EXPONENT_BITS>();
-    let magnitude: i64 = real_numeral_magnitude(&numeral);
+    let magnitude: i64 = real_numeral_magnitude(numeral);
 
     // Outside these limits of `r64` and `r128`, the result is known. They keep the exponent in the range of the powers.
     let (smallest, largest): (i64, i64) = if FRACTION_BITS < 64
@@ -302,7 +300,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
         return infinity;
     }
 
-    let RealApproximation { scaled, scale, above, below } = approximate_real<(FRACTION_BITS < 64)>(&numeral);
+    let RealApproximation { scaled, scale, above, below } = approximate_real<(FRACTION_BITS < 64)>(numeral);
 
     // The exponent of the last bit that the value can store. Subnormal values have that of the smallest normal one.
     let bias: i32 = std.numeric.truncate_to<i32>(infinity >> (FRACTION_BITS + 1) as u128);
@@ -337,7 +335,7 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
     {
         yield match compare_real_middle<WORDS, (WORDS * REAL_WORD_TEXT_CAPACITY)>(
             bytes,
-            numeral = &numeral,
+            numeral = numeral,
             significand = significand * 2 + 1,
             exponent = last - 1
         )
@@ -493,11 +491,13 @@ internal func compare_real_middle<const WORDS: usize, const CAPACITY: usize>(
         precision = precision
     );
 
-    let middle: RealNumeral = match read_real_numeral<true>(&storage[text.start..text.end], start = 0)
+    let mut middle = RealNumeral
     {
-        case Ok(middle) { yield middle; }
-        case Error(_) { yield panic("the text of a value is a number"); }
+        start = 0,
+        end = text.end - text.start
     };
+
+    assert(read_real_numeral<true>(&mut middle, &storage[text.start..text.end]) matches Ok(_));
 
     let magnitude: i64 = real_numeral_magnitude(numeral);
     let middle_magnitude: i64 = real_numeral_magnitude(&middle);
