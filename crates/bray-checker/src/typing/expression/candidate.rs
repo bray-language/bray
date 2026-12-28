@@ -7,6 +7,7 @@ mod receiver;
 mod resolved;
 mod stated;
 mod surrounding;
+mod unimported;
 mod view;
 
 pub use constraints::{

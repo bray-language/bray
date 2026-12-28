@@ -136,6 +136,15 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(None)
     }
 
+    fn unimported_implementation(
+        &self,
+        _: &crate::SemanticUnitContext,
+        _: &[(TypeId, bray_symbols::TraitApplicationId)],
+        _: &[bray_symbols::CheckedConstraintKind],
+    ) -> CheckerQueryResult<Option<(TypeId, bray_symbols::ImplementationSymbolId)>, Self::UpstreamError> {
+        Ok(None)
+    }
+
     fn stated_implementation(
         &self,
         _: bray_symbols::GenericSubstitutionId,

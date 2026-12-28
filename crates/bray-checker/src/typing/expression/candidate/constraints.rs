@@ -90,7 +90,7 @@ pub(super) fn admit_candidate<C>(
     request: CheckerUnitView<'_, C>,
     candidate: CallableCandidate,
     admitted: &mut Vec<CallableCandidate>,
-    rejection_hint: &mut Option<CandidateRejection>,
+    rejections: &mut CandidateRejections,
     diagnostics: &mut DiagnosticBag,
 ) -> CheckerQueryResult<(), C::UpstreamError>
 where
@@ -106,24 +106,38 @@ where
             admitted.push(candidate.with_implementation_selections(selections));
         }
         ProofOutcome::Disproven => {
-            if rejection_hint.is_none() {
-                *rejection_hint = disproven_candidate_hint(request, &candidate, diagnostics)?;
+            if rejections.hint.is_none() {
+                rejections.hint = disproven_candidate_hint(request, &candidate, diagnostics)?;
             }
+
+            rejections.unmet.push(candidate);
         }
         // What the enclosing declarations state doesn't give an open type the condition or the refinement.
         ProofOutcome::Unknown => {
-            if rejection_hint.is_none() {
-                *rejection_hint = candidate_condition_rejection(request, &candidate, diagnostics)?;
+            if rejections.hint.is_none() {
+                rejections.hint = candidate_condition_rejection(request, &candidate, diagnostics)?;
             }
 
-            if rejection_hint.is_none() {
-                *rejection_hint = unmet_refinement_hint(request, &candidate, diagnostics)?;
+            if rejections.hint.is_none() {
+                rejections.hint = unmet_refinement_hint(request, &candidate, diagnostics)?;
             }
+
+            rejections.unmet.push(candidate);
         }
         ProofOutcome::Recovered => admitted.push(candidate),
     }
 
     Ok(())
+}
+
+/// The candidates of a call that were left out because of their constraints.
+#[derive(Clone, Default)]
+pub(super) struct CandidateRejections {
+    /// The hint for a call whose candidates were all left out, from the first candidate that has one, such as an integer
+    /// arithmetic policy called with a type that isn't an integer type.
+    pub(super) hint: Option<CandidateRejection>,
+    /// The candidates whose constraints don't hold.
+    pub(super) unmet: Vec<CallableCandidate>,
 }
 
 /// Why the only candidates of a call were rejected, when that says more than that none applies.

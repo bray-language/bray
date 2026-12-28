@@ -3,15 +3,15 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
-    DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticType, DiagnosticTypeArgument, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
+    DiagnosticName, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
+    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticTypeArgument, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
     AnySymbolId, AvailableCompilerKnownSymbols, ExternalSymbolKey, ExternalSymbolKeyData, GenericArgument,
-    GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext, SymbolKey, SymbolKeyData, SymbolName,
-    TraitApplicationId, TypeData, TypeId,
+    GenericSubstitutionId, ImplementationSymbolId, NamedTypeSymbolId, SelfTypeContext, SymbolKey, SymbolKeyData,
+    SymbolName, TraitApplicationId, TypeData, TypeId,
 };
 use bray_syntax::SyntaxKind;
 
@@ -447,6 +447,25 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
     Ok(diagnostic_symbol_path(key, name))
 }
 
+/// Says that an import would bring in the implementation that a type lacks at `span`.
+pub fn unimported_implementation_diagnostic<C: CheckerRequestContext + ?Sized>(
+    context: &C,
+    span: SourceSpan,
+    implementation: ImplementationSymbolId,
+    subject: TypeId,
+) -> Result<Diagnostic, CheckerQueryError<C::UpstreamError>> {
+    let path = declaration_path(context, implementation.into_any())?;
+
+    Ok(
+        Diagnostic::new(DiagnosticKind::CheckingImplementationNotImported, SeverityKind::Error)
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
+            .with_arg(DiagnosticArg::declaration_name(DiagnosticName::qualified(&path)))
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(context, subject)?))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ImportImplementation)),
+    )
+}
+
 pub(crate) fn diagnostic_symbol_path(key: &SymbolKey, name: &SymbolName) -> Vec<DiagnosticName> {
     let mut path = Vec::new();
     let module = symbol_module_path(key);
@@ -572,7 +591,7 @@ pub(crate) fn escaping_storage_dependency_diagnostic(primary: SourceSpan, depend
 }
 
 /// Attaches caller context to diagnostics that have no more specific source location.
-pub(crate) fn anchor_diagnostics(
+pub fn anchor_diagnostics(
     diagnostics: &mut bray_diagnostics::DiagnosticBag,
     label: DiagnosticLabelKind,
     source: impl FnOnce() -> Option<SourceSpan>,

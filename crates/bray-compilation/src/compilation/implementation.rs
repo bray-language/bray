@@ -18,6 +18,7 @@ mod traits;
 mod tuple;
 mod type_form;
 
+pub(in crate::compilation) use coherence::has_overlap;
 pub(in crate::compilation) use conformance::{FulfilledMember, entry_checked_requirements, inherited_contract_clauses};
 pub(in crate::compilation) use dispatch::witness_callable;
 pub(super) use fulfillment::{
@@ -27,7 +28,7 @@ pub(super) use fulfillment::{
     instantiate_implementation_member, matching_implementation_witness, own_implementation_instance, selected_callable,
     selected_predicate, selected_type_fulfillment, selected_type_valued_member,
 };
-pub(super) use imported::NeededTrait;
+pub(super) use imported::{NeededTrait, UnimportedImplementation};
 pub(super) use index::ImplementationHeader;
 pub(in crate::compilation) use index::ImplementationHeaderIndex;
 pub(in crate::compilation) use optionality::presents_optional_trait_result;

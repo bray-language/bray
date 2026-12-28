@@ -9,7 +9,7 @@ use bray_checker::{
     CheckerUnitView, DefaultExpressionSemanticChecker, ExpressionCheckInput, ExpressionSemanticChecker,
     PatternSubjectType, VariableOrder, VariableSource, VariableTypes,
 };
-use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_diagnostics::{DiagnosticBag, DiagnosticKind, DiagnosticResult};
 use bray_symbols::{ConstantTermId, TypeId};
 
 use super::super::reference::is_member_callable_value;
@@ -71,7 +71,7 @@ impl ExpressionCheck<'_, '_> {
         while let Some(source) = variables.next_source() {
             let part = self.request.with_part(source.expression());
 
-            let (result, mut selected) = self.settle(part, variables.types(), &known)?;
+            let (result, mut selected) = self.settle(part, variables.types(), &known, false)?;
 
             let semantics = result.into_parts().0;
 
@@ -94,7 +94,7 @@ impl ExpressionCheck<'_, '_> {
             }
         }
 
-        Ok(self.settle(self.request, variables.types(), &known)?.0)
+        Ok(self.settle(self.request, variables.types(), &known, true)?.0)
     }
 
     /// Selects the operations that turn the value of a source into what its patterns get.
@@ -121,12 +121,14 @@ impl ExpressionCheck<'_, '_> {
         })
     }
 
-    /// Checks a unit or a part of it until the selected operations stay the same.
+    /// Checks a unit or a part of it until the selected operations stay the same. The errors are complete only when they
+    /// are reported.
     fn settle(
         &self,
         request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
         variables: &VariableTypes,
         known: &SelectedOperations,
+        is_reported: bool,
     ) -> Result<(DiagnosticResult<CheckedExpressionSemantics>, SelectedOperations), FactQueryError> {
         let sites = self.sites(request);
         let mut selected = sites.select(known);
@@ -180,6 +182,19 @@ impl ExpressionCheck<'_, '_> {
                 next.resolutions == selected.resolutions && next.iteration_sources == selected.iteration_sources;
 
             if applies_lengths && next == selected {
+                let lacks_candidate = [
+                    DiagnosticKind::CheckingNoApplicableCandidate,
+                    DiagnosticKind::CheckingIncompatibleCandidate,
+                ]
+                .into_iter()
+                .any(|kind| diagnostics.by_kind(kind).next().is_some());
+
+                let diagnostics = if is_reported && lacks_candidate {
+                    self.check(request, variables, &input.with_unimported_names())?.into_parts().1
+                } else {
+                    diagnostics
+                };
+
                 let mut view_diagnostics = DiagnosticBag::new();
 
                 let views = self.compilation.select_box_views(

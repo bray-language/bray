@@ -19,9 +19,9 @@ use crate::{
 use super::check::diagnostic_type;
 use super::constraints::is_lambda;
 use super::context::{SourcedType, TypeSite};
-use super::literal::is_literal_operation;
+use super::literal::{contextual_numeric_kind, is_literal_operation};
 use super::session::FinishedExpressionTypes;
-use super::values::given_values;
+use super::values::{given_values, same_type_operands};
 
 /// A value whose type differs from the type of the place that it goes to.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -110,11 +110,15 @@ where
         BTreeMap::new()
     };
 
-    for conflict in conflicts.places {
-        if is_deferred(conflict.value) {
-            continue;
-        }
+    let places = conflicts
+        .places
+        .into_iter()
+        .filter(|conflict| !is_deferred(conflict.value))
+        .collect::<BTreeSet<_>>();
 
+    let explained = explained_by_operands(request, &places, &operations);
+
+    for conflict in places.difference(&explained) {
         // The numbers of one operation have one type, so they are one mismatch.
         if let TypeSite::Expression(value) = conflict.value.site
             && let Some(operation) = outermost_operation(&operations, value)
@@ -156,7 +160,7 @@ where
             );
         }
 
-        if lacks_present_trait_result(request, &conflict, selections) {
+        if lacks_present_trait_result(request, conflict, selections) {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::RequirePresentTraitResult));
         }
 
@@ -188,6 +192,55 @@ where
     }
 
     Ok(diagnostics)
+}
+
+/// Returns the mismatches that a mismatch of an operand explains. In `1 + number`, the operation has the type of
+/// `number`, and the literal needs it. The numbers of an operation on literals are one mismatch, which is about the
+/// operation.
+fn explained_by_operands<C>(
+    request: CheckerUnitView<'_, C>,
+    places: &BTreeSet<PlaceConflict>,
+    operations: &BTreeMap<BoundExpressionId, BoundExpressionId>,
+) -> BTreeSet<PlaceConflict>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let mut explained = BTreeSet::new();
+
+    for conflict in places {
+        let TypeSite::Expression(value) = conflict.value.site else {
+            continue;
+        };
+
+        if is_literal_operation(request, value) {
+            continue;
+        }
+
+        let (literals, others): (Vec<_>, Vec<_>) = same_type_operands(request, value)
+            .iter()
+            .flat_map(|operand| given_values(request.view(), *operand))
+            .partition(|operand| contextual_numeric_kind(request, *operand).is_some());
+
+        let has_mismatch = |operand: &BoundExpressionId| {
+            places.contains(&PlaceConflict {
+                value: SourcedType { site: (*operand).into(), ty: conflict.value.ty },
+                expected: conflict.expected,
+            })
+        };
+
+        if others.iter().any(has_mismatch) {
+            let of_literals = places.iter().filter(|mismatch| {
+                matches!(mismatch.value.site, TypeSite::Expression(number)
+                    if literals.contains(&outermost_operation(operations, number).unwrap_or(number)))
+            });
+
+            explained.extend(of_literals.chain([conflict]).copied());
+        } else if literals.iter().any(has_mismatch) {
+            explained.insert(*conflict);
+        }
+    }
+
+    explained
 }
 
 /// Returns the operation that each number of an operation on numeric literals belongs to, such as both numbers in
