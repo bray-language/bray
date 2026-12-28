@@ -100,6 +100,11 @@ const SELECTION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("s
 const TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("trait fulfillment checked here")];
 
 const UNNAMED_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this argument has no name")];
+const UNCALLABLE_CALLEE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this can't be called")];
+
+const IGNORED_EXPRESSION_RESULT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this expression produces an unused value",
+)];
 
 const UNCONSTRAINED_EXPRESSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this expression has no determined type",
@@ -365,10 +370,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::DifferentValueType => MessageTemplate::new(DIFFERENT_VALUE_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
         DiagnosticLabelKind::TraitFulfillment => MessageTemplate::new(TRAIT_FULFILLMENT),
-        DiagnosticLabelKind::IgnoredExpressionResult => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "this expression produces an unused value",
-        )]),
+        DiagnosticLabelKind::IgnoredExpressionResult => MessageTemplate::new(IGNORED_EXPRESSION_RESULT),
         DiagnosticLabelKind::UnnamedArgument => MessageTemplate::new(UNNAMED_ARGUMENT),
+        DiagnosticLabelKind::UncallableCallee => MessageTemplate::new(UNCALLABLE_CALLEE),
         DiagnosticLabelKind::UnconstrainedExpression => MessageTemplate::new(UNCONSTRAINED_EXPRESSION),
         DiagnosticLabelKind::RepeatedArrayElement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this repeated array requires a copy contract even for zero or one element",

@@ -51,7 +51,7 @@ func create() -> Value
         .semantic_selections(key.clone())
         .unwrap_or_else(|error| panic!("invalid structure call must be selectable: {error:?}"));
 
-    assert_goal_state_diagnostic_kind(selections.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
+    assert_goal_state_diagnostic_kind(selections.diagnostics(), DiagnosticKind::CheckingNoUnnamedConstructor);
 
     let lowered = compilation
         .lowered_unit(key)
@@ -59,7 +59,7 @@ func create() -> Value
 
     assert!(lowered.value().is_none());
 
-    assert_goal_state_diagnostic_kind(lowered.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
+    assert_goal_state_diagnostic_kind(lowered.diagnostics(), DiagnosticKind::CheckingNoUnnamedConstructor);
 }
 
 #[test]
