@@ -14,7 +14,7 @@ use bray_symbols::{
 };
 
 use super::super::PackageInterfaceExportError;
-use super::context::SemanticExporter;
+use super::context::{ExportedIds, SemanticExporter};
 use super::declarations::{
     ExportedDeclarations, export_call_facts, export_callable_semantics, export_default_semantics, export_generic_needs,
     export_generic_semantics, export_trait_refinement, export_type_requirements, export_type_semantics,
@@ -53,25 +53,27 @@ impl SemanticFragment {
 
         let mut declarations = ExportedDeclarations::default();
 
-        export_callable_semantics(compilation, graph, binder, symbol, &mut export, &mut declarations)?;
+        export.within(symbol, |export| {
+            export_callable_semantics(compilation, graph, binder, symbol, export, &mut declarations)?;
 
-        export_generic_semantics(compilation, binder, symbol, &mut export, &mut declarations)?;
+            export_generic_semantics(compilation, binder, symbol, export, &mut declarations)?;
 
-        export_constant_semantics(compilation, binder, symbol, &mut export, &mut declarations)?;
+            export_constant_semantics(compilation, binder, symbol, export, &mut declarations)?;
 
-        export_predicate_semantics(compilation, binder, symbol, &mut export, &mut declarations)?;
+            export_predicate_semantics(compilation, binder, symbol, export, &mut declarations)?;
 
-        export_default_semantics(compilation, graph, binder, symbol, &mut export, &mut declarations)?;
+            export_default_semantics(compilation, graph, binder, symbol, export, &mut declarations)?;
 
-        export_type_semantics(compilation, symbol, &mut export, &mut declarations)?;
+            export_type_semantics(compilation, symbol, export, &mut declarations)?;
 
-        export_type_requirements(compilation, symbol, &mut export, &mut declarations)?;
+            export_type_requirements(compilation, symbol, export, &mut declarations)?;
 
-        export_trait_refinement(binder, symbol, &mut export, &mut declarations)?;
+            export_trait_refinement(binder, symbol, export, &mut declarations)?;
 
-        export_call_facts(compilation, symbol, &mut export, &mut declarations)?;
+            export_call_facts(compilation, symbol, export, &mut declarations)?;
 
-        export_generic_needs(compilation, symbol, &mut export, &mut declarations)?;
+            export_generic_needs(compilation, symbol, export, &mut declarations)
+        })?;
 
         let callable_contract = declarations.callable_contract.take();
 
@@ -119,20 +121,20 @@ impl SemanticFragment {
         self,
         export: &mut SemanticExporter<'_>,
     ) -> Result<(InterfaceSemantics, InterfaceSemanticIdRemap), PackageInterfaceExportError> {
-        let remap = self.origins.commit(export)?;
+        let remap = export.within(self.symbol, |export| self.origins.commit(export))?;
 
         Ok((self.semantics, remap))
     }
 }
 
 struct SemanticValueOrigins {
-    substitutions: BTreeMap<GenericSubstitutionId, InterfaceGenericSubstitutionId>,
-    trait_applications: BTreeMap<TraitApplicationId, InterfaceTraitApplicationId>,
-    callable_instances: BTreeMap<CallableInstanceId, InterfaceCallableInstanceId>,
-    implementation_instances: BTreeMap<ImplementationInstanceId, InterfaceImplementationInstanceId>,
-    types: BTreeMap<TypeId, InterfaceTypeId>,
-    constant_values: BTreeMap<ConstantValueId, InterfaceConstantValueId>,
-    constant_terms: BTreeMap<ConstantTermId, InterfaceConstantTermId>,
+    substitutions: ExportedIds<GenericSubstitutionId, InterfaceGenericSubstitutionId>,
+    trait_applications: ExportedIds<TraitApplicationId, InterfaceTraitApplicationId>,
+    callable_instances: ExportedIds<CallableInstanceId, InterfaceCallableInstanceId>,
+    implementation_instances: ExportedIds<ImplementationInstanceId, InterfaceImplementationInstanceId>,
+    types: ExportedIds<TypeId, InterfaceTypeId>,
+    constant_values: ExportedIds<ConstantValueId, InterfaceConstantValueId>,
+    constant_terms: ExportedIds<ConstantTermId, InterfaceConstantTermId>,
 }
 
 impl SemanticValueOrigins {
@@ -240,14 +242,14 @@ impl SemanticValueOrigins {
 }
 
 fn commit_origins<K, I>(
-    origins: &BTreeMap<K, I>,
+    origins: &ExportedIds<K, I>,
     mut commit: impl FnMut(K) -> Result<I, PackageInterfaceExportError>,
 ) -> Result<(), PackageInterfaceExportError>
 where
     K: Copy + Ord,
     I: Copy + Ord,
 {
-    let mut ordered = origins.iter().map(|(key, id)| (*id, *key)).collect::<Vec<_>>();
+    let mut ordered = origins.iter().map(|((_, key), id)| (*id, *key)).collect::<Vec<_>>();
 
     ordered.sort_unstable();
 

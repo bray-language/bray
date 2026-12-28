@@ -1,5 +1,4 @@
 use super::super::super::specialization::ConcreteCodegenInstance;
-use super::super::contextual_self::codegen_instance_contextual_self;
 use super::super::support::invocation_signature;
 use super::super::synthetic::CompilationSyntheticLoweringContext;
 use crate::compilation::{CodegenPreparationError, Compilation};
@@ -86,21 +85,21 @@ impl Compilation {
                         .map_err(FactQueryError::SemanticValueStore)?;
                 }
 
-                let mut implementation = None;
+                let mut used = None;
 
                 if let Some(requirement) = predicate.requirement() {
-                    let binding_context = self.binding_context(cancellation)?;
-
-                    let requirement = match codegen_instance_contextual_self(&binding_context, owner)? {
-                        Some((context, subject)) => {
+                    let requirement = match self.codegen_instance_contextual_self(owner, cancellation)? {
+                        Some(contextual_self) => {
                             predicate = values
-                                .substitute_contextual_self_in_value(&predicate, context, subject)
+                                .substitute_value(&predicate, contextual_self)
                                 .map_err(FactQueryError::SemanticValueStore)?;
 
                             predicate.requirement().expect("substitution keeps the requirement")
                         }
                         None => requirement,
                     };
+
+                    let member = (predicate.definition().into_any(), predicate.substitution());
 
                     let witness = self.concrete_codegen_requirement_witness(
                         owner.implementation_witnesses().iter().copied(),
@@ -112,36 +111,37 @@ impl Compilation {
                         .implemented_predicate(predicate, witness, cancellation)?
                         .expect("a checked implementation has the predicates of its trait");
 
-                    implementation = Some(witness);
+                    used = Some((witness, member));
                 }
 
                 let substitution = self.realize_codegen_substitution(predicate.substitution())?;
                 let declaration = values.generic_substitution_data(substitution).owner();
 
-                let witnesses = self.concrete_codegen_constraint_witnesses(
+                let mut witnesses = self.concrete_codegen_constraint_witnesses(
                     declaration,
                     substitution,
                     owner.implementation_witnesses(),
                     cancellation,
                 )?;
 
-                let constraints = match implementation {
-                    Some(implementation) => self.concrete_codegen_implementation_constraint_witnesses(
+                if let Some((implementation, member)) = used {
+                    witnesses.extend(self.concrete_codegen_implementation_constraint_witnesses(
                         implementation,
                         owner.implementation_witnesses(),
                         cancellation,
-                    )?,
-                    None => Vec::new(),
-                };
+                    )?);
+
+                    witnesses.push(implementation);
+
+                    self.add_trait_member_witnesses(&mut witnesses, owner, member, implementation, cancellation)?;
+                }
 
                 // The body of a trait's own predicate speaks of the type that the implementation is for.
-                let contextual_self_witness = implementation
+                let contextual_self_witness = used
+                    .map(|(implementation, _)| implementation)
                     .filter(|_| matches!(predicate.definition(), PredicateDefinitionSymbolId::TraitMember(_)));
 
-                let witnesses = self.concrete_codegen_witnesses(
-                    witnesses.into_iter().chain(constraints).chain(contextual_self_witness),
-                    cancellation,
-                )?;
+                let witnesses = self.concrete_codegen_witnesses(witnesses, cancellation)?;
 
                 let reference = MirPredicateReference::Predicate(bray_symbols::PredicateInstanceData::new(
                     predicate.definition(),

@@ -88,7 +88,7 @@ pub(super) fn waiting_code_bodies(
         let waiting = export
             .constant_term_ids
             .keys()
-            .filter_map(|term| match export.values.constant_term_data(*term) {
+            .filter_map(|(_, term)| match export.values.constant_term_data(*term) {
                 ConstantTermData::Code(code) if !exported.contains(&(code.owner, code.ordinal)) => Some(*code),
                 _ => None,
             })
