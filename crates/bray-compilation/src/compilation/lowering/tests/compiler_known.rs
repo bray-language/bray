@@ -176,7 +176,7 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
     let string_hooks = [
         ("length", ImplementationHook::StringScalarCount),
         ("is_empty", ImplementationHook::StringIsEmpty),
-        ("get", ImplementationHook::StringScalarAt),
+        ("get_character", ImplementationHook::StringScalarAt),
         ("as_bytes", ImplementationHook::StringUtf8),
         ("from_utf8", ImplementationHook::StringFromUtf8),
     ];
@@ -259,8 +259,8 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
             MirTextOperationKind::ScalarCount,
         ),
         (
-            "get",
-            source_type_callable_member_body_key(&compilation, "get"),
+            "get_character",
+            source_type_callable_member_body_key(&compilation, "get_character"),
             MirTextOperationKind::ScalarAt,
         ),
     ] {

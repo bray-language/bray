@@ -1,0 +1,9 @@
+catalog recognized_standard_library revision 1;
+
+scope StandardBytes at std.bytes {
+    declaration StandardByteBytePattern {
+        identity name ByteBytePattern;
+
+        surface { impl ByteBytePattern = u8(BytePattern) {} }
+    }
+}
