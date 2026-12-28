@@ -11,7 +11,8 @@ mod sources;
 
 pub(crate) use compilations::{
     compilation_with_dependencies, compilation_with_product, compilation_with_sources_and_target_profile,
-    compilation_with_target_profile, encoded_semantic_dependency, package_version, profile_context,
+    compilation_with_target_profile, encoded_semantic_dependency, evaluations_of_check, package_version,
+    profile_context,
 };
 pub(crate) use facts::{FactEvaluationLog, FactTestGate};
 pub(crate) use fixtures::{

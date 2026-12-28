@@ -440,6 +440,11 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
 
             "declared_type_requirements"
         }
+        Fact::BorrowedInputs(callable) => {
+            push_symbol(fields, "symbol_kind", "callable", callable.into_any());
+
+            "borrowed_inputs"
+        }
         Fact::TypeAssociatedImplementationIndex => "type_associated_implementation_index",
         Fact::ImportedSymbolSkeleton => "imported_symbol_skeleton",
         Fact::PackageInterfaceExportBundle => "package_interface_export_bundle",

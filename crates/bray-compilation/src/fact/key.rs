@@ -8,11 +8,11 @@ use bray_package_interface::{InterfaceConstantCode, InterfaceSemanticRecordKind}
 use bray_runtime_interface::{RuntimeArtifactDigest, RuntimeArtifactId, RuntimeArtifactPurpose, RuntimeCapability};
 use bray_source::SourceId;
 use bray_symbols::{
-    AnySymbolId, CallableDefinitionId, CallableTypeDirectiveKey, ConstantInstanceKey, ConstantValueId,
-    FunctionSymbolId, GenericConstraintObligationKey, GenericSubstitutionId, ImplementationCoherenceDomainKey,
-    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId, ImportedInterfaceId,
-    ImportedSemanticAddress, InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity, SymbolOrdinal, SymbolQueryKind,
-    TraitSymbolId, TypeId,
+    AnySymbolId, CallableDefinitionId, CallableSymbolId, CallableTypeDirectiveKey, ConstantInstanceKey,
+    ConstantValueId, FunctionSymbolId, GenericConstraintObligationKey, GenericSubstitutionId,
+    ImplementationCoherenceDomainKey, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSymbolId,
+    ImportedInterfaceId, ImportedSemanticAddress, InterfaceSymbolId, NamedTypeSymbolId, ProductIdentity, SymbolOrdinal,
+    SymbolQueryKind, TraitSymbolId, TypeId,
 };
 use bray_target::TargetProfile;
 
@@ -542,6 +542,8 @@ pub(crate) enum CompilationFactKey {
     ContractEntryTemplate(CallableDefinitionId, SymbolOrdinal),
     /// What one type or trait requires of every value.
     DeclaredTypeRequirements(AnySymbolId),
+    /// What the declaration of a callable says about the borrows that it gets.
+    BorrowedInputs(CallableSymbolId),
     /// Inherent implementations grouped by their exact named subject.
     TypeAssociatedImplementationIndex,
     /// The deterministic compilation-local imported symbol identity skeleton.
@@ -617,6 +619,7 @@ impl CompilationFactKey {
                 | Self::TypeFields(..)
                 | Self::ContractEntryTemplate(..)
                 | Self::DeclaredTypeRequirements(_)
+                | Self::BorrowedInputs(_)
                 | Self::Symbol(_)
         );
 
@@ -684,6 +687,7 @@ impl CompilationFactKey {
             | Self::TypeFields(..)
             | Self::ContractEntryTemplate(..)
             | Self::DeclaredTypeRequirements(_)
+            | Self::BorrowedInputs(_)
             | Self::TypeAssociatedImplementationIndex
             | Self::ImportedSymbolSkeleton
             | Self::ImportedStandardLibraryRecognition

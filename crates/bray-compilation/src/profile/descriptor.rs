@@ -63,6 +63,7 @@ pub(crate) const fn profile_query_kind(key: &CompilationFactKey) -> ProfileQuery
         CompilationFactKey::TypeFields(..) => ProfileQueryKind::TypeFields,
         CompilationFactKey::ContractEntryTemplate(..) => ProfileQueryKind::ContractEntryTemplate,
         CompilationFactKey::DeclaredTypeRequirements(_) => ProfileQueryKind::DeclaredTypeRequirements,
+        CompilationFactKey::BorrowedInputs(_) => ProfileQueryKind::BorrowedInputs,
         CompilationFactKey::TypeAssociatedImplementationIndex => ProfileQueryKind::TypeAssociatedImplementationIndex,
         CompilationFactKey::ImportedSymbolSkeleton => ProfileQueryKind::ImportedSymbolSkeleton,
         CompilationFactKey::PackageInterfaceExportBundle => ProfileQueryKind::PackageInterfaceExportBundle,
