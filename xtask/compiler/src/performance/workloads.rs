@@ -256,6 +256,67 @@ func main()
     }),
 };
 
+pub(super) const HASH_MAP_TEXT_KEYS: Workload = Workload {
+    id: "hash_map_text_keys",
+    category: WorkloadCategory::CoreData,
+    scale: 16384,
+    units: "lookups of text keys",
+    batching: BatchingPolicy::SingleExecution,
+    source: r#"module hash_map_text_keys;
+
+using std.collection;
+using std.numeric;
+
+func name(pos number: u64) -> string
+{
+    let mut digits: [u8; 10] = [0; 10];
+    let mut rest: u64 = 1_000_000_000 + number;
+
+    for index in 0..digits.length()
+    {
+        digits[9 - index] = std.numeric.truncate_to<u8>(48 + rest % 10);
+        rest /= 10;
+    }
+
+    match string.from_utf8(&digits[..])
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("digits are text"); }
+    }
+}
+
+func main()
+{
+    let mut names: std.collection.List<string> = std.collection.List<string>();
+    let mut map: std.collection.HashMap<string, u64> = std.collection.HashMap<string, u64>();
+    let mut sum: u64 = 0;
+    let name_count: u64 = 1024;
+    let rounds: u64 = 16;
+
+    for number in 0..name_count
+    {
+        names.push(name(number));
+        map.insert(name(number), number);
+    }
+
+    for _ in 0..rounds
+    {
+        for key in names
+        {
+            sum += map.get(key, default = &0).*;
+        }
+    }
+
+    assert(sum == 8_380_416);
+}
+"#,
+    expected_output: ExpectedOutput::Empty,
+    expected_side_effects: ExpectedSideEffects::None,
+    platform_operations: &[],
+    retention: NO_RETENTION_CONTRACT,
+    storage: None,
+};
+
 pub(super) const ORDERED_COLLECTIONS_MONOTONIC_UPDATES: Workload = Workload {
     id: "ordered_collections_monotonic_updates",
     category: WorkloadCategory::CoreData,

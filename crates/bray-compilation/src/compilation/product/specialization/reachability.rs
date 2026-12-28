@@ -1,12 +1,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bray_codegen::{CodegenInstanceKey, CodegenReachability};
+use bray_codegen::{CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenReachability};
+use bray_runtime_interface::ExecutionLaneRequirement;
 
 use super::instance::ConcreteCodegenInstance;
+use crate::fact::{CancellationToken, FactQueryError};
 
 pub(in crate::compilation::product) struct ConcreteCodegenReachability {
-    execution_requirements: BTreeMap<CodegenInstanceKey, &'static [bray_runtime_interface::ExecutionLaneRequirement]>,
+    execution_requirements: BTreeMap<CodegenInstanceKey, &'static [ExecutionLaneRequirement]>,
     cancellation_free: std::collections::BTreeSet<CodegenInstanceKey>,
     graph: CodegenReachability,
     instances: BTreeMap<CodegenInstanceKey, ConcreteCodegenInstance>,
@@ -23,10 +25,7 @@ type ConcreteReachabilityParts = (
 
 impl ConcreteCodegenReachability {
     pub(in crate::compilation::product) fn new(
-        execution_requirements: BTreeMap<
-            CodegenInstanceKey,
-            &'static [bray_runtime_interface::ExecutionLaneRequirement],
-        >,
+        execution_requirements: BTreeMap<CodegenInstanceKey, &'static [ExecutionLaneRequirement]>,
         cancellation_free: std::collections::BTreeSet<CodegenInstanceKey>,
         graph: CodegenReachability,
         instances: BTreeMap<CodegenInstanceKey, ConcreteCodegenInstance>,
@@ -46,7 +45,7 @@ impl ConcreteCodegenReachability {
     pub(in crate::compilation::product) fn execution_requirements(
         &self,
         key: &CodegenInstanceKey,
-    ) -> Option<&'static [bray_runtime_interface::ExecutionLaneRequirement]> {
+    ) -> Option<&'static [ExecutionLaneRequirement]> {
         self.execution_requirements.get(key).copied()
     }
 
@@ -55,7 +54,7 @@ impl ConcreteCodegenReachability {
     pub(in crate::compilation::product) fn instance_lanes<'a>(
         &'a self,
         instance: &'a bray_codegen::CodegenInstance,
-    ) -> impl Iterator<Item = bray_runtime_interface::ExecutionLaneRequirement> + 'a {
+    ) -> impl Iterator<Item = ExecutionLaneRequirement> + 'a {
         let frames = instance
             .mir()
             .frame_descriptor()
@@ -64,6 +63,82 @@ impl ConcreteCodegenReachability {
             .flat_map(|state| state.retention().operation_requirements().iter().copied());
 
         frames.chain(self.execution_requirements(instance.key())).flatten().copied()
+    }
+
+    /// Returns the lanes that each function and all code it reaches can require. A function without any has no entry.
+    pub(in crate::compilation::product) fn reachable_lanes(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeMap<CodegenInstanceKey, &'static [ExecutionLaneRequirement]>, FactQueryError> {
+        let graph = self.graph();
+
+        let lanes = self.with_reachable_code(
+            graph
+                .instances()
+                .iter()
+                .map(CodegenInstance::key)
+                .chain(graph.external_instances()),
+            |key| -> Result<_, FactQueryError> {
+                cancellation.check()?;
+
+                Ok(match (self.selected_native(key), graph.instance(key)) {
+                    (Some(selected), _) => selected.lanes,
+                    (None, Some(instance)) => ExecutionLaneRequirement::set(self.instance_lanes(instance)),
+                    (None, None) => &[],
+                })
+            },
+            |lanes, others| *lanes = ExecutionLaneRequirement::set(lanes.iter().chain(*others).copied()),
+        )?;
+
+        Ok(lanes
+            .into_iter()
+            .filter(|(_, lanes)| !lanes.is_empty())
+            .map(|(key, lanes)| (key.clone(), *lanes))
+            .collect())
+    }
+
+    /// Combines what `direct` returns for each root with what it returns for all code that the root reaches.
+    ///
+    /// `include` adds the result of a callee to that of its caller. Functions that call each other share one result.
+    pub(in crate::compilation::product) fn with_reachable_code<'a, T, E>(
+        &'a self,
+        roots: impl IntoIterator<Item = &'a CodegenInstanceKey>,
+        mut direct: impl FnMut(&'a CodegenInstanceKey) -> Result<T, E>,
+        include: impl Fn(&mut T, &T),
+    ) -> Result<BTreeMap<&'a CodegenInstanceKey, Arc<T>>, E> {
+        let callees = |key: &CodegenInstanceKey| {
+            self.graph
+                .instance(key)
+                .into_iter()
+                .flat_map(CodegenInstance::dependencies)
+                .map(CodegenInstanceDependency::instance)
+        };
+
+        let mut results = BTreeMap::<_, Arc<T>>::new();
+
+        // Callers come before callees, so the reverse order has the result of each callee ready.
+        for component in bray_base::strongly_connected_components(roots, callees).into_iter().rev() {
+            let mut members = component.iter();
+            let first = members.next().expect("a component has a member");
+            let mut result = direct(first)?;
+
+            for member in members {
+                include(&mut result, &direct(member)?);
+            }
+
+            // A callee without a result belongs to this component.
+            for callee in component.iter().flat_map(|member| callees(member)) {
+                if let Some(callee) = results.get(callee) {
+                    include(&mut result, callee);
+                }
+            }
+
+            let result = Arc::new(result);
+
+            results.extend(component.into_iter().map(|member| (member, Arc::clone(&result))));
+        }
+
+        Ok(results)
     }
 
     /// Returns whether a generated lifecycle can never enter current-run cancellation.

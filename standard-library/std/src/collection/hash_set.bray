@@ -31,6 +31,18 @@ struct HashSet<Value>
         };
     }
 
+    /// Creates an empty set whose hashes are the same in every run.
+    ///
+    /// Whoever chooses the values of such a set can make it slow, so it is only for values that the program trusts.
+    /// Short values are found faster, and the same operations give the same order in every run.
+    const construct reproducible() -> Self
+    {
+        return
+        {
+            table = HashTable<SetItem<Value>>(secret = HASH_SECRET_REPRODUCIBLE),
+        };
+    }
+
     /// Creates an empty set able to retain at least `capacity` values without growing.
     trusted construct with_capacity(pos capacity: usize) -> Self
     {
@@ -44,7 +56,7 @@ struct HashSet<Value>
 
     internal static func from_values<Values>(pos values: Values) -> Self
         with(
-            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: std.hash.Hashable<KeyHasher>,
             Value: Equatable<Value>,
             disposable<Value>(),
             Values: Iterable,
@@ -63,7 +75,7 @@ struct HashSet<Value>
 
     internal static func from_copies<Values>(pos values: Values) -> Self
         with(
-            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: std.hash.Hashable<KeyHasher>,
             Value: Equatable<Value>,
             disposable<Value>(),
             Value: Copyable,
@@ -119,9 +131,9 @@ struct HashSet<Value>
     }
 
     internal func get_stored(pos value: &Value) -> (&Value)?
-        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+        with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(value));
+        let hash: usize = hash_table_hash<SetItem<Value>, Value>(&self.table, value);
 
         let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, value, hash = hash);
 
@@ -137,7 +149,7 @@ struct HashSet<Value>
     }
 
     internal func get_stored_or(pos value: &Value, default: &Value) -> &Value
-        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+        with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
     {
         return match self.get_stored(value)
         {
@@ -155,23 +167,23 @@ struct HashSet<Value>
 
     /// Reports whether the set has a value that equals `value`.
     func contains(pos value: &Value) -> bool
-        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+        with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(value));
+        let hash: usize = hash_table_hash<SetItem<Value>, Value>(&self.table, value);
 
         return hash_table_find<SetItem<Value>, Value>(&self.table, value, hash = hash).occupied;
     }
 
     /// Stores `value`, in place of an equal value.
     mut func insert(pos value: Value)
-        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>, disposable<Value>())
+        with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>, disposable<Value>())
     {
         _ = self.replace(value);
     }
 
     internal mut func append_values<Values>(pos values: Values)
         with(
-            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: std.hash.Hashable<KeyHasher>,
             Value: Equatable<Value>,
             disposable<Value>(),
             Values: Iterable,
@@ -193,7 +205,7 @@ struct HashSet<Value>
 
     internal mut func append_copies<Values>(pos values: Values)
         with(
-            Value: std.hash.Hashable<std.hash.StableHasher>,
+            Value: std.hash.Hashable<KeyHasher>,
             Value: Equatable<Value>,
             disposable<Value>(),
             Value: Copyable,
@@ -223,9 +235,9 @@ struct HashSet<Value>
 
     /// Stores `value` and returns the equal value that was there before, or `none` when there was none.
     trusted mut func replace(pos value: Value) -> Value?
-        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+        with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(&value));
+        let hash: usize = hash_table_hash_for_insertion<SetItem<Value>, Value>(&mut self.table, &value);
 
         let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, &value, hash = hash);
 
@@ -257,16 +269,16 @@ struct HashSet<Value>
 
     /// Removes the value that equals `value`. A value that the set doesn't have changes nothing.
     mut func remove(pos value: &Value)
-        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>, disposable<Value>())
+        with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>, disposable<Value>())
     {
         _ = self.take(value);
     }
 
     /// Removes and returns the value that equals `value`, or returns `none` when there is none.
     trusted mut func take(pos value: &Value) -> Value?
-        with(Value: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+        with(Value: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
     {
-        let hash: usize = hash_table_fingerprint(std.hash.stable_hash<Value>(value));
+        let hash: usize = hash_table_hash<SetItem<Value>, Value>(&self.table, value);
 
         let slot: HashTableSlot = hash_table_find<SetItem<Value>, Value>(&self.table, value, hash = hash);
 

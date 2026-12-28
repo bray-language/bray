@@ -23,7 +23,6 @@ type ExecutableHostClosure = (
     Option<RuntimeArtifactPlan>,
     Vec<super::super::realization::ProductStaticHostEntry>,
     Vec<bray_native_artifact::NativeStatic>,
-    super::super::realization::NativeCallableEffects,
     BTreeMap<bray_runtime_abi::NativeStaticIdentity, Vec<bray_runtime_abi::NativeStaticIdentity>>,
 );
 
@@ -65,6 +64,14 @@ impl Compilation {
 
         // The code of the product stays the same while its host is closed, so only another runtime changes its symbols.
         let mut symbols = None;
+
+        let statics = match source_reachability.as_ref() {
+            Some(reachability) => self
+                .profile_native_product_operation(bray_profile::ProfileOperation::NativeHostPreparation, || {
+                    Ok(self.reachable_statics(reachability, target, cancellation)?)
+                })?,
+            None => BTreeMap::new(),
+        };
 
         loop {
             let host =
@@ -137,14 +144,7 @@ impl Compilation {
             };
 
             let Some(reachability) = source_reachability.as_ref() else {
-                break Ok((
-                    host,
-                    runtime_plan,
-                    host_statics,
-                    native_statics,
-                    BTreeMap::new(),
-                    BTreeMap::new(),
-                ));
+                break Ok((host, runtime_plan, host_statics, native_statics, BTreeMap::new()));
             };
 
             let platform_overrides = super::link::runtime_platform_services(runtime_plan.as_ref()).collect();
@@ -166,19 +166,17 @@ impl Compilation {
 
             symbols = Some((platform_overrides, current));
 
-            let callable_effects = self.native_callable_effects(reachability, &selected, runtime, cancellation)?;
-
             let entries =
                 self.profile_native_product_operation(bray_profile::ProfileOperation::NativeHostPreparation, || {
-                    self.product_static_host_entries(
+                    let accesses = self.lifecycle_accesses(&statics, reachability, &selected, runtime, cancellation)?;
+
+                    Ok(self.product_static_host_entries(
                         kind,
-                        reachability,
-                        &callable_effects,
+                        &statics,
+                        &accesses,
                         runtime_plan.as_ref(),
-                        target,
                         cancellation,
-                    )
-                    .map_err(NativeProductPlanningError::from)
+                    )?)
                 })?;
 
             let runtime_dependencies =
@@ -204,14 +202,7 @@ impl Compilation {
             );
 
             if stable || (kind == ProductKind::Library && !final_image) {
-                break Ok((
-                    host,
-                    runtime_plan,
-                    host_statics,
-                    native_statics,
-                    callable_effects,
-                    runtime_dependencies,
-                ));
+                break Ok((host, runtime_plan, host_statics, native_statics, runtime_dependencies));
             }
         }
     }
@@ -260,19 +251,18 @@ impl Compilation {
             Some(reachability)
         };
 
-        let (host, runtime_plan, host_statics, native_statics, callable_effects, runtime_dependencies) = self
-            .close_executable_host(
-                product,
-                kind,
-                final_image,
-                entry_roots,
-                &mut source_reachability,
-                runtime,
-                required_capabilities,
-                target,
-                options,
-                cancellation,
-            )?;
+        let (host, runtime_plan, host_statics, native_statics, runtime_dependencies) = self.close_executable_host(
+            product,
+            kind,
+            final_image,
+            entry_roots,
+            &mut source_reachability,
+            runtime,
+            required_capabilities,
+            target,
+            options,
+            cancellation,
+        )?;
 
         let platform_overrides = super::link::runtime_platform_services(runtime_plan.as_ref()).collect();
 
@@ -367,11 +357,7 @@ impl Compilation {
         }
 
         let native_lanes = if kind == ProductKind::Library {
-            callable_effects
-                .into_iter()
-                .filter(|(_, effects)| !effects.lanes.is_empty())
-                .map(|(key, effects)| (key, effects.lanes))
-                .collect()
+            reachability.reachable_lanes(cancellation)?
         } else {
             BTreeMap::new()
         };

@@ -62,10 +62,10 @@ Formatting separates typed value formatting, policy options, and the destination
 intermediate allocation for every value. I/O provides sink adapters, while compiler diagnostics keep their separate
 message-catalog system. Formatting preserves the order promised by the value's own contract.
 
-Hashing separates semantic contributions from the selected algorithm. Equality and hashing use compatible policies.
-Reproducible and security-randomized hashing are explicit choices, and unspecified hash iteration order cannot determine
-reproducible output. Ordering algorithms similarly distinguish stable and unstable policies and share comparison
-contracts across containers.
+Hashing separates semantic contributions from the selected algorithm. Equality and hashing use compatible policies. Hash
+collections protect themselves with random hashing unless a program explicitly chooses reproducible hashing, and
+unspecified hash iteration order cannot determine reproducible output. Ordering algorithms similarly distinguish stable
+and unstable policies and share comparison contracts across containers.
 
 Numeric utilities build on the language's exact types and conversion rules. Typed bounds and default checked-arithmetic
 methods share behavior across integer implementations. Policy-bearing operations expose rounding, saturation, or

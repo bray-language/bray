@@ -261,7 +261,7 @@ impl OrderedMapComparable = OrderedMap<Key, Value>(Comparable<OrderedMap<Key, Va
 }
 
 impl HashSetEquatable = HashSet<T>(Equatable<HashSet<T>>)
-    with(T: Equatable<T>, T: std.hash.Hashable<std.hash.StableHasher>)
+    with(T: Equatable<T>, T: std.hash.Hashable<KeyHasher>)
 {
     func equals(pos rhs: &HashSet<T>) -> bool
     {
@@ -283,7 +283,7 @@ impl HashSetEquatable = HashSet<T>(Equatable<HashSet<T>>)
 }
 
 impl HashMapEquatable = HashMap<Key, Value>(Equatable<HashMap<Key, Value>>)
-    with(Key: Equatable<Key>, Key: std.hash.Hashable<std.hash.StableHasher>, Value: Equatable<Value>)
+    with(Key: Equatable<Key>, Key: std.hash.Hashable<KeyHasher>, Value: Equatable<Value>)
 {
     func equals(pos rhs: &HashMap<Key, Value>) -> bool
     {

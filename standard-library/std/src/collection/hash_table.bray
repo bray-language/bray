@@ -40,12 +40,38 @@ internal struct HashTableTags
     }
 }
 
+/// What a hash table mixes into the hashes of its keys.
+///
+/// The low part is zero when the hashes are the same in every run. Otherwise both parts are random. Whoever chooses the
+/// keys of a table doesn't know them, and so can't choose keys with equal hashes.
+@copy
+internal struct HashSecret
+{
+    low: u64;
+    high: u64;
+}
+
+/// The secret of a table that hasn't stored an item yet. The first insertion replaces it with a random one.
+internal const HASH_SECRET_MISSING: HashSecret =
+{
+    low = 0,
+    high = 0,
+};
+
+/// The secret of a table whose program chose reproducible hashes.
+internal const HASH_SECRET_REPRODUCIBLE: HashSecret =
+{
+    low = 0,
+    high = 1,
+};
+
 internal struct HashTable<Item>
 {
     mut storage: std.memory.SlotBuffer<HashedItem<Item>, HashTableTags>;
     mut count: usize;
+    mut secret: HashSecret;
 
-    const construct() -> Self
+    const construct(secret: HashSecret = HASH_SECRET_MISSING) -> Self
     {
         return
         {
@@ -58,6 +84,7 @@ internal struct HashTable<Item>
                 },
             },
             count = 0,
+            secret = secret,
         };
     }
 
@@ -78,6 +105,7 @@ internal struct HashTable<Item>
                 },
             },
             count = 0,
+            secret = HASH_SECRET_MISSING,
         };
     }
 }
@@ -150,18 +178,6 @@ internal func hash_table_capacity<Item>(pos table: &HashTable<Item>) -> usize
 internal func hash_table_is_empty<Item>(pos table: &HashTable<Item>) -> bool
 {
     return table.count == 0;
-}
-
-/// Reduces a stable hash to the bits that choose a bucket.
-///
-/// Keys that differ only in their high bits also have hashes that differ only in their high bits. The folded product
-/// spreads such differences over the whole word.
-internal func hash_table_fingerprint(pos hash: u128) -> usize
-{
-    let folded: u64 = std.numeric.truncate_to<u64>(hash ^ hash >> 64);
-    let product: u128 = folded as u128 * 0x9e3779b97f4a7c15;
-
-    return std.numeric.truncate_to<usize>(product ^ product >> 64);
 }
 
 internal func hash_table_tag(pos hash: usize) -> u64
