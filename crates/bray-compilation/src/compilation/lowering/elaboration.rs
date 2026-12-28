@@ -31,7 +31,6 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::borrows::TypeContents;
 use super::callees::declared_operation;
 use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
 use super::end_calls::hidden_ends;
@@ -216,13 +215,9 @@ impl Compilation {
         let own_inputs = match (own, scope.clauses()) {
             (Some(own), Some(clauses)) => Some(Arc::new(self.guarded_inputs(own, clauses, cancellation)?)),
             (Some(own), None) => Some(Arc::clone(&declared[&Callee::declared(own)])),
-            (None, _) if key.kind() == BoundUnitKind::AnonymousCallable => Some(Arc::new(self.lambda_inputs(
-                key,
-                scope.clauses(),
-                &mut TypeContents::places(),
-                &mut TypeContents::completions(),
-                cancellation,
-            )?)),
+            (None, _) if key.kind() == BoundUnitKind::AnonymousCallable => {
+                Some(Arc::new(self.lambda_inputs(key, scope.clauses(), cancellation)?))
+            }
             (None, _) => None,
         };
 

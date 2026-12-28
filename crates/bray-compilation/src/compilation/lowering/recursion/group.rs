@@ -449,13 +449,8 @@ impl Compilation {
 #[cfg(test)]
 mod tests {
     use bray_profile::ProfileQueryKind;
-    use bray_symbols::ProductKind;
 
-    use crate::test_support::{package_identity, source_input};
-    use crate::{
-        Compilation, CompilationOptions, CompilationProfileConfiguration, CompilationProfileMode, CompilationRequest,
-        SelectedTarget, WorkerBudget,
-    };
+    use crate::test_support::evaluations_of_check;
 
     #[test]
     fn a_body_that_has_to_end_is_checked_once() {
@@ -465,30 +460,10 @@ mod tests {
             func double(pos value: i32 = limit()) -> i32 executes(total) { return value; }
             func main() { let _ = double(); let _ = LIMIT; }";
 
-        let options =
-            CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline());
-
-        let request = CompilationRequest::with_options(package_identity(), vec![source_input(source, 0)], options)
-            .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
-
-        let compilation = Compilation::load(request);
-
-        assert!(
-            compilation.check_diagnostics().is_empty(),
-            "{:#?}",
-            compilation.check_diagnostics()
-        );
-
-        let report = compilation.profile_report().expect("the compilation must have a profile");
-
-        let evaluations = |kind: ProfileQueryKind| {
-            let query = report.queries.iter().find(|query| query.id == kind.id());
-
-            query.map(|query| query.evaluations)
-        };
-
         // Only `main` doesn't have to end. The others are `double`, its default value, `limit` and the start of `LIMIT`.
-        assert_eq!(evaluations(ProfileQueryKind::LoweredUnit), Some(4));
-        assert_eq!(evaluations(ProfileQueryKind::UnitCheck), Some(1));
+        assert_eq!(
+            evaluations_of_check(source, [ProfileQueryKind::LoweredUnit, ProfileQueryKind::UnitCheck]),
+            [Some(4), Some(1)]
+        );
     }
 }

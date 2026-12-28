@@ -74,3 +74,33 @@ pub(crate) fn encoded_semantic_dependency(fixture: &EncodedSemanticTestInterface
 pub(crate) fn compilation_with_product(source: &str, product_kind: bray_symbols::ProductKind) -> Compilation {
     compilation_with_sources_product_and_worker_budget(&[source], product_kind, WorkerBudget::serial())
 }
+
+/// Checks an executable without errors, and returns how often each of the queries was computed for that.
+pub(crate) fn evaluations_of_check<const N: usize>(
+    source: &str,
+    queries: [bray_profile::ProfileQueryKind; N],
+) -> [Option<u64>; N] {
+    let options = CompilationOptions::new(
+        WorkerBudget::serial(),
+        bray_symbols::ProductKind::Executable,
+        crate::SelectedTarget::baseline(),
+    );
+
+    let request = CompilationRequest::with_options(package_identity(), vec![source_input(source, 0)], options)
+        .with_profile(crate::CompilationProfileConfiguration::new(
+            crate::CompilationProfileMode::Summary,
+        ));
+
+    let compilation = Compilation::load(request);
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+
+    let report = compilation.profile_report().expect("the compilation must have a profile");
+
+    queries.map(|kind| {
+        let query = report.queries.iter().find(|query| query.id == kind.id());
+
+        query.map(|query| query.evaluations)
+    })
+}

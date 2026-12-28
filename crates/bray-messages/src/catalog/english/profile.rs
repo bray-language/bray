@@ -658,6 +658,7 @@ const fn query_phrase(query: ProfileQueryKind) -> &'static str {
         ProfileQueryKind::DeclaredTypeRepresentation => "declared type representation",
         ProfileQueryKind::TypeFields => "type fields",
         ProfileQueryKind::DeclaredTypeRequirements => "declared type requirements",
+        ProfileQueryKind::BorrowedInputs => "borrowed inputs",
         ProfileQueryKind::TypeAssociatedImplementationIndex => "type-associated implementation index",
         ProfileQueryKind::ImportedSymbolSkeleton => "imported symbol outline",
         ProfileQueryKind::PackageInterfaceExportBundle => "package interface export bundle",

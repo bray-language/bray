@@ -17,7 +17,7 @@ use super::isolated::declared_isolations;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{ClauseInputs, binding_query_error};
 use crate::compilation::implementation::{FulfilledMember, fulfilled_callable};
-use crate::fact::{CancellationToken, FactQueryError};
+use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 type DeclaredSignature = Arc<DiagnosticResult<CallableSignatureTemplate>>;
 
@@ -76,8 +76,6 @@ impl Compilation {
         callee: &dyn Fn(&MirOperationKind) -> Option<Callee>,
         cancellation: &CancellationToken,
     ) -> Result<CalleeInputs, FactQueryError> {
-        let mut places = TypeContents::places();
-        let mut completions = TypeContents::completions();
         let mut declared = HashMap::new();
 
         let gets_unchecked_callables = match own {
@@ -91,53 +89,61 @@ impl Compilation {
             if let Entry::Vacant(entry) = declared.entry(callee) {
                 let limit = entry.key().clauses.as_ref();
 
-                let mut inputs = match &entry.key().source {
-                    CalleeSource::Declared(callable) => {
-                        self.callable_inputs(*callable, limit, &mut places, &mut completions, cancellation)?
+                let mut inputs = match (&entry.key().source, limit) {
+                    (CalleeSource::Declared(callable), None) => self.borrowed_inputs(*callable, cancellation)?,
+                    (CalleeSource::Declared(callable), Some(limit)) => {
+                        Arc::new(self.guarded_inputs(*callable, limit, cancellation)?)
                     }
-                    CalleeSource::Lambda(key) => {
-                        self.lambda_inputs(key, limit, &mut places, &mut completions, cancellation)?
-                    }
-                    CalleeSource::Value(ty) => self.value_inputs(*ty, limit, cancellation)?,
+                    (CalleeSource::Lambda(key), limit) => Arc::new(self.lambda_inputs(key, limit, cancellation)?),
+                    (CalleeSource::Value(ty), limit) => Arc::new(self.value_inputs(*ty, limit, cancellation)?),
                 };
 
                 // A callee can get such a callable from the body.
                 if gets_unchecked_callables {
-                    inputs.stores_behind.fill(true);
+                    Arc::make_mut(&mut inputs).stores_behind.fill(true);
                 }
 
-                entry.insert(Arc::new(inputs));
+                entry.insert(inputs);
             }
         }
 
         Ok(declared)
     }
 
-    /// Returns what the declaration of a body says about the borrows it gets where the guards of some `when(...)` groups
-    /// hold, which limit it to `clauses`.
+    /// Returns what the declaration of a callable says about the borrows it gets.
+    fn borrowed_inputs(
+        &self,
+        callable: CallableSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Arc<DeclaredInputs>, FactQueryError> {
+        let cell = self.state.borrowed_inputs.cell(callable);
+
+        cell.get_or_compute(
+            &self.state.fact_runtime,
+            CompilationFactKey::BorrowedInputs(callable),
+            cancellation,
+            || self.callable_inputs(callable, None, cancellation).map(Arc::new),
+        )
+        .map(Arc::clone)
+    }
+
+    /// Returns what the declaration of a callable says about the borrows it gets where the guards of some `when(...)`
+    /// groups hold, which limit it to `clauses`.
     pub(in crate::compilation::lowering) fn guarded_inputs(
         &self,
         callable: CallableSymbolId,
         clauses: &AccessClauses,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
-        self.callable_inputs(
-            callable,
-            Some(clauses),
-            &mut TypeContents::places(),
-            &mut TypeContents::completions(),
-            cancellation,
-        )
+        self.callable_inputs(callable, Some(clauses), cancellation)
     }
 
     /// Returns what the declaration of a callable says about the borrows it gets, with the clauses of the `when(...)`
     /// groups that limit it when there are some.
-    pub(super) fn callable_inputs(
+    fn callable_inputs(
         &self,
         callable: CallableSymbolId,
         limit: Option<&AccessClauses>,
-        places: &mut TypeContents,
-        completions: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let (signature, contract) = self.signature_and_contract(callable, cancellation)?;
@@ -167,7 +173,7 @@ impl Compilation {
             ends_receiver,
         };
 
-        self.inputs_of_terms(&own, &contract, false, places, completions, cancellation)
+        self.inputs_of_terms(&own, &contract, false, cancellation)
     }
 
     /// Returns what a callable says about the borrows it gets, from its `own` terms and from those of the declaration
@@ -178,17 +184,23 @@ impl Compilation {
         own: &CallTerms<'_>,
         contract: &CallTerms<'_>,
         is_opaque: bool,
-        places: &mut TypeContents,
-        completions: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let values = self.semantic_value_store()?;
+
+        let mut places = if is_opaque {
+            TypeContents::borrows()
+        } else {
+            TypeContents::places()
+        };
+
         let own_reach = self.own_reach(&own.inputs, &contract.inputs, cancellation)?;
 
         let (has_place, completes_later) = match contract.result {
             Some(result) => (
-                self.may_contain(result, places)?,
-                self.may_contain(result, completions)? || is_opaque && !values.type_is_concrete(result),
+                self.may_contain(result, &mut places)?,
+                self.may_contain(result, &mut TypeContents::completions())?
+                    || is_opaque && !values.type_is_concrete(result),
             ),
             None => (true, true),
         };
@@ -239,7 +251,7 @@ impl Compilation {
 
         // A fulfillment keeps what the trait says, and its own types can only narrow it.
         let own_has_place = match own.result {
-            Some(result) => self.may_contain(result, places)?,
+            Some(result) => self.may_contain(result, &mut places)?,
             None => true,
         };
 
@@ -592,4 +604,23 @@ pub(super) fn declared_writes(named: Option<&[AccessPath]>, first: u32) -> Optio
     let statics = named.iter().filter(|path| matches!(path.root(), AccessPathRoot::Static(..)));
 
     Some(WriteSet::listed(inputs, external, statics.cloned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_profile::ProfileQueryKind;
+
+    use crate::test_support::evaluations_of_check;
+
+    #[test]
+    fn the_callers_of_a_declaration_share_what_it_says_about_its_borrows() {
+        let source = "module app;
+            func read(pos value: &i32) -> i32 { return value.*; }
+            func first(pos value: i32) -> i32 { return read(&value); }
+            func second(pos value: i32) -> i32 { return read(&value); }
+            func main() {}";
+
+        // One for each declaration.
+        assert_eq!(evaluations_of_check(source, [ProfileQueryKind::BorrowedInputs]), [Some(4)]);
+    }
 }

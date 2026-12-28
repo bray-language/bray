@@ -155,6 +155,7 @@ pub(super) fn compilation_fact_kind(value: &CompilationFactKey) -> &'static str 
         Value::TypeFields(..) => "type_fields",
         Value::ContractEntryTemplate(..) => "contract_entry_template",
         Value::DeclaredTypeRequirements(_) => "declared_type_requirements",
+        Value::BorrowedInputs(_) => "borrowed_inputs",
         Value::TypeAssociatedImplementationIndex => "type_associated_implementation_index",
         Value::ImportedSymbolSkeleton => "imported_symbol_skeleton",
         Value::PackageInterfaceExportBundle => "package_interface_export_bundle",

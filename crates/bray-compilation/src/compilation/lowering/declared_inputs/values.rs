@@ -10,7 +10,6 @@ use bray_ir::{
 };
 use bray_symbols::{AccessClauses, BorrowKind, CallableTypeData, TypeData, TypeId};
 
-use super::super::borrows::TypeContents;
 use super::super::callees::called;
 use super::callable::{CallTerms, CalleeSource};
 use crate::compilation::Compilation;
@@ -47,15 +46,13 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         limit: Option<&AccessClauses>,
-        places: &mut TypeContents,
-        completions: &mut TypeContents,
         cancellation: &CancellationToken,
     ) -> Result<DeclaredInputs, FactQueryError> {
         let ty = self.anonymous_callable_type(key, cancellation)?;
         let clauses = self.value_clauses(ty, limit)?;
         let terms = self.value_terms(ty, &clauses)?;
 
-        self.inputs_of_terms(&terms, &terms, false, places, completions, cancellation)
+        self.inputs_of_terms(&terms, &terms, false, cancellation)
     }
 
     /// Returns what the type of a callable value says about the borrows that a call gets, where the clauses `limit` limit it
@@ -70,14 +67,7 @@ impl Compilation {
         let terms = self.value_terms(ty, &clauses)?;
 
         // The declaration behind the value can know the types that type parameters stand for.
-        self.inputs_of_terms(
-            &terms,
-            &terms,
-            true,
-            &mut TypeContents::borrows(),
-            &mut TypeContents::completions(),
-            cancellation,
-        )
+        self.inputs_of_terms(&terms, &terms, true, cancellation)
     }
 
     fn value_clauses(&self, ty: TypeId, limit: Option<&AccessClauses>) -> Result<AccessClauses, FactQueryError> {

@@ -459,6 +459,8 @@ fn reuse_mapped_cells(
         CompilationFactKey::DeclaredTypeRequirements(*key)
     });
 
+    reuse!(borrowed_inputs, |key| { CompilationFactKey::BorrowedInputs(*key) });
+
     reuse!(implementation_candidate_sets, |key| {
         CompilationFactKey::ImplementationCandidateSet(*key)
     });

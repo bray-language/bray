@@ -13,13 +13,14 @@ use bray_package_interface::{ImportedSemanticRecord, PackageInterfaceExportBundl
 use bray_parser::SyntaxTreeResult;
 use bray_source::SourceStore;
 use bray_symbols::{
-    AnySymbolId, AvailableCompilerKnownSymbols, CallableTypeDirectiveKey, ConstantTermId, DeclaredTypeRepresentation,
-    DirectiveSurface, ForeignCallableContract, ForeignStaticContract, FunctionSymbolId, GenericConstraintObligationKey,
-    GenericSubstitutionId, ImplementationCandidateSet, ImplementationCoherenceDomainKey,
-    ImplementationParticipationQuery, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
-    ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity, PredicateSemanticSummary, ProductIdentity,
-    ProductSemantics, ProofOutcome, SemanticValueStore, SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph,
-    TraitImplementationConformanceQuery, TraitSymbolId, TypeAssociatedSurface, TypeId,
+    AnySymbolId, AvailableCompilerKnownSymbols, CallableSymbolId, CallableTypeDirectiveKey, ConstantTermId,
+    DeclaredTypeRepresentation, DirectiveSurface, ForeignCallableContract, ForeignStaticContract, FunctionSymbolId,
+    GenericConstraintObligationKey, GenericSubstitutionId, ImplementationCandidateSet,
+    ImplementationCoherenceDomainKey, ImplementationParticipationQuery, ImplementationRequirementKey,
+    ImplementationSelection, ImplementationSymbolId, ImportedSymbolSkeleton, NamedTypeSymbolId, PackageIdentity,
+    PredicateSemanticSummary, ProductIdentity, ProductSemantics, ProofOutcome, SemanticValueStore,
+    SemanticValueStoreCreateError, StaticSymbolId, SymbolGraph, TraitImplementationConformanceQuery, TraitSymbolId,
+    TypeAssociatedSurface, TypeId,
 };
 use bray_syntax::SyntaxTree;
 
@@ -129,6 +130,7 @@ pub(in crate::compilation) struct CompilationState {
     >,
     pub(in crate::compilation) declared_type_requirements:
         FactCellMap<AnySymbolId, Arc<DiagnosticResult<Vec<PredicateSemanticSummary>>>>,
+    pub(in crate::compilation) borrowed_inputs: FactCellMap<CallableSymbolId, Arc<bray_checker::flow::DeclaredInputs>>,
     pub(in crate::compilation) codegen_lifecycle_needs:
         Mutex<BTreeMap<TypeId, crate::compilation::product::CodegenLifecycleNeeds>>,
     pub(in crate::compilation) type_associated_implementation_index:
