@@ -46,10 +46,8 @@ func main()
 {
     let policy: &Policy = &POLICY;
 
-    if policy.target == 3
-    {
-        std.io.print_line("Packing target: three");
-    }
+    std.io.print("Packing target: ");
+    std.io.print_line(policy.target);
 }
 ```
 
@@ -62,7 +60,7 @@ bray run
 The application prints:
 
 ```text
-Packing target: three
+Packing target: 3
 ```
 
 `TARGET` names the value calculated at compile time and has no runtime storage identity. `POLICY` gives us an address-bearing storage instance owned by the executable product, which we can borrow with `&POLICY`. That distinction matters when choosing between them: use a constant when you need a value, and a static when you need persistent storage with an identity. Both initializers must be valid constant expressions. The static exists at runtime, but importing its module doesn't execute the initializer. If our policy eventually comes from a configuration file, we'll need an explicit runtime operation to read it.
@@ -142,16 +140,17 @@ let mut planned: Count = before;
 
 planned.quantity = policy.target;
 
-if before.quantity == 2 && planned.quantity == 3
-{
-    std.io.print_line("Original count: two, planned count: three");
-}
+std.io.print("Original count: ");
+std.io.print_line(before.quantity);
+std.io.print("Planned count: ");
+std.io.print_line(planned.quantity);
 ```
 
-Run `bray run`. The new line is:
+Run `bray run`. The new lines are:
 
 ```text
-Original count: two, planned count: three
+Original count: 2
+Planned count: 3
 ```
 
 Both bindings remain usable because the assignment copies `before`. Changing `planned.quantity` updates the new record and leaves the old one at two. Our `Item` also contains copyable fields, but we left it without `@copy` because we want passing an item to transfer ownership of the delivery. A `Count` is only a record of the quantity. Keeping two records is useful (counting both as stock would be rather less useful), and opting into copying lets the type express that choice.
@@ -183,17 +182,15 @@ Add this at the end of `main`:
 inspect(&packed);
 pack(&mut packed, target = planned.quantity);
 
-if packed.quantity == 3
-{
-    std.io.print_line("Packed three");
-}
+std.io.print("Packed count: ");
+std.io.print_line(packed.quantity);
 ```
 
 Run `bray run`. The new lines are:
 
 ```text
 oats
-Packed three
+Packed count: 3
 ```
 
 `packed` still owns the item throughout both calls. `inspect` receives shared access to read it, then `pack` receives temporary exclusive access to change its quantity. Once `pack` returns, we can read the updated quantity through `packed` again. The familiar Rust restrictions apply here: a live shared borrow prevents conflicting mutation, and a live mutable borrow prevents conflicting access. Bray checks which storage a path reaches, so another path to the same item remains subject to those restrictions.
@@ -338,13 +335,11 @@ Add this before the consuming dispatch loop, while `delivery` still owns the ite
 let first_count: i32 = delivery[FIRST].quantity;
 let report_count: i64 = first_count as i64;
 
-if report_count == 3
-{
-    std.io.print_line("Report count: three");
-}
+std.io.print("Report count: ");
+std.io.print_line(report_count);
 ```
 
-Run `bray run`. `Report count: three` appears before the final `oats` and `rice` lines.
+Run `bray run`. `Report count: 3` appears before the final `oats` and `rice` lines.
 
 Every `i32` value fits in `i64`, so this conversion preserves the count. We still have to write it explicitly. Assigning `first_count` directly to an `i64` binding doesn't insert a conversion, even though a literal could adapt to that expected type. Once the value has a type, widening it requires `as`.
 
@@ -361,16 +356,17 @@ bray run
 Apart from build progress, the complete output is:
 
 ```text
-Packing target: three
+Packing target: 3
 oats
-Original count: two, planned count: three
+Original count: 2
+Planned count: 3
 oats
-Packed three
+Packed count: 3
 rice
 oats
 rice
 Both items packed
-Report count: three
+Report count: 3
 oats
 rice
 ```
