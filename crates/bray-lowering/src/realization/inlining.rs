@@ -86,6 +86,17 @@ fn depends_on_implementation(call: &MirCall) -> bool {
         )
 }
 
+/// Whether an operation only stores or constructs values, which cannot fail.
+fn only_builds_values(operation: &MirOperationKind) -> bool {
+    matches!(
+        operation,
+        MirOperationKind::Store { .. }
+            | MirOperationKind::Construct(_)
+            | MirOperationKind::Aggregate(_)
+            | MirOperationKind::Elements(_)
+    )
+}
+
 struct Inliner<'context, C> {
     context: &'context C,
     policy: InlineSitePolicy,
@@ -212,17 +223,24 @@ impl<C: InliningContext> Inliner<'_, C> {
     }
 
     /// Returns whether a body can take the place of a call at all, whatever remains of it once its own calls are
-    /// expanded. Expansion changes neither the generic arguments of an instance nor its parameters.
+    /// expanded. Expansion changes neither the generic arguments of an instance nor its parameters, and only adds
+    /// to what the body does itself.
     fn may_replace_calls(&self, instance: &C::Instance, body: &MirUnit) -> Result<bool, C::Error> {
-        if !self.context.has_substitution_bindings(instance) {
+        let has_bindings = self.context.has_substitution_bindings(instance);
+
+        if matches!(body.kind(), MirUnitKind::ProtectedAsyncFrame(_)) {
+            return Ok(!has_bindings);
+        }
+
+        let builds_values = body.operations().iter().all(|operation| {
+            matches!(operation.kind(), MirOperationKind::Call(_)) || only_builds_values(operation.kind())
+        });
+
+        if !has_bindings && (builds_values || self.borrows_input(body)) {
             return Ok(true);
         }
 
-        if matches!(body.kind(), MirUnitKind::ProtectedAsyncFrame(_)) {
-            return Ok(false);
-        }
-
-        // Only a scalar body can use other types than its instance.
+        // Any other body has to be a scalar one.
         for storage in body.storages() {
             if matches!(storage.kind(), MirStorageKind::Parameter(_))
                 && self.concrete_scalar_type(storage.ty(), instance)?.is_none()
@@ -232,6 +250,15 @@ impl<C: InliningContext> Inliner<'_, C> {
         }
 
         Ok(true)
+    }
+
+    fn borrows_input(&self, body: &MirUnit) -> bool {
+        let values = self.context.semantic_values();
+
+        body.storages().iter().any(|storage| {
+            matches!(storage.kind(), MirStorageKind::Parameter(_))
+                && matches!(values.type_data(storage.ty()), TypeData::Borrow { .. })
+        })
     }
 
     /// Puts the body of a callee where one operation calls it. Returns `None` when the body does not fit there.
@@ -353,34 +380,19 @@ impl<C: InliningContext> Inliner<'_, C> {
     fn inline_body_types(&self, instance: &C::Instance, body: &MirUnit) -> Result<Option<InlineBody>, C::Error> {
         // Scalar templates need only substitute operand types. Rich bodies also
         // retain the selected trait Self and their closed callable references.
-        let values = self.context.semantic_values();
-
-        let borrows_input = body.storages_with_ids().any(|(_, storage)| {
-            matches!(storage.kind(), MirStorageKind::Parameter(_))
-                && matches!(values.type_data(storage.ty()), TypeData::Borrow { .. })
-        });
-
         let has_bindings = self.context.has_substitution_bindings(instance);
 
         // A single block that only stores and constructs values cannot fail, so
         // expanding it never duplicates failure routes.
-        let trivial = body.blocks().len() == 1
-            && body.operations().iter().all(|operation| {
-                matches!(
-                    operation.kind(),
-                    MirOperationKind::Store { .. }
-                        | MirOperationKind::Construct(_)
-                        | MirOperationKind::Aggregate(_)
-                        | MirOperationKind::Elements(_)
-                )
-            });
+        let trivial =
+            body.blocks().len() == 1 && body.operations().iter().all(|operation| only_builds_values(operation.kind()));
 
         // Replacing a parameter by its argument exposes more constants than storing the argument first.
         if let Some(types) = self.scalar_body_is_eligible(instance, body)? {
             return Ok(Some(InlineBody::Scalar(types)));
         }
 
-        if !(borrows_input || trivial) || has_bindings {
+        if has_bindings || !(trivial || self.borrows_input(body)) {
             return Ok(None);
         }
 
