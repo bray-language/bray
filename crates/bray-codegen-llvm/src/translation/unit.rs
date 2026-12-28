@@ -26,7 +26,6 @@ mod text;
 mod value;
 
 pub(crate) use core::{TranslationError, UnitTranslator, translate_instances};
-pub(crate) use memory::Growth;
 pub(super) use support::nonzero_integer;
 pub(crate) use support::{assume, llvm, pointer_value};
 pub(crate) use support::{integer_constant, real_width, real_words};

@@ -239,6 +239,7 @@ trusted func opaque_array_pointer(pos pointer: DataPointer<[u8; 4096]>) -> DataP
 
 pub(super) const PROCESS_PIPE_TRANSFER: &str = r#"module process_pipe_transfer;
 
+using std.collection;
 using std.io;
 using internal std.io.StandardInputReader;
 using std.path;
@@ -248,7 +249,7 @@ using std.testing;
 
 func main() -> Result<unit, std.io.IoError>
 {
-    let arguments: std.process.Arguments = std.process.arguments();
+    let arguments: &std.collection.List<std.path.NativeText> = std.process.arguments();
 
     if arguments.length() > 0
     {

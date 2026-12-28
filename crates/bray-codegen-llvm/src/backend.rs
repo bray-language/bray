@@ -215,7 +215,7 @@ impl LlvmCodeGenerator {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));
         }
 
-        optimize_module(&module, &machine, request)?;
+        optimize_module(&context, &module, &machine, request)?;
 
         if request.cancellation().is_cancelled() {
             return Ok(CodegenOutcome::cancelled(DiagnosticBag::new()));

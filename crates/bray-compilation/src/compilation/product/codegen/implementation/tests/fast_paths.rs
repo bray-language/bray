@@ -154,7 +154,7 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
         }
     ";
 
-    for (source, kind) in [(buffer, "buffer"), (collection, "collection")] {
+    for source in [buffer, collection] {
         let source = format!("trusted module std.fixture;\n\nusing std.memory;\n{source}");
 
         let (backend, compilation) = codegen_compilation(memory_library_request(&source));
@@ -171,29 +171,31 @@ fn adding_an_element_only_calls_the_growth_with_a_copy_of_the_storage() {
 
         let ir = plan_ir(&backend, &plan, OptimizationLevel::None);
 
-        let attributes = ir
+        let rare = ir
             .lines()
-            .find(|line| line.contains(&format!("cold noinline \"bray-growth\"=\"{kind}\"")))
-            .and_then(|line| line.split(' ').nth(1))
-            .unwrap_or_else(|| panic!("{kind}: {ir}"));
+            .filter(|line| line.starts_with("attributes ") && line.contains(" cold noinline "))
+            .filter_map(|line| Some(format!(" {} ", line.split(' ').nth(1)?)))
+            .collect::<Vec<_>>();
 
-        let growth = functions(&ir)
+        // LLVM and the compiler make rare functions of failures too, and give them names with a dot.
+        let growths = functions(&ir)
             .into_iter()
             .filter_map(|function| function.lines().next())
-            .find(|header| header.contains(&format!(" {attributes} ")))
-            .and_then(|header| header.split_once('@')?.1.split_once('('))
-            .map(|(name, _)| format!("@{name}("))
-            .unwrap_or_else(|| panic!("{kind}: {ir}"));
+            .filter(|header| rare.iter().any(|attributes| header.contains(attributes)))
+            .filter_map(|header| Some(header.split_once('@')?.1.split_once('(')?.0))
+            .filter(|name| !name.contains('.'))
+            .map(|name| format!("@{name}("))
+            .collect::<Vec<_>>();
 
         let appends = functions(&ir)
             .into_iter()
             .filter(|function| function.contains("%memory.storage.lent = alloca"))
             .collect::<Vec<_>>();
 
-        assert!(!appends.is_empty(), "{kind}: {ir}");
+        assert!(!appends.is_empty(), "{ir}");
 
         for append in appends {
-            assert!(append.contains(&growth), "{kind}: {append}");
+            assert!(growths.iter().any(|growth| append.contains(growth)), "{append}");
         }
     }
 }

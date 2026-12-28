@@ -49,6 +49,9 @@ links their native code as it is.
 A rare large part, such as the growth of a buffer, stays apart from the short function that calls it. The backend can
 then still copy the short function into its callers. A longer function takes in a part that nothing else calls.
 
+The code after a failed check stays apart for the same reason. Panics that only differ in their place share one function,
+and a larger cleanup gets a function of its own.
+
 A library carries one native form, its finished machine code, and every product links it. An optimized product generates
 the small library functions that it calls again, up to a work bound, so that the backend can inline them. A larger
 function gains little from its caller and stays in the library's code.

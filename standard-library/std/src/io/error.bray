@@ -1,5 +1,7 @@
 trusted module std.io;
 
+using std.format;
+
 @copy
 union IoErrorKind
 {
@@ -43,6 +45,36 @@ internal func error_kind_tag(pos kind: &IoErrorKind) -> u8
     };
 }
 
+internal func error_kind_text(pos kind: &IoErrorKind) -> string
+{
+    return match kind
+    {
+        case IoErrorKind.Unsupported { yield "the system doesn't support the operation"; }
+        case IoErrorKind.PermissionDenied { yield "permission denied"; }
+        case IoErrorKind.NotFound { yield "not found"; }
+        case IoErrorKind.AlreadyExists { yield "already exists"; }
+        case IoErrorKind.InvalidInput { yield "the system rejected the input"; }
+        case IoErrorKind.Interrupted { yield "interrupted"; }
+        case IoErrorKind.Exhausted { yield "the system ran out of a resource"; }
+        case IoErrorKind.BrokenStream { yield "the other end of the stream is closed"; }
+        case IoErrorKind.TimedOut { yield "timed out"; }
+        case IoErrorKind.Other { yield "the operation failed"; }
+        case IoErrorKind.Unflushed { yield "a buffered writer ended before it wrote all of its bytes"; }
+    };
+}
+
+impl IoErrorKindFormat = IoErrorKind(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(destination, error_kind_text(&self), options = options);
+    }
+}
+
 @copy
 struct IoError
 {
@@ -56,5 +88,22 @@ impl IoErrorEquatable = IoError(Equatable<IoError>)
     func equals(pos rhs: &IoError) -> bool
     {
         return self.kind == rhs.kind && self.platform_code == rhs.platform_code && self.transferred == rhs.transferred;
+    }
+}
+
+impl IoErrorFormat = IoError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(
+            destination,
+            error_kind_text(&self.kind),
+            code = self.platform_code,
+            options = options
+        );
     }
 }

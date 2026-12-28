@@ -1,304 +1,136 @@
 trusted module std.process;
 
-using std.numeric;
-using internal std.platform;
-using internal std.process.context_order;
 using std.memory;
 using std.path;
+using internal std.platform;
 
-trusted internal func context_table(pos storage: std.memory.RawBuffer<u8>, environment: bool) -> ProcessContextTable
-    uses(raw_memory)
+/// Goes through the texts of the operating system, each of which ends with a zero unit.
+internal struct ContextTexts
 {
-    let width: usize = internal std.platform.native_text_width() / 8;
-    let source: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
+    source: &[u8];
+    width: usize;
+    mut start: usize = 0;
 
-    if width != 1 && width != 2 || source.length() % width != 0
+    mut func next() -> (&[u8])?
     {
-        panic("the platform process context contains invalid native text");
-    }
+        let start: usize = self.start;
 
-    let source_count: usize = internal context_entry_count(source, width = width);
-
-    let skipped: usize = if !environment && source_count > 0
-    {
-        yield 1;
-    }
-    else
-    {
-        yield 0;
-    };
-
-    let count: usize = source_count - skipped;
-
-    let mut entries: std.memory.RawBuffer<ProcessContextEntry> = std.memory.RawBuffer<
-        ProcessContextEntry
-    >.with_capacity(count);
-
-    let mut start: usize = 0;
-    let mut index: usize = 0;
-    let mut source_entry_index: usize = 0;
-
-    while index < source.length()
-    {
-        if internal native_unit_is_zero(source, index = index, width = width)
+        if start == self.source.length()
         {
-            if source_entry_index >= skipped
-            {
-                let entry: ProcessContextEntry = internal context_pair(
-                    source,
-                    start = start,
-                    end = index,
-                    width = width,
-                    environment = environment
-                );
-
-                internal std.memory.initialize_spare(&mut entries, entry);
-            }
-
-            source_entry_index += 1;
-            start = index + width;
+            return none;
         }
 
-        index += width;
-    }
-
-    if start != source.length() || source_entry_index != source_count
-    {
-        panic("the platform process context contains invalid native text");
-    }
-
-    if environment
-    {
-        let mut order: std.process.context_order.ContextEntryOrder =
+        let end: usize = match context_unit_index(self.source, start = start, width = self.width, code = 0)
         {
-            values = trusted std.memory.initialized_slice_mut<ProcessContextEntry>(&mut entries),
-            text = source,
-            width = width,
+            case ?index { yield index; }
+            case none { panic("the platform process context contains invalid native text"); }
         };
 
-        order.sort_unstable();
+        self.start = end + self.width;
+
+        let text: &[u8] = &self.source[start..end];
+
+        return text;
+    }
+}
+
+trusted internal func context_texts(pos storage: &std.memory.RawBuffer<u8>) -> ContextTexts
+    uses(raw_memory)
+{
+    let source: &[u8] = trusted std.memory.initialized_slice<u8>(storage);
+    let width: usize = internal std.platform.native_text_width() / 8;
+
+    if width == 0 || source.length() % width != 0
+    {
+        panic("the platform process context contains invalid native text");
     }
 
     return
     {
-        text = storage,
-        entries = entries
+        source = source,
+        width = width,
     };
 }
 
-internal func context_native_unit(pos source: &[u8], index: usize, width: usize) -> u32
+/// Splits an environment entry at its first equals sign. Returns `none` for a text without a key, such as `text` or
+/// `=text`. Some systems let a parent process pass one, but no child process accepts it.
+internal func environment_parts(pos text: &[u8]) -> (&[u8], &[u8])?
 {
-    let mut value: u32 = 0;
+    let width: usize = internal std.platform.native_text_width() / 8;
 
-    for byte in 0..width
+    if let ?separator = context_unit_index(text, start = 0, width = width, code = 61)
     {
-        value |= source[index + byte] as u32 << std.numeric.truncate_to<u32>(byte) * 8;
+        if separator == 0
+        {
+            return none;
+        }
+
+        return (&text[0..separator], &text[separator + width..]);
     }
 
-    return value;
+    return none;
 }
 
-internal func context_entry_count(pos source: &[u8], width: usize) -> usize
+/// Returns the index of the first byte of the next unit with this code.
+internal func context_unit_index(pos source: &[u8], start: usize, width: usize, code: u32) -> usize?
 {
-    let mut count: usize = 0;
-    let mut index: usize = 0;
+    let mut index: usize = start;
 
     while index < source.length()
     {
-        if internal native_unit_is_zero(source, index = index, width = width)
+        if internal std.path.native_unit(source, index = index) == code
         {
-            count += 1;
+            return index;
         }
 
         index += width;
     }
 
-    return count;
+    return none;
 }
 
-internal func context_pair(
-    pos source: &[u8],
-    start: usize,
-    end: usize,
-    width: usize,
-    environment: bool
-) -> ProcessContextEntry
+internal func required_native_text(pos bytes: &[u8]) -> std.path.NativeText
 {
-    let mut separator: usize = end;
-
-    if environment
+    match consume internal std.path.native_text_from_bytes(bytes)
     {
-        let mut index: usize = start;
-
-        while index < end
-        {
-            if internal native_unit_is_equals(source, index = index, width = width)
-            {
-                separator = index;
-
-                break;
-            }
-
-            index += width;
-        }
-
-        if separator == end
-        {
-            panic("the platform process environment contains an invalid entry");
-        }
+        case ?native { return native; }
+        case none { panic("the platform process context contains invalid native text"); }
     }
-
-    return
-    {
-        key_start = start,
-        key_end = separator,
-        value_start = if environment
-        {
-            yield separator + width;
-        }
-        else
-        {
-            yield end;
-        },
-        value_end = end,
-    };
-}
-
-internal func native_unit_is_zero(pos source: &[u8], index: usize, width: usize) -> bool
-{
-    return internal context_native_unit(source, index = index, width = width) == 0;
-}
-
-internal func native_unit_is_equals(pos source: &[u8], index: usize, width: usize) -> bool
-{
-    return internal context_native_unit(source, index = index, width = width) == 61;
-}
-
-trusted internal func table_entry(pos table: &ProcessContextTable, index: usize) -> ProcessContextEntry
-    uses(raw_memory)
-{
-    let entries: &[ProcessContextEntry] = trusted std.memory.initialized_slice<ProcessContextEntry>(&table.entries);
-
-    return entries[index];
-}
-
-trusted internal func table_key(pos table: &ProcessContextTable, pos entry: ProcessContextEntry) -> &[u8]
-    uses(raw_memory)
-{
-    let text: &[u8] = trusted std.memory.initialized_slice<u8>(&table.text);
-
-    return &text[entry.key_start..entry.key_end];
-}
-
-trusted internal func table_value(pos table: &ProcessContextTable, pos entry: ProcessContextEntry) -> &[u8]
-    uses(raw_memory)
-{
-    let text: &[u8] = trusted std.memory.initialized_slice<u8>(&table.text);
-
-    return &text[entry.value_start..entry.value_end];
 }
 
 internal module std.process.context_order
 {
-    using std.process;
+    using std.memory;
     using std.order;
+    using std.process;
 
-    internal struct ContextEntryOrder
+    internal struct EntriesByKey
     {
-        mut values: &mut [std.process.ProcessContextEntry];
-        text: &[u8];
-        width: usize;
+        mut entries: &mut [std.process.EnvironmentEntry];
     }
 
-    impl ContextEntryOrderedSequence = ContextEntryOrder(std.order.OrderedSequence)
+    impl EntriesByKeyOrderedSequence = EntriesByKey(std.order.OrderedSequence)
     {
-        type Element = std.process.ProcessContextEntry;
+        type Element = std.process.EnvironmentEntry;
 
         func order_length() -> usize
         {
-            return self.values.length();
+            return self.entries.length();
         }
 
         func compare_indices(pos left: usize, pos right: usize) -> Ordering
         {
-            return self.compare_value(left, &self.values[right]);
+            return self.compare_value(left, &self.entries[right]);
         }
 
-        func compare_value(pos index: usize, pos value: &std.process.ProcessContextEntry) -> Ordering
+        func compare_value(pos index: usize, pos value: &std.process.EnvironmentEntry) -> Ordering
         {
-            let left: std.process.ProcessContextEntry = self.values[index];
-            let left_key: &[u8] = &self.text[left.key_start..left.key_end];
-            let right_key: &[u8] = &self.text[value.key_start..value.key_end];
-            let compared: Ordering = internal context_key_order(left_key, right_key, width = self.width);
-
-            if compared != Ordering.Equal
-            {
-                return compared;
-            }
-
-            if left.key_start < value.key_start
-            {
-                return Ordering.Less;
-            }
-
-            if left.key_start > value.key_start
-            {
-                return Ordering.Greater;
-            }
-
-            return Ordering.Equal;
+            return self.entries[index].key.compare(&value.key);
         }
 
         mut func swap_indices(pos left: usize, pos right: usize)
         {
-            let displaced: std.process.ProcessContextEntry = self.values[left];
-
-            self.values[left] = self.values[right];
-            self.values[right] = displaced;
+            internal std.memory.swap_elements<std.process.EnvironmentEntry>(self.entries, left = left, right = right);
         }
-    }
-
-    internal func context_key_order(pos left: &[u8], pos right: &[u8], width: usize) -> Ordering
-    {
-        let common: usize = if left.length() < right.length()
-        {
-            yield left.length();
-        }
-        else
-        {
-            yield right.length();
-        };
-
-        let mut index: usize = 0;
-
-        while index < common
-        {
-            let left_unit: u32 = internal std.process.context_native_unit(left, index = index, width = width);
-            let right_unit: u32 = internal std.process.context_native_unit(right, index = index, width = width);
-
-            if left_unit < right_unit
-            {
-                return Ordering.Less;
-            }
-
-            if left_unit > right_unit
-            {
-                return Ordering.Greater;
-            }
-
-            index += width;
-        }
-
-        if left.length() < right.length()
-        {
-            return Ordering.Less;
-        }
-
-        if left.length() > right.length()
-        {
-            return Ordering.Greater;
-        }
-
-        return Ordering.Equal;
     }
 }

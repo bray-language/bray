@@ -1,6 +1,8 @@
 @link(name = "bray_process_start")
 trusted module process_start;
 
+using std.collection;
+using std.collection.ListElementIndex;
 using std.fs;
 using std.io;
 using std.path;
@@ -40,11 +42,9 @@ func text(pos value: &std.path.NativeText) -> string
 
 func start_value() -> string
 {
-    let value: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(
-        std.process.environment().value(&native("BRAY_PROCESS_START"))
-    );
+    let environment: std.process.Environment = std.process.environment();
 
-    return text(&value);
+    return text(std.testing.assert_present<&std.path.NativeText>(environment.get(&native("BRAY_PROCESS_START"))));
 }
 
 func exists(pos value: &std.path.Path) -> bool
@@ -172,12 +172,12 @@ trusted func main()
         return;
     }
 
-    let arguments: std.process.Arguments = std.process.arguments();
-    let program: std.path.NativeText = std.testing.assert_present<std.path.NativeText>(arguments.value_at(0));
+    let arguments: &std.collection.List<std.path.NativeText> = std.process.arguments();
+    let program: &std.path.NativeText = &arguments[0];
 
-    if let ?expected = arguments.value_at(1)
+    if let ?expected = arguments.get(1)
     {
-        check_child(&text(&program), &text(&expected));
+        check_child(&text(program), &text(expected));
 
         return;
     }
@@ -190,13 +190,13 @@ trusted func main()
     assert(start != path("/"), "the directory is not the one of the start");
     relative_paths_use_the_start_directory(&start);
 
-    let relative: std.path.Path = path(text(&program));
+    let relative: std.path.Path = path(text(program));
     let files: std.path.Path = joined(&start, "process-start-files");
 
     run_child("directory-first", &relative, none, &start);
     run_child("environment-first", &relative, path("process-start-files"), &files);
     run_child("directory-first", &relative, joined(&start, "process-start-files"), &files);
-    run_child("environment-first", &joined(&start, text(&program)), none, &start);
+    run_child("environment-first", &joined(&start, text(program)), none, &start);
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&path("process-start-files")));
 }

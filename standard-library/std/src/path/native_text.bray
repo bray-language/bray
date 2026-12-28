@@ -35,6 +35,12 @@ struct NativeText
         return native_text_from_buffer(buffer);
     }
 
+    /// Copies the text into a value of its own.
+    func clone() -> NativeText
+    {
+        return native_text_from_buffer(std.bytes.Buffer.from_slice(native_bytes(&self)));
+    }
+
     /// Converts the text, or returns `none` if it has a part that is not valid Unicode.
     func to_string() -> string?
     {
