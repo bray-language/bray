@@ -556,7 +556,7 @@ mod tests {
             render_catalog(&COMPILER_KNOWN_CATALOG, output.grammar_revision(), output.source_digest(),)
         );
 
-        assert_eq!(generator_input_inventory().sources().len(), 24);
+        assert_eq!(generator_input_inventory().sources().len(), 26);
 
         let Some(declaration) = COMPILER_KNOWN_CATALOG
             .compiler_known_declarations()
@@ -681,6 +681,44 @@ mod tests {
             .collect::<BTreeSet<_>>();
 
         let expected = [
+            "StandardBooleanFormat",
+            "StandardBooleanHashable",
+            "StandardC128Format",
+            "StandardC256Format",
+            "StandardC32Format",
+            "StandardC64Format",
+            "StandardCharacterFormat",
+            "StandardCharacterHashable",
+            "StandardI128Format",
+            "StandardI128Hashable",
+            "StandardI16Format",
+            "StandardI16Hashable",
+            "StandardI32Format",
+            "StandardI32Hashable",
+            "StandardI64Format",
+            "StandardI64Hashable",
+            "StandardI8Format",
+            "StandardI8Hashable",
+            "StandardIsizeFormat",
+            "StandardIsizeHashable",
+            "StandardR128Format",
+            "StandardR16Format",
+            "StandardR32Format",
+            "StandardR64Format",
+            "StandardStringFormat",
+            "StandardStringHashable",
+            "StandardU128Format",
+            "StandardU128Hashable",
+            "StandardU16Format",
+            "StandardU16Hashable",
+            "StandardU32Format",
+            "StandardU32Hashable",
+            "StandardU64Format",
+            "StandardU64Hashable",
+            "StandardU8Format",
+            "StandardU8Hashable",
+            "StandardUsizeFormat",
+            "StandardUsizeHashable",
             "StandardCallbackContext",
             "StandardCallbackContextConstructor",
             "StandardCallbackState",

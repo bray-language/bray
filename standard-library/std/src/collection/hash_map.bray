@@ -2,6 +2,8 @@ trusted module std.collection;
 
 using std.memory;
 using std.hash;
+// Hash maps and sets hash their keys with this hasher, so a program that uses them needs this implementation too.
+export std.hash.StableHasherSink;
 
 internal struct MapItem<Key, Value>
 {

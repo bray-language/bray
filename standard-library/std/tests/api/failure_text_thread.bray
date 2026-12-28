@@ -2,7 +2,6 @@
 module bray.standard_library_tests.failure_text;
 
 using std.collection;
-using std.hash;
 using std.thread;
 
 @test

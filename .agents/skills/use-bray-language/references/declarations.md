@@ -168,14 +168,14 @@ union Packet<T>
 
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 }
 
 impl Header(Equatable<Header>)
 {
-    func equals(pos other: &Header) -> bool
+    func equals(pos rhs: &Header) -> bool
     {
-        return self.magic == other.magic;
+        return self.magic == rhs.magic;
     }
 }
 ```

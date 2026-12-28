@@ -269,6 +269,12 @@ The recognized declarations under `std.string` are:
 
 `Utf8Error.InvalidEncoding` has ordinal zero.
 
+The recognized declarations under `std.format` are the implementations of `Format<Destination>` for `bool`, `char`,
+`string`, and every integer, real, and complex type.
+
+The recognized declarations under `std.hash` are the implementations of `Hashable<Sink>` for `bool`, `char`, `string`,
+and every integer type.
+
 The recognized declarations under `std.character` are:
 
 - `Utf8Encoding`, its internal `bytes` and `length` fields, and its public `as_slice` member,

@@ -28,7 +28,7 @@ A trait implementation can be unnamed or named. An unnamed trait implementation 
 ```bray
 impl Point(Equatable<Point>)
 {
-    func equals(pos other: &Self) -> bool
+    func equals(pos rhs: &Self) -> bool
     {
         ...
     }
@@ -40,7 +40,7 @@ A named trait implementation is written as `impl ImplementationName = Implementi
 ```bray
 impl PointEquatable = Point(Equatable<Point>)
 {
-    func equals(pos other: &Self) -> bool
+    func equals(pos rhs: &Self) -> bool
     {
         ...
     }
@@ -68,7 +68,7 @@ For a generic implementing subject:
 ```bray
 impl BufferEquatable = Buffer<T>(Equatable<Buffer<T>>)
 {
-    func equals(pos other: &Self) -> bool
+    func equals(pos rhs: &Self) -> bool
     {
         ...
     }
@@ -183,7 +183,7 @@ In a trait implementation, member definitions fulfill members of the implemented
 ```bray
 impl Point(Equatable<Point>)
 {
-    func equals(pos other: &Self) -> bool
+    func equals(pos rhs: &Self) -> bool
     {
         ...
     }
@@ -462,7 +462,7 @@ Trait generic parameter lists use the same type-parameter and const-parameter sy
 ```bray
 trait Equatable<Other>
 {
-    func equals(pos other: &Other) -> bool;
+    func equals(pos rhs: &Other) -> bool;
 }
 ```
 
@@ -471,7 +471,7 @@ A trait implementation supplies a concrete trait application.
 ```bray
 impl Point(Equatable<Point>)
 {
-    func equals(pos other: &Point) -> bool
+    func equals(pos rhs: &Point) -> bool
     {
         ...
     }
@@ -484,7 +484,7 @@ A generic implementation can satisfy a parameterized set of trait applications.
 impl BufferEquatable = Buffer<T>(Equatable<Buffer<T>>)
     with(T: Equatable<T>)
 {
-    func equals(pos other: &Buffer<T>) -> bool
+    func equals(pos rhs: &Buffer<T>) -> bool
     {
         ...
     }
@@ -1421,7 +1421,9 @@ A package dependency does not silently make dependency implementations participa
 same holds for the implementations of its own dependencies.
 
 [Built-in implementations](../built-ins-and-standard-library/built-in-trait-implementations.md) participate in every
-coherence domain without a `using` declaration.
+coherence domain without a `using` declaration. So do the
+[recognized implementations](../built-ins-and-standard-library/standard-library-recognition.md) of the standard library,
+in every package that depends on it.
 
 A generic type of a dependency keeps the implementations that the dependency selected for its trait constraints. They
 don't have to participate in the dependent coherence domain, as
