@@ -1,5 +1,5 @@
 use crate::{
-    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, InterfaceSymbolId, PackageIdentity, SymbolKind, SymbolName,
+    AnySymbolId, ImportedInterfaceId, InterfaceSymbolId, PackageIdentity, SymbolKind, SymbolName,
     SymbolRelationshipKind,
 };
 
@@ -55,17 +55,15 @@ pub enum ImportedSymbolSkeletonBuildError {
     MissingContainment(AnySymbolId),
     /// More than one typed relationship claims the same contained member.
     DuplicateContainment(AnySymbolId),
-    /// A lookup owner is missing from its interface surface.
-    LookupOwnerOutOfBounds {
-        /// Interface containing the malformed lookup.
+    /// The owner or the target of a lookup is missing from its interface surface.
+    LookupSymbolOutOfBounds {
+        /// Interface that should contain the symbol.
         interface: ImportedInterfaceId,
-        /// Missing interface-local owner.
-        owner: InterfaceSymbolId,
+        /// Missing interface-local owner or target.
+        symbol: InterfaceSymbolId,
     },
     /// A non-package, non-module symbol owns an exported ordinary-name surface.
     InvalidLookupOwner(AnySymbolId),
-    /// A lookup target does not resolve through the complete external-key map.
-    MissingLookupTarget(ExternalSymbolKey),
     /// One owner exports the same ordinary name more than once.
     DuplicateLookupName {
         /// Remapped package or module owner.

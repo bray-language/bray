@@ -15,7 +15,27 @@ An iteration source is resolved in one of three access modes:
 - mutable iteration,
 - consuming iteration.
 
-The unmarked source form selects shared iteration.
+The form of an unmarked source selects the mode, and its type has no influence:
+
+- An [access path](../ownership-and-borrowing/storage-and-access-paths.md) selects shared iteration. Something still
+  names the source after the iteration.
+- Any other expression selects consuming iteration. No access path names its value, so nothing could use the value
+  after the iteration.
+
+```bray
+for name in names
+{
+    inspect(name.*);
+}
+
+for name in make_names()
+{
+    take(name);
+}
+```
+
+Here `names` is a local binding and `make_names()` returns an array of strings. The first loop borrows `names` and binds
+a `&string` in each iteration. The second loop consumes the result of the call and binds a `string`.
 
 Shared iteration evaluates the source expression once, creates a shared borrow for the duration of the iteration, and
 requires the selected subject to satisfy `Iterable`:
@@ -34,7 +54,7 @@ path:
 &mut SourceType: Iterable
 ```
 
-The source form marked with `move` selects consuming iteration.
+The source form marked with `move` selects consuming iteration for every source.
 
 Consuming iteration evaluates the source expression once, moves the resulting value into the iteration cursor, and
 requires the source type itself to satisfy `Iterable`:

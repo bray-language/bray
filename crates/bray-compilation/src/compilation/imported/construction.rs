@@ -183,7 +183,7 @@ fn interface_symbol_graph_interface(
     match error {
         Error::DuplicateInterface(interface)
         | Error::RelationshipSymbolOutOfBounds { interface, .. }
-        | Error::LookupOwnerOutOfBounds { interface, .. } => Some(*interface),
+        | Error::LookupSymbolOutOfBounds { interface, .. } => Some(*interface),
         _ => None,
     }
 }
@@ -238,19 +238,16 @@ fn interface_symbol_graph_problem(
             symbol: symbol.symbol_id().raw(),
             kind: diagnostic_symbol_kind(symbol.kind()),
         },
-        Error::LookupOwnerOutOfBounds { interface, owner } => {
-            DiagnosticInterfaceSymbolGraphProblem::LookupOwnerOutOfBounds {
+        Error::LookupSymbolOutOfBounds { interface, symbol } => {
+            DiagnosticInterfaceSymbolGraphProblem::LookupSymbolOutOfBounds {
                 interface: interface.raw(),
-                owner: owner.raw(),
+                symbol: symbol.raw(),
             }
         }
         Error::InvalidLookupOwner(owner) => DiagnosticInterfaceSymbolGraphProblem::InvalidLookupOwner {
             owner: owner.symbol_id().raw(),
             kind: diagnostic_symbol_kind(owner.kind()),
         },
-        Error::MissingLookupTarget(key) => {
-            DiagnosticInterfaceSymbolGraphProblem::MissingLookupTarget(diagnostic_external_symbol_identity(&key))
-        }
         Error::DuplicateLookupName { owner, name } => DiagnosticInterfaceSymbolGraphProblem::DuplicateLookupName {
             owner: owner.symbol_id().raw(),
             name: bray_diagnostics::DiagnosticName::of(&name),

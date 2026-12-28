@@ -158,11 +158,11 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
                 problem_text("symbol_kind", kind.as_str()),
             ],
         ),
-        Problem::LookupOwnerOutOfBounds { interface, owner } => problem(
-            "lookup_owner_out_of_bounds",
+        Problem::LookupSymbolOutOfBounds { interface, symbol } => problem(
+            "lookup_symbol_out_of_bounds",
             [
                 problem_count("interface", *interface),
-                problem_count("owner", *owner),
+                problem_count("symbol", *symbol),
             ],
         ),
         Problem::InvalidLookupOwner { owner, kind } => problem(
@@ -172,9 +172,6 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
                 problem_text("symbol_kind", kind.as_str()),
             ],
         ),
-        Problem::MissingLookupTarget(identity) => {
-            problem("missing_lookup_target", [problem_symbol_identity("identity", identity)])
-        }
         Problem::DuplicateLookupName { owner, name } => problem(
             "duplicate_lookup_name",
             [

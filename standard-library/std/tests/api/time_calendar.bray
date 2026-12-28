@@ -135,14 +135,14 @@ func dates_and_times_round_trip_through_text()
         "-032767-01-01",
     ]
     {
-        assert(parsed_date(text.*).to_iso8601() == text.*);
+        assert(parsed_date(text).to_iso8601() == text);
     }
 
     for text in ["00:00:00", "23:59:59.999999999", "12:34:56.125", "12:34:56.000000001"]
     {
-        let time: Result<std.time.TimeOfDay, std.time.ParseError> = std.time.TimeOfDay.parse(text);
+        let time: Result<std.time.TimeOfDay, std.time.ParseError> = std.time.TimeOfDay.parse(&text);
 
-        assert(std.testing.assert_ok<std.time.TimeOfDay, std.time.ParseError>(time).to_iso8601() == text.*);
+        assert(std.testing.assert_ok<std.time.TimeOfDay, std.time.ParseError>(time).to_iso8601() == text);
     }
 }
 

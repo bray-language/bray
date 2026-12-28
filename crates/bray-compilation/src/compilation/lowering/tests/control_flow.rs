@@ -957,16 +957,16 @@ fn generator_iteration_lowers_selected_cursor_operations() {
 fn completing_and_panicking_iteration_sources_check_and_lower() {
     let consumers = [
         "for value in produce() {}",
-        "for value in move produce() {}",
         "_ = { each value in produce() { yield value; } };",
-        "_ = { each value in move produce() { yield value; } };",
+        "for value in mut produce() {}",
+        "_ = { each value in mut produce() { yield value; } };",
         "_ = all(produce());",
         "_ = any(produce());",
     ];
 
     for (ty, ready, statements) in [
         ("Items", "return Items {};", &consumers[..]),
-        ("Range<i32>", "return 0..2;", &consumers[..4]),
+        ("Range<i32>", "return 0..2;", &consumers[..2]),
     ] {
         for statement in statements {
             for production in [ready, "panic(\"source failure\");"] {
@@ -976,7 +976,7 @@ fn completing_and_panicking_iteration_sources_check_and_lower() {
                         module app;
                         struct Items {{}}
                         struct IterationCursor {{}}
-                        impl &Items(Iterable) {{
+                        impl &mut Items(Iterable) {{
                             type Element = bool;
                             type Cursor = IterationCursor;
                             consume func iterate() -> IterationCursor {{ return IterationCursor {{}}; }}
@@ -1016,31 +1016,37 @@ fn completing_and_panicking_iteration_sources_check_and_lower() {
 
 #[test]
 fn temporary_generator_iteration_evaluates_its_producer() {
-    for consume in [
-        "for value in ({ each item in 0..9 { produced += 1; yield true; } }) {}",
-        "for value in move ({ each item in 0..9 { produced += 1; yield true; } }) {}",
-    ] {
-        let source =
-            format!("module app; func main() {{ let mut produced: i32 = 0; {consume} assert(produced == 9); }}");
+    let compilation = compilation(
+        "module app;
+        func main()
+        {
+            let mut produced: i32 = 0;
 
-        let compilation = compilation(&source);
+            for value in ({ each item in 0..9 { produced += 1; yield true; } }) {}
 
-        assert!(
-            !compilation.check_diagnostics().has_errors(),
-            "{source}: {:?}",
-            compilation.check_diagnostics()
-        );
+            assert(produced == 9);
+        }",
+    );
 
-        let result = compilation
-            .lowered_unit(source_callable_body_key(&compilation))
-            .expect("temporary generator consumer lowers");
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
-        let mir = lowered_mir(&result);
+    let result = compilation
+        .lowered_unit(source_callable_body_key(&compilation))
+        .expect("temporary generator consumer lowers");
 
-        assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
-            MirOperationKind::Memory(memory) if matches!(memory.kind(), bray_bound_tree::CheckedMemoryOperationKind::RawBufferPush { .. }))),
-            "{consume} evaluates its producer before accessing the iterable: {mir:?}");
-    }
+    let mir = lowered_mir(&result);
+
+    assert!(
+        mir.operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), MirOperationKind::Memory(memory)
+                if matches!(memory.kind(), bray_bound_tree::CheckedMemoryOperationKind::RawBufferPush { .. }))),
+        "the loop evaluates its producer before it accesses the generator: {mir:?}"
+    );
 }
 
 #[test]

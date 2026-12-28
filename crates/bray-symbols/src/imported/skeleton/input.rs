@@ -3,23 +3,24 @@ use std::sync::Arc;
 use bray_base::shared_slice;
 
 use crate::{
-    CallablePosition, ExternalSymbolKey, ImportedInterfaceId, ImportedPackageIdentitySurface, InterfaceSymbolId,
+    CallablePosition, ImportedInterfaceId, ImportedPackageIdentitySurface, ImportedSemanticAddress, InterfaceSymbolId,
     MemberVisibility, SymbolName, SymbolRelationshipKind,
 };
 
-/// One owner-relative relationship in an imported interface surface.
+/// One ordered typed relationship between interface-local symbols.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedSymbolRelationship {
+pub struct SymbolRelationship {
     kind: SymbolRelationshipKind,
     owner: InterfaceSymbolId,
-    member: InterfaceSymbolId,
+    // The members of an owner stay in the order of their declarations.
     ordinal: u32,
+    member: InterfaceSymbolId,
     position: CallablePosition,
     allows_mutation: bool,
 }
 
-impl ImportedSymbolRelationship {
-    /// Creates one imported typed relationship.
+impl SymbolRelationship {
+    /// Creates one owner-relative typed relationship.
     pub const fn new(
         kind: SymbolRelationshipKind,
         owner: InterfaceSymbolId,
@@ -81,12 +82,12 @@ impl ImportedSymbolRelationship {
     }
 }
 
-/// One exported ordinary-name edge with its target reduced to stable semantic identity.
+/// One exported ordinary-name edge with the interface that defines its target.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ImportedLookupEdge {
     owner: InterfaceSymbolId,
     name: SymbolName,
-    target: ExternalSymbolKey,
+    target: ImportedSemanticAddress,
     visibility: MemberVisibility,
 }
 
@@ -95,7 +96,7 @@ impl ImportedLookupEdge {
     pub const fn new(
         owner: InterfaceSymbolId,
         name: SymbolName,
-        target: ExternalSymbolKey,
+        target: ImportedSemanticAddress,
         visibility: MemberVisibility,
     ) -> Self {
         Self { owner, name, target, visibility }
@@ -116,9 +117,9 @@ impl ImportedLookupEdge {
         self.visibility
     }
 
-    /// Returns the defining target identity.
-    pub const fn target(&self) -> &ExternalSymbolKey {
-        &self.target
+    /// Returns the defining interface of the target and its position there.
+    pub const fn target(&self) -> ImportedSemanticAddress {
+        self.target
     }
 }
 
@@ -127,7 +128,7 @@ impl ImportedLookupEdge {
 pub struct ImportedSymbolSkeletonInput {
     interface: ImportedInterfaceId,
     symbols: ImportedPackageIdentitySurface,
-    relationships: Arc<[ImportedSymbolRelationship]>,
+    relationships: Arc<[SymbolRelationship]>,
     lookups: Arc<[ImportedLookupEdge]>,
 }
 
@@ -136,13 +137,13 @@ impl ImportedSymbolSkeletonInput {
     pub fn new(
         interface: ImportedInterfaceId,
         symbols: ImportedPackageIdentitySurface,
-        relationships: impl IntoIterator<Item = ImportedSymbolRelationship>,
+        relationships: Arc<[SymbolRelationship]>,
         lookups: impl IntoIterator<Item = ImportedLookupEdge>,
     ) -> Self {
         Self {
             interface,
             symbols,
-            relationships: shared_slice(relationships),
+            relationships,
             lookups: shared_slice(lookups),
         }
     }
@@ -158,7 +159,7 @@ impl ImportedSymbolSkeletonInput {
     }
 
     /// Returns typed relationships supplied by the interface.
-    pub fn relationships(&self) -> &[ImportedSymbolRelationship] {
+    pub fn relationships(&self) -> &[SymbolRelationship] {
         &self.relationships
     }
 
@@ -171,8 +172,8 @@ impl ImportedSymbolSkeletonInput {
 #[cfg(test)]
 mod tests {
     use crate::{
-        ImportedInterfaceId, ImportedLookupEdge, ImportedSymbolRelationship, ImportedSymbolSkeletonInput,
-        InterfaceSymbolId, SymbolRelationshipKind,
+        ImportedInterfaceId, ImportedLookupEdge, ImportedSemanticAddress, ImportedSymbolSkeletonInput,
+        InterfaceSymbolId, SymbolRelationship, SymbolRelationshipKind,
     };
 
     use super::super::test_support::{interface_fixture, symbol_name};
@@ -188,13 +189,13 @@ mod tests {
         assert_eq!(
             fixture.input.relationships(),
             [
-                ImportedSymbolRelationship::new(
+                SymbolRelationship::new(
                     SymbolRelationshipKind::PackageModule,
                     InterfaceSymbolId::new(0),
                     InterfaceSymbolId::new(1),
                     0,
                 ),
-                ImportedSymbolRelationship::new(
+                SymbolRelationship::new(
                     SymbolRelationshipKind::ModuleMember,
                     InterfaceSymbolId::new(1),
                     InterfaceSymbolId::new(2),
@@ -208,7 +209,7 @@ mod tests {
             [ImportedLookupEdge::new(
                 InterfaceSymbolId::new(1),
                 symbol_name("run"),
-                fixture.function_key,
+                ImportedSemanticAddress::new(ImportedInterfaceId::new(6), InterfaceSymbolId::new(2)),
                 crate::MemberVisibility::Public,
             )]
         );
@@ -219,7 +220,7 @@ mod tests {
         fn assert_send_sync<T: Send + Sync>() {}
 
         assert_send_sync::<ImportedSymbolSkeletonInput>();
-        assert_send_sync::<ImportedSymbolRelationship>();
+        assert_send_sync::<SymbolRelationship>();
         assert_send_sync::<ImportedLookupEdge>();
     }
 }

@@ -41,8 +41,8 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             "{} symbol {symbol} has more than one containment relationship",
             format_english_interface_symbol_kind(*kind)
         ),
-        Problem::LookupOwnerOutOfBounds { interface, owner } => {
-            format!("lookup in loaded interface {interface} references missing owner record {owner}")
+        Problem::LookupSymbolOutOfBounds { interface, symbol } => {
+            format!("an exported name refers to missing symbol record {symbol} in loaded interface {interface}")
         }
         Problem::InvalidLookupOwner { owner, kind } => {
             format!(
@@ -50,10 +50,6 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
                 format_english_interface_symbol_kind(*kind)
             )
         }
-        Problem::MissingLookupTarget(identity) => format!(
-            "exported lookup target {} is not defined by the loaded interfaces",
-            format_english_interface_symbol_identity(identity)
-        ),
         Problem::DuplicateLookupName { owner, name } => {
             format!(
                 "lookup owner {owner} exports name {} more than once",

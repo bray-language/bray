@@ -37,13 +37,13 @@ trusted func the_report_of_a_failed_start_names_its_cause()
         {
             stage = 2,
             category = 12,
-            native_code = code.*
+            native_code = code
         };
 
         let report = bray_runtime_bootstrap.bray.runtime.bootstrap.worker.failure_report(&failure);
 
         assert(report.cause == 6 && report.primary_present == 1);
-        assert(report.worker_stage == 2 && report.worker_category == 12 && report.worker_native_code == code.*);
+        assert(report.worker_stage == 2 && report.worker_category == 12 && report.worker_native_code == code);
         assert(report.message_length == 0);
     }
 }

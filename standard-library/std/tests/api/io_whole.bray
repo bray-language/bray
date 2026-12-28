@@ -404,7 +404,7 @@ func io_errors_can_be_counted_by_what_they_say()
 
     for error in [missing, ended, missing]
     {
-        counts.get_or_insert(error.*, 0).* += 1;
+        counts.get_or_insert(error, 0).* += 1;
     }
 
     assert(counts.get(&missing, default = &0) == 2);

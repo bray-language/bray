@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedSymbolRelationship,
+    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedSemanticAddress,
     ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId,
     PackageIdentity,
 };
@@ -162,13 +163,6 @@ impl<'surface> ImportedInterfaceSymbolResolver<'surface> {
         Self { current, package_index, symbols, compiler_known }
     }
 
-    fn resolve_external_key(
-        &self,
-        reference: &InterfaceSymbolReference,
-    ) -> Result<ExternalSymbolKey, ImportedSymbolConstructionError> {
-        lookup_target_key(self.current, &self.package_index, reference)
-    }
-
     fn resolve_compiler_known(&self, reference: &crate::CompilerKnownSymbolReference) -> Option<AnySymbolId> {
         self.compiler_known
             .get(reference.key())
@@ -183,9 +177,9 @@ impl crate::InterfaceSymbolResolver for ImportedInterfaceSymbolResolver<'_> {
             return self.resolve_compiler_known(reference);
         }
 
-        let key = self.resolve_external_key(reference).ok()?;
+        let address = lookup_target(self.current, &self.package_index, reference).ok()?;
 
-        self.symbols.symbol_by_external_key(&key)
+        self.symbols.symbol_by_address(address)
     }
 }
 
@@ -249,28 +243,12 @@ fn construction_input(
     loaded: LoadedInterfaceSurface<'_>,
     package_index: &BTreeMap<PackageIdentity, LoadedInterfaceSurface<'_>>,
 ) -> Result<ImportedSymbolSkeletonInput, ImportedSymbolConstructionError> {
-    let relationships = loaded.surface().relationships().iter().map(|relationship| {
-        let imported = ImportedSymbolRelationship::new(
-            relationship.kind(),
-            relationship.owner(),
-            relationship.member(),
-            relationship.ordinal(),
-        )
-        .with_position(relationship.position());
-
-        if relationship.allows_mutation() {
-            imported.with_mutation()
-        } else {
-            imported
-        }
-    });
-
     let lookups = loaded
         .surface()
         .exports()
         .iter()
         .map(|edge| {
-            let target = lookup_target_key(loaded, package_index, edge.target())?;
+            let target = lookup_target(loaded, package_index, edge.target())?;
 
             Ok(ImportedLookupEdge::new(
                 edge.owner(),
@@ -284,22 +262,22 @@ fn construction_input(
     Ok(ImportedSymbolSkeletonInput::new(
         loaded.interface(),
         loaded.surface().symbols().clone(),
-        relationships,
+        Arc::clone(loaded.surface().relationships()),
         lookups,
     ))
 }
 
-fn lookup_target_key(
+fn lookup_target(
     loaded: LoadedInterfaceSurface<'_>,
     package_index: &BTreeMap<PackageIdentity, LoadedInterfaceSurface<'_>>,
     target: &InterfaceSymbolReference,
-) -> Result<ExternalSymbolKey, ImportedSymbolConstructionError> {
+) -> Result<ImportedSemanticAddress, ImportedSymbolConstructionError> {
     match target {
         InterfaceSymbolReference::Local(symbol) => loaded
             .surface()
             .symbols()
             .symbol(*symbol)
-            .map(|identity| identity.key().clone())
+            .map(|_| ImportedSemanticAddress::new(loaded.interface(), *symbol))
             .ok_or(ImportedSymbolConstructionError::SymbolOutOfBounds {
                 interface: loaded.interface(),
                 symbol: *symbol,
@@ -322,15 +300,15 @@ fn lookup_target_key(
                 });
             };
 
-            if defining.surface().symbols().symbol_by_external_key(key).is_none() {
+            let Some(symbol) = defining.surface().symbols().symbol_by_external_key(key) else {
                 return Err(ImportedSymbolConstructionError::MissingDependencySymbol {
                     importing: loaded.interface(),
                     package: reference.package().clone(),
                     key: key.clone(),
                 });
-            }
+            };
 
-            Ok(key.clone())
+            Ok(ImportedSemanticAddress::new(defining.interface(), symbol))
         }
         InterfaceSymbolReference::CompilerKnown(reference) => {
             Err(ImportedSymbolConstructionError::CompilerKnownExportTarget {
