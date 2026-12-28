@@ -128,7 +128,7 @@ the returned owner. `File.close` and `Directory.close`, including their asynchro
 return the error of the platform. When an owner ends without `close`, its finalizer releases the resource and
 [reports](async-and-concurrency/cancellation.md#cleanup-reports) an error from the platform.
 
-`File.open` opens a file that exists for reading, unless its options say otherwise.
+Without options, `File.open` opens an existing file for reading.
 
 `std.fs.read` returns the whole content of a file. `std.fs.write` creates a file with the given content or replaces the
 content of a file that exists. It empties the file first and then writes from its start. Until it returns, others can
@@ -145,7 +145,8 @@ request.
 
 `std.fs.entries` returns all entries of a directory in one list, ordered by the target path ordering of their names. The
 whole list is in memory at once. `Directory` returns the entries one by one in an order that the target chooses, and is
-meant for large directories. The name of an entry is relative to its directory.
+meant for large directories. The name of an entry is relative to its directory. Its metadata describes the entry itself.
+For a symbolic link, that is the link and not its target.
 
 ## Process context
 

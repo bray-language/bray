@@ -14,9 +14,10 @@ func read(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
     let mut content: std.bytes.Buffer = std.bytes.Buffer();
     let mut filled: usize = 0;
 
-    // The size is only a hint. The file can change meanwhile, and some files of the system claim to be empty. One more
-    // byte shows the end of the file without another growth.
-    content.resize(new_length = (try file.metadata()).bytes as usize + 1);
+    // The size is only a hint, because the file can change meanwhile. Some files of the system claim to be empty and
+    // return their content only to the first read, so that read is never small. The room beyond the size shows the end
+    // of the file without another growth.
+    content.resize(new_length = (try file.metadata()).bytes as usize + MINIMUM_GROWTH);
 
     loop
     {
@@ -90,7 +91,7 @@ func entries(pos path: &std.path.Path) -> Result<std.collection.List<DirectoryEn
         entries = found.as_slice_mut(),
     };
 
-    order.sort_stable();
+    order.sort_unstable();
 
     return Ok(found);
 }

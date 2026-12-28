@@ -9,6 +9,8 @@ struct DirectoryEntry
 {
     /// The name of the entry in its directory. `directory.join(&entry.name)` is its path.
     name: std.path.Path;
+
+    /// Describes the entry itself. For a symbolic link that is the link and not its target.
     metadata: FileMetadata;
 }
 
@@ -55,7 +57,7 @@ struct Directory
     /// Returns the next entry, in an order that the system chooses, or `none` after the last one.
     mut func next() -> Result<DirectoryEntry?, std.io.IoError>
     {
-        return directory_next(&self);
+        return directory_next(&mut self);
     }
 
     mut async func next_async() -> Result<DirectoryEntry?, std.io.IoError>
@@ -196,10 +198,10 @@ trusted internal func directory_entry_from_buffer(
     );
 }
 
-trusted internal func directory_next(pos directory: &Directory) -> Result<DirectoryEntry?, std.io.IoError>
+trusted internal func directory_next(pos directory: &mut Directory) -> Result<DirectoryEntry?, std.io.IoError>
     uses(raw_memory, unchecked_init)
 {
-    let handle: u64 = try open_directory_handle(directory);
+    let handle: u64 = try open_directory_handle(&directory.*);
     let mut inline_bytes: [u8; 1024] = [0; 1024];
     let initial: (u32, usize, PlatformFileMetadata) = try trusted read_directory_entry(handle, &mut inline_bytes[..]);
 

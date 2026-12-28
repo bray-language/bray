@@ -1,6 +1,7 @@
 trusted module std.fs;
 
 using std.format;
+using std.hash;
 using std.path;
 using std.time;
 
@@ -9,6 +10,15 @@ impl FileKindEquatable = FileKind(Equatable<FileKind>)
     func equals(pos rhs: &FileKind) -> bool
     {
         return file_kind_value(self) == file_kind_value(rhs.*);
+    }
+}
+
+impl FileKindHashable = FileKind(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink)
+    {
+        file_kind_value(self)(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -46,6 +56,15 @@ impl FileAccessEquatable = FileAccess(Equatable<FileAccess>)
     }
 }
 
+impl FileAccessHashable = FileAccess(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink)
+    {
+        file_access_value(self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
 internal func file_access_text(pos value: &FileAccess) -> string
 {
     return match value
@@ -78,6 +97,15 @@ impl FileCreationEquatable = FileCreation(Equatable<FileCreation>)
     func equals(pos rhs: &FileCreation) -> bool
     {
         return file_creation_value(self) == file_creation_value(rhs.*);
+    }
+}
+
+impl FileCreationHashable = FileCreation(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink)
+    {
+        file_creation_value(self)(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -117,6 +145,16 @@ impl OpenOptionsEquatable = OpenOptions(Equatable<OpenOptions>)
     }
 }
 
+impl OpenOptionsHashable = OpenOptions(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink)
+    {
+        self.access(std.hash.Hashable<Sink>).contribute(sink);
+        self.creation(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
 impl OpenOptionsFormat = OpenOptions(std.format.Format<Destination>)
     with(Destination: std.format.Sink)
 {
@@ -140,6 +178,21 @@ impl FileMetadataEquatable = FileMetadata(Equatable<FileMetadata>)
     func equals(pos rhs: &FileMetadata) -> bool
     {
         return self.kind == rhs.kind && self.bytes == rhs.bytes && self.modified == rhs.modified;
+    }
+}
+
+impl FileMetadataHashable = FileMetadata(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink)
+    {
+        self.kind(std.hash.Hashable<Sink>).contribute(sink);
+        self.bytes(std.hash.Hashable<Sink>).contribute(sink);
+
+        if let ?modified = self.modified
+        {
+            modified(std.hash.Hashable<Sink>).contribute(sink);
+        }
     }
 }
 
@@ -175,6 +228,16 @@ impl DirectoryEntryEquatable = DirectoryEntry(Equatable<DirectoryEntry>)
     func equals(pos rhs: &DirectoryEntry) -> bool
     {
         return self.name == rhs.name && self.metadata == rhs.metadata;
+    }
+}
+
+impl DirectoryEntryHashable = DirectoryEntry(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink)
+    {
+        self.name(std.hash.Hashable<Sink>).contribute(sink);
+        self.metadata(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

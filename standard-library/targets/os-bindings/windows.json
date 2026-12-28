@@ -179,10 +179,22 @@
           "value": 16
         },
         {
+          "name": "FILE_ATTRIBUTE_HIDDEN",
+          "native": "FILE_ATTRIBUTE_HIDDEN",
+          "type": "u32",
+          "value": 2
+        },
+        {
           "name": "FILE_ATTRIBUTE_NORMAL",
           "native": "FILE_ATTRIBUTE_NORMAL",
           "type": "u32",
           "value": 128
+        },
+        {
+          "name": "FILE_ATTRIBUTE_SYSTEM",
+          "native": "FILE_ATTRIBUTE_SYSTEM",
+          "type": "u32",
+          "value": 4
         },
         {
           "name": "FILE_BEGIN",

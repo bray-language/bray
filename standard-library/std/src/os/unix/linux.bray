@@ -7,6 +7,10 @@ using std.memory.function;
 using std.numeric;
 using std.os.linux;
 
+const AT_SYMLINK_NOFOLLOW: i32 = std.os.linux.AT_SYMLINK_NOFOLLOW;
+
+const ENOENT: i32 = std.os.linux.ENOENT;
+
 const O_APPEND: i32 = std.os.linux.O_APPEND;
 
 const O_CLOEXEC: i32 = std.os.linux.O_CLOEXEC;

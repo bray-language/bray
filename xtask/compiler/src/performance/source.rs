@@ -348,16 +348,6 @@ func path(pos text: string) -> std.path.Path
     return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&text));
 }
 
-func create_file(pos name: &std.path.Path) -> Result<unit, std.io.IoError>
-{
-    let options: std.fs.OpenOptions = std.fs.OpenOptions(
-        access = std.fs.FileAccess.Write, creation = std.fs.FileCreation.CreateNew,
-    );
-    let mut file: std.fs.File = try std.fs.File.open(name, options = options);
-    std.testing.assert_ok<unit, std.io.IoError>(file.close());
-    return Ok(unit);
-}
-
 func main() -> Result<unit, std.io.IoError>
 {
     let directory: std.path.Path = path("bray-performance-listing");
@@ -370,14 +360,14 @@ func main() -> Result<unit, std.io.IoError>
     let g: std.path.Path = path("bray-performance-listing/g");
     let h: std.path.Path = path("bray-performance-listing/h");
     try std.fs.create_directory(&directory);
-    try create_file(&a);
-    try create_file(&b);
-    try create_file(&c);
-    try create_file(&d);
-    try create_file(&e);
-    try create_file(&f);
-    try create_file(&g);
-    try create_file(&h);
+    try std.fs.write(&a, &b""[..]);
+    try std.fs.write(&b, &b""[..]);
+    try std.fs.write(&c, &b""[..]);
+    try std.fs.write(&d, &b""[..]);
+    try std.fs.write(&e, &b""[..]);
+    try std.fs.write(&f, &b""[..]);
+    try std.fs.write(&g, &b""[..]);
+    try std.fs.write(&h, &b""[..]);
     let mut rounds: usize = 0;
     let mut count: usize = 0;
     while rounds < 128

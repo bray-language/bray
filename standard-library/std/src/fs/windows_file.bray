@@ -191,14 +191,33 @@ trusted internal func prepare_file_open(
     {
         case Ok(terminated_path)
         {
+            let path_text: DataPointer<u16> = trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer);
+            let mut attributes: u32 = std.os.windows.FILE_ATTRIBUTE_NORMAL;
+
+            // Windows replaces the content of a hidden or system file only when the call names the same attributes.
+            if options.creation >= 3
+            {
+                let mut storage: [u64; 5] = [0; 5];
+
+                let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
+                    std.memory.address_of_mut<u64>(&mut storage[0])
+                );
+
+                if trusted std.os.windows.get_file_attributes_ex_w(path_text, information_level = 0, data = data) != 0
+                {
+                    attributes |= internal windows_data_u32(&storage[..], offset = 0) &
+                        (std.os.windows.FILE_ATTRIBUTE_HIDDEN | std.os.windows.FILE_ATTRIBUTE_SYSTEM);
+                }
+            }
+
             let native_handle: DataPointer<u8> = trusted std.os.windows.create_file_w(
-                trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer),
+                path_text,
                 access = access,
                 share = std.os.windows.FILE_SHARE_READ | std.os.windows.FILE_SHARE_WRITE |
                     std.os.windows.FILE_SHARE_DELETE,
                 security = std.memory.null<u8>(),
                 creation = creation,
-                attributes = std.os.windows.FILE_ATTRIBUTE_NORMAL,
+                attributes = attributes,
                 template_file = std.memory.null<u8>(),
             );
 

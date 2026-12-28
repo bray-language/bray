@@ -19,7 +19,7 @@ struct File
     /// Evidence that this file alone closes its handle.
     trusted predicate owned(value: &File);
 
-    /// Opens a file. Without `options`, it opens a file that exists for reading.
+    /// Opens a file. Without `options`, it opens an existing file for reading.
     construct open(pos path: &std.path.Path, options: OpenOptions = OpenOptions()) -> Result<Self, std.io.IoError>
     {
         return acquire(path, options = options);

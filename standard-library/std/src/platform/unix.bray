@@ -594,14 +594,31 @@ trusted internal func prepare_descriptor_read(
     }
 
     let requested: usize = internal descriptor_request_length(length);
-    let count: isize = trusted std.os.unix.read(descriptor, destination = destination, length = requested);
 
-    if count < 0
+    loop
     {
-        return (unix_error_status(), 0);
-    }
+        let count: isize = trusted std.os.unix.read(descriptor, destination = destination, length = requested);
 
-    return (internal success_status(), std.numeric.truncate_to<u64>(count));
+        if count >= 0
+        {
+            return (internal success_status(), std.numeric.truncate_to<u64>(count));
+        }
+
+        let status: PlatformStatus = unix_error_status();
+
+        // A signal handler can interrupt the call before it transfers anything. That isn't a failure of the stream.
+        if !is_interrupted_status(status)
+        {
+            return (status, 0);
+        }
+
+        // An interrupted call has not used the memory.
+        let unchanged = trusted lambda(pos destination: DataPointer<u8>, pos requested: usize)
+            ensures(requested == 0 || trusted core.memory.valid_write<u8>(pointer = destination, count = requested))
+            executes(pure, total) {};
+
+        unchanged(destination, requested);
+    }
 }
 
 trusted internal func descriptor_write(
@@ -657,14 +674,34 @@ trusted internal func prepare_descriptor_write(
     }
 
     let requested: usize = internal descriptor_request_length(length);
-    let count: isize = trusted std.os.unix.write(descriptor, source = source, length = requested);
 
-    if count < 0
+    loop
     {
-        return (unix_error_status(), 0);
-    }
+        let count: isize = trusted std.os.unix.write(descriptor, source = source, length = requested);
 
-    return (internal success_status(), std.numeric.truncate_to<u64>(count));
+        if count >= 0
+        {
+            return (internal success_status(), std.numeric.truncate_to<u64>(count));
+        }
+
+        let status: PlatformStatus = unix_error_status();
+
+        // A signal handler can interrupt the call before it transfers anything. That isn't a failure of the stream.
+        if !is_interrupted_status(status)
+        {
+            return (status, 0);
+        }
+
+        // An interrupted call has not used the memory.
+        let unchanged = trusted lambda(pos source: DataPointer<u8>, pos requested: usize)
+            ensures(
+                requested == 0 || trusted core.memory.valid_read<u8>(pointer = source, count = requested),
+                requested == 0 || trusted core.memory.initialized_range_as<u8>(pointer = source, count = requested),
+            )
+            executes(pure, total) {};
+
+        unchanged(source, requested);
+    }
 }
 
 internal const func descriptor_request_length(pos length: u64) -> usize

@@ -599,8 +599,15 @@ trusted internal func native_directory_next(
 
         let data: DataPointer<u8> = internal unix_status_storage(&mut storage);
 
-        if std.os.unix.file_status_at(descriptor, name, status = data, flags = 0) != 0
+        // The metadata describes the entry itself, so a link without a target is an entry like any other.
+        if std.os.unix.file_status_at(descriptor, name, status = data, flags = std.os.unix.AT_SYMLINK_NOFOLLOW) != 0
         {
+            // Another process has removed the entry since the directory was read.
+            if internal std.platform.unix_error_code() == std.os.unix.ENOENT
+            {
+                continue;
+            }
+
             return Error(internal unix_io_error());
         }
 
