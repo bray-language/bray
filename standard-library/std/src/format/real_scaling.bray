@@ -11,10 +11,10 @@ internal const NATIVE_REAL_POWER_BITS: i32 = 126;
 
 internal const WIDE_REAL_POWER_BITS: i32 = 249;
 
-// The powers of ten that scale a value of at most 64 bits, from the smallest one on.
-internal const NATIVE_REAL_POWER_MINIMUM: i32 = -292;
+// The powers of ten that scale a value of at most 64 bits, from the smallest one on. Reading needs the first ones.
+internal const NATIVE_REAL_POWER_MINIMUM: i32 = -342;
 
-internal const NATIVE_REAL_POWER_COUNT: usize = 617;
+internal const NATIVE_REAL_POWER_COUNT: usize = 667;
 
 internal const NATIVE_REAL_POWERS: [u128; NATIVE_REAL_POWER_COUNT] = native_real_powers();
 
@@ -22,7 +22,7 @@ internal const NATIVE_REAL_POWERS: [u128; NATIVE_REAL_POWER_COUNT] = native_real
 // table drops hold more than the error of all steps, so the table has the exact first bits plus one.
 internal const func native_real_powers() -> [u128; NATIVE_REAL_POWER_COUNT]
 {
-    let mut power: [u64; 4] = [2883559186704141713, 17707932047173570824, 11406441177766393374, 143815450788985272];
+    let mut power: [u64; 4] = [3991757617801281291, 9205209192254384669, 12980077076165771894, 134519370753013676];
     let mut powers: [u128; NATIVE_REAL_POWER_COUNT] = [0; NATIVE_REAL_POWER_COUNT];
 
     for index in 0..NATIVE_REAL_POWER_COUNT

@@ -1,6 +1,8 @@
 module std.numeric;
 
 using std.format;
+using std.memory;
+using std.order;
 
 /// Why a text isn't a number of the requested type.
 @copy
@@ -61,8 +63,7 @@ impl ParseErrorFormat = ParseError(std.format.Format<Destination>)
     }
 }
 
-/// Reads digits, which can follow a `+`, or a `-` if the type has negative numbers. Each step counts in `T`, so it
-/// notices at once when `T` can't hold the number.
+/// Reads digits, which can follow a `+`, or a `-` if the type has negative numbers.
 internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseError>
     with(T: Copyable, integer<T>())
 {
@@ -87,28 +88,73 @@ internal func parse_integer<T>(pos text: &string, radix: u8) -> Result<T, ParseE
 
     let base: T = wrap_to<T>(radix);
     let mut value: T = wrap_to<T>(0 as u8);
+    let unchecked_end: usize = std.order.minimum<usize>(count, start + always_fitting_digits<T>(radix));
 
-    for index in start..count
+    for byte in bytes[start..unchecked_end]
     {
-        let digit: u8 = match digit_value(bytes[index], radix = radix)
+        if let ?digit = digit_value(byte.*, radix = radix)
         {
-            case ?digit { yield digit; }
-            case none { return Error(ParseError.InvalidDigit(index)); }
-        };
+            value = wrapping_add<T>(wrapping_multiply<T>(value, base), wrap_to<T>(digit));
 
-        value = match shifted_number<T>(value, base = base, digit = wrap_to<T>(digit), is_negative = is_negative)
+            continue;
+        }
+
+        return Error(parse_failure(bytes, start = start, radix = radix));
+    }
+
+    if is_negative
+    {
+        value = wrapping_subtract<T>(wrap_to<T>(0 as u8), value);
+    }
+
+    for byte in bytes[unchecked_end..]
+    {
+        if let ?digit = digit_value(byte.*, radix = radix)
+            && let ?number = shifted_number<T>(
+                value,
+                base = base,
+                digit = wrap_to<T>(digit),
+                is_negative = is_negative
+            )
         {
-            case ?number { yield number; }
-            case none { return Error(overflow_error(bytes, start = index, radix = radix)); }
-        };
+            value = number;
+
+            continue;
+        }
+
+        return Error(parse_failure(bytes, start = start, radix = radix));
     }
 
     return Ok(value);
 }
 
-/// Returns the error for a number that is too large. A wrong digit after it comes first, so the error is the same for
-/// every type.
-internal func overflow_error(pos bytes: &[u8], start: usize, radix: u8) -> ParseError
+/// Returns a number of digits that never make a number too large for a type. A digit has at most four bits up to radix
+/// 16, and at most six bits up to radix 36. A signed type has one bit less for the digits.
+internal func always_fitting_digits<T>(pos radix: u8) -> usize
+    with(T: Copyable, integer<T>())
+{
+    let bits: usize = std.memory.size_of<T>() * 8;
+
+    let digits: usize = if radix <= 16
+    {
+        yield bits / 4;
+    }
+    else
+    {
+        yield bits / 6;
+    };
+
+    if is_signed<T>()
+    {
+        return digits - 1;
+    }
+
+    return digits;
+}
+
+/// Returns why digits aren't a number of the type. The first wrong digit is the reason even when the digits before it
+/// are too many, so the error is the same for every type.
+internal func parse_failure(pos bytes: &[u8], start: usize, radix: u8) -> ParseError
 {
     for index in start..bytes.length()
     {
@@ -147,19 +193,19 @@ internal func is_signed<T>() -> bool
 /// Returns the value of an ASCII digit or letter if the radix has it. A letter in either case counts on from 10.
 internal func digit_value(pos byte: u8, radix: u8) -> u8?
 {
-    let mut value: u8 = radix;
+    let mut value: u8 = wrapping_subtract<u8>(byte, b"0"[0]);
 
-    if byte >= b"0"[0] && byte <= b"9"[0]
+    if value > 9
     {
-        value = byte - b"0"[0];
-    }
-    else if byte >= b"A"[0] && byte <= b"Z"[0]
-    {
-        value = byte - b"A"[0] + 10;
-    }
-    else if byte >= b"a"[0] && byte <= b"z"[0]
-    {
-        value = byte - b"a"[0] + 10;
+        // This bit is the difference between a small and a large letter.
+        value = wrapping_subtract<u8>(byte | 32, b"a"[0]);
+
+        if value > 25
+        {
+            return none;
+        }
+
+        value += 10;
     }
 
     if value < radix
