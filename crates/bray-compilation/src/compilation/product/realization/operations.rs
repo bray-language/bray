@@ -209,23 +209,15 @@ impl Compilation {
         symbols: Vec<CodegenSymbolMapping>,
         realization: &mut CodegenTypeRealization<'_>,
     ) -> Result<Vec<CodegenSymbolMapping>, CodegenPreparationError> {
-        let mut classified = Vec::with_capacity(symbols.len());
+        symbols
+            .into_iter()
+            .map(|symbol| {
+                // The classification consumes the signature while the symbol keeps its other properties.
+                let signature = self.classify_codegen_signature(symbol.signature().clone(), realization)?;
 
-        for symbol in symbols {
-            let (key, name, linkage, signature, native_entry) = symbol.into_parts();
-
-            let signature = self.classify_codegen_signature(signature, realization)?;
-
-            let mut symbol = CodegenSymbolMapping::new(key, name, linkage, signature);
-
-            if let Some(native_entry) = native_entry {
-                symbol = symbol.with_native_entry(native_entry);
-            }
-
-            classified.push(symbol);
-        }
-
-        Ok(classified)
+                Ok(symbol.with_signature(signature))
+            })
+            .collect()
     }
 
     #[expect(

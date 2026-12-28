@@ -23,10 +23,16 @@ pub(crate) fn initialize() {
     });
 }
 
+/// The least that LLVM has to save before it moves rare code out of a function.
+///
+/// LLVM weighs the instructions of the code against the call that replaces it. This moves the cleanup after a failure,
+/// but not a panic alone. Making its report is a call already, and LLVM's own limit of 2 would only add another function.
+const RARE_CODE_LIMIT: &str = "-hotcoldsplit-threshold=8";
+
 /// Sets the options that LLVM only offers for the whole process.
 #[expect(unsafe_code, reason = "Inkwell 0.11.0 does not expose the options of LLVM")]
 fn set_options(architectures: [TargetArchitecture; 2]) {
-    let arguments = ["bray"]
+    let arguments = ["bray", RARE_CODE_LIMIT]
         .into_iter()
         .chain(
             architectures

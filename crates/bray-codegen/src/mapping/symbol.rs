@@ -1,5 +1,5 @@
 use crate::{CodegenCallableSignature, CodegenInstanceKey, CodegenLinkage, CodegenUnitKey};
-use bray_ir::MirRuntimeReference;
+use bray_ir::{MirGrowth, MirRuntimeReference};
 use bray_runtime_interface::{
     BinarySymbolName, NativeEntryKind, ProtectedAsyncFrameId, ProtectedFrameOperation, RuntimeAbiRole,
 };
@@ -81,6 +81,7 @@ pub struct CodegenSymbolMapping {
     linkage: CodegenLinkage,
     signature: CodegenCallableSignature,
     native_entry: Option<CodegenNativeEntryMapping>,
+    growth: Option<MirGrowth>,
 }
 
 impl CodegenSymbolMapping {
@@ -91,12 +92,33 @@ impl CodegenSymbolMapping {
         linkage: CodegenLinkage,
         signature: CodegenCallableSignature,
     ) -> Self {
-        Self { key, name, linkage, signature, native_entry: None }
+        Self {
+            key,
+            name,
+            linkage,
+            signature,
+            native_entry: None,
+            growth: None,
+        }
     }
 
     /// Adds the native entry through which external code invokes this Bray callable.
     pub fn with_native_entry(mut self, native_entry: CodegenNativeEntryMapping) -> Self {
         self.native_entry = Some(native_entry);
+
+        self
+    }
+
+    /// Replaces the machine signature.
+    pub fn with_signature(mut self, signature: CodegenCallableSignature) -> Self {
+        self.signature = signature;
+
+        self
+    }
+
+    /// Tells the callers of the function in every unit which growth it is, if it is one.
+    pub const fn with_growth(mut self, growth: Option<MirGrowth>) -> Self {
+        self.growth = growth;
 
         self
     }
@@ -145,24 +167,16 @@ impl CodegenSymbolMapping {
         self.native_entry.as_ref()
     }
 
+    /// Returns the growth that the function is, if it is one.
+    pub const fn growth(&self) -> Option<MirGrowth> {
+        self.growth
+    }
+
     /// Returns the symbol whose address crosses a native callable boundary.
     pub const fn callable_address_name(&self) -> &BinarySymbolName {
         match &self.native_entry {
             Some(entry) => entry.name(),
             None => &self.name,
         }
-    }
-
-    /// Consumes the mapping into its completed symbol contributions.
-    pub fn into_parts(
-        self,
-    ) -> (
-        CodegenSymbolKey,
-        BinarySymbolName,
-        CodegenLinkage,
-        CodegenCallableSignature,
-        Option<CodegenNativeEntryMapping>,
-    ) {
-        (self.key, self.name, self.linkage, self.signature, self.native_entry)
     }
 }
