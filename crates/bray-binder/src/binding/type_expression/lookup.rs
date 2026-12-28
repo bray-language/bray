@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticNameKind, DiagnosticResult};
+use bray_diagnostics::{DiagnosticNameKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticResult};
 use bray_source::{SourceSnapshot, TextRange};
 use bray_symbols::{
     AnySymbolId, GenericArgumentTemplate, GenericConstParameterSymbolId, GenericOwnerId, GenericParameterSymbolId,
@@ -335,7 +335,14 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         };
 
         if let Some(diagnostic) = lookup_diagnostic(&reference, expected, result) {
-            self.diagnostics.add(diagnostic);
+            let names_trait = expected == DiagnosticNameKind::Type
+                && matches!(result, MemberLookupResult::WrongKind(candidates)
+                    if matches!(candidates.as_ref(), [ResolvedName::Surface(AnySymbolId::Trait(_))]));
+
+            self.diagnostics.add(match names_trait {
+                true => diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::WriteViewOfTrait)),
+                false => diagnostic,
+            });
         }
     }
 

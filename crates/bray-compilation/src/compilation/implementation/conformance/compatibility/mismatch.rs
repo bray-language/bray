@@ -1,7 +1,14 @@
 use bray_symbols::{
     CallableAbi, CallableConstness, CallableExecution, CallableParameterMode, CallablePosition, CallableTrust,
-    ReceiverMode, TypeExpressionTemplate,
+    ReceiverMode, TypeId,
 };
+
+/// The type that a trait asks for, as the implementation has to write it, and the type that the implementation gives.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::compilation::implementation::conformance) struct TypeMismatch {
+    pub(in crate::compilation::implementation::conformance) required: TypeId,
+    pub(in crate::compilation::implementation::conformance) provided: TypeId,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(in crate::compilation::implementation::conformance) enum GenericParameterCategory {
@@ -23,8 +30,7 @@ pub(in crate::compilation::implementation::conformance) enum GenericSurfaceMisma
     },
     ConstantParameterType {
         ordinal: usize,
-        required: TypeExpressionTemplate,
-        provided: TypeExpressionTemplate,
+        types: TypeMismatch,
     },
     Constraints(GenericConstraintMismatch),
 }
@@ -141,23 +147,16 @@ pub(in crate::compilation::implementation::conformance) enum TraitFulfillmentMis
     },
     CallableParameterType {
         ordinal: usize,
-        required: TypeExpressionTemplate,
-        provided: TypeExpressionTemplate,
+        types: TypeMismatch,
     },
-    CallableResultType {
-        required: TypeExpressionTemplate,
-        provided: TypeExpressionTemplate,
-    },
+    CallableResultType(TypeMismatch),
     CallableParameterDefault {
         ordinal: usize,
         required: bool,
         provided: bool,
     },
     CallableContract(CallableContractMismatch),
-    ConstantType {
-        required: TypeExpressionTemplate,
-        provided: TypeExpressionTemplate,
-    },
+    ConstantType(TypeMismatch),
     TypeValueUnavailable,
     PredicateTrust {
         required: bool,
@@ -174,7 +173,6 @@ pub(in crate::compilation::implementation::conformance) enum TraitFulfillmentMis
     },
     PredicateParameterType {
         ordinal: usize,
-        required: TypeExpressionTemplate,
-        provided: TypeExpressionTemplate,
+        types: TypeMismatch,
     },
 }

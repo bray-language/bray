@@ -12,7 +12,7 @@ use crate::fact::FactQueryError;
 use super::check::{CompatibilityContext, fulfillment_self_context, generic_surfaces_are_compatible, resolve_query};
 use super::contract::callable_contract_mismatch;
 use super::mismatch::TraitFulfillmentMismatch;
-use super::types::type_templates_are_compatible;
+use super::types::type_mismatch;
 
 pub(in crate::compilation::implementation::conformance) fn callable_is_compatible(
     context: &CompatibilityContext<'_, '_>,
@@ -133,18 +133,14 @@ pub(in crate::compilation::implementation::conformance) fn callable_is_compatibl
             }));
         }
 
-        if !type_templates_are_compatible(
+        if let Some(types) = type_mismatch(
             context,
             fulfillment_context,
             generic_substitution,
             requirement.ty(),
             fulfillment.ty(),
         )? {
-            return Ok(Some(TraitFulfillmentMismatch::CallableParameterType {
-                ordinal,
-                required: requirement.ty().clone(),
-                provided: fulfillment.ty().clone(),
-            }));
+            return Ok(Some(TraitFulfillmentMismatch::CallableParameterType { ordinal, types }));
         }
     }
 
@@ -158,28 +154,25 @@ pub(in crate::compilation::implementation::conformance) fn callable_is_compatibl
         _ => None,
     };
 
-    let result_is_compatible = type_templates_are_compatible(
-        context,
-        fulfillment_context,
-        generic_substitution,
-        requirement_type.result(),
-        fulfillment_type.result(),
-    )? || match present_result {
-        Some(target) => type_templates_are_compatible(
+    let result_mismatch = |required: &TypeExpressionTemplate| {
+        type_mismatch(
             context,
             fulfillment_context,
             generic_substitution,
-            &target,
+            required,
             fulfillment_type.result(),
-        )?,
-        None => false,
+        )
     };
 
-    if !result_is_compatible {
-        return Ok(Some(TraitFulfillmentMismatch::CallableResultType {
-            required: requirement_type.result().clone(),
-            provided: fulfillment_type.result().clone(),
-        }));
+    if let Some(types) = result_mismatch(requirement_type.result())? {
+        let returns_present = match present_result {
+            Some(target) => result_mismatch(&target)?.is_none(),
+            None => false,
+        };
+
+        if !returns_present {
+            return Ok(Some(TraitFulfillmentMismatch::CallableResultType(types)));
+        }
     }
 
     if let Some(mismatch) = parameter_default_mismatch(

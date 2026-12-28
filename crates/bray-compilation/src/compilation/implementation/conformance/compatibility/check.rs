@@ -16,7 +16,7 @@ use crate::fact::FactQueryError;
 use super::callable::callable_is_compatible;
 use super::constraint::constraints_are_compatible;
 use super::mismatch::{GenericParameterCategory, GenericSurfaceMismatch, TraitFulfillmentMismatch};
-use super::types::type_templates_are_compatible;
+use super::types::type_mismatch;
 
 macro_rules! resolve_query {
     ($binding_context:expr, $diagnostics:expr, $contract:ty, $owner:expr) => {{
@@ -96,7 +96,7 @@ pub(in crate::compilation::implementation::conformance) fn fulfillment_is_compat
                 fulfillment
             );
 
-            let compatible = type_templates_are_compatible(
+            let mismatch = type_mismatch(
                 context,
                 fulfillment_context,
                 None,
@@ -104,10 +104,7 @@ pub(in crate::compilation::implementation::conformance) fn fulfillment_is_compat
                 fulfillment.value(),
             )?;
 
-            Ok((!compatible).then(|| TraitFulfillmentMismatch::ConstantType {
-                required: requirement.value().clone(),
-                provided: fulfillment.value().clone(),
-            }))
+            Ok(mismatch.map(TraitFulfillmentMismatch::ConstantType))
         }
         (TraitMemberRequirementId::Type(_), TraitMemberFulfillmentId::Type(fulfillment)) => {
             let value = resolve_query!(binding_context, diagnostics, TraitTypeFulfillmentValueQuery, fulfillment);
@@ -265,7 +262,7 @@ pub(super) fn generic_surfaces_are_compatible(
             *fulfillment
         );
 
-        if !type_templates_are_compatible(
+        if let Some(types) = type_mismatch(
             context,
             fulfillment_context,
             Some(substitution),
@@ -273,11 +270,7 @@ pub(super) fn generic_surfaces_are_compatible(
             fulfillment_type.value(),
         )? {
             return Ok((
-                Some(GenericSurfaceMismatch::ConstantParameterType {
-                    ordinal,
-                    required: requirement_type.value().clone(),
-                    provided: fulfillment_type.value().clone(),
-                }),
+                Some(GenericSurfaceMismatch::ConstantParameterType { ordinal, types }),
                 None,
             ));
         }
@@ -353,18 +346,14 @@ fn predicate_is_compatible(
             }));
         }
 
-        if !type_templates_are_compatible(
+        if let Some(types) = type_mismatch(
             context,
             fulfillment_context,
             generic_substitution,
             requirement.ty(),
             fulfillment.ty(),
         )? {
-            return Ok(Some(TraitFulfillmentMismatch::PredicateParameterType {
-                ordinal,
-                required: requirement.ty().clone(),
-                provided: fulfillment.ty().clone(),
-            }));
+            return Ok(Some(TraitFulfillmentMismatch::PredicateParameterType { ordinal, types }));
         }
     }
 

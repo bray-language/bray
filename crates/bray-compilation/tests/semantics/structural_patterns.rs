@@ -500,9 +500,20 @@ fn payload_patterns_without_a_matching_field_are_rejected() {
             .check_diagnostics()
             .iter()
             .filter(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
-            .map(bray_diagnostics::Diagnostic::kind)
             .collect::<Vec<_>>();
 
-        assert_eq!(errors, [DiagnosticKind::CheckingIncompatiblePattern], "{pattern}");
+        let [error] = errors.as_slice() else {
+            panic!("{pattern}: {errors:?}");
+        };
+
+        assert_eq!(error.kind(), DiagnosticKind::CheckingIncompatiblePattern, "{pattern}");
+
+        assert!(
+            error
+                .notes()
+                .iter()
+                .any(|note| note.kind() == bray_diagnostics::DiagnosticNoteKind::MatchPayloadFieldsByName),
+            "{pattern}: {error:?}"
+        );
     }
 }

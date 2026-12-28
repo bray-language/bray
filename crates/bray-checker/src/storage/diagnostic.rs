@@ -10,7 +10,7 @@ use bray_diagnostics::{
     SeverityKind,
 };
 use bray_ir::MirPlaceEffect;
-use bray_symbols::{AnySymbolId, BorrowKind};
+use bray_symbols::{AnySymbolId, BorrowKind, TypeData};
 
 use crate::diagnostic::diagnostic_type;
 use crate::flow::{AccessRejection, RejectedAccess, RejectionOrigin, UnrestoredMove};
@@ -376,7 +376,7 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
 ) -> CheckerQueryResult<DiagnosticBag, C::UpstreamError> {
     let mut diagnostics = DiagnosticBag::new();
 
-    for (crate::flow::UnfinishedEnd { exit, place, .. }, waits) in unfinished {
+    for (crate::flow::UnfinishedEnd { exit, place, part, .. }, waits) in unfinished {
         let operation = unit.operation(*exit).expect("an exit belongs to its body");
 
         let bray_ir::MirSourceAnchor::Source(source) = operation.source() else {
@@ -396,13 +396,21 @@ pub fn unfinished_end_diagnostics<C: CheckerRequestContext + ?Sized>(
             ),
         };
 
-        diagnostics.add(
-            Diagnostic::new(kind, SeverityKind::Error)
-                .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), place.ty())?))
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
-                .with_note(DiagnosticNote::new(note)),
+        let diagnostic = Diagnostic::new(kind, SeverityKind::Error)
+            .with_arg(DiagnosticArg::actual_type(diagnostic_type(request.context(), place.ty())?))
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnresolvedFinalization, span))
+            .with_note(DiagnosticNote::new(note));
+
+        let is_unknown = matches!(
+            request.context().semantic_values().type_data(*part),
+            TypeData::TypeParameter(_) | TypeData::TypeValuedMemberProjection { .. }
         );
+
+        diagnostics.add(match is_unknown {
+            true => diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::RequireDisposableType)),
+            false => diagnostic,
+        });
     }
 
     Ok(diagnostics)

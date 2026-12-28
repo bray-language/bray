@@ -1881,6 +1881,10 @@ const CHECKING_BINDING_IN_PATTERN_TEST: &[MessageTemplatePart] = &[MessageTempla
     "a `matches` pattern cannot introduce a binding",
 )];
 
+const NOTE_MATCH_PAYLOAD_FIELDS_BY_NAME: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "write each payload field by its name, as in `Circle(radius)` or `Circle(radius = 1)`. Only fields that the union declares with `pos` can be written without a name. Leave out the other fields with `..`",
+)];
+
 const NOTE_PATTERN_TEST_MUST_NOT_BIND: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "replace the binding with `_`, or use `if let` or `while let` to use the matched value",
 )];
@@ -2033,12 +2037,16 @@ const NOTE_RESOLVE_FINALIZATION: &[MessageTemplatePart] = &[MessageTemplatePart:
     "Finish the value before this point with an operation that consumes it, such as `close()`, and handle its error, or move the value to another owner.",
 )];
 
+const NOTE_REQUIRE_DISPOSABLE_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Generic code can also accept only types whose values can end anywhere. For a type parameter `T`, add `with(disposable<T>())`.",
+)];
+
 const NOTE_REMOVE_UNREAD_STORE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "remove it, or read the variable with `_ = name;` before its value is replaced or dropped",
 )];
 
 const NOTE_DISCARD_UNREAD_VARIABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
-    "remove it, or show that the program does not need the value: write `_` instead of the name in a pattern, or `_ = name;` for a parameter",
+    "remove it, or show that the program does not need the value: in a pattern, write `_` instead of the name, or `name = _` for a field, and for a parameter write `_ = name;`",
 )];
 
 const NOTE_MODULE_DEPENDENCY_REQUIRES_USING: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2304,6 +2312,10 @@ const NOTE_IMPORT_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart
 
 const NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "a box of a trait view hides the type of its value, so nothing can wait for the end of the value or handle an error of it. Store a value whose finalizer, if it has one, is synchronous and returns no error. Generic code can state `with(disposable<T>())`",
+)];
+
+const NOTE_WRITE_VIEW_OF_TRAIT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this is a trait. For one type that is known when the code is compiled, use a type parameter such as `T` and add `with(T: Trait)`. For a value whose type is only known when the program runs, write a view behind a borrow or a box, such as `&view Trait` or `box view Trait`",
 )];
 
 const NOTE_CONSUME_OWNED_VIEW: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2792,7 +2804,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::RefineTraitItself
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::MarkTrustedPredicate => RenderedDiagnosticNoteKind::Help,
-        DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
+        DiagnosticNoteKind::ResolveFinalization | DiagnosticNoteKind::RequireDisposableType => {
+            RenderedDiagnosticNoteKind::Help
+        }
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
             RenderedDiagnosticNoteKind::Note
@@ -2840,6 +2854,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::NameTraitArguments
         | DiagnosticNoteKind::BoxDisposableValueInView
+        | DiagnosticNoteKind::WriteViewOfTrait
         | DiagnosticNoteKind::ConsumeOwnedView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
@@ -2887,6 +2902,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::CallbackStateRequirements
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
+        | DiagnosticNoteKind::MatchPayloadFieldsByName
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
@@ -3919,6 +3935,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
         DiagnosticNoteKind::BoxDisposableValueInView => MessageTemplate::new(NOTE_BOX_DISPOSABLE_VALUE_IN_VIEW),
+        DiagnosticNoteKind::WriteViewOfTrait => MessageTemplate::new(NOTE_WRITE_VIEW_OF_TRAIT),
         DiagnosticNoteKind::ConsumeOwnedView => MessageTemplate::new(NOTE_CONSUME_OWNED_VIEW),
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
@@ -3994,6 +4011,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext => {
             MessageTemplate::new(NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT)
         }
+        DiagnosticNoteKind::MatchPayloadFieldsByName => MessageTemplate::new(NOTE_MATCH_PAYLOAD_FIELDS_BY_NAME),
         DiagnosticNoteKind::PatternTestMustNotBind => MessageTemplate::new(NOTE_PATTERN_TEST_MUST_NOT_BIND),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
         DiagnosticNoteKind::LinkPlanContext => MessageTemplate::new(NOTE_LINK_PLAN_CONTEXT),
@@ -4025,6 +4043,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RebuildRetainedProduct => MessageTemplate::new(&[MessageTemplatePart::Text(
             "build the selected product again before requesting a no-build run",
         )]),
+        DiagnosticNoteKind::RequireDisposableType => MessageTemplate::new(NOTE_REQUIRE_DISPOSABLE_TYPE),
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
