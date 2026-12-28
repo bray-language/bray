@@ -40,6 +40,6 @@ pub use ty::{
     BorrowKind, CallableAbi, CallableConstness, CallableExecution, CallableParameterData, CallableParameterMode,
     CallableParameterName, CallablePosition, CallableTrust, CallableTypeData, SelfTypeContext, TypeData,
 };
-pub use walk::{ENDLESS_REPETITIONS, TypeWalk};
+pub use walk::{TypeWalk, WrittenArguments};
 
 pub use numeric::{NumericDomain, NumericTruncation, RealRange, integer_policy_representation, real_power_of_two};
