@@ -34,11 +34,26 @@ struct Timestamp
         return wall_clock_reading();
     }
 
-    /// Reads an RFC 3339 timestamp, such as `2026-08-30T14:45:00.125Z`.
-    static func parse<Text>(pos text: Text) -> Result<Timestamp, ParseError>
-        with(Text: std.string.ReadableText)
+    internal static func parse_string(pos text: &string) -> Result<Timestamp, ParseError>
     {
-        let mut reader: TemporalReader = TemporalReader(text.into_text_slice().as_bytes());
+        return Timestamp.read_text(text.as_bytes());
+    }
+
+    internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Timestamp, ParseError>
+    {
+        return Timestamp.read_text(text.as_bytes());
+    }
+
+    /// Reads an RFC 3339 timestamp, such as `2026-08-30T14:45:00.125Z`.
+    overload parse =
+    {
+        parse_string,
+        parse_slice,
+    }
+
+    internal static func read_text(pos bytes: &[u8]) -> Result<Timestamp, ParseError>
+    {
+        let mut reader: TemporalReader = TemporalReader(bytes);
         let local: LocalDateTime = try reader.read_local(has_long_years = false);
         let offset: UtcOffset = try reader.read_offset();
 

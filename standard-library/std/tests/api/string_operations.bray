@@ -506,27 +506,3 @@ func values_are_read_from_a_part_of_a_text()
 
     assert(date.month() == 12 && date.day() == 28);
 }
-
-struct Label
-{
-    text: string;
-}
-
-impl LabelReadableText = &Label(std.string.ReadableText)
-{
-    consume func into_text_slice() -> std.string.TextSlice
-    {
-        return self.text.as_slice();
-    }
-}
-
-@test
-func values_are_read_from_a_text_type_of_the_program()
-{
-    let label: Label =
-    {
-        text = "42"
-    };
-
-    assert(i32.parse(&label) matches Ok(42));
-}
