@@ -608,9 +608,87 @@ fn default_types_inside_blocks_rule_out_no_candidate() {
         "choose(1 + { yield 1; })",
         "choose({ yield {}; })",
         "choose(if flag { yield {}; } else { yield {}; })",
+        "choose(if flag { yield { size = 2 }; } else { yield {}; })",
+        "choose(if flag { yield {}; } else { yield { size = 2 }; })",
         "choose(1 + { yield 1; })",
         "choose_again(1 + { yield 1; })",
     ] {
         assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
+
+#[test]
+fn an_operand_that_never_returns_leaves_a_number_its_default_type() {
+    let declarations = "func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }";
+
+    for argument in [
+        "1 + return",
+        "1 + { return; }",
+        "1 + { yield return; }",
+        "1 + if flag { yield 1; } else { yield return; }",
+        "1 + if flag { yield 1; } else { yield panic(\"stop\"); }",
+    ] {
+        for call in [
+            format!("both({argument}, small)"),
+            format!("both(small, {argument})"),
+        ] {
+            assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+        }
+    }
+}
+
+#[test]
+fn each_element_of_a_tuple_inside_another_value_decides_separately() {
+    let declarations = "
+        func after<T>(pos value: T, pos parts: (Pair, T)) -> i32 with(disposable<T>()) { return 1; }
+        func list<T>(pos value: T, pos parts: [(Pair, T); 2]) -> i32 with(disposable<T>()) { return 1; }
+        func lent<T>(pos value: T, pos parts: &(Pair, T)) -> i32 with(disposable<T>()) { return 1; }
+        func owned<T>(pos value: T, pos parts: box (Pair, T)) -> i32 with(disposable<T>()) { return 1; }
+    ";
+
+    let pair = "({ left = 1, right = 2 }, small)";
+    let number = "({ left = 1, right = 2 }, 1)";
+    let typed = "(Pair { left = 1, right = 2 }, 1)";
+
+    for call in [
+        format!("after(1, {{ yield {pair}; }})"),
+        format!("after(1, if flag {{ yield {number}; }} else {{ yield {pair}; }})"),
+        format!("after(1, if flag {{ yield {typed}; }} else {{ yield {pair}; }})"),
+        format!("after(1, if flag {{ yield return; }} else {{ yield {pair}; }})"),
+        format!("list(1, [{typed}, {pair}])"),
+        format!("list(1, [{pair}, {number}])"),
+        format!("list(1, [{number}, {pair}])"),
+        format!("lent(1, &{pair})"),
+        format!("owned(1, box({pair}))"),
+    ] {
+        assert_eq!(errors(declarations, &format!("let result = {call};")), [], "{call}");
+    }
+}
+
+#[test]
+fn a_wrong_operation_on_numbers_has_one_error() {
+    for value in [
+        "1 + 1",
+        "1 + { yield 1; }",
+        "1 + if flag { yield 1; } else { yield 2; }",
+        "{ yield 1 + { yield 1; }; }",
+    ] {
+        assert_eq!(
+            errors("", &format!("let result: bool = {value};")),
+            [DiagnosticKind::CheckingIncompatibleExpressionType],
+            "{value}"
+        );
+    }
+}
+
+#[test]
+fn an_operand_with_an_error_blames_no_other_argument() {
+    let declarations = "func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }";
+
+    for argument in ["1 + missing", "1 + { yield missing; }", "(1 + missing) * 2"] {
+        let found = errors(declarations, &format!("let result = both({argument}, small);"));
+
+        assert_eq!(found.len(), 1, "{argument}: {found:?}");
+        assert_ne!(found, [DiagnosticKind::CheckingIncompatibleExpressionType], "{argument}");
     }
 }

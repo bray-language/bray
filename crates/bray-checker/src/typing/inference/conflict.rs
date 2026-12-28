@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
@@ -19,7 +19,9 @@ use crate::{
 use super::check::diagnostic_type;
 use super::constraints::is_lambda;
 use super::context::{SourcedType, TypeSite};
+use super::literal::is_literal_operation;
 use super::session::FinishedExpressionTypes;
+use super::values::given_values;
 
 /// A value whose type differs from the type of the place that it goes to.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -100,9 +102,24 @@ where
     };
 
     let mut diagnostics = Vec::new();
+    let mut reported_operations = BTreeSet::new();
+
+    let operations = if conflicts.places.len() > 1 {
+        literal_operations(request)
+    } else {
+        BTreeMap::new()
+    };
 
     for conflict in conflicts.places {
         if is_deferred(conflict.value) {
+            continue;
+        }
+
+        // The numbers of one operation have one type, so they are one mismatch.
+        if let TypeSite::Expression(value) = conflict.value.site
+            && let Some(operation) = outermost_operation(&operations, value)
+            && !reported_operations.insert((operation, conflict.expected))
+        {
             continue;
         }
 
@@ -171,6 +188,34 @@ where
     }
 
     Ok(diagnostics)
+}
+
+/// Returns the operation that each number of an operation on numeric literals belongs to, such as both numbers in
+/// `1 + { yield 2; }`.
+fn literal_operations<C>(request: CheckerUnitView<'_, C>) -> BTreeMap<BoundExpressionId, BoundExpressionId>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let view = request.view();
+
+    view.expressions_in(request.outermost_node())
+        .filter(|(operation, _)| is_literal_operation(request, *operation))
+        .flat_map(|(operation, expression)| {
+            expression
+                .child_expressions()
+                .flat_map(move |operand| given_values(view, operand))
+                .map(move |value| (value, operation))
+        })
+        .collect()
+}
+
+fn outermost_operation(
+    operations: &BTreeMap<BoundExpressionId, BoundExpressionId>,
+    value: BoundExpressionId,
+) -> Option<BoundExpressionId> {
+    std::iter::successors(operations.get(&value), |operation| operations.get(operation))
+        .last()
+        .copied()
 }
 
 /// Whether a value would fit if the trait member that gives it, called through the trait, always returned a value.

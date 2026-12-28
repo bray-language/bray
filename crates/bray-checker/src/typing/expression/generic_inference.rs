@@ -8,6 +8,7 @@ use bray_symbols::{
 };
 
 use crate::representation::representation_type;
+use crate::typing::expression::is_boolean_result_operator;
 use crate::typing::inference::{
     given_values, has_default_type, has_type_by_itself, is_absence, is_never, makes_present_value, part_values,
     possible_values,
@@ -146,7 +147,7 @@ where
         .collect::<Vec<_>>();
 
     // A value whose type is only a default decides what the others leave open.
-    parts.sort_by_key(|(argument, _)| has_default_type(request, *argument));
+    parts.sort_by_key(|(argument, _)| decides_last(request, types, *argument));
 
     for (argument, parameter) in parts {
         let actual_types = argument_types(request, types, argument, is_final);
@@ -235,31 +236,120 @@ fn open_parts<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let values = request.semantic_values();
-
-    if values.type_is_concrete(parameter) {
+    if request.semantic_values().type_is_concrete(parameter) {
         return Vec::new();
     }
+
+    tuple_parts(request, argument, parameter).unwrap_or_else(|| vec![(argument, parameter)])
+}
+
+/// Returns the open parts of an argument that is or holds a tuple, or `None` for another argument.
+fn tuple_parts<C>(
+    request: CheckerUnitView<'_, C>,
+    argument: BoundExpressionId,
+    parameter: TypeId,
+) -> Option<Vec<(BoundExpressionId, TypeId)>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
 
     let place = match values.type_data(parameter) {
         TypeData::Nullable(contained) => values.type_data(*contained),
         place => place,
     };
 
-    if let (Some(BoundExpression::Structured(structured)), TypeData::Tuple(places)) =
-        (request.view().expression(argument), place)
-        && structured.kind() == BoundStructuredExpressionKind::Tuple
-        && structured.operands().len() == places.len()
-    {
-        return structured
-            .operands()
-            .iter()
-            .zip(places.iter())
-            .flat_map(|(element, place)| open_parts(request, *element, *place))
-            .collect();
+    let given = given_values(request.view(), argument);
+
+    let [value] = given[..] else {
+        return separate_parts(request, given, parameter);
+    };
+
+    let parts = part_values(request.view(), value);
+
+    match place {
+        TypeData::Tuple(places) if is_tuple(request, value) && parts.len() == places.len() => {
+            let parts = parts.into_iter().zip(places.iter());
+
+            Some(parts.flat_map(|(part, place)| open_parts(request, part, *place)).collect())
+        }
+        TypeData::Array { element: place, .. }
+        | TypeData::Borrow { target: place, .. }
+        | TypeData::OwnedIndirection { target: place, .. } => separate_parts(request, parts, *place),
+        _ => None,
+    }
+}
+
+/// Returns the open parts of several values that go to the same place, when one of them is or holds a tuple. The common
+/// type of the values decides where each of them has a type by itself.
+fn separate_parts<C>(
+    request: CheckerUnitView<'_, C>,
+    values: Vec<BoundExpressionId>,
+    place: TypeId,
+) -> Option<Vec<(BoundExpressionId, TypeId)>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if values.len() != 1 && values.iter().all(|value| has_type_by_itself(request, *value)) {
+        return None;
     }
 
-    vec![(argument, parameter)]
+    let parts = values
+        .into_iter()
+        .map(|value| (value, tuple_parts(request, value, place)))
+        .collect::<Vec<_>>();
+
+    parts.iter().any(|(_, parts)| parts.is_some()).then(|| {
+        parts
+            .into_iter()
+            .flat_map(|(value, parts)| parts.unwrap_or_else(|| vec![(value, place)]))
+            .collect()
+    })
+}
+
+fn is_tuple<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    matches!(request.view().expression(value), Some(BoundExpression::Structured(structured))
+        if structured.kind() == BoundStructuredExpressionKind::Tuple)
+}
+
+/// Returns the operands of an operation whose type is the type of its operands, such as `1 + 2`.
+fn same_type_operands<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> &[BoundExpressionId]
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(value) {
+        Some(BoundExpression::Unary(unary)) if !is_boolean_result_operator(unary.operator()) => unary.operands(),
+        Some(BoundExpression::Binary(binary)) if !is_boolean_result_operator(binary.operator()) => binary.operands(),
+        _ => &[],
+    }
+}
+
+/// Whether the type of an argument is only a default. An operand that never returns or that has no type by itself says
+/// nothing about the type of an operation, as in `1 + return`.
+fn decides_last<C>(request: CheckerUnitView<'_, C>, types: &CheckedExpressionTypes, argument: BoundExpressionId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    if has_default_type(request, argument) {
+        return true;
+    }
+
+    let says_something = |operand: &BoundExpressionId| {
+        has_type_by_itself(request, *operand) && !types.expression(*operand).is_some_and(|ty| is_never(request, ty))
+    };
+
+    given_values(request.view(), argument).into_iter().any(|value| {
+        let mut operands = same_type_operands(request, value)
+            .iter()
+            .flat_map(|operand| given_values(request.view(), *operand))
+            .filter(says_something)
+            .peekable();
+
+        operands.peek().is_some() && operands.all(|operand| decides_last(request, types, operand))
+    })
 }
 
 /// Whether an argument or a part of it still gets a type that doesn't come from its place.
@@ -273,7 +363,7 @@ where
         if parts.is_empty() {
             types.given_value(value).is_none_or(|ty| ty.is_recovered())
                 && has_type_by_itself(request, value)
-                && !has_default_type(request, value)
+                && !decides_last(request, types, value)
                 && !types.takes_callable_type(value)
         } else {
             parts.into_iter().any(|part| awaits_type(request, types, part))

@@ -148,6 +148,26 @@ where
     }
 }
 
+/// Whether an argument is a construction that leaves out its type, and a type that names generic parameters has a form
+/// that it can't construct, such as an array.
+pub(crate) fn construction_rejects_form<C>(
+    request: CheckerUnitView<'_, C>,
+    argument: BoundExpressionId,
+    expected: TypeId,
+) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let form = contained_type(request, expected).unwrap_or(expected);
+
+    matches!(
+        request.semantic_values().type_data(form),
+        TypeData::Named { .. } | TypeData::Array { .. } | TypeData::Tuple(_)
+    ) && given_values(request.view(), argument)
+        .into_iter()
+        .any(|value| construction_rejects_type(request, value, expected))
+}
+
 /// Checks each part of a tuple, an array, a box or a borrow against its place in the expected type. An expected type of
 /// another form rejects the value until types are final. Returns nothing when only the type of the value can decide.
 fn match_parts<C>(

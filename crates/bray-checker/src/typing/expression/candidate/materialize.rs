@@ -9,7 +9,7 @@ use super::super::template::{TemplateResolution, call_result, candidate_state, r
 use super::constraints::CandidateRejection;
 use super::view::formed_views;
 use crate::typing::inference::SessionProgress;
-use crate::typing::selection::{InputMatch, argument_parameter_indices, match_input};
+use crate::typing::selection::{InputMatch, argument_parameter_indices, construction_rejects_form, match_input};
 use crate::{
     CallableCandidate, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider,
     CheckerUnitView,
@@ -63,7 +63,7 @@ impl<'prepared> MaterializedCallCandidates<'prepared> {
 }
 
 /// Whether an argument of an overloaded call can't go to its parameter in a candidate whose generic arguments are open.
-/// Only parameters that don't depend on these arguments decide that.
+/// Parameters that don't depend on these arguments decide that, and the form of the others, such as an array.
 fn rejects_argument<C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
@@ -79,16 +79,20 @@ where
 {
     let formed_views = formed_views(request, types, arguments, std::slice::from_ref(candidate))?;
 
-    let is_rejected = argument_parameters(request, call, candidate)
-        .into_iter()
-        .flatten()
-        .filter(|(_, parameter)| request.semantic_values().type_is_concrete(*parameter))
-        .any(|(argument, parameter)| {
-            matches!(
-                match_input(request, types, argument, parameter, &formed_views, true, false),
-                InputMatch::Rejected(_)
-            )
-        });
+    let is_rejected =
+        argument_parameters(request, call, candidate)
+            .into_iter()
+            .flatten()
+            .any(|(argument, parameter)| {
+                if !request.semantic_values().type_is_concrete(parameter) {
+                    return construction_rejects_form(request, argument, parameter);
+                }
+
+                matches!(
+                    match_input(request, types, argument, parameter, &formed_views, true, false),
+                    InputMatch::Rejected(_)
+                )
+            });
 
     Ok(is_rejected)
 }
