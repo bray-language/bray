@@ -5,7 +5,7 @@ use bray_symbols::{SemanticDecoder, SemanticFamily, SemanticValue, SemanticVisit
 
 use super::common::{
     SemanticDecodeContext, invalid_discriminant, invalid_semantic_value, map_wire_error, read_count, read_string,
-    read_symbol_reference, read_u32, write_count, write_symbol_reference,
+    read_symbol_reference, read_number, write_count, write_symbol_reference,
 };
 use crate::validation::is_strictly_sorted;
 use crate::{
@@ -37,10 +37,12 @@ pub(super) fn decode_value<T: SemanticValue<Ids>>(
     .value()
 }
 
-/// Reads a value without fields from its wire tag.
+/// Reads a value without fields from its wire tag, which is a number of one byte.
 pub(crate) fn decode_variant<T: SemanticValue<Ids>>(tag: u32) -> Option<T> {
+    let tag = u8::try_from(tag).ok()?;
+
     decode_value(
-        &mut WireReader::new(&tag.to_le_bytes()),
+        &mut WireReader::new(&[tag]),
         &mut SemanticDecodeContext::new(InterfaceValidationLimits::default()),
     )
     .ok()
@@ -69,7 +71,7 @@ impl SemanticVisitor<Ids> for WireValueEncoder<'_> {
     }
 
     fn word(&mut self, value: u32) -> Result<(), Infallible> {
-        self.0.write_u32(value);
+        self.0.write_number(value);
 
         Ok(())
     }
@@ -156,7 +158,7 @@ impl SemanticDecoder<Ids> for WireValueDecoder<'_, '_> {
     }
 
     fn word(&mut self) -> Result<u32, InterfaceValidationError> {
-        read_u32(self.reader, family_field(self.family, InterfaceValidationField::Value))
+        read_number(self.reader, family_field(self.family, InterfaceValidationField::Value))
     }
 
     fn text(&mut self) -> Result<Arc<str>, InterfaceValidationError> {
@@ -296,12 +298,9 @@ mod tests {
 
         encode_value(&mut encoder, value);
 
-        encoder
-            .bytes()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|word| u32::from_le_bytes(*word))
+        let mut reader = WireReader::new(encoder.bytes());
+
+        std::iter::from_fn(|| (reader.remaining() > 0).then(|| reader.read_number().expect("the value holds numbers")))
             .collect()
     }
 
@@ -332,10 +331,15 @@ mod tests {
     fn decode_words<T: bray_symbols::SemanticValue<InterfaceIds>>(
         words: &[u32],
     ) -> Result<T, InterfaceValidationError> {
-        let bytes = words.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<_>>();
+        let mut encoder = WireEncoder::new();
+
+        for word in words {
+            encoder.write_number(*word);
+        }
+
         let limits = InterfaceValidationLimits::default();
 
-        decode_value(&mut WireReader::new(&bytes), &mut SemanticDecodeContext::new(limits))
+        decode_value(&mut WireReader::new(encoder.bytes()), &mut SemanticDecodeContext::new(limits))
     }
 
     /// The type family's tags, pinned for the same reason.
@@ -479,7 +483,7 @@ mod tests {
         let term = InterfaceConstantTermId::new(4);
         let value = crate::InterfaceConstantValueId::new(5);
         let integer = IntegerConstant::new(IntegerSign::Negative, [1, 2, 3, 4]);
-        let real = RealConstantBits::Binary32(0x8000_0001);
+        let real = RealConstantBits::Binary32(0x4000_0001);
         let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
 
         let code = ConstantCode {
@@ -704,9 +708,9 @@ mod tests {
             // A negative zero.
             (vec![4, 1, 0], Defect::IntegerNegativeZero),
             // An integer with a leading zero byte.
-            (vec![4, 0, 4, 0x0101_0100], Defect::IntegerLeadingZero),
+            (vec![4, 0, 2, 0, 1], Defect::IntegerLeadingZero),
             // A real number whose length matches no format.
-            (vec![5, 3, 0], Defect::RealConstantWidth),
+            (vec![5, 3, 0, 0, 0], Defect::RealConstantWidth),
         ] {
             assert_eq!(
                 decode_words::<Value>(&words),

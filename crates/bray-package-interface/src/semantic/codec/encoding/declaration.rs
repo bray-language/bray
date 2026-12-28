@@ -8,7 +8,7 @@ use bray_base::WireEncoder;
 pub(super) fn encode_declaration_semantics(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
     let mut encoder = WireEncoder::new();
 
-    encoder.write_u32(super::super::DECLARATION_SEMANTICS_FORMAT_VERSION);
+    encoder.write_number(super::super::DECLARATION_SEMANTICS_FORMAT_VERSION);
 
     encode_record_table(&mut encoder, &semantics.callable_signatures, encode_value);
     encode_record_table(&mut encoder, &semantics.generic_declarations, encode_value);

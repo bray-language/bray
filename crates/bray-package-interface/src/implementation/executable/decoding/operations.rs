@@ -11,7 +11,7 @@ use bray_symbols::SymbolOrdinal;
 
 use crate::{ExecutableTemplateField, InterfaceMalformedCause, InterfaceSymbolResolver};
 
-use super::super::support::{malformed, read_bool, read_u32, unknown_tag};
+use super::super::support::{malformed, read_bool, read_number, unknown_tag};
 use super::memory::validate_decoded_nullable_query_types;
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
@@ -19,7 +19,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn operation(&mut self) -> Result<MirOperationKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::Operation;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             22 => Ok(MirOperationKind::AdmitOutgoing {
                 owner: self.outgoing_owner()?,
                 runtime: self.runtime_reference()?,
@@ -60,7 +60,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 for _ in 0..count {
                     entries.push(
                         if read_bool(&mut self.reader, ExecutableTemplateField::TraitViewEntryPresence)? {
-                            let kind = read_u32(&mut self.reader, ExecutableTemplateField::TraitViewEntry)?;
+                            let kind = read_number(&mut self.reader, ExecutableTemplateField::TraitViewEntry)?;
                             let callable = self.callable_selection()?;
 
                             Some(match kind {
@@ -82,7 +82,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             }
             30 => Ok(MirOperationKind::TraitViewMethod {
                 operand: self.operand()?,
-                slot: bray_symbols::SymbolOrdinal::new(read_u32(
+                slot: bray_symbols::SymbolOrdinal::new(read_number(
                     &mut self.reader,
                     ExecutableTemplateField::TraitViewSlot,
                 )?),
@@ -156,7 +156,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             18 => Ok(MirOperationKind::Async(self.async_operation()?)),
             19 => Ok(MirOperationKind::DeclaredCallable(self.callable_selection()?.into())),
             20 => {
-                let identity = MirExecutableTemplateId::new(read_u32(
+                let identity = MirExecutableTemplateId::new(read_number(
                     &mut self.reader,
                     ExecutableTemplateField::AnonymousCallable,
                 )?);
@@ -177,7 +177,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             21 => {
                 let field = ExecutableTemplateField::NullableQueryKind;
 
-                let kind = match read_u32(&mut self.reader, field)? {
+                let kind = match read_number(&mut self.reader, field)? {
                     0 => bray_ir::MirNullableQueryKind::IsPresent,
                     1 => bray_ir::MirNullableQueryKind::IsAbsent,
                     other => return Err(unknown_tag(field, other)),
@@ -221,7 +221,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn store_kind(&mut self) -> Result<MirStoreKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::StoreKind;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirStoreKind::Initialize),
             1 => Ok(MirStoreKind::Assign),
             other => Err(unknown_tag(field, other)),
@@ -231,7 +231,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn borrow_kind(&mut self) -> Result<bray_symbols::BorrowKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::BorrowKind;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(bray_symbols::BorrowKind::Shared),
             1 => Ok(bray_symbols::BorrowKind::Mutable),
             other => Err(unknown_tag(field, other)),
@@ -241,7 +241,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn unary_operator(&mut self) -> Result<MirUnaryOperator, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::UnaryOperator;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirUnaryOperator::Negate),
             1 => Ok(MirUnaryOperator::Not),
             2 => Ok(MirUnaryOperator::BitwiseNot),
@@ -256,7 +256,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn binary_operator(&mut self) -> Result<MirBinaryOperator, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::BinaryOperator;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirBinaryOperator::Add),
             1 => Ok(MirBinaryOperator::Subtract),
             2 => Ok(MirBinaryOperator::Multiply),
@@ -290,7 +290,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn aggregate_kind(&mut self) -> Result<MirAggregateKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::AggregateKind;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirAggregateKind::Tuple),
             1 => Ok(MirAggregateKind::Array),
             2 => Ok(MirAggregateKind::RepeatedArray),
@@ -303,7 +303,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn element_operation(&mut self) -> Result<MirElementOperation, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::ElementOperation;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirElementOperation::Unary(self.unary_operator()?)),
             1 => Ok(MirElementOperation::Binary(self.binary_operator()?)),
             2 => Ok(MirElementOperation::Minimum),
@@ -333,7 +333,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn numeric_conversion_kind(&mut self) -> Result<MirNumericConversionKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::NumericConversionKind;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirNumericConversionKind::Truncate),
             1 => Ok(MirNumericConversionKind::Reinterpret),
             other => Err(unknown_tag(field, other)),
@@ -343,7 +343,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn construction_target(&mut self) -> Result<ConstructionTarget, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::ConstructionTarget;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(ConstructionTarget::Struct(self.exact_symbol()?)),
             1 => Ok(ConstructionTarget::UnionVariant(self.exact_symbol()?)),
             2 => Ok(ConstructionTarget::TypeForm {
@@ -358,7 +358,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn construction_input(&mut self) -> Result<MirConstructionInput, ExecutableTemplateDecodeError> {
         Ok(MirConstructionInput::new(
             self.construction_input_id()?,
-            read_u32(&mut self.reader, ExecutableTemplateField::ConstructionInputOrdinal)?,
+            read_number(&mut self.reader, ExecutableTemplateField::ConstructionInputOrdinal)?,
             self.operand()?,
         ))
     }
@@ -366,7 +366,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn construction_input_id(&mut self) -> Result<ConstructionInputId, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::ConstructionInput;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(ConstructionInputId::StructField(self.exact_symbol()?)),
             1 => Ok(ConstructionInputId::UnionPayloadField(self.exact_symbol()?)),
             2 => Ok(ConstructionInputId::CallableParameter(self.exact_symbol()?)),
@@ -380,7 +380,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         let field = ExecutableTemplateField::ConversionTarget;
 
-        let target = match read_u32(&mut self.reader, field)? {
+        let target = match read_number(&mut self.reader, field)? {
             0 => ConversionTarget::Identity,
             1 => ConversionTarget::BuiltInScalar,
             2 => {
@@ -415,9 +415,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn pattern_projection(&mut self) -> Result<PatternProjection, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::PatternProjection;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(PatternProjection::ProductField(self.exact_symbol()?)),
-            1 => Ok(PatternProjection::TupleElement(SymbolOrdinal::new(read_u32(
+            1 => Ok(PatternProjection::TupleElement(SymbolOrdinal::new(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::ProjectionIndex,
             )?))),
@@ -425,11 +425,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 variant: self.exact_symbol()?,
                 field: self.exact_symbol()?,
             }),
-            3 => Ok(PatternProjection::ElementFromStart(SymbolOrdinal::new(read_u32(
+            3 => Ok(PatternProjection::ElementFromStart(SymbolOrdinal::new(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::ProjectionIndex,
             )?))),
-            4 => Ok(PatternProjection::ElementFromEnd(SymbolOrdinal::new(read_u32(
+            4 => Ok(PatternProjection::ElementFromEnd(SymbolOrdinal::new(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::ProjectionIndex,
             )?))),
@@ -442,7 +442,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn pattern_operation(&mut self) -> Result<PatternOperation, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::PatternOperation;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(PatternOperation::Observe),
             1 => Ok(PatternOperation::SharedBorrow),
             2 => Ok(PatternOperation::MutableBorrow),
@@ -465,7 +465,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
         let field = ExecutableTemplateField::TextResultType;
 
-        let result_type = match read_u32(&mut self.reader, field)? {
+        let result_type = match read_number(&mut self.reader, field)? {
             0 => None,
             1 => Some(self.ty()?),
             other => return Err(unknown_tag(field, other)),
@@ -477,7 +477,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn text_kind(&mut self) -> Result<MirTextOperationKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::TextOperation;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirTextOperationKind::ScalarCount),
             1 => Ok(MirTextOperationKind::IsEmpty),
             2 => Ok(MirTextOperationKind::Equals),
@@ -500,7 +500,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn panic_cause(&mut self) -> Result<MirPanicCause, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::PanicCause;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirPanicCause::Message(self.operand()?)),
             1 => Ok(MirPanicCause::Assertion(self.optional_operand()?)),
             2 => Ok(MirPanicCause::ExplicitTestFailure(self.operand()?)),

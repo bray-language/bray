@@ -242,9 +242,9 @@ pub(crate) fn validate_decode_allocation(
     sections: &[ValidatedInterfaceSection<'_>],
     limits: InterfaceValidationLimits,
 ) -> Result<(), InterfaceValidationError> {
-    // Every decoded semantic allocation is backed by at least one wire scalar or payload byte.
+    // Every decoded semantic allocation is backed by at least one number or payload byte, and a number can take one byte.
     // This conservative envelope bounds aggregate allocation before any semantic tables are built.
-    const MAXIMUM_WIRE_EXPANSION: u64 = 16;
+    const MAXIMUM_WIRE_EXPANSION: u64 = 64;
 
     let semantic_bytes = sections
         .iter()
@@ -312,7 +312,7 @@ mod tests {
     use bray_target::TargetIdentity;
 
     use super::super::test_support::{
-        OwnedSection, append_record, owned_section_views, record_directory_entry, record_range,
+        OwnedSection, UNKNOWN_TAG, append_record, owned_section_views, record_directory_entry, record_range,
         record_range_with_local_owner,
     };
     use super::{decode_selected_semantic_graph, decode_semantics, selected_semantic_sections};
@@ -955,8 +955,7 @@ mod tests {
         let contracts = section_mut(&mut sections, InterfaceSectionTag::Contracts);
         let unrelated_constraint = record_range(&contracts.2, 0, 0);
 
-        contracts.2[unrelated_constraint.start..unrelated_constraint.start + 4]
-            .copy_from_slice(&u32::MAX.to_le_bytes());
+        contracts.2[unrelated_constraint.start] = UNKNOWN_TAG;
 
         let signature = decode_semantic_graph(
             &owned_section_views(&sections),
@@ -987,7 +986,7 @@ mod tests {
             let mut sections = semantic_sections(bundle.semantics(), &surface);
             let section = section_mut(&mut sections, tag);
 
-            section.2[..4].copy_from_slice(&u32::MAX.to_le_bytes());
+            section.2[0] = UNKNOWN_TAG;
 
             let expected = match tag {
                 InterfaceSectionTag::DeclarationSemantics => {
@@ -1004,7 +1003,7 @@ mod tests {
                 Err(crate::semantic::codec::malformed(InterfaceMalformedCause::ValueMismatch {
                     field: InterfaceValidationField::FormatRevision,
                     expected: u64::from(expected),
-                    actual: u64::from(u32::MAX),
+                    actual: u64::from(UNKNOWN_TAG),
                 })),
                 "{tag:?}"
             );
@@ -1150,7 +1149,7 @@ mod tests {
         let section = section_mut(&mut sections, InterfaceSectionTag::Implementations);
         let implementation = record_range_with_local_owner(&section.2, 0, owner);
 
-        section.2[implementation.start..implementation.start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        section.2[implementation.start] = UNKNOWN_TAG;
 
         let decode = || {
             decode_semantic_graph(
@@ -1176,7 +1175,7 @@ mod tests {
                 },
                 cause: InterfaceMalformedCause::InvalidDiscriminant {
                     field: InterfaceValidationField::SymbolReferenceShape,
-                    actual: u64::from(u32::MAX),
+                    actual: u64::from(UNKNOWN_TAG),
                 },
             })
         );
@@ -1189,7 +1188,7 @@ mod tests {
         let section = section_mut(&mut sections, InterfaceSectionTag::SemanticTypes);
         let subject_type = record_range(&section.2, 4, 1);
 
-        section.2[subject_type.start..subject_type.start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        section.2[subject_type.start] = UNKNOWN_TAG;
 
         let decode = || {
             decode_semantic_graph(
@@ -1215,7 +1214,7 @@ mod tests {
                 },
                 cause: InterfaceMalformedCause::InvalidDiscriminant {
                     field: InterfaceValidationField::Type,
-                    actual: u64::from(u32::MAX),
+                    actual: u64::from(UNKNOWN_TAG),
                 },
             })
         );
@@ -1249,7 +1248,7 @@ mod tests {
                 },
                 cause: InterfaceMalformedCause::OrderingViolation {
                     field: InterfaceValidationField::RecordOffset,
-                    previous: 28,
+                    previous: 7,
                     actual: u64::from(u32::MAX),
                 },
             })

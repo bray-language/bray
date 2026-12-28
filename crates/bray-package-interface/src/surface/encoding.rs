@@ -87,7 +87,7 @@ impl StringEncoder {
         let mut encoder = WireEncoder::new();
 
         for value in &self.values {
-            encoder.write_u32(checked_u32(value.len()));
+            encoder.write_count(value.len());
             encoder.write_bytes(value.as_bytes());
         }
 
@@ -141,11 +141,11 @@ fn encode_metadata(surface: &PackageInterfaceSurface, strings: &StringEncoder) -
     let identity = surface.identity();
     let mut encoder = WireEncoder::new();
 
-    encoder.write_u32(strings.id(identity.package().as_str()));
-    encoder.write_u32(strings.id(&identity.version().to_string()));
-    encoder.write_u32(strings.id(identity.product().as_str()));
-    encoder.write_u32(identity.kind().to_wire());
-    encoder.write_u32(strings.id(identity.public_surface().as_str()));
+    encoder.write_number(strings.id(identity.package().as_str()));
+    encoder.write_number(strings.id(&identity.version().to_string()));
+    encoder.write_number(strings.id(identity.product().as_str()));
+    encoder.write_number(identity.kind().to_wire());
+    encoder.write_number(strings.id(identity.public_surface().as_str()));
 
     encoded_section(InterfaceSectionTag::PackageMetadata, 1, encoder)
 }
@@ -154,8 +154,8 @@ fn encode_dependencies(surface: &PackageInterfaceSurface, strings: &StringEncode
     let mut encoder = WireEncoder::new();
 
     for dependency in surface.dependencies() {
-        encoder.write_u32(strings.id(dependency.package().as_str()));
-        encoder.write_u32(strings.id(dependency.product().as_str()));
+        encoder.write_number(strings.id(dependency.package().as_str()));
+        encoder.write_number(strings.id(dependency.product().as_str()));
         encoder.write_bytes(dependency.content_hash().as_bytes());
     }
 
@@ -170,9 +170,9 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
     let mut encoder = WireEncoder::new();
 
     for symbol in surface.symbols().symbols() {
-        encoder.write_u32(symbol.kind().to_wire());
-        encoder.write_u32(symbol.visibility().to_wire());
-        write_optional_u32(&mut encoder, symbol.container().map(InterfaceSymbolId::raw));
+        encoder.write_number(symbol.kind().to_wire());
+        encoder.write_number(symbol.visibility().to_wire());
+        encoder.write_optional_number(symbol.container().map(InterfaceSymbolId::raw));
         encode_local_key_component(&mut encoder, symbol.key(), strings);
     }
 
@@ -186,25 +186,25 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
 fn encode_local_key_component(encoder: &mut WireEncoder, key: &ExternalSymbolKey, strings: &StringEncoder) {
     match key.data() {
         ExternalSymbolKeyData::Package(package) => {
-            encoder.write_u32(1);
-            encoder.write_u32(strings.id(package.as_str()));
+            encoder.write_number(1);
+            encoder.write_number(strings.id(package.as_str()));
         }
         ExternalSymbolKeyData::Module { path, .. } => {
-            encoder.write_u32(2);
-            encoder.write_u32(checked_u32(path.segments().len()));
+            encoder.write_number(2);
+            encoder.write_count(path.segments().len());
 
             for segment in path.segments() {
-                encoder.write_u32(strings.id(segment));
+                encoder.write_number(strings.id(segment));
             }
         }
         ExternalSymbolKeyData::Declaration { identity, .. } => {
-            encoder.write_u32(3);
+            encoder.write_number(3);
             encode_declaration_identity(encoder, identity, strings);
         }
         ExternalSymbolKeyData::Synthesized { role, ordinal, .. } => {
-            encoder.write_u32(4);
-            encoder.write_u32(role.to_wire());
-            write_optional_u32(encoder, ordinal.map(SymbolOrdinal::raw));
+            encoder.write_number(4);
+            encoder.write_number(role.to_wire());
+            encoder.write_optional_number(ordinal.map(SymbolOrdinal::raw));
         }
     }
 }
@@ -216,12 +216,12 @@ fn encode_declaration_identity(
 ) {
     match identity {
         ExternalDeclarationIdentity::Name(name) => {
-            encoder.write_u32(1);
-            encoder.write_u32(strings.id(name.as_str()));
+            encoder.write_number(1);
+            encoder.write_number(strings.id(name.as_str()));
         }
         ExternalDeclarationIdentity::Ordinal(ordinal) => {
-            encoder.write_u32(2);
-            encoder.write_u32(ordinal.raw());
+            encoder.write_number(2);
+            encoder.write_number(ordinal.raw());
         }
     }
 }
@@ -230,12 +230,12 @@ fn encode_relationships(surface: &PackageInterfaceSurface) -> EncodedSurfaceSect
     let mut encoder = WireEncoder::new();
 
     for relationship in surface.relationships().iter() {
-        encoder.write_u32(relationship.kind().to_wire());
-        encoder.write_u32(relationship.owner().raw());
-        encoder.write_u32(relationship.member().raw());
-        encoder.write_u32(relationship.ordinal());
+        encoder.write_number(relationship.kind().to_wire());
+        encoder.write_number(relationship.owner().raw());
+        encoder.write_number(relationship.member().raw());
+        encoder.write_number(relationship.ordinal());
         encode_value(&mut encoder, &relationship.position());
-        encoder.write_u32(u32::from(relationship.allows_mutation()));
+        encoder.write_number(u32::from(relationship.allows_mutation()));
     }
 
     encoded_section(
@@ -249,23 +249,23 @@ fn encode_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
     let mut encoder = WireEncoder::new();
 
     for edge in surface.exports() {
-        encoder.write_u32(edge.owner().raw());
-        encoder.write_u32(strings.id(edge.name().as_str()));
-        encoder.write_u32(edge.kind().to_wire());
-        encoder.write_u32(edge.visibility().to_wire());
+        encoder.write_number(edge.owner().raw());
+        encoder.write_number(strings.id(edge.name().as_str()));
+        encoder.write_number(edge.kind().to_wire());
+        encoder.write_number(edge.visibility().to_wire());
 
         match edge.target() {
             InterfaceSymbolReference::Local(symbol) => {
-                encoder.write_u32(1);
-                encoder.write_u32(symbol.raw());
+                encoder.write_number(1);
+                encoder.write_number(symbol.raw());
             }
             InterfaceSymbolReference::Dependency { dependency, key } => {
-                encoder.write_u32(2);
-                encoder.write_u32(dependency.raw());
+                encoder.write_number(2);
+                encoder.write_number(dependency.raw());
                 encode_external_key(&mut encoder, key, strings);
             }
             InterfaceSymbolReference::CompilerKnown(reference) => {
-                encoder.write_u32(3);
+                encoder.write_number(3);
                 encode_compiler_known_key(&mut encoder, reference.key(), strings);
             }
         }
@@ -309,19 +309,19 @@ fn encode_compiler_known_key(encoder: &mut WireEncoder, key: &SymbolKey, strings
     }
 
     components.reverse();
-    encoder.write_u32(checked_u32(components.len()));
+    encoder.write_count(components.len());
 
     for component in components {
         match component.data() {
             SymbolKeyData::CompilerKnownDeclaration { key, kind } => {
-                encoder.write_u32(1);
-                encoder.write_u32(strings.id(key.as_str()));
-                encoder.write_u32(kind.to_wire());
+                encoder.write_number(1);
+                encoder.write_number(strings.id(key.as_str()));
+                encoder.write_number(kind.to_wire());
             }
             SymbolKeyData::Synthesized(key) => {
-                encoder.write_u32(2);
-                encoder.write_u32(key.role().to_wire());
-                write_optional_u32(encoder, key.ordinal().map(SymbolOrdinal::raw));
+                encoder.write_number(2);
+                encoder.write_number(key.role().to_wire());
+                encoder.write_optional_number(key.ordinal().map(SymbolOrdinal::raw));
             }
             _ => unreachable!("validated compiler-known references contain known components"),
         }
@@ -339,26 +339,16 @@ fn encode_external_key(encoder: &mut WireEncoder, key: &ExternalSymbolKey, strin
 
     components.reverse();
 
-    encoder.write_u32(checked_u32(components.len()));
+    encoder.write_count(components.len());
 
     for component in components {
-        encoder.write_u32(component.kind().to_wire());
+        encoder.write_number(component.kind().to_wire());
         encode_local_key_component(encoder, component, strings);
     }
 }
 
 fn encoded_section(tag: InterfaceSectionTag, record_count: u64, encoder: WireEncoder) -> EncodedSurfaceSection {
     EncodedSurfaceSection { tag, record_count, payload: encoder.into_bytes() }
-}
-
-fn write_optional_u32(encoder: &mut WireEncoder, value: Option<u32>) {
-    match value {
-        Some(value) => {
-            encoder.write_u32(1);
-            encoder.write_u32(value);
-        }
-        None => encoder.write_u32(0),
-    }
 }
 
 fn checked_u32(value: usize) -> u32 {
@@ -384,7 +374,7 @@ mod tests {
 
     use super::{EncodedSurfaceSection, encode_surface};
     use crate::surface::decoding::{IdentitySections, decode_sections};
-    use crate::test_support::package_version;
+    use crate::test_support::{UNKNOWN_TAG, package_version};
     use crate::{
         DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceContentHash, InterfaceDependency,
         InterfaceProductIdentity, InterfaceProductKind, InterfaceSectionTag, InterfaceSymbolReference,
@@ -414,9 +404,9 @@ mod tests {
 
     #[test]
     fn unknown_declaration_and_lookup_visibility_tags_are_rejected() {
-        for (tag, range) in [
-            (InterfaceSectionTag::SymbolIdentities, 4..8),
-            (InterfaceSectionTag::ExportedLookup, 12..16),
+        for (tag, position) in [
+            (InterfaceSectionTag::SymbolIdentities, 1),
+            (InterfaceSectionTag::ExportedLookup, 3),
         ] {
             let mut sections = encode_surface(&surface(false));
 
@@ -425,7 +415,7 @@ mod tests {
                 .find(|section| section.tag == tag)
                 .expect("fixture lookup must find its expected value");
 
-            section.payload[range].copy_from_slice(&u32::MAX.to_le_bytes());
+            section.payload[position] = UNKNOWN_TAG;
 
             assert!(matches!(
                 decode(&sections, InterfaceValidationLimits::default()),
@@ -435,7 +425,7 @@ mod tests {
                         actual,
                     },
                     ..
-                }) if actual == u64::from(u32::MAX)
+                }) if actual == u64::from(UNKNOWN_TAG)
             ));
         }
     }
@@ -450,7 +440,7 @@ mod tests {
             .expect("fixture lookup must find its expected value");
 
         // Canonical name order places the direct Widget edge first.
-        section.payload[12..16].copy_from_slice(&2_u32.to_le_bytes());
+        section.payload[3] = 2;
 
         assert!(matches!(
             decode(&sections, InterfaceValidationLimits::default()),
@@ -482,7 +472,7 @@ mod tests {
             panic!("export section must be encoded");
         };
 
-        exports.payload[20..24].copy_from_slice(&u32::MAX.to_le_bytes());
+        exports.payload[5] = UNKNOWN_TAG;
 
         assert!(matches!(
             decode(&sections, InterfaceValidationLimits::default()),
@@ -490,7 +480,7 @@ mod tests {
                 if matches!(
                     cause.as_ref(),
                     crate::PackageInterfaceSurfaceBuildError::ExportTargetOutOfBounds(target)
-                        if *target == InterfaceSymbolId::new(u32::MAX)
+                        if *target == InterfaceSymbolId::new(u32::from(UNKNOWN_TAG))
                 )
         ));
 
@@ -521,7 +511,7 @@ mod tests {
             panic!("relationship section must be encoded");
         };
 
-        relationships.payload[8..12].copy_from_slice(&0_u32.to_le_bytes());
+        relationships.payload[2] = 0;
 
         assert!(matches!(
             decode(&sections, InterfaceValidationLimits::default()),

@@ -2,12 +2,13 @@ use std::hash::{Hash, Hasher};
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::decode::map_wire_error;
 use crate::diagnostic::{
     InterfaceMalformedCause, InterfaceValidationContext, InterfaceValidationError, InterfaceValidationField,
 };
 use crate::framing::{
-    allocate_items, checked_range, directory_entry_context, header_field, malformed, map_wire_error,
-    range_validation_error, usize_to_u64_saturating,
+    allocate_items, checked_range, directory_entry_context, header_field, malformed, range_validation_error,
+    usize_to_u64_saturating,
 };
 use crate::hash::{compute_artifact_hash, compute_content_hash, compute_section_content_hash};
 use crate::header::{BYTE_ORDER_MARKER, CURRENT_FORMAT_REVISION, InterfaceHeader, MAGIC};

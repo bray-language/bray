@@ -6,12 +6,12 @@ use super::unit::{Encoder, ExecutableTemplateEncodeContext, ExecutableTemplateEn
 impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     pub(super) fn frame_descriptor(&mut self, unit: &MirUnit) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         let Some(frame) = unit.frame_descriptor() else {
-            self.wire.write_u32(0);
+            self.wire.write_number(0);
 
             return Ok(());
         };
 
-        self.wire.write_u32(1);
+        self.wire.write_number(1);
         self.wire.write_bytes(&frame.frame().digest());
         self.wire.write_u16(frame.abi_version().major());
         self.wire.write_u16(frame.abi_version().minor());
@@ -28,21 +28,21 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         match frame.completion_state() {
             Some(state) => {
-                self.wire.write_u32(1);
-                self.wire.write_u32(state.raw());
+                self.wire.write_number(1);
+                self.wire.write_number(state.raw());
             }
-            None => self.wire.write_u32(0),
+            None => self.wire.write_number(0),
         }
 
         write_optional(&mut self.wire, frame.synchronous_disposal(), |wire, state| {
-            wire.write_u32(state.raw());
+            wire.write_number(state.raw());
         });
 
         write_count(&mut self.wire, frame.states().len());
 
         for state in frame.states() {
-            self.wire.write_u32(state.state().raw());
-            self.wire.write_u32(state.entry().slot());
+            self.wire.write_number(state.state().raw());
+            self.wire.write_number(state.entry().slot());
             self.frame_retention(state.retention());
         }
 
@@ -50,9 +50,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     }
 
     pub(super) fn frame_retention(&mut self, retention: &bray_ir::MirFrameRetention) {
-        self.wire.write_u32(retention.broadcast().slot());
+        self.wire.write_number(retention.broadcast().slot());
 
-        self.wire.write_u32(u32::from(retention.is_completion_cleanup()));
+        self.wire.write_number(u32::from(retention.is_completion_cleanup()));
 
         for requirements in retention.operation_requirements() {
             write_count(&mut self.wire, requirements.len());
@@ -64,7 +64,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     }
 
     fn execution_lane(&mut self, lane: bray_runtime_interface::ExecutionLaneRequirement) {
-        self.wire.write_u32(match lane {
+        self.wire.write_number(match lane {
             bray_runtime_interface::ExecutionLaneRequirement::MainThread => 0,
             bray_runtime_interface::ExecutionLaneRequirement::SameThread => 1,
         });
@@ -78,81 +78,81 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         match operation {
             Operation::CreateFrame { frame, call } => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.frame_reference(*frame);
                 self.call(call)?;
             }
             Operation::MoveInactiveFrame { frame, source, destination } => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.frame_reference(*frame);
                 self.place(source)?;
                 self.place(destination)?;
             }
             Operation::ResumeFrame { frame, state, storage, runtime } => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.wire.write_bytes(&frame.digest());
-                self.wire.write_u32(state.raw());
-                self.wire.write_u32(storage.slot());
+                self.wire.write_number(state.raw());
+                self.wire.write_number(storage.slot());
                 self.runtime_reference(*runtime);
             }
             Operation::ComposeAwaitedFrame { parent, child, resume_state, frame, composition } => {
-                self.wire.write_u32(3);
+                self.wire.write_number(3);
                 self.wire.write_bytes(&parent.digest());
                 self.frame_reference(*child);
-                self.wire.write_u32(resume_state.raw());
+                self.wire.write_number(resume_state.raw());
                 self.operand(frame)?;
 
                 match composition {
                     bray_ir::MirFrameComposition::Completion(storage) => {
-                        self.wire.write_u32(0);
-                        self.wire.write_u32(storage.slot());
+                        self.wire.write_number(0);
+                        self.wire.write_number(storage.slot());
                     }
-                    bray_ir::MirFrameComposition::Abandon => self.wire.write_u32(1),
+                    bray_ir::MirFrameComposition::Abandon => self.wire.write_number(1),
                 }
             }
             Operation::CommitAwaitedCompletion { child, completion } => {
-                self.wire.write_u32(4);
+                self.wire.write_number(4);
                 self.frame_reference(*child);
 
-                write_optional(&mut self.wire, *completion, |wire, storage| wire.write_u32(storage.slot()));
+                write_optional(&mut self.wire, *completion, |wire, storage| wire.write_number(storage.slot()));
             }
             Operation::StartTask { frame, value, allocation, start } => {
-                self.wire.write_u32(5);
+                self.wire.write_number(5);
                 self.frame_reference(*frame);
                 self.operand(value)?;
                 self.runtime_reference(*allocation);
                 self.runtime_reference(*start);
             }
             Operation::RequestTaskCancellation { task, runtime } => {
-                self.wire.write_u32(6);
+                self.wire.write_number(6);
                 self.place(task)?;
                 self.runtime_reference(*runtime);
             }
-            Operation::ObserveFrameCancellation => self.wire.write_u32(13),
+            Operation::ObserveFrameCancellation => self.wire.write_number(13),
             Operation::ObserveCurrentRunCancellation { runtime } => {
-                self.wire.write_u32(7);
+                self.wire.write_number(7);
                 self.runtime_reference(*runtime);
             }
             Operation::ResolveTask { task, variants, runtime } => {
-                self.wire.write_u32(8);
+                self.wire.write_number(8);
                 self.operand(task)?;
                 self.run_result_variants(*variants)?;
                 self.runtime_reference(*runtime);
             }
             Operation::PublishTerminalState { state, runtime } => {
-                self.wire.write_u32(9);
+                self.wire.write_number(9);
 
                 match state {
                     bray_ir::MirTaskTerminalState::Completed(value) => {
-                        self.wire.write_u32(0);
+                        self.wire.write_number(0);
                         self.operand(value)?;
                     }
                     bray_ir::MirTaskTerminalState::Cancelled(report) => {
-                        self.wire.write_u32(1);
+                        self.wire.write_number(1);
                         self.operand(report)?;
                     }
                     bray_ir::MirTaskTerminalState::Panicked(report) => {
-                        self.wire.write_u32(2);
+                        self.wire.write_number(2);
                         self.operand(report)?;
                     }
                 }
@@ -160,22 +160,22 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.runtime_reference(*runtime);
             }
             Operation::BroadcastInactiveFrame { frame, runtime } => {
-                self.wire.write_u32(10);
+                self.wire.write_number(10);
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
             Operation::ResolveInactiveFrame { frame, runtime } => {
-                self.wire.write_u32(14);
+                self.wire.write_number(14);
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
             Operation::RunInactiveFrame { frame, runtime } => {
-                self.wire.write_u32(11);
+                self.wire.write_number(11);
                 self.operand(frame)?;
                 self.runtime_reference(*runtime);
             }
             Operation::ReportCleanupIncident { incident, declaration, runtime } => {
-                self.wire.write_u32(12);
+                self.wire.write_number(12);
                 self.place(incident)?;
                 self.symbol(declaration.symbol())?;
                 self.runtime_reference(*runtime);
@@ -198,10 +198,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     fn frame_reference(&mut self, reference: bray_ir::MirFrameReference) {
         match reference {
             bray_ir::MirFrameReference::Known(frame) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.wire.write_bytes(&frame.digest());
             }
-            bray_ir::MirFrameReference::Erased => self.wire.write_u32(1),
+            bray_ir::MirFrameReference::Erased => self.wire.write_number(1),
         }
     }
 }

@@ -1,6 +1,6 @@
 use super::common::{decode_tag, validate_record_count};
 use crate::semantic::codec::common::{
-    SemanticDecodeContext, map_wire_error, read_count, read_string, read_symbol_reference, read_u32,
+    SemanticDecodeContext, map_wire_error, read_count, read_string, read_symbol_reference, read_number,
 };
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
@@ -185,7 +185,7 @@ fn read_presence(
     reader: &mut WireReader<'_>,
     field: crate::InterfaceValidationField,
 ) -> Result<bool, InterfaceValidationError> {
-    let raw = read_u32(reader, field)?;
+    let raw = read_number(reader, field)?;
 
     match raw {
         0 => Ok(false),
@@ -206,7 +206,7 @@ fn read_version(reader: &mut WireReader<'_>) -> Result<RuntimeAbiVersion, Interf
 
 fn read_version_part(reader: &mut WireReader<'_>) -> Result<u16, InterfaceValidationError> {
     let field = crate::InterfaceValidationField::RuntimeAbiVersion;
-    let raw = read_u32(reader, field)?;
+    let raw = read_number(reader, field)?;
 
     u16::try_from(raw).map_err(|_| {
         crate::semantic::codec::malformed(crate::InterfaceMalformedCause::NumericOverflow {
@@ -228,7 +228,7 @@ fn read_tags<T: WireTag + Ord>(
     let mut values: Vec<T> = context.allocate_items(reader, count)?;
 
     for index in 0..count {
-        let raw = read_u32(reader, field)?;
+        let raw = read_number(reader, field)?;
         let value = decode_tag(field, raw)?;
 
         // The set is canonical in the order of the tag's meaning, which the encoder sorts by.
@@ -277,7 +277,7 @@ pub(super) fn decode_provenance(
         let symbol = read_symbol_reference(&mut reader, context)?;
         let document = read_string(&mut reader, context)?;
 
-        let line = read_u32(&mut reader, crate::InterfaceValidationField::ProvenanceLine)?;
+        let line = read_number(&mut reader, crate::InterfaceValidationField::ProvenanceLine)?;
 
         let value = InterfaceSourceProvenance::try_new(symbol, document, line)
             .map_err(|rule| crate::semantic::codec::broken_declaration_rule(rule, None))?;
@@ -305,10 +305,10 @@ mod tests {
     fn read(tags: &[u32]) -> Result<Vec<RuntimeCapability>, InterfaceValidationError> {
         let mut encoder = WireEncoder::new();
 
-        encoder.write_u32(u32::try_from(tags.len()).expect("fixture tag count fits"));
+        encoder.write_number(u32::try_from(tags.len()).expect("fixture tag count fits"));
 
         for tag in tags {
-            encoder.write_u32(*tag);
+            encoder.write_number(*tag);
         }
 
         let limits = InterfaceValidationLimits::default();

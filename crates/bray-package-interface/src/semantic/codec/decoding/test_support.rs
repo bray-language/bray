@@ -1,5 +1,6 @@
 use std::ops::Range;
 
+use bray_base::{WireEncoder, WireReader};
 use bray_symbols::{AnySymbolId, ExternalSymbolKey, PackageIdentity};
 
 use crate::test_support::{package_version, public_symbol_records};
@@ -9,7 +10,7 @@ use crate::{
     build_package_interface_surface,
 };
 
-pub(super) use crate::test_support::local_by_kind;
+pub(super) use crate::test_support::{UNKNOWN_TAG, local_by_kind};
 pub(super) type OwnedSection = (InterfaceSectionTag, u64, Vec<u8>);
 
 pub(super) struct Resolver {
@@ -75,13 +76,12 @@ pub(super) fn owned_sections(sections: &[EncodedSemanticSection]) -> Vec<OwnedSe
 
 pub(super) fn record_range(payload: &[u8], table_index: usize, record_index: usize) -> Range<usize> {
     let table = table_range(payload, table_index);
-    let count = read_u32(payload, table.start) as usize;
+    let (count, directory_start) = table_count(payload, table.start);
 
     if record_index >= count {
         panic!("test record index must exist");
     }
 
-    let directory_start = table.start + 4;
     let payload_start = directory_start + count * 8;
     let entry = directory_start + record_index * 8;
     let offset = read_u32(payload, entry) as usize;
@@ -96,28 +96,29 @@ pub(super) fn record_range_with_local_owner(
     owner: bray_symbols::InterfaceSymbolId,
 ) -> Range<usize> {
     let table = table_range(payload, table_index);
-    let count = read_u32(payload, table.start) as usize;
+    let (count, _) = table_count(payload, table.start);
 
     (0..count)
         .map(|record| record_range(payload, table_index, record))
-        .find(|range| read_u32(payload, range.start) == 1 && read_u32(payload, range.start + 4) == owner.raw())
+        .find(|range| {
+            let mut reader = WireReader::new(&payload[range.clone()]);
+
+            reader.read_number() == Ok(1) && reader.read_number() == Ok(owner.raw())
+        })
         .unwrap_or_else(|| panic!("test record owner must exist"))
 }
 
 pub(super) fn append_record(payload: &mut Vec<u8>, table_index: usize, record: &[u8]) {
     let table = table_range(payload, table_index);
-    let count = read_u32(payload, table.start) as usize;
-    let directory_start = table.start + 4;
+    let (count, directory_start) = table_count(payload, table.start);
     let payload_start = directory_start + count * 8;
     let payload_length = table.end - payload_start;
 
-    let mut replacement = Vec::with_capacity(table.len() + 8 + record.len());
+    let mut encoder = WireEncoder::new();
 
-    replacement.extend_from_slice(
-        &u32::try_from(count + 1)
-            .unwrap_or_else(|_| panic!("test record count must fit the wire format"))
-            .to_le_bytes(),
-    );
+    encoder.write_count(count + 1);
+
+    let mut replacement = encoder.into_bytes();
 
     replacement.extend_from_slice(&payload[directory_start..payload_start]);
 
@@ -141,13 +142,13 @@ pub(super) fn append_record(payload: &mut Vec<u8>, table_index: usize, record: &
 
 pub(super) fn record_directory_entry(payload: &[u8], table_index: usize, record_index: usize) -> Range<usize> {
     let table = table_range(payload, table_index);
-    let count = read_u32(payload, table.start) as usize;
+    let (count, directory_start) = table_count(payload, table.start);
 
     if record_index >= count {
         panic!("test record index must exist");
     }
 
-    let start = table.start + 4 + record_index * 8;
+    let start = directory_start + record_index * 8;
 
     start..start + 8
 }
@@ -156,8 +157,7 @@ fn table_range(payload: &[u8], table_index: usize) -> Range<usize> {
     let mut table_start = 0_usize;
 
     for current_table in 0..=table_index {
-        let count = read_u32(payload, table_start) as usize;
-        let directory_start = table_start + 4;
+        let (count, directory_start) = table_count(payload, table_start);
         let payload_start = directory_start + count * 8;
 
         let payload_length = if count == 0 {
@@ -178,6 +178,17 @@ fn table_range(payload: &[u8], table_index: usize) -> Range<usize> {
     }
 
     unreachable!("requested test table must exist")
+}
+
+/// Returns the number of records in a table, and where the entries of the table start.
+fn table_count(payload: &[u8], table_start: usize) -> (usize, usize) {
+    let mut reader = WireReader::new(&payload[table_start..]);
+
+    let count = reader
+        .read_number()
+        .unwrap_or_else(|_| panic!("test record framing must be complete"));
+
+    (count as usize, table_start + reader.position())
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> u32 {

@@ -30,6 +30,10 @@ use crate::{
     build_package_interface_surface, encode_package_interface,
 };
 
+/// A wire tag that no format assigns, and the largest number that takes one byte.
+#[cfg(test)]
+pub(crate) const UNKNOWN_TAG: u8 = 127;
+
 /// One valid encoded interface used by cross-crate compilation tests.
 pub struct EncodedSemanticTestInterface {
     /// Package identity recorded by the artifact.

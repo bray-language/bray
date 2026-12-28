@@ -81,7 +81,7 @@ impl From<WireDecodeError> for WireError {
     fn from(error: WireDecodeError) -> Self {
         match error {
             WireDecodeError::Truncated { .. } => Self::Truncated,
-            WireDecodeError::TrailingBytes { .. } => Self::InvalidValue,
+            WireDecodeError::TrailingBytes { .. } | WireDecodeError::InvalidNumber { .. } => Self::InvalidValue,
         }
     }
 }
@@ -156,7 +156,7 @@ fn write_text(wire: &mut WireEncoder, text: &str) {
 }
 
 fn read_text<'bytes>(wire: &mut WireReader<'bytes>) -> Result<&'bytes str, WireError> {
-    let length = usize::try_from(wire.read_u32()?).expect("supported hosts address 32-bit lengths");
+    let length = usize::try_from(wire.read_number()?).expect("supported hosts address 32-bit lengths");
 
     std::str::from_utf8(wire.read_bytes(length)?)
         .map_err(|error| WireError::InvalidText { valid_bytes: error.valid_up_to() })
@@ -295,7 +295,7 @@ impl Decoder<'_> {
         &mut self,
         mut item: impl FnMut(&mut Self) -> Result<T, WireError>,
     ) -> Result<C, WireError> {
-        let count = self.wire.read_u32()?;
+        let count = self.wire.read_number()?;
 
         (0..count).map(|_| item(self)).collect()
     }
@@ -308,7 +308,7 @@ impl Decoder<'_> {
     }
 
     fn optional_name(&mut self) -> Result<Option<NonEmptySharedStr>, WireError> {
-        let position = usize::try_from(self.wire.read_u32()?).expect("supported hosts address 32-bit positions");
+        let position = usize::try_from(self.wire.read_number()?).expect("supported hosts address 32-bit positions");
 
         position
             .checked_sub(1)
@@ -343,7 +343,7 @@ impl Decoder<'_> {
     fn static_record(&mut self) -> Result<NativeStatic, WireError> {
         let symbol = self.name()?;
         let identity = self.wire.read_array()?;
-        let length = usize::try_from(self.wire.read_u32()?).expect("supported hosts address 32-bit lengths");
+        let length = usize::try_from(self.wire.read_number()?).expect("supported hosts address 32-bit lengths");
         let order_key = self.wire.read_bytes(length)?.into();
         let duration = self.choice(&DURATIONS)?;
         let dependencies: Vec<_> = self.items(|decoder| Ok(decoder.wire.read_array()?))?;

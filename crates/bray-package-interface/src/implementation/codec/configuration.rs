@@ -19,7 +19,7 @@ use super::super::{
     PackageImplementationConfiguration, PackageImplementationTargetProperties, PackageImplementationTargetProperty,
     PackageImplementationTargetPropertyValue, identity::TargetPropertiesError,
 };
-use super::wire::{checked_u32, invalid_discriminant, read_string, wire_error, write_string};
+use super::wire::{invalid_discriminant, read_string, wire_error, write_string};
 
 pub(super) fn write_configuration(encoder: &mut WireEncoder, configuration: &PackageImplementationConfiguration) {
     write_target_properties(encoder, configuration.target_properties());
@@ -274,8 +274,8 @@ fn write_machine(encoder: &mut WireEncoder, machine: &TargetMachineProperties) {
     });
 
     encoder.write_u16(machine.pointer_width_bits().get());
-    encoder.write_u32(machine.pointer_alignment_bytes().get());
-    encoder.write_u32(machine.stack_alignment_bytes().get());
+    encoder.write_number(machine.pointer_alignment_bytes().get());
+    encoder.write_number(machine.stack_alignment_bytes().get());
 }
 
 fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, InterfaceValidationError> {
@@ -320,7 +320,7 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
 
     let pointer_alignment = NonZeroU32::new(
         reader
-            .read_u32()
+            .read_number()
             .map_err(wire_error(InterfaceValidationField::PointerAlignment))?,
     )
     .ok_or(invalid_semantic_value(
@@ -330,7 +330,7 @@ fn read_machine(reader: &mut WireReader<'_>) -> Result<TargetMachineProperties, 
 
     let stack_alignment = NonZeroU32::new(
         reader
-            .read_u32()
+            .read_number()
             .map_err(wire_error(InterfaceValidationField::StackAlignment))?,
     )
     .ok_or(invalid_semantic_value(
@@ -409,7 +409,7 @@ pub(in crate::implementation) fn runtime_requirements_identity<'a>(
 
     let mut encoder = WireEncoder::new();
 
-    encoder.write_u32(checked_u32(requirements.len()));
+    encoder.write_count(requirements.len());
 
     for requirement in requirements {
         write_runtime_requirements(&mut encoder, requirement);
@@ -495,7 +495,7 @@ fn read_version(reader: &mut WireReader<'_>) -> Result<RuntimeAbiVersion, Interf
 }
 
 fn write_ordinals<T: Copy + Eq, const N: usize>(encoder: &mut WireEncoder, universe: [T; N], values: &[T]) {
-    encoder.write_u32(checked_u32(values.len()));
+    encoder.write_count(values.len());
 
     for value in values {
         let ordinal = universe
@@ -513,7 +513,9 @@ pub(super) fn read_ordinals<T: Copy + Ord, const N: usize>(
     budget: &mut DecodeBudget,
     universe: [T; N],
 ) -> Result<Vec<T>, InterfaceValidationError> {
-    let count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let count = reader
+        .read_number()
+        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
 

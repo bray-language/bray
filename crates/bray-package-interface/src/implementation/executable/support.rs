@@ -7,14 +7,14 @@ use bray_base::{WireDecodeError, WireEncoder, WireReader};
 pub(super) const FORMAT_VERSION: u32 = 1;
 
 pub(super) fn write_bool(encoder: &mut WireEncoder, value: bool) {
-    encoder.write_u32(u32::from(value));
+    encoder.write_number(u32::from(value));
 }
 
 pub(super) fn read_bool(
     reader: &mut WireReader<'_>,
     field: ExecutableTemplateField,
 ) -> Result<bool, InterfaceValidationError> {
-    match read_u32(reader, field)? {
+    match read_number(reader, field)? {
         0 => Ok(false),
         1 => Ok(true),
         other => Err(unknown_tag(field, other)),
@@ -24,10 +24,10 @@ pub(super) fn read_bool(
 pub(super) fn write_optional<T>(encoder: &mut WireEncoder, value: Option<T>, write: impl FnOnce(&mut WireEncoder, T)) {
     match value {
         Some(value) => {
-            encoder.write_u32(1);
+            encoder.write_number(1);
             write(encoder, value);
         }
-        None => encoder.write_u32(0),
+        None => encoder.write_number(0),
     }
 }
 
@@ -36,7 +36,7 @@ pub(super) fn read_optional<T>(
     field: ExecutableTemplateField,
     read: impl FnOnce(&mut WireReader<'_>) -> Result<T, InterfaceValidationError>,
 ) -> Result<Option<T>, InterfaceValidationError> {
-    match read_u32(reader, field)? {
+    match read_number(reader, field)? {
         0 => Ok(None),
         1 => read(reader).map(Some),
         other => Err(unknown_tag(field, other)),
@@ -52,20 +52,20 @@ pub(super) fn read_count(
     limits: InterfaceValidationLimits,
     field: impl Into<InterfaceValidationField>,
 ) -> Result<usize, InterfaceValidationError> {
-    let count = read_u32(reader, field)?;
+    let count = read_number(reader, field)?;
 
     limits.check(InterfaceLimit::TemplateGraphSize, u64::from(count))?;
 
     Ok(slot_index(count))
 }
 
-pub(super) fn read_u32(
+pub(super) fn read_number(
     reader: &mut WireReader<'_>,
     field: impl Into<InterfaceValidationField>,
 ) -> Result<u32, InterfaceValidationError> {
     let field = field.into();
 
-    reader.read_u32().map_err(|error| wire_error(field, error))
+    reader.read_number().map_err(|error| wire_error(field, error))
 }
 
 /// Maps a byte-reader failure to its exact position within the executable template payload.
@@ -154,7 +154,7 @@ impl ExecutableTemplateReferences {
             write_count(encoder, table.len());
 
             for slot in table {
-                encoder.write_u32(*slot);
+                encoder.write_number(*slot);
             }
         }
     }
@@ -169,7 +169,7 @@ impl ExecutableTemplateReferences {
             let count = read_count(reader, limits, field)?;
 
             for _ in 0..count {
-                table.push(read_u32(reader, field)?);
+                table.push(read_number(reader, field)?);
             }
 
             if let Some(pair) = table.windows(2).find(|pair| pair[0] >= pair[1]) {
@@ -227,7 +227,7 @@ mod tests {
 
         let mut boolean = WireEncoder::new();
 
-        boolean.write_u32(2);
+        boolean.write_number(2);
 
         let mut boolean_reader = WireReader::new(boolean.bytes());
 
@@ -238,7 +238,7 @@ mod tests {
 
         let mut optional = WireEncoder::new();
 
-        optional.write_u32(3);
+        optional.write_number(3);
 
         let mut optional_reader = WireReader::new(optional.bytes());
 
@@ -254,7 +254,7 @@ mod tests {
     fn executable_template_counts_obey_graph_limits_before_allocation() {
         let mut encoder = WireEncoder::new();
 
-        encoder.write_u32(2);
+        encoder.write_number(2);
 
         let mut reader = WireReader::new(encoder.bytes());
         let limits = InterfaceValidationLimits::default().with_template_graph_size(1);

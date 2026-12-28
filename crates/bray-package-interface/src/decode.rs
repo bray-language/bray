@@ -4,14 +4,14 @@ use crate::{
 };
 use bray_base::{WireDecodeError, WireReader};
 
-pub(crate) fn read_optional_u32(
+pub(crate) fn read_optional_number(
     reader: &mut WireReader<'_>,
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
 ) -> Result<Option<u32>, InterfaceValidationError> {
-    match read_u32(reader, context, field)? {
+    match read_number(reader, context, field)? {
         0 => Ok(None),
-        1 => Ok(Some(read_u32(reader, context, field)?)),
+        1 => Ok(Some(read_number(reader, context, field)?)),
         actual => Err(InterfaceValidationError::Malformed {
             context,
             cause: InterfaceMalformedCause::InvalidDiscriminant { field, actual: u64::from(actual) },
@@ -19,12 +19,12 @@ pub(crate) fn read_optional_u32(
     }
 }
 
-pub(crate) fn read_u32(
+pub(crate) fn read_number(
     reader: &mut WireReader<'_>,
     context: InterfaceValidationContext,
     field: InterfaceValidationField,
 ) -> Result<u32, InterfaceValidationError> {
-    reader.read_u32().map_err(wire_error(context, field))
+    reader.read_number().map_err(wire_error(context, field))
 }
 
 pub(crate) fn wire_error(
@@ -51,6 +51,10 @@ pub(crate) const fn map_wire_error(
             context,
             offset: offset as u64,
             count: count as u64,
+        },
+        WireDecodeError::InvalidNumber { .. } => InterfaceValidationError::Malformed {
+            context,
+            cause: InterfaceMalformedCause::InvalidValue { field },
         },
     }
 }
@@ -98,7 +102,7 @@ impl DecodeBudget {
         field: InterfaceValidationField,
         count: usize,
     ) -> Result<Vec<T>, InterfaceValidationError> {
-        self.allocate_items_with_minimum(reader, context, field, count, std::mem::size_of::<u32>())
+        self.allocate_items_with_minimum(reader, context, field, count, 1)
     }
 
     pub(crate) fn allocate_items_with_minimum<T>(

@@ -1,5 +1,5 @@
 use super::common::validate_record_count;
-use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_u32};
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_number};
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::InterfaceSemantics;
@@ -20,7 +20,7 @@ pub(super) fn decode_declaration_tables<'bytes>(
     context: &mut SemanticDecodeContext,
 ) -> Result<DeclarationRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
-    let format_version = read_u32(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
+    let format_version = read_number(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
 
     if format_version != super::super::DECLARATION_SEMANTICS_FORMAT_VERSION {
         return Err(crate::semantic::codec::malformed(

@@ -15,7 +15,7 @@ use crate::{
     InterfaceValidationError, InterfaceValidationField,
 };
 
-use super::super::support::{TemplateTable, malformed, read_u32, slot_index, unknown_tag, wire_error};
+use super::super::support::{TemplateTable, malformed, read_number, slot_index, unknown_tag, wire_error};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 /// Reads semantic values written through the executable template encoder.
@@ -31,7 +31,7 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     }
 
     fn word(&mut self) -> Result<u32, Self::Error> {
-        Ok(read_u32(&mut self.reader, ExecutableTemplateField::SemanticValue)?)
+        Ok(read_number(&mut self.reader, ExecutableTemplateField::SemanticValue)?)
     }
 
     fn sequence<T>(
@@ -110,7 +110,7 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn runtime_reference(&mut self) -> Result<MirRuntimeReference, ExecutableTemplateDecodeError> {
-        let raw = read_u32(&mut self.reader, ExecutableTemplateField::RuntimeRole)?;
+        let raw = read_number(&mut self.reader, ExecutableTemplateField::RuntimeRole)?;
 
         let role = RuntimeAbiRole::ALL
             .get(slot_index(raw))
@@ -137,7 +137,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let mut slots = self.items(count)?;
 
         for _ in 0..count {
-            slots.push(read_u32(&mut self.reader, field)?);
+            slots.push(read_number(&mut self.reader, field)?);
         }
 
         Ok(slots)
@@ -145,7 +145,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
     /// Reads one interface slot of `table` and maps it into the graph selected for this template.
     pub(super) fn slot(&mut self, table: TemplateTable) -> Result<usize, ExecutableTemplateDecodeError> {
-        let slot = read_u32(&mut self.reader, table.field())?;
+        let slot = read_number(&mut self.reader, table.field())?;
 
         let slot = match self.slots {
             Some(slots) => slots.slot(table, slot).ok_or_else(|| {
@@ -258,21 +258,21 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn block_id(&mut self) -> Result<MirBlockId, ExecutableTemplateDecodeError> {
         Ok(MirBlockId::from_slot(
             self.unit,
-            read_u32(&mut self.reader, ExecutableTemplateField::BlockSlot)?,
+            read_number(&mut self.reader, ExecutableTemplateField::BlockSlot)?,
         ))
     }
 
     pub(super) fn storage_id(&mut self) -> Result<MirStorageId, ExecutableTemplateDecodeError> {
         Ok(MirStorageId::from_slot(
             self.unit,
-            read_u32(&mut self.reader, ExecutableTemplateField::StorageSlot)?,
+            read_number(&mut self.reader, ExecutableTemplateField::StorageSlot)?,
         ))
     }
 
     pub(super) fn value_id(&mut self) -> Result<MirValueId, ExecutableTemplateDecodeError> {
         Ok(MirValueId::from_slot(
             self.unit,
-            read_u32(&mut self.reader, ExecutableTemplateField::ValueSlot)?,
+            read_number(&mut self.reader, ExecutableTemplateField::ValueSlot)?,
         ))
     }
 }

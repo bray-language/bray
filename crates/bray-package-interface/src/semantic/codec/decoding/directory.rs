@@ -1,4 +1,4 @@
-use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference, read_u32};
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_symbol_reference, read_number};
 use crate::tag::WireTag;
 use crate::{
     InterfaceLimit, InterfaceSectionTag, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
@@ -88,19 +88,19 @@ fn read_semantic_directory(
     for _ in 0..count {
         let owner = read_symbol_reference(&mut reader, context)?;
 
-        let kind_raw = read_u32(&mut reader, crate::InterfaceValidationField::SemanticRecordKind)?;
+        let kind_raw = read_number(&mut reader, crate::InterfaceValidationField::SemanticRecordKind)?;
 
         let kind = InterfaceSemanticRecordKind::from_wire(kind_raw).ok_or(
             crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SemanticRecordKind, kind_raw),
         )?;
 
-        let section_raw = read_u32(&mut reader, crate::InterfaceValidationField::SectionTag)?;
+        let section_raw = read_number(&mut reader, crate::InterfaceValidationField::SectionTag)?;
 
         let section = InterfaceSectionTag::from_wire_value(section_raw).ok_or(
             crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SectionTag, section_raw),
         )?;
 
-        let record = read_u32(&mut reader, crate::InterfaceValidationField::Index)?;
+        let record = read_number(&mut reader, crate::InterfaceValidationField::Index)?;
 
         entries.push(InterfaceSemanticRecord { owner, kind, section, record });
     }
@@ -197,9 +197,9 @@ mod tests {
 
         let reference_length = encoder.bytes().len();
 
-        encoder.write_u32(InterfaceSemanticRecordKind::CallableSignature.to_wire());
-        encoder.write_u32(InterfaceSectionTag::DeclarationSemantics.wire_value());
-        encoder.write_u32(0);
+        encoder.write_number(InterfaceSemanticRecordKind::CallableSignature.to_wire());
+        encoder.write_number(InterfaceSectionTag::DeclarationSemantics.wire_value());
+        encoder.write_number(0);
 
         let section =
             ValidatedInterfaceSection::for_test(InterfaceSectionTag::SemanticRecordDirectory, 1, encoder.bytes());
@@ -253,9 +253,9 @@ mod tests {
                 &InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)),
             );
 
-            encoder.write_u32(InterfaceSemanticRecordKind::CallableSignature.to_wire());
-            encoder.write_u32(InterfaceSectionTag::DeclarationSemantics.wire_value());
-            encoder.write_u32(0);
+            encoder.write_number(InterfaceSemanticRecordKind::CallableSignature.to_wire());
+            encoder.write_number(InterfaceSectionTag::DeclarationSemantics.wire_value());
+            encoder.write_number(0);
         }
 
         let section =

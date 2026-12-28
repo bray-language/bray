@@ -12,24 +12,24 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match terminator {
             MirTerminatorKind::Goto(edge) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.edge(edge)?;
             }
             MirTerminatorKind::Branch { condition, then_edge, else_edge } => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.operand(condition)?;
                 self.edge(then_edge)?;
                 self.edge(else_edge)?;
             }
             MirTerminatorKind::PatternBranch { subject, predicate, matched, unmatched } => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.operand(subject)?;
                 self.pattern_predicate(*predicate)?;
                 self.edge(matched)?;
                 self.edge(unmatched)?;
             }
             MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
-                self.wire.write_u32(4);
+                self.wire.write_number(4);
                 self.operand(discriminant)?;
                 write_count(&mut self.wire, cases.len());
 
@@ -40,10 +40,10 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.edge(otherwise)?;
             }
             MirTerminatorKind::Return { value } => {
-                self.wire.write_u32(5);
+                self.wire.write_number(5);
                 self.optional_operand(value.as_ref())?;
             }
-            MirTerminatorKind::Unreachable => self.wire.write_u32(6),
+            MirTerminatorKind::Unreachable => self.wire.write_number(6),
             MirTerminatorKind::Suspend {
                 kind,
                 payload,
@@ -53,9 +53,9 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 registration,
                 wake,
             } => {
-                self.wire.write_u32(7);
+                self.wire.write_number(7);
 
-                self.wire.write_u32(match kind {
+                self.wire.write_number(match kind {
                     bray_ir::MirSuspensionKind::Awaited => 0,
                     bray_ir::MirSuspensionKind::Yield => 1,
                     bray_ir::MirSuspensionKind::TaskEvent => 2,
@@ -63,14 +63,14 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 });
 
                 self.optional_operand(payload.as_ref())?;
-                self.wire.write_u32(resume_state.raw());
+                self.wire.write_number(resume_state.raw());
                 self.edge(resume)?;
                 self.cleanup_edge(cancellation)?;
                 self.runtime_reference(*registration);
                 self.runtime_reference(*wake);
             }
             MirTerminatorKind::ForwardRunResult { result, edges } => {
-                self.wire.write_u32(8);
+                self.wire.write_number(8);
                 self.operand(result)?;
                 self.symbol(edges.completed_variant().into())?;
                 self.edge(edges.completed())?;
@@ -80,49 +80,49 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.cleanup_edge(edges.cancelled())?;
             }
             MirTerminatorKind::BeginCleanup(edge) => {
-                self.wire.write_u32(9);
+                self.wire.write_number(9);
                 self.cleanup_edge(edge)?;
             }
             MirTerminatorKind::ContinueCleanup(edge) => {
-                self.wire.write_u32(10);
+                self.wire.write_number(10);
                 self.cleanup_edge(edge)?;
             }
             MirTerminatorKind::Panic { report, cleanup } => {
-                self.wire.write_u32(11);
+                self.wire.write_number(11);
                 self.operand(report)?;
                 self.cleanup_edge(cleanup)?;
             }
             MirTerminatorKind::PropagatePanic { report, runtime } => {
-                self.wire.write_u32(12);
+                self.wire.write_number(12);
                 self.operand(report)?;
                 self.runtime_reference(*runtime);
             }
             MirTerminatorKind::PropagateCancellation { report, runtime } => {
-                self.wire.write_u32(13);
+                self.wire.write_number(13);
                 self.operand(report)?;
                 self.runtime_reference(*runtime);
             }
             MirTerminatorKind::CancelCurrentRun { cleanup } => {
-                self.wire.write_u32(14);
+                self.wire.write_number(14);
                 self.cleanup_edge(cleanup)?;
             }
             MirTerminatorKind::InlineAssembly(assembly) => {
-                self.wire.write_u32(15);
+                self.wire.write_number(15);
                 self.inline_assembly_contract(assembly.contract())?;
                 self.operand(assembly.inputs())?;
                 self.ty(assembly.inputs_type())?;
                 self.ty(assembly.output_type())?;
-                self.wire.write_u32(assembly.normal().slot());
+                self.wire.write_number(assembly.normal().slot());
                 write_count(&mut self.wire, assembly.alternates().len());
 
                 for alternate in assembly.alternates() {
-                    self.wire.write_u32(alternate.slot());
+                    self.wire.write_number(alternate.slot());
                 }
 
                 self.callable_references(assembly.symbols())?;
             }
             MirTerminatorKind::CheckCallOutcome { completed, panicked, cancelled, returned_input } => {
-                self.wire.write_u32(16);
+                self.wire.write_number(16);
                 self.edge(completed)?;
                 self.report_edge(panicked)?;
                 self.report_edge(cancelled)?;
@@ -130,7 +130,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 write_bool(&mut self.wire, returned_input.is_some());
 
                 if let Some(storage) = returned_input {
-                    self.wire.write_u32(storage.slot());
+                    self.wire.write_number(storage.slot());
                 }
             }
         }
@@ -148,7 +148,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     }
 
     fn edge(&mut self, edge: &MirEdge) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
-        self.wire.write_u32(edge.target().slot());
+        self.wire.write_number(edge.target().slot());
 
         self.operands(edge.arguments())
     }
@@ -167,27 +167,27 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
     pub(super) fn cleanup_continuation(&mut self, unit: &MirUnit) {
         let Some(continuation) = unit.cleanup_continuation() else {
-            self.wire.write_u32(0);
+            self.wire.write_number(0);
 
             return;
         };
 
-        self.wire.write_u32(if continuation.record().is_some() {
+        self.wire.write_number(if continuation.record().is_some() {
             2
         } else {
             1
         });
 
-        self.wire.write_u32(continuation.receiver().slot());
-        self.wire.write_u32(continuation.tail().slot());
+        self.wire.write_number(continuation.receiver().slot());
+        self.wire.write_number(continuation.tail().slot());
 
         if let Some(record) = continuation.record() {
-            self.wire.write_u32(record.slot());
+            self.wire.write_number(record.slot());
         }
     }
 
     pub(super) fn cleanup_phase(&mut self, phase: MirCleanupPhase) {
-        self.wire.write_u32(match phase {
+        self.wire.write_number(match phase {
             MirCleanupPhase::TaskCancellation => 0,
             MirCleanupPhase::LifecycleResolution => 1,
         });
@@ -199,32 +199,32 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match predicate {
             MirPatternPredicate::Literal(value) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.constant_value(value)?;
             }
             MirPatternPredicate::Constant(term) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.constant_term(term)?;
             }
-            MirPatternPredicate::NullableAbsent => self.wire.write_u32(2),
-            MirPatternPredicate::NullablePresent => self.wire.write_u32(3),
+            MirPatternPredicate::NullableAbsent => self.wire.write_number(2),
+            MirPatternPredicate::NullablePresent => self.wire.write_number(3),
             MirPatternPredicate::ActiveUnionVariant(variant) => {
-                self.wire.write_u32(4);
+                self.wire.write_number(4);
                 self.symbol(variant.into())?;
             }
             MirPatternPredicate::ProductShape(product) => {
-                self.wire.write_u32(5);
+                self.wire.write_number(5);
                 self.symbol(product.into())?;
             }
             MirPatternPredicate::TupleShape(arity) => {
-                self.wire.write_u32(6);
-                self.wire.write_u32(arity);
+                self.wire.write_number(6);
+                self.wire.write_number(arity);
             }
             MirPatternPredicate::ArrayShape(length) => {
-                self.wire.write_u32(7);
-                self.wire.write_u32(length);
+                self.wire.write_number(7);
+                self.wire.write_number(length);
             }
-            MirPatternPredicate::OwnedTarget => self.wire.write_u32(8),
+            MirPatternPredicate::OwnedTarget => self.wire.write_number(8),
         }
 
         Ok(())
