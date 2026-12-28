@@ -91,6 +91,7 @@ mod indexing;
 mod inherent_subjects;
 mod isolated_postconditions;
 mod isolated_requirements;
+mod iteration_sources;
 mod iterator_elements;
 mod kept_across_await;
 mod lambda_types;

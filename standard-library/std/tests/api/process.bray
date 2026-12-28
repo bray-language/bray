@@ -133,7 +133,7 @@ func an_environment_key_of_a_child_has_no_equals_sign()
     {
         let mut command: std.process.ChildCommand = std.process.ChildCommand(required_child_executable());
 
-        command.set_environment(required_native_text(key.*), required_native_text("value"));
+        command.set_environment(required_native_text(key), required_native_text("value"));
 
         let failure = std.testing.assert_error<std.process.ChildProcess, std.process.ChildError>(command.spawn());
 

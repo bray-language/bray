@@ -1,22 +1,50 @@
 use bray_bound_tree::{
-    BoundAssignmentOperator, BoundMemberSelector, BoundOperator, BoundReferenceTarget, BoundStructuredExpressionKind,
-    BoundUnresolvedReferenceKind, IterationSourceMode,
+    BoundAssignmentOperator, BoundExpression, BoundExpressionId, BoundMemberSelector, BoundOperator,
+    BoundReferenceTarget, BoundStructuredExpressionKind, BoundUnitView, BoundUnresolvedReferenceKind,
+    IterationSourceMode,
 };
 use bray_symbols::MemberLookupResult;
-use bray_syntax::{SyntaxKind, SyntaxToken};
+use bray_syntax::{IterationSourceSyntax, SyntaxKind, SyntaxToken};
 
 use crate::binding::name::symbol_name;
 use crate::lookup::ResolvedName;
 
-pub(super) fn iteration_source_mode(syntax: &bray_syntax::IterationSourceSyntax) -> IterationSourceMode {
-    iteration_source_mode_from_kind(syntax.mode_token().map(|token| token.kind()))
-}
-
-const fn iteration_source_mode_from_kind(kind: Option<SyntaxKind>) -> IterationSourceMode {
-    match kind {
+/// Returns how an iteration takes its source. Without a marker, it borrows storage that the source names, and consumes
+/// any other value.
+pub(super) fn iteration_source_mode(
+    unit: BoundUnitView<'_>,
+    syntax: &IterationSourceSyntax,
+    source: BoundExpressionId,
+) -> IterationSourceMode {
+    match syntax.mode_token().map(|token| token.kind()) {
         Some(SyntaxKind::MutKeyword) => IterationSourceMode::Mutable,
         Some(SyntaxKind::MoveKeyword) => IterationSourceMode::Move,
-        Some(_) | None => IterationSourceMode::Shared,
+        _ if names_storage(unit, source) => IterationSourceMode::Shared,
+        _ => IterationSourceMode::Move,
+    }
+}
+
+/// Whether `expression` is an access path. An expression with an error counts as one.
+fn names_storage(unit: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
+    match unit.expression(expression) {
+        Some(BoundExpression::Structured(expression)) => match expression.kind() {
+            BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => true,
+            BoundStructuredExpressionKind::TrustBoundary => expression
+                .operands()
+                .first()
+                .is_none_or(|operand| names_storage(unit, *operand)),
+            _ => false,
+        },
+        Some(
+            BoundExpression::Name(_)
+            | BoundExpression::PatternReference(_)
+            | BoundExpression::MemberAccess(_)
+            | BoundExpression::TraitQualifiedMember(_)
+            | BoundExpression::UnresolvedReference(_)
+            | BoundExpression::Error(_),
+        )
+        | None => true,
+        Some(_) => false,
     }
 }
 
@@ -137,28 +165,5 @@ pub(super) fn classify_reference_result(result: MemberLookupResult<ResolvedName>
         MemberLookupResult::Malformed(candidates) => {
             ReferenceResolution::Unresolved(BoundUnresolvedReferenceKind::Malformed, candidates.into_vec())
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use bray_bound_tree::IterationSourceMode;
-    use bray_syntax::SyntaxKind;
-
-    use super::iteration_source_mode_from_kind;
-
-    #[test]
-    fn iteration_source_modes_preserve_shared_mutable_and_move_access() {
-        assert_eq!(iteration_source_mode_from_kind(None), IterationSourceMode::Shared);
-
-        assert_eq!(
-            iteration_source_mode_from_kind(Some(SyntaxKind::MutKeyword)),
-            IterationSourceMode::Mutable
-        );
-
-        assert_eq!(
-            iteration_source_mode_from_kind(Some(SyntaxKind::MoveKeyword)),
-            IterationSourceMode::Move
-        );
     }
 }

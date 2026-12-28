@@ -64,7 +64,7 @@ func lock_errors_and_barrier_parts_can_be_compared_and_counted()
 
     for part in [std.sync.BarrierWait.Follower, std.sync.BarrierWait.Leader, std.sync.BarrierWait.Follower]
     {
-        parts.get_or_insert(part.*, 0).* += 1;
+        parts.get_or_insert(part, 0).* += 1;
     }
 
     assert(parts.get(&std.sync.BarrierWait.Follower, default = &0) == 2);
