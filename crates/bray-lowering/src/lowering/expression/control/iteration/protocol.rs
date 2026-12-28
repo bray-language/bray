@@ -13,7 +13,6 @@ use bray_symbols::{BorrowKind, CallableAbi, ReceiverMode, TypeData, TypeId};
 use super::super::super::super::LoweringError;
 use super::super::super::super::block::LoweredExpression;
 use super::super::super::super::lowerer::Lowerer;
-use super::range::is_range_iterate_hook;
 
 pub(super) struct Iteration {
     pub(super) header: MirBlockId,
@@ -31,7 +30,7 @@ impl Lowerer<'_> {
         selection: &SelectedCall,
     ) -> Result<Option<LoweredExpression>, LoweringError> {
         match selection.implementation_hook() {
-            hook if is_range_iterate_hook(hook) => {
+            Some(ImplementationHook::RangeSharedIterate | ImplementationHook::IteratorIterate) => {
                 let receiver = selection.receiver().unwrap_or_else(|| {
                     panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id)
                 });
@@ -44,7 +43,7 @@ impl Lowerer<'_> {
                     return Ok(Some(lowered));
                 };
 
-                let operand = lowered.value.expect("range iteration retains its staged receiver");
+                let operand = lowered.value.expect("a call of `iterate` retains its staged receiver");
 
                 let value = if matches!(receiver.mode(), ReceiverMode::Shared | ReceiverMode::Mutable) {
                     MirOperand::Copy(self.staged_receiver_target(&operand, receiver.target_type()))
@@ -119,27 +118,26 @@ impl Lowerer<'_> {
         let selection = self.iteration_selection(id).clone();
         let source = self.expression_source(id);
 
-        let direct_range_source = is_range_iterate_hook(
-            self.input
-                .available_compiler_known_symbols()
-                .symbol_implementation(selection.iterate().definition().symbol()),
-        );
+        let iterate_hook = self
+            .input
+            .available_compiler_known_symbols()
+            .symbol_implementation(selection.iterate().definition().symbol());
 
-        let source_value = if direct_range_source {
-            self.lower_range_iteration_source(
-                BoundExecutionSite::Iterate(id),
-                source_expression,
-                selection.mode(),
-                current,
-            )?
-        } else {
-            self.lower_iteration_source(
-                BoundExecutionSite::Iterate(id),
-                source_expression,
-                selection.mode(),
-                selection.source_type(),
-                current,
-            )?
+        let borrow = match selection.mode() {
+            IterationSourceMode::Shared => Some(BorrowKind::Shared),
+            IterationSourceMode::Mutable => Some(BorrowKind::Mutable),
+            IterationSourceMode::Move => None,
+        };
+
+        let invocation = BoundExecutionSite::Iterate(id);
+
+        let source_value = match borrow {
+            Some(kind) if iterate_hook == Some(ImplementationHook::RangeSharedIterate) => {
+                self.lower_borrowed_range(invocation, source_expression, kind, current)?
+            }
+            _ => {
+                self.lower_iteration_source(invocation, source_expression, borrow, selection.source_type(), current)?
+            }
         };
 
         let Some(mut current) = source_value.block else {
@@ -153,15 +151,13 @@ impl Lowerer<'_> {
             );
         };
 
-        let iterate_hook = self
-            .input
-            .available_compiler_known_symbols()
-            .symbol_implementation(selection.iterate().definition().symbol());
-
         // A proof counts the elements of a source that fills an array by what the calls of its protocol promise.
         let generated = self.filled_array(id);
 
-        let cursor_value = if direct_range_source {
+        let cursor_value = if matches!(
+            iterate_hook,
+            Some(ImplementationHook::RangeSharedIterate | ImplementationHook::IteratorIterate)
+        ) {
             source_operand
         } else if iterate_hook == Some(ImplementationHook::SequenceIterate) && generated.is_none() {
             let mut lowering = self.iteration_lowering(id);
@@ -393,17 +389,11 @@ impl Lowerer<'_> {
         &mut self,
         invocation: BoundExecutionSite,
         expression: BoundExpressionId,
-        mode: IterationSourceMode,
+        borrow: Option<BorrowKind>,
         ty: bray_symbols::TypeId,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let kind = match mode {
-            IterationSourceMode::Shared => Some(BorrowKind::Shared),
-            IterationSourceMode::Mutable => Some(BorrowKind::Mutable),
-            IterationSourceMode::Move => None,
-        };
-
-        let Some(kind) = kind else {
+        let Some(kind) = borrow else {
             let lowered = self.lower_expression(expression, current)?;
 
             let Some(current) = lowered.block else {

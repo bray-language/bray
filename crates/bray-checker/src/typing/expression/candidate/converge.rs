@@ -26,6 +26,7 @@ use super::materialize::{dependency_progress, materialize_call_candidates, takes
 use super::missing_implementation::{missing_implementation_error, names_type};
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
+use super::uncallable::uncallable_diagnostic;
 use super::view::formed_views;
 
 pub(in crate::typing::expression) fn converge<C>(
@@ -292,6 +293,11 @@ where
                     .filter_map(|argument| types.expression(argument))
                     .any(|argument| is_unsized(request.semantic_values(), argument.ty()));
 
+                let lacks_candidates = candidates.is_empty()
+                    && materialized.rejections.unmet.is_empty()
+                    && materialized.undecided.is_empty()
+                    && !materialized.is_incomplete;
+
                 // A candidate could still take the argument that has an error.
                 let can_take_reported = has_reported_argument && !materialized.undecided.is_empty();
 
@@ -341,6 +347,10 @@ where
                     diagnostics.add(match (missing, materialized.rejections.hint) {
                         (Some(missing), _) => missing,
                         (None, Some(rejection)) => explained(request, diagnostic, rejection)?,
+                        (None, None) if is_rejected && lacks_candidates => {
+                            uncallable_diagnostic(request, types, prepared_call, &prepared.member_targets)?
+                                .unwrap_or(diagnostic)
+                        }
                         (None, None) => diagnostic,
                     });
                 }

@@ -1,5 +1,5 @@
-use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, IterationSourceMode, SelectedCall, StorageAccessPurpose};
-use bray_compiler_known::{ImplementationHook, RepresentationRole};
+use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, SelectedCall, StorageAccessPurpose};
+use bray_compiler_known::RepresentationRole;
 use bray_ir::{MirBlockId, MirOperand};
 use bray_symbols::BorrowKind;
 
@@ -9,23 +9,14 @@ use super::super::super::super::lowerer::Lowerer;
 use crate::synthetic::IterationLowerer;
 
 impl Lowerer<'_> {
-    pub(super) fn lower_range_iteration_source(
+    /// Lowers the range that a loop borrows. Its cursor is a copy of the range.
+    pub(super) fn lower_borrowed_range(
         &mut self,
         invocation: BoundExecutionSite,
         expression: BoundExpressionId,
-        mode: IterationSourceMode,
+        kind: BorrowKind,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        if mode == IterationSourceMode::Move {
-            return self.lower_expression(expression, current);
-        }
-
-        let kind = match mode {
-            IterationSourceMode::Shared => BorrowKind::Shared,
-            IterationSourceMode::Mutable => BorrowKind::Mutable,
-            IterationSourceMode::Move => return self.lower_expression(expression, current),
-        };
-
         let plan = self.storage_access_plan(invocation, |purpose| purpose == StorageAccessPurpose::Borrow(kind));
 
         self.lower_materialized_access_place_with(expression, plan.access(), current, |lowerer, current, place| {
@@ -96,11 +87,4 @@ impl Lowerer<'_> {
 
         role == Some(RepresentationRole::Range)
     }
-}
-
-pub(super) const fn is_range_iterate_hook(hook: Option<ImplementationHook>) -> bool {
-    matches!(
-        hook,
-        Some(ImplementationHook::RangeSharedIterate | ImplementationHook::RangeMoveIterate)
-    )
 }

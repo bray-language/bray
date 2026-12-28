@@ -8,6 +8,7 @@ mod receiver;
 mod resolved;
 mod stated;
 mod surrounding;
+mod uncallable;
 mod view;
 
 pub use constraints::{

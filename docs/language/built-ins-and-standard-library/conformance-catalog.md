@@ -169,11 +169,13 @@ freeing memory can't fail.
 For each target-available integer scalar type `T`, Bray provides exact implementations for:
 
 - `Range<T>(Iterator)`,
-- `&Range<T>(Iterable)`,
-- `Range<T>(Iterable)`.
+- `&Range<T>(Iterable)`.
 
 Their associated types, cursor behavior, order, finiteness, and cardinality follow the
 [range-expression contract](../expressions/range-expressions.md).
+
+For each type `I` that implements `Iterator`, Bray provides the exact implementation `I(Iterable)`, which
+[makes the iterator its own cursor](../types/implementations.md#iteration-traits).
 
 For each type `T` and each length `N`, Bray provides exact implementations for:
 

@@ -161,14 +161,3 @@ impl CharactersReadIterable = &Characters(Iterable)
         };
     }
 }
-
-impl CharactersMoveIterable = Characters(Iterable)
-{
-    type Element = char;
-    type Cursor = Characters;
-
-    consume func iterate() -> Characters
-    {
-        return self;
-    }
-}

@@ -724,28 +724,12 @@ func verify_generator_iteration()
     assert(first_endless_number_over(6) == 7);
 }
 
-struct EndlessCursor
+struct EndlessNumbers
 {
     mut following: usize;
 }
 
-struct EndlessNumbers {}
-
-impl EndlessNumbers(Iterable)
-{
-    type Element = usize;
-    type Cursor = EndlessCursor;
-
-    consume func iterate() -> EndlessCursor
-    {
-        return EndlessCursor
-        {
-            following = 0
-        };
-    }
-}
-
-impl EndlessCursor(Iterator)
+impl EndlessNumbers(Iterator)
 {
     type Element = usize;
 
@@ -761,7 +745,10 @@ impl EndlessCursor(Iterator)
 
 func first_endless_number_over(pos limit: usize) -> usize
 {
-    let numbers: EndlessNumbers = EndlessNumbers {};
+    let numbers: EndlessNumbers =
+    {
+        following = 0
+    };
 
     for number in move numbers
     {

@@ -458,8 +458,8 @@ define_catalog_enum! {
         IntegerCheckedConvert => "IntegerCheckedConvert",
         /// Copies a shared range into its iteration cursor.
         RangeSharedIterate => "RangeSharedIterate",
-        /// Moves a range into its iteration cursor.
-        RangeMoveIterate => "RangeMoveIterate",
+        /// Returns an iterator, which is its own cursor.
+        IteratorIterate => "IteratorIterate",
         /// Advances a range cursor by one element.
         RangeNext => "RangeNext",
         /// Counts the elements that a range cursor still gives, when the number fits.

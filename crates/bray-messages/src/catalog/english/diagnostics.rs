@@ -2889,7 +2889,6 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
-        | DiagnosticNoteKind::MakeIteratorIterable
         | DiagnosticNoteKind::ImplementTraitForCall
         | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::NameTraitArguments
@@ -2956,6 +2955,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
         | DiagnosticNoteKind::ConvertNumberByRule
+        | DiagnosticNoteKind::ConstructFromFields
+        | DiagnosticNoteKind::ConstructVariant
+        | DiagnosticNoteKind::DereferenceCallable
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::NameBelongsOutsideFile
         | DiagnosticNoteKind::PropagateNullableValue
@@ -3613,6 +3615,14 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingAmbiguousCandidate => MessageTemplate::new(CHECKING_AMBIGUOUS_CANDIDATE),
         DiagnosticKind::CheckingIncompatibleCandidate => MessageTemplate::new(CHECKING_INCOMPATIBLE_CANDIDATE),
         DiagnosticKind::CheckingUnnamedArgument => MessageTemplate::new(CHECKING_UNNAMED_ARGUMENT),
+        DiagnosticKind::CheckingNoUnnamedConstructor => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this type has no constructor without a name",
+        )]),
+        DiagnosticKind::CheckingUncallableValue => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a value of type "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
+            MessageTemplatePart::Text(" can't be called"),
+        ]),
         DiagnosticKind::CheckingTargetRepresentationUnavailable => {
             MessageTemplate::new(CHECKING_TARGET_REPRESENTATION_UNAVAILABLE)
         }
@@ -3981,6 +3991,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::PropagateNullableValue
         | DiagnosticNoteKind::PropagateResult
         | DiagnosticNoteKind::ConvertNumberByRule
+        | DiagnosticNoteKind::ConstructFromFields
+        | DiagnosticNoteKind::ConstructVariant
+        | DiagnosticNoteKind::DereferenceCallable
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection => expression_note_template(kind),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
@@ -4147,7 +4160,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::IterateOverBorrowedValue
         | DiagnosticNoteKind::StoreValueBeforeLoop
         | DiagnosticNoteKind::MoveIterationSource
-        | DiagnosticNoteKind::MakeIteratorIterable
         | DiagnosticNoteKind::ImplementTraitForCall
         | DiagnosticNoteKind::ConstrainTypeParameter
         | DiagnosticNoteKind::ImplementForSatisfyingTypes
@@ -4250,6 +4262,15 @@ const fn expression_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PropagateResult => MessageTemplate::new(NOTE_PROPAGATE_RESULT),
         DiagnosticNoteKind::ConvertNumberByRule => MessageTemplate::new(&[MessageTemplatePart::Text(
             "`as` converts a number only when every value of its type fits. `std.convert` returns an error for an integer that doesn't fit, and `std.numeric` has `round_to`, `truncate_to`, `saturate_to` and `wrap_to`.",
+        )]),
+        DiagnosticNoteKind::ConstructFromFields => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "write the values of the fields in braces after the name of the type, as in `Point { x = 1, y = 2 }`, or call a constructor with a name.",
+        )]),
+        DiagnosticNoteKind::ConstructVariant => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a value of a union is one of its variants. Name the variant, as in `Shape.Circle(radius = 2)`.",
+        )]),
+        DiagnosticNoteKind::DereferenceCallable => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the callable is behind a borrow or in a box. Write `.*` before the arguments, as in `action.*(1)`.",
         )]),
         _ => panic!("only a note about an expression has a template here"),
     }
@@ -4396,9 +4417,6 @@ const fn implementation_note_template(kind: DiagnosticNoteKind) -> MessageTempla
         )]),
         DiagnosticNoteKind::MoveIterationSource => MessageTemplate::new(&[MessageTemplatePart::Text(
             "a loop borrows a value that has a name, and a loop can only consume a value of this type. Write `move` before the source",
-        )]),
-        DiagnosticNoteKind::MakeIteratorIterable => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the type implements `Iterator`, so it can be its own cursor. Implement `Iterable` for it with an `iterate` function that returns `self`",
         )]),
         DiagnosticNoteKind::ImplementTraitForCall => MessageTemplate::new(&[MessageTemplatePart::Text(
             "Implement the trait for this type, or do without the call. An implementation with a `with(...)` clause only counts where its conditions hold.",

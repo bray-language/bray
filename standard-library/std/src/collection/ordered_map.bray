@@ -601,14 +601,3 @@ impl OrderedMapRangeReadIterable = &OrderedMapRangeCursor<Key, Value>(Iterable)
         };
     }
 }
-
-impl OrderedMapRangeMoveIterable = OrderedMapRangeCursor<Key, Value>(Iterable)
-{
-    type Element = (&Key, &Value);
-    type Cursor = OrderedMapRangeCursor<Key, Value>;
-
-    consume func iterate() -> OrderedMapRangeCursor<Key, Value>
-    {
-        return self;
-    }
-}

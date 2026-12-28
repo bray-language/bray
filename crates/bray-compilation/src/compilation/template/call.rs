@@ -54,21 +54,24 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return self.advance_range(expression, receiver);
         }
 
-        if matches!(
-            call.implementation_hook(),
-            Some(
-                bray_compiler_known::ImplementationHook::RangeSharedIterate
-                    | bray_compiler_known::ImplementationHook::RangeMoveIterate
-            )
-        ) {
-            let receiver = call.receiver().expect("selected range iteration retains its receiver");
+        if let Some(
+            hook @ (bray_compiler_known::ImplementationHook::RangeSharedIterate
+            | bray_compiler_known::ImplementationHook::IteratorIterate),
+        ) = call.implementation_hook()
+        {
+            let receiver = call.receiver().expect("a call of `iterate` retains its receiver");
 
-            let value = self.operand(receiver.expression())?;
+            // An iterator is its own cursor, also when it is a borrow.
+            let value = if hook == bray_compiler_known::ImplementationHook::IteratorIterate {
+                self.expression(receiver.expression())?
+            } else {
+                self.operand(receiver.expression())?
+            };
 
             let target = self
                 .types
                 .expression(expression)
-                .expect("range iteration retains its result")
+                .expect("a call of `iterate` retains its result")
                 .ty();
 
             return Ok(CheckedTemplateOperation::Convert { value, target });

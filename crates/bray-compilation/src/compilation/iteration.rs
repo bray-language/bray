@@ -432,18 +432,6 @@ impl Compilation {
     ) -> Result<DiagnosticNoteKind, FactQueryError> {
         let protocol = input.protocol;
 
-        let implements = |subject, member: (TraitSymbolId, TraitCallableMemberSymbolId)| {
-            self.protocol_operations(
-                checker,
-                (subject, member.0),
-                member.1,
-                evidence,
-                cancellation,
-                &mut DiagnosticBag::new(),
-            )
-            .map(|(operations, _)| !operations.is_empty())
-        };
-
         let (other_mode, help) = match input.mode {
             IterationSourceMode::Move => (IterationSourceMode::Shared, DiagnosticNoteKind::StoreValueBeforeLoop),
             IterationSourceMode::Shared | IterationSourceMode::Mutable => {
@@ -454,15 +442,20 @@ impl Compilation {
         let values = checker.binding_context().semantic_values();
         let other_subject = iteration_subject_type(values, input.source_type, other_mode)?;
 
-        if implements(other_subject, (protocol.iterable_trait(), protocol.iterable_iterate()))? {
-            return Ok(help);
-        }
+        let (operations, _) = self.protocol_operations(
+            checker,
+            (other_subject, protocol.iterable_trait()),
+            protocol.iterable_iterate(),
+            evidence,
+            cancellation,
+            &mut DiagnosticBag::new(),
+        )?;
 
-        if implements(input.source_type, (protocol.iterator_trait(), protocol.iterator_next()))? {
-            return Ok(DiagnosticNoteKind::MakeIteratorIterable);
-        }
-
-        Ok(DiagnosticNoteKind::ImplementTraitOfView)
+        Ok(if operations.is_empty() {
+            DiagnosticNoteKind::ImplementTraitOfView
+        } else {
+            help
+        })
     }
 
     /// Returns the operation `member` of each implementation that provides a trait for a type, with a key of the
