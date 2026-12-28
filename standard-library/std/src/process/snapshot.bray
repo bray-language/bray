@@ -24,8 +24,12 @@ internal static OBSERVED_START: core.atomic.Atomic<u64> = core.atomic.initialize
 
 internal func read_arguments() -> std.collection.List<std.path.NativeText>
 {
-    let storage: std.memory.RawBuffer<u8> = internal std.platform.argument_storage();
-    let mut texts: ContextTexts = internal context_texts(&storage);
+    return arguments_from(&internal std.platform.argument_storage());
+}
+
+internal func arguments_from(pos storage: &std.memory.RawBuffer<u8>) -> std.collection.List<std.path.NativeText>
+{
+    let mut texts: ContextTexts = internal context_texts(storage);
     let mut values: std.collection.List<std.path.NativeText> = std.collection.List<std.path.NativeText>();
 
     // The first argument is the path of the program.
@@ -47,19 +51,29 @@ internal func read_environment() -> std.collection.List<EnvironmentEntry>
         case Error(_) { panic("the platform process environment is unavailable"); }
     };
 
-    let mut texts: ContextTexts = internal context_texts(&storage);
+    return environment_from(&storage);
+}
+
+/// Returns the entries of an environment, ordered by key. When a key appears more than once, the first entry counts.
+internal func environment_from(pos storage: &std.memory.RawBuffer<u8>) -> std.collection.List<EnvironmentEntry>
+{
+    let mut texts: ContextTexts = internal context_texts(storage);
     let mut entries: std.collection.List<EnvironmentEntry> = std.collection.List<EnvironmentEntry>();
 
     while let ?text = texts.next()
     {
-        let (key, value) = internal environment_parts(text);
-
-        entries.push(
+        if let ?(key, value) = internal environment_parts(text)
+        {
+            if internal environment_value(entries.as_slice(), key = key) matches none
             {
-                key = internal required_native_text(key),
-                value = internal required_native_text(value),
+                entries.push(
+                    {
+                        key = internal required_native_text(key),
+                        value = internal required_native_text(value),
+                    }
+                );
             }
-        );
+        }
     }
 
     let mut order: std.process.context_order.EntriesByKey =

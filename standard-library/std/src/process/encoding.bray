@@ -52,16 +52,18 @@ trusted internal func context_texts(pos storage: &std.memory.RawBuffer<u8>) -> C
     };
 }
 
-/// Splits an environment entry at its first equals sign.
-internal func environment_parts(pos text: &[u8]) -> (&[u8], &[u8])
+/// Splits an environment entry at its first equals sign. Returns `none` for a text without one, which some systems let
+/// a parent process pass. It has no key, so no program can ask for it.
+internal func environment_parts(pos text: &[u8]) -> (&[u8], &[u8])?
 {
     let width: usize = internal std.platform.native_text_width() / 8;
 
-    match context_unit_index(text, start = 0, width = width, code = 61)
+    if let ?separator = context_unit_index(text, start = 0, width = width, code = 61)
     {
-        case ?separator { return (&text[0..separator], &text[separator + width..]); }
-        case none { panic("the platform process environment contains an invalid entry"); }
+        return (&text[0..separator], &text[separator + width..]);
     }
+
+    return none;
 }
 
 /// Returns the index of the first byte of the next unit with this code.

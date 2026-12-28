@@ -69,6 +69,16 @@ impl EnvironmentEntryEquatable = EnvironmentEntry(Equatable<EnvironmentEntry>)
     }
 }
 
+impl EnvironmentEntryHashable = EnvironmentEntry(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.key(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.value(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
 /// Prints `key=value`.
 impl EnvironmentEntryFormat = EnvironmentEntry(std.format.Format<Destination>)
     with(Destination: std.format.Sink)
@@ -85,7 +95,14 @@ impl EnvironmentEntryFormat = EnvironmentEntry(std.format.Format<Destination>)
         _ = text.write("=".as_bytes());
         _ = self.value(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
 
-        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+        // Printing a native text always gives valid UTF-8.
+        let joined: string = match string.from_utf8(text.as_bytes())
+        {
+            case Ok(value) { yield value; }
+            case Error(_) { panic("an environment entry was printed as invalid text"); }
+        };
+
+        return joined(std.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -96,28 +113,19 @@ struct Environment
 
     /// Returns all variables, ordered by the native units of their keys.
     func entries() -> &[EnvironmentEntry]
+        borrows(self)
     {
         return self.values;
     }
 
     internal func get_stored(pos key: &std.path.NativeText) -> (&std.path.NativeText)?
+        borrows(self)
     {
-        let expected: &[u8] = internal std.path.native_bytes(key);
-
-        for entry in self.values.*
-        {
-            if internal std.platform.environment_keys_equal(expected, internal std.path.native_bytes(&entry.key))
-            {
-                let value: &std.path.NativeText = &entry.value;
-
-                return value;
-            }
-        }
-
-        return none;
+        return internal environment_value(self.values, key = internal std.path.native_bytes(key));
     }
 
     internal func get_stored_or(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText
+        borrows(self, default)
     {
         return match self.get_stored(key)
         {
@@ -133,6 +141,22 @@ struct Environment
         get_stored,
         get_stored_or,
     }
+}
+
+internal func environment_value(pos entries: &[EnvironmentEntry], key: &[u8]) -> (&std.path.NativeText)?
+    borrows(entries)
+{
+    for entry in entries.*
+    {
+        if internal std.platform.environment_keys_equal(key, internal std.path.native_bytes(&entry.key))
+        {
+            let value: &std.path.NativeText = &entry.value;
+
+            return value;
+        }
+    }
+
+    return none;
 }
 
 /// Reads one current native environment value without initializing the cached process-context snapshot.
@@ -163,11 +187,12 @@ func current_environment_value(pos key: &std.path.NativeText) -> Result<std.path
 
     while let ?text = texts.next()
     {
-        let (candidate, value) = internal environment_parts(text);
-
-        if internal std.platform.environment_keys_equal(expected, candidate)
+        if let ?(candidate, value) = internal environment_parts(text)
         {
-            return Ok(internal required_native_text(value));
+            if internal std.platform.environment_keys_equal(expected, candidate)
+            {
+                return Ok(internal required_native_text(value));
+            }
         }
     }
 

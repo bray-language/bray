@@ -120,8 +120,8 @@ native value has no lossless UTF-8 representation. Printing a path replaces each
 with the character U+FFFD.
 
 Path value equality, ordering and hashing operate on the exact native representation, and the total ordering is
-target-defined. They do not query the filesystem or claim that two differently represented paths identify the same object. Lexical
-normalization is explicit and produces another path value.
+target-defined. They do not query the filesystem or claim that two differently represented paths identify the same
+object. Lexical normalization is explicit and produces another path value.
 
 Filesystem resources are non-copyable owned values. Opening a file or directory transfers one resource obligation into
 the returned owner. `File.close` and `Directory.close`, including their asynchronous forms, consume their owner and
@@ -165,8 +165,9 @@ formed are not visible through it.
 Arguments and environment entries preserve target-native units losslessly. Their conversion to and from UTF-8 text is
 explicit and fallible where the selected target cannot represent the requested value.
 
-Environment lookup and duplicate-key validation use the selected target's environment-key comparison rules. Indexed
-iteration is ordered lexicographically by the unsigned target-native code units of each key and is deterministic. This
+Environment lookup and duplicate-key validation use the selected target's environment-key comparison rules. When a key
+appears more than once, only its first entry is part of the snapshot. A native entry that has no key is left out.
+Iteration is ordered lexicographically by the unsigned target-native code units of each key and is deterministic. This
 ordering does not replace the target's key-equality rule.
 
 Bray does not expose mutation of the current process environment. A child-process request builds an explicit environment
@@ -188,9 +189,12 @@ struct EnvironmentEntry
 
 impl Environment
 {
-    func get(pos key: &std.path.NativeText) -> (&std.path.NativeText)?;
-    func get(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText;
-    func entries() -> &[EnvironmentEntry];
+    func get(pos key: &std.path.NativeText) -> (&std.path.NativeText)?
+        borrows(self);
+    func get(pos key: &std.path.NativeText, default: &std.path.NativeText) -> &std.path.NativeText
+        borrows(self, default);
+    func entries() -> &[EnvironmentEntry]
+        borrows(self);
 }
 
 func current_id() -> Id;
@@ -200,10 +204,10 @@ func current_directory() -> std.path.Path;
 ```
 
 `arguments()` excludes the executable path. `Environment.get` uses target environment-key equality.
-`Environment.entries` uses that code-unit order, making iteration deterministic and independent of host enumeration
-order. `current_directory()` returns the working directory in the snapshot and never observes later host-global
-mutation. Two `Id` values are equal exactly when they identify the same process lifetime in the same host observation
-domain.
+`Environment.entries` orders the entries by the unsigned target-native code units of their keys, so the order doesn't
+depend on the host. `current_directory()` returns the working directory in the snapshot and never observes later
+host-global mutation. Two `Id` values are equal exactly when they identify the same process lifetime in the same host
+observation domain.
 
 ## Child processes
 
