@@ -1,0 +1,195 @@
+trusted module std.collection;
+
+using std.atomic;
+using std.bytes;
+using std.hash;
+using std.numeric;
+using std.random;
+
+const SECRET_BYTES: usize = 16;
+
+/// The secret of the next table. The low part is zero until the program needs the first one.
+internal struct NextHashSecret
+{
+    low: std.atomic.Atomic<u64>;
+    high: std.atomic.Atomic<u64>;
+}
+
+internal static NEXT_HASH_SECRET: NextHashSecret =
+{
+    low = std.atomic.Atomic<u64>(0),
+    high = std.atomic.Atomic<u64>(0),
+};
+
+/// Returns a random secret that no other table has.
+///
+/// Tables with a common secret would order their items alike. The order of one table would then tell which keys are
+/// close together in another one. Asking the system takes longer than filling a small table, so the program asks once
+/// and counts up from there.
+internal func next_hash_secret() -> HashSecret
+{
+    if NEXT_HASH_SECRET.low.load(order = std.atomic.LoadOrder.Acquire) == 0
+    {
+        choose_first_hash_secret();
+    }
+
+    // Adding two keeps the low part odd, so it doesn't become zero again.
+    return
+    {
+        low = NEXT_HASH_SECRET.low.fetch_add(2, order = std.atomic.ReadModifyWriteOrder.Relaxed),
+        high = NEXT_HASH_SECRET.high.load(order = std.atomic.LoadOrder.Relaxed),
+    };
+}
+
+internal func choose_first_hash_secret()
+{
+    let mut random: bytes<16> = [0; 16];
+
+    match std.random.fill_entropy(&mut random[0..SECRET_BYTES])
+    {
+        case Ok(_) {}
+        case Error(_) { panic("the system has no random bytes for the hashes of a map or a set"); }
+    }
+
+    let low: u64 = internal std.bytes.u64_from_little_endian(&random[..], index = 0) | 1;
+    let high: u64 = internal std.bytes.u64_from_little_endian(&random[..], index = 8);
+
+    // Threads that get here at the same time can replace each other's high part. Each part is random, so any will do.
+    NEXT_HASH_SECRET.high.store(high, order = std.atomic.StoreOrder.Relaxed);
+
+    _ = NEXT_HASH_SECRET.low.compare_exchange(
+        expected = 0,
+        desired = low,
+        order = std.atomic.CompareExchangeOrder.ReleaseRelaxed,
+    );
+}
+
+/// Hashes the keys of hash maps and hash sets.
+///
+/// A table with a random secret uses SipHash with one round for each word and three at the end. A reproducible table
+/// uses `std.hash.StableHasher`.
+struct KeyHasher
+{
+    internal reproducible: bool;
+    internal mut stable: std.hash.StableHasher;
+    internal mut state0: u64;
+    internal mut state1: u64;
+    internal mut state2: u64;
+    internal mut state3: u64;
+
+    internal construct(pos secret: HashSecret) -> Self
+    {
+        return
+        {
+            reproducible = secret.low == 0,
+            stable = std.hash.StableHasher(),
+            state0 = secret.low ^ 0x736f6d6570736575,
+            state1 = secret.high ^ 0x646f72616e646f6d,
+            state2 = secret.low ^ 0x6c7967656e657261,
+            state3 = secret.high ^ 0x7465646279746573,
+        };
+    }
+
+    internal mut func mix()
+    {
+        self.state0 = std.numeric.wrapping_add<u64>(self.state0, self.state1);
+        self.state2 = std.numeric.wrapping_add<u64>(self.state2, self.state3);
+        self.state1 = std.numeric.rotate_left<u64>(self.state1, count = 13) ^ self.state0;
+        self.state3 = std.numeric.rotate_left<u64>(self.state3, count = 16) ^ self.state2;
+        self.state0 = std.numeric.rotate_left<u64>(self.state0, count = 32);
+        self.state2 = std.numeric.wrapping_add<u64>(self.state2, self.state1);
+        self.state0 = std.numeric.wrapping_add<u64>(self.state0, self.state3);
+        self.state1 = std.numeric.rotate_left<u64>(self.state1, count = 17) ^ self.state2;
+        self.state3 = std.numeric.rotate_left<u64>(self.state3, count = 21) ^ self.state0;
+        self.state2 = std.numeric.rotate_left<u64>(self.state2, count = 32);
+    }
+
+    internal mut func write_word(pos word: u64)
+    {
+        self.state3 ^= word;
+
+        self.mix();
+
+        self.state0 ^= word;
+    }
+
+    /// Returns the hash of the components written so far.
+    ///
+    /// SipHash also mixes in the length of its message. Here every component has the same size, and the components of
+    /// one key are never the beginning of those of another key, so the length adds nothing.
+    internal mut func finish() -> usize
+    {
+        if self.reproducible
+        {
+            return spread_stable_hash(self.stable.finish());
+        }
+
+        self.state2 ^= 0xff;
+
+        self.mix();
+        self.mix();
+        self.mix();
+
+        return std.numeric.truncate_to<usize>(self.state0 ^ self.state1 ^ self.state2 ^ self.state3);
+    }
+}
+
+impl KeyHasherSink = KeyHasher(std.hash.HashSink)
+{
+    mut func write(pos value: u128) -> unit
+    {
+        if self.reproducible
+        {
+            self.stable.write(value);
+
+            return;
+        }
+
+        self.write_word(std.numeric.truncate_to<u64>(value));
+        self.write_word(std.numeric.truncate_to<u64>(value >> 64));
+    }
+}
+
+/// Reduces a stable hash to the bits that choose a bucket.
+///
+/// Keys that differ only in their high bits also have hashes that differ only in their high bits. The folded product
+/// spreads such differences over the whole word.
+internal func spread_stable_hash(pos hash: u128) -> usize
+{
+    let folded: u64 = std.numeric.truncate_to<u64>(hash ^ hash >> 64);
+    let product: u128 = folded as u128 * 0x9e3779b97f4a7c15;
+
+    return std.numeric.truncate_to<usize>(product ^ product >> 64);
+}
+
+internal func hash_key<Key>(pos key: &Key, secret: HashSecret) -> usize
+    with(Key: std.hash.Hashable<KeyHasher>)
+{
+    let mut hasher: KeyHasher = KeyHasher(secret);
+
+    key.contribute(&mut hasher);
+
+    return hasher.finish();
+}
+
+/// Returns the hash of a key to search for.
+///
+/// Before its first item, a table has no random secret yet. It doesn't matter then how the key is hashed, because the
+/// search finds nothing.
+internal func hash_table_hash<Item, Key>(pos table: &HashTable<Item>, pos key: &Key) -> usize
+    with(Key: std.hash.Hashable<KeyHasher>)
+{
+    return hash_key<Key>(key, secret = table.secret);
+}
+
+/// Returns the hash of a key to store.
+internal func hash_table_hash_for_insertion<Item, Key>(pos table: &mut HashTable<Item>, pos key: &Key) -> usize
+    with(Key: std.hash.Hashable<KeyHasher>)
+{
+    if table.secret.low == 0 && table.secret.high == 0
+    {
+        table.secret = next_hash_secret();
+    }
+
+    return hash_key<Key>(key, secret = table.secret);
+}
