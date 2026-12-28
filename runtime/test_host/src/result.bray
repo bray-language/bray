@@ -122,7 +122,7 @@ internal func finish(pos encoded: bray.runtime.test_host.outcome.Encoding) -> st
     }
 
     let mut frame = encoded;
-    let length = std.bytes.u64_little_endian((frame.bytes.length() - 4) as u64);
+    let length = ((frame.bytes.length() - 4) as u64).to_little_endian_bytes();
     let bytes = frame.bytes.as_slice_mut();
 
     let prefix: usize = 4;

@@ -2,6 +2,7 @@ trusted module std.memory;
 
 using core.memory;
 
+/// Memory for elements side by side, of which the first `initialized` hold a value.
 struct RawBuffer<T>
     requires(
         self.initialized <= self.capacity,
@@ -112,20 +113,25 @@ trusted internal func allocate_bytes(capacity: usize) -> RawBuffer<u8>
     return trusted internal allocate_buffer<u8>(capacity = capacity, bytes = capacity, align = align_of<u8>());
 }
 
+/// Returns the number of elements that the memory has room for.
 extern func capacity<T>(pos buffer: &RawBuffer<T>) -> usize
     ensures(result == buffer.capacity);
 
+/// Returns how many elements hold a value.
 extern func initialized_count<T>(pos buffer: &RawBuffer<T>) -> usize
     ensures(result == buffer.initialized);
 
+/// Returns the address of the first element.
 extern func pointer<T>(pos buffer: &RawBuffer<T>) -> DataPointer<T>;
 
+/// Views the elements that hold a value.
 extern trusted const func initialized_slice<T>(pos buffer: &RawBuffer<T>) -> &[T]
     ensures(result.length() == buffer.initialized)
     executes(pure, total)
     borrows(&buffer.pointer.address[0..buffer.initialized])
     uses(raw_memory);
 
+/// Views the elements that hold a value as a slice that can change them.
 extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &mut [T]
     ensures(result.length() == buffer.initialized)
     executes(pure, total)
@@ -133,6 +139,7 @@ extern trusted func initialized_slice_mut<T>(pos buffer: &mut RawBuffer<T>) -> &
     writes()
     uses(raw_memory);
 
+/// Returns the address after the last element that holds a value.
 extern trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPointer<T>
     ensures(
         buffer.initialized <= buffer.capacity,
@@ -143,6 +150,7 @@ extern trusted func spare_pointer<T>(pos buffer: &mut RawBuffer<T>) -> DataPoint
     writes()
     uses(raw_memory);
 
+/// Changes how many elements count as holding a value. Moves and destroys nothing.
 extern trusted func set_initialized_count<T>(pos buffer: &mut RawBuffer<T>, count: usize) -> unit
     requires(
         count <= buffer.capacity,

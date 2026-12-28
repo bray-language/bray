@@ -208,7 +208,7 @@ func required_wait(pos mut child: std.process.ChildProcess) -> std.process.ExitS
 func printed<Value>(pos value: &Value, options: std.format.Options = std.format.Options()) -> string
     with(Value: std.format.Format<std.format.TextSink>)
 {
-    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
+    let mut sink: std.format.TextSink = std.format.TextSink();
 
     _ = std.format.Argument<Value>(value, options = options).write_to<std.format.TextSink>(&mut sink);
 

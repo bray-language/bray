@@ -89,7 +89,7 @@ impl EnvironmentEntryFormat = EnvironmentEntry(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+        let mut text: std.format.ByteSink = std.format.ByteSink();
         let plain: std.format.Options = std.format.Options();
 
         _ = self.key(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);

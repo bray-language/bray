@@ -33,7 +33,7 @@ func keyed_value(key: u32, position: u32) -> KeyedValue
     {
         key = key,
         position = position,
-        bytes = std.bytes.Buffer.from_slice(&bytes[..]),
+        bytes = std.bytes.Buffer.from(&bytes[..]),
     };
 }
 

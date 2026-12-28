@@ -35,8 +35,10 @@ The constructor without a name of `std.bytes.Buffer` and of each type in `std.co
 an empty value. It allocates nothing, can't fail and can run at compile time, so a static can hold an empty collection.
 `with_capacity` also reserves memory for the given number of elements.
 
-`std.bytes.Buffer` owns a byte sequence. Its shared and mutable views depend on that owner. Equality compares byte
-contents, not capacity.
+`std.bytes.Buffer` owns a byte sequence. Its shared and mutable views depend on that owner. Equality and order compare
+byte contents, not capacity. A buffer has the access by index, the slices, `first`, `last`, `get`, their forms for
+changes, and the three kinds of iteration that `std.collection.List<u8>` has. `append` also takes one byte and a
+`count`, and appends the byte that many times.
 
 An operation that reserves memory for a buffer or a collection panics when the allocation fails, and also when it asks
 for more elements than any allocation can hold.

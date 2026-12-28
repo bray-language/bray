@@ -505,7 +505,7 @@ func main()
 
     while round < 256
     {
-        let mut cursor: std.string.ScalarCursor = text.characters();
+        let mut cursor: std.string.Characters = text.characters();
 
         while let ?character = cursor.next()
         {

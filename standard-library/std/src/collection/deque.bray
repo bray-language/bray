@@ -4,6 +4,7 @@ using std.memory;
 using std.numeric;
 using std.order;
 using internal std.collection.ring;
+using internal std.iteration;
 
 /// A sequence that adds and removes values at both ends in constant time.
 struct Deque<T>
@@ -218,7 +219,7 @@ struct Deque<T>
     {
         let mut cursor = values.iterate();
 
-        self.reserve(additional = expected_count(&cursor));
+        self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
         while let ?value = cursor.next()
         {
@@ -238,7 +239,7 @@ struct Deque<T>
     {
         let mut cursor = values.iterate();
 
-        self.reserve(additional = expected_count(&cursor));
+        self.reserve(additional = internal std.iteration.expected_count(&cursor));
 
         while let ?value = cursor.next()
         {

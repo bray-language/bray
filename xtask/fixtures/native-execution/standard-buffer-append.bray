@@ -9,7 +9,7 @@ func main()
     let third: u8 = 3;
     let initial: bytes<3> = [first, second, third];
     let extra: bytes<3> = [4, 5, 6];
-    let mut buffer: Buffer = Buffer.from_slice(&initial[..]);
+    let mut buffer: Buffer = Buffer.from(&initial[..]);
 
     buffer.append(&extra[..]);
 

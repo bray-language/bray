@@ -189,7 +189,7 @@ trusted internal func scalar_at(pos data: DataPointer<u8>, length: usize, index:
 
     if let ?offset = scalar_offset(bytes, from = 0, count = index)
     {
-        let mut cursor: std.string.ScalarCursor =
+        let mut cursor: std.string.Characters =
         {
             bytes = bytes,
             offset = offset,

@@ -35,7 +35,7 @@ func owned_ordered_value(pos identity: u64, pos byte: u8) -> OwnedOrderedValue
     return
     {
         identity = identity,
-        bytes = std.bytes.Buffer.from_slice(&bytes[..]),
+        bytes = std.bytes.Buffer.from(&bytes[..]),
     };
 }
 
@@ -119,6 +119,20 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         }
 
         std.testing.assert_absent(cursor.next());
+
+        let mut expected: u64 = lower_key;
+
+        for (visited, _) in map.range(
+            std.collection.Bound.Included(&lower_key),
+            std.collection.Bound.Excluded(&upper_key)
+        )
+        {
+            assert(visited == expected);
+
+            expected += 1;
+        }
+
+        assert(expected == upper_key);
     }
 
     for (_, value) in mut map
@@ -227,7 +241,18 @@ trusted func assert_even_range(
     }
 
     let mut cursor: std.collection.OrderedSetRangeCursor<u64> = set.range(start, end);
+    let mut visited: u64 = 0;
 
+    for value in cursor
+    {
+        assert(value == first + visited * 2);
+
+        visited += 1;
+    }
+
+    assert(visited == count);
+
+    // The loop left the range where it was.
     for step in 0..count
     {
         let observed: &u64 = std.testing.assert_present(cursor.next());

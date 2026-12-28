@@ -16,7 +16,7 @@ func path(pos text: string) -> std.path.Path
 
 func printed(pos path: &std.path.Path) -> string
 {
-    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
+    let mut sink: std.format.TextSink = std.format.TextSink();
 
     _ = std.format.Argument<std.path.Path>(path).write_to<std.format.TextSink>(&mut sink);
 

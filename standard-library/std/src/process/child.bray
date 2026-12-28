@@ -196,7 +196,7 @@ impl ExitStatusFormat = ExitStatus(std.format.Format<Destination>)
             yield "ended by the system with code ";
         };
 
-        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+        let mut text: std.format.ByteSink = std.format.ByteSink();
 
         _ = text.write(label.as_bytes());
         _ = number(std.format.Format<std.format.ByteSink>).format(&mut text, &std.format.Options());

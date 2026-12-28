@@ -180,7 +180,7 @@ func entries_can_be_counted_by_kind()
 func printed<Value>(pos value: &Value) -> string
     with(Value: std.format.Format<std.format.TextSink>)
 {
-    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
+    let mut sink: std.format.TextSink = std.format.TextSink();
 
     _ = std.format.Argument<Value>(value).write_to<std.format.TextSink>(&mut sink);
 

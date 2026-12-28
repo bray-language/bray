@@ -163,7 +163,7 @@ impl OpenOptionsFormat = OpenOptions(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+        let mut text: std.format.ByteSink = std.format.ByteSink();
 
         _ = text.write(file_access_text(&self.access).as_bytes());
         _ = text.write(", ".as_bytes());
@@ -201,7 +201,7 @@ impl FileMetadataFormat = FileMetadata(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+        let mut text: std.format.ByteSink = std.format.ByteSink();
         let plain: std.format.Options = std.format.Options();
 
         _ = text.write(file_kind_text(&self.kind).as_bytes());

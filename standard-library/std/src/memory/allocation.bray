@@ -3,30 +3,41 @@ trusted module std.memory;
 using core.memory;
 using std.numeric;
 
+/// How much memory a value or an array needs, and how its address has to be aligned.
+@copy
 struct MemoryLayout
 {
     bytes: usize;
     align: usize;
 }
 
+/// Why no allocation can hold some elements.
+@copy
 union MemoryLayoutError
 {
+    /// The elements need more bytes than an allocation can have.
     SizeOverflow;
+    /// The target has no allocations with the alignment of the elements.
     UnsupportedAlignment;
 }
 
+/// Returns how many bytes a value of the type has.
 extern const func size_of<T>() -> usize;
 
+/// Returns the number that the address of a value of the type is a multiple of.
 extern const func align_of<T>() -> usize;
 
+/// Returns how many bytes lie between the starts of two neighbours in an array.
 extern const func stride_of<T>() -> usize;
 
+/// Returns the layout of an array with `count` elements.
 extern const func layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>
     ensures(
         result matches Error(_) || count as i128 <= isize.MAX as i128,
         result matches Error(_) || stride_of<T>() == 0 || count as i128 <= isize.MAX as i128 / stride_of<T>() as i128,
     );
 
+/// Returns the layout of a value whose last field is an array with `count` elements.
 extern const func trailing_layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>;
 
 // No object, allocation or slice is larger than this, in bytes or in elements.
@@ -119,6 +130,7 @@ internal func growth_capacity(
     return candidate;
 }
 
+/// Memory from the allocator, without values in it. The end of the allocation gives the memory back.
 struct RawAllocation
     requires(
         trusted core.memory.owned_allocation(pointer = self.pointer.address, bytes = self.bytes, align = self.align),
@@ -137,6 +149,7 @@ struct RawAllocation
     }
 }
 
+/// Reserves memory. Panics if the system has none left.
 extern trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
     ensures(
         result.bytes == layout.bytes,
@@ -145,6 +158,7 @@ extern trusted func allocate(pos layout: MemoryLayout) -> RawAllocation
     )
     uses(manual_alloc);
 
+/// Gives memory back to the allocator.
 extern trusted func deallocate(pos allocation: RawAllocation) -> unit
     executes(total)
     uses(manual_alloc);

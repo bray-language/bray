@@ -8,7 +8,7 @@ func main()
     let second: u8 = 2;
     let third: u8 = 3;
     let bytes: bytes<3> = [first, second, third];
-    let mut buffer: Buffer = Buffer.from_slice(&bytes[..]);
+    let mut buffer: Buffer = Buffer.from(&bytes[..]);
 
     assert(buffer.pop() matches ?3);
 

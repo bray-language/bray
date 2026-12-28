@@ -9,7 +9,7 @@ func character_operations()
 {
     let value: char = 'é';
     let scalar: u32 = value.code_point();
-    let encoding: std.character.Utf8Encoding = value.encode_utf8();
+    let encoding: std.character.Utf8Encoding = value.to_utf8();
     let encoded: &[u8] = encoding.as_slice();
     let alphabetic: bool = value.is_alphabetic();
     let numeric: bool = value.is_numeric();
@@ -35,8 +35,8 @@ func character_boundaries()
 {
     let ascii: char = 'A';
     let supplementary: char = '😀';
-    let ascii_encoding: std.character.Utf8Encoding = ascii.encode_utf8();
-    let supplementary_encoding: std.character.Utf8Encoding = supplementary.encode_utf8();
+    let ascii_encoding: std.character.Utf8Encoding = ascii.to_utf8();
+    let supplementary_encoding: std.character.Utf8Encoding = supplementary.to_utf8();
     let ascii_bytes: &[u8] = ascii_encoding.as_slice();
     let supplementary_bytes: &[u8] = supplementary_encoding.as_slice();
     let ascii_expected: bytes = b"A";

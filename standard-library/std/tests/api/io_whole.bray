@@ -362,7 +362,7 @@ async func a_flushed_writer_can_end() -> Result<unit, std.io.IoError>
 func seek_origins_print_and_compare()
 {
     let origin: std.io.SeekOrigin = .Current;
-    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
+    let mut sink: std.format.TextSink = std.format.TextSink();
 
     _ = std.format.Argument<std.io.SeekOrigin>(&origin).write_to<std.format.TextSink>(&mut sink);
 

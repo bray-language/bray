@@ -1,0 +1,26 @@
+module std.string;
+
+using std.format;
+using std.hash;
+
+impl Utf8ErrorHashable = Utf8Error(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit {}
+}
+
+impl Utf8ErrorFormat = Utf8Error(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(
+            destination,
+            "the bytes aren't valid UTF-8",
+            options = options
+        );
+    }
+}

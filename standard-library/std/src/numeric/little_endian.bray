@@ -1,0 +1,148 @@
+module std.numeric;
+
+impl u16
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<2>
+    {
+        return to_bytes<2>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<2>) -> Self
+    {
+        return truncate_to<u16>(from_bytes<2>(bytes));
+    }
+}
+
+impl i16
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<2>
+    {
+        return to_bytes<2>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<2>) -> Self
+    {
+        return truncate_to<i16>(from_bytes<2>(bytes));
+    }
+}
+
+impl u32
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<4>
+    {
+        return to_bytes<4>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<4>) -> Self
+    {
+        return truncate_to<u32>(from_bytes<4>(bytes));
+    }
+}
+
+impl i32
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<4>
+    {
+        return to_bytes<4>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<4>) -> Self
+    {
+        return truncate_to<i32>(from_bytes<4>(bytes));
+    }
+}
+
+impl u64
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<8>
+    {
+        return to_bytes<8>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<8>) -> Self
+    {
+        return truncate_to<u64>(from_bytes<8>(bytes));
+    }
+}
+
+impl i64
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<8>
+    {
+        return to_bytes<8>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<8>) -> Self
+    {
+        return truncate_to<i64>(from_bytes<8>(bytes));
+    }
+}
+
+impl u128
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<16>
+    {
+        return to_bytes<16>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<16>) -> Self
+    {
+        return truncate_to<u128>(from_bytes<16>(bytes));
+    }
+}
+
+impl i128
+{
+    /// Returns the bytes of the number, the lowest one first. That order is the same on every target.
+    const func to_little_endian_bytes() -> bytes<16>
+    {
+        return to_bytes<16>(truncate_to<u128>(self));
+    }
+
+    /// Returns the number with these bytes, the lowest one first.
+    static const func from_little_endian_bytes(pos bytes: &bytes<16>) -> Self
+    {
+        return truncate_to<i128>(from_bytes<16>(bytes));
+    }
+}
+
+// `usize` and `isize` don't have these methods, because their number of bytes depends on the target.
+internal const func to_bytes<const N: usize>(pos value: u128) -> bytes<N>
+{
+    let mut encoded: bytes<N> = [0; N];
+    let mut remaining: u128 = value;
+
+    for index in 0..N
+    {
+        encoded[index] = truncate_to<u8>(remaining);
+        remaining >>= 8;
+    }
+
+    return encoded;
+}
+
+internal const func from_bytes<const N: usize>(pos encoded: &bytes<N>) -> u128
+{
+    let mut value: u128 = 0;
+
+    for index in 0..N
+    {
+        value = value << 8 | encoded[N - 1 - index] as u128;
+    }
+
+    return value;
+}

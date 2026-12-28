@@ -531,3 +531,22 @@ func a_radix_that_has_no_digits_is_a_bug()
     assert((catch reads_zero(radix = 36)) matches Ok(true));
     assert((catch reads_zero(radix = 37)) matches Error(_));
 }
+
+@test
+func integers_have_the_same_bytes_on_every_target()
+{
+    let small: bytes<2> = (0x0102 as u16).to_little_endian_bytes();
+    let negative: bytes<4> = (-2 as i32).to_little_endian_bytes();
+    let word: bytes<8> = (0x0123456789abcdef as u64).to_little_endian_bytes();
+    let wide: bytes<16> = (1 as u128 << 120).to_little_endian_bytes();
+
+    assert(small matches b"\x02\x01");
+    assert(negative matches b"\xfe\xff\xff\xff");
+    assert(word matches b"\xef\xcd\xab\x89\x67\x45\x23\x01");
+    assert(wide[15] == 1);
+    assert(u16.from_little_endian_bytes(&small) == 0x0102);
+    assert(i32.from_little_endian_bytes(&negative) == -2);
+    assert(i64.from_little_endian_bytes(&i64.MIN.to_little_endian_bytes()) == i64.MIN);
+    assert(u128.from_little_endian_bytes(&wide) == 1 as u128 << 120);
+    assert(i128.from_little_endian_bytes(&(-3 as i128).to_little_endian_bytes()) == -3);
+}

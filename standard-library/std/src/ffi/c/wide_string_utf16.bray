@@ -52,7 +52,7 @@ trusted internal func encode_wide_string(pos value: &string) -> Result<OwnedWide
 {
     let mut units: std.collection.List<WideChar> = std.collection.List<WideChar>.with_capacity(value.length());
 
-    let mut scalars: std.string.ScalarCursor = value.characters();
+    let mut scalars: std.string.Characters = value.characters();
 
     loop
     {

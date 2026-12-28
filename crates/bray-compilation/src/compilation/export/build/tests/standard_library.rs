@@ -1175,6 +1175,7 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
 fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
     let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/operators.bray"),
@@ -1187,7 +1188,7 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
 
             func exercise() -> usize {
                 let bytes: [u8; 2] = [1, 2];
-                let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from_slice(&bytes[..]);
+                let mut buffer: std.bytes.Buffer = std.bytes.Buffer.from(&bytes[..]);
 
                 buffer.append(&bytes[..]);
                 buffer.append(7, count = 2);
@@ -1862,10 +1863,11 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 #[test]
 fn standard_runtime_text_storage_has_complete_contracts() {
     let compilation = memory_library_compilation([
-        include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
+        include_str!("../../../../../../../standard-library/std/src/bytes/comparison.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
-        include_str!("../../../../../../../standard-library/std/src/string.bray"),
+        include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/elements.bray"),
         include_str!("../../../../../../../standard-library/std/src/simd/mask.bray"),
@@ -2689,7 +2691,7 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
-        include_str!("../../../../../../../standard-library/std/src/string.bray"),
+        include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         r#"
             module bray.standard_library_tests.string_operations;
 
@@ -3701,6 +3703,7 @@ fn production_path_view_preserves_its_borrowed_storage() {
     let compilation = memory_library_compilation([
         include_str!("../../../../../../../standard-library/std/src/bytes.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
+        include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/native_text.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/path.bray"),
         include_str!("../../../../../../../standard-library/std/src/path/syntax.bray"),

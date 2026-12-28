@@ -120,7 +120,7 @@ struct OwnedNarrowString
             return Error(StringError.InteriorNul);
         }
 
-        let mut storage: std.bytes.Buffer = std.bytes.Buffer.from_slice(bytes);
+        let mut storage: std.bytes.Buffer = std.bytes.Buffer.from(bytes);
 
         storage.push(b"\0"[0]);
 

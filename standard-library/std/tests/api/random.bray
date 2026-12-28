@@ -51,3 +51,9 @@ func system_entropy_provider_accepts_a_native_request()
 
     std.testing.assert_ok<unit, std.random.EntropyError>(std.random.fill_entropy(&mut bytes[..]));
 }
+
+@test
+func a_generator_starts_from_system_entropy()
+{
+    _ = std.testing.assert_ok<std.random.Generator, std.random.EntropyError>(std.random.Generator.from_entropy());
+}
