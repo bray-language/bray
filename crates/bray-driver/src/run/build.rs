@@ -97,14 +97,25 @@ pub fn run_build_request(
         }
     };
 
-    // The front end runs before the join so the runtime load overlaps it.
+    // The check uses all threads. Planning follows calls, so without the check it would compute one body at a time.
+    // It comes before the join so that the runtime load overlaps it.
+    on_phase(BuildPhase::Checking);
+
+    let diagnostics = compilation.check_diagnostics();
+
     let front_end_failed = compilation.source_diagnostics().has_errors()
         || compilation.syntax_tree_result().diagnostics().has_errors()
         || compilation.imported_diagnostics().has_errors();
 
     let runtime = join_runtime_resolution(runtime);
 
-    if front_end_failed && let Some(diagnostics) = front_end_errors(&compilation, runtime.as_ref().err()) {
+    if front_end_failed {
+        // A runtime problem comes first, so a broken toolchain shows every missing part at once.
+        let diagnostics = match &runtime {
+            Ok(_) => diagnostics.clone(),
+            Err(runtime) => runtime.merged(diagnostics),
+        };
+
         return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
     }
 
@@ -125,9 +136,8 @@ pub fn run_build_request(
         ) {
             Ok(linker) => Some(linker),
             Err(error) => {
-                let diagnostics = compilation
-                    .check_diagnostics()
-                    .merged(&DiagnosticBag::single(error.diagnostic(selected_target.profile().identity())));
+                let diagnostics =
+                    diagnostics.merged(&DiagnosticBag::single(error.diagnostic(selected_target.profile().identity())));
 
                 return driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE);
             }
@@ -135,11 +145,6 @@ pub fn run_build_request(
     } else {
         None
     };
-
-    // The check uses all threads. Planning follows calls, so without the check it would compute one body at a time.
-    on_phase(BuildPhase::Checking);
-
-    let diagnostics = compilation.check_diagnostics();
 
     if diagnostics.has_errors() {
         // The driver result owns diagnostics after consuming the profiled compilation.
@@ -249,24 +254,6 @@ pub fn run_build_request(
     let outcome = compilation.emit_product(request, inputs);
 
     emission_result(compilation, outcome, output_format)
-}
-
-/// Collects front-end errors, with any runtime problem first, so a broken toolchain shows
-/// every missing part at once.
-fn front_end_errors(
-    compilation: &bray_compilation::Compilation,
-    runtime: Option<&DiagnosticBag>,
-) -> Option<DiagnosticBag> {
-    let diagnostics = compilation.check_diagnostics();
-
-    if !diagnostics.has_errors() {
-        return None;
-    }
-
-    Some(match runtime {
-        Some(runtime) => runtime.merged(diagnostics),
-        None => diagnostics.clone(),
-    })
 }
 
 fn emission_result(
