@@ -188,11 +188,7 @@ impl FileMetadataHashable = FileMetadata(std.hash.Hashable<Sink>)
     {
         self.kind(std.hash.Hashable<Sink>).contribute(sink);
         self.bytes(std.hash.Hashable<Sink>).contribute(sink);
-
-        if let ?modified = self.modified
-        {
-            modified(std.hash.Hashable<Sink>).contribute(sink);
-        }
+        self.modified(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
