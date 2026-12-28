@@ -40,8 +40,8 @@ func string_queries_and_slices()
     assert(slice == "é");
     assert(empty_slice.is_empty());
 
-    let middle: char? = value.get(index = 1);
-    let missing: char? = value.get(index = 3);
+    let middle: char? = value.get(1);
+    let missing: char? = value.get(3);
 
     let middle_character: char = std.testing.assert_present<char>(middle);
 
@@ -135,9 +135,9 @@ func wide_characters_are_found_at_every_position()
         assert(text.length() == before + 23);
         assert(text.slice(start = before, end = before + 3) == "é日😀");
         assert(text.slice(start = before + 3, end = before + 23) == "bbbbbbbbbbbbbbbbbbbb");
-        assert(std.testing.assert_present<char>(text.get(index = before + 2)) == '😀');
+        assert(std.testing.assert_present<char>(text.get(before + 2)) == '😀');
 
-        std.testing.assert_absent<char>(text.get(index = before + 23));
+        std.testing.assert_absent<char>(text.get(before + 23));
     }
 }
 
@@ -414,7 +414,9 @@ func texts_find_parts_by_character()
     assert(text.contains(part) && !part.contains(text));
     assert(text.starts_with('日') && !text.starts_with("本"));
     assert(text.ends_with("の本") && !part.ends_with('の'));
-    assert(part.length() == 4 && part.get(index = 3) == '本' && part.get(index = 4) matches none);
+    assert(part.length() == 4 && part.get(3) == '本' && part.get(4) matches none);
+    assert(part.get(3, default = '?') == '本' && part.get(4, default = '?') == '?');
+    assert(text.get(4, default = '?') == '本' && text.get(5, default = '?') == '?');
     assert(part.slice(start = 1, end = 3) == "語の");
 }
 

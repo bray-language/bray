@@ -927,7 +927,6 @@ mod tests {
             "StandardStringDecodeUtf8Primitive",
             "StandardStringEmptyPrimitive",
             "StandardStringFromUtf8",
-            "StandardStringGet",
             "StandardStringGetPrimitive",
             "StandardStringImplementation",
             "StandardStringIsEmpty",

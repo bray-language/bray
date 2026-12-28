@@ -34,13 +34,6 @@ scope StandardString at std.string {
         surface { func is_empty() -> bool {} }
     }
 
-    declaration StandardStringGet {
-        owner StandardStringImplementation;
-        identity name get;
-
-        surface { func get(index: usize) -> char? {} }
-    }
-
     declaration StandardStringCharacters {
         owner StandardStringImplementation;
         identity name characters;

@@ -24,8 +24,7 @@ struct TextSlice
         return self.bytes.length() == 0;
     }
 
-    /// Returns the character at `index`, or `none` when the part has fewer characters.
-    func get(index: usize) -> char?
+    internal func get_character(pos index: usize) -> char?
     {
         let mut rest: Characters =
         {
@@ -34,6 +33,22 @@ struct TextSlice
         };
 
         return rest.next();
+    }
+
+    internal func get_character_or(pos index: usize, default: char) -> char
+    {
+        return match self.get_character(index)
+        {
+            case ?character { yield character; }
+            case none { yield default; }
+        };
+    }
+
+    /// Returns the character at `index`. When the part has fewer characters, returns `default`, or `none` without one.
+    overload get =
+    {
+        get_character,
+        get_character_or,
     }
 
     /// Views the characters from `start` up to `end`, without the one at `end`. Panics when the range is

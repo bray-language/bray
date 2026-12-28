@@ -63,12 +63,12 @@ maximum, whichever rule is selected. The ordinary requirement rejects other valu
 [plain conversion](../expressions/conversion-expressions.md) to another one. That holds when the target type has an equal
 value for every value of the source type. The answer is `false` when one of the types isn't numeric.
 
-The recognized members of the string API are `string.length()`, `string.is_empty()`, `string.get(index)`,
-`string.characters()`, `string.as_bytes()`, and `string.from_utf8(bytes)`. These are ordinary standard-library
-implementations over the built-in `string` type. String equality and ordering are
-[built-in implementations](built-in-trait-implementations.md#built-in-implementations). The
-[other text functions](../core-data-standard-library.md#text-and-characters) are ordinary declarations without a
-recognized identity.
+The recognized members of the string API are `string.length()`, `string.is_empty()`, `string.characters()`,
+`string.as_bytes()`, and `string.from_utf8(bytes)`. These are ordinary standard-library implementations over the
+built-in `string` type. String equality and ordering are [built-in
+implementations](built-in-trait-implementations.md#built-in-implementations). The [other text
+functions](../core-data-standard-library.md#text-and-characters) are ordinary declarations without a recognized
+identity.
 
 Their exact implementation and member identities are recognized, together with the internal primitive declarations that
 implement scalar counting, emptiness, scalar access, UTF-8 byte observation, and validated UTF-8 decoding. A
