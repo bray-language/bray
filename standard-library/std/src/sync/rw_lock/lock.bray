@@ -5,6 +5,7 @@ using core.memory;
 using std.run;
 using internal std.sync.rw_lock;
 
+/// Protects a value that many threads can read at the same time, while a change needs it alone.
 struct RwLock<T>
     requires(trusted std.sync.rw_lock.valid(&self.instance))
 {
@@ -13,6 +14,7 @@ struct RwLock<T>
     interrupted: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
+    /// Creates a lock with this value.
     trusted const construct(pos value: T) -> Self
         ensures(trusted std.sync.rw_lock.valid(&result.instance))
     {
@@ -25,6 +27,10 @@ struct RwLock<T>
         };
     }
 
+    /// Waits until no thread changes the value, or waits to change it, and returns access for reading.
+    ///
+    /// Panics when a guard ended in the middle of a change, for example because of a panic, a cancellation or a
+    /// returned error. `write_for_repair` still gives access then.
     trusted func read() -> RwLockReadGuard<T>
         ensures(trusted std.sync.rw_lock.read.acquired(&result.acquisition))
     {
@@ -71,6 +77,7 @@ struct RwLock<T>
         }
     }
 
+    /// Waits until no thread uses the value and returns access for changes. Panics as `read` does.
     trusted func write() -> RwLockWriteGuard<T>
         ensures(
             trusted std.sync.rw_lock.write.acquired(&result.acquisition),
@@ -140,6 +147,7 @@ struct RwLock<T>
         }
     }
 
+    /// Returns access for reading if that is possible right now. Panics as `read` does.
     trusted func try_read() -> RwLockReadGuard<T>?
         ensures(result matches none || trusted std.sync.rw_lock.read.acquired(std.sync.rw_lock.read.marker<T>(&result)))
     {
@@ -174,6 +182,7 @@ struct RwLock<T>
         return guard;
     }
 
+    /// Returns access for changes if that is possible right now. Panics as `read` does.
     trusted func try_write() -> RwLockWriteGuard<T>?
         ensures(
             result matches none || trusted std.sync.rw_lock.write.acquired(std.sync.rw_lock.write.marker<T>(&result)),

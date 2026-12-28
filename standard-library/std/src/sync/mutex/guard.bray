@@ -5,6 +5,7 @@ using core.memory;
 using std.memory;
 using internal std.sync.mutex;
 
+/// Access to the value of a `Mutex`. The end of the guard lets the next thread in.
 struct MutexGuard<T>
     requires(trusted std.sync.mutex.acquired(&self.acquisition))
 {
@@ -56,6 +57,7 @@ struct MutexGuard<T>
         return core.memory.guarded_address<T>(&self.mutex.value);
     }
 
+    /// Returns the value for reading.
     trusted func get() -> &T
         executes(pure, total)
         borrows(&self)
@@ -66,7 +68,7 @@ struct MutexGuard<T>
         return trusted &value.*;
     }
 
-    /// Starts a change to the value. The change is unfinished until `keep`.
+    /// Starts a change to the value. The change is unfinished until `keep`, and code that succeeds can't leave it so.
     trusted mut func get_mut() -> &mut T
         executes(confined, total)
         borrows(&mut self)
@@ -96,6 +98,7 @@ struct MutexGuard<T>
         self.changing = false;
     }
 
+    /// Ends the access.
     consume func unlock()
         requires(MutexGuard<T>.settled(guard = &self))
         executes(total) {}

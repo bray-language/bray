@@ -5,6 +5,7 @@ using core.memory;
 using std.memory;
 using internal std.sync.spin_lock;
 
+/// Access to the value of a `SpinLock`. The end of the guard lets the next thread in.
 struct SpinLockGuard<T>
     requires(trusted std.sync.spin_lock.acquired(&self.acquisition))
 {
@@ -35,6 +36,7 @@ struct SpinLockGuard<T>
         return core.memory.guarded_address<T>(&self.lock.value);
     }
 
+    /// Returns the value for reading.
     trusted func get() -> &T
         executes(pure, total)
         borrows(&self)
@@ -45,6 +47,7 @@ struct SpinLockGuard<T>
         return trusted &value.*;
     }
 
+    /// Returns the value for changes.
     trusted mut func get_mut() -> &mut T
         executes(pure, total)
         borrows(&mut self)
@@ -55,5 +58,6 @@ struct SpinLockGuard<T>
         return trusted &mut value.*;
     }
 
+    /// Ends the access.
     consume func unlock() {}
 }
