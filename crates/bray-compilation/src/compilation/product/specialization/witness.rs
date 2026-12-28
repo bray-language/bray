@@ -2,15 +2,18 @@ use std::collections::BTreeMap;
 
 use bray_codegen::CodegenImplementationWitness;
 use bray_symbols::{
-    AnySymbolId, ConstraintChoice, ConstraintReference, GenericOwnerId, GenericSubstitutionId,
+    AnySymbolId, CallableInstanceData, ConstraintChoice, ConstraintReference, GenericOwnerId, GenericSubstitutionId,
     ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection,
+    SelfTypeContext, TypeId,
 };
 
 use super::instance::ConcreteCodegenInstance;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::Compilation;
 use crate::compilation::implementation::implementation_instance_requirement;
-use crate::compilation::product::realization::substitute_contextual_self_in_substitution;
+use crate::compilation::product::realization::{
+    substitute_contextual_self, substitute_contextual_self_in_application, substitute_contextual_self_in_substitution,
+};
 use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -79,6 +82,47 @@ impl Compilation {
         }
 
         Ok(forwarded)
+    }
+
+    /// Returns what a call of a trait member hands over for the conditions of the trait and of the member about `Self`.
+    /// `witness` is the implementation of `requirement` that the call reaches.
+    pub(super) fn concrete_codegen_trait_member_witnesses(
+        &self,
+        owner: &ConcreteCodegenInstance,
+        member: CallableInstanceData,
+        requirement: ImplementationRequirementKey,
+        witness: ImplementationInstanceId,
+        direct_witnesses: &[ImplementationInstanceId],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
+        let values = self.semantic_value_store()?;
+        let instance = values.implementation_instance_data(witness);
+        let conditions = self.trait_condition_implementations(instance.definition(), cancellation)?;
+
+        let mut witnesses =
+            self.concrete_codegen_demand_witnesses(&conditions, Some(instance.substitution()), None)?;
+
+        let Some(declaration) = GenericOwnerId::try_new(member.definition().symbol()) else {
+            return Ok(witnesses);
+        };
+
+        let definition = values
+            .trait_application_data(requirement.trait_application())
+            .definition();
+
+        let available = [witnesses.as_slice(), direct_witnesses, owner.implementation_witnesses()].concat();
+
+        let choices = self.concrete_codegen_constraint_choices(
+            declaration,
+            member.substitution(),
+            Some((SelfTypeContext::Trait(definition), requirement.subject())),
+            &available,
+            cancellation,
+        )?;
+
+        witnesses.extend(choices.into_iter().map(|(witness, _)| witness));
+
+        Ok(witnesses)
     }
 
     /// Returns the implementations that satisfy the trait constraints of an implementation. The `available` ones are
@@ -176,7 +220,7 @@ impl Compilation {
         available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
-        let witnesses = self.concrete_codegen_constraint_choices(owner, substitution, available, cancellation)?;
+        let witnesses = self.concrete_codegen_constraint_choices(owner, substitution, None, available, cancellation)?;
 
         Ok(witnesses.into_iter().map(|(witness, _)| witness).collect())
     }
@@ -208,6 +252,7 @@ impl Compilation {
             for (needed, stated) in self.concrete_codegen_constraint_choices(
                 declaration,
                 instance.substitution(),
+                None,
                 &available,
                 cancellation,
             )? {
@@ -242,6 +287,7 @@ impl Compilation {
         &self,
         owner: GenericOwnerId,
         substitution: GenericSubstitutionId,
+        contextual_self: Option<(SelfTypeContext, TypeId)>,
         available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<Vec<(ImplementationInstanceId, bool)>, CodegenPreparationError> {
@@ -251,7 +297,8 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(diagnostics));
         }
 
-        let data = self.semantic_value_store()?.generic_substitution_data(substitution);
+        let values = self.semantic_value_store()?;
+        let data = values.generic_substitution_data(substitution);
 
         requirements
             .into_iter()
@@ -271,9 +318,18 @@ impl Compilation {
                         panic!("a concrete instance names the implementations of its constraints: {choice:?}")
                     }
                     None => {
+                        let required = ImplementationRequirementKey::new(
+                            substitute_contextual_self(values, requirement.required.subject(), contextual_self)?,
+                            substitute_contextual_self_in_application(
+                                values,
+                                requirement.required.trait_application(),
+                                contextual_self,
+                            )?,
+                        );
+
                         let witness = self.concrete_codegen_requirement_witness(
                             available.iter().copied(),
-                            requirement.required,
+                            required,
                             cancellation,
                         )?;
 
@@ -288,7 +344,7 @@ impl Compilation {
         &self,
         witnesses: &[ImplementationInstanceId],
         owner_substitution: Option<GenericSubstitutionId>,
-        contextual_self: Option<(bray_symbols::SelfTypeContext, bray_symbols::TypeId)>,
+        contextual_self: Option<(SelfTypeContext, TypeId)>,
     ) -> Result<Vec<ImplementationInstanceId>, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
 
@@ -1166,6 +1222,271 @@ mod tests {
                 }
             "#
             .replace("METHOD", method);
+
+            assert_generates_code(&unchecked_imported_consumer(&library, &consumer, &[]));
+        }
+    }
+
+    #[test]
+    fn a_type_can_name_its_own_implementation_with_self() {
+        let library = conditional_library(
+            "func held() -> Holder<Self>
+                with(T: Ending)
+            {
+                return { value = none };
+            }
+
+            func held_part() -> Holder<Part<Self>>
+                with(T: Ending)
+            {
+                return { value = none };
+            }
+        }
+
+        impl MakerEnding = Maker<T>(Ending)
+            with(T: Ending)
+        {
+            func end() {}
+        }
+
+        impl Maker<T>
+        {
+            func held_outside() -> Holder<Self>
+                with(T: Ending)
+            {
+                return { value = none };
+            }
+        }
+
+        func maker<T>() -> Maker<T>
+        {
+            return { value = none };
+        }",
+        );
+
+        for method in ["held", "held_part", "held_outside"] {
+            let consumer = r#"
+                module app;
+
+                using example.dependency.templates.Ending;
+                using example.dependency.templates.maker;
+
+                struct Mine {}
+
+                impl MineEnding = Mine(example.dependency.templates.Ending)
+                {
+                    func end() {}
+                }
+
+                func main()
+                {
+                    let maker = example.dependency.templates.maker<Mine>();
+                    let mut held = maker.METHOD();
+
+                    held.finish();
+                }
+            "#
+            .replace("METHOD", method);
+
+            assert_generates_code(&unchecked_imported_consumer(&library, &consumer, &[]));
+        }
+    }
+
+    /// A trait whose members call each other, with conditions about `Self` on the trait or on the members.
+    fn holding_library(trait_condition: &str, member_condition: &str) -> String {
+        conditional_library(&format!(
+            "{MAKER}
+
+            trait Holding
+                {trait_condition}
+            {{
+                func hold<K>(pos key: &K)
+                    {member_condition}
+                {{
+                    self.end();
+
+                    let mut held: Holder<Part<Self>> = {{ value = none }};
+
+                    held.finish();
+                }}
+
+                func all<K>(pos key: &K)
+                    {member_condition}
+                {{
+                    self.hold<K>(key);
+                }}
+            }}
+
+            func through<S>(pos subject: &S)
+                with(S: Holding, S: Ending, disposable<S>())
+            {{
+                let key: i32 = 1;
+
+                subject.hold<i32>(&key);
+                subject.all<i32>(&key);
+            }}"
+        ))
+    }
+
+    const SELF_CONDITION: &str = "with(Self: Ending)";
+
+    const SELF_CONDITIONS: [(&str, &str); 3] = [
+        (SELF_CONDITION, SELF_CONDITION),
+        (SELF_CONDITION, ""),
+        ("", SELF_CONDITION),
+    ];
+
+    #[test]
+    fn a_generic_function_hands_over_the_implementation_for_self() {
+        for (trait_condition, member_condition) in SELF_CONDITIONS {
+            let consumer = r#"
+                module app;
+
+                using example.dependency.templates.Ending;
+                using example.dependency.templates.Holding;
+                using example.dependency.templates.through;
+
+                struct Mine {}
+
+                impl MineEnding = Mine(example.dependency.templates.Ending)
+                {
+                    func end() {}
+                }
+
+                impl MineHolding = Mine(example.dependency.templates.Holding) {}
+
+                func main()
+                {
+                    let mine: Mine = {};
+
+                    example.dependency.templates.through<Mine>(&mine);
+                }
+            "#;
+
+            assert_generates_code(&unchecked_imported_consumer(
+                &holding_library(trait_condition, member_condition),
+                consumer,
+                &[],
+            ));
+        }
+    }
+
+    #[test]
+    fn a_trait_member_hands_over_the_implementation_for_self() {
+        // The program can't select the implementations of the middle package itself.
+        for (trait_condition, member_condition) in SELF_CONDITIONS {
+            let base = library_dependency(
+                "example.dependency",
+                &holding_library(trait_condition, member_condition),
+                [],
+                &[],
+            );
+
+            for call in [
+                "own.hold<i32>(&1);",
+                "own.all<i32>(&1);",
+                "example.dependency.templates.through<Own>(&own);",
+            ] {
+                let middle = r#"
+                    module middle;
+
+                    using example.dependency.templates;
+
+                    struct Own {}
+
+                    impl OwnEnding = Own(example.dependency.templates.Ending)
+                    {
+                        func end() {}
+                    }
+
+                    impl OwnHolding = Own(example.dependency.templates.Holding) {}
+
+                    func run<U>(pos other: &U)
+                    {
+                        let own: Own = {};
+
+                        CALL
+                    }
+                "#
+                .replace("CALL", call);
+
+                let middle = library_dependency("example.middle", &middle, [base.clone()], &[]);
+
+                let consumer = consumer_of(
+                    r#"
+                        module app;
+
+                        using example.middle.middle.run;
+
+                        func main()
+                        {
+                            example.middle.middle.run<i32>(&1);
+                        }
+                    "#,
+                    [base.clone(), middle],
+                    &[],
+                );
+
+                assert_generates_code(&consumer);
+            }
+        }
+    }
+
+    #[test]
+    fn an_implementation_brings_what_its_trait_asks_for() {
+        // The consumer uses `PartHolding`, but doesn't import `PartEnding`, which the trait asks for.
+        let library = conditional_library(&format!(
+            "{MAKER}
+
+            trait Holding
+                with(Self: Ending)
+            {{
+                func hold()
+                {{
+                    self.end();
+                }}
+            }}
+
+            impl PartHolding = Part<T>(Holding)
+                with(T: Ending) {{}}
+
+            func part<T>(value: T) -> Part<T>
+            {{
+                return {{ value = value }};
+            }}
+
+            func through<S>(pos subject: &S)
+                with(S: Holding, disposable<S>())
+            {{
+                subject.hold();
+            }}"
+        ));
+
+        for call in ["part.hold();", "example.dependency.templates.through(&part);"] {
+            let consumer = r#"
+                module app;
+
+                using example.dependency.templates.Ending;
+                using example.dependency.templates.Holding;
+                using example.dependency.templates.PartHolding;
+                using example.dependency.templates.part;
+                using example.dependency.templates.through;
+
+                struct Mine {}
+
+                impl MineEnding = Mine(example.dependency.templates.Ending)
+                {
+                    func end() {}
+                }
+
+                func main()
+                {
+                    let part = example.dependency.templates.part<Mine>(value = {});
+
+                    CALL
+                }
+            "#
+            .replace("CALL", call);
 
             assert_generates_code(&unchecked_imported_consumer(&library, &consumer, &[]));
         }

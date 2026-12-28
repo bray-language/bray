@@ -389,6 +389,15 @@ impl Compilation {
         let declaration = self.normalize_codegen_callable_arguments(declaration, owner, cancellation)?;
         let substitution = self.realize_codegen_substitution(declaration.substitution())?;
 
+        witnesses.extend(self.concrete_codegen_trait_member_witnesses(
+            owner,
+            declaration,
+            requirement,
+            implementation,
+            &witnesses,
+            cancellation,
+        )?);
+
         Ok((
             CallableInstanceData::new(declaration.definition(), substitution),
             witnesses,
@@ -515,6 +524,15 @@ impl Compilation {
         )?;
 
         let selected = self.normalize_codegen_callable_arguments(selected, owner, cancellation)?;
+
+        witnesses.extend(self.concrete_codegen_trait_member_witnesses(
+            owner,
+            declaration,
+            requirement,
+            witness,
+            &witnesses,
+            cancellation,
+        )?);
 
         self.concrete_codegen_callable_with_context(
             selected,

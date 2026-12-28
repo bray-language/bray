@@ -423,6 +423,7 @@ pub struct ImplementationRecord<I: SemanticIds = SymbolIds> {
     pub(crate) implementation: I::Symbol<ImplementationSymbolId>,
     pub(crate) subject: I::Ty,
     pub(crate) trait_application: Option<I::TraitApplication>,
+    pub(crate) trait_conditions: Arc<[I::ImplementationInstance]>,
 }
 
 /// A `ImplementationRecord` with artifact-local identities.
@@ -430,12 +431,25 @@ pub type InterfaceImplementationRecord = ImplementationRecord<InterfaceIds>;
 
 impl<I: SemanticIds> ImplementationRecord<I> {
     /// Creates the record.
-    pub const fn new(
+    pub fn new(
         implementation: I::Symbol<ImplementationSymbolId>,
         subject: I::Ty,
         trait_application: Option<I::TraitApplication>,
     ) -> Self {
-        Self { implementation, subject, trait_application }
+        Self {
+            implementation,
+            subject,
+            trait_application,
+            trait_conditions: Arc::default(),
+        }
+    }
+
+    /// Returns this record with the implementations that satisfy what the trait asks of the subject type.
+    #[must_use]
+    pub fn with_trait_conditions(mut self, implementations: impl IntoIterator<Item = I::ImplementationInstance>) -> Self {
+        self.trait_conditions = implementations.into_iter().collect();
+
+        self
     }
 }
 
