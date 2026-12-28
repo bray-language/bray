@@ -31,3 +31,13 @@ trait Format<Destination>
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>;
 }
+
+/// A borrow formats like the value that it reaches. The value can't hold borrows itself.
+impl BorrowFormat = &Value(Format<Destination>)
+    with(Destination: Sink, Value: Format<Destination>, self_contained<Value>())
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.*(Format<Destination>).format(destination, options);
+    }
+}

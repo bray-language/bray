@@ -44,22 +44,24 @@ A read can produce fewer bytes than the supplied destination can hold. Reading z
 means that the stream has reached its end. A write can accept fewer bytes than supplied, and callers or buffering
 wrappers continue until the requested sequence is committed or a typed failure is returned.
 
-The public I/O surface has three levels. `print` and `print_line` are the ordinary text-output operations. They accept a
-copyable `string` value, so literals and existing string bindings need no explicit borrow. Both return `unit` on success
-and panic if acquiring standard output, writing text or the line ending, or flushing fails. Both flush before returning.
-`print_line` appends one `\n` byte. `print_async` and `print_line_async` are fallible and return
-`Result<unit, IoError>` with exact accepted progress, including text accepted before a line-ending or flush failure.
-Callers that need to handle synchronous output failures use a standard-output writer. `write_all`, `write_all_async`,
-`read_exact`, and `read_exact_async` expose complete byte-transfer failures and exact progress. The `Reader`, `Writer`,
-`AsyncReader`, and `AsyncWriter` operations expose individual partial transfers for buffering, streaming, and resource
-adapters.
+The public I/O surface has three levels. `print` and `print_line` are the ordinary output operations. They take a value
+of any type that has `std.format.Format<PrintSink>` and write its text with ordinary options. Numbers, texts and other
+copyable values need no explicit borrow. A borrow prints like the value that it reaches, so `print_line(&path)` leaves
+`path` with the caller. The text is complete before standard output is acquired, so a value can print something else
+while it is formatted. Both return `unit` on success and panic if acquiring standard output, writing text or the line
+ending, or flushing fails. Both flush before returning. `print_line` appends one `\n` byte. `print_async` and
+`print_line_async` are fallible and return `Result<unit, IoError>` with exact accepted progress, including text accepted
+before a line-ending or flush failure. Callers that need to handle synchronous output failures use a standard-output
+writer. `write_all`, `write_all_async`, `read_exact`, and `read_exact_async` expose complete byte-transfer failures and
+exact progress. The `Reader`, `Writer`, `AsyncReader`, and `AsyncWriter` operations expose individual partial transfers
+for buffering, streaming, and resource adapters.
 
 ```bray
 using std.io;
 
 std.io.print_line("ready");
-
-std.io.print_line(message);
+std.io.print_line(5);
+std.io.print_line(&path);
 ```
 
 `Writer.write_all` and `AsyncWriter.write_all_async` are default trait methods that commit a complete borrowed byte

@@ -41,10 +41,8 @@ func main()
     let oats: usize = reserve(0, count = 3, capacity = 10);
     let reserved: usize = reserve(oats, count = 4, capacity = 10);
 
-    if reserved == 7
-    {
-        std.io.print_line("Room reserved for seven sacks");
-    }
+    std.io.print("Sacks with a reserved place: ");
+    std.io.print_line(reserved);
 }
 ```
 
@@ -57,7 +55,7 @@ bray run
 It prints:
 
 ```text
-Room reserved for seven sacks
+Sacks with a reserved place: 7
 ```
 
 `requires` lists what must be true when the function is called. That's the caller's job. `ensures` lists what is true when the function returns, and that's the function's job. `result` stands for the returned value.
@@ -167,16 +165,14 @@ let mut crate: Crate<10> = {};
 crate.pack(3);
 crate.pack(4);
 
-if crate.used == 7
-{
-    std.io.print_line("Seven sacks packed");
-}
+std.io.print("Sacks packed: ");
+std.io.print_line(crate.used);
 ```
 
 Run `bray run`. The new line is:
 
 ```text
-Seven sacks packed
+Sacks packed: 7
 ```
 
 There are two kinds of conditions on `Crate`, and they're about different things.
@@ -402,9 +398,9 @@ bray run
 Apart from build progress, the full output is:
 
 ```text
-Room reserved for seven sacks
+Sacks with a reserved place: 7
 Too many sacks for one crate
-Seven sacks packed
+Sacks packed: 7
 The donkey refuses
 Crate code: seven
 Third crate code: six

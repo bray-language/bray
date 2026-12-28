@@ -363,7 +363,7 @@ static uint32_t output_flushes;
 static uint32_t output_length;
 static uint32_t output_fail_write;
 static uint32_t output_fail_flush;
-static uint8_t output_bytes[64];
+static uint8_t output_bytes[1024];
 
 void output_reset(uint32_t fail_write, uint32_t fail_flush)
 {

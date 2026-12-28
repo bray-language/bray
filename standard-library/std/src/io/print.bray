@@ -1,55 +1,98 @@
 trusted module std.io;
 
-internal func checked_flush_result(result: Result<unit, IoError>, written: usize) -> Result<unit, IoError>
+using std.bytes;
+using std.format;
+using std.memory;
+
+internal const COLLECTED_BYTES: usize = 256;
+
+/// Receives the text of a value that is printed to standard output.
+///
+/// The text reaches the stream in one piece after the value is formatted, so a `Format` implementation can print
+/// something itself. Implementations that are generic over their destination also work with this one.
+struct PrintSink
 {
-    match consume result
+    internal mut short_text: bytes<COLLECTED_BYTES>;
+    internal mut short_length: usize;
+    // Holds all of the text once it no longer fits into `short_text`.
+    internal mut long_text: std.bytes.Buffer;
+
+    internal construct() -> Self
+    {
+        return
+        {
+            short_text = [0; COLLECTED_BYTES],
+            short_length = 0,
+            long_text = std.bytes.Buffer(),
+        };
+    }
+
+    internal func text() -> &[u8]
+    {
+        if self.long_text.length() > 0
+        {
+            return self.long_text.as_slice();
+        }
+
+        return &self.short_text[0..self.short_length];
+    }
+}
+
+impl PrintSinkFormatting = PrintSink(std.format.Sink)
+{
+    type Failure = never;
+
+    mut func write(pos source: &[u8]) -> Result<unit, never>
+    {
+        let start: usize = self.short_length;
+        let count: usize = source.length();
+
+        if self.long_text.length() == 0
+        {
+            if count <= COLLECTED_BYTES - start
+            {
+                internal std.memory.copy_bytes(&mut self.short_text[start..start + count], source);
+
+                self.short_length = start + count;
+
+                return Ok(unit);
+            }
+
+            self.long_text.append(&self.short_text[0..start]);
+        }
+
+        self.long_text.append(source);
+
+        return Ok(unit);
+    }
+}
+
+internal func collected_text<Value>(pos value: &Value, line_ending: string) -> PrintSink
+    with(Value: std.format.Format<PrintSink>)
+{
+    let mut sink = PrintSink();
+
+    _ = value.format(&mut sink, &std.format.Options());
+    _ = sink.write(line_ending.as_bytes());
+
+    return sink;
+}
+
+internal func write_to_output(pos text: &[u8]) -> Result<unit, IoError>
+{
+    let lock: StandardOutputLock = try acquire_standard_output();
+    let mut output: UnlockedStandardOutput = unlocked_standard_output();
+
+    try output.write_all(text);
+
+    match consume output.flush()
     {
         case Ok(_) { return Ok(unit); }
-        case Error(error) { return Error(prefixed_error(error, prefix = written)); }
+        case Error(error) { return Error(prefixed_error(error, prefix = text.length())); }
     }
 }
 
-internal func flush_after_write<Sink>(pos sink: &mut Sink, written: usize) -> Result<unit, IoError>
-    with(Sink: Writer)
-{
-    let result: Result<unit, IoError> = sink.flush();
-
-    return checked_flush_result(result = result, written = written);
-}
-
-internal func write_to_output(pos text: string) -> Result<unit, IoError>
-{
-    let lock: StandardOutputLock = try acquire_standard_output();
-    let mut output: UnlockedStandardOutput = unlocked_standard_output();
-    let bytes: &[u8] = text.as_bytes();
-    let length: usize = bytes.length();
-
-    try output.write_all(bytes);
-
-    return flush_after_write(&mut output, written = length);
-}
-
-internal func write_line_to_output(pos text: string) -> Result<unit, IoError>
-{
-    let lock: StandardOutputLock = try acquire_standard_output();
-    let mut output: UnlockedStandardOutput = unlocked_standard_output();
-    let bytes: &[u8] = text.as_bytes();
-    let length: usize = bytes.length();
-
-    try output.write_all(bytes);
-
-    let newline: &[u8] = "\n".as_bytes();
-    let newline_result: Result<unit, IoError> = output.write_all(newline);
-
-    match consume newline_result
-    {
-        case Ok(_) { return flush_after_write(&mut output, written = length + 1); }
-        case Error(error) { return Error(prefixed_error(error, prefix = length)); }
-    }
-}
-
-/// Writes text to standard output and flushes the stream. Panics if output fails.
-func print(pos text: string)
+internal func write_or_panic(pos text: &[u8])
 {
     match consume write_to_output(text)
     {
@@ -58,24 +101,34 @@ func print(pos text: string)
     }
 }
 
-/// Writes text and a line ending to standard output, then flushes. Panics if output fails.
-func print_line(pos text: string)
+/// Writes a value to standard output and flushes the stream. Panics if output fails.
+///
+/// Pass a borrow of a value that isn't copied automatically, such as `print(&path)`.
+func print<Value>(pos value: Value)
+    with(Value: std.format.Format<PrintSink>, disposable<Value>())
 {
-    match consume write_line_to_output(text)
-    {
-        case Ok(_) {}
-        case Error(_) { panic("standard output failed"); }
-    }
+    write_or_panic(collected_text<Value>(&value, line_ending = "").text());
 }
 
-/// Writes text and flushes standard output, returning exact accepted progress on failure.
-async func print_async(pos text: string) -> Result<unit, IoError>
+/// Writes a value and a line ending to standard output, then flushes. Panics if output fails.
+///
+/// Pass a borrow of a value that isn't copied automatically, such as `print_line(&path)`.
+func print_line<Value>(pos value: Value)
+    with(Value: std.format.Format<PrintSink>, disposable<Value>())
 {
-    return write_to_output(text);
+    write_or_panic(collected_text<Value>(&value, line_ending = "\n").text());
 }
 
-/// Writes text and a line ending, then flushes standard output, returning exact progress on failure.
-async func print_line_async(pos text: string) -> Result<unit, IoError>
+/// Writes a value and flushes standard output. An error says how many bytes were written before it.
+async func print_async<Value>(pos value: Value) -> Result<unit, IoError>
+    with(Value: std.format.Format<PrintSink>, disposable<Value>())
 {
-    return write_line_to_output(text);
+    return write_to_output(collected_text<Value>(&value, line_ending = "").text());
+}
+
+/// Writes a value and a line ending, then flushes standard output. An error says how many bytes were written before it.
+async func print_line_async<Value>(pos value: Value) -> Result<unit, IoError>
+    with(Value: std.format.Format<PrintSink>, disposable<Value>())
+{
+    return write_to_output(collected_text<Value>(&value, line_ending = "\n").text());
 }

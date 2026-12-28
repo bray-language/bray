@@ -49,10 +49,8 @@ func main() -> Result<unit, std.thread.ThreadError>
     let mut counting: std.thread.Thread<i32> = try std.thread.start<Cart, i32>(count_sacks, cart);
     let sacks: i32 = try counting.join();
 
-    if sacks == 3
-    {
-        std.io.print_line("The cart carries three sacks");
-    }
+    std.io.print("Sacks on the cart: ");
+    std.io.print_line(sacks);
 
     return Ok(unit);
 }
@@ -67,7 +65,7 @@ bray run
 It prints:
 
 ```text
-The cart carries three sacks
+Sacks on the cart: 3
 ```
 
 `start<Cart, i32>` says what goes into the thread and what comes back. `cart` moves into the thread, so using it afterward is an error (E7035), just as it is after a Rust `move` closure. The difference is that nothing can sneak in. A thread function can't capture anything, so everything that it receives is in that one value. If you need more, put it in a struct.
@@ -122,16 +120,14 @@ let mut right: std.thread.Thread<unit> = try std.thread.start<i32, unit>(deliver
 try left.join();
 try right.join();
 
-if delivered() == 7
-{
-    std.io.print_line("Seven sacks delivered");
-}
+std.io.print("Sacks delivered: ");
+std.io.print_line(delivered());
 ```
 
 Run `bray run`. The new line is:
 
 ```text
-Seven sacks delivered
+Sacks delivered: 7
 ```
 
 A static gets its first value before the program runs, so whatever creates that value has to work at compile time. The constructor of `Mutex` does, because it's declared as `const construct`, which is the constructor's version of Rust's `const fn new`. For a value that has to wait until the program runs, there's `std.sync.Once`, which does the job of Rust's `OnceLock`.
@@ -188,17 +184,15 @@ match consume hurrying.join()
 
 recount(7);
 
-if delivered() == 7
-{
-    std.io.print_line("Still seven sacks");
-}
+std.io.print("Sacks after the repair: ");
+std.io.print_line(delivered());
 ```
 
 Run `bray run`. The new lines are:
 
 ```text
 The cart didn't arrive
-Still seven sacks
+Sacks after the repair: 7
 ```
 
 You'll also see a line that starts with `cleanup failed`. It's a report on standard error, and we'll get to it in a moment.
@@ -387,10 +381,8 @@ try try await evening.join();
 
 let guard: std.sync.MutexGuard<i32> = today.lock();
 
-if guard.get() == 7
-{
-    std.io.print_line("Seven sacks today");
-}
+std.io.print("Sacks today: ");
+std.io.print_line(guard.get());
 ```
 
 We need an async context for this, so change the first line of `main` to:
@@ -402,7 +394,7 @@ async func main() -> Result<unit, std.thread.ThreadError>
 Run `bray run`. The new line is:
 
 ```text
-Seven sacks today
+Sacks today: 7
 ```
 
 `std.thread.run` returns a `Future`, and `.start()` turns it into a task, so both threads run at the same time. Each task keeps the borrow of `today` until it's joined. The compiler won't let us move or end `today` before that. If we left the block early, the tasks would be cancelled and waited for, together with their threads. That's the guarantee that `thread::scope` gives you in Rust.
@@ -436,14 +428,14 @@ bray run
 Apart from build progress and the `cleanup failed` line, the full output is:
 
 ```text
-The cart carries three sacks
-Seven sacks delivered
+Sacks on the cart: 3
+Sacks delivered: 7
 The cart didn't arrive
-Still seven sacks
+Sacks after the repair: 7
 Closing the gate
 Lantern out
 Everybody is back
-Seven sacks today
+Sacks today: 7
 ```
 
 Run it a few more times. The threads can run in a different order each time, but the output must stay the same.
@@ -468,13 +460,11 @@ let second: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<&mut i32
 try try await first.join();
 try try await second.join();
 
-if sacks_left == 2
-{
-    std.io.print_line("Two sacks left");
-}
+std.io.print("Sacks left: ");
+std.io.print_line(sacks_left);
 ```
 
-Run `bray check`. It must report E7036, because both threads want `sacks_left` for themselves at the same time. Fix it by changing only the order of the statements. When the second thread starts after the first one has given the borrow back, `bray run` adds `Two sacks left`. No mutex is needed, because the threads never overlap.
+Run `bray check`. It must report E7036, because both threads want `sacks_left` for themselves at the same time. Fix it by changing only the order of the statements. When the second thread starts after the first one has given the borrow back, `bray run` adds `Sacks left: 2`. No mutex is needed, because the threads never overlap.
 
 ## Next up
 

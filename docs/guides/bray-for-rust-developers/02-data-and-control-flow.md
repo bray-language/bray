@@ -202,9 +202,10 @@ func reorder_quantity(name: string) -> i32?
 Add these statements to `main`:
 
 ```bray
-if let ?needed = reorder_quantity(name = "oats") && needed == 1
+if let ?needed = reorder_quantity(name = "oats")
 {
-    std.io.print_line("Order one");
+    std.io.print("Order: ");
+    std.io.print_line(needed);
 }
 
 if reorder_quantity(name = "rice").is_absent()
@@ -216,7 +217,7 @@ if reorder_quantity(name = "rice").is_absent()
 Run `bray run`. The new lines are:
 
 ```text
-Order one
+Order: 1
 Rice not found
 ```
 
@@ -442,7 +443,7 @@ Apart from any build progress, the complete output should be:
 Low stock
 Time to reorder
 Two left
-Order one
+Order: 1
 Rice not found
 Quantity cannot be negative
 oats
