@@ -798,10 +798,6 @@ mod tests {
             (*reference == crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)))
                 .then_some(self.0)
         }
-
-        fn symbol_key(&self, _: &crate::InterfaceSymbolReference) -> Option<bray_symbols::SymbolKey> {
-            None
-        }
     }
 
     impl super::super::super::encoding::ExecutableTemplateEncodeContext for ProjectionSymbols {

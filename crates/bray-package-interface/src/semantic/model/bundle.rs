@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use super::{
     InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConditionalOverlap, InterfaceConstantTerm,
     InterfaceConstantValue, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
     InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceGenericSubstitution, InterfaceImplementationInstance,
     InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement, InterfaceSemanticRecord,
@@ -35,7 +35,7 @@ pub struct InterfaceSemantics {
     pub(crate) type_representations: Arc<[InterfaceTypeRepresentation]>,
     pub(crate) declaration_templates: Arc<[InterfaceDeclarationTemplate]>,
     pub(crate) implementations: Arc<[InterfaceImplementationRecord]>,
-    pub(crate) coherence: Arc<[InterfaceCoherenceRecord]>,
+    pub(crate) conditional_overlaps: Arc<[InterfaceConditionalOverlap]>,
     pub(crate) target_dependencies: Arc<[InterfaceTargetPropertyDependency]>,
     pub(crate) abi_dependencies: Arc<[InterfaceAbiDependency]>,
     pub(crate) runtime_requirements: Arc<[InterfaceRuntimeRequirement]>,
@@ -167,14 +167,14 @@ impl InterfaceSemantics {
         self
     }
 
-    /// Replaces implementation and coherence semantics.
+    /// Replaces implementation and conditional overlap semantics.
     pub fn with_implementations(
         mut self,
         implementations: impl IntoIterator<Item = InterfaceImplementationRecord>,
-        coherence: impl IntoIterator<Item = InterfaceCoherenceRecord>,
+        conditional_overlaps: impl IntoIterator<Item = InterfaceConditionalOverlap>,
     ) -> Self {
         self.implementations = implementations.into_iter().collect();
-        self.coherence = coherence.into_iter().collect();
+        self.conditional_overlaps = conditional_overlaps.into_iter().collect();
 
         self
     }
@@ -293,9 +293,9 @@ impl InterfaceSemantics {
         &self.implementations
     }
 
-    /// Returns coherence records in canonical key order.
-    pub fn coherence(&self) -> &[InterfaceCoherenceRecord] {
-        &self.coherence
+    /// Returns the implementations that overlap apart from a constraint, in canonical order.
+    pub fn conditional_overlaps(&self) -> &[InterfaceConditionalOverlap] {
+        &self.conditional_overlaps
     }
 
     /// Returns target-property dependencies in canonical record order.

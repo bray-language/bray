@@ -597,11 +597,11 @@ impl Compilation {
 
         let application = refined.unwrap_or(application);
         let definition = values.trait_application_data(application).definition();
-        let headers = self.implementation_header_index(cancellation)?;
+        let headers = self.implementation_header_index(definition, cancellation)?;
 
         Ok(headers
             .value()
-            .compatible_headers(subject, definition, values)
+            .compatible_headers(subject, values)
             .into_iter()
             .all(|header| !implementation_may_satisfy(header, subject, application, values)))
     }

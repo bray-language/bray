@@ -241,7 +241,7 @@ const fn semantic_table(
         Table::ConstantValue => Diagnostic::ConstantValue,
         Table::ConstantTerm => Diagnostic::ConstantTerm,
         Table::Implementation => Diagnostic::Implementation,
-        Table::Coherence => Diagnostic::Coherence,
+        Table::ConditionalOverlap => Diagnostic::ConditionalOverlap,
         Table::TargetDependency => Diagnostic::TargetDependency,
         Table::AbiDependency => Diagnostic::AbiDependency,
         Table::RuntimeRequirement => Diagnostic::RuntimeRequirement,

@@ -38,7 +38,7 @@ impl super::super::Compilation {
         }
     }
 
-    pub(super) fn imported_symbol_resolver<'a>(
+    pub(in crate::compilation) fn imported_symbol_resolver<'a>(
         &'a self,
         interface: ImportedInterfaceId,
         skeleton: &'a ImportedSymbolSkeleton,

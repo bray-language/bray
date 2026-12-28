@@ -6,7 +6,7 @@ use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticImplementationOverloadProblem, DiagnosticKind, DiagnosticLabel,
     DiagnosticLabelKind, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
-    DiagnosticType,
+    DiagnosticResult, DiagnosticType,
 };
 use bray_symbols::{
     AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSymbolId,
@@ -33,11 +33,29 @@ type OverlapCheck = fn(
     &SemanticValueStore,
 ) -> Result<Option<HeaderOverlap>, SemanticValueStoreError>;
 
+/// Whether two implementations overlap in what they provide.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum Overlap {
+    Never,
+    /// They would, but nothing satisfies a constraint of one of them.
+    Conditional,
+    Always,
+}
+
 impl Compilation {
     pub(in crate::compilation) fn implementation_coherence_diagnostics(
         &self,
         cancellation: &CancellationToken,
     ) -> Result<&DiagnosticBag, FactQueryError> {
+        self.implementation_coherence(cancellation).map(DiagnosticResult::diagnostics)
+    }
+
+    /// Checks that no two participating implementations overlap. The value has the pairs of this package, or of this
+    /// package and the built-in implementations, that overlap apart from a constraint that nothing satisfies.
+    pub(in crate::compilation) fn implementation_coherence(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<&DiagnosticResult<Vec<[ImplementationSymbolId; 2]>>, FactQueryError> {
         self.query_with_cancellation(
             CompilationFactKey::ImplementationCoherence,
             &self.state.implementation_coherence,
@@ -49,26 +67,25 @@ impl Compilation {
     fn compute_implementation_coherence(
         &self,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticBag, FactQueryError> {
+    ) -> Result<DiagnosticResult<Vec<[ImplementationSymbolId; 2]>>, FactQueryError> {
         // The domain key independently retains the Arc-backed package identity.
         let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
 
         let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
 
-        let index = self.implementation_header_index(cancellation)?;
+        let traits = self.implemented_traits(cancellation)?;
         let values = self.semantic_value_store()?;
         let symbols = self.symbol_graph()?;
         let binding_context = self.binding_context(cancellation)?;
 
         let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
 
-        let mut diagnostics = DiagnosticBag::new();
+        // The bag keeps its reports longer than the query result.
+        let mut diagnostics = traits.diagnostics().clone();
 
-        let families = self.resolve_implementation_families(&binding_context, imported, index.value(), cancellation)?;
+        let families = self.resolve_implementation_families(&binding_context, imported, cancellation)?;
 
         diagnostics.add_range(families.diagnostics.iter().cloned());
-
-        let headers = index.value().headers();
 
         let participants = participation
             .value()
@@ -78,15 +95,17 @@ impl Compilation {
             .collect::<BTreeMap<_, _>>();
 
         let mut requires_family = Vec::new();
-        let mut by_trait = BTreeMap::new();
+        let mut conditional_overlaps = Vec::new();
 
-        for header in &headers {
-            let application = values.trait_application_data(header.trait_application());
+        let indexes = traits
+            .value()
+            .compared_traits()
+            .map(|definition| Ok((definition, self.implementation_header_index(definition, cancellation)?)))
+            .collect::<Result<Vec<_>, FactQueryError>>()?;
 
-            by_trait.entry(application.definition()).or_insert_with(Vec::new).push(*header);
-        }
+        for (definition, index) in &indexes {
+            let trait_headers = index.value().headers();
 
-        for trait_headers in by_trait.values() {
             let forms = trait_headers
                 .iter()
                 .map(|header| subject_form(header, values))
@@ -107,24 +126,21 @@ impl Compilation {
                     form => [of_form(form), of_form(&None)].concat(),
                 };
 
-                candidates.retain(|candidate| *candidate > index);
+                candidates.retain(|candidate| {
+                    *candidate > index && traits.value().needs_comparison(*definition, index, *candidate)
+                });
+
                 candidates.sort_unstable();
 
-                for right in candidates.into_iter().map(|candidate| trait_headers[candidate]) {
+                for right in candidates.into_iter().map(|candidate| &trait_headers[candidate]) {
                     cancellation.check()?;
 
                     let left_participant = participants.get(&left.implementation()).copied();
                     let right_participant = participants.get(&right.implementation()).copied();
 
-                    if [left_participant, right_participant].into_iter().all(|participant| {
-                        participant.is_some_and(|participant| {
-                            participant.evidence().kind() == ImplementationParticipationKind::CompilerKnown
-                        })
-                    }) {
-                        continue;
-                    }
+                    let overlap = self.headers_overlap([left, right], implementation_headers_overlap, cancellation)?;
 
-                    if self.headers_overlap([left, right], implementation_headers_overlap, cancellation)? {
+                    if overlap == Overlap::Always {
                         let left_context =
                             self.implementation_diagnostic_context(left, symbols, imported, cancellation)?;
 
@@ -155,8 +171,18 @@ impl Compilation {
                         continue;
                     }
 
-                    if self.headers_overlap([left, right], implementation_subjects_overlap, cancellation)? {
-                        requires_family.push((*left, right));
+                    let subjects =
+                        self.headers_overlap([left, right], implementation_subjects_overlap, cancellation)?;
+
+                    if subjects == Overlap::Always {
+                        requires_family.push((left, right));
+                    }
+
+                    if [overlap, subjects].contains(&Overlap::Conditional)
+                        && !traits.value().is_imported(left.implementation())
+                        && !traits.value().is_imported(right.implementation())
+                    {
+                        conditional_overlaps.push([left.implementation(), right.implementation()]);
                     }
                 }
             }
@@ -196,7 +222,7 @@ impl Compilation {
             );
         }
 
-        Ok(diagnostics)
+        Ok(DiagnosticResult::new(conditional_overlaps, diagnostics))
     }
 
     /// Returns whether two implementation headers overlap: they unify, and neither `with(...)` clause is disproven
@@ -206,14 +232,14 @@ impl Compilation {
         headers: [&ImplementationHeader; 2],
         overlap: OverlapCheck,
         cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
+    ) -> Result<Overlap, FactQueryError> {
         let values = self.semantic_value_store()?;
         let overlap = |left, right| overlap(left, right, values).map_err(FactQueryError::SemanticValueStore);
 
         let [left, right] = headers;
 
         if overlap(left, right)?.is_none() {
-            return Ok(false);
+            return Ok(Overlap::Never);
         }
 
         // Constants such as `3 + 1` and `5` can be equal until they have their values.
@@ -221,16 +247,16 @@ impl Compilation {
         let right = self.evaluated_implementation_header(right, cancellation)?;
 
         let Some(substitutions) = overlap(&left, &right)? else {
-            return Ok(false);
+            return Ok(Overlap::Never);
         };
 
         for (header, substitution) in headers.into_iter().zip(substitutions) {
             if self.generic_declaration_excluded(header.generic(), substitution, cancellation)? {
-                return Ok(false);
+                return Ok(Overlap::Conditional);
             }
         }
 
-        Ok(true)
+        Ok(Overlap::Always)
     }
 
     fn implementation_diagnostic_context(
@@ -255,17 +281,10 @@ impl Compilation {
         &self,
         binding_context: &CompilationBindingContext<'_>,
         imported: Option<&ImportedSymbolSkeleton>,
-        index: &super::index::ImplementationHeaderIndex,
         cancellation: &CancellationToken,
     ) -> Result<ResolvedImplementationFamilies, FactQueryError> {
         let symbols = self.symbol_graph()?;
         let values = self.semantic_value_store()?;
-
-        let headers = index
-            .headers()
-            .into_iter()
-            .map(|header| (header.implementation(), header))
-            .collect::<BTreeMap<_, _>>();
 
         let mut resolved = ResolvedImplementationFamilies::default();
 
@@ -385,7 +404,9 @@ impl Compilation {
                 };
 
                 // An implementation of an unknown trait has no header, and the unknown name has an error of its own.
-                let Some(header) = headers.get(&implementation) else {
+                let headers = self.implementation_headers_with(implementation, cancellation)?;
+
+                let Some(header) = headers.as_ref().and_then(|headers| headers.value().header(implementation)) else {
                     continue;
                 };
 

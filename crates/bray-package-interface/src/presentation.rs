@@ -388,7 +388,6 @@ const fn diagnostic_field(field: InterfaceValidationField) -> DiagnosticInterfac
         Field::IdentityPayload => Diagnostic::IdentityPayload,
         Field::TargetIdentity => Diagnostic::TargetIdentity,
         Field::PanicAbi => Diagnostic::PanicAbi,
-        Field::CoherenceIndex => Diagnostic::CoherenceIndex,
         Field::RuntimeIdentity => Diagnostic::RuntimeIdentity,
         Field::PublicSurface => Diagnostic::PublicSurface,
         Field::NativeLinkName => Diagnostic::NativeLinkName,

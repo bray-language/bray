@@ -2654,7 +2654,7 @@ fn standard_memory_surface_exports_uninitialized_storage() {
     assert_strictly_canonical("declared types", semantics.declared_types());
     assert_strictly_canonical("type representations", semantics.type_representations());
     assert_strictly_canonical("implementations", semantics.implementations());
-    assert_strictly_canonical("coherence", semantics.coherence());
+    assert_strictly_canonical("conditional overlap", semantics.conditional_overlaps());
     assert_strictly_canonical("target dependencies", semantics.target_dependencies());
     assert_strictly_canonical("ABI dependencies", semantics.abi_dependencies());
     assert_strictly_canonical("runtime requirements", semantics.runtime_requirements());

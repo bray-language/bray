@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use crate::semantic::model::{
     InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance,
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstantTerm,
-    InterfaceConstantValue, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
-    InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceGenericSubstitution, InterfaceImplementationInstance,
+    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceConstantTerm, InterfaceConstantValue,
+    InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration,
+    InterfaceGenericNeeds, InterfaceGenericSubstitution, InterfaceImplementationInstance,
     InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceRuntimeRequirement,
     InterfaceTargetPropertyDependency, InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType,
     InterfaceTypeRepresentation, InterfaceTypeRequirements,
@@ -53,7 +53,6 @@ pub(super) struct SelectedRecords {
     pub(super) predicate_definitions: RecordSet<InterfacePredicateDefinition>,
     pub(super) declared_types: RecordSet<InterfaceDeclaredType>,
     pub(super) implementations: RecordSet<InterfaceImplementationRecord>,
-    pub(super) coherence: RecordSet<InterfaceCoherenceRecord>,
     pub(super) target_dependencies: RecordSet<InterfaceTargetPropertyDependency>,
     pub(super) abi_dependencies: RecordSet<InterfaceAbiDependency>,
     pub(super) runtime_requirements: RecordSet<InterfaceRuntimeRequirement>,
@@ -83,7 +82,6 @@ impl SelectedRecords {
             predicate_definitions: RecordSet::new(),
             declared_types: RecordSet::new(),
             implementations: RecordSet::new(),
-            coherence: RecordSet::new(),
             target_dependencies: RecordSet::new(),
             abi_dependencies: RecordSet::new(),
             runtime_requirements: RecordSet::new(),

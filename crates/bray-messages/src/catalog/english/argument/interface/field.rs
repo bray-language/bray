@@ -112,7 +112,6 @@ pub(super) const fn format_english_interface_field(field: DiagnosticInterfaceVal
         Field::IdentityPayload => "identity payload",
         Field::TargetIdentity => "target identity",
         Field::PanicAbi => "panic calling convention",
-        Field::CoherenceIndex => "coherence index",
         Field::RuntimeIdentity => "runtime identity",
         Field::PublicSurface => "public surface identity",
         Field::NativeLinkName => "native link name",

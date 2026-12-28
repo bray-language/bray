@@ -1,6 +1,5 @@
 use super::bundle::section;
 use super::model::EncodedSemanticSection;
-use crate::semantic::codec::coherence::coherence_record_indexes;
 use crate::semantic::codec::common::{write_count, write_string, write_symbol_reference};
 use crate::semantic::codec::record::encode_record_table;
 use crate::semantic::codec::traversal::encode_value;
@@ -10,29 +9,14 @@ use bray_base::WireEncoder;
 use bray_runtime_interface::{ProtectedFrameAbiOperation, RuntimeAbiVersion};
 
 pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedSemanticSection {
-    let coherence_by_implementation = coherence_record_indexes(&semantics.coherence);
-
     let mut encoder = WireEncoder::new();
 
-    encode_record_table(&mut encoder, &semantics.implementations, |encoder, implementation| {
-        encode_value(encoder, implementation);
-
-        let coherence = coherence_by_implementation
-            .get(&implementation.implementation)
-            .map_or(&[][..], Vec::as_slice);
-
-        write_count(encoder, coherence.len());
-
-        for index in coherence {
-            encoder.write_u32(*index);
-        }
-    });
-
-    encode_record_table(&mut encoder, &semantics.coherence, encode_value);
+    encode_record_table(&mut encoder, &semantics.implementations, encode_value);
+    encode_record_table(&mut encoder, &semantics.conditional_overlaps, encode_value);
 
     section(
         InterfaceSectionTag::Implementations,
-        semantics.implementations.len() + semantics.coherence.len(),
+        semantics.implementations.len() + semantics.conditional_overlaps.len(),
         encoder,
     )
 }

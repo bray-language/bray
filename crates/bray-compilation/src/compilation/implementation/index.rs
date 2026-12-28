@@ -7,7 +7,7 @@ use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     BorrowKind, GenericConstraintTemplate, GenericDeclarationTemplate, GenericParameterSymbolId,
     ImplementationSymbolId, NamedTypeSymbolId, SemanticValueStore, SymbolKey, TargetDependency, TraitApplicationId,
-    TraitSymbolId, TypeData, TypeId,
+    TypeData, TypeId,
 };
 
 /// A header subject's prefilter: a generic subject, a tuple of any length, or the outermost form of the subject, one
@@ -36,12 +36,6 @@ enum SubjectForm {
     TraitView,
     OwnedIndirection,
     Callable,
-}
-
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-struct HeaderBucket {
-    trait_definition: TraitSymbolId,
-    subject: SubjectBucket,
 }
 
 #[derive(Clone, Debug, Hash)]
@@ -97,7 +91,7 @@ impl ImplementationHeader {
         Self { subject, trait_application, ..self.clone() }
     }
 
-    pub(super) const fn key(&self) -> &SymbolKey {
+    pub(in crate::compilation) const fn key(&self) -> &SymbolKey {
         &self.key
     }
 
@@ -141,90 +135,55 @@ impl ImplementationHeader {
     }
 }
 
+/// The headers of the participating implementations of one trait.
 #[derive(Debug, Hash)]
 pub(in crate::compilation) struct ImplementationHeaderIndex {
-    buckets: BTreeMap<HeaderBucket, Arc<[ImplementationHeader]>>,
-    positions: BTreeMap<ImplementationSymbolId, (HeaderBucket, usize)>,
+    headers: Vec<ImplementationHeader>,
+    /// The positions of the headers for each form of a subject.
+    buckets: BTreeMap<SubjectBucket, Vec<usize>>,
 }
 
 impl ImplementationHeaderIndex {
-    pub(super) fn new(headers: impl IntoIterator<Item = ImplementationHeader>, values: &SemanticValueStore) -> Self {
-        let mut buckets: BTreeMap<HeaderBucket, Vec<ImplementationHeader>> = BTreeMap::new();
+    /// Creates the index from headers in key order.
+    pub(super) fn new(headers: Vec<ImplementationHeader>, values: &SemanticValueStore) -> Self {
+        let mut buckets: BTreeMap<SubjectBucket, Vec<usize>> = BTreeMap::new();
 
-        for header in headers {
-            let application = values.trait_application_data(header.trait_application);
-            let subject = subject_bucket(&header, values);
-
-            let bucket = HeaderBucket {
-                trait_definition: application.definition(),
-                subject,
-            };
-
-            buckets.entry(bucket).or_default().push(header);
+        for (position, header) in headers.iter().enumerate() {
+            buckets.entry(subject_bucket(header, values)).or_default().push(position);
         }
 
-        let buckets: BTreeMap<_, Arc<[ImplementationHeader]>> = buckets
-            .into_iter()
-            .map(|(key, mut headers)| {
-                headers.sort_by(|left, right| left.key.cmp(&right.key));
-
-                (key, Arc::from(headers))
-            })
-            .collect();
-
-        let positions = buckets
-            .iter()
-            .flat_map(|(bucket, headers)| {
-                headers
-                    .iter()
-                    .enumerate()
-                    .map(|(index, header)| (header.implementation(), (*bucket, index)))
-            })
-            .collect();
-
-        Self { buckets, positions }
+        Self { headers, buckets }
     }
 
+    /// Returns the headers that can match a subject, in key order.
     pub(in crate::compilation) fn compatible_headers(
         &self,
         subject: TypeId,
-        trait_definition: TraitSymbolId,
         values: &SemanticValueStore,
     ) -> Vec<&ImplementationHeader> {
-        let buckets = query_buckets(subject, values);
+        let mut positions = query_buckets(subject, values)
+            .iter()
+            .filter_map(|bucket| self.buckets.get(bucket))
+            .flatten()
+            .copied()
+            .collect::<Vec<_>>();
 
-        merge_headers(buckets.into_iter().map(|subject| self.bucket(trait_definition, subject)))
+        positions.sort_unstable();
+
+        positions.into_iter().map(|position| &self.headers[position]).collect()
     }
 
-    pub(in crate::compilation) fn headers(&self) -> Vec<&ImplementationHeader> {
-        merge_headers(self.buckets.values().map(Arc::as_ref))
+    /// Returns all headers in key order.
+    pub(in crate::compilation) fn headers(&self) -> &[ImplementationHeader] {
+        &self.headers
     }
 
     pub(in crate::compilation) fn header(
         &self,
         implementation: ImplementationSymbolId,
     ) -> Option<&ImplementationHeader> {
-        let (bucket, index) = self.positions.get(&implementation)?;
-
-        self.buckets.get(bucket)?.get(*index)
+        self.headers.iter().find(|header| header.implementation() == implementation)
     }
-
-    fn bucket(&self, trait_definition: TraitSymbolId, subject: SubjectBucket) -> &[ImplementationHeader] {
-        self.buckets
-            .get(&HeaderBucket { trait_definition, subject })
-            .map(Arc::as_ref)
-            .unwrap_or(&[])
-    }
-}
-
-fn merge_headers<'index>(
-    buckets: impl IntoIterator<Item = &'index [ImplementationHeader]>,
-) -> Vec<&'index ImplementationHeader> {
-    let mut merged = buckets.into_iter().flat_map(<[ImplementationHeader]>::iter).collect::<Vec<_>>();
-
-    merged.sort_by(|left, right| left.key.cmp(&right.key));
-
-    merged
 }
 
 fn subject_bucket(header: &ImplementationHeader, values: &SemanticValueStore) -> SubjectBucket {

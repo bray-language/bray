@@ -23,7 +23,7 @@ pub(crate) fn decode_inspection_records(
         InterfaceSectionTag::Contracts => inspect_contracts(section, &mut context, &mut decoded),
         InterfaceSectionTag::DeclarationSemantics => inspect_declarations(section, &mut context, &mut decoded),
         InterfaceSectionTag::DeclarationTemplates => inspect_templates(section, &mut context, &mut decoded),
-        InterfaceSectionTag::Implementations => inspect_implementations(section, limits, &mut context, &mut decoded),
+        InterfaceSectionTag::Implementations => inspect_implementations(section, &mut context, &mut decoded),
         InterfaceSectionTag::TargetDependencies => {
             inspect_target_dependencies(section, limits, &mut context, &mut decoded)
         }
@@ -170,15 +170,17 @@ fn inspect_templates(
 
 fn inspect_implementations(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     decoded: &mut InterfaceSemantics,
 ) -> Result<Vec<InterfaceInspectionRecord>, InterfaceValidationError> {
-    surface::decode_implementations(section, limits, context, decoded)?;
+    surface::decode_implementations(section, context, decoded)?;
 
     Ok(vec![
         record(InterfaceInspectionRecordKind::Implementations, decoded.implementations.len()),
-        record(InterfaceInspectionRecordKind::Coherence, decoded.coherence.len()),
+        record(
+            InterfaceInspectionRecordKind::ConditionalOverlap,
+            decoded.conditional_overlaps.len(),
+        ),
     ])
 }
 

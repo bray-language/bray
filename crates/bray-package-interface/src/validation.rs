@@ -254,6 +254,29 @@ impl ValidatedPackageInterface {
         )
     }
 
+    /// Decodes the traits that the given implementations implement, and which implementations of the package overlap
+    /// apart from a constraint.
+    pub fn decode_implementation_outline(
+        &self,
+        implementations: &[bray_symbols::InterfaceSymbolId],
+    ) -> Result<crate::ImplementationOutline, InterfaceValidationError> {
+        let sections = self.sections_by_tag(&[
+            InterfaceSectionTag::SemanticTypes,
+            InterfaceSectionTag::Implementations,
+        ])?;
+
+        let [types, records] = sections[..] else {
+            unreachable!("a request for two sections returns both or an error");
+        };
+
+        crate::semantic::decode_implementation_outline(
+            types,
+            records,
+            implementations,
+            crate::semantic::SemanticDecodeContext::with_index(self.limits, Arc::clone(&self.semantic_records)),
+        )
+    }
+
     /// Decodes the source locations of the declarations that can fail in cleanup. Only reports of such failures need
     /// them, so no semantic decoding requests them.
     pub fn decode_source_provenance(

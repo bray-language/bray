@@ -292,14 +292,17 @@ impl Compilation {
             return Ok((callable, Vec::new()));
         }
 
-        let headers = self.implementation_header_index(cancellation)?;
+        let headers = self.implementation_headers_with(implementation, cancellation)?;
 
-        let header = headers.value().header(implementation).ok_or_else(|| {
-            FactQueryError::from(ProductQueryFailure::missing(
-                ProductQueryContext::Symbol(implementation.into_any()),
-                ProductDataKind::ImplementationHeader,
-            ))
-        })?;
+        let header = headers
+            .as_ref()
+            .and_then(|headers| headers.value().header(implementation))
+            .ok_or_else(|| {
+                FactQueryError::from(ProductQueryFailure::missing(
+                    ProductQueryContext::Symbol(implementation.into_any()),
+                    ProductDataKind::ImplementationHeader,
+                ))
+            })?;
 
         let values = self.semantic_value_store()?;
 

@@ -77,7 +77,7 @@ pub enum InterfaceSectionTag {
     Contracts,
     /// Declaration-owned checked templates.
     DeclarationTemplates,
-    /// Implementation and coherence records.
+    /// Implementation and conditional overlap records.
     Implementations,
     /// Target-property and ABI dependencies.
     TargetDependencies,

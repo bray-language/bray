@@ -345,7 +345,6 @@ pub(in crate::output::diagnostic::json) fn interface_semantic_problem_json(
             ],
         ),
         Problem::SubstitutionOrdinalOverflow => problem("substitution_ordinal_overflow", []),
-        Problem::ConflictingCoherenceParticipant => problem("conflicting_coherence_participant", []),
         Problem::SemanticContent(value) => semantic_content_problem_json(value),
     }
 }

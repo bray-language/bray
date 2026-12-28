@@ -449,7 +449,7 @@ fn canonicalize_owner_addressed_semantics(mut semantics: InterfaceSemantics) -> 
     Arc::make_mut(&mut semantics.type_representations).sort();
     Arc::make_mut(&mut semantics.declaration_templates).sort();
     Arc::make_mut(&mut semantics.implementations).sort();
-    Arc::make_mut(&mut semantics.coherence).sort();
+    Arc::make_mut(&mut semantics.conditional_overlaps).sort();
     Arc::make_mut(&mut semantics.target_dependencies).sort();
     Arc::make_mut(&mut semantics.abi_dependencies).sort();
     Arc::make_mut(&mut semantics.provenance).sort();

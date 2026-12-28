@@ -9,7 +9,7 @@ use bray_symbols::PackageIdentity;
 
 use crate::request::DependencyInterfaceInput;
 
-pub(super) fn validation_diagnostics(
+pub(in crate::compilation) fn validation_diagnostics(
     error: InterfaceValidationError,
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {

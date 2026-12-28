@@ -107,8 +107,8 @@ define_interface_rules! {
         RefinementOwnerNotTrait => "refinement_owner_not_trait";
         /// A semantic record is not in strictly increasing key order after the previous record.
         RecordOrder => "record_order";
-        /// Coherence records are not in strictly increasing order.
-        CoherenceOrder => "coherence_order";
+        /// Implementations that overlap apart from a constraint are not in strictly increasing order.
+        ConditionalOverlapOrder => "conditional_overlap_order";
         /// Provenance records are not in strictly increasing order.
         ProvenanceOrder => "provenance_order";
         /// A type representation belongs to a declaration that is neither a struct nor a union.
@@ -135,10 +135,6 @@ define_interface_rules! {
         CopyDependencyKind => "copy_dependency_kind";
         /// A copy dependency names a generic parameter of another declaration.
         CopyDependencyOwner => "copy_dependency_owner";
-        /// A coherence record lists no implementations.
-        CoherenceEmpty => "coherence_empty";
-        /// Coherence implementations are not in strictly increasing order.
-        CoherenceImplementationOrder => "coherence_implementation_order";
         /// A provenance line is zero.
         ProvenanceLine => "provenance_line";
         /// An exported runtime requirement names a runtime.
@@ -209,10 +205,6 @@ define_interface_rules! {
         ProviderWithoutDefault => "provider_without_default";
         /// A directory entry selects a record that names another owner.
         DirectoryRecordOwner => "directory_record_owner";
-        /// An implementation refers to a coherence record that does not list the implementation.
-        CoherenceOmitsImplementation => "coherence_omits_implementation";
-        /// An implementation lists coherence records other than the records that list the implementation.
-        ImplementationCoherenceMismatch => "implementation_coherence_mismatch";
         /// A provenance record names an empty document.
         ProvenanceDocumentEmpty => "provenance_document_empty";
         /// A predicate definition was recovered from an error.

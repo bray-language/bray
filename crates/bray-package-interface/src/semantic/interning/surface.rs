@@ -1,8 +1,6 @@
 use bray_symbols::{
-    CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationCoherenceEvidence,
-    ImplementationCoherenceEvidenceError, ImplementationCoherenceParticipant, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSubject, ImplementationSymbolId, SemanticValue, SymbolIds,
-    TraitApplicationId, TypeId,
+    CallableInstanceId, ConstantTermId, ConstantValueId, GenericSubstitutionId, ImplementationInstanceId,
+    ImplementationSubject, ImplementationSymbolId, SemanticValue, SymbolIds, TraitApplicationId, TypeId,
 };
 
 use crate::{
@@ -10,7 +8,7 @@ use crate::{
     InterfaceIds, InterfaceImplementationInstanceId, InterfaceSemantics, InterfaceTraitApplicationId, InterfaceTypeId,
 };
 
-use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol, resolve_symbol_key};
+use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol};
 use super::{
     ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics, InterfaceSemanticInternError,
     InterfaceSymbolResolver, InternState,
@@ -39,11 +37,9 @@ impl InternState<'_> {
         let type_requirements = self.convert_records(&semantics.type_requirements, symbols)?;
         let trait_refinements = self.convert_records(&semantics.trait_refinements, symbols)?;
         let generic_needs = self.convert_records(&semantics.generic_needs, symbols)?;
-        let coherence = self.convert_coherence(semantics, symbols)?;
         let target_dependencies = self.convert_records(&semantics.target_dependencies, symbols)?;
 
-        let implementations =
-            self.convert_implementations(semantics, symbols, &coherence, &constraints, &target_dependencies)?;
+        let implementations = self.convert_implementations(semantics, symbols, &constraints, &target_dependencies)?;
 
         let abi_dependencies = self.convert_records(&semantics.abi_dependencies, symbols)?;
         let runtime_requirements = self.convert_runtime_requirements(semantics, symbols)?;
@@ -72,7 +68,6 @@ impl InternState<'_> {
             trait_refinements: trait_refinements.into(),
             generic_needs: generic_needs.into(),
             implementations: implementations.into(),
-            coherence: coherence.into(),
             target_dependencies: target_dependencies.into(),
             abi_dependencies: abi_dependencies.into(),
             runtime_requirements: runtime_requirements.into(),
@@ -101,7 +96,6 @@ impl InternState<'_> {
         &self,
         semantics: &InterfaceSemantics,
         symbols: &impl InterfaceSymbolResolver,
-        coherence: &[ImplementationCoherenceEvidence],
         constraints: &[ImportedConstraint],
         target_dependencies: &[ImportedTargetProperty],
     ) -> Result<Vec<ImportedImplementation>, InterfaceSemanticInternError> {
@@ -118,23 +112,6 @@ impl InternState<'_> {
                 }
 
                 let subject = ImplementationSubject::new(record.subject);
-
-                // Header semantics retain shallow Arc-backed semantic values independently.
-                let coherence = trait_application
-                    .and_then(|trait_application| {
-                        coherence.iter().find(|evidence| {
-                            evidence.key() == ImplementationRequirementKey::new(subject.ty(), trait_application)
-                                && evidence
-                                    .participants()
-                                    .iter()
-                                    .any(|candidate| candidate.implementation() == implementation)
-                        })
-                    })
-                    .cloned();
-
-                if trait_application.is_some() != coherence.is_some() {
-                    return Err(InterfaceSemanticInternError::UnresolvedValueGraph);
-                }
 
                 let owner = implementation.into_any();
 
@@ -157,51 +134,8 @@ impl InternState<'_> {
                     implementation,
                     subject,
                     trait_application,
-                    coherence,
                     constraints,
                     target_dependencies,
-                })
-            })
-            .collect()
-    }
-
-    pub(super) fn convert_coherence(
-        &self,
-        semantics: &InterfaceSemantics,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Vec<ImplementationCoherenceEvidence>, InterfaceSemanticInternError> {
-        semantics
-            .coherence
-            .iter()
-            .map(|input| {
-                let record = self.convert_record(input, symbols)?;
-
-                let implementations = input
-                    .implementations
-                    .iter()
-                    .zip(record.implementations.iter().copied())
-                    .map(|(reference, implementation)| {
-                        if matches!(implementation, ImplementationSymbolId::Inherent(_)) {
-                            return Err(invalid_symbol(reference));
-                        }
-
-                        let key = resolve_symbol_key(symbols, reference)?;
-
-                        Ok(ImplementationCoherenceParticipant::new(key, implementation))
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                ImplementationCoherenceEvidence::try_new(
-                    ImplementationRequirementKey::new(record.subject, record.trait_application),
-                    implementations,
-                )
-                .map_err(|error| match error {
-                    ImplementationCoherenceEvidenceError::NoImplementations => {
-                        unreachable!("interface validation rejects coherence evidence without implementations")
-                    }
-                    ImplementationCoherenceEvidenceError::ConflictingParticipantKey => {
-                        InterfaceSemanticInternError::ConflictingCoherenceParticipant
-                    }
                 })
             })
             .collect()
