@@ -1,11 +1,17 @@
 trusted module std.path;
 
+using std.bytes;
 using std.character;
+using std.format;
+using std.hash;
+using std.memory;
 using std.numeric;
 using internal std.platform;
-using std.bytes;
-using std.memory;
 
+const REPLACEMENT: char = '\u{FFFD}';
+
+/// Text as the operating system stores it, such as a file name, a program argument or an environment variable. It can
+/// have parts that are not valid Unicode.
 struct NativeText
 {
     internal mut bytes: std.bytes.Buffer;
@@ -29,14 +35,96 @@ struct NativeText
         return native_text_from_buffer(buffer);
     }
 
-    func to_string() -> Result<string, PathError>
+    /// Converts the text, or returns `none` if it has a part that is not valid Unicode.
+    func to_string() -> string?
     {
-        if native_unit_bytes() == 1
+        let (text, valid) = decoded_text(&self);
+
+        if !valid
         {
-            return decode_utf8(native_bytes(&self));
+            return none;
         }
 
-        return decode_utf16(native_bytes(&self));
+        return text;
+    }
+}
+
+impl NativeTextEquatable = NativeText(Equatable<NativeText>)
+{
+    func equals(pos rhs: &NativeText) -> bool
+    {
+        return std.bytes.equals(native_bytes(&self), native_bytes(rhs));
+    }
+}
+
+impl NativeTextComparable = NativeText(Comparable<NativeText>)
+{
+    func compare(pos rhs: &NativeText) -> Ordering
+    {
+        let left: &[u8] = native_bytes(&self);
+        let right: &[u8] = native_bytes(rhs);
+        let width: usize = native_unit_bytes();
+
+        if width == 1
+        {
+            return internal std.bytes.compare(left, right);
+        }
+
+        let mut index: usize = 0;
+
+        while index < left.length() && index < right.length()
+        {
+            let left_unit: u32 = native_unit(left, index = index);
+            let right_unit: u32 = native_unit(right, index = index);
+
+            if left_unit < right_unit
+            {
+                return Ordering.Less;
+            }
+
+            if left_unit > right_unit
+            {
+                return Ordering.Greater;
+            }
+
+            index += width;
+        }
+
+        if left.length() < right.length()
+        {
+            return Ordering.Less;
+        }
+
+        if left.length() > right.length()
+        {
+            return Ordering.Greater;
+        }
+
+        return Ordering.Equal;
+    }
+}
+
+impl NativeTextHashable = NativeText(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        internal std.hash.contribute_bytes<Sink>(native_bytes(&self), sink);
+    }
+}
+
+/// Prints the text with a replacement character for every part that is not valid Unicode.
+impl NativeTextFormat = NativeText(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let (text, _) = decoded_text(&self);
+
+        return text(std.format.Format<Destination>).format(destination, options);
     }
 }
 
@@ -46,16 +134,16 @@ internal func native_bytes(pos value: &NativeText) -> &[u8]
     return &value.bytes.as_slice()[value.start..value.start + value.length];
 }
 
-trusted internal func native_text_from_bytes(pos bytes: &[u8]) -> Result<NativeText, PathError>
+trusted internal func native_text_from_bytes(pos bytes: &[u8]) -> NativeText?
 {
     let native: NativeText = native_text_from_buffer(std.bytes.Buffer.from_slice(bytes));
 
     if !valid_native_text(&native)
     {
-        return Error(PathError.InvalidNativeValue);
+        return none;
     }
 
-    return Ok(native);
+    return native;
 }
 
 internal func native_text_from_buffer(pos buffer: std.bytes.Buffer) -> NativeText
@@ -126,11 +214,11 @@ internal func terminated_native_bytes(pos value: &NativeText) -> &[u8]
     return &value.bytes.as_slice()[value.start..];
 }
 
-internal func path_from_bytes(pos bytes: &[u8]) -> Result<Path, PathError>
+internal func path_from_bytes(pos bytes: &[u8]) -> Path?
 {
-    let native: NativeText = try native_text_from_bytes(bytes);
+    let native: NativeText = native_text_from_bytes(bytes)?;
 
-    return Ok(path_from_valid_text(native));
+    return path_from_valid_text(native);
 }
 
 internal func path_from_valid_text(pos mut native: NativeText) -> Path
@@ -305,61 +393,108 @@ internal func append_native_unit(pos buffer: &mut std.bytes.Buffer, pos value: u
     }
 }
 
-internal func decode_utf8(pos bytes: &[u8]) -> Result<string, PathError>
+/// Returns the text with a replacement character for every part that is not valid Unicode, and whether it has no such
+/// part.
+internal func decoded_text(pos native: &NativeText) -> (string, bool)
 {
+    let bytes: &[u8] = native_bytes(native);
+
+    if native_unit_bytes() == 2
+    {
+        return decoded_utf16(bytes);
+    }
+
     match string.from_utf8(bytes)
     {
-        case Ok(value) { return Ok(value); }
-        case Error(_) { return Error(PathError.NotUtf8); }
+        case Ok(text) { return (text, true); }
+        case Error(_) { return (replaced_utf8(bytes), false); }
     }
 }
 
-internal func decode_utf16(pos bytes: &[u8]) -> Result<string, PathError>
+/// Copies UTF-8 text with a replacement character for every byte that belongs to no character.
+internal func replaced_utf8(pos bytes: &[u8]) -> string
 {
-    if bytes.length() % 2 != 0
+    let mut utf8: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+    let mut index: usize = 0;
+
+    while index < bytes.length()
     {
-        return Error(PathError.InvalidNativeValue);
+        let end: usize = index + utf8_sequence_length(bytes[index]);
+
+        if end <= bytes.length() && string.from_utf8(&bytes[index..end]) matches Ok(_)
+        {
+            utf8.append(&bytes[index..end]);
+            index = end;
+        }
+        else
+        {
+            utf8.append(REPLACEMENT.encode_utf8().as_slice());
+            index += 1;
+        }
     }
 
-    let mut utf8: std.bytes.Buffer = std.bytes.Buffer();
+    return text_from_valid_utf8(&utf8);
+}
+
+/// Converts UTF-16 text with a replacement character for every surrogate without its other half, and tells whether
+/// there is none.
+internal func decoded_utf16(pos bytes: &[u8]) -> (string, bool)
+{
+    let mut utf8: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
+    let mut valid: bool = true;
     let mut index: usize = 0;
 
     while index < bytes.length()
     {
         let first: u16 = std.numeric.truncate_to<u16>(native_unit(bytes, index = index));
 
-        let mut second: u16? = none;
-
-        if index + 2 < bytes.length()
+        let second: u16? = if index + 2 < bytes.length()
         {
-            let second_value: u16 = std.numeric.truncate_to<u16>(native_unit(bytes, index = index + 2));
-
-            second = second_value;
+            yield std.numeric.truncate_to<u16>(native_unit(bytes, index = index + 2));
         }
-
-        let (scalar, consumed_second): (u32, bool) = match internal std.character.utf16_scalar(first, second)
+        else
         {
-            case ?decoded { yield decoded; }
-            case none { return Error(PathError.NotUtf8); }
+            yield none;
         };
 
-        if consumed_second
+        let character: char = match internal std.character.utf16_scalar(first, second)
         {
-            index += 2;
-        }
+            case ?(scalar, consumed_second)
+            {
+                if consumed_second
+                {
+                    index += 2;
+                }
 
-        let character: char? = char.from_code_point(scalar);
+                yield match char.from_code_point(scalar)
+                {
+                    case ?value { yield value; }
+                    case none { panic("the decoded value is not a character"); }
+                };
+            }
+            case none
+            {
+                valid = false;
 
-        match character
-        {
-            case ?value { utf8.append(value.encode_utf8().as_slice()); }
-            case none { return Error(PathError.NotUtf8); }
-        }
+                yield REPLACEMENT;
+            }
+        };
+
+        utf8.append(character.encode_utf8().as_slice());
 
         index += 2;
     }
 
-    return decode_utf8(utf8.as_slice());
+    return (text_from_valid_utf8(&utf8), valid);
+}
+
+internal func text_from_valid_utf8(pos utf8: &std.bytes.Buffer) -> string
+{
+    match string.from_utf8(utf8.as_slice())
+    {
+        case Ok(text) { return text; }
+        case Error(_) { panic("the characters of native text are not valid UTF-8"); }
+    }
 }
 
 internal func valid_native_text(pos value: &NativeText) -> bool

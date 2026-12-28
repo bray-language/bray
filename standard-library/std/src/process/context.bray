@@ -196,12 +196,11 @@ func environment() -> Environment
 func current_directory() -> std.path.Path
 {
     let bytes: &[u8] = internal directory_context();
-    let path: Result<std.path.Path, std.path.PathError> = internal std.path.path_from_bytes(bytes);
 
-    match consume path
+    match consume internal std.path.path_from_bytes(bytes)
     {
-        case Ok(value) { return value; }
-        case Error(_) { panic("the platform startup working directory is invalid"); }
+        case ?path { return path; }
+        case none { panic("the platform startup working directory is invalid"); }
     }
 }
 
@@ -209,7 +208,7 @@ internal func required_native_slice(pos bytes: &[u8]) -> std.path.NativeText
 {
     match consume internal std.path.native_text_from_bytes(bytes)
     {
-        case Ok(native) { return native; }
-        case Error(_) { panic("the platform process context contains invalid native text"); }
+        case ?native { return native; }
+        case none { panic("the platform process context contains invalid native text"); }
     }
 }

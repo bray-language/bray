@@ -104,11 +104,11 @@ trusted func metadata_records_validate_provider_values()
 @test(serial)
 trusted func native_directory_retains_an_entry_until_the_buffer_fits() -> Result<unit, std.io.IoError>
 {
-    let parent: std.path.Path = std.testing.assert_ok<std.path.Path, std.path.PathError>(
+    let parent: std.path.Path = std.testing.assert_present<std.path.Path>(
         std.path.Path.from_string(&"bray-provider-directory-retry")
     );
 
-    let child: std.path.Path = std.testing.assert_ok<std.path.Path, std.path.PathError>(
+    let child: std.path.Path = std.testing.assert_present<std.path.Path>(
         std.path.Path.from_string(&"bray-provider-directory-retry/entry-name")
     );
 

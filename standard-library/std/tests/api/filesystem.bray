@@ -332,7 +332,7 @@ func create_or_truncate_replaces_existing_contents() -> Result<unit, std.io.IoEr
 
 func test_path(pos value: string) -> std.path.Path
 {
-    return std.testing.assert_ok<std.path.Path, std.path.PathError>(std.path.Path.from_string(&value));
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&value));
 }
 
 func write_file(pos path: &std.path.Path, value: u8) -> Result<unit, std.io.IoError>
@@ -376,16 +376,7 @@ func entry_name_equals(pos candidate: &std.fs.DirectoryEntry?, pos expected: str
 {
     match candidate
     {
-        case ?entry
-        {
-            let text: Result<string, std.path.PathError> = entry.path.to_string();
-
-            match consume text
-            {
-                case Ok(actual) { return actual == expected; }
-                case Error(_) { return false; }
-            }
-        }
+        case ?entry { return entry.path == test_path(expected); }
         case none { return false; }
     }
 }

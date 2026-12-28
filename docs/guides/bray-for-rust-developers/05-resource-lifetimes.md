@@ -211,7 +211,7 @@ return slip.finish();
 Append this to `main`:
 
 ```bray
-if let Ok(path) = std.path.Path.from_string(&"slip.txt")
+if let ?path = std.path.Path.from_string(&"slip.txt")
 {
     match write_slip(&path)
     {

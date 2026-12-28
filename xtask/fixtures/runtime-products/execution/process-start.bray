@@ -20,7 +20,7 @@ extern trusted func descriptors_restricted() -> u32
 
 func path(pos text: string) -> std.path.Path
 {
-    return std.testing.assert_ok<std.path.Path, std.path.PathError>(std.path.Path.from_string(&text));
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&text));
 }
 
 func native(pos text: string) -> std.path.NativeText
@@ -35,7 +35,7 @@ func joined(pos base: &std.path.Path, pos child: string) -> std.path.Path
 
 func text(pos value: &std.path.NativeText) -> string
 {
-    return std.testing.assert_ok<string, std.path.PathError>(value.to_string());
+    return std.testing.assert_present<string>(value.to_string());
 }
 
 func start_value() -> string
@@ -148,7 +148,7 @@ trusted func check_child(pos mode: &string, pos expected: &string)
 {
     if mode == "directory-first"
     {
-        assert(text(std.process.current_directory().as_native()) == expected, "the child is elsewhere");
+        assert(std.process.current_directory() == path(expected.*), "the child is elsewhere");
         assert(trusted change_process_state() == 1);
         assert(start_value() == "start", "the child got a changed environment");
 
@@ -157,7 +157,7 @@ trusted func check_child(pos mode: &string, pos expected: &string)
 
     assert(start_value() == "start", "the child got a changed environment");
     assert(trusted change_process_state() == 1);
-    assert(text(std.process.current_directory().as_native()) == expected, "the child is elsewhere");
+    assert(std.process.current_directory() == path(expected.*), "the child is elsewhere");
 }
 
 // The program starts although it can't open its directory. Only the operations that need the directory fail.
@@ -196,7 +196,7 @@ trusted func main()
 
     let start: std.path.Path = std.process.current_directory();
 
-    assert(text(start.as_native()) != "/", "the directory is not the one of the start");
+    assert(start != path("/"), "the directory is not the one of the start");
     relative_paths_use_the_start_directory(&start);
 
     let relative: std.path.Path = path(text(&program));

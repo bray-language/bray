@@ -83,8 +83,8 @@ trusted internal func observation_path() -> std.path.Path
 
     match consume std.path.Path.from_native(value)
     {
-        case Ok(path) { return path; }
-        case Error(_) { return internal fatal("performance observation output path is invalid\n"); }
+        case ?path { return path; }
+        case none { return internal fatal("performance observation output path is invalid\n"); }
     }
 }
 

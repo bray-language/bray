@@ -7,7 +7,7 @@ using std.testing;
 
 func text_length(pos text: &std.path.NativeText) -> usize
 {
-    return std.testing.assert_ok<string, std.path.PathError>(text.to_string()).length();
+    return std.testing.assert_present<string>(text.to_string()).length();
 }
 
 @abi(c)
@@ -22,7 +22,7 @@ func directory_length() -> usize
 @symbol(name = "bray_provider_start_finds_marker")
 func finds_marker() -> usize
 {
-    let marker: std.path.Path = std.testing.assert_ok<std.path.Path, std.path.PathError>(
+    let marker: std.path.Path = std.testing.assert_present<std.path.Path>(
         std.path.Path.from_string(&"provider-start-marker")
     );
 
