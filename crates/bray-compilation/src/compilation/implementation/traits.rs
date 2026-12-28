@@ -8,12 +8,12 @@ use bray_package_interface::{
 };
 use bray_symbols::{
     AnySymbolId, ExactSymbolId, ImplementationCoherenceDomainKey, ImplementationCoherenceQuery,
-    ImplementationParticipationKind, ImplementationSymbolId, ImportedInterfaceId, InterfaceSymbolId, SymbolKey,
-    SymbolQueryRequest, TraitSymbolId,
+    ImplementationParticipationKind, ImplementationSymbolId, ImplementedTraitApplicationQuery, ImportedInterfaceId,
+    InterfaceSymbolId, SymbolKey, SymbolQueryRequest, TraitApplicationTemplate, TraitSymbolId,
 };
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::binding_query_error;
+use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
 use crate::compilation::imported::{semantic_content_diagnostics, validation_diagnostics};
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
@@ -122,6 +122,32 @@ fn ordered_pair(first: ImplementationSymbolId, second: ImplementationSymbolId) -
     }
 }
 
+/// Returns the trait of a built-in implementation. The compiler only declares valid ones, so their headings say it all.
+fn built_in_trait(
+    context: &CompilationBindingContext<'_>,
+    implementation: ImplementationSymbolId,
+) -> Result<Option<TraitSymbolId>, FactQueryError> {
+    let application = context
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(implementation))
+        .map_err(binding_query_error)?;
+
+    Ok(application.value().as_ref().map(TraitApplicationTemplate::definition))
+}
+
+/// Returns the trait of an implementation of this package. One of an unknown trait has an error of its own.
+fn source_trait(
+    context: &CompilationBindingContext<'_>,
+    implementation: ImplementationSymbolId,
+) -> Result<Option<TraitSymbolId>, FactQueryError> {
+    let coherence = context
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
+        .map_err(binding_query_error)?;
+
+    let application = coherence.value().trait_application();
+
+    Ok(application.map(|application| context.semantic_values().trait_application_data(application).definition()))
+}
+
 impl Compilation {
     pub(in crate::compilation) fn implemented_traits(
         &self,
@@ -171,21 +197,18 @@ impl Compilation {
                 continue;
             }
 
-            origins.push(match participant.evidence().kind() {
-                ImplementationParticipationKind::CompilerKnown => ImplementationOrigin::BuiltIn,
-                ImplementationParticipationKind::Declared | ImplementationParticipationKind::Using => {
-                    ImplementationOrigin::Source
+            let (origin, definition) = match participant.evidence().kind() {
+                ImplementationParticipationKind::CompilerKnown => {
+                    (ImplementationOrigin::BuiltIn, built_in_trait(&context, implementation)?)
                 }
-            });
+                ImplementationParticipationKind::Declared | ImplementationParticipationKind::Using => {
+                    (ImplementationOrigin::Source, source_trait(&context, implementation)?)
+                }
+            };
 
-            let coherence = context
-                .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
-                .map_err(binding_query_error)?;
+            origins.push(origin);
 
-            // An implementation of an unknown trait has an error of its own.
-            if let Some(application) = coherence.value().trait_application() {
-                let definition = context.semantic_values().trait_application_data(application).definition();
-
+            if let Some(definition) = definition {
                 result.traits.insert(implementation, definition);
             }
         }
@@ -330,4 +353,39 @@ fn resolve<Id>(
         .and_then(narrow)
         // The error owns the reference.
         .ok_or_else(|| InterfaceSemanticInternError::UnresolvedSymbol(reference.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ImplementationOrigin, source_trait};
+    use crate::test_support::compilation;
+
+    #[test]
+    fn the_heading_of_a_built_in_implementation_gives_the_trait_that_its_header_has() {
+        let compilation = compilation("module app;");
+        let cancellation = &compilation.state.cancellation;
+
+        let context = compilation
+            .binding_context(cancellation)
+            .expect("a binding context must be available");
+        let traits = compilation
+            .implemented_traits(cancellation)
+            .expect("the traits must be available");
+
+        let mut built_in = traits
+            .value()
+            .implementations
+            .iter()
+            .flat_map(|(definition, implementations)| implementations.iter().map(|header| (*definition, header)))
+            .filter(|(_, header)| header.origin == ImplementationOrigin::BuiltIn)
+            .peekable();
+
+        assert!(built_in.peek().is_some());
+
+        for (definition, header) in built_in {
+            let expected = source_trait(&context, header.implementation).expect("a header must be available");
+
+            assert_eq!(expected, Some(definition), "{:?}", header.key);
+        }
+    }
 }
