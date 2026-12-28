@@ -40,17 +40,6 @@ where
     let defaults = candidate.defaults();
     let parameter_borrows = candidate.parameter_borrows();
 
-    let parameter_indices = match argument_parameter_indices(arguments, parameters, callable.is_variadic()) {
-        Ok(indices) => indices,
-        Err(reason) => return Ok(ArgumentMapping::Rejected(reason)),
-    };
-
-    let mut supplied = vec![false; parameters.len()];
-
-    for index in parameter_indices.clone().flatten() {
-        supplied[index] = true;
-    }
-
     // A call of an overload supplies every parameter.
     let default_of = |index: usize| {
         let signature = signatures.filter(|_| mode != CallableSelectionMode::Overload)?[index];
@@ -60,6 +49,32 @@ where
             .find(|(parameter, _)| *parameter == signature.parameter())
             .copied()
     };
+
+    let parameter_indices = match argument_parameter_indices(arguments, parameters, callable.is_variadic()) {
+        Ok(indices) => indices,
+        Err(SelectionCallableArgumentRejection::PositionalUnavailable { ordinal, .. }) => {
+            let first = usize::try_from(ordinal).expect("an argument ordinal fits");
+
+            let names = parameters
+                .iter()
+                .enumerate()
+                .skip(first)
+                .map(|(index, parameter)| (DiagnosticName::of(parameter.name()), default_of(index).is_none()));
+
+            let name = unused_name(names, arguments.iter().filter_map(BoundArgument::name));
+
+            return Ok(ArgumentMapping::Rejected(
+                SelectionCallableArgumentRejection::PositionalUnavailable { ordinal, name },
+            ));
+        }
+        Err(reason) => return Ok(ArgumentMapping::Rejected(reason)),
+    };
+
+    let mut supplied = vec![false; parameters.len()];
+
+    for index in parameter_indices.clone().flatten() {
+        supplied[index] = true;
+    }
 
     // The types of the arguments say nothing about a candidate that needs more of them.
     if let Some(index) = (0..parameters.len()).find(|&index| !supplied[index] && default_of(index).is_none()) {
@@ -174,12 +189,16 @@ where
     Ok(ArgumentMapping::Mapped { recovered })
 }
 
-/// Returns the first name that no argument uses, which an argument without a name lacks.
+/// Returns the first name that no argument uses, which an argument without a name lacks. `names` also say whether the
+/// call needs an argument for them, and those come first.
 pub(crate) fn unused_name<'name>(
-    mut names: impl Iterator<Item = DiagnosticName>,
+    names: impl Iterator<Item = (DiagnosticName, bool)>,
     used: impl Iterator<Item = &'name SymbolName> + Clone,
 ) -> Option<DiagnosticName> {
-    names.find(|name| !used.clone().any(|used| used.as_str() == name.as_str()))
+    names
+        .filter(|(name, _)| !used.clone().any(|used| used.as_str() == name.as_str()))
+        .min_by_key(|(_, is_required)| !is_required)
+        .map(|(name, _)| name)
 }
 
 /// Returns the index of the parameter that each argument supplies, or `None` for an argument of the variadic part.
@@ -203,16 +222,7 @@ pub(crate) fn argument_parameter_indices<'call>(
                     Ok(Some(source_ordinal))
                 }
                 None if variadic => Ok(None),
-                _ => Err(SelectionCallableArgumentRejection::PositionalUnavailable {
-                    ordinal: ordinal(),
-                    name: unused_name(
-                        parameters
-                            .iter()
-                            .skip(source_ordinal)
-                            .map(|parameter| DiagnosticName::of(parameter.name())),
-                        arguments.iter().filter_map(BoundArgument::name),
-                    ),
-                }),
+                _ => Err(SelectionCallableArgumentRejection::PositionalUnavailable { ordinal: ordinal(), name: None }),
             };
         };
 

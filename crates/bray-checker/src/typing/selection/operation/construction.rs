@@ -89,10 +89,11 @@ where
                             SelectionConstructionInputRejection::PositionalUnavailable {
                                 ordinal: source_ordinal,
                                 name: unused_name(
-                                    surfaces
-                                        .iter()
-                                        .skip(index)
-                                        .map(|surface| bray_diagnostics::DiagnosticName::of(surface.name())),
+                                    surfaces.iter().skip(index).map(|surface| {
+                                        let name = bray_diagnostics::DiagnosticName::of(surface.name());
+
+                                        (name, surface.default().is_none())
+                                    }),
                                     source.iter().filter_map(|input| input.name),
                                 ),
                             },
