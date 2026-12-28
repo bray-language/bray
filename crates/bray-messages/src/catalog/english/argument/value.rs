@@ -187,6 +187,7 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         }
         DiagnosticArgValue::StorageAccess(access) => format_english_storage_access(access),
         DiagnosticArgValue::PatternCoverage(coverage) => format_english_pattern_coverage(coverage),
+        DiagnosticArgValue::NamedArgument { name, value } => format!("`{name} = {value}`"),
         DiagnosticArgValue::PatternUnreachability(reason) => format_english_pattern_unreachability(*reason).to_owned(),
     }
 }

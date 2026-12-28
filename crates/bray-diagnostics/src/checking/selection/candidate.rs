@@ -165,6 +165,8 @@ pub enum DiagnosticConstructionInputRejection {
     PositionalUnavailable {
         /// Zero-based source input ordinal.
         ordinal: u64,
+        /// The parameter or field at this position, when it takes its value only by name.
+        name: Option<crate::DiagnosticName>,
     },
     /// The same candidate input is supplied more than once.
     Duplicate {
@@ -227,6 +229,8 @@ pub enum DiagnosticCallableArgumentRejection {
     PositionalUnavailable {
         /// Zero-based source argument ordinal.
         ordinal: u64,
+        /// The parameter or field at this position, when it takes its value only by name.
+        name: Option<crate::DiagnosticName>,
     },
     /// The same parameter is supplied more than once.
     Duplicate {

@@ -846,9 +846,16 @@ const CHECKING_AMBIGUOUS_CANDIDATE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::SelectionCandidates),
 ];
 
+const CHECKING_UNNAMED_ARGUMENT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the argument for "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" needs its name"),
+];
+
 const CHECKING_INCOMPATIBLE_CANDIDATE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("the supplied expressions don't fit this "),
     MessageTemplatePart::Arg(DiagnosticArgName::SelectionKind),
-    MessageTemplatePart::Text(" candidates reject the supplied expressions: "),
+    MessageTemplatePart::Text(": "),
     MessageTemplatePart::Arg(DiagnosticArgName::SelectionRejections),
 ];
 
@@ -2390,6 +2397,11 @@ const NOTE_REMOVE_TRUST_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart
     "remove `trusted`. An operation inside a lambda needs its own `trusted` there",
 )];
 
+const NOTE_NAME_ARGUMENT: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("write "),
+    MessageTemplatePart::Arg(DiagnosticArgName::NamedArgument),
+];
+
 const NOTE_DECLARE_TRUSTED_CAPABILITY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("Add "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2753,6 +2765,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::NameChangedStorage
         | DiagnosticNoteKind::StateConditionWithoutCycle
         | DiagnosticNoteKind::DeclareTrustedCapability
+        | DiagnosticNoteKind::NameArgument
         | DiagnosticNoteKind::AddTrustBoundary
         | DiagnosticNoteKind::RemoveTrustBoundary
         | DiagnosticNoteKind::BorrowMentionedInput
@@ -3569,6 +3582,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingUnknownUnionVariant => MessageTemplate::new(CHECKING_UNKNOWN_UNION_VARIANT),
         DiagnosticKind::CheckingAmbiguousCandidate => MessageTemplate::new(CHECKING_AMBIGUOUS_CANDIDATE),
         DiagnosticKind::CheckingIncompatibleCandidate => MessageTemplate::new(CHECKING_INCOMPATIBLE_CANDIDATE),
+        DiagnosticKind::CheckingUnnamedArgument => MessageTemplate::new(CHECKING_UNNAMED_ARGUMENT),
         DiagnosticKind::CheckingTargetRepresentationUnavailable => {
             MessageTemplate::new(CHECKING_TARGET_REPRESENTATION_UNAVAILABLE)
         }
@@ -4069,6 +4083,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
         DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
+        DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
         DiagnosticNoteKind::AddTrustBoundary => MessageTemplate::new(NOTE_ADD_TRUST_BOUNDARY),
         DiagnosticNoteKind::RemoveTrustBoundary => MessageTemplate::new(NOTE_REMOVE_TRUST_BOUNDARY),

@@ -289,7 +289,7 @@ fn renderer_localizes_checker_diagnostics() {
     assert_eq!(
         renderer.render(&incompatible_candidate).message(),
         concat!(
-            "construction operation candidates reject the supplied expressions: ",
+            "the supplied expressions don't fit this construction operation: ",
             "built-in operation with signature (i32) -> i32: input name y is not accepted. ",
             "Candidate input names are x"
         )

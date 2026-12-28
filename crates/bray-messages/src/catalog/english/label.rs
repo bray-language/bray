@@ -99,6 +99,8 @@ const DIFFERENT_VALUE_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text
 const SELECTION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("selection fails here")];
 const TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("trait fulfillment checked here")];
 
+const UNNAMED_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this argument has no name")];
+
 const UNCONSTRAINED_EXPRESSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "this expression has no determined type",
 )];
@@ -366,6 +368,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::IgnoredExpressionResult => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this expression produces an unused value",
         )]),
+        DiagnosticLabelKind::UnnamedArgument => MessageTemplate::new(UNNAMED_ARGUMENT),
         DiagnosticLabelKind::UnconstrainedExpression => MessageTemplate::new(UNCONSTRAINED_EXPRESSION),
         DiagnosticLabelKind::RepeatedArrayElement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this repeated array requires a copy contract even for zero or one element",
