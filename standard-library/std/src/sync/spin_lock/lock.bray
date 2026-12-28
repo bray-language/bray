@@ -33,22 +33,11 @@ struct SpinLock<T>
         ensures(trusted std.sync.spin_lock.acquired(&result.acquisition))
         writes(self)
     {
-        let mut wait: ActiveWait = ActiveWait {};
+        let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.locked, expected = 0, desired = 1);
 
-        // A fixed order would make the lock wait for threads that have no processor.
-        while true
+        if !acquired
         {
-            let (_, acquired) = core.atomic.compare_exchange<u32, 1, 0>(&self.locked, expected = 0, desired = 1);
-
-            if acquired
-            {
-                break;
-            }
-
-            while core.atomic.load<u32, 0>(&self.locked) != 0
-            {
-                wait.pause();
-            }
+            internal std.sync.spin_lock.acquire_taken(&self.locked);
         }
 
         return

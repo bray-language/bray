@@ -67,7 +67,6 @@ using core.target;
                 &["std", "sync", "spin_lock"],
                 &["std", "sync", "mutex"],
                 &["std", "sync", "rw_lock"],
-                &["std", "sync", "condition"],
             ],
             &[
                 "SpinLock",

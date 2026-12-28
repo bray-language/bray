@@ -278,7 +278,7 @@ fn independent_production_guards_keep_their_authority() {
 }
 
 #[test]
-fn production_condition_variable_preserves_its_borrowed_queue_authority() {
+fn production_condition_variable_bodies_pass_their_checks() {
     let compilation = production_sync_compilation("module app;");
     let mut failures = Vec::new();
     let mut bodies = 0;

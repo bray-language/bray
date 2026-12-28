@@ -14,21 +14,21 @@ const LOOKS: u32 = 300;
 /// The thread that makes the change can be without a processor. After some looks each wait therefore offers it this one.
 internal struct ActiveWait
 {
-    mut looks: u32 = 0;
+    mut looks: u32 = LOOKS;
 
     /// Waits a moment before the next look.
     trusted mut func pause()
         writes(self)
         uses(intrinsic)
     {
-        if self.looks == LOOKS
+        if self.looks == 0
         {
             internal std.atomic.platform_yield_processor();
 
             return;
         }
 
-        self.looks += 1;
+        self.looks -= 1;
         trusted core.target.spin_loop_hint();
     }
 }
