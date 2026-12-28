@@ -81,7 +81,7 @@ where
 }
 
 /// Checks whether a type has a copy contract where the types in `known` have one.
-pub(crate) fn type_is_copyable_with<C>(
+pub fn type_is_copyable_with<C>(
     context: &C,
     known: &[TypeId],
     ty: TypeId,

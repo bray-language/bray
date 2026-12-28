@@ -554,12 +554,9 @@ impl ValueEnds<'_> {
                 let target = paths.ty(*named);
 
                 if (self.types.needs_cleanup)(target) {
-                    let outer = self.full_place(place).map(|place| {
-                        place
-                            .project(MirProjectionKind::OwnedTarget, target)
-                            .projections()
-                            .to_vec()
-                    });
+                    let outer = self
+                        .full_place(place)
+                        .map(|place| place.project(MirProjectionKind::OwnedTarget, target).projections().to_vec());
 
                     let inner = MirPlace::new(place.storage(), [], target);
 
@@ -680,8 +677,7 @@ impl ValueEnds<'_> {
 
         // Only a lifecycle resolution runs the finalizer step. Task cancellation reaches into the value either way. The
         // finalizer step of a value without a name always runs.
-        let mut complete =
-            phase == MirCleanupPhase::LifecycleResolution && is_named && self.completes(at, value)?;
+        let mut complete = phase == MirCleanupPhase::LifecycleResolution && is_named && self.completes(at, value)?;
 
         // An unfinished value can't end where the code goes on normally. A finalizer step that is complete, or that is
         // known to return no error, leaves the parts. A part known to be `none`, or the payload of a variant that a union
@@ -718,8 +714,8 @@ impl ValueEnds<'_> {
                         path.last().map_or(place.ty(), MirProjection::result_type),
                     );
 
-                    let finished = is_named
-                        && (self.settles(at, &part)?.is_some() || self.holds_nothing(at, flag, &part)?);
+                    let finished =
+                        is_named && (self.settles(at, &part)?.is_some() || self.holds_nothing(at, flag, &part)?);
 
                     // The end of the whole value runs what can wait in the end of a part, whatever that finds there.
                     let waits = finished && (self.types.waits)(part.ty());

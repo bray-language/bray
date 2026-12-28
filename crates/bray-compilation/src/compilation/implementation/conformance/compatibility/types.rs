@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
 
 use bray_checker::TypeNormalizer;
+use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{GenericSubstitutionId, TypeData, TypeExpressionTemplate, TypeId};
 
 use super::check::CompatibilityContext;
 use super::mismatch::TypeMismatch;
 use crate::compilation::checker::CompilationCheckerContext;
+use crate::compilation::operation::enclosing_generic_constraints;
 use crate::fact::FactQueryError;
 
 /// Returns the type that a trait asks for and the type that a member of an implementation has where they differ. Both
@@ -51,8 +53,16 @@ pub(super) fn type_mismatch(
         return Ok(None);
     }
 
+    // The declaration around the member reports the errors in its constraints.
+    let known = match fulfillment_context {
+        Some(owner) => {
+            enclosing_generic_constraints(context.binding_context, owner.symbol(), &mut DiagnosticBag::new())?
+        }
+        None => Vec::new(),
+    };
+
     // Only an evaluated length says that a named constant and a number are the same.
-    let checker = CompilationCheckerContext::new(*context.binding_context);
+    let checker = CompilationCheckerContext::new(*context.binding_context).with_type_constraints(&known);
     let mut normalizer = TypeNormalizer::new(&checker, None);
 
     let requirement = normalizer.normalize_type(requirement).map_err(FactQueryError::from)?;

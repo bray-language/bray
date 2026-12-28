@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use bray_binder::{BindingQueryContext, BindingQueryError, SymbolQueryErrorProvider, SymbolQueryProvider};
 use bray_bound_tree::BoundUnitKey;
@@ -15,8 +15,8 @@ use bray_symbols::{
 use bray_target::TargetProfile;
 
 use crate::compilation::Compilation;
-use crate::compilation::binder::CompilationBindingContext;
-use crate::compilation::generic_constraint::enclosing_header_type_constraints;
+use crate::compilation::binder::{CompilationBindingContext, symbol_ancestry};
+use crate::compilation::generic_constraint::{enclosing_header_type_constraints, generic_constraint_scope};
 use crate::fact::{CancellationToken, FactQueryError};
 
 pub(super) type CheckerQueryError = bray_checker::CheckerQueryError<FactQueryError>;
@@ -28,6 +28,8 @@ pub(in crate::compilation) struct CompilationCheckerContext<'compilation> {
     pub(super) type_equalities: DiagnosticResult<Vec<(TypeId, TypeId)>>,
     /// The unit that the context is for, whose surroundings say something about generic parameters.
     pub(super) unit: Option<BoundUnitKey>,
+    /// The constraints that hold where the context is used. A context for a unit looks them up on demand.
+    known_constraints: OnceLock<Vec<CheckedConstraintKind>>,
 }
 
 impl<'compilation> CompilationCheckerContext<'compilation> {
@@ -37,6 +39,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             implementation_witnesses: Arc::from([]),
             type_equalities: DiagnosticResult::new(Vec::new(), DiagnosticBag::new()),
             unit: None,
+            known_constraints: OnceLock::new(),
         }
     }
 
@@ -59,6 +62,8 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             .collect();
 
         self.type_equalities = DiagnosticResult::new(equalities, DiagnosticBag::new());
+        self.known_constraints =
+            OnceLock::from(constraints.iter().map(|constraint| constraint.kind()).collect::<Vec<_>>());
 
         self
     }
@@ -124,64 +129,58 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
             .available_compiler_known_symbols()
             .declaration_symbol::<TraitSymbolId>(&copyable_key).unwrap_or_else(|| panic!("statically_establishes_copyability requires retained checked input: self .available_compiler_known_symbols() .declaration_symbol::<TraitSymbolId>(&copyable_key), ty: {ty:?}"));
 
-        let Some(mut symbol) = self.symbols().symbol_for_key(context.key().declared_owner()) else {
-            panic!(
-                "Canonical semantic value construction or lookup failed without an available store cause. in statically_establishes_copyability"
-            );
-        };
-
-        loop {
-            if let Some(owner) = GenericOwnerId::try_new(symbol)
-                && self.generic_owner_establishes_copyability(context, owner, copyable, ty)?
-            {
-                return Ok(true);
-            }
-
-            let Some(containing) = self.symbols().containing_symbol(symbol) else {
-                break;
-            };
-
-            symbol = containing;
-        }
-
-        let declaration = self
-            .symbols()
-            .symbol_for_key(context.key().declared_owner())
-            .expect("a checked unit retains its declaration");
-
-        let header =
-            enclosing_header_type_constraints(&self.binding_context, declaration).map_err(checker_query_error)?;
-
-        self.states_copyability(header, copyable, ty)
+        self.states_copyability(self.surrounding_type_constraints(context.key())?, copyable, ty)
     }
 
-    fn generic_owner_establishes_copyability(
-        &self,
-        context: &bray_checker::SemanticUnitContext,
-        owner: GenericOwnerId,
-        copyable: TraitSymbolId,
-        ty: TypeId,
-    ) -> CheckerQueryResult<bool> {
-        let scope = self.generic_constraint_scope(context, owner)?;
-
-        if *scope.value() == bray_checker::GenericConstraintScope::Unavailable {
-            return Ok(false);
+    /// Returns the constraints that hold where the context is used, for a decision that needs them.
+    pub(super) fn known_constraints(&self) -> CheckerQueryResult<&[CheckedConstraintKind]> {
+        if let Some(known) = self.known_constraints.get() {
+            return Ok(known);
         }
 
-        let constraints = self
-            .binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericTypeConstraintsQuery>::new(owner))
-            .map_err(checker_binder_error)?;
+        let known = match &self.unit {
+            Some(unit) => self.surrounding_type_constraints(unit)?,
+            None => Vec::new(),
+        };
 
-        if constraints.diagnostics().has_errors() {
-            return Ok(false);
+        Ok(self.known_constraints.get_or_init(|| known))
+    }
+
+    /// Returns what the declarations around a unit state about types, as far as the unit can rely on it.
+    fn surrounding_type_constraints(&self, key: &BoundUnitKey) -> CheckerQueryResult<Vec<CheckedConstraintKind>> {
+        let declaration = self
+            .symbols()
+            .symbol_for_key(key.declared_owner())
+            .expect("a checked unit retains its declaration");
+
+        let mut found = Vec::new();
+
+        for owner in symbol_ancestry(self.symbols(), declaration)
+            .into_iter()
+            .filter_map(GenericOwnerId::try_new)
+        {
+            let scope = generic_constraint_scope(&self.binding_context, key, owner).map_err(checker_query_error)?;
+
+            if *scope.value() == bray_checker::GenericConstraintScope::Unavailable {
+                continue;
+            }
+
+            let constraints = self
+                .binding_context
+                .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericTypeConstraintsQuery>::new(owner))
+                .map_err(checker_binder_error)?;
+
+            // A declaration with errors was reported where it is written.
+            if !constraints.diagnostics().has_errors() {
+                found.extend(constraints.value().constraints().iter().map(|constraint| constraint.kind()));
+            }
         }
 
-        self.states_copyability(
-            constraints.value().constraints().iter().map(|constraint| constraint.kind()),
-            copyable,
-            ty,
-        )
+        found.extend(
+            enclosing_header_type_constraints(&self.binding_context, declaration).map_err(checker_query_error)?,
+        );
+
+        Ok(found)
     }
 
     fn states_copyability(

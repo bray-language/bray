@@ -14,7 +14,7 @@ use bray_symbols::{
 
 use crate::compilation::binder::binding_query_error;
 use crate::compilation::checker::CompilationCheckerContext;
-use crate::compilation::operation::inapplicable_member_diagnostic;
+use crate::compilation::operation::{enclosing_generic_constraints, inapplicable_member_diagnostic};
 use crate::compilation::state::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -128,13 +128,14 @@ impl Compilation {
         match place {
             TypePlace::Unit(request) => bray_checker::generic_constraint_outcome(request, obligation, &mut reported)
                 .map_err(FactQueryError::from),
-            TypePlace::Declaration(declaration) => bray_checker::declared_constraint_outcome(
-                &self.checker_context(cancellation)?,
-                declaration,
-                obligation,
-                &mut reported,
-            )
-            .map_err(FactQueryError::from),
+            TypePlace::Declaration(declaration) => {
+                let context = self.binding_context(cancellation)?;
+                let known = enclosing_generic_constraints(&context, declaration, &mut reported)?;
+                let checker = CompilationCheckerContext::new(context).with_type_constraints(&known);
+
+                bray_checker::declared_constraint_outcome(&checker, declaration, obligation, &mut reported)
+                    .map_err(FactQueryError::from)
+            }
             TypePlace::Subject(_) => {
                 let template = self
                     .binding_context(cancellation)?

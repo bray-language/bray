@@ -96,13 +96,7 @@ pub(in crate::compilation::implementation::conformance) fn fulfillment_is_compat
                 fulfillment
             );
 
-            let mismatch = type_mismatch(
-                context,
-                fulfillment_context,
-                None,
-                requirement.value(),
-                fulfillment.value(),
-            )?;
+            let mismatch = type_mismatch(context, fulfillment_context, None, requirement.value(), fulfillment.value())?;
 
             Ok(mismatch.map(TraitFulfillmentMismatch::ConstantType))
         }
@@ -269,10 +263,7 @@ pub(super) fn generic_surfaces_are_compatible(
             requirement_type.value(),
             fulfillment_type.value(),
         )? {
-            return Ok((
-                Some(GenericSurfaceMismatch::ConstantParameterType { ordinal, types }),
-                None,
-            ));
+            return Ok((Some(GenericSurfaceMismatch::ConstantParameterType { ordinal, types }), None));
         }
     }
 

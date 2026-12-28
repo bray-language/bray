@@ -211,9 +211,21 @@ fn a_wrong_member_type_names_the_types_of_the_implementation() {
     "#;
 
     for (combine, keep, count, required, provided) in [
-        ("pos rhs: Vector) -> i64 { return 1; }", "Vector", "i32", "&app.Vector", "app.Vector"),
+        (
+            "pos rhs: Vector) -> i64 { return 1; }",
+            "Vector",
+            "i32",
+            "&app.Vector",
+            "app.Vector",
+        ),
         ("pos rhs: &Vector) -> u8 { return 1; }", "Vector", "i32", "i64", "u8"),
-        ("pos rhs: &Vector) -> i64 { return 1; }", "&Vector", "i32", "app.Vector", "&app.Vector"),
+        (
+            "pos rhs: &Vector) -> i64 { return 1; }",
+            "&Vector",
+            "i32",
+            "app.Vector",
+            "&app.Vector",
+        ),
         ("pos rhs: &Vector) -> i64 { return 1; }", "Vector", "&i32", "i32", "&i32"),
     ] {
         let application = compilation(&format!(
