@@ -113,6 +113,7 @@ struct CountingSink
 {
     internal mut count: usize;
 
+    /// Creates a destination that has counted nothing yet.
     const construct() -> Self
     {
         return
@@ -183,6 +184,7 @@ struct FixedSink
     internal capacity: usize;
     internal mut length: usize;
 
+    /// Creates a destination that writes into `destination` from its start.
     construct(pos destination: &mut [u8]) -> Self
     {
         let capacity: usize = destination.length();
