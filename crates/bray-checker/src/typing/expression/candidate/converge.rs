@@ -432,7 +432,9 @@ where
         has_reported_name(argument)
             || matches!(request.view().expression(argument), Some(BoundExpression::Call(call)) if has_reported_name(call.callee()))
             || is_recovered(argument)
-                && (names_any(request, argument, untyped_names) || has_reported_part(request, argument, errors()))
+                && (names_any(request, argument, untyped_names)
+                    || has_reported_part(request, argument, errors())
+                    || request.view().expressions_in(argument).any(|(part, _)| has_reported_name(part)))
     })
 }
 

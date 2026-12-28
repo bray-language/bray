@@ -128,6 +128,11 @@ pub(super) fn apply_evidence<C>(
 
         if is_boolean_result_operator(operation.operator) {
             session.add_evidence(operation.expression, boolean);
+        } else if expression.child_expressions().any(|operand| session.has_only_error(operand)) {
+            session.mark_recovered(operation.expression);
+        } else if expression.child_expressions().any(|operand| session.lacks_call_type(operand)) {
+            // The other operands don't say what the type is. The error is about the call.
+            continue;
         } else if let Some(ty) =
             numeric_operation_type(request, operation.expression, expression, operation.operator, session)
         {
@@ -182,6 +187,11 @@ pub(super) fn apply_operand_expectations<C>(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_operand_expectations"
             );
         };
+
+        // The other operand doesn't say what the type of the call would have been.
+        if operands.iter().any(|operand| session.lacks_call_type(*operand)) {
+            continue;
+        }
 
         // An operand of a type without the operator selects an implementation of its trait instead, such as
         // `u64(Multiply<Duration>)`.

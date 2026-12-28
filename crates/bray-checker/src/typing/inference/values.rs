@@ -7,6 +7,7 @@ use bray_symbols::{AnySymbolId, NamedTypeSymbolId};
 
 use super::constraints::{is_contextual_variant, named_without_arguments, qualified_variant_union};
 use crate::representation::type_representation;
+use crate::typing::expression::is_boolean_result_operator;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Returns the values that an expression can have, with the types that their places get so far. An `if`, a `match`, a
@@ -142,6 +143,18 @@ pub(crate) fn part_values(view: BoundUnitView<'_>, expression: BoundExpressionId
             structured.operands().to_vec()
         }
         _ => element_values(view, expression),
+    }
+}
+
+/// Returns the operands of an operation whose type is the type of its operands, such as `1 + 2`.
+pub(crate) fn same_type_operands<C>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> &[BoundExpressionId]
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    match request.view().expression(value) {
+        Some(BoundExpression::Unary(unary)) if !is_boolean_result_operator(unary.operator()) => unary.operands(),
+        Some(BoundExpression::Binary(binary)) if !is_boolean_result_operator(binary.operator()) => binary.operands(),
+        _ => &[],
     }
 }
 

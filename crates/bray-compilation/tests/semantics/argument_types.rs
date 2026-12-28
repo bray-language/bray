@@ -694,6 +694,49 @@ fn an_operand_with_an_error_blames_no_other_argument() {
 }
 
 #[test]
+fn a_call_with_an_error_blames_nothing_around_it() {
+    let declarations = "func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }";
+
+    for body in [
+        "let result = both(1 + unchanged(missing), small);",
+        "let result = both(unchanged(missing) + 1, small);",
+        "let result = both(1 + { yield unchanged(missing); }, small);",
+        "let result = both(unchanged(unchanged(missing)) * 2, small);",
+        "let result = both(-unchanged(missing), small);",
+        "let result = unchanged(unchanged(unchanged(missing)));",
+        "let result = (1 + unchanged(missing)) == small;",
+        "let result = both(1 + unchanged(none), small);",
+    ] {
+        let found = errors(declarations, body);
+
+        assert_eq!(found.len(), 1, "{body}: {found:?}");
+        assert_ne!(found, [DiagnosticKind::CheckingIncompatibleExpressionType], "{body}");
+    }
+}
+
+#[test]
+fn a_wrong_operand_is_the_only_error_of_its_operation() {
+    let declarations = "func byte(pos value: u8) {}";
+
+    for argument in [
+        "1 + number",
+        "1 + { yield number; }",
+        "1 + if flag { yield 1; } else { yield number; }",
+        "1 + if flag { yield 1; } else { yield true; }",
+        "(1 + 2) * if flag { yield 1; } else { yield number; }",
+        "small + (number + 1)",
+        "~{ yield number; }",
+        "{ yield 1 + { yield number; }; }",
+    ] {
+        assert_eq!(
+            errors(declarations, &format!("byte({argument});")),
+            [DiagnosticKind::CheckingIncompatibleExpressionType],
+            "{argument}"
+        );
+    }
+}
+
+#[test]
 fn an_operation_whose_operands_never_return_has_no_type() {
     let declarations = "func both<T>(pos left: T, pos right: T) -> i32 with(disposable<T>()) { return 1; }";
 
