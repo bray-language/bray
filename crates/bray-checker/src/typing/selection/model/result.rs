@@ -125,7 +125,7 @@ pub enum SelectionCallableArgumentRejection {
     /// A positional argument maps to no positional parameter.
     PositionalUnavailable {
         ordinal: u64,
-        /// The parameter or field at this position, when it takes its value only by name.
+        /// The parameter or field that the call has to name for this value, if one is left.
         name: Option<bray_diagnostics::DiagnosticName>,
     },
     /// The same parameter is supplied more than once.
@@ -164,7 +164,7 @@ pub enum SelectionConstructionInputRejection {
     PositionalUnavailable {
         /// Zero-based source input ordinal.
         ordinal: u64,
-        /// The parameter or field at this position, when it takes its value only by name.
+        /// The parameter or field that the call has to name for this value, if one is left.
         name: Option<bray_diagnostics::DiagnosticName>,
     },
     /// The same candidate input is supplied more than once.
