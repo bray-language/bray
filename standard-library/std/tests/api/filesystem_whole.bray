@@ -1,0 +1,176 @@
+module bray.standard_library_tests.filesystem_whole;
+
+using std.bytes;
+using std.collection;
+using std.collection.ListElementIndex;
+using std.format;
+using std.format.TextSinkFormatting;
+using std.fs;
+using std.fs.DirectoryEntryEquatable;
+using std.fs.DirectoryEntryFormat;
+using std.fs.FileMetadataEquatable;
+using std.fs.FileMetadataFormat;
+using std.fs.OpenOptionsEquatable;
+using std.fs.OpenOptionsFormat;
+using std.io;
+using std.io.IoErrorKindEquatable;
+using std.numeric;
+using std.path;
+using std.path.PathEquatable;
+using std.string;
+using std.testing;
+using std.time;
+
+@test(serial)
+func a_whole_file_is_written_and_read_in_one_call()
+{
+    let path: std.path.Path = test_path("bray-whole-file-conformance");
+
+    assert_transfer(&path, count = 0);
+    assert_transfer(&path, count = 10_000);
+
+    // A shorter content replaces the longer one completely.
+    assert_transfer(&path, count = 3);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+
+    let error: std.io.IoError = std.testing.assert_error<std.bytes.Buffer, std.io.IoError>(std.fs.read(&path));
+
+    assert(error.kind == std.io.IoErrorKind.NotFound);
+}
+
+func assert_transfer(pos path: &std.path.Path, count: usize)
+{
+    let mut content: std.bytes.Buffer = std.bytes.Buffer();
+
+    for index in 0..count
+    {
+        content.push(std.numeric.truncate_to<u8>(index));
+    }
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(path, content.as_slice()));
+
+    let read: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(std.fs.read(path));
+
+    assert(std.bytes.equals(read.as_slice(), content.as_slice()));
+}
+
+@test(serial)
+async func asynchronous_calls_transfer_whole_files_and_directories()
+{
+    let directory: std.path.Path = test_path("bray-whole-directory-async");
+    let path: std.path.Path = test_path("bray-whole-directory-async/only");
+
+    std.testing.assert_ok<unit, std.io.IoError>(await std.fs.create_directory_async(&directory));
+    std.testing.assert_ok<unit, std.io.IoError>(await std.fs.write_async(&path, &b"content"[..]));
+
+    let read: std.bytes.Buffer = std.testing.assert_ok<std.bytes.Buffer, std.io.IoError>(
+        await std.fs.read_async(&path)
+    );
+
+    assert(std.bytes.equals(read.as_slice(), &b"content"[..]));
+
+    let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<
+        std.collection.List<std.fs.DirectoryEntry>,
+        std.io.IoError
+    >(await std.fs.entries_async(&directory));
+
+    assert(entries.length() == 1);
+    assert(entries[0].name == test_path("only"));
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&directory));
+}
+
+@test(serial)
+func entries_of_a_directory_are_ordered_by_name()
+{
+    let directory: std.path.Path = test_path("bray-whole-directory-conformance");
+    let names: [string; 5] = ["m", "B", "z", "a", "aa"];
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.create_directory(&directory));
+
+    for name in names
+    {
+        let path: std.path.Path = directory.join(&test_path(name.*));
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&path, name.as_bytes()));
+    }
+
+    let entries: std.collection.List<std.fs.DirectoryEntry> = std.testing.assert_ok<
+        std.collection.List<std.fs.DirectoryEntry>,
+        std.io.IoError
+    >(std.fs.entries(&directory));
+
+    let expected: [string; 5] = ["B", "a", "aa", "m", "z"];
+
+    assert(entries.length() == 5);
+
+    for index in 0..entries.length()
+    {
+        let entry: &std.fs.DirectoryEntry = &entries[index];
+        let path: std.path.Path = directory.join(&entry.name);
+
+        assert(entry.name == test_path(expected[index]));
+        assert(entry.metadata.kind matches std.fs.FileKind.File);
+        assert(entry.metadata.bytes == expected[index].as_bytes().length() as u64);
+        assert(printed(entry) == expected[index]);
+        assert(entry == entry);
+
+        std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
+    }
+
+    assert(entries[0] != entries[1]);
+
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_directory(&directory));
+}
+
+@test
+func file_descriptions_print_and_compare()
+{
+    let reading: std.fs.OpenOptions = std.fs.OpenOptions();
+
+    let replacing: std.fs.OpenOptions = std.fs.OpenOptions(
+        access = std.fs.FileAccess.Write,
+        creation = std.fs.FileCreation.CreateOrTruncate,
+    );
+
+    assert(printed(&reading) == "read, open existing");
+    assert(printed(&replacing) == "write, create or truncate");
+    assert(reading == std.fs.OpenOptions(access = std.fs.FileAccess.Read));
+    assert(reading != replacing);
+
+    let unknown_time: std.fs.FileMetadata =
+    {
+        kind = Directory,
+        bytes = 0,
+        modified = none,
+    };
+
+    let known_time: std.fs.FileMetadata =
+    {
+        kind = File,
+        bytes = 12,
+        modified = std.time.Timestamp(0),
+    };
+
+    assert(printed(&unknown_time) == "directory, 0 bytes");
+    assert(printed(&known_time) == "file, 12 bytes, modified 1970-01-01T00:00:00Z");
+    assert(known_time == known_time);
+    assert(known_time != unknown_time);
+}
+
+func printed<Value>(pos value: &Value) -> string
+    with(Value: std.format.Format<std.format.TextSink>)
+{
+    let mut sink: std.format.TextSink = std.format.TextSink(capacity = 0);
+
+    _ = std.format.Argument<Value>(value).write_to<std.format.TextSink>(&mut sink);
+
+    return std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string());
+}
+
+func test_path(pos value: string) -> std.path.Path
+{
+    return std.testing.assert_present<std.path.Path>(std.path.Path.from_string(&value));
+}

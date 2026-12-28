@@ -1,0 +1,132 @@
+trusted module std.fs;
+
+using std.bytes;
+using std.collection;
+using std.io;
+using std.memory;
+using std.order;
+using std.path;
+
+/// Returns the content of a file.
+func read(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
+{
+    let mut file: File = try File.open(path);
+    let mut content: std.bytes.Buffer = std.bytes.Buffer();
+    let mut filled: usize = 0;
+
+    // The size is only a hint. The file can change meanwhile, and some files of the system claim to be empty. One more
+    // byte shows the end of the file without another growth.
+    content.resize(new_length = (try file.metadata()).bytes as usize + 1);
+
+    loop
+    {
+        let count: usize = try file.read(&mut content.as_slice_mut()[filled..]);
+
+        if count == 0
+        {
+            break;
+        }
+
+        filled += count;
+
+        if filled == content.length()
+        {
+            content.resize(new_length = filled + MINIMUM_GROWTH + filled / 2);
+        }
+    }
+
+    content.truncate(new_length = filled);
+    try file.close();
+
+    return Ok(content);
+}
+
+internal const MINIMUM_GROWTH: usize = 4096;
+
+/// Returns the content of a file.
+async func read_async(pos path: &std.path.Path) -> Result<std.bytes.Buffer, std.io.IoError>
+{
+    return read(path);
+}
+
+/// Creates a file with this content, or replaces the content of a file that exists.
+///
+/// The file is emptied first and then written from its start. Until that is done, others can see an empty file or only
+/// the first part of the content, and an error or a crash can leave it that way. A program that can't accept this
+/// writes a new file, calls `File.sync` and renames it.
+func write(pos path: &std.path.Path, pos content: &[u8]) -> Result<unit, std.io.IoError>
+{
+    let options: OpenOptions = OpenOptions(access = FileAccess.Write, creation = FileCreation.CreateOrTruncate);
+    let mut file: File = try File.open(path, options = options);
+
+    try file.write_all(content);
+
+    return file.close();
+}
+
+/// Creates a file with this content, or replaces the content of a file that exists, as `write` does.
+async func write_async(pos path: &std.path.Path, pos content: &[u8]) -> Result<unit, std.io.IoError>
+{
+    return write(path, content);
+}
+
+/// Returns the entries of a directory, ordered by name.
+///
+/// The whole directory is in memory at once. `Directory` reads a large one entry by entry.
+func entries(pos path: &std.path.Path) -> Result<std.collection.List<DirectoryEntry>, std.io.IoError>
+{
+    let mut directory: Directory = try Directory.open(path);
+    let mut found: std.collection.List<DirectoryEntry> = std.collection.List<DirectoryEntry>();
+
+    while let ?entry = try directory.next()
+    {
+        found.push(entry);
+    }
+
+    try directory.close();
+
+    let mut order: EntriesByName =
+    {
+        entries = found.as_slice_mut(),
+    };
+
+    order.sort_stable();
+
+    return Ok(found);
+}
+
+internal struct EntriesByName
+{
+    mut entries: &mut [DirectoryEntry];
+}
+
+impl EntriesByNameOrderedSequence = EntriesByName(std.order.OrderedSequence)
+{
+    type Element = DirectoryEntry;
+
+    func order_length() -> usize
+    {
+        return self.entries.length();
+    }
+
+    func compare_indices(pos left: usize, pos right: usize) -> Ordering
+    {
+        return self.compare_value(left, &self.entries[right]);
+    }
+
+    func compare_value(pos index: usize, pos value: &DirectoryEntry) -> Ordering
+    {
+        return self.entries[index].name.compare(&value.name);
+    }
+
+    mut func swap_indices(pos left: usize, pos right: usize)
+    {
+        internal std.memory.swap_elements<DirectoryEntry>(self.entries, left = left, right = right);
+    }
+}
+
+/// Returns the entries of a directory, ordered by name, as `entries` does.
+async func entries_async(pos path: &std.path.Path) -> Result<std.collection.List<DirectoryEntry>, std.io.IoError>
+{
+    return entries(path);
+}

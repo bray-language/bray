@@ -54,16 +54,7 @@ func exists(pos value: &std.path.Path) -> bool
 
 func create_file(pos value: &std.path.Path)
 {
-    let options: std.fs.OpenOptions = std.fs.OpenOptions(
-        access = std.fs.FileAccess.Write,
-        creation = std.fs.FileCreation.CreateNew,
-    );
-
-    let mut file: std.fs.File = std.testing.assert_ok<std.fs.File, std.io.IoError>(
-        std.fs.File.open(value, options = options)
-    );
-
-    std.testing.assert_ok<unit, std.io.IoError>(file.close());
+    std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(value, "".as_bytes()));
 }
 
 // Every operation finds the start directory, although the process is in another one.

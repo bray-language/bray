@@ -7,7 +7,8 @@ using internal std.platform;
 
 struct DirectoryEntry
 {
-    path: std.path.Path;
+    /// The name of the entry in its directory. `directory.join(&entry.name)` is its path.
+    name: std.path.Path;
     metadata: FileMetadata;
 }
 
@@ -51,9 +52,10 @@ struct Directory
         }
     }
 
-    trusted mut func next() -> Result<DirectoryEntry?, std.io.IoError>
+    /// Returns the next entry, in an order that the system chooses, or `none` after the last one.
+    mut func next() -> Result<DirectoryEntry?, std.io.IoError>
     {
-        return trusted directory_next(try open_directory_handle(&self));
+        return directory_next(&self);
     }
 
     mut async func next_async() -> Result<DirectoryEntry?, std.io.IoError>
@@ -181,23 +183,23 @@ trusted internal func directory_entry_from_buffer(
     metadata: PlatformFileMetadata
 ) -> Result<DirectoryEntry, std.io.IoError>
 {
-    let path: std.path.Path = try trusted internal directory_entry_path(
+    let name: std.path.Path = try trusted internal directory_entry_path(
         internal std.memory.slice_pointer<u8>(buffer, count = buffer.length()),
         bytes = buffer.length(),
     );
 
     return Ok(
         {
-            path = path,
+            name = name,
             metadata = try decode_platform_metadata(metadata)
         }
     );
 }
 
-trusted internal func directory_next(pos handle: u64) -> Result<DirectoryEntry?, std.io.IoError>
-    requires(trusted directory_handle_live(handle = handle))
+trusted internal func directory_next(pos directory: &Directory) -> Result<DirectoryEntry?, std.io.IoError>
     uses(raw_memory, unchecked_init)
 {
+    let handle: u64 = try open_directory_handle(directory);
     let mut inline_bytes: [u8; 1024] = [0; 1024];
     let initial: (u32, usize, PlatformFileMetadata) = try trusted read_directory_entry(handle, &mut inline_bytes[..]);
 

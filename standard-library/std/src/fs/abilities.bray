@@ -1,0 +1,192 @@
+trusted module std.fs;
+
+using std.format;
+using std.path;
+using std.time;
+
+impl FileKindEquatable = FileKind(Equatable<FileKind>)
+{
+    func equals(pos rhs: &FileKind) -> bool
+    {
+        return file_kind_value(self) == file_kind_value(rhs.*);
+    }
+}
+
+internal func file_kind_text(pos value: &FileKind) -> string
+{
+    return match value
+    {
+        case FileKind.File { yield "file"; }
+        case FileKind.Directory { yield "directory"; }
+        case FileKind.Other { yield "other"; }
+    };
+}
+
+impl FileKindFormat = FileKind(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_aligned<Destination>(
+            destination,
+            file_kind_text(&self).as_bytes(),
+            options = options
+        );
+    }
+}
+
+impl FileAccessEquatable = FileAccess(Equatable<FileAccess>)
+{
+    func equals(pos rhs: &FileAccess) -> bool
+    {
+        return file_access_value(self) == file_access_value(rhs.*);
+    }
+}
+
+internal func file_access_text(pos value: &FileAccess) -> string
+{
+    return match value
+    {
+        case FileAccess.Read { yield "read"; }
+        case FileAccess.Write { yield "write"; }
+        case FileAccess.ReadWrite { yield "read and write"; }
+        case FileAccess.Append { yield "append"; }
+    };
+}
+
+impl FileAccessFormat = FileAccess(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_aligned<Destination>(
+            destination,
+            file_access_text(&self).as_bytes(),
+            options = options
+        );
+    }
+}
+
+impl FileCreationEquatable = FileCreation(Equatable<FileCreation>)
+{
+    func equals(pos rhs: &FileCreation) -> bool
+    {
+        return file_creation_value(self) == file_creation_value(rhs.*);
+    }
+}
+
+internal func file_creation_text(pos value: &FileCreation) -> string
+{
+    return match value
+    {
+        case FileCreation.OpenExisting { yield "open existing"; }
+        case FileCreation.CreateIfMissing { yield "create if missing"; }
+        case FileCreation.CreateNew { yield "create new"; }
+        case FileCreation.Truncate { yield "truncate"; }
+        case FileCreation.CreateOrTruncate { yield "create or truncate"; }
+    };
+}
+
+impl FileCreationFormat = FileCreation(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_aligned<Destination>(
+            destination,
+            file_creation_text(&self).as_bytes(),
+            options = options
+        );
+    }
+}
+
+impl OpenOptionsEquatable = OpenOptions(Equatable<OpenOptions>)
+{
+    func equals(pos rhs: &OpenOptions) -> bool
+    {
+        return self.access == rhs.access && self.creation == rhs.creation;
+    }
+}
+
+impl OpenOptionsFormat = OpenOptions(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+
+        _ = text.write(file_access_text(&self.access).as_bytes());
+        _ = text.write(", ".as_bytes());
+        _ = text.write(file_creation_text(&self.creation).as_bytes());
+
+        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+    }
+}
+
+impl FileMetadataEquatable = FileMetadata(Equatable<FileMetadata>)
+{
+    func equals(pos rhs: &FileMetadata) -> bool
+    {
+        return self.kind == rhs.kind && self.bytes == rhs.bytes && self.modified == rhs.modified;
+    }
+}
+
+/// Prints for example `file, 12 bytes, modified 2026-12-28T09:30:00Z`.
+impl FileMetadataFormat = FileMetadata(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let mut text: std.format.ByteSink = std.format.ByteSink(capacity = 0);
+        let plain: std.format.Options = std.format.Options();
+
+        _ = text.write(file_kind_text(&self.kind).as_bytes());
+        _ = text.write(", ".as_bytes());
+        _ = self.bytes(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+        _ = text.write(" bytes".as_bytes());
+
+        if let ?modified = self.modified
+        {
+            _ = text.write(", modified ".as_bytes());
+            _ = modified(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+        }
+
+        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+    }
+}
+
+impl DirectoryEntryEquatable = DirectoryEntry(Equatable<DirectoryEntry>)
+{
+    func equals(pos rhs: &DirectoryEntry) -> bool
+    {
+        return self.name == rhs.name && self.metadata == rhs.metadata;
+    }
+}
+
+/// Prints the name of the entry.
+impl DirectoryEntryFormat = DirectoryEntry(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return self.name(std.format.Format<Destination>).format(destination, options);
+    }
+}
