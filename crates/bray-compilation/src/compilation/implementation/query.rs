@@ -3,12 +3,14 @@ use std::sync::Arc;
 use bray_binder::SymbolQueryProvider;
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
-    GenericSubstitutionId, ImplementationCandidate, ImplementationCandidateSet, ImplementationCoherenceDomainKey,
-    ImplementationCoherenceEvidence, ImplementationCoherenceParticipant, ImplementationCoherenceQuery,
-    ImplementationHeadTemplateQuery, ImplementationRequirementKey, SymbolQueryRequest,
+    GenericSubstitutionId, ImplementationCandidate, ImplementationCandidateSet, ImplementationCoherenceEvidence,
+    ImplementationCoherenceParticipant, ImplementationCoherenceQuery, ImplementationHeadTemplateQuery,
+    ImplementationRequirementKey, ImplementationSymbolId, SymbolQueryRequest, TraitSymbolId,
 };
 
 use super::index::{ImplementationHeader, ImplementationHeaderIndex};
+use super::traits::TraitImplementation;
+use crate::compilation::binder::CompilationBindingContext;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError};
 
 impl super::super::Compilation {
@@ -38,104 +40,115 @@ impl super::super::Compilation {
         Ok(Arc::clone(result))
     }
 
+    /// Returns the headers of the participating implementations of a trait.
     pub(in crate::compilation) fn implementation_header_index(
         &self,
+        definition: TraitSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<&DiagnosticResult<Arc<ImplementationHeaderIndex>>, FactQueryError> {
-        self.query_with_cancellation(
-            CompilationFactKey::ImplementationHeaderIndex,
-            &self.state.implementation_index,
+    ) -> Result<Arc<DiagnosticResult<ImplementationHeaderIndex>>, FactQueryError> {
+        let cell = self.state.implementation_indexes.cell(definition);
+
+        let result = cell.get_or_compute(
+            &self.state.fact_runtime,
+            CompilationFactKey::ImplementationHeaderIndex(definition),
             cancellation,
-            |cancellation| self.compute_implementation_header_index(cancellation),
-        )
+            || self.compute_implementation_header_index(definition, cancellation).map(Arc::new),
+        )?;
+
+        // Exact results are Arc-backed so callers do not retain the cache-cell map lock.
+        Ok(Arc::clone(result))
+    }
+
+    /// Returns the headers of the participating implementations of the trait that an implementation implements, or
+    /// nothing for one that doesn't participate.
+    pub(in crate::compilation) fn implementation_headers_with(
+        &self,
+        implementation: ImplementationSymbolId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Arc<DiagnosticResult<ImplementationHeaderIndex>>>, FactQueryError> {
+        self.implemented_traits(cancellation)?
+            .value()
+            .trait_of(implementation)
+            .map(|definition| self.implementation_header_index(definition, cancellation))
+            .transpose()
     }
 
     fn compute_implementation_header_index(
         &self,
+        definition: TraitSymbolId,
         cancellation: &CancellationToken,
-    ) -> Result<DiagnosticResult<Arc<ImplementationHeaderIndex>>, FactQueryError> {
+    ) -> Result<DiagnosticResult<ImplementationHeaderIndex>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let binding_context = self.binding_context(cancellation)?;
-        let source_graph = self.product_source_graph()?;
-        let symbols = self.symbol_graph()?;
-
-        // The coherence-domain key owns its package identity beyond this compilation borrow.
-        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
-
-        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
-
+        let context = self.binding_context(cancellation)?;
+        let traits = self.implemented_traits(cancellation)?;
         let mut headers = Vec::new();
 
-        for participant in participation.value().implementations() {
+        for participant in traits.value().implementations(definition) {
             cancellation.check()?;
 
-            let implementation = participant.implementation();
+            let imported =
+                self.imported_implementation_header(&context, &participant.key, participant.implementation)?;
 
-            if binding_context
-                .imported_semantic_address(implementation.into_any())
-                .map_err(super::super::binder::binding_query_error)?
-                .is_some()
-            {
-                headers.extend(self.imported_implementation_header(
-                    &binding_context,
-                    participant.key(),
-                    implementation,
-                )?);
-
-                continue;
-            }
-
-            let contribution_gate = source_graph.symbol_contribution_gate(symbols, implementation.into_any());
-
-            let head = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<ImplementationHeadTemplateQuery>::new(implementation))
-                .map_err(super::super::binder::binding_query_error)?;
-
-            let coherence = binding_context
-                .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
-                .map_err(super::super::binder::binding_query_error)?;
-
-            let diagnostics = DiagnosticBag::merged_all([head.diagnostics(), coherence.diagnostics()]);
-
-            let Some(trait_application) = coherence.value().trait_application() else {
-                continue;
-            };
-
-            // The index owns the immutable generic template beyond the borrowed query result.
-            let generic = head.value().generic().clone();
-
-            let tuple_elements = self.is_tuple_implementation(implementation.into_any());
-
-            // Headers retain their stable key and Arc-backed target dependencies.
-            headers.push(
-                ImplementationHeader::new(
-                    participant.key().clone(),
-                    implementation,
-                    coherence.value().subject(),
-                    trait_application,
-                    generic,
-                    contribution_gate.into_iter().flat_map(|gate| {
-                        gate.dependencies()
-                            .iter()
-                            .copied()
-                            .map(bray_symbols::TargetDependency::Property)
-                    }),
-                    diagnostics,
-                )
-                .with_tuple_elements(tuple_elements),
-            );
+            headers.push(match imported {
+                Some(header) => header,
+                None => self.declared_implementation_header(&context, participant)?,
+            });
         }
 
         let diagnostics = DiagnosticBag::merged_all(
             headers
                 .iter()
                 .map(ImplementationHeader::diagnostics)
-                .chain([participation.diagnostics()]),
+                .chain([traits.diagnostics()]),
         );
 
-        let index = ImplementationHeaderIndex::new(headers, values);
+        Ok(DiagnosticResult::new(
+            ImplementationHeaderIndex::new(headers, values),
+            diagnostics,
+        ))
+    }
 
-        Ok(DiagnosticResult::new(Arc::new(index), diagnostics))
+    /// Returns the header of a trait implementation of this package or a built-in one.
+    fn declared_implementation_header(
+        &self,
+        context: &CompilationBindingContext<'_>,
+        participant: &TraitImplementation,
+    ) -> Result<ImplementationHeader, FactQueryError> {
+        let implementation = participant.implementation;
+
+        let contribution_gate = self
+            .product_source_graph()?
+            .symbol_contribution_gate(self.symbol_graph()?, implementation.into_any());
+
+        let head = context
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationHeadTemplateQuery>::new(implementation))
+            .map_err(super::super::binder::binding_query_error)?;
+
+        let coherence = context
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(implementation))
+            .map_err(super::super::binder::binding_query_error)?;
+
+        let trait_application = coherence
+            .value()
+            .trait_application()
+            .unwrap_or_else(|| panic!("a trait implementation has a trait: {implementation:?}"));
+
+        // Headers retain their stable key, the immutable generic template and Arc-backed target dependencies.
+        Ok(ImplementationHeader::new(
+            participant.key.clone(),
+            implementation,
+            coherence.value().subject(),
+            trait_application,
+            head.value().generic().clone(),
+            contribution_gate.into_iter().flat_map(|gate| {
+                gate.dependencies()
+                    .iter()
+                    .copied()
+                    .map(bray_symbols::TargetDependency::Property)
+            }),
+            DiagnosticBag::merged_all([head.diagnostics(), coherence.diagnostics()]),
+        )
+        .with_tuple_elements(self.is_tuple_implementation(implementation.into_any())))
     }
 
     fn compute_implementation_candidate_set(
@@ -143,14 +156,11 @@ impl super::super::Compilation {
         key: ImplementationRequirementKey,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ImplementationCandidateSet>, FactQueryError> {
-        let index = self.implementation_header_index(cancellation)?;
         let values = self.semantic_value_store()?;
+        let definition = values.trait_application_data(key.trait_application()).definition();
+        let index = self.implementation_header_index(definition, cancellation)?;
 
-        let trait_application = values.trait_application_data(key.trait_application());
-
-        let compatible = index
-            .value()
-            .compatible_headers(key.subject(), trait_application.definition(), values);
+        let compatible = index.value().compatible_headers(key.subject(), values);
 
         let diagnostics = DiagnosticBag::merged_all(compatible.iter().map(|header| header.diagnostics()));
 
@@ -514,11 +524,43 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         let dependencies = compilation
             .state
             .fact_runtime
-            .dependencies(&CompilationFactKey::ImplementationHeaderIndex)
-            .unwrap_or_else(|error| panic!("index dependencies must be readable: {error:?}"))
-            .unwrap_or_else(|| panic!("implementation index must be published"));
+            .dependencies(&CompilationFactKey::ImplementedTraits)
+            .unwrap_or_else(|error| panic!("the dependencies must be readable: {error:?}"))
+            .unwrap_or_else(|| panic!("the implemented traits must be published"));
 
         assert!(dependencies.contains(&CompilationFactKey::ImplementationParticipation(domain)));
+    }
+
+    #[test]
+    fn a_requirement_reads_only_the_headers_of_its_trait() {
+        let compilation = compilation(IMPLEMENTATIONS);
+        let fixture = CandidateFixture::new(&compilation);
+
+        compilation
+            .implementation_candidate_set_result(fixture.requirement)
+            .expect("the candidates must be found");
+
+        let required = compilation
+            .semantic_value_store()
+            .expect("semantic values must be available")
+            .trait_application_data(fixture.requirement.trait_application())
+            .definition();
+
+        let read = compilation
+            .implemented_traits(&CancellationToken::new())
+            .expect("the implemented traits must be found")
+            .value()
+            .traits()
+            .filter(|definition| {
+                compilation
+                    .state
+                    .implementation_indexes
+                    .is_published(definition)
+                    .expect("the state of the index must be readable")
+            })
+            .collect::<Vec<_>>();
+
+        assert_eq!(read, [required]);
     }
 
     struct CandidateFixture {

@@ -13,6 +13,9 @@ using internal std.memory;
 using std.memory.function;
 using std.run;
 
+/// Starts a thread that calls `entry` with `state`.
+///
+/// The state can't hold a borrow, because the thread can outlive the caller. Use `run` for a thread that borrows.
 func start<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<Thread<T>, ThreadError>
     with(transferable<State>(), self_contained<State>(), transferable<T>())
 {
@@ -171,11 +174,13 @@ trusted internal func idle_thread<T>(pos storage: DataPointer<ThreadStorage<T>>)
     };
 }
 
+/// Returns whether something asked this thread to stop.
 func cancellation_requested() -> bool
 {
     return std.run.cancellation_requested();
 }
 
+/// Ends this thread as cancelled when something asked it to stop. Cleanup always continues.
 func checkpoint()
 {
     std.run.checkpoint();
@@ -190,6 +195,9 @@ internal func current_thread_control() -> &ThreadControl
     return internal control_from_address(address = address);
 }
 
+/// Blocks this thread until `Thread.wake` is called for it. Returns at once if that happened since the last `park`.
+///
+/// A cancellation doesn't wake the thread. Panics in a thread that `std.thread` didn't start.
 func park()
 {
     let control: &ThreadControl = internal current_thread_control();
@@ -203,6 +211,10 @@ func park()
     }
 }
 
+/// Runs `entry` with `state` on a thread of its own and waits for its value without blocking other tasks.
+///
+/// A panic or a cancellation of the thread continues in the caller. A cancelled caller asks the thread to stop and
+/// waits for its end.
 async func run<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result<T, ThreadError>
     with(transferable<State>(), transferable<T>())
 {
@@ -225,6 +237,7 @@ async func run<State, T>(pos entry: Entry<State, T>, pos state: State) -> Result
     return Ok(try outcome);
 }
 
+/// Returns the identity of the thread that calls this.
 func current_id() -> Id
 {
     return
@@ -233,6 +246,7 @@ func current_id() -> Id
     };
 }
 
+/// Returns the identity of the thread that the process started with.
 func main_id() -> Id
 {
     return
@@ -241,11 +255,13 @@ func main_id() -> Id
     };
 }
 
+/// Returns whether the caller runs on the thread that the process started with.
 func is_main() -> bool
 {
     return current_id() == main_id();
 }
 
+/// Names the thread that calls this, for debuggers and other tools of the system.
 func set_current_name(pos name: &string) -> Result<unit, ThreadNameError>
 {
     if std.bytes.find(name.as_bytes(), 0) matches ?_

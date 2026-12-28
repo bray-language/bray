@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use bray_package_interface::{
-    InterfaceCallableContract, InterfaceIds, InterfaceLanguageRevision, InterfaceProductIdentity,
-    InterfaceValidationPolicy, PackageInterfaceExportBundle, encode_package_interface,
+    InterfaceCallableContract, InterfaceIds, InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind,
+    InterfaceValidationPolicy, PackageInterfaceExportBundle, PackageInterfaceIdentity, encode_package_interface,
 };
 use bray_runtime_interface::PlatformServiceBinding;
 use bray_symbols::{CallableExecutionContract, PackageIdentity, ProductKind};
@@ -39,6 +39,39 @@ pub(super) fn with_execution(
 
 pub(super) fn execution_consumer(provider: &Compilation, source: &str) -> Compilation {
     crate::test_support::compilation_with_dependencies(source, [execution_dependency(provider)])
+}
+
+/// Compiles a library with its own package name, so that a consumer can depend on it and on another package.
+pub(super) fn named_library(
+    package: &str,
+    source: &str,
+    dependencies: impl IntoIterator<Item = DependencyInterfaceInput>,
+) -> Compilation {
+    let package = PackageIdentity::try_new(package).expect("fixture package identity must be valid");
+
+    let identity = PackageInterfaceIdentity::try_new(
+        // The request owns the package too.
+        package.clone(),
+        package_version(),
+        InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
+        InterfaceProductKind::Library,
+        "public",
+    )
+    .expect("fixture package interface identity must be valid");
+
+    let request = CompilationRequest::with_options(
+        package,
+        test_source_inputs("library", [source]),
+        CompilationOptions::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::default()),
+    )
+    .with_dependency_interfaces(dependencies)
+    .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
+
+    let library = Compilation::load(request);
+
+    assert!(library.check_diagnostics().is_empty(), "{:?}", library.check_diagnostics());
+
+    library
 }
 
 /// Checks a provider and a consumer of its execution interface, requiring both to be error-free.

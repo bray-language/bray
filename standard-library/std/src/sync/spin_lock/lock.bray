@@ -5,6 +5,10 @@ using core.atomic;
 using core.memory;
 using internal std.sync.spin_lock;
 
+/// Protects a value, so that only one thread uses it at a time. A waiting thread stays busy instead of sleeping.
+///
+/// It suits parts that take only a few steps. Threads get in without any order, and nothing reports a change that a
+/// thread left unfinished. A `Mutex` has both.
 struct SpinLock<T>
     requires(trusted std.sync.spin_lock.valid(&self.instance))
 {
@@ -12,6 +16,7 @@ struct SpinLock<T>
     locked: core.atomic.Atomic<u32>;
     value: core.memory.Guarded<T>;
 
+    /// Creates a lock with this value.
     trusted const construct(pos value: T) -> Self
         ensures(trusted std.sync.spin_lock.valid(&result.instance))
         writes()
@@ -24,6 +29,7 @@ struct SpinLock<T>
         };
     }
 
+    /// Waits for the value and returns access to it, which lasts until the guard ends.
     trusted func lock() -> SpinLockGuard<T>
         ensures(trusted std.sync.spin_lock.acquired(&result.acquisition))
         writes(self)
@@ -51,6 +57,7 @@ struct SpinLock<T>
         };
     }
 
+    /// Returns access to the value if no other thread has it right now.
     trusted func try_lock() -> SpinLockGuard<T>?
         ensures(result matches none || trusted std.sync.spin_lock.acquired(std.sync.spin_lock.marker<T>(&result)))
     {

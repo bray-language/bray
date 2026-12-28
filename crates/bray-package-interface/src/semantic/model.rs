@@ -16,14 +16,15 @@ pub use constant::{
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantValue, InterfaceConstantValueKind,
 };
 pub use declaration::{
-    ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract, ImportedCallableParameterDefault,
-    ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate, ImportedDeclaredType,
-    ImportedGenericNeeds, ImportedPredicateDefinition, ImportedTargetProperty, ImportedTraitRefinement,
-    ImportedTypeRequirements, InterfaceAbiDependency, InterfaceCallFacts, InterfaceCallableContract,
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCoherenceRecord, InterfaceConstraint,
-    InterfaceDeclarationTemplate, InterfaceDeclaredType, InterfaceGenericDeclaration, InterfaceGenericNeeds,
-    InterfaceImplementationRecord, InterfacePredicateDefinition, InterfaceTargetPropertyDependency,
-    InterfaceTraitRefinement, InterfaceTypeRepresentation, InterfaceTypeRequirements,
+    ImplementationOutline, ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract,
+    ImportedCallableParameterDefault, ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
+    ImportedDeclaredType, ImportedGenericNeeds, ImportedPredicateDefinition, ImportedTargetProperty,
+    ImportedTraitRefinement, ImportedTypeRequirements, InterfaceAbiDependency, InterfaceCallFacts,
+    InterfaceCallableContract, InterfaceCallableParameterDefault, InterfaceCallableSignature,
+    InterfaceConditionalOverlap, InterfaceConstraint, InterfaceDeclarationTemplate, InterfaceDeclaredType,
+    InterfaceGenericDeclaration, InterfaceGenericNeeds, InterfaceImplementationRecord, InterfacePredicateDefinition,
+    InterfaceTargetPropertyDependency, InterfaceTraitRefinement, InterfaceTypeRepresentation,
+    InterfaceTypeRequirements,
 };
 pub use id::{
     InterfaceCallableInstanceId, InterfaceConstantTermId, InterfaceConstantValueId, InterfaceGenericSubstitutionId,

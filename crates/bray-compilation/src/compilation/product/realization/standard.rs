@@ -87,17 +87,36 @@ impl Compilation {
         Ok(CallableInstanceData::new(definition, substitution))
     }
 
+    /// Returns the functions of this library that the generated code of any product can call.
+    pub(in crate::compilation::product) fn source_standard_library_helpers(
+        &self,
+    ) -> Result<Vec<FunctionSymbolId>, CodegenPreparationError> {
+        if !self.is_standard_library_source() {
+            return Ok(Vec::new());
+        }
+
+        MirStandardLibraryHelper::ALL
+            .into_iter()
+            .filter_map(|helper| {
+                self.source_standard_library_function(&recognized_function_key(standard_library_helper_key(helper)))
+                    .transpose()
+            })
+            .collect()
+    }
+
+    fn is_standard_library_source(&self) -> bool {
+        self.package_source_authority().is_standard_library()
+            && bray_standard_library::is_public_standard_library_package(self.package_identity())
+    }
+
     fn standard_library_function(
         &self,
         key: &'static str,
         cancellation: &CancellationToken,
     ) -> Result<CallableDefinitionId, CodegenPreparationError> {
-        let declaration = RecognizedStandardLibraryDeclarationKey::try_new(key)
-            .expect("every required standard library function has a valid catalog key");
+        let declaration = recognized_function_key(key);
 
-        let function = if self.package_source_authority().is_standard_library()
-            && bray_standard_library::is_public_standard_library_package(self.package_identity())
-        {
+        let function = if self.is_standard_library_source() {
             self.source_standard_library_function(&declaration)?
         } else {
             self.imported_standard_library_function(&declaration, cancellation)?
@@ -178,6 +197,11 @@ impl Compilation {
             .imported_standard_library_recognition(cancellation)?
             .and_then(|recognition| recognition.available.declaration_symbol(key)))
     }
+}
+
+fn recognized_function_key(key: &'static str) -> RecognizedStandardLibraryDeclarationKey {
+    RecognizedStandardLibraryDeclarationKey::try_new(key)
+        .expect("every required standard library function has a valid catalog key")
 }
 
 fn standard_library_helper_key(helper: MirStandardLibraryHelper) -> &'static str {

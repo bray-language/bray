@@ -1,15 +1,13 @@
 use crate::compilation::template::generic_template_inputs;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_bound_tree::CheckedTemplateKind;
-use bray_package_interface::{
-    InterfaceCoherenceRecord, InterfaceImplementationRecord, InterfaceSymbolReference, InterfaceTraitApplicationId,
-    InterfaceTypeId,
-};
+use bray_package_interface::{InterfaceConditionalOverlap, InterfaceImplementationRecord};
 use bray_symbols::{
     AnySymbolId, ConstantDefinitionState, ImplementationCoherenceQuery, ImplementationSymbolId,
-    PredicateDefinitionState, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKind, SymbolQueryRequest,
+    PredicateDefinitionState, StaticInstanceTemplateQuery, StaticStorageDuration, SymbolKey, SymbolKind,
+    SymbolQueryRequest,
 };
 
 use super::super::PackageInterfaceExportError;
@@ -26,11 +24,8 @@ pub(super) fn implementation_semantics(
     export: &mut SemanticExporter<'_>,
     binder: &CompilationBindingContext<'_>,
     selected: &BTreeSet<AnySymbolId>,
-) -> Result<(Vec<InterfaceImplementationRecord>, Vec<InterfaceCoherenceRecord>), PackageInterfaceExportError> {
+) -> Result<Vec<InterfaceImplementationRecord>, PackageInterfaceExportError> {
     let mut implementations = Vec::new();
-
-    let mut coherence =
-        BTreeMap::<(InterfaceTypeId, InterfaceTraitApplicationId), Vec<InterfaceSymbolReference>>::new();
 
     for symbol in selected.iter().copied() {
         let Some(implementation) = ImplementationSymbolId::try_from_any(symbol) else {
@@ -53,27 +48,45 @@ pub(super) fn implementation_semantics(
             .map(|application| export.trait_application_id(application))
             .transpose()?;
 
-        let reference = export.symbol_reference(symbol)?;
-
         implementations.push(InterfaceImplementationRecord::new(
-            reference.clone(),
+            export.symbol_reference(symbol)?,
             subject,
             trait_application,
         ));
-
-        if let Some(application) = trait_application {
-            coherence.entry((subject, application)).or_default().push(reference);
-        }
     }
 
-    let coherence = coherence
-        .into_iter()
-        .map(|((subject, application), implementations)| {
-            InterfaceCoherenceRecord::new(subject, application, implementations)
-        })
-        .collect();
+    Ok(implementations)
+}
 
-    Ok((implementations, coherence))
+/// Returns the exported implementations that overlap apart from a constraint, with each other or with a built-in one.
+pub(super) fn conditional_overlaps(
+    compilation: &Compilation,
+    export: &mut SemanticExporter<'_>,
+    selected: &BTreeSet<AnySymbolId>,
+) -> Result<Vec<InterfaceConditionalOverlap>, PackageInterfaceExportError> {
+    let coherence = compilation
+        .implementation_coherence(&compilation.state.cancellation)
+        .map_err(super::super::fact_query_export_error)?;
+
+    let symbols = compilation.symbol_graph().map_err(super::super::fact_query_export_error)?;
+
+    let is_known = |implementation: &ImplementationSymbolId| {
+        let symbol = implementation.into_any();
+
+        selected.contains(&symbol) || symbols.symbol_key(symbol).and_then(SymbolKey::source_declaration_id).is_none()
+    };
+
+    coherence
+        .value()
+        .iter()
+        .filter(|pair| pair.iter().all(is_known))
+        .map(|[first, second]| {
+            Ok(InterfaceConditionalOverlap::new(
+                export.symbol_reference(first.into_any())?,
+                export.symbol_reference(second.into_any())?,
+            ))
+        })
+        .collect()
 }
 
 pub(super) fn export_constant_semantics(

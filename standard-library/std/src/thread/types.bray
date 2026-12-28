@@ -27,6 +27,7 @@ internal const THREAD_CANCELLATION_POLL_MILLISECONDS: u32 = 10;
 @thread_local
 internal static CURRENT_THREAD_CONTROL: core.atomic.Atomic<usize> = core.atomic.initialize<usize>(0);
 
+/// The function that a new thread runs. It gets everything that it needs as its argument.
 callable Entry<State, T> = func(pos state: State) -> T;
 
 internal callable ThreadOperation = trusted func(pos context: usize);
@@ -39,6 +40,7 @@ internal callable ThreadRunControl =
     @abi(c)
     trusted func(pos operation: u32) -> u32;
 
+/// Names a thread. A thread keeps its identity after its end, and no other thread of the process gets the same one.
 @copy
 struct Id
 {
@@ -74,22 +76,88 @@ impl IdFormat = Id(std.format.Format<Destination>)
     }
 }
 
+/// What the system reported when an operation on a thread failed.
 @copy
 struct ThreadFailure
 {
     internal code: i64?;
 
+    /// Returns the error number of the system, or `none` when it gave none.
     func native_code() -> i64?
     {
         return self.code;
     }
 }
 
+impl ThreadFailureEquatable = ThreadFailure(Equatable<ThreadFailure>)
+{
+    func equals(pos rhs: &ThreadFailure) -> bool
+    {
+        return self.code == rhs.code;
+    }
+}
+
+impl ThreadFailureHashable = ThreadFailure(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.code(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl ThreadFailureFormat = ThreadFailure(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        return internal std.format.write_failure<Destination>(
+            destination,
+            "the system reported a failure",
+            code = self.code,
+            options = options
+        );
+    }
+}
+
+/// The reason why a thread could not start.
 @copy
 union ThreadError
 {
+    /// The system has no room for another thread.
     Capacity;
+    /// The system refused to create the thread.
     Creation(pos failure: ThreadFailure);
+}
+
+impl ThreadErrorEquatable = ThreadError(Equatable<ThreadError>)
+{
+    func equals(pos rhs: &ThreadError) -> bool
+    {
+        return thread_error_failure(&self) == thread_error_failure(rhs);
+    }
+}
+
+impl ThreadErrorHashable = ThreadError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        thread_error_failure(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Returns what tells two errors apart. Only one of the reasons has no failure of the system.
+internal func thread_error_failure(pos error: &ThreadError) -> ThreadFailure?
+{
+    return match error
+    {
+        case ThreadError.Capacity { yield none; }
+        case ThreadError.Creation(failure) { yield failure; }
+    };
 }
 
 impl ThreadErrorFormat = ThreadError(std.format.Format<Destination>)
@@ -123,11 +191,41 @@ impl ThreadErrorFormat = ThreadError(std.format.Format<Destination>)
     }
 }
 
+/// The reason why a thread could not get its name.
 @copy
 union ThreadNameError
 {
+    /// The system can't represent the name.
     Invalid;
+    /// The system refused the name.
     Platform(pos failure: ThreadFailure);
+}
+
+impl ThreadNameErrorEquatable = ThreadNameError(Equatable<ThreadNameError>)
+{
+    func equals(pos rhs: &ThreadNameError) -> bool
+    {
+        return thread_name_error_failure(&self) == thread_name_error_failure(rhs);
+    }
+}
+
+impl ThreadNameErrorHashable = ThreadNameError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        thread_name_error_failure(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+/// Returns what tells two errors apart. Only one of the reasons has no failure of the system.
+internal func thread_name_error_failure(pos error: &ThreadNameError) -> ThreadFailure?
+{
+    return match error
+    {
+        case ThreadNameError.Invalid { yield none; }
+        case ThreadNameError.Platform(failure) { yield failure; }
+    };
 }
 
 impl ThreadNameErrorFormat = ThreadNameError(std.format.Format<Destination>)
@@ -247,6 +345,7 @@ internal struct ThreadConstruction<State, T>
     }
 }
 
+/// Owns a running thread. Its end asks the thread to stop and waits for it.
 struct Thread<T>
 {
     internal mut owner: u64;
@@ -255,11 +354,13 @@ struct Thread<T>
     internal mut identity: Id;
     internal mut active: bool;
 
+    /// Returns the identity that `current_id` returns inside the thread.
     func id() -> Id
     {
         return self.identity;
     }
 
+    /// Lets the thread continue after `park`. A thread that isn't parked skips its next `park`.
     func wake()
     {
         let control: &ThreadControl = internal thread_control<T>(self.storage.address);
@@ -268,6 +369,9 @@ struct Thread<T>
         control.park_token.notify_one();
     }
 
+    /// Waits for the end of the thread and returns how it ended.
+    ///
+    /// When the caller is cancelled meanwhile, the thread is cancelled too, and the caller ends after it.
     consume mut func join() -> RunResult<T>
     {
         return internal observe_thread<T>(
@@ -277,6 +381,7 @@ struct Thread<T>
         );
     }
 
+    /// Asks the thread to stop, waits for its end and returns how it ended. The thread can still complete.
     consume mut func cancel() -> RunResult<T>
     {
         return internal observe_thread<T>(&mut self, request_cancellation = true, propagate_caller_cancellation = true);

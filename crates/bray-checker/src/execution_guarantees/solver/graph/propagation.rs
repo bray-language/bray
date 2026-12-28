@@ -202,33 +202,47 @@ impl Graph {
 
     /// Adds that values with different numbers or booleans in the same part are different, for the parts that a goal
     /// speaks of. Paths that meet with different values say only that the value is one of them, and this rules them out.
+    ///
+    /// The parts of a value lead to parts of the values that it may equal, and so on, but never through one value twice. A
+    /// slice that may equal another one or its rest would otherwise lead to ever later elements.
     pub(super) fn relate_parts(&mut self, goal: &ExecutionCondition) {
         let mut pending = goal
             .observations()
             .filter(|part| matches!(part.kind(), K::Projection(..)))
             .filter(|part| self.types.is_integer(part) || self.types.is_boolean(part))
-            .cloned()
+            // The parts wait together with the owned ones that they lead to.
+            .map(|part| (part.clone(), Vec::new()))
             .collect::<Vec<_>>();
 
-        let mut related = pending.iter().cloned().collect::<HashSet<_>>();
+        let mut related = pending.iter().map(|(part, _)| part.clone()).collect::<HashSet<_>>();
 
-        while let Some(part) = pending.pop() {
-            for (equal, other) in self.parts_of_possible_values(&part) {
+        while let Some((part, passed)) = pending.pop() {
+            for (owner, equal, other) in self.parts_of_possible_values(&part) {
+                if passed.contains(&owner) {
+                    continue;
+                }
+
                 let same = self.equal(&part, &other);
                 let rule = self.any([!equal, same]);
 
                 self.establish(rule);
 
                 if related.insert(other.clone()) {
-                    pending.push(other);
+                    // Every part that this one leads to needs the values on its own way.
+                    let passed = passed.iter().cloned().chain([owner]).collect();
+
+                    pending.push((other, passed));
                 }
             }
         }
     }
 
-    /// Returns the values that a part of a value has when that value is one that it may equal, each with the condition
-    /// that it does.
-    fn parts_of_possible_values(&self, part: &ExecutionCondition) -> Vec<(Literal, ExecutionCondition)> {
+    /// Returns the values that a part of a value has when that value is one that it may equal, each after the value and the
+    /// condition that it equals the other one.
+    fn parts_of_possible_values(
+        &self,
+        part: &ExecutionCondition,
+    ) -> Vec<(ExecutionCondition, Literal, ExecutionCondition)> {
         let mut found = Vec::new();
         let mut fields = Vec::new();
         let mut owner = part;
@@ -255,7 +269,7 @@ impl Graph {
                 if self.value(equal).is_none() {
                     let other = fields.iter().rev().fold(other.clone(), |value, field| value.project(*field));
 
-                    found.push((equal, other));
+                    found.push((owner.clone(), equal, other));
                 }
             }
         }

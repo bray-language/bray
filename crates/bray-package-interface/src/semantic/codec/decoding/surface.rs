@@ -1,13 +1,10 @@
 use super::common::{decode_tag, validate_record_count};
-use crate::semantic::codec::coherence::coherence_record_indexes;
 use crate::semantic::codec::common::{
     SemanticDecodeContext, map_wire_error, read_count, read_string, read_symbol_reference, read_u32,
 };
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
-use crate::semantic::model::{
-    InterfaceImplementationRecord, InterfaceRuntimeRequirement, InterfaceSemantics, InterfaceSourceProvenance,
-};
+use crate::semantic::model::{InterfaceRuntimeRequirement, InterfaceSemantics, InterfaceSourceProvenance};
 use crate::tag::WireTag;
 use crate::{InterfaceLimit, InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection};
 use bray_base::WireReader;
@@ -19,12 +16,7 @@ use bray_target::TargetIdentity;
 
 pub(super) struct ImplementationRecordTables<'bytes> {
     pub(super) implementations: RecordTable<'bytes>,
-    pub(super) coherence: RecordTable<'bytes>,
-}
-
-pub(super) struct DecodedImplementationRecord {
-    pub(super) implementation: InterfaceImplementationRecord,
-    pub(super) coherence: Vec<u32>,
+    pub(super) conditional_overlaps: RecordTable<'bytes>,
 }
 
 pub(super) fn decode_implementation_tables<'bytes>(
@@ -33,89 +25,26 @@ pub(super) fn decode_implementation_tables<'bytes>(
 ) -> Result<ImplementationRecordTables<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
     let implementations = RecordTable::read_from(&mut reader, context, section.tag())?;
-    let coherence = RecordTable::read_from(&mut reader, context, section.tag())?;
+    let conditional_overlaps = RecordTable::read_from(&mut reader, context, section.tag())?;
 
-    validate_record_count(section, [implementations.len(), coherence.len()])?;
+    validate_record_count(section, [implementations.len(), conditional_overlaps.len()])?;
 
     reader.finish().map_err(map_wire_error)?;
 
-    Ok(ImplementationRecordTables { implementations, coherence })
+    Ok(ImplementationRecordTables { implementations, conditional_overlaps })
 }
 
 pub(super) fn decode_implementations(
     section: ValidatedInterfaceSection<'_>,
-    limits: InterfaceValidationLimits,
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    let section_tag = section.tag();
     let tables = decode_implementation_tables(section, context)?;
 
-    let implementations = tables
-        .implementations
-        .decode_all(context, |reader, context| decode_implementation_record(reader, limits, context))?;
-
-    let coherence = tables.coherence.decode_all(context, decode_value)?;
-
-    let coherence_by_implementation = coherence_record_indexes(&coherence);
-
-    for (index, implementation) in implementations.iter().enumerate() {
-        let expected = coherence_by_implementation
-            .get(&implementation.implementation.implementation)
-            .map_or(&[][..], Vec::as_slice);
-
-        if implementation.coherence != expected {
-            return Err(InterfaceValidationError::Malformed {
-                context: crate::InterfaceValidationContext::Record { section: section_tag, index: index as u64 },
-                cause: crate::InterfaceMalformedCause::DeclarationRule {
-                    rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::ImplementationCoherenceMismatch,
-                    subject: None,
-                },
-            });
-        }
-    }
-
-    semantics.implementations = implementations
-        .into_iter()
-        .map(|implementation| implementation.implementation)
-        .collect();
-
-    semantics.coherence = coherence.into();
+    semantics.implementations = tables.implementations.decode_all(context, decode_value)?.into();
+    semantics.conditional_overlaps = tables.conditional_overlaps.decode_all(context, decode_value)?.into();
 
     Ok(())
-}
-
-pub(super) fn decode_implementation_record(
-    reader: &mut WireReader<'_>,
-    limits: InterfaceValidationLimits,
-    context: &mut SemanticDecodeContext,
-) -> Result<DecodedImplementationRecord, InterfaceValidationError> {
-    let implementation = decode_value(reader, context)?;
-
-    let count = read_count(
-        reader,
-        limits,
-        InterfaceLimit::RecordCount,
-        crate::InterfaceValidationField::CoherenceIndex,
-    )?;
-
-    let mut coherence = context.allocate_items(reader, count)?;
-
-    for _ in 0..count {
-        coherence.push(read_u32(reader, crate::InterfaceValidationField::CoherenceIndex)?);
-    }
-
-    if let Some(pair) = coherence.windows(2).find(|pair| pair[0] >= pair[1]) {
-        return Err(crate::semantic::codec::malformed(
-            crate::InterfaceMalformedCause::OrderingViolation {
-                field: crate::InterfaceValidationField::CoherenceIndex,
-                previous: u64::from(pair[0]),
-                actual: u64::from(pair[1]),
-            },
-        ));
-    }
-
-    Ok(DecodedImplementationRecord { implementation, coherence })
 }
 
 pub(super) struct TargetRecordTables<'bytes> {

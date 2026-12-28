@@ -78,7 +78,7 @@ pub use section::{
     InterfaceSectionCompatibility, InterfaceSectionRevision, InterfaceSectionTag, ValidatedInterfaceSection,
 };
 pub use semantic::{
-    EncodedSemanticSection, ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract,
+    EncodedSemanticSection, ImplementationOutline, ImportedAbiDependency, ImportedCallFacts, ImportedCallableContract,
     ImportedCallableParameterDefault, ImportedCallableSignature, ImportedConstraint, ImportedDeclarationTemplate,
     ImportedDeclaredType, ImportedGenericDeclaration, ImportedGenericNeeds, ImportedImplementation,
     ImportedPredicateDefinition, ImportedRuntimeRequirement, ImportedSemanticRecord, ImportedSemantics,
@@ -86,7 +86,7 @@ pub use semantic::{
     InterfaceCallFacts, InterfaceCallableContract, InterfaceCallableInstance, InterfaceCallableInstanceId,
     InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
     InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateDispatch, InterfaceCheckedTemplateInputKind,
-    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceCoherenceRecord,
+    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConditionalOverlap,
     InterfaceConstantProjection, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
     InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceConstraint, InterfaceDeclarationTemplate,
     InterfaceDeclaredType, InterfaceGenericArgument, InterfaceGenericDeclaration, InterfaceGenericNeeds,

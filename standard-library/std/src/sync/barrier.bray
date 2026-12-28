@@ -1,12 +1,17 @@
 trusted module std.sync;
 
 using core.atomic;
+using std.format;
+using std.hash;
 using std.run;
 
+/// The part that a thread has in one round of a `Barrier`.
 @copy
 union BarrierWait
 {
+    /// The thread arrived last. Each round has one leader.
     Leader;
+    /// The thread waited for others.
     Follower;
 }
 
@@ -18,17 +23,48 @@ impl BarrierWaitEquatable = BarrierWait(Equatable<BarrierWait>)
     }
 }
 
+impl BarrierWaitHashable = BarrierWait(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        let leads: bool = self matches BarrierWait.Leader;
+
+        leads(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
+impl BarrierWaitFormat = BarrierWait(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let text: string = match self
+        {
+            case BarrierWait.Leader { yield "leader"; }
+            case BarrierWait.Follower { yield "follower"; }
+        };
+
+        return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
+    }
+}
+
 internal struct BarrierState
 {
     mut arrived: usize;
 }
 
+/// Lets a fixed number of threads wait for each other, as often as they want.
 struct Barrier
 {
     internal participants: usize;
     internal state: Mutex<BarrierState>;
     internal generation: core.atomic.Atomic<u32>;
 
+    /// Creates a barrier for this number of threads.
     const construct(participants: usize) -> Self
         requires(assert(participants > 0, "a barrier has at least one participant"))
     {
@@ -44,6 +80,7 @@ struct Barrier
         };
     }
 
+    /// Blocks the thread until all threads of the round are here.
     func wait() -> BarrierWait
     {
         let mut guard: MutexGuard<BarrierState> = self.state.lock();

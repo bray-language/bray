@@ -48,7 +48,6 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
     let predicate_definitions = renumber(records.predicate_definitions, &maps)?;
     let declared_types = renumber(records.declared_types, &maps)?;
     let implementations = renumber(records.implementations, &maps)?;
-    let coherence = renumber(records.coherence, &maps)?;
     let target_dependencies = renumber(records.target_dependencies, &maps)?;
     let abi_dependencies = renumber(records.abi_dependencies, &maps)?;
     let runtime_requirements = records.runtime_requirements.into_values();
@@ -72,7 +71,7 @@ pub(super) fn remap_selected_records(records: SelectedRecords) -> Result<Interfa
         )
         .with_declared_types(declared_types)
         .with_type_representations(type_representations)
-        .with_implementations(implementations, coherence)
+        .with_implementations(implementations, [])
         .with_target_dependencies(target_dependencies, abi_dependencies)
         .with_runtime_requirements(runtime_requirements))
 }

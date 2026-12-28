@@ -5,15 +5,14 @@ use bray_package_interface::{
     PackageInterfaceExportBundle, ValidatedPackageInterface, encode_package_interface,
 };
 use bray_symbols::{PackageIdentity, PredicateDefinitionState, ProductKind};
-use bray_testing::test_source_inputs;
 
-use crate::test_support::{FIELD_ORIGIN_ADDRESS_DECLARATIONS, MUTATED_ADDRESS_SOURCE_DECLARATIONS, package_version};
-use crate::{Compilation, CompilationRequest, DependencyInterfaceInput, PackageInterfaceExportRequest, WorkerBudget};
+use crate::test_support::{FIELD_ORIGIN_ADDRESS_DECLARATIONS, MUTATED_ADDRESS_SOURCE_DECLARATIONS};
+use crate::{DependencyInterfaceInput, WorkerBudget};
 
 use super::fixtures::{
     assert_execution_consumer_checks, compilation, compilation_from_sources,
     compilation_from_sources_for_product_with_platform_services_and_worker_budget, execution_consumer,
-    execution_dependency, export, with_execution,
+    execution_dependency, export, named_library, with_execution,
 };
 
 #[test]
@@ -1573,17 +1572,6 @@ fn execution_guarantees_follow_transitive_provider_dependencies() {
         "#,
     );
 
-    let package = PackageIdentity::try_new("example.wrapper").expect("fixture package identity must be valid");
-
-    let identity = bray_package_interface::PackageInterfaceIdentity::try_new(
-        package.clone(),
-        package_version(),
-        InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
-        bray_package_interface::InterfaceProductKind::Library,
-        "public",
-    )
-    .expect("fixture package interface identity must be valid");
-
     let source = r#"
         module api;
 
@@ -1596,13 +1584,7 @@ fn execution_guarantees_follow_transitive_provider_dependencies() {
         }
     "#;
 
-    let request = CompilationRequest::new(package, test_source_inputs("wrapper", [source]))
-        .with_dependency_interfaces([execution_dependency(&provider)])
-        .with_package_interface_export(PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)));
-
-    let wrapper = Compilation::load(request);
-
-    assert!(wrapper.check_diagnostics().is_empty(), "{:?}", wrapper.check_diagnostics());
+    let wrapper = named_library("example.wrapper", source, [execution_dependency(&provider)]);
 
     for include_provider in [true, false] {
         let mut dependencies = vec![execution_dependency(&wrapper)];

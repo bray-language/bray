@@ -1498,13 +1498,6 @@ mod tests {
     }
 
     fn resolver(surface: &crate::PackageInterfaceSurface) -> Resolver {
-        let keys = surface
-            .symbols()
-            .symbols()
-            .iter()
-            .map(|identity| identity.key().clone())
-            .collect();
-
         let symbols = surface
             .symbols()
             .symbols()
@@ -1538,7 +1531,7 @@ mod tests {
         )
         .expect("fixture `bray_symbols::SymbolKey::compiler_known_declaration` call must succeed");
 
-        Resolver::new(symbols, keys)
+        Resolver::new(symbols)
             .with_compiler_known(boolean_key, StructSymbolId::from_symbol_id(SymbolId::new(10_000)).into())
     }
 

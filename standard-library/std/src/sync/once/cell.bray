@@ -5,6 +5,7 @@ using core.memory;
 using std.memory;
 using internal std.sync.once;
 
+/// Holds a value that is stored once, by the first thread whose computation of it succeeds.
 struct Once<T>
     requires(trusted std.sync.once.valid(&self.instance))
 {

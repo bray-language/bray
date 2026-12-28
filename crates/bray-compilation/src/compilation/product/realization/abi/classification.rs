@@ -825,6 +825,41 @@ mod tests {
     }
 
     #[test]
+    fn only_arrays_of_numbers_travel_in_vector_registers() {
+        let source = "module app;
+            @layout(transparent) struct Bytes { values: [u8; 16]; }
+            @layout(transparent) struct Reals { values: [r32; 4]; }
+            @layout(transparent) struct Short { values: [u8; 8]; }
+            @layout(transparent) struct Wide { values: [u128; 1]; }
+            @layout(c) struct Words { first: u64; second: u64; }";
+
+        for native in [
+            NativeTarget::X86_64LinuxGnu,
+            NativeTarget::X86_64WindowsMsvc,
+            NativeTarget::Aarch64MacOs,
+        ] {
+            let compilation = source_compilation(source, native);
+            let target = CodegenTarget::for_native(native);
+
+            let vectors = source_structures(&compilation)
+                .into_iter()
+                .map(|ty| {
+                    let signature = classify(&compilation, &target, CallableAbi::Bray, [ty], ty);
+
+                    let CodegenParameterMapping::Direct { coercion: Some(coercion), .. } = &signature.parameters()[0]
+                    else {
+                        panic!("small values travel in registers: {signature:?}");
+                    };
+
+                    matches!(coercion.pieces(), [piece] if piece.scalar == CodegenAbiScalar::IntegerVector128)
+                })
+                .collect::<Vec<_>>();
+
+            assert_eq!(vectors, [true, true, false, false, false], "{native:?}");
+        }
+    }
+
+    #[test]
     fn opaque_storage_requires_known_register_classes_but_large_values_use_memory() {
         let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
 

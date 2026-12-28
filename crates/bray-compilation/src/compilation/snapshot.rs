@@ -360,7 +360,7 @@ fn reuse_fixed_cells(
 
     reuse!(imported_diagnostics, CompilationFactKey::ImportedDiagnostics);
 
-    reuse!(implementation_index, CompilationFactKey::ImplementationHeaderIndex);
+    reuse!(implemented_traits, CompilationFactKey::ImplementedTraits);
 
     reuse!(implementation_coherence, CompilationFactKey::ImplementationCoherence);
 
@@ -431,6 +431,10 @@ fn reuse_mapped_cells(
 
     reuse!(imported_executable_templates, |key| {
         CompilationFactKey::ImportedExecutableTemplate(*key)
+    });
+
+    reuse!(implementation_indexes, |key| {
+        CompilationFactKey::ImplementationHeaderIndex(*key)
     });
 
     reuse!(implementation_participation, |key| {

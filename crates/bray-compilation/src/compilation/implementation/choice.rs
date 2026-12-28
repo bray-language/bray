@@ -351,9 +351,9 @@ impl Compilation {
     ) -> Result<ImplementationInstanceId, FactQueryError> {
         let values = self.semantic_value_store()?;
         let context = self.binding_context(cancellation)?;
-        let participating = self.implementation_header_index(cancellation)?;
+        let participating = self.implementation_headers_with(implementation, cancellation)?;
 
-        let imported = match participating.value().header(implementation) {
+        let imported = match &participating {
             Some(_) => None,
             None => {
                 let key = context
@@ -367,7 +367,7 @@ impl Compilation {
 
         let header = imported
             .as_ref()
-            .or_else(|| participating.value().header(implementation))
+            .or_else(|| participating.as_ref()?.value().header(implementation))
             .unwrap_or_else(|| panic!("a stated implementation has a header: {implementation:?}"));
 
         let substitution = self

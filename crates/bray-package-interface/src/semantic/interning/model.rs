@@ -5,9 +5,9 @@ use bray_bound_tree::CheckedTemplate;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId, GenericDeclarationTemplate,
-    GenericOwnerId, GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationCoherenceEvidence,
-    ImplementationInstanceId, ImplementationSubject, ImplementationSymbolId, SemanticValueStore,
-    SemanticValueStoreError, SymbolKeyData, TraitApplicationId, TypeId,
+    GenericOwnerId, GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationInstanceId,
+    ImplementationSubject, ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError, SymbolKeyData,
+    TraitApplicationId, TypeId,
 };
 
 use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference};
@@ -24,9 +24,6 @@ use crate::semantic::model::{
 pub trait InterfaceSymbolResolver {
     /// Resolves one validated interface symbol reference.
     fn resolve(&self, reference: &InterfaceSymbolReference) -> Option<AnySymbolId>;
-
-    /// Resolves one validated interface symbol reference to its stable semantic identity.
-    fn symbol_key(&self, reference: &InterfaceSymbolReference) -> Option<bray_symbols::SymbolKey>;
 }
 
 /// Failure while publishing decoded interface semantics into a compilation.
@@ -40,8 +37,6 @@ pub enum InterfaceSemanticInternError {
     UnresolvedValueGraph,
     /// A generic substitution's arguments do not match its owner's parameters.
     InvalidSubstitution(GenericSubstitutionShapeError),
-    /// Coherence evidence names conflicting implementations under one stable key.
-    ConflictingCoherenceParticipant,
     /// The canonical semantic store rejected a decoded value.
     SemanticStore(SemanticValueStoreError),
 }
@@ -77,7 +72,6 @@ pub struct ImportedSemantics {
     pub(super) trait_refinements: Arc<[ImportedTraitRefinement]>,
     pub(super) generic_needs: Arc<[ImportedGenericNeeds]>,
     pub(super) implementations: Arc<[ImportedImplementation]>,
-    pub(super) coherence: Arc<[ImplementationCoherenceEvidence]>,
     pub(super) target_dependencies: Arc<[ImportedTargetProperty]>,
     pub(super) abi_dependencies: Arc<[ImportedAbiDependency]>,
     pub(super) runtime_requirements: Arc<[ImportedRuntimeRequirement]>,
@@ -174,7 +168,6 @@ pub struct ImportedImplementation {
     pub(super) implementation: ImplementationSymbolId,
     pub(super) subject: ImplementationSubject,
     pub(super) trait_application: Option<TraitApplicationId>,
-    pub(super) coherence: Option<ImplementationCoherenceEvidence>,
     pub(super) constraints: Arc<[CheckedConstraint]>,
     pub(super) target_dependencies: Arc<[bray_symbols::TargetDependency]>,
 }
@@ -193,11 +186,6 @@ impl ImportedImplementation {
     /// Returns the implemented trait application for trait implementations.
     pub const fn trait_application(&self) -> Option<TraitApplicationId> {
         self.trait_application
-    }
-
-    /// Returns the exported coherence set containing this trait implementation.
-    pub const fn coherence(&self) -> Option<&ImplementationCoherenceEvidence> {
-        self.coherence.as_ref()
     }
 
     /// Returns the implementation's checked generic constraints.
@@ -600,11 +588,6 @@ impl ImportedSemantics {
     /// Returns imported implementation surfaces in canonical order.
     pub fn implementations(&self) -> &[ImportedImplementation] {
         &self.implementations
-    }
-
-    /// Returns imported coherence semantics in canonical order.
-    pub fn coherence(&self) -> &[ImplementationCoherenceEvidence] {
-        &self.coherence
     }
 
     /// Returns imported target-property dependencies in canonical order.

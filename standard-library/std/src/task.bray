@@ -2,11 +2,13 @@ trusted module std.task;
 
 using std.run;
 
+/// Returns whether something asked this task to stop.
 func cancellation_requested() -> bool
 {
     return std.run.cancellation_requested();
 }
 
+/// Ends this task as cancelled when something asked it to stop. Cleanup always continues.
 async func checkpoint()
 {
     std.run.checkpoint();
@@ -14,6 +16,7 @@ async func checkpoint()
     return unit;
 }
 
+/// Lets other tasks run before this one continues.
 async func yield_now()
 {
     yield_current_task();

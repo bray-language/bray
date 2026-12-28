@@ -12,7 +12,10 @@ use bray_symbols::{
 use crate::test_support::source_function_body_key;
 use crate::{Compilation, CompilationRequest, DependencyInterfaceInput};
 
-use super::fixtures::{compilation, compilation_from_sources, execution_consumer, export, implementation_dependency};
+use super::fixtures::{
+    compilation, compilation_from_sources, execution_consumer, execution_dependency, export, implementation_dependency,
+    named_library,
+};
 
 #[test]
 fn imported_generic_references_preserve_declared_argument_counts() {
@@ -1181,6 +1184,16 @@ fn a_package_reports_the_overlap_that_its_own_implementation_makes() {
 
     bray_testing::assert_goal_state_diagnostic_outcome(provider.check_diagnostics(), None, "provider");
 
+    let overlaps = provider
+        .package_interface_export_bundle()
+        .and_then(|bundle| bundle.as_ref().ok())
+        .expect("the provider must export")
+        .semantics()
+        .conditional_overlaps()
+        .len();
+
+    assert_eq!(overlaps, 1, "only the constraint keeps the implementations apart");
+
     for (implementation, expected) in [
         ("", None),
         ("impl OwnMarked = Own(example.package.api.Marked) {}", None),
@@ -1206,5 +1219,72 @@ fn a_package_reports_the_overlap_that_its_own_implementation_makes() {
             usize::from(expected.is_some()),
             "{source}"
         );
+    }
+}
+
+#[test]
+fn a_package_reports_the_overlap_that_another_imported_package_makes() {
+    let provider = compilation_from_sources([
+        "
+        module api;
+
+        trait Marked {}
+        trait Shown {}
+
+        struct Buffer<T>
+        {
+            value: T;
+        }
+        ",
+        "
+        module rules;
+
+        using api;
+
+        impl MarkedShown = T(api.Shown) with(T: api.Marked) {}
+        impl BufferShown = api.Buffer<T>(api.Shown) {}
+        ",
+    ]);
+
+    // It doesn't use the module with the rules, so they don't participate in it.
+    let marking = named_library(
+        "example.marking",
+        "
+        module api;
+
+        using example.package.api;
+
+        struct Own { value: usize; }
+
+        impl BufferMarked = example.package.api.Buffer<Own>(example.package.api.Marked) {}
+        ",
+        [execution_dependency(&provider)],
+    );
+
+    for (using, expected) in [
+        ("", None),
+        (
+            "using example.marking.api;",
+            Some(DiagnosticKind::CheckingOverlappingImplementation),
+        ),
+    ] {
+        let source = format!("module app; using example.package.rules; {using}");
+
+        let consumer = crate::test_support::compilation_with_dependencies(
+            &source,
+            [
+                execution_dependency(&provider),
+                execution_dependency(&marking),
+            ],
+        );
+
+        let overlaps = consumer
+            .check_diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.kind())
+            .filter(|kind| *kind != DiagnosticKind::BindingUnusedUsing)
+            .collect::<Vec<_>>();
+
+        assert_eq!(overlaps, Vec::from_iter(expected), "{source}");
     }
 }

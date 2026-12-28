@@ -215,9 +215,6 @@ pub(crate) fn format_english_interface_semantic_problem(
         Problem::SubstitutionOrdinalOverflow => {
             "a generic substitution has more parameters than its ordinals can represent".to_owned()
         }
-        Problem::ConflictingCoherenceParticipant => {
-            "coherence evidence names conflicting implementations under one key".to_owned()
-        }
         Problem::SemanticContent(problem) => format_english_semantic_content_problem(problem),
     }
 }

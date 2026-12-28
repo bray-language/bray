@@ -187,15 +187,6 @@ impl crate::InterfaceSymbolResolver for ImportedInterfaceSymbolResolver<'_> {
 
         self.symbols.symbol_by_external_key(&key)
     }
-
-    fn symbol_key(&self, reference: &InterfaceSymbolReference) -> Option<bray_symbols::SymbolKey> {
-        if let InterfaceSymbolReference::CompilerKnown(reference) = reference {
-            // Compiler-known keys are Arc-backed and imported templates retain the identity.
-            return self.resolve_compiler_known(reference).map(|_| reference.key().clone());
-        }
-
-        self.resolve_external_key(reference).ok().map(bray_symbols::SymbolKey::external)
-    }
 }
 
 fn package_index<'surface>(
@@ -510,11 +501,6 @@ mod tests {
         assert_eq!(
             crate::InterfaceSymbolResolver::resolve(&resolver, &compiler_known_reference),
             Some(symbol)
-        );
-
-        assert_eq!(
-            crate::InterfaceSymbolResolver::symbol_key(&resolver, &compiler_known_reference),
-            Some(function_key)
         );
 
         assert_eq!(

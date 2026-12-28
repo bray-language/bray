@@ -46,7 +46,10 @@ fn renumber<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
 fn unexpected_package_table(fragment: &InterfaceSemantics) -> Option<InterfaceSemanticTableKind> {
     [
         (!fragment.implementations.is_empty(), InterfaceSemanticTableKind::Implementation),
-        (!fragment.coherence.is_empty(), InterfaceSemanticTableKind::Coherence),
+        (
+            !fragment.conditional_overlaps.is_empty(),
+            InterfaceSemanticTableKind::ConditionalOverlap,
+        ),
         (
             !fragment.target_dependencies.is_empty(),
             InterfaceSemanticTableKind::TargetDependency,

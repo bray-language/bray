@@ -887,13 +887,6 @@ mod tests {
     }
 
     fn resolver(surface: &crate::PackageInterfaceSurface) -> Resolver {
-        let keys = surface
-            .symbols()
-            .symbols()
-            .iter()
-            .map(|identity| identity.key().clone())
-            .collect();
-
         let symbols = surface
             .symbols()
             .symbols()
@@ -918,7 +911,7 @@ mod tests {
             })
             .collect();
 
-        Resolver::new(symbols, keys)
+        Resolver::new(symbols)
     }
 
     fn decode_owned(

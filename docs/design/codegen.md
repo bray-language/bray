@@ -39,7 +39,8 @@ and reuse. Stable co-placement groups preserve required relationships, and stabl
 timing-dependent partition decisions.
 
 A function whose callers are all in one unit joins that unit, up to a work bound. The backend can then inline it
-wherever the unit boundaries fall. Exported functions stay selectable on their own.
+wherever the unit boundaries fall. Exported functions stay selectable on their own, and so do the functions of the
+standard library that generated code calls.
 
 An optimized unit also receives copies of the small functions that it calls in other units. The backend uses a copy only
 to inline it. A function that no other unit refers to is local to its unit, so the backend can remove it after inlining.
