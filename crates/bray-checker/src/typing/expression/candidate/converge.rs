@@ -478,9 +478,16 @@ where
     // The selection of an operation reports its own error, and gives the operation a type with an error.
     let has_failed_operation = |id| input.evidence_of(id).any(|ty| request.semantic_values().type_has_error(ty));
 
+    // The callee of a call has no type of its own when the call decides it, as for a generic method. A call with a type
+    // has no error in its callee.
+    let has_reported_callee = |id| match request.view().expression(id) {
+        Some(BoundExpression::Call(call)) => is_recovered(id) && has_reported_name(call.callee()),
+        _ => false,
+    };
+
     call_arguments(request, prepared).any(|argument| {
         has_reported_name(argument)
-            || matches!(request.view().expression(argument), Some(BoundExpression::Call(call)) if has_reported_name(call.callee()))
+            || has_reported_callee(argument)
             || is_recovered(argument)
                 && (names_any(request, argument, untyped_names)
                     || has_reported_part(request, argument, errors())
