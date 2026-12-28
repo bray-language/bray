@@ -70,6 +70,16 @@ exact completed prefix when a transfer fails. Reaching the end of a stream befor
 a `BrokenStream` failure with that same exact progress. A stream result that claims more bytes than the offered range is
 an invalid transfer failure.
 
+`Reader.read_all` returns all bytes up to the end of the stream. `BufferedReader.read_line` returns the bytes of the next
+line without its line ending, or `none` at the end of the stream. A line ends with `\n` or `\r\n`. A `\r` that no `\n`
+follows belongs to the line. An empty line is an empty buffer. A last line without a line ending is returned like any
+other. Both operations hold their result in memory, so a stream or a line without an end can use up all of it. When the
+source fails, the bytes that were read for the result are lost, and `transferred` is their number.
+
+`std.io.copy` moves all bytes up to the end of a reader to a writer and returns their number. It does not flush the
+writer. When either side fails, `transferred` is the number of bytes that the writer accepted. These operations have
+asynchronous forms with the same rules.
+
 Buffered readers and writers use one owned fixed-capacity staging area. Small writes coalesce until the staging area
 must be drained or the caller explicitly flushes. Draining staged bytes does not flush the underlying resource. A write
 at least as large as the staging capacity bypasses an empty staging area and transfers directly from the caller's
@@ -78,10 +88,10 @@ transfers directly into the caller's borrowed slice. These rules apply equally t
 Bulk staging transfers use the standard memory copy operations, while direct transfers add no intermediate allocation
 or full-payload copy.
 
-Buffered construction returns the supplied source or sink alongside `IoError` on failure. `into_sink` and
-`into_sink_async` flush before transferring the sink. On failure, they return the buffered writer alongside
-`IoError`. The returned writer retains the remaining buffered bytes and the sink's updated state, so retry continues
-after the committed prefix.
+`into_source` ends a buffered reader and returns its source. Bytes that the reader has staged are lost. `into_sink` and
+`into_sink_async` flush a buffered writer, end it and return its sink. When the flush fails, they return the error, and
+the staged bytes are lost. A program that wants to try again calls `flush` first. A failed flush keeps the staged bytes
+that the sink did not accept, so the next flush continues after them.
 
 When a buffered writer ends while it still holds staged bytes, its end returns an error and the bytes are lost. An
 [unfinished](lifecycle/finalization.md) writer can't end on a successful exit. `finish` and `finish_async` consume the

@@ -1,0 +1,88 @@
+trusted module std.io;
+
+using std.bytes;
+
+/// Moves all bytes up to the end of `source` to `destination` and returns their number.
+///
+/// It doesn't flush the destination. When the source or the destination fails, `transferred` in the error is the number
+/// of bytes that the destination accepted.
+func copy<Source, Destination>(source: &mut Source, destination: &mut Destination) -> Result<u64, IoError>
+    with(Source: Reader, Destination: Writer)
+{
+    let mut buffer: std.bytes.Buffer = zeroed_buffer(BUFFER_CAPACITY);
+    let mut copied: usize = 0;
+
+    loop
+    {
+        let result: Result<usize, IoError> = source.read(buffer.as_slice_mut());
+
+        let (count, failure): (usize, IoError?) = match consume advance_transfer(
+            result = result,
+            completed = 0,
+            remaining = BUFFER_CAPACITY,
+            require_progress = false,
+        )
+        {
+            case Ok(count) { yield (count, none); }
+            case Error(error) { yield (error.transferred, error); }
+        };
+
+        match consume destination.write_all(&buffer.as_slice()[0..count])
+        {
+            case Ok(_) { copied += count; }
+            case Error(error) { return Error(prefixed_error(error, prefix = copied)); }
+        }
+
+        if let ?error = failure
+        {
+            return Error(transferred_error(error, transferred = copied));
+        }
+
+        if count == 0
+        {
+            return Ok(copied as u64);
+        }
+    }
+}
+
+/// Moves all bytes up to the end of `source` to `destination` and returns their number, as `copy` does.
+///
+/// A cancellation can lose bytes that were read but not written yet.
+async func copy_async<Source, Destination>(source: &mut Source, destination: &mut Destination) -> Result<u64, IoError>
+    with(Source: AsyncReader, Destination: AsyncWriter)
+{
+    let mut buffer: std.bytes.Buffer = zeroed_buffer(BUFFER_CAPACITY);
+    let mut copied: usize = 0;
+
+    loop
+    {
+        let result: Result<usize, IoError> = await source.read_async(buffer.as_slice_mut());
+
+        let (count, failure): (usize, IoError?) = match consume advance_transfer(
+            result = result,
+            completed = 0,
+            remaining = BUFFER_CAPACITY,
+            require_progress = false,
+        )
+        {
+            case Ok(count) { yield (count, none); }
+            case Error(error) { yield (error.transferred, error); }
+        };
+
+        match consume await destination.write_all_async(&buffer.as_slice()[0..count])
+        {
+            case Ok(_) { copied += count; }
+            case Error(error) { return Error(prefixed_error(error, prefix = copied)); }
+        }
+
+        if let ?error = failure
+        {
+            return Error(transferred_error(error, transferred = copied));
+        }
+
+        if count == 0
+        {
+            return Ok(copied as u64);
+        }
+    }
+}

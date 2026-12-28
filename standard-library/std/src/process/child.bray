@@ -39,6 +39,15 @@ impl ChildErrorKindEquatable = ChildErrorKind(Equatable<ChildErrorKind>)
     }
 }
 
+impl ChildErrorKindHashable = ChildErrorKind(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        child_error_tag(&self)(std.hash.Hashable<Sink>).contribute(sink);
+    }
+}
+
 internal func child_error_tag(pos kind: &ChildErrorKind) -> u8
 {
     return match kind
@@ -85,6 +94,16 @@ impl ChildErrorEquatable = ChildError(Equatable<ChildError>)
     func equals(pos rhs: &ChildError) -> bool
     {
         return self.kind == rhs.kind && self.io == rhs.io;
+    }
+}
+
+impl ChildErrorHashable = ChildError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.io(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 

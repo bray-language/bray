@@ -1,5 +1,6 @@
 trusted module std.io;
 
+using std.bytes;
 using std.memory;
 
 trait Reader
@@ -43,6 +44,15 @@ trait Reader
 
         return Ok(unit);
     }
+
+    /// Returns all bytes up to the end of the input.
+    ///
+    /// They are in memory at once, so an endless input uses up all of it. An error loses the bytes that were read
+    /// before it, and `transferred` is their number.
+    mut func read_all() -> Result<std.bytes.Buffer, IoError>
+    {
+        return read_rest<Self>(&mut self, expected = 0);
+    }
 }
 
 trait AsyncReader
@@ -73,6 +83,83 @@ trait AsyncReader
         }
 
         return Ok(unit);
+    }
+
+    /// Returns all bytes up to the end of the input, as `read_all` does. A cancellation loses the bytes that were
+    /// read before.
+    mut async func read_all_async() -> Result<std.bytes.Buffer, IoError>
+    {
+        let mut content: std.bytes.Buffer = std.bytes.Buffer();
+        let mut filled: usize = 0;
+
+        // Some files of the system return their content only to the first read, so that read is never small.
+        content.resize(new_length = BUFFER_CAPACITY);
+
+        loop
+        {
+            let remaining: &mut [u8] = &mut content.as_slice_mut()[filled..];
+            let length: usize = remaining.length();
+
+            let next: usize = try advance_transfer(
+                result = await self.read_async(remaining),
+                completed = filled,
+                remaining = length,
+                require_progress = false,
+            );
+
+            if next == filled
+            {
+                content.truncate(new_length = filled);
+
+                return Ok(content);
+            }
+
+            filled = next;
+
+            if filled == content.length()
+            {
+                content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY);
+            }
+        }
+    }
+}
+
+/// Reads everything that is left. `expected` is a guess of its length and only saves work.
+internal func read_rest<Source>(pos source: &mut Source, expected: usize) -> Result<std.bytes.Buffer, IoError>
+    with(Source: Reader)
+{
+    let mut content: std.bytes.Buffer = std.bytes.Buffer();
+    let mut filled: usize = 0;
+
+    // Some files of the system return their content only to the first read, so that read is never small. One more byte
+    // than expected shows the end without another growth.
+    content.resize(new_length = expected + BUFFER_CAPACITY);
+
+    loop
+    {
+        let remaining: &mut [u8] = &mut content.as_slice_mut()[filled..];
+        let length: usize = remaining.length();
+
+        let next: usize = try advance_transfer(
+            result = source.read(remaining),
+            completed = filled,
+            remaining = length,
+            require_progress = false,
+        );
+
+        if next == filled
+        {
+            content.truncate(new_length = filled);
+
+            return Ok(content);
+        }
+
+        filled = next;
+
+        if filled == content.length()
+        {
+            content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY);
+        }
     }
 }
 
@@ -107,11 +194,11 @@ internal func copy_buffered_bytes<Source>(pos reader: &mut BufferedReader<Source
     return copied;
 }
 
-internal func buffered_read_result<Source>(
+/// Takes over the bytes that the source put into the empty storage of the reader.
+internal func refill<Source>(
     pos reader: &mut BufferedReader<Source>,
-    pos destination: &mut [u8],
     result: Result<usize, IoError>,
-) -> Result<usize, IoError>
+) -> Result<unit, IoError>
 {
     let capacity: usize = reader.capacity;
 
@@ -127,7 +214,7 @@ internal func buffered_read_result<Source>(
             reader.start = 0;
             reader.length = transferred;
 
-            return Ok(copy_buffered_bytes(reader, destination));
+            return Ok(unit);
         }
         case Error(error)
         {
@@ -139,9 +226,55 @@ internal func buffered_read_result<Source>(
             reader.start = 0;
             reader.length = error.transferred;
 
-            let copied: usize = copy_buffered_bytes(reader, destination);
+            return Error(error);
+        }
+    }
+}
 
-            return Error(transferred_error(error, transferred = copied));
+internal func buffered_read_result<Source>(
+    pos reader: &mut BufferedReader<Source>,
+    pos destination: &mut [u8],
+    result: Result<usize, IoError>,
+) -> Result<usize, IoError>
+{
+    let refilled: Result<unit, IoError> = refill(&mut reader.*, result = result);
+    let copied: usize = copy_buffered_bytes(reader, destination);
+
+    match consume refilled
+    {
+        case Ok(_) { return Ok(copied); }
+        case Error(error) { return Error(transferred_error(error, transferred = copied)); }
+    }
+}
+
+/// Moves the staged bytes of the current line to `line`. Returns whether the line is complete.
+internal func take_line_part<Source>(pos reader: &mut BufferedReader<Source>, line: &mut std.bytes.Buffer) -> bool
+{
+    let staged: &[u8] = &reader.storage.as_slice()[reader.start..reader.length];
+
+    match std.bytes.find(staged, 10)
+    {
+        case ?end
+        {
+            line.append(&staged[0..end]);
+            reader.start += end + 1;
+
+            let bytes: &[u8] = line.as_slice();
+            let length: usize = bytes.length();
+
+            if length > 0 && bytes[length - 1] == 13
+            {
+                line.truncate(new_length = length - 1);
+            }
+
+            return true;
+        }
+        case none
+        {
+            line.append(staged);
+            reader.start = reader.length;
+
+            return false;
         }
     }
 }
@@ -230,9 +363,75 @@ internal async func read_buffered_async<Source>(
 
 impl BufferedReader<Source>
 {
+    /// Ends the reader and returns its source. Bytes that the reader has staged are lost.
     consume func into_source() -> Source
     {
         return self.source;
+    }
+
+    /// Returns the bytes of the next line without its line ending, or `none` at the end of the input.
+    ///
+    /// Both `\n` and `\r\n` end a line. The last line doesn't need an ending. The whole line is in memory, so an input
+    /// without line endings can use up all of it. An error loses the bytes of the line that were read before it, and
+    /// `transferred` is their number.
+    mut func read_line() -> Result<std.bytes.Buffer?, IoError>
+        with(Source: Reader)
+    {
+        let mut line: std.bytes.Buffer = std.bytes.Buffer();
+
+        while !take_line_part(&mut self, line = &mut line)
+        {
+            let result: Result<usize, IoError> = self.source.read(self.storage.as_slice_mut());
+
+            match consume refill(&mut self, result = result)
+            {
+                case Ok(_) {}
+                case Error(error) { return Error(transferred_error(error, transferred = line.length())); }
+            }
+
+            if self.length == 0
+            {
+                if line.length() == 0
+                {
+                    return Ok(none);
+                }
+
+                break;
+            }
+        }
+
+        return Ok(line);
+    }
+
+    /// Returns the bytes of the next line without its line ending, as `read_line` does. A cancellation loses the
+    /// bytes of the line that were read before.
+    mut async func read_line_async() -> Result<std.bytes.Buffer?, IoError>
+        with(Source: AsyncReader)
+    {
+        let mut line: std.bytes.Buffer = std.bytes.Buffer();
+
+        while !take_line_part(&mut self, line = &mut line)
+        {
+            let result: Result<usize, IoError> = await self.source.read_async(self.storage.as_slice_mut());
+
+            match consume refill(&mut self, result = result)
+            {
+                case Ok(_) {}
+                case Error(error) { return Error(transferred_error(error, transferred = line.length())); }
+            }
+
+            if self.length == 0
+            {
+                if line.length() == 0
+                {
+                    return Ok(none);
+                }
+
+                break;
+            }
+        }
+
+        return Ok(line);
     }
 }
 

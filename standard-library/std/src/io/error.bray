@@ -1,6 +1,7 @@
 trusted module std.io;
 
 using std.format;
+using std.hash;
 
 @copy
 union IoErrorKind
@@ -24,6 +25,15 @@ impl IoErrorKindEquatable = IoErrorKind(Equatable<IoErrorKind>)
     func equals(pos rhs: &IoErrorKind) -> bool
     {
         return error_kind_tag(&self) == error_kind_tag(rhs);
+    }
+}
+
+impl IoErrorKindHashable = IoErrorKind(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        error_kind_tag(&self)(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
@@ -88,6 +98,17 @@ impl IoErrorEquatable = IoError(Equatable<IoError>)
     func equals(pos rhs: &IoError) -> bool
     {
         return self.kind == rhs.kind && self.platform_code == rhs.platform_code && self.transferred == rhs.transferred;
+    }
+}
+
+impl IoErrorHashable = IoError(std.hash.Hashable<Sink>)
+    with(Sink: std.hash.HashSink)
+{
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.kind(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.platform_code(std.hash.Hashable<Sink>).contribute(&mut sink.*);
+        self.transferred(std.hash.Hashable<Sink>).contribute(sink);
     }
 }
 
