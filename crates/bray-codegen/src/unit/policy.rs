@@ -155,25 +155,26 @@ pub struct CodegenPartitionPolicy {
 }
 
 impl CodegenPartitionPolicy {
-    /// Policy used for balanced native compilation without backend optimization.
+    /// Policy for native compilation without backend optimization.
+    ///
+    /// Each unit has a fixed cost in the backend and the linker, so small units waste time. With large units, a small
+    /// program has too few of them to keep every core busy.
     pub const NATIVE_BALANCED: Self = Self {
         identity: 1,
         revision: 4,
         cost_model_revision: MIR_STRUCTURE_COST_MODEL_REVISION,
-        lower_bound: CodegenWork::new(1_024),
-        target_work: CodegenWork::new(2_048),
-        upper_bound: CodegenWork::new(4_096),
-        call_group_bound: CodegenWork::new(4_096),
+        lower_bound: CodegenWork::new(2_048),
+        target_work: CodegenWork::new(4_096),
+        upper_bound: CodegenWork::new(8_192),
+        call_group_bound: CodegenWork::new(8_192),
         copied_definition_bound: CodegenWork::new(0),
         least_copied_work: CodegenWork::new(0),
     };
 
-    /// Policy for native compilation that the backend optimizes. It keeps more calls inside one unit.
+    /// Policy for native compilation that the backend optimizes. It copies small functions into units that call them.
     pub const NATIVE_OPTIMIZED: Self = Self {
         identity: 3,
         revision: 2,
-        upper_bound: CodegenWork::new(8_192),
-        call_group_bound: CodegenWork::new(8_192),
         copied_definition_bound: CodegenWork::new(160),
         ..Self::NATIVE_BALANCED
     };

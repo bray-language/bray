@@ -34,8 +34,8 @@ struct ProductSymbol {
     name: BinarySymbolName,
     linkage: CodegenLinkage,
     native_entry: Option<CodegenNativeEntryMapping>,
-    /// Whether the definition turns a panic into an outcome that native code can handle.
-    native_outcome_boundary: bool,
+    /// The runtime roles that the definition needs.
+    runtime_roles: BTreeSet<RuntimeAbiRole>,
     static_definition: Option<(BinarySymbolName, bray_symbols::NativeSymbolBinding)>,
 }
 
@@ -133,16 +133,6 @@ impl Compilation {
             .map(NativeDemand::native_runtime_role)
             .collect::<BTreeSet<_>>();
 
-        for instance in graph.instances() {
-            let key = instance.key();
-
-            demands.extend(
-                demanded_runtime_references_for_mir(instance.mir())
-                    .into_iter()
-                    .map(|reference| NativeDemand::runtime_role(key.clone(), reference.role())),
-            );
-        }
-
         let roots = graph.roots().iter().cloned().collect::<BTreeSet<_>>();
 
         let native_target = bray_target::NativeTarget::for_identity(target.identity())
@@ -177,11 +167,10 @@ impl Compilation {
 
         for (key, symbol) in keys.into_iter().zip(symbols) {
             demands.extend(
-                mapped_symbol_runtime_roles(
-                    symbol.native_entry.as_ref().map(CodegenNativeEntryMapping::kind),
-                    symbol.native_outcome_boundary,
-                )
-                .map(|role| NativeDemand::runtime_role(key.clone(), role)),
+                symbol
+                    .runtime_roles
+                    .into_iter()
+                    .map(|role| NativeDemand::runtime_role(key.clone(), role)),
             );
 
             if symbol.linkage == CodegenLinkage::Import {
@@ -363,11 +352,21 @@ impl Compilation {
             None => None,
         };
 
+        let runtime_roles = instance
+            .into_iter()
+            .flat_map(|instance| demanded_runtime_references_for_mir(instance.mir()))
+            .map(|reference| reference.role())
+            .chain(mapped_symbol_runtime_roles(
+                native_entry.as_ref().map(CodegenNativeEntryMapping::kind),
+                native_outcome_boundary,
+            ))
+            .collect();
+
         Ok(ProductSymbol {
             name,
             linkage,
             native_entry,
-            native_outcome_boundary,
+            runtime_roles,
             static_definition,
         })
     }

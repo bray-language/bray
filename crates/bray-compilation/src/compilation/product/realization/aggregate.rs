@@ -7,7 +7,8 @@ use bray_codegen::{
 };
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_symbols::{
-    BorrowKind, GenericSubstitutionId, IntegerConstant, NamedTypeSymbolId, StructSymbolId, TypeData, TypeId,
+    BorrowKind, DeclaredLayoutMode, GenericSubstitutionId, IntegerConstant, NamedTypeSymbolId, StructSymbolId,
+    TypeData, TypeId,
 };
 use bray_target::{TargetAtomicRepresentation, TargetLayoutContract, TargetValueLayout};
 
@@ -39,19 +40,7 @@ impl Compilation {
             panic!("checked native UnresolvedType contract failed: {:?}", ty);
         };
 
-        let tag = representation.value().union_tag_type();
-
-        if let Some(tag) = tag {
-            self.codegen_type(tag, realization)?;
-        }
-
-        let tag_layout = tag.map(|tag| sized_layout(realization.mappings, tag)).transpose()?;
-
         let packing = representation.value().packing().and_then(NonZeroU64::new);
-
-        let tag_alignment = tag_layout
-            .map(|layout| packed_alignment(layout.alignment(), packing))
-            .unwrap_or(NonZeroU64::MIN);
 
         let mut payload_alignment = NonZeroU64::MIN;
         let mut payload_size = 0_u64;
@@ -98,6 +87,23 @@ impl Compilation {
             payload_size = payload_size.max(size);
             variants.push((variant.variant(), fields));
         }
+
+        let tag = match representation.value().union_tag_type() {
+            Some(tag) if representation.value().layout() == DeclaredLayoutMode::Default && packing.is_none() => {
+                Some(self.tag_before_payload(tag, payload_alignment, realization)?)
+            }
+            tag => tag,
+        };
+
+        if let Some(tag) = tag {
+            self.codegen_type(tag, realization)?;
+        }
+
+        let tag_layout = tag.map(|tag| sized_layout(realization.mappings, tag)).transpose()?;
+
+        let tag_alignment = tag_layout
+            .map(|layout| packed_alignment(layout.alignment(), packing))
+            .unwrap_or(NonZeroU64::MIN);
 
         let payload_offset = align_to(tag_layout.map_or(0, TargetValueLayout::size), payload_alignment)
             .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
@@ -158,6 +164,32 @@ impl Compilation {
             },
         )
         .with_unused_patterns(unused))
+    }
+
+    /// Returns the type of a tag that fills the bytes in front of the payload, as far as one integer can.
+    ///
+    /// With padding behind the tag, LLVM moves each value in small pieces, and reading a piece together with its
+    /// neighbor right after writing both makes the processor wait. The value doesn't grow, because the payload has to
+    /// start at a multiple of its alignment either way.
+    fn tag_before_payload(
+        &self,
+        tag: TypeId,
+        payload_alignment: NonZeroU64,
+        realization: &mut CodegenTypeRealization<'_>,
+    ) -> Result<TypeId, CodegenPreparationError> {
+        self.codegen_type(tag, realization)?;
+
+        if payload_alignment.get() <= sized_layout(realization.mappings, tag)?.size() {
+            return Ok(tag);
+        }
+
+        let role = match payload_alignment.get() {
+            2 => RepresentationRole::ScalarU16,
+            4 => RepresentationRole::ScalarU32,
+            _ => RepresentationRole::ScalarU64,
+        };
+
+        Ok(self.compiler_known_type(role)?)
     }
 
     pub(super) fn codegen_indirection_type(
@@ -286,16 +318,25 @@ impl Compilation {
             .with_unused_patterns(rest));
         }
 
-        let present = self.compiler_known_type(RepresentationRole::ScalarBool)?;
+        let boolean = self.compiler_known_type(RepresentationRole::ScalarBool)?;
+        let alignment = sized_layout(realization.mappings, element)?.alignment();
+        let present = self.tag_before_payload(boolean, alignment, realization)?;
 
-        self.codegen_aggregate_type(
+        let mapping = self.codegen_aggregate_type(
             ty,
             [(None, present), (None, element)],
             TargetLayoutContract::Default,
             None,
             None,
             realization,
-        )
+        )?;
+
+        if present == boolean {
+            return Ok(mapping);
+        }
+
+        // The state is 0 or 1, so a nullable of this one can use every other value.
+        Ok(mapping.with_unused_patterns(values_above(1, &realization.mappings[&present])))
     }
 
     pub(super) fn codegen_string_type(
@@ -592,15 +633,19 @@ fn with_unused_lengths(mapping: CodegenTypeMapping, target: &CodegenTarget) -> C
 
 /// Returns the values of a union's tag that name no variant.
 fn unused_tags(tag: &CodegenTypeMapping, variants: &[CodegenUnionVariantLayout]) -> Option<CodegenUnusedPatterns> {
-    let (CodegenTypeKind::UnsignedInteger(width) | CodegenTypeKind::SignedInteger(width)) = tag.kind() else {
-        return None;
-    };
-
     // The bits of a negative tag are above those of every other value.
     let last = variants
         .iter()
         .map(|variant| variant.tag().and_then(IntegerConstant::to_u64))
         .try_fold(0, |last, tag| Some(last.max(tag?)))?;
+
+    values_above(last, tag)
+}
+
+fn values_above(last: u64, integer: &CodegenTypeMapping) -> Option<CodegenUnusedPatterns> {
+    let (CodegenTypeKind::UnsignedInteger(width) | CodegenTypeKind::SignedInteger(width)) = integer.kind() else {
+        return None;
+    };
 
     CodegenUnusedPatterns::above(last, *width)
 }
