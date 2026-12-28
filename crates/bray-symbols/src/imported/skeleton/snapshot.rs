@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use crate::collection::TypedSymbolRecords;
-use crate::provider::symbol_key_from_provider;
+use crate::provider::{containing_symbol_from_provider, symbol_key_from_provider};
 use crate::record::for_each_declaration_symbol;
 use crate::{
     AnySymbolId, CallableParameterDefaultProviderSymbol, CallableParameterDefaultProviderSymbolId, ExternalSymbolKey,
@@ -139,11 +139,7 @@ macro_rules! define_imported_symbol_skeleton {
 
             /// Returns an imported symbol's immediate semantic owner.
             pub fn containing_symbol(&self, symbol: AnySymbolId) -> Option<AnySymbolId> {
-                let crate::SymbolKeyData::External(key) = self.symbol_key(symbol)?.data() else {
-                    return None;
-                };
-
-                self.symbol_by_external_key(key.owner()?)
+                containing_symbol_from_provider(self, symbol)
             }
 
             /// Returns whether recovery contributed to an imported symbol's public surface.
