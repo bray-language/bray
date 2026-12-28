@@ -7,5 +7,7 @@ use std::process::ExitCode;
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    bray_codegen_llvm::exit_on_panic();
+
     bray_driver::run(std::env::args_os())
 }

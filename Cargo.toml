@@ -110,10 +110,17 @@ codegen-units = 16
 
 # The compiler as users get it. Whole-program link-time optimization makes it much faster, but every build takes minutes.
 # Keep it out of `release`, which also builds the native archives that Bray programs link.
+# A panic is a compiler bug that nothing recovers from. Without the code that unwinds it, the compiler is smaller and faster.
 [profile.dist]
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+panic = "abort"
+
+# The language server as users get it. It contains a panic to one request, which needs unwinding.
+[profile.dist-server]
+inherits = "dist"
+panic = "unwind"
 
 # The task harness has little analysis work and benefits from cheap rebuilds.
 [profile.test.package.xtask]

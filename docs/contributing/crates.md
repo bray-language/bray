@@ -103,6 +103,7 @@ Compiler libraries and installed Bray tools.
 
 - `bray-codegen-llvm`
     - LLVM-specific target realization, MIR translation, optimization, verification, and artifact serialization.
+    - Ending the compiler safely on a panic, while other threads still use LLVM.
 
 - `bray-emitter`
     - Artifact planning, serialization coordination, staging, publication, bookkeeping, and link-plan construction.
