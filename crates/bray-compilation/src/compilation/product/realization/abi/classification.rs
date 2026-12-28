@@ -860,6 +860,54 @@ mod tests {
     }
 
     #[test]
+    fn bray_functions_pass_two_scalars_in_two_registers() {
+        let source = "module app;
+            struct Pair { flag: u8; value: u32; }
+            struct Mixed { flag: bool; value: r32; }
+            struct Optional { value: u16?; }
+            struct Three { first: u16; second: u16; third: u16; }
+            struct Group { values: [u8; 4]; }";
+
+        for native in [
+            NativeTarget::X86_64LinuxGnu,
+            NativeTarget::X86_64WindowsMsvc,
+            NativeTarget::Aarch64MacOs,
+        ] {
+            let compilation = source_compilation(source, native);
+            let target = CodegenTarget::for_native(native);
+
+            let scalars = source_structures(&compilation)
+                .into_iter()
+                .map(|ty| {
+                    let signature = classify(&compilation, &target, CallableAbi::Bray, [ty], ty);
+
+                    let CodegenResultMapping::Direct { coercion: Some(coercion), .. } = signature.result() else {
+                        panic!("small values travel in registers: {signature:?}");
+                    };
+
+                    let mut scalars = coercion.pieces().iter().map(|piece| piece.scalar).collect::<Vec<_>>();
+
+                    scalars.sort_unstable();
+
+                    scalars
+                })
+                .collect::<Vec<_>>();
+
+            assert_eq!(
+                scalars,
+                [
+                    vec![integer(8), integer(32)],
+                    vec![integer(8), CodegenAbiScalar::Float32],
+                    vec![integer(8), integer(16)],
+                    vec![integer(48)],
+                    vec![integer(32)],
+                ],
+                "{native:?}"
+            );
+        }
+    }
+
+    #[test]
     fn opaque_storage_requires_known_register_classes_but_large_values_use_memory() {
         let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
 

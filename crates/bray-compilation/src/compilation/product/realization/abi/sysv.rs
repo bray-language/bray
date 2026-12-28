@@ -55,6 +55,12 @@ pub(super) fn coercion(
         return Ok(None);
     }
 
+    if abi == CallableAbi::Bray
+        && let Some(pieces) = scalar_pair(ty, mappings)
+    {
+        return Ok(Some(CodegenAggregateCoercion::new(pieces)));
+    }
+
     let pieces = classes
         .into_iter()
         .enumerate()
@@ -162,6 +168,75 @@ fn classify(
             panic!("ABI classification requires a value with a size: {ty:?}")
         }
     }
+}
+
+/// Returns the two numbers or pointers that make up a value, if it has exactly two.
+///
+/// Both could share a register, but then every inlined function packs them and its caller takes them apart again. LLVM
+/// can't remove that when the function has several results.
+fn scalar_pair(ty: TypeId, mappings: &BTreeMap<TypeId, CodegenTypeMapping>) -> Option<[CodegenAbiPiece; 2]> {
+    let mut pieces = Vec::new();
+
+    add_scalars(ty, 0, mappings, &mut pieces)?;
+    pieces.sort_unstable();
+
+    let [(first, end), (second, _)] = pieces[..] else {
+        return None;
+    };
+
+    (end <= second.offset_bytes).then_some([first, second])
+}
+
+/// Adds the numbers and pointers of a value with the position after each of them, or returns nothing for other values.
+fn add_scalars(
+    ty: TypeId,
+    offset: u64,
+    mappings: &BTreeMap<TypeId, CodegenTypeMapping>,
+    pieces: &mut Vec<(CodegenAbiPiece, u64)>,
+) -> Option<()> {
+    let mapping = &mappings[&ty];
+    let size = mapping.layout().expect("ABI fields have sized layouts").size();
+
+    let scalar = match mapping.kind() {
+        CodegenTypeKind::Unit => return Some(()),
+        CodegenTypeKind::Aggregate(fields) if !fields.is_empty() => {
+            return fields
+                .iter()
+                .try_for_each(|field| add_scalars(field.ty(), offset + field.offset_bytes(), mappings, pieces));
+        }
+        CodegenTypeKind::Nullable { element, .. } => return add_scalars(*element, offset, mappings, pieces),
+        CodegenTypeKind::Union { tag, variants, .. } => {
+            if let Some(tag) = tag {
+                add_scalars(*tag, offset, mappings, pieces)?;
+            }
+
+            return variants
+                .iter()
+                .flat_map(|variant| variant.fields())
+                .try_for_each(|field| add_scalars(field.ty(), offset + field.offset_bytes(), mappings, pieces));
+        }
+        CodegenTypeKind::Pointer { .. } | CodegenTypeKind::Callable(_) if size == 8 => CodegenAbiScalar::Pointer,
+        CodegenTypeKind::Float(_) if size == 4 => CodegenAbiScalar::Float32,
+        CodegenTypeKind::Float(_) if size == 8 => CodegenAbiScalar::Float64,
+        CodegenTypeKind::Boolean
+        | CodegenTypeKind::SignedInteger(_)
+        | CodegenTypeKind::UnsignedInteger(_)
+        | CodegenTypeKind::Float(_)
+            if matches!(size, 1..=8) =>
+        {
+            CodegenAbiScalar::Integer(NonZeroU16::new(size as u16 * 8).expect("a number has bits"))
+        }
+        _ => return None,
+    };
+
+    let piece = (CodegenAbiPiece { offset_bytes: offset, scalar }, offset + size);
+
+    // Variants of a union can have the same scalar at the same place.
+    if !pieces.contains(&piece) {
+        pieces.push(piece);
+    }
+
+    Some(())
 }
 
 fn occupy(classes: &mut [Eightbyte; 2], offset: u64, size: u64, content: Content) {
