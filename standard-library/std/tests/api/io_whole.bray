@@ -34,13 +34,7 @@ impl TextReaderIo = TextReader(std.io.Reader)
         {
             self.fails = false;
 
-            return Error(
-                {
-                    kind = TimedOut,
-                    platform_code = none,
-                    transferred = count,
-                }
-            );
+            return Error(std.io.IoError(TimedOut, transferred = count));
         }
 
         return Ok(count);
@@ -80,13 +74,7 @@ impl TextWriterIo = TextWriter(std.io.Writer)
             return Ok(accepted);
         }
 
-        return Error(
-            {
-                kind = Exhausted,
-                platform_code = none,
-                transferred = accepted,
-            }
-        );
+        return Error(std.io.IoError(Exhausted, transferred = accepted));
     }
 
     mut func flush() -> Result<unit, std.io.IoError>
@@ -386,19 +374,9 @@ func seek_origins_print_and_compare()
 @test
 func io_errors_can_be_counted_by_what_they_say()
 {
-    let missing: std.io.IoError =
-    {
-        kind = NotFound,
-        platform_code = 2,
-        transferred = 0,
-    };
+    let missing: std.io.IoError = std.io.IoError(NotFound, native_code = 2);
 
-    let ended: std.io.IoError =
-    {
-        kind = BrokenStream,
-        platform_code = none,
-        transferred = 5,
-    };
+    let ended: std.io.IoError = std.io.IoError(BrokenStream, transferred = 5);
 
     let mut counts: std.collection.HashMap<std.io.IoError, i32> = std.collection.HashMap<std.io.IoError, i32>();
 

@@ -3,23 +3,23 @@ trusted module std.ffi.c;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `float` when `target.c.FLOAT` selects `r32`.
+/// A value of C `float`.
 struct Float
 {
     internal raw: r32;
 
-    /// Returns the selected `r32` representation.
+    /// Creates the value from the Bray type that this target uses for C `float`.
+    const construct(pos raw: r32) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> r32
     {
         return self.raw;
     }
-}
-
-/// Creates a C `float` wrapper from its exact `r32` representation.
-const func float_exact(pos raw: r32) -> Float
-{
-    return
-    {
-        raw = raw
-    };
 }

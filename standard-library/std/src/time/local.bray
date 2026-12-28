@@ -41,24 +41,28 @@ struct TimeOfDay
         return Ok(time);
     }
 
+    /// Returns the hour, from 0 to 23.
     func hour() -> u32
         executes(pure, total)
     {
         return self.hour_of_day as u32;
     }
 
+    /// Returns the minute, from 0 to 59.
     func minute() -> u32
         executes(pure, total)
     {
         return self.minute_of_hour as u32;
     }
 
+    /// Returns the second, from 0 to 59.
     func second() -> u32
         executes(pure, total)
     {
         return self.second_of_minute as u32;
     }
 
+    /// Returns the nanoseconds that come on top of the second.
     func nanosecond() -> u32
         executes(pure, total)
     {
@@ -142,6 +146,7 @@ struct LocalDateTime
     internal calendar_date: Date;
     internal clock_time: TimeOfDay;
 
+    /// Combines a date and a time of day.
     const construct(pos date: Date, pos time: TimeOfDay) -> Self
     {
         return
@@ -162,12 +167,14 @@ struct LocalDateTime
         return Ok(local);
     }
 
+    /// Returns the date.
     func date() -> Date
         executes(pure, total)
     {
         return self.calendar_date;
     }
 
+    /// Returns the time of day.
     func time() -> TimeOfDay
         executes(pure, total)
     {

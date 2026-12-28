@@ -8,6 +8,7 @@ using std.run;
 /// Evidence that the handle belongs to an open pipe that outlives the operation.
 trusted internal predicate pipe_handle_live(handle: u64);
 
+/// Writes to the standard input of a child process.
 struct ChildInput
     requires(ChildInput.complete(value = &self) || trusted ChildInput.owned(value = &self))
 {
@@ -40,12 +41,14 @@ struct ChildInput
         }
     }
 
+    /// Closes the pipe, so that the process finds the end of its input.
     consume mut func close() -> Result<unit, std.io.IoError>
     {
         return close_child_input(&mut self);
     }
 }
 
+/// Reads what a child process writes to its standard output or standard error.
 struct ChildOutput
     requires(ChildOutput.complete(value = &self) || trusted ChildOutput.owned(value = &self))
 {
@@ -78,6 +81,7 @@ struct ChildOutput
         }
     }
 
+    /// Closes the pipe. A process that still writes to it gets an error.
     consume mut func close() -> Result<unit, std.io.IoError>
     {
         return close_child_output(&mut self);

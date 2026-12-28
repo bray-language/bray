@@ -357,10 +357,10 @@ trusted func audit_strings()
     assert(trusted native_narrow_length(narrow.as_borrowed().pointer()) == 4);
 
     let wide_units: [std.ffi.c.WideChar; 4] = [
-        std.ffi.c.wide_char_wrapping(98),
-        std.ffi.c.wide_char_wrapping(114),
-        std.ffi.c.wide_char_wrapping(97),
-        std.ffi.c.wide_char_wrapping(121),
+        std.ffi.c.WideChar.wrap_integer(98),
+        std.ffi.c.WideChar.wrap_integer(114),
+        std.ffi.c.WideChar.wrap_integer(97),
+        std.ffi.c.WideChar.wrap_integer(121),
     ];
 
     let wide: std.ffi.c.OwnedWideString = std.testing.assert_ok<
@@ -437,7 +437,7 @@ trusted func audit_callbacks()
     trusted func(pos context: DataPointer<i32>, pos value: i32) -> i32
         uses(raw_memory) = stateful_callback;
 
-    let callback = std.ffi.borrow_callback(&context, entry);
+    let callback = context.callback(entry);
 
     assert(trusted native_invoke(callback.entry(), callback.context(), 2) == 42);
     assert(trusted native_invoke_on_thread(callback.entry(), callback.context(), 2) == 42);
@@ -447,7 +447,7 @@ trusted func audit_callbacks()
     trusted func(pos context: DataPointer<i32>, pos value: i32) -> i32
         uses(foreign_call) = reentrant_callback;
 
-    let reentrant = std.ffi.borrow_callback(&context, reentrant_entry);
+    let reentrant = context.callback(reentrant_entry);
 
     assert(trusted native_invoke_reentrant(reentrant.entry(), reentrant.context(), 1) == 1);
 }
@@ -486,11 +486,7 @@ trusted func audit_dynamic_library()
             std.ffi.ForeignError
         >(library.symbol<u8>(&missing_name[..]));
 
-        match error.kind()
-        {
-            case std.ffi.ForeignErrorKind.UnavailableSymbol {}
-            case _ { assert(false); }
-        }
+        assert(error.kind == std.ffi.ForeignErrorKind.UnavailableSymbol);
     }
 
     std.testing.assert_ok<unit, std.ffi.ForeignError>(library.close());

@@ -10,6 +10,7 @@ using internal std.platform;
 /// Evidence that the handle belongs to an open file that outlives the operation.
 trusted predicate file_handle_live(handle: u64);
 
+/// An open file. It closes at the end, and `close` also tells whether that worked.
 struct File
     requires(File.complete(value = &self) || trusted File.owned(value = &self))
 {
@@ -48,21 +49,29 @@ struct File
         }
     }
 
+    /// Describes the open file.
     func metadata() -> Result<FileMetadata, std.io.IoError>
     {
         return file_metadata(&self);
     }
 
+    /// Does the same as `metadata` in async code.
     async func metadata_async() -> Result<FileMetadata, std.io.IoError>
     {
         return self.metadata();
     }
 
+    /// Reads up to `destination.length()` bytes from the position of the file, and moves the position behind them.
+    ///
+    /// Returns how many bytes it read, which can be fewer than asked for. Zero means the end of the file.
     mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
     {
         return read_file(&mut self, destination);
     }
 
+    /// Writes bytes at the position of the file, and moves the position behind them.
+    ///
+    /// Returns how many bytes it wrote, which can be fewer than given. `write_all` writes all of them.
     mut func write(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
         return write_file(&mut self, source);
@@ -81,36 +90,43 @@ struct File
         return sync_file(&mut self);
     }
 
+    /// Moves the position by `offset` bytes from `origin`, and returns the new position.
     mut func seek(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
     {
         return seek_file(&mut self, offset = offset, origin = origin);
     }
 
+    /// Does the same as `read` in async code.
     mut async func read_async(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
     {
         return read_file(&mut self, destination);
     }
 
+    /// Does the same as `write` in async code.
     mut async func write_async(pos source: &[u8]) -> Result<usize, std.io.IoError>
     {
         return write_file(&mut self, source);
     }
 
+    /// Does the same as `flush` in async code.
     mut async func flush_async() -> Result<unit, std.io.IoError>
     {
         return flush_file(&mut self);
     }
 
+    /// Does the same as `seek` in async code.
     mut async func seek_async(offset: i64, origin: std.io.SeekOrigin) -> Result<u64, std.io.IoError>
     {
         return seek_file(&mut self, offset = offset, origin = origin);
     }
 
+    /// Closes the file and returns an error when that fails.
     consume mut func close() -> Result<unit, std.io.IoError>
     {
         return close_file(&mut self);
     }
 
+    /// Does the same as `close` in async code.
     consume mut async func close_async() -> Result<unit, std.io.IoError>
     {
         return self.close();
@@ -170,7 +186,7 @@ trusted internal func open_file_handle(pos path: &std.path.Path, options: OpenOp
 }
 
 /// Names the handle of a successful result in a contract.
-const func obtained_handle(pos result: &Result<u64, std.io.IoError>) -> u64
+internal const func obtained_handle(pos result: &Result<u64, std.io.IoError>) -> u64
     requires(result matches Ok(_))
     executes(pure, total)
 {

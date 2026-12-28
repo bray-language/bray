@@ -4,6 +4,7 @@ using core.atomic;
 using std.memory;
 using std.run;
 
+/// How a load orders the other memory accesses of its thread.
 @copy
 union LoadOrder
 {
@@ -12,6 +13,7 @@ union LoadOrder
     SequentiallyConsistent;
 }
 
+/// How a store orders the other memory accesses of its thread.
 @copy
 union StoreOrder
 {
@@ -20,6 +22,7 @@ union StoreOrder
     SequentiallyConsistent;
 }
 
+/// How an operation that reads and writes in one step orders the other memory accesses of its thread.
 @copy
 union ReadModifyWriteOrder
 {
@@ -30,6 +33,7 @@ union ReadModifyWriteOrder
     SequentiallyConsistent;
 }
 
+/// How a fence orders the memory accesses before and after it.
 @copy
 union FenceOrder
 {
@@ -39,6 +43,8 @@ union FenceOrder
     SequentiallyConsistent;
 }
 
+/// How a compare and exchange orders the other memory accesses of its thread. The first part of a name is for an
+/// exchange that succeeds, and the last word is for one that fails.
 @copy
 union CompareExchangeOrder
 {
@@ -323,6 +329,7 @@ impl Atomic<T>
     }
 }
 
+/// Orders the memory accesses of this thread, as other threads see them.
 func fence(order: FenceOrder)
 {
     match order
@@ -334,6 +341,7 @@ func fence(order: FenceOrder)
     }
 }
 
+/// Orders the memory accesses of this thread, as a signal handler on the same thread sees them.
 func single_thread_fence(order: FenceOrder)
 {
     match order

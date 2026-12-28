@@ -1,51 +1,47 @@
 @target(target.c.SIZE == "usize")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `size_t` when `target.c.SIZE` selects `usize`.
+/// A value of C `size_t`.
 struct Size
 {
     internal raw: usize;
 
-    /// Returns the selected `usize` representation.
+    /// Creates the value from the Bray type that this target uses for C `size_t`.
+    const construct(pos raw: usize) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `size_t` can't hold it on this target.
+    construct from_integer(pos value: u128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<usize>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `size_t` has no room for on this target.
+    construct wrap_integer(pos value: u128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<usize>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> usize
     {
         return self.raw;
     }
-}
-
-/// Creates a C `size_t` wrapper from its exact `usize` representation.
-const func size_exact(pos raw: usize) -> Size
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `size_t` and reports `ConversionError.OutOfRange` when it does not fit.
-func size_checked(pos value: u128) -> Result<Size, ConversionError>
-{
-    if value > usize.MAX as u128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<usize>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `size_t` by wrapping it to the selected `usize` representation.
-func size_wrapping(pos value: u128) -> Size
-{
-    return
-    {
-        raw = std.numeric.truncate_to<usize>(value)
-    };
 }

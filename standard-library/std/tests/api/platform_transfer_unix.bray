@@ -110,6 +110,6 @@ trusted func assert_interrupted_transfer()
     );
 
     assert(error.kind == std.io.IoErrorKind.Interrupted);
-    assert(std.testing.assert_present<i64>(error.platform_code) == 4);
+    assert(std.testing.assert_present<i64>(error.native_code) == 4);
     assert(error.transferred == 0);
 }

@@ -58,12 +58,16 @@ impl SeekOriginFormat = SeekOrigin(std.format.Format<Destination>)
     }
 }
 
+/// Has a position that a program can move, such as a file has.
 trait Seeker
 {
+    /// Moves the position by `offset` bytes from `origin`, and returns the new position.
     mut func seek(offset: i64, origin: SeekOrigin) -> Result<u64, IoError>;
 }
 
+/// Has a position that async code can move.
 trait AsyncSeeker
 {
+    /// Moves the position by `offset` bytes from `origin`, and returns the new position.
     mut async func seek_async(offset: i64, origin: SeekOrigin) -> Result<u64, IoError>;
 }

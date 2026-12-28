@@ -75,18 +75,21 @@ struct Date
         return Ok(date);
     }
 
+    /// Returns the year.
     func year() -> i32
         executes(pure, total)
     {
         return self.calendar_year;
     }
 
+    /// Returns the month, from 1 to 12.
     func month() -> u32
         executes(pure, total)
     {
         return self.month_of_year as u32;
     }
 
+    /// Returns the day of the month, from 1.
     func day() -> u32
         executes(pure, total)
     {
@@ -188,6 +191,7 @@ struct CalendarPeriod
     internal month_count: i32;
     internal day_count: i32;
 
+    /// Creates a period. A negative number goes back in time.
     const construct(years: i32 = 0, months: i32 = 0, days: i32 = 0) -> Self
     {
         return
@@ -198,18 +202,21 @@ struct CalendarPeriod
         };
     }
 
+    /// Returns the number of years.
     func years() -> i32
         executes(pure, total)
     {
         return self.year_count;
     }
 
+    /// Returns the number of months.
     func months() -> i32
         executes(pure, total)
     {
         return self.month_count;
     }
 
+    /// Returns the number of days.
     func days() -> i32
         executes(pure, total)
     {

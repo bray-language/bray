@@ -246,6 +246,7 @@ fn an_argument_that_needs_its_name_is_reported_with_the_name() {
         func take(value: i32) {}
         func both(pos first: i32, second: i32) {}
         func pair(x: i32, y: i32) {}
+        func filled(x: i32, y: i32 = 1, z: i32) {}
         trait Sized { func sized(by: i32) -> i32; }
         impl PointSized = Point(Sized) { func sized(by: i32) -> i32 { return by; } }
         func generic<T>(value: T) with(disposable<T>()) {}";
@@ -319,6 +320,7 @@ fn an_argument_that_needs_its_name_is_reported_with_the_name() {
             "write `value = 5`",
         ),
         ("pair(1, y = 2);", "1", "the argument for 'x' needs its name", "write `x = 1`"),
+        ("filled(1, x = 2);", "1", "the argument for 'z' needs its name", "write `z = 1`"),
         ("pair(1, x = 2);", "1", "the argument for 'y' needs its name", "write `y = 1`"),
         (
             "let token = Token.Twin(1, x = 2);",

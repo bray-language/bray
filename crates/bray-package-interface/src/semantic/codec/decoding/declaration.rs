@@ -70,15 +70,14 @@ pub(super) fn decode_declarations(
 ) -> Result<(), InterfaceValidationError> {
     let tables = decode_declaration_tables(section, context)?;
 
-    semantics.callable_signatures = tables.callable_signatures.decode_all(context, decode_value)?.into();
-    semantics.generic_declarations = tables.generic_declarations.decode_all(context, decode_value)?.into();
+    semantics.callable_signatures = tables.callable_signatures.decode_all(context, decode_value)?;
+    semantics.generic_declarations = tables.generic_declarations.decode_all(context, decode_value)?;
 
-    semantics.callable_parameter_defaults =
-        tables.callable_parameter_defaults.decode_all(context, decode_value)?.into();
+    semantics.callable_parameter_defaults = tables.callable_parameter_defaults.decode_all(context, decode_value)?;
 
-    semantics.predicate_definitions = tables.predicate_definitions.decode_all(context, decode_value)?.into();
-    semantics.declared_types = tables.declared_types.decode_all(context, decode_value)?.into();
-    semantics.type_representations = tables.type_representations.decode_all(context, decode_value)?.into();
+    semantics.predicate_definitions = tables.predicate_definitions.decode_all(context, decode_value)?;
+    semantics.declared_types = tables.declared_types.decode_all(context, decode_value)?;
+    semantics.type_representations = tables.type_representations.decode_all(context, decode_value)?;
 
     Ok(())
 }

@@ -17,7 +17,7 @@ trusted func linux_descriptor_interruption_preserves_the_native_error()
 @test
 func linux_native_values_are_typed_and_target_gated()
 {
-    let descriptor: std.os.linux.FileDescriptor = std.os.linux.file_descriptor(7);
+    let descriptor: std.os.linux.FileDescriptor = std.os.linux.FileDescriptor(7);
 
     assert(descriptor.value() == 7);
     assert(std.os.linux.AT_FDCWD == -100);

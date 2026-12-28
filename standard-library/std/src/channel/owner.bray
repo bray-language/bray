@@ -6,12 +6,16 @@ using std.channel;
 using std.memory;
 using std.sync.spin_lock;
 
+/// A field of this type carries the predicates below, which are about the value around it.
 struct Marker {}
 
+/// Evidence that the marked owner keeps the channel in memory.
 trusted predicate live(marker: &Marker);
 
+/// Evidence that the marked owner may send messages.
 trusted predicate sender(marker: &Marker);
 
+/// Evidence that the marked owner may receive messages.
 trusted predicate receiver(marker: &Marker);
 
 // Only the trusted channel protocol grants access to the shared allocation.
@@ -31,6 +35,7 @@ trusted internal func from_core<T>(pos pointer: DataPointer<std.channel.ChannelC
     };
 }
 
+/// Keeps a channel in memory for one of its ends.
 struct Owner<T>
     requires(trusted std.channel.owner.live(&self.instance))
 {

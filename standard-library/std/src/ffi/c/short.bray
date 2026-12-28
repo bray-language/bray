@@ -1,51 +1,47 @@
 @target(target.c.SHORT == "i16")
 trusted module std.ffi.c;
 
+using std.convert;
 using std.numeric;
 
 @copy
 @layout(transparent)
-/// Target-exact wrapper for C `short` when `target.c.SHORT` selects `i16`.
+/// A value of C `short`.
 struct Short
 {
     internal raw: i16;
 
-    /// Returns the selected `i16` representation.
+    /// Creates the value from the Bray type that this target uses for C `short`.
+    const construct(pos raw: i16) -> Self
+    {
+        return
+        {
+            raw = raw,
+        };
+    }
+
+    /// Converts an integer, or returns an error when C `short` can't hold it on this target.
+    construct from_integer(pos value: i128) -> Result<Self, ConversionError>
+    {
+        return Ok(
+            {
+                raw = try std.convert<i16>(value),
+            }
+        );
+    }
+
+    /// Converts an integer and drops the high bits that C `short` has no room for on this target.
+    construct wrap_integer(pos value: i128) -> Self
+    {
+        return
+        {
+            raw = std.numeric.wrap_to<i16>(value),
+        };
+    }
+
+    /// Returns the value as the Bray type that this target uses for it.
     func value() -> i16
     {
         return self.raw;
     }
-}
-
-/// Creates a C `short` wrapper from its exact `i16` representation.
-const func short_exact(pos raw: i16) -> Short
-{
-    return
-    {
-        raw = raw
-    };
-}
-
-/// Converts an integer to C `short` and reports `ConversionError.OutOfRange` when it does not fit.
-func short_checked(pos value: i128) -> Result<Short, ConversionError>
-{
-    if value < i16.MIN as i128 || value > i16.MAX as i128
-    {
-        return Error(ConversionError.OutOfRange);
-    }
-
-    return Ok(
-        {
-            raw = std.numeric.truncate_to<i16>(value)
-        }
-    );
-}
-
-/// Converts an integer to C `short` by wrapping it to the selected `i16` representation.
-func short_wrapping(pos value: i128) -> Short
-{
-    return
-    {
-        raw = std.numeric.truncate_to<i16>(value)
-    };
 }

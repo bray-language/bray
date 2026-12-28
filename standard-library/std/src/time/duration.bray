@@ -26,12 +26,14 @@ struct Duration
         };
     }
 
+    /// Returns the whole seconds, rounded down.
     func seconds() -> i64
         executes(pure, total)
     {
         return self.whole_seconds;
     }
 
+    /// Returns the nanoseconds that come on top of the whole seconds, always less than a second.
     func nanoseconds() -> u32
         executes(pure, total)
     {

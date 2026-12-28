@@ -138,7 +138,7 @@ trusted internal func take_owned_binding(pos owner: Binding?) -> Binding
     };
 }
 
-const internal func present_binding(pos owner: &(Binding?)) -> &Binding
+internal const func present_binding(pos owner: &(Binding?)) -> &Binding
     requires(owner matches ?_)
     executes(pure, total)
 {

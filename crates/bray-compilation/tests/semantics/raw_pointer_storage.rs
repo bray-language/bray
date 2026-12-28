@@ -16,7 +16,7 @@ fn in_place_write_returns_initialized_borrowed_storage() {
         {
             let mut storage: Uninit<u32> = std.memory.uninit<u32>();
             {
-                let mut placement = std.memory.in_place<u32>(&mut storage);
+                let mut placement = std.memory.InPlace<u32>(&mut storage);
                 let value: u32 = 42;
 
                 let take_over = trusted lambda(pos value: &u32)
