@@ -307,17 +307,6 @@ impl Countdown(Iterator)
 
 impl Countdown(FiniteIterator) {}
 
-impl Countdown(Iterable)
-{
-    type Element = i32;
-    type Cursor = Countdown;
-
-    consume func iterate() -> Countdown
-    {
-        return self;
-    }
-}
-
 trait TotalIterator = Iterator
 {
     mut func next() -> Element?

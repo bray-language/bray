@@ -827,6 +827,26 @@ impl VecMoveIterable = Vec<T>(Iterable)
 
 These three implementations satisfy different exact implementing subjects.
 
+An iterator is its own cursor. Bray provides this implementation for every type that implements `Iterator`:
+
+```bray
+impl IteratorIterable = I(Iterable)
+    with(I: Iterator)
+{
+    type Element = I(Iterator).Element;
+    type Cursor = I;
+
+    const consume func iterate() -> I
+        executes(pure, total)
+    {
+        return self;
+    }
+}
+```
+
+A type that implements `Iterator` therefore has no other implementation of `Iterable`. This says nothing about a borrow
+of the type, which can have an implementation of its own.
+
 The `for` and `each` expression forms use `Iterable` and `Iterator` through their expression-specific iteration source
 rules.
 

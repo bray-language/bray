@@ -476,14 +476,3 @@ impl OrderedSetRangeReadIterable = &OrderedSetRangeCursor<Value>(Iterable)
         };
     }
 }
-
-impl OrderedSetRangeMoveIterable = OrderedSetRangeCursor<Value>(Iterable)
-{
-    type Element = &Value;
-    type Cursor = OrderedSetRangeCursor<Value>;
-
-    consume func iterate() -> OrderedSetRangeCursor<Value>
-    {
-        return self;
-    }
-}
