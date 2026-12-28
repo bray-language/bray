@@ -187,12 +187,78 @@ trusted internal func platform_file_metadata_value(pos handle: u64) -> Result<Fi
     return internal windows_metadata(&storage[..], size_high_offset = 32, size_low_offset = 36);
 }
 
+/// Reads the attributes of the file or directory that a path leads to. Returns where the two parts of its size are.
+trusted internal func read_target_attributes(
+    pos path: DataPointer<u16>,
+    pos storage: &mut [u64; 7]
+) -> Result<(usize, usize), std.platform.PlatformStatus>
+    uses(foreign_call, layout_reinterpret)
+{
+    let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
+        std.memory.address_of_mut<u64>(&mut storage[0])
+    );
+
+    if trusted std.os.windows.get_file_attributes_ex_w(path, information_level = 0, data = data) == 0
+    {
+        return Error(internal std.platform.windows_error_status());
+    }
+
+    let attributes: u32 = internal windows_data_u32(&storage[..], offset = 0);
+
+    if attributes & std.os.windows.FILE_ATTRIBUTE_REPARSE_POINT == 0
+    {
+        return Ok((28, 32));
+    }
+
+    // These attributes describe a link itself. Only an open file or directory describes what it leads to.
+    let handle: DataPointer<u8> = trusted std.os.windows.create_file_w(
+        path,
+        access = 0,
+        share = std.os.windows.FILE_SHARE_READ | std.os.windows.FILE_SHARE_WRITE | std.os.windows.FILE_SHARE_DELETE,
+        security = std.memory.null<u8>(),
+        creation = std.os.windows.OPEN_EXISTING,
+        attributes = std.os.windows.FILE_FLAG_BACKUP_SEMANTICS,
+        template_file = std.memory.null<u8>(),
+    );
+
+    if internal std.platform.pointer_handle(handle) == u64.MAX
+    {
+        let code: u32 = trusted std.os.windows.get_last_error();
+
+        // Windows can't open some files that aren't links, such as sockets. Their own attributes are the right ones.
+        if code == std.os.windows.ERROR_CANT_ACCESS_FILE
+        {
+            return Ok((28, 32));
+        }
+
+        return Error(internal std.platform.windows_error_status_from(code));
+    }
+
+    let target_data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
+        std.memory.address_of_mut<u64>(&mut storage[0])
+    );
+
+    let result: Result<(usize, usize), std.platform.PlatformStatus> =
+        if trusted std.os.windows.get_file_information_by_handle(handle, data = target_data) == 0
+        {
+            yield Error(internal std.platform.windows_error_status());
+        }
+        else
+        {
+            yield Ok((32, 36));
+        };
+
+    _ = trusted std.os.windows.close_handle(handle);
+
+    return result;
+}
+
 trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Result<FileMetadata, std.io.IoError>
     requires(
         trusted core.memory.valid_read<u8>(pointer = path.address, count = path.length as usize),
         trusted core.memory.initialized_range_as<u8>(pointer = path.address, count = path.length as usize),
     )
-    uses(foreign_call, layout_reinterpret)
+    uses(layout_reinterpret)
 {
     let terminated: Result<PreparedPath, std.platform.PlatformStatus> = trusted internal prepare_joined_path(path);
 
@@ -200,49 +266,20 @@ trusted internal func platform_path_metadata_value(pos path: PlatformPath) -> Re
     {
         case Ok(terminated_path)
         {
-            let mut storage: [u64; 5] = [0; 5];
-            let path_text: DataPointer<u16> = trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer);
+            let mut storage: [u64; 7] = [0; 7];
 
-            let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
-                std.memory.address_of_mut<u64>(&mut storage[0])
-            );
-
-            if trusted std.os.windows.get_file_attributes_ex_w(path_text, information_level = 0, data = data) == 0
+            match read_target_attributes(trusted std.memory.reinterpret<u16, u8>(terminated_path.pointer), &mut storage)
             {
-                return Error(internal windows_io_error());
-            }
-
-            let attributes: u32 = internal windows_data_u32(&storage[..], offset = 0);
-
-            // These attributes describe a link itself. Only an open file or directory describes what it leads to.
-            if attributes & std.os.windows.FILE_ATTRIBUTE_REPARSE_POINT != 0
-            {
-                let native_handle: DataPointer<u8> = trusted std.os.windows.create_file_w(
-                    path_text,
-                    access = 0,
-                    share = std.os.windows.FILE_SHARE_READ | std.os.windows.FILE_SHARE_WRITE |
-                        std.os.windows.FILE_SHARE_DELETE,
-                    security = std.memory.null<u8>(),
-                    creation = std.os.windows.OPEN_EXISTING,
-                    attributes = std.os.windows.FILE_FLAG_BACKUP_SEMANTICS,
-                    template_file = std.memory.null<u8>(),
-                );
-
-                let handle: u64 = internal std.platform.pointer_handle(native_handle);
-
-                if handle == u64.MAX
+                case Ok((size_high_offset, size_low_offset))
                 {
-                    return Error(internal windows_io_error());
+                    return internal windows_metadata(
+                        &storage[..],
+                        size_high_offset = size_high_offset,
+                        size_low_offset = size_low_offset
+                    );
                 }
-
-                let described: Result<FileMetadata, std.io.IoError> = platform_file_metadata_value(handle);
-
-                _ = trusted std.os.windows.close_handle(native_handle);
-
-                return described;
+                case Error(status) { return Error(internal std.io.platform_status_error(status)); }
             }
-
-            return internal windows_metadata(&storage[..], size_high_offset = 28, size_low_offset = 32);
         }
         case Error(status) { return Error(internal std.io.platform_status_error(status)); }
     }

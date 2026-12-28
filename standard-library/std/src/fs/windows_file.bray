@@ -197,13 +197,9 @@ trusted internal func prepare_file_open(
             // Windows replaces the content of a hidden or system file only when the call names the same attributes.
             if options.creation >= 3
             {
-                let mut storage: [u64; 5] = [0; 5];
+                let mut storage: [u64; 7] = [0; 7];
 
-                let data: DataPointer<u8> = trusted std.memory.reinterpret<u8, u64>(
-                    std.memory.address_of_mut<u64>(&mut storage[0])
-                );
-
-                if trusted std.os.windows.get_file_attributes_ex_w(path_text, information_level = 0, data = data) != 0
+                if read_target_attributes(path_text, &mut storage) matches Ok(_)
                 {
                     attributes |= internal windows_data_u32(&storage[..], offset = 0) &
                         (std.os.windows.FILE_ATTRIBUTE_HIDDEN | std.os.windows.FILE_ATTRIBUTE_SYSTEM);

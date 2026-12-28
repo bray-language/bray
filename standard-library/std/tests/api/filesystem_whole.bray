@@ -241,7 +241,9 @@ module bray.standard_library_tests.filesystem_whole
         let directory: std.path.Path = test_path("bray-broken-link-conformance");
         let link: std.path.Path = test_path("bray-broken-link-conformance/dangling");
         let file: std.path.Path = test_path("bray-broken-link-conformance/ok");
+        let destination: std.path.Path = test_path("bray-broken-link-conformance/missing");
 
+        _ = std.fs.remove_file(&destination);
         _ = std.fs.remove_file(&link);
         _ = std.fs.remove_file(&file);
         _ = std.fs.remove_directory(&directory);
@@ -263,8 +265,6 @@ module bray.standard_library_tests.filesystem_whole
         assert_missing(&link);
 
         // The same link leads somewhere as soon as its target exists.
-        let destination: std.path.Path = test_path("bray-broken-link-conformance/missing");
-
         std.testing.assert_ok<unit, std.io.IoError>(std.fs.write(&destination, &b"content"[..]));
 
         let described: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(

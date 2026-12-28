@@ -47,6 +47,12 @@
           "value": 183
         },
         {
+          "name": "ERROR_CANT_ACCESS_FILE",
+          "native": "ERROR_CANT_ACCESS_FILE",
+          "type": "u32",
+          "value": 1920
+        },
+        {
           "name": "ERROR_BROKEN_PIPE",
           "native": "ERROR_BROKEN_PIPE",
           "type": "u32",
