@@ -390,6 +390,8 @@ impl Compilation {
             .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
             .map_err(binding_query_error)?;
 
+        diagnostics.add_range(constraints.diagnostics().iter().cloned());
+
         let mut types = Vec::new();
 
         for constraint in constraints.value().constraints() {
