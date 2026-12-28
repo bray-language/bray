@@ -1,11 +1,11 @@
 use hashbrown::HashMap;
+use std::cell::RefCell;
 
 use bray_bound_tree::BoundUnitKey;
-use bray_checker::flow::{BodyOwnership, TerminalTypes, terminal_breaches, written_value};
+use bray_checker::flow::{BodyOwnership, TerminalTypes, terminal_breaches};
 use bray_checker::terminal_breach_diagnostics;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
-use bray_ir::{MirOperand, MirUnit};
 use bray_symbols::{SymbolKind, TypeAssociatedLifecycleSlot, TypeData, TypeId, TypeWalk};
 
 use super::super::Compilation;
@@ -35,20 +35,23 @@ impl Compilation {
             .first()
             .expect("a destructor declares its receiver as its first input");
 
-        let mut graceful = HashMap::new();
-
-        for ty in mentioned_types(mir) {
-            self.is_graceful(ty, &mut graceful)?;
-        }
-
-        let receiver_graceful = self.is_graceful(receiver_type, &mut graceful)?;
-        let borrows_graceful = self.borrows_graceful(receiver_type, &mut graceful)?;
+        let mut known = HashMap::new();
+        let receiver_graceful = self.is_graceful(receiver_type, &mut known)?;
+        let borrows_graceful = self.borrows_graceful(receiver_type, &mut known)?;
         let receiver = self.cleanup_receiver(key, mir)?;
 
-        let graceful = |ty: TypeId| {
-            *graceful.get(&ty).unwrap_or_else(|| {
-                panic!("the check of a destructor asks only about the types of its body, not {ty:?}")
-            })
+        let known = RefCell::new(known);
+        let failure = RefCell::new(None);
+
+        // The check asks about types that only the declarations of called functions name, so it gets its answers when it
+        // asks.
+        let graceful = |ty: TypeId| match self.is_graceful(ty, &mut known.borrow_mut()) {
+            Ok(graceful) => graceful,
+            Err(error) => {
+                failure.borrow_mut().get_or_insert(error);
+
+                false
+            }
         };
 
         let types = TerminalTypes {
@@ -58,6 +61,10 @@ impl Compilation {
         };
 
         let breaches = terminal_breaches(ownership, analysis.terms, receiver.as_ref(), &types);
+
+        if let Some(error) = failure.take() {
+            return Err(error);
+        }
 
         if breaches.is_empty() {
             return Ok(DiagnosticBag::new());
@@ -76,11 +83,6 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
 
-        // What a borrow leads to may be asked about, but its end runs nothing.
-        if let TypeData::Borrow { target, .. } = values.type_data(ty) {
-            self.is_graceful(*target, known)?;
-        }
-
         let mut walk = TypeWalk::new(values, [ty]);
         let mut graceful = false;
 
@@ -92,6 +94,7 @@ impl Compilation {
             }
 
             match values.type_data(part) {
+                // The end of a borrow runs nothing.
                 TypeData::Borrow { .. } | TypeData::Error | TypeData::ExactInteger { .. } | TypeData::Callable(_) => {}
                 TypeData::Array { element: part, .. }
                 | TypeData::FlexibleArray(part)
@@ -182,33 +185,4 @@ impl Compilation {
 
         Ok(false)
     }
-}
-
-/// Returns the types of the storages, values and places of a body, which its check asks about.
-fn mentioned_types(mir: &MirUnit) -> Vec<TypeId> {
-    let mut types = mir.storages().iter().map(|storage| storage.ty()).collect::<Vec<_>>();
-
-    for (_, operation) in mir.operations_with_ids() {
-        if let Some(value) = operation.result().and_then(|result| mir.value(result)) {
-            types.push(value.ty());
-        }
-
-        operation.kind().for_each_operand(|operand| {
-            if let MirOperand::Copy(place) | MirOperand::Move(place) = operand {
-                types.push(place.ty());
-                types.extend(place.projections().iter().map(|part| part.result_type()));
-            }
-        });
-
-        operation.kind().for_each_place_effect(|_, projections, _| {
-            types.extend(projections.iter().map(|part| part.result_type()));
-        });
-
-        if let bray_ir::MirOperationKind::Memory(memory) = operation.kind() {
-            types.extend(memory.operand_types().iter().copied());
-            types.extend(written_value(memory.kind()));
-        }
-    }
-
-    types
 }

@@ -74,6 +74,37 @@ fn terminal_destructor_finds_a_finalizer_in_types_that_own_each_other() {
 }
 
 #[test]
+fn terminal_destructor_can_call_a_helper_that_says_which_part_it_changes() {
+    // Only the declaration of the helper names the type of the part.
+    let compilation = compilation(
+        r#"
+        module app;
+
+        struct Child { finalize() {} }
+        struct Counts { mut calls: u32; }
+        struct State { mut counts: Counts; child: Child; }
+
+        struct Owner
+        {
+            mut state: State;
+
+            destruct() { change(&mut self); }
+        }
+
+        func change(pos owner: &mut Owner)
+            writes(owner.state.counts)
+        {
+            owner.state.counts.calls = 1;
+        }
+        "#,
+    );
+
+    let diagnostics = compilation.check_diagnostics();
+
+    assert!(!diagnostics.has_errors(), "{diagnostics:#?}");
+}
+
+#[test]
 fn terminal_destructor_rejects_helper_installation_before_abnormal_exit() {
     let compilation = compilation(
         r#"
