@@ -314,6 +314,74 @@ async func copying_moves_everything_and_leaves_the_flush_to_the_caller() -> Resu
     return Ok(unit);
 }
 
+/// Claims to have read one byte more than there is room for.
+struct LyingReader {}
+
+impl LyingReaderIo = LyingReader(std.io.Reader)
+{
+    mut func read(pos destination: &mut [u8]) -> Result<usize, std.io.IoError>
+    {
+        return Ok(destination.length() + 1);
+    }
+}
+
+@test
+func a_reader_that_claims_too_much_is_an_error()
+{
+    let mut reader: LyingReader = {};
+
+    let mut destination: TextWriter =
+    {
+        room = 10,
+    };
+
+    let copied: std.io.IoError = std.testing.assert_error<u64, std.io.IoError>(
+        std.io.copy(source = &mut reader, destination = &mut destination)
+    );
+
+    let whole: std.io.IoError = std.testing.assert_error<std.bytes.Buffer, std.io.IoError>(reader.read_all());
+
+    let mut lines: std.io.BufferedReader<LyingReader> = std.io.BufferedReader<LyingReader>(reader);
+
+    let line: std.io.IoError = std.testing.assert_error<std.bytes.Buffer?, std.io.IoError>(lines.read_line());
+
+    _ = lines.into_source();
+
+    for error in [copied, whole, line]
+    {
+        assert(error.kind == std.io.IoErrorKind.Other);
+        assert(error.transferred == 0);
+    }
+
+    assert(destination.content.length() == 0);
+}
+
+@test
+async func a_flushed_writer_can_end() -> Result<unit, std.io.IoError>
+{
+    let first: TextWriter =
+    {
+        room = 10,
+    };
+
+    let mut blocking: std.io.BufferedWriter<TextWriter> = std.io.BufferedWriter<TextWriter>(first);
+
+    try blocking.write_all(&b"one"[..]);
+    try blocking.flush();
+
+    let second: TextWriter =
+    {
+        room = 10,
+    };
+
+    let mut waiting: std.io.BufferedWriter<TextWriter> = std.io.BufferedWriter<TextWriter>(second);
+
+    try await waiting.write_all_async(&b"two"[..]);
+    try await waiting.flush_async();
+
+    return Ok(unit);
+}
+
 @test
 func seek_origins_print_and_compare()
 {

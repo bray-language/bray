@@ -85,10 +85,42 @@ trait AsyncReader
         return Ok(unit);
     }
 
-    /// Returns all bytes up to the end of the input, as `read_all` does.
+    /// Returns all bytes up to the end of the input, as `read_all` does. A cancellation loses the bytes that were
+    /// read before.
     mut async func read_all_async() -> Result<std.bytes.Buffer, IoError>
     {
-        return await read_rest_async<Self>(&mut self, expected = 0);
+        let mut content: std.bytes.Buffer = std.bytes.Buffer();
+        let mut filled: usize = 0;
+
+        // Some files of the system return their content only to the first read, so that read is never small.
+        content.resize(new_length = BUFFER_CAPACITY);
+
+        loop
+        {
+            let remaining: &mut [u8] = &mut content.as_slice_mut()[filled..];
+            let length: usize = remaining.length();
+
+            let next: usize = try advance_transfer(
+                result = await self.read_async(remaining),
+                completed = filled,
+                remaining = length,
+                require_progress = false,
+            );
+
+            if next == filled
+            {
+                content.truncate(new_length = filled);
+
+                return Ok(content);
+            }
+
+            filled = next;
+
+            if filled == content.length()
+            {
+                content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY);
+            }
+        }
     }
 }
 
@@ -110,47 +142,6 @@ internal func read_rest<Source>(pos source: &mut Source, expected: usize) -> Res
 
         let next: usize = try advance_transfer(
             result = source.read(remaining),
-            completed = filled,
-            remaining = length,
-            require_progress = false,
-        );
-
-        if next == filled
-        {
-            content.truncate(new_length = filled);
-
-            return Ok(content);
-        }
-
-        filled = next;
-
-        if filled == content.length()
-        {
-            content.resize(new_length = filled + filled / 2 + BUFFER_CAPACITY);
-        }
-    }
-}
-
-internal async func read_rest_async<Source>(
-    pos source: &mut Source,
-    expected: usize
-) -> Result<std.bytes.Buffer, IoError>
-    with(Source: AsyncReader)
-{
-    let mut content: std.bytes.Buffer = std.bytes.Buffer();
-    let mut filled: usize = 0;
-
-    // Some files of the system return their content only to the first read, so that read is never small. One more byte
-    // than expected shows the end without another growth.
-    content.resize(new_length = expected + BUFFER_CAPACITY);
-
-    loop
-    {
-        let remaining: &mut [u8] = &mut content.as_slice_mut()[filled..];
-        let length: usize = remaining.length();
-
-        let next: usize = try advance_transfer(
-            result = await source.read_async(remaining),
             completed = filled,
             remaining = length,
             require_progress = false,
@@ -412,7 +403,8 @@ impl BufferedReader<Source>
         return Ok(line);
     }
 
-    /// Returns the bytes of the next line without its line ending, as `read_line` does.
+    /// Returns the bytes of the next line without its line ending, as `read_line` does. A cancellation loses the
+    /// bytes of the line that were read before.
     mut async func read_line_async() -> Result<std.bytes.Buffer?, IoError>
         with(Source: AsyncReader)
     {

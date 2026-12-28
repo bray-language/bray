@@ -46,6 +46,8 @@ func copy<Source, Destination>(source: &mut Source, destination: &mut Destinatio
 }
 
 /// Moves all bytes up to the end of `source` to `destination` and returns their number, as `copy` does.
+///
+/// A cancellation can lose bytes that were read but not written yet.
 async func copy_async<Source, Destination>(source: &mut Source, destination: &mut Destination) -> Result<u64, IoError>
     with(Source: AsyncReader, Destination: AsyncWriter)
 {
