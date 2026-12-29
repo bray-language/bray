@@ -19,3 +19,4 @@ pub(crate) use path::{
     PathBindingContext, bind_module_path, bind_owner_path, bind_source_path, lookup_dependency_declared,
     lookup_surface_name_with_imports, module_using_access, path_references, surface_lookup, visible_imported_path_root,
 };
+pub(crate) use pattern::PatternSubject;
