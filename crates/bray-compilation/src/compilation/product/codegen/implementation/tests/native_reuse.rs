@@ -303,7 +303,7 @@ fn native_reuse_defers_optional_executable_body_decoding() {
                                 bray_diagnostics::DiagnosticExecutableTemplateField::FormatVersion,
                             ),
                             offset: 0,
-                            expected_length: 4,
+                            expected_length: 2,
                             actual_length: 1,
                         }
                     )

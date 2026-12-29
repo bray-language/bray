@@ -28,6 +28,8 @@ pub(in crate::compilation::lowering) struct Callee {
     /// The clauses that the call itself has. They limit it more than the source does where the guards of some `when(...)`
     /// groups hold.
     pub(in crate::compilation::lowering) clauses: Option<AccessClauses>,
+    /// Whether the code can take values with borrows apart that its declaration hides.
+    pub(in crate::compilation::lowering) divides_values: bool,
 }
 
 /// What states what a call can keep and change.
@@ -47,6 +49,7 @@ impl Callee {
         Self {
             source: CalleeSource::Declared(callable),
             clauses: None,
+            divides_values: false,
         }
     }
 }
@@ -101,6 +104,10 @@ impl Compilation {
                 // A callee can get such a callable from the body.
                 if gets_unchecked_callables {
                     Arc::make_mut(&mut inputs).stores_behind.fill(true);
+                }
+
+                if (gets_unchecked_callables || entry.key().divides_values) && !inputs.moves_whole.is_empty() {
+                    Arc::make_mut(&mut inputs).moves_whole = Box::default();
                 }
 
                 entry.insert(inputs);
@@ -173,7 +180,11 @@ impl Compilation {
             ends_receiver,
         };
 
-        self.inputs_of_terms(&own, &contract, false, cancellation)
+        let mut declared = self.inputs_of_terms(&own, &contract, false, cancellation)?;
+
+        declared.moves_whole = self.moves_whole(callable, &own.inputs, cancellation)?;
+
+        Ok(declared)
     }
 
     /// Returns what a callable says about the borrows it gets, from its `own` terms and from those of the declaration
@@ -401,6 +412,7 @@ impl Compilation {
             leads_to_lent,
             leads_to_stored: leads_to_stored.into(),
             stores_behind: self.stores_behind(&contract.inputs, cancellation)?,
+            moves_whole: Box::default(),
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),

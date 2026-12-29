@@ -22,6 +22,8 @@ pub(super) struct HandedInput<'operand> {
     pub(super) leads_to_stored: bool,
     /// Whether the code can store a borrow behind the borrows that are already inside the input.
     pub(super) stores_behind: bool,
+    /// Whether the code can only move or end the values with the borrows that are already inside the input, each as a whole.
+    pub(super) moves_whole: bool,
 }
 
 /// The loans that other code gets from the body.
@@ -32,6 +34,20 @@ pub(super) struct Given {
     pub(super) result_leads_to: DenseSet<LoanId>,
     /// The loans that its result may hold.
     pub(super) result: DenseSet<LoanId>,
+    /// What the code got through each input.
+    inputs: Vec<HandedOver>,
+}
+
+impl Given {
+    /// Returns whether the code can only move a loan along as a part of the value that brought it.
+    pub(super) fn stays_whole(&self, loan: LoanId) -> bool {
+        let mut inputs = self
+            .inputs
+            .iter()
+            .filter(|input| input.own.contains(loan) || input.passed_on.contains(loan));
+
+        inputs.next().is_some_and(|input| input.stays_whole(loan)) && inputs.next().is_none()
+    }
 }
 
 /// What a callee gets from the body through one input.
@@ -44,6 +60,8 @@ struct HandedOver {
     is_lent: bool,
     /// Whether the callee can store a borrow behind the borrows that are already inside the input.
     stores_behind: bool,
+    /// Whether the callee can only move or end the values with borrows inside the input as a whole.
+    moves_whole: bool,
     /// Whether the input can hold more than one borrow.
     holds_several: bool,
     /// The loans that the callee may store in what it can change.
@@ -54,6 +72,14 @@ struct HandedOver {
     stores_named: bool,
     /// The loans through which the callee may store a borrow in what the input leads to.
     changed: DenseSet<LoanId>,
+}
+
+impl HandedOver {
+    /// Returns whether the callee can only move a loan of the input along as a part of the value that brought it. It can
+    /// lend parts of what a lent input borrows.
+    fn stays_whole(&self, loan: LoanId) -> bool {
+        self.moves_whole && !(self.is_lent && self.own.contains(loan))
+    }
 }
 
 impl LoanAnalysis<'_> {
@@ -74,9 +100,8 @@ impl LoanAnalysis<'_> {
             arguments: DenseSet::empty(self.loans.len()),
             result_leads_to: DenseSet::empty(self.loans.len()),
             result: DenseSet::empty(self.loans.len()),
+            inputs: Vec::new(),
         };
-
-        let mut handed = Vec::new();
 
         for input in inputs {
             let HandedInput { operand, position, borrows, .. } = input;
@@ -208,11 +233,12 @@ impl LoanAnalysis<'_> {
                 .map(|parts| parts.iter().filter(|part| part.written).collect::<Vec<_>>())
                 .filter(|written| !written.is_empty());
 
-            handed.push(HandedOver {
+            given.inputs.push(HandedOver {
                 position,
                 own,
                 is_lent: matches!(borrows, InputBorrows::Lent { .. }),
                 stores_behind: input.stores_behind,
+                moves_whole: input.moves_whole,
                 holds_several: (self.loans.rules.holds_several)(ty),
                 passed_on: stored.unwrap_or(passed_on),
                 several,
@@ -224,7 +250,7 @@ impl LoanAnalysis<'_> {
             });
         }
 
-        state.store_by_callee(self.loans, &handed, isolated);
+        state.store_by_callee(self.loans, &given.inputs, isolated);
         given.result.union_with(&given.result_leads_to);
 
         given
@@ -348,8 +374,10 @@ impl LoanState {
                         }
 
                         // The callee may have stored a borrow of one part here and one of another part there. What it
-                        // did with borrows that were already behind the same input is for the caller to see.
-                        if (source != target || loans.loan(loan).is_made_by_body())
+                        // did with borrows that were already behind the same input is for the caller to see. A value that
+                        // it can only move as a whole is in one place.
+                        if !from.stays_whole(loan)
+                            && (source != target || loans.loan(loan).is_made_by_body())
                             && (loans.rules.holds_several)(loans.loan(written).place().ty())
                         {
                             split.push(loan);

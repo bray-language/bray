@@ -3,14 +3,14 @@ use bray_symbols::AnySymbolId;
 
 use crate::{ExecutableTemplateField, InterfaceSymbolResolver};
 
-use super::super::support::{read_u32, unknown_tag};
+use super::super::support::{read_number, unknown_tag};
 use super::unit::{Decoder, ExecutableTemplateDecodeError};
 
 impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn operand(&mut self) -> Result<MirOperand, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::Operand;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirOperand::Value(self.value_id()?)),
             1 => Ok(MirOperand::Constant { value: self.constant_value()?, ty: self.ty()? }),
             5 => Ok(MirOperand::ConstantTerm { term: self.constant_term()?, ty: self.ty()? }),
@@ -35,7 +35,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn optional_operand(&mut self) -> Result<Option<MirOperand>, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::OptionalOperand;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(None),
             1 => self.operand().map(Some),
             other => Err(unknown_tag(field, other)),
@@ -62,7 +62,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     pub(super) fn projection_kind(&mut self) -> Result<MirProjectionKind, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::ProjectionKind;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirProjectionKind::Dereference),
             1 => {
                 let field = self.symbol_as(|symbol| match symbol {
@@ -73,15 +73,15 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
                 Ok(MirProjectionKind::Field(field))
             }
-            2 => Ok(MirProjectionKind::TupleField(read_u32(
+            2 => Ok(MirProjectionKind::TupleField(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::ProjectionIndex,
             )?)),
-            3 => Ok(MirProjectionKind::ElementFromStart(read_u32(
+            3 => Ok(MirProjectionKind::ElementFromStart(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::ProjectionIndex,
             )?)),
-            4 => Ok(MirProjectionKind::ElementFromEnd(read_u32(
+            4 => Ok(MirProjectionKind::ElementFromEnd(read_number(
                 &mut self.reader,
                 ExecutableTemplateField::ProjectionIndex,
             )?)),
@@ -100,7 +100,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             12 => Ok(MirProjectionKind::OwnedTarget),
             11 => Ok(MirProjectionKind::ActiveUnionPayloadElement {
                 variant: self.exact_symbol()?,
-                ordinal: bray_symbols::SymbolOrdinal::new(read_u32(
+                ordinal: bray_symbols::SymbolOrdinal::new(read_number(
                     &mut self.reader,
                     ExecutableTemplateField::ProjectionIndex,
                 )?),
@@ -112,7 +112,7 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn immediate(&mut self) -> Result<MirImmediateValue, ExecutableTemplateDecodeError> {
         let field = ExecutableTemplateField::ImmediateValue;
 
-        match read_u32(&mut self.reader, field)? {
+        match read_number(&mut self.reader, field)? {
             0 => Ok(MirImmediateValue::Boolean(false)),
             1 => Ok(MirImmediateValue::Boolean(true)),
             2 => Ok(MirImmediateValue::Unit),

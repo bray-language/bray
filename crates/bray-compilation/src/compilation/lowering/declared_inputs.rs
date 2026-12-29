@@ -9,6 +9,7 @@ mod statics;
 mod stored;
 mod types;
 mod values;
+mod whole;
 
 pub(super) use callable::{Callee, CalleeInputs, CalleeSource, input_position};
 pub(super) use hidden::paired_parts;

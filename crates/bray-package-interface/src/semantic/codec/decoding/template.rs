@@ -1,5 +1,5 @@
 use super::common::validate_record_count;
-use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_u32};
+use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_number};
 use crate::semantic::codec::record::RecordTable;
 use crate::semantic::codec::traversal::decode_value;
 use crate::semantic::model::{InterfaceCheckedTemplate, InterfaceSemantics};
@@ -11,7 +11,7 @@ pub(super) fn decode_template_table<'bytes>(
     context: &mut SemanticDecodeContext,
 ) -> Result<RecordTable<'bytes>, InterfaceValidationError> {
     let mut reader = WireReader::new(section.bytes());
-    let format_version = read_u32(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
+    let format_version = read_number(&mut reader, crate::InterfaceValidationField::FormatRevision)?;
 
     if format_version != super::super::DECLARATION_TEMPLATE_FORMAT_VERSION {
         return Err(crate::semantic::codec::malformed(
@@ -73,8 +73,8 @@ mod tests {
 
     use super::super::decode_semantics;
     use super::super::test_support::{
-        Resolver, interface_surface, local_by_kind as symbol_reference, owned_section_views, owned_sections,
-        record_range,
+        Resolver, UNKNOWN_TAG, interface_surface, local_by_kind as symbol_reference, owned_section_views,
+        owned_sections, record_range,
     };
     use crate::semantic::codec::encode_semantics;
     use crate::test_support::{module_key as test_module_key, named_key};
@@ -240,9 +240,9 @@ mod tests {
         let mut bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
         // Kind, input count, node count and the presence word precede the width.
-        let certificate_offset = 4 * std::mem::size_of::<u32>();
+        let certificate_offset = 4;
 
-        for invalid in [65, u8::MAX] {
+        for invalid in [65, UNKNOWN_TAG] {
             bytes[certificate_offset] = invalid;
 
             assert_eq!(
@@ -678,10 +678,10 @@ mod tests {
             panic!("template section must be encoded");
         };
 
-        let kind = record_range(&templates[4..], 0, 0);
-        let kind_start = kind.start + 4;
+        let kind = record_range(&templates[1..], 0, 0);
+        let kind_start = kind.start + 1;
 
-        templates[kind_start..kind_start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        templates[kind_start] = UNKNOWN_TAG;
 
         assert_eq!(
             decode_semantics(&owned_section_views(&owned), &surface, limits),
@@ -692,7 +692,7 @@ mod tests {
                 },
                 cause: crate::InterfaceMalformedCause::InvalidDiscriminant {
                     field: crate::InterfaceValidationField::SymbolReferenceShape,
-                    actual: u64::from(u32::MAX),
+                    actual: u64::from(UNKNOWN_TAG),
                 },
             })
         );
@@ -970,8 +970,9 @@ mod tests {
             .find(|(tag, _, _)| *tag == InterfaceSectionTag::DeclarationTemplates)
             .unwrap_or_else(|| panic!("template section must be encoded"));
 
-        templates[4..8].copy_from_slice(&10_000_000_u32.to_le_bytes());
-        *record_count = 10_000_001;
+        // The count follows the format version.
+        templates[1] = UNKNOWN_TAG;
+        *record_count = u64::from(UNKNOWN_TAG) + 1;
 
         let decoded = decode_semantics(&owned_section_views(&owned), &surface, limits);
 

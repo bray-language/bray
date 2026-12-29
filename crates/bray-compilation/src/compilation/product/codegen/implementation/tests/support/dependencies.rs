@@ -185,8 +185,14 @@ pub(in super::super) fn dependency_from_fixture_for_target(
         .iter()
         .map(|template| {
             if malformed_templates {
-                InterfaceExecutableTemplate::new(template.owner(), template.identity(), template.family_size(), [0_u8])
-                    .unwrap_or_else(|| panic!("malformed test payload must remain nonempty"))
+                // The first number of the body is cut off.
+                InterfaceExecutableTemplate::new(
+                    template.owner(),
+                    template.identity(),
+                    template.family_size(),
+                    [0x80_u8],
+                )
+                .unwrap_or_else(|| panic!("malformed test payload must remain nonempty"))
             } else {
                 template.clone()
             }

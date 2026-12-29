@@ -19,18 +19,25 @@ pub enum WireDecodeError {
         /// Bytes that follow it.
         count: usize,
     },
+    /// A number of variable length is too large, or longer than it has to be.
+    InvalidNumber {
+        /// Position of the number.
+        offset: usize,
+    },
 }
 
 impl WireDecodeError {
     /// Returns the position of the failure in the record.
     pub const fn offset(self) -> usize {
         match self {
-            Self::Truncated { offset, .. } | Self::TrailingBytes { offset, .. } => offset,
+            Self::Truncated { offset, .. } | Self::TrailingBytes { offset, .. } | Self::InvalidNumber { offset } => {
+                offset
+            }
         }
     }
 }
 
-/// Reads fixed-width little-endian values from a binary record.
+/// Reads values from a binary record.
 #[derive(Clone, Copy)]
 pub struct WireReader<'bytes> {
     bytes: &'bytes [u8],
@@ -48,19 +55,56 @@ impl<'bytes> WireReader<'bytes> {
         Ok(u8::from_le_bytes(self.read_array()?))
     }
 
-    /// Reads one `u16`.
+    /// Reads one little-endian `u16`.
     pub fn read_u16(&mut self) -> Result<u16, WireDecodeError> {
         Ok(u16::from_le_bytes(self.read_array()?))
     }
 
-    /// Reads one `u32`.
+    /// Reads one little-endian `u32`.
     pub fn read_u32(&mut self) -> Result<u32, WireDecodeError> {
         Ok(u32::from_le_bytes(self.read_array()?))
     }
 
-    /// Reads one `u64`.
+    /// Reads one little-endian `u64`.
     pub fn read_u64(&mut self) -> Result<u64, WireDecodeError> {
         Ok(u64::from_le_bytes(self.read_array()?))
+    }
+
+    /// Reads a number that [`WireEncoder::write_number`] wrote.
+    ///
+    /// Each number has only one valid encoding, so equal records have equal bytes.
+    pub fn read_number(&mut self) -> Result<u32, WireDecodeError> {
+        let offset = self.position;
+        let mut value = 0;
+
+        for (index, shift) in (0..u32::BITS).step_by(7).enumerate() {
+            let Some(&byte) = self.bytes.get(offset + index) else {
+                return Err(WireDecodeError::Truncated {
+                    offset,
+                    expected_length: index + 1,
+                    actual_length: index,
+                });
+            };
+
+            let digit = u32::from(byte & 0x7f);
+
+            value |= digit << shift;
+
+            if byte < 0x80 {
+                let is_canonical = index == 0 || digit != 0;
+                let fits = digit << shift >> shift == digit;
+
+                if !is_canonical || !fits {
+                    break;
+                }
+
+                self.position = offset + index + 1;
+
+                return Ok(value);
+            }
+        }
+
+        Err(WireDecodeError::InvalidNumber { offset })
     }
 
     /// Reads a number of bytes without copying them.
@@ -119,7 +163,7 @@ impl<'bytes> WireReader<'bytes> {
     }
 }
 
-/// Writes fixed-width little-endian values to a binary record.
+/// Writes values to a binary record.
 #[derive(Default)]
 pub struct WireEncoder {
     bytes: Vec<u8>,
@@ -136,27 +180,47 @@ impl WireEncoder {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    /// Writes one `u16`.
+    /// Writes one little-endian `u16`.
     pub fn write_u16(&mut self, value: u16) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    /// Writes one `u32`.
+    /// Writes one little-endian `u32`.
     pub fn write_u32(&mut self, value: u32) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    /// Writes one `u64`.
+    /// Writes one little-endian `u64`.
     pub fn write_u64(&mut self, value: u64) {
         self.bytes.extend_from_slice(&value.to_le_bytes());
     }
 
-    /// Writes the number of items in a collection as a `u32`.
+    /// Writes a number in as few bytes as it needs. Each byte holds seven bits, the lowest ones first, and its highest
+    /// bit tells whether another byte follows.
+    pub fn write_number(&mut self, mut value: u32) {
+        while value >= 0x80 {
+            self.bytes.push(value.to_le_bytes()[0] | 0x80);
+            value >>= 7;
+        }
+
+        self.bytes.push(value.to_le_bytes()[0]);
+    }
+
+    /// Writes the number of items in a collection.
     pub fn write_count(&mut self, count: usize) {
         let count =
             u32::try_from(count).unwrap_or_else(|_| unreachable!("validated artifact counts fit the wire format"));
 
-        self.write_u32(count);
+        self.write_number(count);
+    }
+
+    /// Writes whether there is a number, and then the number.
+    pub fn write_optional_number(&mut self, value: Option<u32>) {
+        self.write_number(u32::from(value.is_some()));
+
+        if let Some(value) = value {
+            self.write_number(value);
+        }
     }
 
     /// Writes bytes as they are.
@@ -216,6 +280,57 @@ mod tests {
                     actual_length: length,
                 })
             );
+        }
+    }
+
+    #[test]
+    fn numbers_take_as_few_bytes_as_they_need() {
+        for (value, bytes) in [
+            (0, &[0][..]),
+            (0x7f, &[0x7f]),
+            (0x80, &[0x80, 0x01]),
+            (0x3fff, &[0xff, 0x7f]),
+            (0x4000, &[0x80, 0x80, 0x01]),
+            (u32::MAX, &[0xff, 0xff, 0xff, 0xff, 0x0f]),
+        ] {
+            let mut encoder = WireEncoder::new();
+
+            encoder.write_number(value);
+
+            assert_eq!(encoder.bytes(), bytes);
+
+            let mut reader = WireReader::new(bytes);
+
+            assert_eq!(reader.read_number(), Ok(value));
+            assert_eq!(reader.finish(), Ok(()));
+
+            for length in 0..bytes.len() {
+                assert_eq!(
+                    WireReader::new(&bytes[..length]).read_number(),
+                    Err(WireDecodeError::Truncated {
+                        offset: 0,
+                        expected_length: length + 1,
+                        actual_length: length,
+                    })
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn numbers_have_only_one_encoding() {
+        for bytes in [
+            // One and two bytes more than zero needs.
+            &[0x80, 0x00][..],
+            &[0x80, 0x80, 0x00],
+            // One bit more than the largest number has.
+            &[0xff, 0xff, 0xff, 0xff, 0x1f],
+            &[0x80, 0x80, 0x80, 0x80, 0x80, 0x01],
+        ] {
+            let mut reader = WireReader::new(bytes);
+
+            assert_eq!(reader.read_number(), Err(WireDecodeError::InvalidNumber { offset: 0 }));
+            assert_eq!(reader.position(), 0);
         }
     }
 

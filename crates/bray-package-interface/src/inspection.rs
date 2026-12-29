@@ -509,7 +509,7 @@ mod tests {
             error,
             crate::InterfaceValidationError::ResourceLimitExceeded {
                 limit: crate::InterfaceLimit::DecodedAllocation,
-                actual: 128,
+                actual: 512,
                 maximum: 64,
             }
         );

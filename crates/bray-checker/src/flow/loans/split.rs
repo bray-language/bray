@@ -1,10 +1,37 @@
+use bray_ir::{MirOperation, MirOperationId};
 use bray_symbols::{BorrowKind, TypeId};
 
 use super::super::dense::DenseSet;
+use super::analysis::LoanAnalysis;
+use super::handed::Given;
 use super::held::{Held, HeldValue};
 use super::model::LoanId;
 use super::places::Loans;
 use super::state::LoanState;
+
+impl LoanAnalysis<'_> {
+    /// Records the loans in `held`, what the result of a call holds, of which the result may hold more than one borrow.
+    /// Other code can borrow parts of what it gets, except of a value that it can only move as a whole.
+    pub(super) fn split_result(
+        &self,
+        state: &mut LoanState,
+        id: MirOperationId,
+        held: &DenseSet<LoanId>,
+        given: &Given,
+    ) {
+        let result = self.unit.operation(id).and_then(MirOperation::result);
+
+        let Some(value) = result.and_then(|result| self.unit.value(result)) else {
+            return;
+        };
+
+        if (self.loans.rules.holds_several)(value.ty()) {
+            for loan in held.iter().filter(|loan| !given.stays_whole(*loan)) {
+                state.split.insert(loan);
+            }
+        }
+    }
+}
 
 impl LoanState {
     /// Returns the loans that a loan was made through: those that the first reference on the way to its place holds, and

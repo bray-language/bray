@@ -14,7 +14,7 @@ use bray_base::{WireEncoder, WireReader};
 use super::super::{ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind};
 
 pub(super) fn write_arguments(encoder: &mut WireEncoder, arguments: &[ImplementationSpecializationArgument]) {
-    encoder.write_u32(checked_u32(arguments.len()));
+    encoder.write_count(arguments.len());
 
     for argument in arguments {
         encoder.write_u8(match argument.kind() {
@@ -30,7 +30,9 @@ pub(super) fn read_arguments(
     reader: &mut WireReader<'_>,
     budget: &mut DecodeBudget,
 ) -> Result<Vec<ImplementationSpecializationArgument>, InterfaceValidationError> {
-    let count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
+    let count = reader
+        .read_number()
+        .map_err(wire_error(InterfaceValidationField::RecordCount))?;
 
     budget.limits().check(InterfaceLimit::RecordCount, u64::from(count))?;
 
@@ -95,7 +97,7 @@ pub(super) fn read_dependency(
 }
 
 pub(super) fn write_string(encoder: &mut WireEncoder, value: &str) {
-    encoder.write_u32(checked_u32(value.len()));
+    encoder.write_count(value.len());
     encoder.write_bytes(value.as_bytes());
 }
 
@@ -104,7 +106,7 @@ pub(super) fn read_string(
     limits: InterfaceValidationLimits,
     field: InterfaceValidationField,
 ) -> Result<Arc<str>, InterfaceValidationError> {
-    let length = reader.read_u32().map_err(wire_error(field))?;
+    let length = reader.read_number().map_err(wire_error(field))?;
 
     limits.check(InterfaceLimit::StringLength, u64::from(length))?;
 
@@ -148,10 +150,6 @@ pub(super) const fn product_kind_from_wire(raw: u32) -> Result<InterfaceProductK
         2 => Ok(InterfaceProductKind::Test),
         _ => Err(invalid_discriminant(InterfaceValidationField::ProductKind, raw as u64)),
     }
-}
-
-pub(super) fn checked_u32(value: usize) -> u32 {
-    u32::try_from(value).unwrap_or(u32::MAX)
 }
 
 /// Converts a wire count or length to a host size.

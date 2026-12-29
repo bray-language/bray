@@ -21,35 +21,35 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match operation {
             MirOperationKind::SuppressReport { report, incident, runtime } => {
-                self.wire.write_u32(32);
+                self.wire.write_number(32);
                 self.place(report)?;
                 self.place(incident)?;
                 self.runtime_reference(*runtime);
             }
             MirOperationKind::ReportPanic { report, runtime } => {
-                self.wire.write_u32(34);
+                self.wire.write_number(34);
                 self.place(report)?;
                 self.runtime_reference(*runtime);
             }
             MirOperationKind::AnonymousCallable(reference) => {
-                self.wire.write_u32(20);
+                self.wire.write_number(20);
 
                 match reference {
                     bray_ir::MirAnonymousCallableReference::Bound(unit) => {
                         if self.purpose == EncodingPurpose::CodegenContent {
-                            self.wire.write_u32(0);
+                            self.wire.write_number(0);
                         }
 
                         let identity = Self::semantic(self.context.nested_executable_id(unit))?;
 
-                        self.wire.write_u32(identity.raw());
+                        self.wire.write_number(identity.raw());
                     }
                     bray_ir::MirAnonymousCallableReference::Imported(key)
                         if self.purpose == EncodingPurpose::CodegenContent =>
                     {
-                        self.wire.write_u32(1);
+                        self.wire.write_number(1);
                         self.symbol(key.owner())?;
-                        self.wire.write_u32(key.template().raw());
+                        self.wire.write_number(key.template().raw());
 
                         let mut role = StableDigestHasher::new();
 
@@ -62,17 +62,17 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 }
             }
             MirOperationKind::DeclaredCallable(callable) => {
-                self.wire.write_u32(19);
+                self.wire.write_number(19);
                 self.callable_selection(callable)?;
             }
             MirOperationKind::Store { kind, destination, value } => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.store_kind(*kind);
                 self.place(destination)?;
                 self.operand(value)?;
             }
             MirOperationKind::TraitView { operand, owner, entries } => {
-                self.wire.write_u32(29);
+                self.wire.write_number(29);
                 self.operand(operand)?;
                 write_bool(&mut self.wire, owner.is_some());
 
@@ -90,7 +90,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                     write_bool(&mut self.wire, entry.is_some());
 
                     if let Some(entry) = entry {
-                        self.wire.write_u32(match entry {
+                        self.wire.write_number(match entry {
                             bray_ir::MirTraitViewEntry::Callable(_) => 0,
                             bray_ir::MirTraitViewEntry::DefaultValue { .. } => 1,
                             bray_ir::MirTraitViewEntry::Consuming(_) => 2,
@@ -105,37 +105,37 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 }
             }
             MirOperationKind::TraitViewMethod { operand, slot } => {
-                self.wire.write_u32(30);
+                self.wire.write_number(30);
                 self.operand(operand)?;
-                self.wire.write_u32(slot.raw());
+                self.wire.write_number(slot.raw());
             }
             MirOperationKind::SliceLength(place) => {
-                self.wire.write_u32(10);
+                self.wire.write_number(10);
                 self.place(place)?;
             }
             MirOperationKind::Borrow { kind, place } => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.borrow_kind(*kind);
                 self.place(place)?;
             }
             MirOperationKind::Unary { operator, operand } => {
-                self.wire.write_u32(3);
+                self.wire.write_number(3);
                 self.unary_operator(*operator);
                 self.operand(operand)?;
             }
             MirOperationKind::Binary { operator, left, right } => {
-                self.wire.write_u32(4);
+                self.wire.write_number(4);
                 self.binary_operator(*operator);
                 self.operand(left)?;
                 self.operand(right)?;
             }
             MirOperationKind::Aggregate(aggregate) => {
-                self.wire.write_u32(5);
+                self.wire.write_number(5);
                 self.aggregate_kind(aggregate.kind());
                 self.operands(aggregate.operands())?;
             }
             MirOperationKind::Construct(construction) => {
-                self.wire.write_u32(6);
+                self.wire.write_number(6);
                 self.construction_target(construction.target())?;
                 write_count(&mut self.wire, construction.inputs().len());
 
@@ -144,71 +144,71 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 }
             }
             MirOperationKind::Convert { operand, conversion } => {
-                self.wire.write_u32(7);
+                self.wire.write_number(7);
                 self.operand(operand)?;
                 self.conversion(conversion)?;
             }
             MirOperationKind::NumericConversion { kind, operand, .. } => {
-                self.wire.write_u32(8);
+                self.wire.write_number(8);
                 self.numeric_conversion_kind(*kind);
                 self.operand(operand)?;
             }
             MirOperationKind::PatternProjection { subject, projection, operation } => {
-                self.wire.write_u32(9);
+                self.wire.write_number(9);
                 self.operand(subject)?;
                 self.pattern_projection(*projection)?;
                 self.pattern_operation(*operation);
             }
             MirOperationKind::Call(call) => {
-                self.wire.write_u32(11);
+                self.wire.write_number(11);
                 self.call(call)?;
             }
             MirOperationKind::Memory(operation) => {
-                self.wire.write_u32(12);
+                self.wire.write_number(12);
                 self.memory_operation(operation)?;
             }
             MirOperationKind::Elements(elements) => {
-                self.wire.write_u32(35);
+                self.wire.write_number(35);
                 self.element_operation(elements.operation());
                 self.operands(elements.operands())?;
             }
             MirOperationKind::Text(operation) => {
-                self.wire.write_u32(13);
+                self.wire.write_number(13);
                 self.text_operation(operation)?;
             }
             MirOperationKind::PanicReport(cause) => {
-                self.wire.write_u32(14);
+                self.wire.write_number(14);
                 self.panic_cause(cause)?;
             }
             MirOperationKind::ReleaseBuffer { place, .. } => {
-                self.wire.write_u32(28);
+                self.wire.write_number(28);
                 self.place(place)?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
             MirOperationKind::ReleaseOwnedStorage { place, .. } => {
-                self.wire.write_u32(33);
+                self.wire.write_number(33);
                 self.place(place)?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
             MirOperationKind::Destroy { place, .. } => {
-                self.wire.write_u32(16);
+                self.wire.write_number(16);
                 self.place(place)?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
             MirOperationKind::Cleanup { phase, place, .. } => {
-                self.wire.write_u32(17);
+                self.wire.write_number(17);
                 self.cleanup_phase(*phase);
                 self.place(place)?;
                 self.cleanup_collection(operation.cleanup_collection())?;
             }
             MirOperationKind::Async(operation) => {
-                self.wire.write_u32(18);
+                self.wire.write_number(18);
                 self.async_operation(operation)?;
             }
             MirOperationKind::NullableQuery(query) => {
-                self.wire.write_u32(21);
+                self.wire.write_number(21);
 
-                self.wire.write_u32(match query.kind() {
+                self.wire.write_number(match query.kind() {
                     bray_ir::MirNullableQueryKind::IsPresent => 0,
                     bray_ir::MirNullableQueryKind::IsAbsent => 1,
                 });
@@ -221,7 +221,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirOperationKind::AdmitOutgoing { owner, runtime }
             | MirOperationKind::DischargeOutgoing { owner, runtime } => {
                 self.wire
-                    .write_u32(if matches!(operation, MirOperationKind::AdmitOutgoing { .. }) {
+                    .write_number(if matches!(operation, MirOperationKind::AdmitOutgoing { .. }) {
                         22
                     } else {
                         23
@@ -231,7 +231,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.runtime_reference(*runtime);
             }
             MirOperationKind::Host(operation) if self.purpose == EncodingPurpose::CodegenContent => {
-                self.wire.write_u32(24);
+                self.wire.write_number(24);
                 self.host_operation(operation)?;
             }
             MirOperationKind::Host(_) => {
@@ -245,21 +245,21 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     fn host_operation(&mut self, operation: &MirHostOperation) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match operation {
             MirHostOperation::InitializeRuntime { runtime } => {
-                self.wire.write_u32(8);
+                self.wire.write_number(8);
                 self.runtime_reference(*runtime);
             }
             MirHostOperation::MaterializeStatic { place } => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.place(place)?;
             }
             MirHostOperation::SelectTestEntry { entry, runtime } => {
-                self.wire.write_u32(1);
-                self.wire.write_u32(entry.slot());
+                self.wire.write_number(1);
+                self.wire.write_number(entry.slot());
                 self.runtime_reference(*runtime);
             }
             MirHostOperation::ExecuteRoot { entry, root, execution, runtime } => {
-                self.wire.write_u32(2);
-                self.wire.write_u32(entry.slot());
+                self.wire.write_number(2);
+                self.wire.write_number(entry.slot());
 
                 let mut identity = StableDigestHasher::new();
 
@@ -269,13 +269,13 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.runtime_reference(*runtime);
             }
             MirHostOperation::ObserveRootTerminal { entry, runtime } => {
-                self.wire.write_u32(3);
-                self.wire.write_u32(entry.slot());
+                self.wire.write_number(3);
+                self.wire.write_number(entry.slot());
                 self.runtime_reference(*runtime);
             }
             MirHostOperation::ResolveRootTerminal { entry, error, completion, panic, entry_failure } => {
-                self.wire.write_u32(4);
-                self.wire.write_u32(entry.slot());
+                self.wire.write_number(4);
+                self.wire.write_number(entry.slot());
                 write_bool(&mut self.wire, error.is_some());
 
                 if let Some(error) = error {
@@ -286,11 +286,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 self.runtime_reference(*panic);
                 self.runtime_reference(*entry_failure);
             }
-            MirHostOperation::BeginProductEntry => self.wire.write_u32(9),
-            MirHostOperation::BeginStaticCleanup => self.wire.write_u32(5),
+            MirHostOperation::BeginProductEntry => self.wire.write_number(9),
+            MirHostOperation::BeginStaticCleanup => self.wire.write_number(5),
             MirHostOperation::StructuredShutdown { execution, runtime } => {
-                self.wire.write_u32(7);
-                self.wire.write_u32(u32::from(execution.is_some()));
+                self.wire.write_number(7);
+                self.wire.write_number(u32::from(execution.is_some()));
 
                 if let Some(execution) = execution {
                     self.runtime_reference(*execution);
@@ -325,21 +325,21 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     }
 
     fn store_kind(&mut self, kind: MirStoreKind) {
-        self.wire.write_u32(match kind {
+        self.wire.write_number(match kind {
             MirStoreKind::Initialize => 0,
             MirStoreKind::Assign => 1,
         });
     }
 
     fn borrow_kind(&mut self, kind: bray_symbols::BorrowKind) {
-        self.wire.write_u32(match kind {
+        self.wire.write_number(match kind {
             bray_symbols::BorrowKind::Shared => 0,
             bray_symbols::BorrowKind::Mutable => 1,
         });
     }
 
     pub(super) fn unary_operator(&mut self, operator: MirUnaryOperator) {
-        self.wire.write_u32(match operator {
+        self.wire.write_number(match operator {
             MirUnaryOperator::Negate => 0,
             MirUnaryOperator::Not => 1,
             MirUnaryOperator::BitwiseNot => 2,
@@ -351,7 +351,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     }
 
     pub(super) fn binary_operator(&mut self, operator: MirBinaryOperator) {
-        self.wire.write_u32(match operator {
+        self.wire.write_number(match operator {
             MirBinaryOperator::Add => 0,
             MirBinaryOperator::Subtract => 1,
             MirBinaryOperator::Multiply => 2,
@@ -382,7 +382,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     }
 
     fn aggregate_kind(&mut self, kind: MirAggregateKind) {
-        self.wire.write_u32(match kind {
+        self.wire.write_number(match kind {
             MirAggregateKind::Tuple => 0,
             MirAggregateKind::Array => 1,
             MirAggregateKind::RepeatedArray => 2,
@@ -394,13 +394,13 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     fn element_operation(&mut self, operation: MirElementOperation) {
         let tag = match operation {
             MirElementOperation::Unary(operator) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.unary_operator(operator);
 
                 return;
             }
             MirElementOperation::Binary(operator) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.binary_operator(operator);
 
                 return;
@@ -427,11 +427,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirElementOperation::SaturatingMultiply => 21,
         };
 
-        self.wire.write_u32(tag);
+        self.wire.write_number(tag);
     }
 
     fn numeric_conversion_kind(&mut self, kind: MirNumericConversionKind) {
-        self.wire.write_u32(match kind {
+        self.wire.write_number(match kind {
             MirNumericConversionKind::Truncate => 0,
             MirNumericConversionKind::Reinterpret => 1,
         });
@@ -443,15 +443,15 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match target {
             ConstructionTarget::Struct(structure) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.symbol(structure.into())?;
             }
             ConstructionTarget::UnionVariant(variant) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.symbol(variant.into())?;
             }
             ConstructionTarget::TypeForm { callable, requirement, witness } => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.callable_instance(callable)?;
                 self.implementation_requirement(requirement)?;
                 self.implementation(witness)?;
@@ -466,7 +466,7 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         input: &MirConstructionInput,
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         self.construction_input_id(input.input())?;
-        self.wire.write_u32(input.ordinal());
+        self.wire.write_number(input.ordinal());
         self.operand(input.value())?;
 
         Ok(())
@@ -478,15 +478,15 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match input {
             ConstructionInputId::StructField(field) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.symbol(field.into())?;
             }
             ConstructionInputId::UnionPayloadField(field) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.symbol(field.into())?;
             }
             ConstructionInputId::CallableParameter(parameter) => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.symbol(parameter.into())?;
             }
         }
@@ -499,13 +499,13 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
         self.ty(conversion.target_type())?;
 
         match conversion.target() {
-            ConversionTarget::Identity => self.wire.write_u32(0),
-            ConversionTarget::CallableContract => self.wire.write_u32(7),
-            ConversionTarget::NullablePresent => self.wire.write_u32(6),
-            ConversionTarget::BuiltInScalar => self.wire.write_u32(1),
-            ConversionTarget::CVariadicPromotion => self.wire.write_u32(5),
+            ConversionTarget::Identity => self.wire.write_number(0),
+            ConversionTarget::CallableContract => self.wire.write_number(7),
+            ConversionTarget::NullablePresent => self.wire.write_number(6),
+            ConversionTarget::BuiltInScalar => self.wire.write_number(1),
+            ConversionTarget::CVariadicPromotion => self.wire.write_number(5),
             ConversionTarget::Composite(conversions) => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 write_count(&mut self.wire, conversions.len());
 
                 for conversion in conversions.iter() {
@@ -513,14 +513,14 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
                 }
             }
             ConversionTarget::Trait { member, fulfillment, requirement, witness } => {
-                self.wire.write_u32(3);
+                self.wire.write_number(3);
                 self.callable_instance(*member)?;
                 self.callable_instance(*fulfillment)?;
                 self.implementation_requirement(*requirement)?;
                 self.implementation(*witness)?;
             }
             ConversionTarget::TraitConstraint { member, requirement } => {
-                self.wire.write_u32(4);
+                self.wire.write_number(4);
                 self.callable_instance(*member)?;
                 self.implementation_requirement(*requirement)?;
             }
@@ -535,35 +535,35 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     ) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match projection {
             PatternProjection::ProductField(field) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.symbol(field.into())?;
             }
             PatternProjection::TupleElement(ordinal) => {
-                self.wire.write_u32(1);
-                self.wire.write_u32(ordinal.raw());
+                self.wire.write_number(1);
+                self.wire.write_number(ordinal.raw());
             }
             PatternProjection::ActiveUnionPayloadField { variant, field } => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.symbol(variant.into())?;
                 self.symbol(field.into())?;
             }
             PatternProjection::ElementFromStart(ordinal) => {
-                self.wire.write_u32(3);
-                self.wire.write_u32(ordinal.raw());
+                self.wire.write_number(3);
+                self.wire.write_number(ordinal.raw());
             }
             PatternProjection::ElementFromEnd(ordinal) => {
-                self.wire.write_u32(4);
-                self.wire.write_u32(ordinal.raw());
+                self.wire.write_number(4);
+                self.wire.write_number(ordinal.raw());
             }
-            PatternProjection::NullableValue => self.wire.write_u32(5),
-            PatternProjection::OwnedTarget => self.wire.write_u32(6),
+            PatternProjection::NullableValue => self.wire.write_number(5),
+            PatternProjection::OwnedTarget => self.wire.write_number(6),
         }
 
         Ok(())
     }
 
     fn pattern_operation(&mut self, operation: PatternOperation) {
-        self.wire.write_u32(match operation {
+        self.wire.write_number(match operation {
             PatternOperation::Observe => 0,
             PatternOperation::SharedBorrow => 1,
             PatternOperation::MutableBorrow => 2,
@@ -584,17 +584,17 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
         match operation.result_type() {
             Some(ty) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.ty(ty)?;
             }
-            None => self.wire.write_u32(0),
+            None => self.wire.write_number(0),
         }
 
         Ok(())
     }
 
     fn text_kind(&mut self, kind: MirTextOperationKind) {
-        self.wire.write_u32(match kind {
+        self.wire.write_number(match kind {
             MirTextOperationKind::ScalarCount => 0,
             MirTextOperationKind::IsEmpty => 1,
             MirTextOperationKind::Equals => 2,
@@ -616,15 +616,15 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
     fn panic_cause(&mut self, cause: &MirPanicCause) -> Result<(), ExecutableTemplateEncodeError<C::Error>> {
         match cause {
             MirPanicCause::Message(message) => {
-                self.wire.write_u32(0);
+                self.wire.write_number(0);
                 self.operand(message)?;
             }
             MirPanicCause::Assertion(message) => {
-                self.wire.write_u32(1);
+                self.wire.write_number(1);
                 self.optional_operand(message.as_ref())?;
             }
             MirPanicCause::ExplicitTestFailure(message) => {
-                self.wire.write_u32(2);
+                self.wire.write_number(2);
                 self.operand(message)?;
             }
         }

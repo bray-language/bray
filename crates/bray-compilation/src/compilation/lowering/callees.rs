@@ -249,11 +249,17 @@ pub(super) fn called(operation: &MirOperationKind) -> Option<&MirCall> {
 /// Returns the declaration that an operation relies on, when it runs a callable that has one: a call, or an operation
 /// that replaces a call.
 pub(super) fn declared_operation(operation: &MirOperationKind) -> Option<CallableSymbolId> {
+    declared_instance(operation).map(|instance| instance.definition().callable_symbol())
+}
+
+/// Returns the same declaration with its generic arguments.
+pub(super) fn declared_instance(operation: &MirOperationKind) -> Option<CallableInstanceData> {
     match operation {
-        MirOperationKind::Memory(memory) => memory
-            .contract()
-            .map(|contract| contract.callable().definition().callable_symbol()),
-        operation => declared_callee(called(operation)?),
+        MirOperationKind::Memory(memory) => memory.contract().map(|contract| contract.callable()),
+        operation => match called(operation)?.target() {
+            MirCallTarget::Direct(reference) => Some(reference.instance()),
+            _ => None,
+        },
     }
 }
 

@@ -61,8 +61,11 @@ fn specialization_keys_round_trip_complete_structured_symbol_keys() {
 
 #[test]
 fn collection_counts_must_fit_the_remaining_payload_before_allocation() {
-    let bytes = u32::MAX.to_le_bytes();
-    let mut reader = WireReader::new(&bytes);
+    let mut encoder = WireEncoder::new();
+
+    encoder.write_number(u32::MAX);
+
+    let mut reader = WireReader::new(encoder.bytes());
     let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
 
     assert_eq!(
@@ -74,8 +77,7 @@ fn collection_counts_must_fit_the_remaining_payload_before_allocation() {
         })
     );
 
-    let bytes = 4_u32.to_le_bytes();
-    let mut reader = WireReader::new(&bytes);
+    let mut reader = WireReader::new(&[4]);
     let mut budget = DecodeBudget::new(InterfaceValidationLimits::default());
 
     assert_eq!(
@@ -83,7 +85,7 @@ fn collection_counts_must_fit_the_remaining_payload_before_allocation() {
         Err(InterfaceValidationError::Truncated {
             context: crate::InterfaceValidationContext::Artifact,
             field: crate::InterfaceValidationField::Ordinal,
-            offset: 4,
+            offset: 1,
             expected_length: 8,
             actual_length: 0,
         })
@@ -100,7 +102,7 @@ fn target_machine_properties_must_match_their_individual_target_properties() {
     let mut bytes = encoder.into_bytes();
 
     // The identity follows its length. The CPU and three more single-byte properties precede the width.
-    let pointer_width_offset = 4 + configuration.target().as_str().len() + 4;
+    let pointer_width_offset = 1 + configuration.target().as_str().len() + 4;
 
     bytes[pointer_width_offset..pointer_width_offset + 2].copy_from_slice(&32_u16.to_le_bytes());
 
@@ -130,10 +132,8 @@ fn target_property_of_another_value_kind_names_the_property_and_both_kinds() {
     let identity = configuration.target().as_str().as_bytes();
 
     // The identity name property comes first: ordinal 0, string tag 0, then the identity as a string.
-    let mut string_property = vec![0, 0, 0];
-
-    string_property.extend_from_slice(&u32::try_from(identity.len()).unwrap_or(u32::MAX).to_le_bytes());
-    string_property.extend_from_slice(identity);
+    let length = u8::try_from(identity.len()).expect("the fixture has a short target identity");
+    let string_property = [&[0, 0, 0, length], identity].concat();
 
     let start = bytes
         .windows(string_property.len())
