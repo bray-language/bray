@@ -47,6 +47,8 @@ impl Lowerer<'_> {
 
                 let value = if matches!(receiver.mode(), ReceiverMode::Shared | ReceiverMode::Mutable) {
                     MirOperand::Copy(self.staged_receiver_target(&operand, receiver.target_type()))
+                } else if selection.implementation_hook() == Some(ImplementationHook::RangeSharedIterate) {
+                    self.borrowed_range(id, current, &operand, self.expression_type(id))?
                 } else {
                     operand
                 };
@@ -155,10 +157,7 @@ impl Lowerer<'_> {
         let generated = self.filled_array(id);
 
         let cursor_value = if iterate_hook == Some(ImplementationHook::RangeSharedIterate) && borrow.is_none() {
-            // The source is a borrow of a range, and the cursor is a copy of the range.
-            let range = self.iteration_lowering(id).operand_place(current, &source_operand)?;
-
-            MirOperand::Copy(range.project(MirProjectionKind::Dereference, selection.cursor_type()))
+            self.borrowed_range(id, current, &source_operand, selection.cursor_type())?
         } else if matches!(
             iterate_hook,
             Some(ImplementationHook::RangeSharedIterate | ImplementationHook::IteratorIterate)

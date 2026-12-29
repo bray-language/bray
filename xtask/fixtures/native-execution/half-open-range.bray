@@ -28,6 +28,24 @@ const func sum_twice() -> i32
     return sum;
 }
 
+func sum_of_cursors(pos range: &Range<i32>) -> i32
+{
+    let mut cursor: Range<i32> = range.iterate();
+    let mut sum: i32 = 0;
+
+    while let ?value = cursor.next()
+    {
+        sum += value;
+    }
+
+    for value in range.iterate()
+    {
+        sum += value;
+    }
+
+    return sum;
+}
+
 func main() -> i32
 {
     let mut signed_index: i32 = 0;
@@ -93,6 +111,11 @@ func main() -> i32
     if advanced.start != 4 || advanced.end != 7
     {
         return 9;
+    }
+
+    if sum_of_cursors(&(1..4)) != 12
+    {
+        return 11;
     }
 
     if BOUNDS != 26 || SUM != 12 || sum_twice() != 12
