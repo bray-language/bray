@@ -31,6 +31,14 @@ define_source_syntax_node! {
                 slot: "access_expression.self_token";
             },
             {
+                /// Returns the `Self` root token.
+                self_type_token;
+                /// Appends the `Self` root token.
+                push_self_type_token;
+                kind: SyntaxKind::SelfTypeKeyword;
+                slot: "access_expression.self_type_token";
+            },
+            {
                 /// Returns the `internal` root token.
                 internal_token;
                 /// Appends the `internal` root token.

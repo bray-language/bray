@@ -14,8 +14,6 @@ pub enum MirAggregateKind {
     Array,
     /// A fixed array with one repeated-value operand and an extent carried by its result type.
     RepeatedArray,
-    /// A bounded half-open range with lower and upper operands.
-    Range,
     /// The present state of a nullable value.
     NullablePresent,
 }

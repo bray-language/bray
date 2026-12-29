@@ -26,6 +26,10 @@ The subject type supplies unqualified union variants in `match`, `matches`, `if 
 `result matches Ok(_)` uses the `Ok` variant of the result type. Qualified `Result.Ok(_)` and leading-dot `.Ok(_)`
 patterns remain valid. This resolution also applies when the subject is a local value or the result of a call.
 
+When the subject is nullable, a name of a variant of the value that can be present is rejected instead of introducing a
+binding, because the binding would match every value. For a `value` of type `Direction?`, the pattern `North` is an error
+and `?North` matches the variant.
+
 Alternative binding sets are compared after subject-dependent names have resolved. A variant name contributes no
 binding. A name that resolves to a binding in `matches` is rejected.
 

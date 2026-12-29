@@ -11,10 +11,7 @@ use bray_package_interface::{
 };
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
-use bray_symbols::{
-    InherentImplementationSymbolId, MemberLookupResult, ModulePathKey, PackageIdentity, ProductKind,
-    TypeCallableMemberSymbolId,
-};
+use bray_symbols::{MemberLookupResult, ModulePathKey, PackageIdentity, ProductKind};
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 use bray_testing::test_source_inputs;
 
@@ -1866,6 +1863,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/bytes/comparison.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
+        include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
@@ -2703,6 +2701,8 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
+        crate::test_support::RUNTIME_TEXT_SOURCE,
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         r#"
             module bray.standard_library_tests.string_operations;
@@ -2897,9 +2897,9 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         r#"
             module std.string;
 
-            union Utf8Error
+            struct Utf8Error
             {
-                InvalidEncoding;
+                offset: usize;
             }
 
             impl string
@@ -2911,7 +2911,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
                 static func from_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
                 {
-                    return internal decode_utf8(bytes);
+                    return Ok(internal decode_utf8(bytes));
                 }
             }
 
@@ -2922,7 +2922,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
 
-            internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
+            internal func decode_utf8(pos bytes: &[u8]) -> string
             {
                 loop
                 {
@@ -2935,6 +2935,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         include_str!("../../../../../../../standard-library/std/src/format/argument.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/sink.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/integer_width.bray"),
+        include_str!("../../../../../../../standard-library/std/src/format/quoting.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/rendering.bray"),
         // The other files of this module contain its trusted declarations.
         "trusted module std.format; trusted internal predicate witnessed();",
@@ -3101,7 +3102,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         [],
         interface.executable_templates().iter().cloned(),
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("formatting implementation must encode: {error:?}"));
@@ -3157,7 +3157,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
             func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, never>
             {
-                return std.format.Argument<string>(&value).write_to<std.format.ByteSink>(destination);
+                return std.format.Argument<string>(value).write_to<std.format.ByteSink>(destination);
             }
 
             func render_integer(
@@ -3165,7 +3165,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 pos value: i32
             ) -> Result<unit, never>
             {
-                return std.format.Argument<i32>(&value).write_to<std.format.ByteSink>(destination);
+                return std.format.Argument<i32>(value).write_to<std.format.ByteSink>(destination);
             }
 
             func resolved_defaults() -> std.format.Options
@@ -3177,7 +3177,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             {
                 let mut destination: std.io.FormattingSink<RecordingWriter> = std.io.FormattingSink<RecordingWriter>(writer);
 
-                return std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<RecordingWriter>>(&mut destination);
+                return std.format.Argument<u32>(value).write_to<std.io.FormattingSink<RecordingWriter>>(&mut destination);
             }
         "#,
     );
@@ -3219,16 +3219,14 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
     assert!(
         recognized
-            .declaration_symbol::<InherentImplementationSymbolId>(&recognized_key("StandardStringImplementation",))
+            .declaration_symbol(&recognized_key("StandardStringImplementation",))
             .is_some(),
         "the string implementation must retain its imported identity"
     );
 
     for key in ["StandardStringAsBytes", "StandardStringFromUtf8"] {
         assert!(
-            recognized
-                .declaration_symbol::<TypeCallableMemberSymbolId>(&recognized_key(key))
-                .is_some(),
+            recognized.declaration_symbol(&recognized_key(key)).is_some(),
             "{key} must retain its nested imported identity"
         );
     }

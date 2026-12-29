@@ -2,7 +2,6 @@ use bray_bound_tree::{
     BoundExpression, BoundExpressionId, BoundLeadingDotVariantExpression, BoundMemberAccessExpression,
     BoundMemberSelector, BoundNodeOrigin, BoundReferenceTarget, BoundTraitQualifiedMemberExpression,
 };
-use bray_declarations::SyntaxAnchor;
 use bray_symbols::{AnySymbolId, MemberLookupResult, NameAccess};
 use bray_syntax::{
     CallOperationSyntax, LeadingDotVariantExpressionSyntax, MemberAccessOperationSyntax, SourceSyntaxNode,
@@ -11,6 +10,7 @@ use bray_syntax::{
 
 use super::super::name::symbol_name;
 use super::ExpressionBinder;
+use super::postfix::apply_generic_arguments;
 use super::support::member_selector;
 use crate::BindingQueryContext;
 use crate::binder::Binder;
@@ -69,10 +69,7 @@ impl ExpressionBinder {
                     .expect("trait qualifier retains its call syntax");
 
                 for arguments in syntax.generic_argument_lists() {
-                    binder
-                        .unit_mut()
-                        .tree_mut()
-                        .apply_generic_arguments(receiver, SyntaxAnchor::from_node(&arguments));
+                    apply_generic_arguments(binder, receiver, &arguments);
                 }
             }
 
@@ -123,9 +120,7 @@ impl ExpressionBinder {
         let namespace = match binder.unit_view().expression(receiver) {
             Some(BoundExpression::Name(name)) => match name.target() {
                 BoundReferenceTarget::Surface(AnySymbolId::Module(module)) => Some(module),
-                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Entry(_) => {
-                    None
-                }
+                _ => None,
             },
             _ => None,
         };

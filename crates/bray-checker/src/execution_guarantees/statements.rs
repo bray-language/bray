@@ -12,6 +12,8 @@ pub(crate) struct Statement<'condition> {
     pub(crate) affirms: bool,
     /// Whether the condition may say that the predicate is false of the arguments.
     pub(crate) denies: bool,
+    /// Whether only trusted evidence can prove what the condition says.
+    needs_evidence: bool,
 }
 
 impl Statement<'_> {
@@ -19,7 +21,7 @@ impl Statement<'_> {
     pub(crate) fn of(condition: &ExecutionCondition) -> Vec<Statement<'_>> {
         let mut statements = Vec::new();
 
-        add_statements(condition, true, false, &mut statements);
+        add_statements(condition, (true, false), false, &mut statements);
 
         statements
     }
@@ -32,30 +34,44 @@ impl Statement<'_> {
 }
 
 /// Adds what a condition says about trusted predicates. `affirms` and `denies` tell whether it may hold because the
-/// condition is true or because it is false.
+/// condition is true or because it is false, and `needs_evidence` whether the condition is part of a trusted one.
 fn add_statements<'condition>(
     condition: &'condition ExecutionCondition,
-    affirms: bool,
-    denies: bool,
+    (affirms, denies): (bool, bool),
+    needs_evidence: bool,
     into: &mut Vec<Statement<'condition>>,
 ) {
     match condition.kind() {
-        ExecutionConditionKind::Trusted(claimed) => add_statements(claimed, affirms, denies, into),
+        ExecutionConditionKind::Trusted(claimed) => add_statements(claimed, (affirms, denies), true, into),
         ExecutionConditionKind::Predicate(predicate, arguments) => into.push(Statement {
             predicate: predicate.definition(),
             arguments,
             affirms,
             denies,
+            needs_evidence,
         }),
         ExecutionConditionKind::Operation(BoundOperator::LogicalAnd | BoundOperator::LogicalOr, parts) => {
-            parts.iter().for_each(|part| add_statements(part, affirms, denies, into));
+            parts
+                .iter()
+                .for_each(|part| add_statements(part, (affirms, denies), needs_evidence, into));
         }
         ExecutionConditionKind::Operation(BoundOperator::LogicalNot, parts) => {
-            parts.iter().for_each(|part| add_statements(part, denies, affirms, into));
+            parts
+                .iter()
+                .for_each(|part| add_statements(part, (denies, affirms), needs_evidence, into));
         }
         // Another operation, such as a comparison with a result, may say either.
-        _ => condition.children().for_each(|part| add_statements(part, true, true, into)),
+        _ => condition
+            .children()
+            .for_each(|part| add_statements(part, (true, true), needs_evidence, into)),
     }
+}
+
+/// Returns the predicates that a condition may say to be false and that only trusted evidence can prove.
+pub fn denied_predicates(condition: &ExecutionCondition) -> impl Iterator<Item = PredicateDefinitionSymbolId> {
+    Statement::of(condition)
+        .into_iter()
+        .filter_map(|said| (said.denies && said.needs_evidence).then_some(said.predicate))
 }
 
 /// Returns the position of the first promise that ends a condition from `requires` when the contract that callers see

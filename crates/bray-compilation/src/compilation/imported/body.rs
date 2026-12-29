@@ -589,7 +589,6 @@ mod tests {
             [body],
             [],
             [],
-            [],
             InterfaceValidationLimits::default(),
         )
         .unwrap_or_else(|error| panic!("test implementation artifact must validate: {error:?}"));

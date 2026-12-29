@@ -1,13 +1,13 @@
 use bray_bound_tree::{
     BoundArgument, BoundCallExpression, BoundConversionExpression, BoundErrorCallExpression,
     BoundErrorConversionExpression, BoundExpression, BoundExpressionId, BoundGenericArgument, BoundNodeOrigin,
-    BoundStructuredExpressionKind,
+    BoundReferenceTarget, BoundStructuredExpressionKind,
 };
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::LocalScopeId;
 use bray_syntax::{
-    ArgumentListSyntax, CallOperationSyntax, ConversionOperationSyntax, ExpressionSyntax, GenericArgumentListSyntax,
-    SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes,
+    ArgumentSyntax, CallOperationSyntax, ConversionOperationSyntax, ExpressionSyntax, GenericArgumentListSyntax,
+    SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes,
 };
 
 use super::super::BindingResult;
@@ -51,10 +51,7 @@ impl ExpressionBinder {
                         return SyntaxWalkControl::Stop;
                     };
 
-                    binder
-                        .unit_mut()
-                        .tree_mut()
-                        .apply_generic_arguments(current, SyntaxAnchor::from_node(&arguments));
+                    apply_generic_arguments(binder, current, &arguments);
 
                     Ok(current)
                 }
@@ -160,8 +157,11 @@ impl ExpressionBinder {
         C: BindingQueryContext + ?Sized,
     {
         let mut generic_arguments = Vec::new();
+        let mut rejects_generic_arguments = false;
 
         for arguments in syntax.generic_argument_lists() {
+            rejects_generic_arguments |= report_arguments_of_self(binder, callee, &arguments);
+
             generic_arguments.extend(
                 arguments
                     .generic_arguments()
@@ -169,9 +169,10 @@ impl ExpressionBinder {
             );
         }
 
-        let arguments = self.bind_arguments(binder, scope, &syntax.argument_list())?;
+        let arguments = self.bind_arguments(binder, scope, syntax.argument_list().arguments())?;
 
         let recovered = syntax.is_recovered()
+            || rejects_generic_arguments
             || generic_arguments.iter().any(|argument| argument.is_recovered())
             || arguments.iter().any(BoundArgument::is_recovered)
             || binder.expression_is_recovered(callee);
@@ -195,14 +196,14 @@ impl ExpressionBinder {
         &mut self,
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
-        syntax: &ArgumentListSyntax,
+        syntax: impl IntoIterator<Item = ArgumentSyntax>,
     ) -> BindingResult<Vec<BoundArgument>, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
     {
         let mut arguments = Vec::new();
 
-        for argument in syntax.arguments() {
+        for argument in syntax {
             let expression = self.bind_expression(binder, scope, Some(&argument.expression()))?;
 
             let name = argument.identifier_token().and_then(|token| symbol_name(&token));
@@ -247,4 +248,47 @@ impl ExpressionBinder {
 
         self.push(binder, expression)
     }
+}
+
+/// Adds the generic arguments that are written after a name or a member path to it.
+pub(super) fn apply_generic_arguments<C>(
+    binder: &mut Binder<'_, C>,
+    path: BoundExpressionId,
+    arguments: &GenericArgumentListSyntax,
+) where
+    C: BindingQueryContext + ?Sized,
+{
+    if !report_arguments_of_self(binder, path, arguments) {
+        binder
+            .unit_mut()
+            .tree_mut()
+            .apply_generic_arguments(path, SyntaxAnchor::from_node(arguments));
+    }
+}
+
+/// Reports generic arguments after `Self`, which stands for a type that has its arguments already.
+fn report_arguments_of_self<C>(
+    binder: &mut Binder<'_, C>,
+    path: BoundExpressionId,
+    arguments: &GenericArgumentListSyntax,
+) -> bool
+where
+    C: BindingQueryContext + ?Sized,
+{
+    let Some(BoundExpression::Name(name)) = binder.unit_view().expression(path) else {
+        return false;
+    };
+
+    if !matches!(name.target(), BoundReferenceTarget::SelfType(_)) {
+        return false;
+    }
+
+    let source = arguments.source();
+    let reference = name.origin().source_anchor().text_range(source);
+
+    binder.add_diagnostic(crate::binding::type_expression::generic_application_diagnostic(
+        source, reference,
+    ));
+
+    true
 }

@@ -193,11 +193,11 @@ struct TextSlice
         let (before, after) = internal std.bytes.split_at_first(self.bytes, pattern.as_slice())?;
 
         return (
-            TextSlice
+            Self
             {
                 bytes = before,
             },
-            TextSlice
+            Self
             {
                 bytes = after,
             }
@@ -277,9 +277,6 @@ struct TextSlice
 internal func text_of(pos bytes: &[u8]) -> string
     borrows()
 {
-    match consume string.from_utf8(bytes)
-    {
-        case Ok(text) { return text; }
-        case Error(_) { panic("a part of a text holds whole characters"); }
-    }
+    // A part of a text holds whole characters.
+    return internal decode_utf8(bytes);
 }

@@ -1,10 +1,13 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SharedTexts, SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start};
+use bray_syntax::{
+    MULTILINE_STRING_QUOTES, SharedTexts, SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start,
+};
 
 use super::diagnostic;
 use super::literal::{
-    scan_character_literal, scan_numeric_literal, scan_string_literal, scan_tuple_element_index_token,
+    scan_character_literal, scan_multiline_string_literal, scan_numeric_literal, scan_string_literal,
+    scan_tuple_element_index_token,
 };
 use super::text::{
     ScannedItem, first_character, make_scalar_token, make_token, offset_after_character, text_size_from_usize,
@@ -17,6 +20,12 @@ pub(super) enum LexerScanMode {
     Normal,
     TypePunctuation,
     TupleElementIndexAfterDot,
+    /// Code directly within the braces of a value of a template literal, where `}` ends the value.
+    TemplateValue,
+    /// The closing quotes of a template literal.
+    TemplateEnd {
+        quotes: &'static str,
+    },
 }
 
 /// Scans the token at `start` with its trivia and adds what is wrong with its text to `diagnostics`.
@@ -45,6 +54,13 @@ pub(super) fn scan_token_at(
     let token = SyntaxToken::new(kind, token_start, token_text(snapshot, range), texts)
         .with_leading_trivia(leading_trivia.texts(snapshot));
 
+    let is_before_text = kind == SyntaxKind::TemplateStartToken
+        || kind == SyntaxKind::CloseBraceToken && mode == LexerScanMode::TemplateValue;
+
+    if is_before_text {
+        return token;
+    }
+
     let trailing_trivia = scan_trivia(snapshot, range.end(), TriviaPosition::Trailing, diagnostics);
 
     // The trivia that ends the source belongs to the end-of-file token.
@@ -62,7 +78,10 @@ fn scan_token_core(
     diagnostics: &mut DiagnosticBag,
 ) -> ScannedItem {
     match mode {
-        LexerScanMode::Normal => scan_normal_token(snapshot, start, diagnostics),
+        LexerScanMode::Normal | LexerScanMode::TemplateValue => scan_normal_token(snapshot, start, diagnostics),
+        LexerScanMode::TemplateEnd { quotes } => {
+            make_token(SyntaxKind::TemplateEndToken, start, offset_after(start, quotes))
+        }
         LexerScanMode::TypePunctuation => match first_character(snapshot, start) {
             Some('>') => make_scalar_token(SyntaxKind::GreaterToken, start, '>'),
             Some('&') => make_scalar_token(SyntaxKind::AmpersandToken, start, '&'),
@@ -78,8 +97,20 @@ fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize, diagnostics: &m
         None => return make_token(SyntaxKind::EndOfFileToken, start, start),
     };
 
+    let rest = &snapshot.text()[text_size_to_usize(start)..];
+
     if is_identifier_start(character) {
-        if character == 'b' && snapshot.bytes().get(text_size_to_usize(start) + 1) == Some(&b'"') {
+        if let Some(rest) = rest.strip_prefix("f\"") {
+            let prefix = if rest.starts_with("\"\"") {
+                "f\"\"\""
+            } else {
+                "f\""
+            };
+
+            return make_token(SyntaxKind::TemplateStartToken, start, offset_after(start, prefix));
+        }
+
+        if rest.starts_with("b\"") {
             return scan_string_literal(snapshot, start, true, diagnostics);
         }
 
@@ -99,6 +130,10 @@ fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize, diagnostics: &m
     }
 
     if character == '"' {
+        if rest.starts_with(MULTILINE_STRING_QUOTES) {
+            return scan_multiline_string_literal(snapshot, start, diagnostics);
+        }
+
         return scan_string_literal(snapshot, start, false, diagnostics);
     }
 
@@ -117,6 +152,10 @@ fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize, diagnostics: &m
     }
 
     scan_invalid_scalar_token(snapshot, start, diagnostics)
+}
+
+fn offset_after(start: TextSize, text: &str) -> TextSize {
+    text_size_from_usize(text_size_to_usize(start) + text.len())
 }
 
 fn scan_tuple_element_index_or_normal(

@@ -122,6 +122,13 @@ func bump_root(pos tree: &mut Tree)
     tree.root.*.count += 1;
 }
 
+func count_call(pos counter: &mut Counter, action: &func())
+    writes(counter.value, static, external)
+{
+    counter.value += 1;
+    action.*();
+}
+
 async func fetch(pos request: Request) -> Result<Response, FetchError>
     requires(network_execution())
 {
@@ -179,7 +186,7 @@ async func execution_forms(pos request: Request, pos pointer: DataPointer<u8>) -
 }
 ```
 
-`writes(...)` lists the storage a call can change that its caller can reach, and `writes()` states that it changes none. An entry can name fields and [target paths](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#target-paths): `writes(tree.root.*)` lets `bump_root` change the node that `tree.root` owns, but not the box in `tree.root` or any other field of `tree`. For `counter: &mut Counter`, `writes(counter)` and `writes(counter.*)` allow the same changes. An async call produces an inactive `Future<T>` whose execution obligations remain attached to it. `const` exposes constant-evaluation eligibility, while `trusted` and `uses(...)` describe exact trusted declaration and implementation capability boundaries. Variadic syntax follows at least one fixed parameter on an extern trusted function or ABI-qualified callable type, with positional trailing arguments and the selected ABI's promotions. Callable declarations are public by default. External use of [`internal`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/visibility-and-paths.md) behavior requires path-specific acknowledgement. `uses(...)` lists trusted capabilities, not ordinary safe mutation, allocation, or I/O.
+`writes(...)` lists the storage a call can change that its caller can reach, and `writes()` states that it changes none. An entry can name fields and [target paths](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#target-paths): `writes(tree.root.*)` lets `bump_root` change the node that `tree.root` owns, but not the box in `tree.root` or any other field of `tree`. The entry `static` stands for every static, so a declaration with `writes(self.count, static, external)` can call code without a clause and still limits what a call changes through its inputs. For `counter: &mut Counter`, `writes(counter)` and `writes(counter.*)` allow the same changes. An async call produces an inactive `Future<T>` whose execution obligations remain attached to it. `const` exposes constant-evaluation eligibility, while `trusted` and `uses(...)` describe exact trusted declaration and implementation capability boundaries. Variadic syntax follows at least one fixed parameter on an extern trusted function or ABI-qualified callable type, with positional trailing arguments and the selected ABI's promotions. Callable declarations are public by default. External use of [`internal`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/visibility-and-paths.md) behavior requires path-specific acknowledgement. `uses(...)` lists trusted capabilities, not ordinary safe mutation, allocation, or I/O.
 
 ### Generics and explicit overloads
 
@@ -220,7 +227,7 @@ func selection_forms(pos values: &Buffer<i32, 4>)
 }
 ```
 
-Generic callable arguments are explicit. Overload selection uses the explicitly supplied argument mapping, compatible types, receiver mode, explicit generic substitution, static constraints, and target availability. It does not use defaults or expected result type and never ranks candidates.
+Generic callable arguments are explicit. Overload selection uses the explicitly supplied argument mapping, compatible types, receiver mode, explicit generic substitution, static constraints, and target availability. A call can leave out parameters with defaults, but an arm that needs fewer defaults isn't preferred. The selection does not use the expected result type and never ranks candidates. Two arms that accept the same call are rejected at the declaration.
 
 ### Callable types, named contracts, and higher-order calls
 
@@ -406,7 +413,7 @@ separates returning a value, yielding to a nested block, and ending a path witho
 | Permit positional arguments             | [An initial `pos` parameter run](https://github.com/lejmer/bray/blob/develop/docs/language/callables/parameters.md)                              | Parameters remain named bindings, and callers may still supply `pos` parameters by name.                  |
 | Omit a routine argument                 | [A parameter default](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/defaulted-arguments.md)                              | Defaults run only after callable selection and all explicit arguments.                                    |
 | Parameterize behavior                   | [Type and `const` generic parameters plus `with(...)`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/generic-functions.md) | Calls always supply generic arguments explicitly.                                                         |
-| Share one call name                     | [An explicit `overload`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/function-overloading.md)                            | Selection must find exactly one arm and ignores defaults, result type, and expected type.                 |
+| Share one call name                     | [An explicit `overload`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/function-overloading.md)                            | Selection must find exactly one arm. Defaults, result type and expected type give none priority.          |
 | Pass behavior as a value                | [A callable type](https://github.com/lejmer/bray/blob/develop/docs/language/callables/callable-types-and-values.md)                              | The target type must preserve every caller-visible obligation of the value.                               |
 | Name a reusable callable contract       | [`callable`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/callable-types-and-values.md#named-callable-contracts)          | It names a callable type only and creates neither a value nor an adapter.                                 |
 | Define block-local behavior             | [A lambda](https://github.com/lejmer/bray/blob/develop/docs/language/callables/lambda-expressions-and-anonymous-callables.md)                    | Lambdas create callable values but cannot capture locals, `self`, or scoped capabilities.                 |

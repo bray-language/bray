@@ -7,8 +7,8 @@ use bray_bound_tree::{
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery, CallableParameterDefaultTemplateQuery,
-    CallableSignatureQuery, GenericDeclarationTemplateQuery, MemberLookupResult, NamedTypeSymbolId,
-    PredicateSignatureTemplateQuery, TypeAssociatedLifecycleSlot,
+    CallableSignatureQuery, GenericDeclarationTemplateQuery, GenericSubstitutionId, MemberLookupResult,
+    NamedTypeSymbolId, PredicateSignatureTemplateQuery, TypeAssociatedLifecycleSlot,
 };
 use bray_syntax::{GenericArgumentListSyntax, GenericArgumentSyntax};
 
@@ -16,14 +16,14 @@ use crate::lookup::{ResolvedName, check_member_access};
 use crate::{BindingQueryContext, BindingQueryResult, SymbolQueryProvider};
 
 use super::callable::{
-    CallGenericContext, DeclarationCandidateOutcome, InheritedGenericContext, bind_callable_value,
-    bind_declaration_candidate, bind_resolved_name_candidate, combine_recovery,
+    CallGenericContext, DeclarationCandidateOutcome, InheritedGenericArguments, InheritedGenericContext,
+    bind_callable_value, bind_declaration_candidate, bind_resolved_name_candidate, combine_recovery,
 };
 
 pub(super) fn bind_type_member_candidates<C>(
     context: &C,
     unit: &BoundUnit,
-    callee: BoundExpressionId,
+    (callee, (subject, self_arguments)): (BoundExpressionId, TypeMemberSubject),
     state: CallableCandidateTemplateState,
     generic: CallGenericContext<'_>,
     diagnostics: &mut DiagnosticBag,
@@ -38,17 +38,19 @@ where
         + SymbolQueryProvider<CallableParameterDefaultTemplateQuery>
         + SymbolQueryProvider<CallableOverloadTemplateQuery>,
 {
-    let Some(subject) = type_member_subject(unit, callee) else {
-        return Ok(CandidateAbsence::UnavailableDeclarationSemantics);
-    };
-
     let Some(BoundExpression::MemberAccess(member)) = unit.view().expression(callee) else {
         return Ok(CandidateAbsence::UnavailableDeclarationSemantics);
     };
 
-    let inherited_arguments = receiver_generic_arguments(context, unit, member.receiver())?;
+    let written_arguments = receiver_generic_arguments(context, unit, member.receiver())?;
 
-    let inherited = InheritedGenericContext { owner: subject, arguments: &inherited_arguments };
+    let inherited = InheritedGenericContext {
+        owner: subject,
+        arguments: self_arguments.map_or(
+            InheritedGenericArguments::Written(&written_arguments),
+            InheritedGenericArguments::SelfType,
+        ),
+    };
 
     let Some(BoundMemberSelector::Name(name)) = member.selector() else {
         return Ok(CandidateAbsence::UnresolvedReference);
@@ -135,25 +137,38 @@ where
     Ok(arguments.generic_arguments().collect())
 }
 
-pub(super) fn type_member_subject(unit: &BoundUnit, expression: BoundExpressionId) -> Option<NamedTypeSymbolId> {
+/// A named type before a member, with the generic arguments that `Self` stands for.
+type TypeMemberSubject = (NamedTypeSymbolId, Option<GenericSubstitutionId>);
+
+/// Returns the type that a member is named on, as in `Point.origin` or `Self.origin`.
+pub(super) fn type_member_subject<C>(
+    context: &C,
+    unit: &BoundUnit,
+    expression: BoundExpressionId,
+) -> BindingQueryResult<Option<TypeMemberSubject>, C::UpstreamError>
+where
+    C: BindingQueryContext + ?Sized,
+{
     let Some(BoundExpression::MemberAccess(member)) = unit.view().expression(expression) else {
-        return None;
+        return Ok(None);
     };
 
     let Some(BoundExpression::Name(receiver)) = unit.view().expression(member.receiver()) else {
-        return None;
+        return Ok(None);
     };
 
-    let BoundReferenceTarget::Surface(receiver) = receiver.target() else {
-        return None;
-    };
-
-    NamedTypeSymbolId::try_from_any(receiver)
+    Ok(match receiver.target() {
+        BoundReferenceTarget::Surface(symbol) => NamedTypeSymbolId::try_from_any(symbol).map(|owner| (owner, None)),
+        BoundReferenceTarget::SelfType(self_type) => context
+            .named_self_type(self_type)?
+            .map(|(owner, arguments)| (owner, Some(arguments))),
+        _ => None,
+    })
 }
 
 pub(super) fn bind_primary_constructor_candidates<C>(
     context: &C,
-    subject: NamedTypeSymbolId,
+    subject: InheritedGenericContext<'_>,
     site: (BoundUnitView<'_>, BoundExpressionId),
     state: CallableCandidateTemplateState,
     generic: CallGenericContext<'_>,
@@ -167,7 +182,7 @@ where
         + SymbolQueryProvider<GenericDeclarationTemplateQuery>
         + SymbolQueryProvider<CallableParameterDefaultTemplateQuery>,
 {
-    let surface = context.type_associated_surface(subject)?;
+    let surface = context.type_associated_surface(subject.owner)?;
     let state = combine_recovery(state, !surface.diagnostics().is_empty());
     let mut outcome = DeclarationCandidateOutcome::Ignored;
 
@@ -178,19 +193,25 @@ where
             continue;
         }
 
-        let state =
-            if check_member_access(context, site.0, site.1.into(), subject.into_any(), member.id(), diagnostics)? {
-                state
-            } else {
-                CallableCandidateTemplateState::Inaccessible
-            };
+        let state = if check_member_access(
+            context,
+            site.0,
+            site.1.into(),
+            subject.owner.into_any(),
+            member.id(),
+            diagnostics,
+        )? {
+            state
+        } else {
+            CallableCandidateTemplateState::Inaccessible
+        };
 
         let candidate = bind_declaration_candidate(
             context,
             member.id(),
             state,
             CallGenericContext { arguments: &[], scope: generic.scope },
-            Some(InheritedGenericContext { owner: subject, arguments: generic.arguments }),
+            Some(subject),
             diagnostics,
             candidates,
         )?;

@@ -16,7 +16,7 @@ internal func assert_text<Value>(
     let mut sink: std.format.ByteSink = std.format.ByteSink();
     let options: std.format.Options = std.format.Options(width = width);
 
-    try std.format.Argument<Value>(value, options = options).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<&Value>(value, options = options).write_to<std.format.ByteSink>(&mut sink);
 
     std.testing.assert_equal(sink.as_bytes(), expected.as_bytes());
 

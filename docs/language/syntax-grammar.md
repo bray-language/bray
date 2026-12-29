@@ -324,6 +324,7 @@ access-expression =
 access-root-expression =
       identifier [ "." "self" ]
     | "self"
+    | "Self"
     | internal-access-expression
     | grouped-access-expression ;
 
@@ -352,6 +353,7 @@ element-index-operation =
 
 primary-expression =
       literal-expression
+    | template-expression
     | unit-expression
     | absence-expression
     | access-primary-expression
@@ -419,11 +421,21 @@ literal-expression =
     | imaginary-literal
     | boolean-literal
     | character-literal
-    | string-literal ;
+    | string-literal
+    | byte-string-literal ;
 
 boolean-literal =
       "true"
     | "false" ;
+
+template-expression =
+    template-start [ template-text ] { template-value [ template-text ] } template-end ;
+
+template-value =
+    "{" expression [ template-options ] "}" ;
+
+template-options =
+    ":" argument-sequence ;
 
 unit-expression =
     "unit" ;
@@ -1201,7 +1213,8 @@ Prefix type forms consume a complete type expression as their subject. Postfix t
 primary type expression. For example, `box[Heap] Point?` is a box whose subject is `Point?`. `(box[Heap] Point)?` is a
 nullable box.
 
-`Self` is a keyword type expression in trait and implementation contexts.
+`Self` is a keyword type expression in a struct, a union, a trait and an implementation. It can also start an expression
+there, as [paths](expressions/path-expressions.md) describe.
 
 When a default-storage `box` subject begins with `[`, the subject is grouped so it is not parsed as a type-form argument
 list: `box ([u8])`.
@@ -1342,10 +1355,14 @@ borrows-clause =
     "borrows" "(" [ dependency-entry-sequence [ "," ] ] ")" ;
 
 writes-clause =
-    "writes" "(" [ access-path-sequence [ "," ] ] ")" ;
+    "writes" "(" [ write-entry-sequence [ "," ] ] ")" ;
 
-access-path-sequence =
-    access-expression { "," access-expression } ;
+write-entry-sequence =
+    write-entry { "," write-entry } ;
+
+write-entry =
+    "static"
+    | access-expression ;
 
 dependency-entry-sequence =
     dependency-entry { "," dependency-entry } ;
@@ -2406,6 +2423,18 @@ character-literal =
     (* defined in lexical-grammar.ebnf *) ;
 
 string-literal =
+    (* defined in lexical-grammar.ebnf *) ;
+
+byte-string-literal =
+    (* defined in lexical-grammar.ebnf *) ;
+
+template-start =
+    (* defined in lexical-grammar.ebnf *) ;
+
+template-text =
+    (* defined in lexical-grammar.ebnf *) ;
+
+template-end =
     (* defined in lexical-grammar.ebnf *) ;
 
 identifier =

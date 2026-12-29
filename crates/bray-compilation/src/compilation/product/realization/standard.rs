@@ -1,18 +1,14 @@
 use bray_checker::CheckerRequestContext;
-use bray_compiler_known::{
-    COMPILER_KNOWN_CATALOG, ImplementationHook, RecognizedStandardLibraryDeclarationKey,
-    RecognizedStandardLibraryDeclarationOwner,
-};
+use bray_compiler_known::{ImplementationHook, RecognizedStandardLibraryDeclarationKey};
 use bray_ir::MirStandardLibraryHelper;
 use bray_symbols::{
     CallableDefinitionId, CallableInstanceData, ExactSymbolId, FunctionSymbolId, GenericOwnerId,
-    GenericSubstitutionData, MemberLookupResult, PackageIdentity,
+    GenericSubstitutionData, PackageIdentity,
 };
 
 use super::super::super::{CodegenPreparationError, Compilation};
 use super::super::specialization::ConcreteCodegenInstance;
 use crate::compilation::binder::{binding_query_error, generic_parameter_ids};
-use crate::compilation::standard_library::source_standard_library_scope_owner;
 use crate::compilation::substitution::empty_substitution;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -98,15 +94,21 @@ impl Compilation {
         MirStandardLibraryHelper::ALL
             .into_iter()
             .filter_map(|helper| {
-                self.source_standard_library_function(&recognized_function_key(standard_library_helper_key(helper)))
+                self.source_standard_library_function(standard_library_helper_key(helper))
                     .transpose()
             })
             .collect()
     }
 
-    fn is_standard_library_source(&self) -> bool {
-        self.package_source_authority().is_standard_library()
-            && bray_standard_library::is_public_standard_library_package(self.package_identity())
+    /// Returns the function of this library that calls the generic instances which the library keeps for other products.
+    pub(in crate::compilation::product) fn source_function_that_calls_kept_instances(
+        &self,
+    ) -> Result<Option<FunctionSymbolId>, CodegenPreparationError> {
+        if !self.is_standard_library_source() {
+            return Ok(None);
+        }
+
+        self.source_standard_library_function("StandardPrintCommonTypes")
     }
 
     fn standard_library_function(
@@ -114,12 +116,10 @@ impl Compilation {
         key: &'static str,
         cancellation: &CancellationToken,
     ) -> Result<CallableDefinitionId, CodegenPreparationError> {
-        let declaration = recognized_function_key(key);
-
         let function = if self.is_standard_library_source() {
-            self.source_standard_library_function(&declaration)?
+            self.source_standard_library_function(key)?
         } else {
-            self.imported_standard_library_function(&declaration, cancellation)?
+            self.imported_standard_library_function(key, cancellation)?
         };
 
         Ok(function
@@ -129,44 +129,16 @@ impl Compilation {
 
     fn source_standard_library_function(
         &self,
-        key: &RecognizedStandardLibraryDeclarationKey,
+        key: &'static str,
     ) -> Result<Option<FunctionSymbolId>, CodegenPreparationError> {
-        let Some(descriptor) = COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration_by_key(key) else {
-            return Ok(None);
-        };
+        let function = self.source_standard_library_declaration(&recognized_function_key(key))?;
 
-        let RecognizedStandardLibraryDeclarationOwner::Scope(scope) = descriptor.owner() else {
-            return Ok(None);
-        };
-
-        let graph = self.symbol_graph()?;
-
-        let Some(package) = graph
-            .packages()
-            .iter()
-            .find(|package| package.identity() == self.package_identity())
-        else {
-            return Ok(None);
-        };
-
-        let Some(owner) = source_standard_library_scope_owner(graph, package.id(), scope) else {
-            return Ok(None);
-        };
-
-        let Some(name) = descriptor.identity().name() else {
-            return Ok(None);
-        };
-
-        let MemberLookupResult::Found(symbol) = graph.lookup_member(owner, name) else {
-            return Ok(None);
-        };
-
-        Ok(FunctionSymbolId::try_from_any(symbol))
+        Ok(function.and_then(FunctionSymbolId::try_from_any))
     }
 
     fn imported_standard_library_function(
         &self,
-        key: &RecognizedStandardLibraryDeclarationKey,
+        key: &'static str,
         cancellation: &CancellationToken,
     ) -> Result<Option<FunctionSymbolId>, CodegenPreparationError> {
         let Some(package) = PackageIdentity::try_new(bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
@@ -193,9 +165,9 @@ impl Compilation {
             return Err(CodegenPreparationError::MissingStandardLibrary);
         };
 
-        Ok(self
-            .imported_standard_library_recognition(cancellation)?
-            .and_then(|recognition| recognition.available.declaration_symbol(key)))
+        let function = self.standard_library_declaration(&recognized_function_key(key), cancellation)?;
+
+        Ok(function.and_then(FunctionSymbolId::try_from_any))
     }
 }
 

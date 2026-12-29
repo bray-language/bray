@@ -15,7 +15,7 @@ use super::super::initialization::{InitializationAnalysis, InitializationState};
 use super::super::paths::MovePaths;
 use super::super::terms::evaluates_default;
 use super::super::writes::WriteSet;
-use super::declared::{BorrowRules, InputBorrows, StoredBorrows};
+use super::declared::{BorrowRules, ClosedStorage, InputBorrows, StoredBorrows};
 use super::ends::EmptyEnds;
 use super::handed::HandedInput;
 use super::held::{Held, HeldValue};
@@ -444,10 +444,13 @@ impl<'body> LoanAnalysis<'body> {
         };
 
         for part in parts.iter().filter(|part| part.written) {
-            let part = self.borrow(state, &part.place, part.loan);
+            let held = self.borrow(state, &part.place, part.loan);
 
-            into.union_with(&part.own);
-            into.union_with(&part.inside);
+            into.union_with(&held.own);
+
+            if self.loans.leads_further(&part.place) {
+                into.union_with(&held.inside);
+            }
         }
 
         true
@@ -497,6 +500,7 @@ impl<'body> LoanAnalysis<'body> {
                 leads_to_stored: declared.as_ref().is_none_or(|declared| declared.leads_to_stored(position)),
                 stores_behind: declared.as_ref().is_none_or(|declared| declared.stores_behind(position)),
                 moves_whole: declared.as_ref().is_some_and(|declared| declared.moves_whole(position)),
+                closed: declared.as_ref().map(|declared| declared.closed(position)).unwrap_or_default(),
             }
         });
 
@@ -567,6 +571,7 @@ impl<'body> LoanAnalysis<'body> {
                 leads_to_stored: declared.leads_to_stored(position),
                 stores_behind: declared.stores_behind(position),
                 moves_whole: declared.moves_whole(position),
+                closed: declared.closed(position),
             });
 
             let mut given =
@@ -606,6 +611,7 @@ impl<'body> LoanAnalysis<'body> {
                             leads_to_stored: is_lent,
                             stores_behind: true,
                             moves_whole: false,
+                            closed: ClosedStorage::default(),
                         }
                     });
 

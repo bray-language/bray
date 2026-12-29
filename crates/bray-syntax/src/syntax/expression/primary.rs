@@ -6,9 +6,9 @@ use crate::{
     ConditionalExpressionSyntax, ContinueExpressionSyntax, ForExpressionSyntax, GeneralGeneratorExpressionSyntax,
     GroupedExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax, LiteralExpressionSyntax,
     LoopExpressionSyntax, MatchExpressionSyntax, PanicExpressionSyntax, ResultPropagationExpressionSyntax,
-    ReturnExpressionSyntax, StructConstructionBodySyntax, SyntaxKind, SyntaxToken, TrustBoundaryExpressionSyntax,
-    TupleExpressionSyntax, TypeFormConstructionExpressionSyntax, UnitExpressionSyntax, WhileExpressionSyntax,
-    WithExpressionSyntax, YieldExpressionSyntax,
+    ReturnExpressionSyntax, StructConstructionBodySyntax, SyntaxKind, SyntaxToken, TemplateExpressionSyntax,
+    TrustBoundaryExpressionSyntax, TupleExpressionSyntax, TypeFormConstructionExpressionSyntax, UnitExpressionSyntax,
+    WhileExpressionSyntax, WithExpressionSyntax, YieldExpressionSyntax,
 };
 
 define_source_syntax_node! {
@@ -49,6 +49,14 @@ define_source_syntax_node! {
                 push_literal_expression;
                 ty: LiteralExpressionSyntax;
                 kind: SyntaxKind::LiteralExpression;
+            },
+            {
+                /// Returns template-expression children in source order.
+                template_expressions;
+                /// Appends a template-expression child.
+                push_template_expression;
+                ty: TemplateExpressionSyntax;
+                kind: SyntaxKind::TemplateExpression;
             },
             {
                 /// Returns unit-expression children in source order.

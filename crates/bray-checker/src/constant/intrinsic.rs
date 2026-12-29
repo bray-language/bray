@@ -103,14 +103,16 @@ fn range_remaining<C: CheckerRequestContext + ?Sized>(
 ) -> Result<Option<ConstantValueId>, SemanticValueStoreError> {
     let values = context.semantic_values();
 
-    let ConstantValueKind::Tuple(bounds) = values.constant_value_data(values.observed_constant_value(range)).kind()
+    let ConstantValueKind::Product(fields) = values.constant_value_data(values.observed_constant_value(range)).kind()
     else {
         return Ok(None);
     };
 
-    let [start, end] = bounds[..] else {
-        panic!("a constant range has two bounds, not {bounds:?}");
-    };
+    let [start, end] = context.available_compiler_known_symbols().range_bounds().map(|bound| {
+        let field = fields.iter().find(|(field, _)| *field == bound);
+
+        field.expect("a constant range has both bounds").1
+    });
 
     let bound = |bound| match values.constant_value_data(bound).kind() {
         ConstantValueKind::Integer(bound) => Some(to_big_integer(bound)),

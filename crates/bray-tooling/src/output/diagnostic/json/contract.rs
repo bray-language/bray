@@ -144,7 +144,10 @@ pub(super) enum ConditionJson {
 impl ConditionJson {
     pub(super) fn from_condition(value: &Condition) -> Self {
         match value {
-            Condition::Source(value) => Self::Source(value.structured_output_source().to_owned()),
+            // Structured output shows the operands apart, so it needs no parentheses.
+            Condition::Source(value) | Condition::SourceOperation(value) => {
+                Self::Source(value.structured_output_source().to_owned())
+            }
             Condition::Named(path) => Self::Named(path.iter().map(String::from).collect()),
             Condition::Literal(value) => Self::Literal(value.structured_output_source().to_owned()),
             Condition::Boolean(value) => Self::Boolean(*value),

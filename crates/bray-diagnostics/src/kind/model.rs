@@ -178,6 +178,14 @@ define_diagnostic_categories! {
     LexicalUnterminatedCharacterLiteral,
     /// A string literal reaches the end of input or a line break before its terminator.
     LexicalUnterminatedStringLiteral,
+    /// Something other than a line break follows the opening quotes of a string literal over several lines.
+    LexicalTextAfterOpeningQuotes,
+    /// Something other than spaces and tabs stands before the closing quotes of a string literal over several lines.
+    LexicalTextBeforeClosingQuotes,
+    /// A line in a string literal over several lines lacks the indentation of the closing quotes.
+    LexicalMissingStringIndentation,
+    /// A brace stands in the text of a template literal without an escape.
+    LexicalUnescapedTemplateBrace,
     /// Source input contains an escape sequence that is not accepted.
     LexicalUnknownEscape,
     /// Source input contains a Unicode escape that is not valid.
@@ -290,6 +298,8 @@ define_diagnostic_categories! {
     BindingUnresolvedName,
     /// A constant expression names a parameter or a local, whose value exists only while the program runs.
     BindingRuntimeValueInConstant,
+    /// A lambda names a parameter or a local of the function around it.
+    BindingEnclosingValueInLambda,
     /// A named cross-module path lacks its required using declaration.
     BindingUndeclaredDependency,
     /// A validated using declaration has no references in its logical module.
@@ -702,6 +712,8 @@ define_diagnostic_categories! {
     CheckingTargetSelectionNeedsIndirection,
     /// A contract clause calls a trusted predicate without `trusted` in front of the call.
     CheckingTrustedPredicateNotMarked,
+    /// A type or a trait requires of its values that a trusted predicate is false.
+    CheckingTypeRequiresFalsePredicate,
     /// A callable address operation names a type without a foreign callable ABI.
     CheckingCallableAddressTypeUnsupported,
     /// A fixed-layout helper names a type without a complete fixed-size representation.
@@ -990,6 +1002,10 @@ impl DiagnosticKind {
             Self::LexicalInvalidUnicodeEscape => 2013,
             Self::LexicalUnterminatedBlockComment => 2014,
             Self::LexicalStarAfterTargetSelection => 2015,
+            Self::LexicalTextAfterOpeningQuotes => 2016,
+            Self::LexicalTextBeforeClosingQuotes => 2017,
+            Self::LexicalMissingStringIndentation => 2018,
+            Self::LexicalUnescapedTemplateBrace => 2019,
             Self::SyntaxExpectedToken => 3001,
             Self::SyntaxExpectedExpression => 3005,
             Self::SyntaxUnexpectedToken => 3002,
@@ -1074,6 +1090,7 @@ impl DiagnosticKind {
             Self::BindingLoopControlOutsideLoop => 6033,
             Self::BindingUnaryOperatorCoversOperation => 6034,
             Self::BindingUnreadVariable => 6035,
+            Self::BindingEnclosingValueInLambda => 6036,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
@@ -1250,6 +1267,7 @@ impl DiagnosticKind {
             Self::CheckingElseBodyRequired => 7163,
             Self::CheckingTargetSelectionNeedsIndirection => 7164,
             Self::CheckingTrustedPredicateNotMarked => 7165,
+            Self::CheckingTypeRequiresFalsePredicate => 7320,
             Self::CheckingCallableAddressTypeUnsupported => 7105,
             Self::CheckingFixedLayoutQueryTypeUnsupported => 7106,
             Self::CheckingTrailingLayoutQueryTypeUnsupported => 7107,
@@ -1438,6 +1456,10 @@ impl DiagnosticKind {
             Self::LexicalMalformedCharacterLiteral => "lexical_malformed_character_literal",
             Self::LexicalUnterminatedCharacterLiteral => "lexical_unterminated_character_literal",
             Self::LexicalUnterminatedStringLiteral => "lexical_unterminated_string_literal",
+            Self::LexicalTextAfterOpeningQuotes => "lexical_text_after_opening_quotes",
+            Self::LexicalTextBeforeClosingQuotes => "lexical_text_before_closing_quotes",
+            Self::LexicalMissingStringIndentation => "lexical_missing_string_indentation",
+            Self::LexicalUnescapedTemplateBrace => "lexical_unescaped_template_brace",
             Self::LexicalUnknownEscape => "lexical_unknown_escape",
             Self::LexicalInvalidUnicodeEscape => "lexical_invalid_unicode_escape",
             Self::LexicalUnterminatedBlockComment => "lexical_unterminated_block_comment",
@@ -1494,6 +1516,7 @@ impl DiagnosticKind {
             Self::InterfaceExecutableTemplateUnavailable => INTERFACE_EXECUTABLE_TEMPLATE_KEY,
             Self::BindingUnresolvedName => "binding_unresolved_name",
             Self::BindingRuntimeValueInConstant => "binding_runtime_value_in_constant",
+            Self::BindingEnclosingValueInLambda => "binding_enclosing_value_in_lambda",
             Self::BindingUndeclaredDependency => "binding_undeclared_dependency",
             Self::BindingUnusedUsing => "binding_unused_using",
             Self::BindingUnreadVariable => "binding_unread_variable",
@@ -1702,6 +1725,7 @@ impl DiagnosticKind {
             Self::CheckingElseBodyRequired => "checking_else_body_required",
             Self::CheckingTargetSelectionNeedsIndirection => "checking_target_selection_needs_indirection",
             Self::CheckingTrustedPredicateNotMarked => "checking_trusted_predicate_not_marked",
+            Self::CheckingTypeRequiresFalsePredicate => "checking_type_requires_false_predicate",
             Self::CheckingCallableAddressTypeUnsupported => "checking_callable_address_type_unsupported",
             Self::CheckingFixedLayoutQueryTypeUnsupported => "checking_fixed_layout_query_type_unsupported",
             Self::CheckingTrailingLayoutQueryTypeUnsupported => "checking_trailing_layout_query_type_unsupported",

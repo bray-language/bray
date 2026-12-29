@@ -5,6 +5,7 @@ use bray_checker::{
     CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource, ImplementationHookResolution,
     LanguagePredicates, RepresentationTypes,
 };
+use bray_compiler_known::RecognizedStandardLibraryDeclarationKey;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
@@ -63,6 +64,22 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn is_template(&self, ty: TypeId) -> CheckerQueryResult<bool> {
+        let TypeData::Named { definition, .. } = self.semantic_values().type_data(ty) else {
+            return Ok(false);
+        };
+
+        let template = self
+            .binding_context
+            .standard_library_declaration(
+                &RecognizedStandardLibraryDeclarationKey::try_new("StandardTemplateType")
+                    .expect("the key of the template type is valid"),
+            )
+            .map_err(checker_binder_error)?;
+
+        Ok(template == Some(definition.into_any()))
+    }
+
     fn unimported_implementation(
         &self,
         context: &bray_checker::SemanticUnitContext,
@@ -79,31 +96,9 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,
     ) -> CheckerQueryResult<Vec<bray_symbols::GenericSubstitutionId>> {
-        let compilation = self.binding_context.compilation();
-        let cancellation = self.binding_context.cancellation();
-        let values = self.semantic_values();
-        let definition = values.trait_application_data(requirement.trait_application()).definition();
-
-        let headers = compilation
-            .implementation_header_index(definition, cancellation)
-            .map_err(checker_query_error)?;
-
-        let candidates = compilation
-            .implementation_candidate_set_result_with_cancellation(requirement, cancellation)
-            .map_err(checker_query_error)?;
-
-        let mut fitting = candidates.value().candidates().iter().filter(|candidate| {
-            headers.value().header(candidate.implementation()).is_some_and(|header| {
-                header.tuple_elements() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_))
-            })
-        });
-
-        let (Some(candidate), None) = (fitting.next(), fitting.next()) else {
-            return Ok(Vec::new());
-        };
-
-        compilation
-            .element_substitutions(candidate.implementation().into_any(), candidate.substitution())
+        self.binding_context
+            .compilation()
+            .fitting_implementation(requirement, self.binding_context.cancellation())
             .map_err(checker_query_error)
     }
 

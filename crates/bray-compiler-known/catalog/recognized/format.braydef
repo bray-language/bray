@@ -1,6 +1,12 @@
 catalog recognized_standard_library revision 1;
 
 scope StandardFormat at std.format {
+    declaration StandardBorrowFormat {
+        identity name BorrowFormat;
+
+        surface { impl BorrowFormat = &Value(Format<Destination>) {} }
+    }
+
     declaration StandardBooleanFormat {
         identity name BooleanFormat;
 
@@ -137,5 +143,110 @@ scope StandardFormat at std.format {
         identity name StringFormat;
 
         surface { impl StringFormat = string(Format<Destination>) {} }
+    }
+
+    declaration StandardFormatOptions {
+        identity name Options;
+
+        surface { struct Options {} }
+    }
+
+    declaration StandardArgumentFormat {
+        identity name ArgumentFormat;
+
+        surface { impl ArgumentFormat = Argument<Value>(Format<Destination>) {} }
+    }
+
+    declaration StandardSinkReceives {
+        identity name SinkReceives;
+
+        surface { impl SinkReceives = Destination(Receives<Value>) {} }
+    }
+
+    declaration StandardSinkTemplateReceiver {
+        identity name SinkTemplateReceiver;
+
+        surface { impl SinkTemplateReceiver = Destination(TemplateReceiver) {} }
+    }
+
+    declaration StandardTemplate {
+        identity name template;
+
+        surface { internal func template<Parts>(pos values: Parts, pos end: string) -> Template<Parts>; }
+    }
+
+    declaration StandardTemplateArgument {
+        identity name template_argument;
+
+        surface { internal func template_argument<Value>(pos value: Value, pos options: Options) -> Argument<Value>; }
+    }
+
+    declaration StandardTemplateBorrow {
+        identity name template_borrow;
+
+        surface { internal func template_borrow<Value>(pos text: string, pos value: &Value) -> TemplateBorrow<Value>; }
+    }
+
+    declaration StandardTemplateBorrowParts {
+        identity name TemplateBorrowParts;
+
+        surface { impl TemplateBorrowParts = TemplateBorrow<Value>(TemplateParts<Receiver>) {} }
+    }
+
+    declaration StandardTemplateFormat {
+        identity name TemplateFormat;
+
+        surface { impl TemplateFormat = Template<Parts>(Format<Destination>) {} }
+    }
+
+    declaration StandardTemplateNoParts {
+        identity name TemplateNoParts;
+
+        surface { impl TemplateNoParts = unit(TemplateParts<Receiver>) {} }
+    }
+
+    declaration StandardTemplatePair {
+        identity name template_pair;
+
+        surface { internal func template_pair<First, Second>(pos first: First, pos second: Second) -> TemplatePair<First, Second>; }
+    }
+
+    declaration StandardTemplatePairParts {
+        identity name TemplatePairParts;
+
+        surface { impl TemplatePairParts = TemplatePair<First, Second>(TemplateParts<Receiver>) {} }
+    }
+
+    declaration StandardTemplateType {
+        identity name Template;
+
+        surface { struct Template<Parts> {} }
+    }
+
+    declaration StandardTemplateValue {
+        identity name template_value;
+
+        surface { internal func template_value<Value>(pos text: string, pos value: Value) -> TemplateValue<Value>; }
+    }
+
+    declaration StandardTemplateValueParts {
+        identity name TemplateValueParts;
+
+        surface { impl TemplateValueParts = TemplateValue<Value>(TemplateParts<Receiver>) {} }
+    }
+
+    declaration StandardTextSinkFormatting {
+        identity name TextSinkFormatting;
+
+        surface { impl TextSinkFormatting = TextSink(Sink) {} }
+    }
+}
+
+scope StandardInputOutput at std.io {
+    declaration StandardPrintCommonTypes {
+        identity name print_common_types;
+        availability Allocation;
+
+        surface { internal func print_common_types() -> unit; }
     }
 }

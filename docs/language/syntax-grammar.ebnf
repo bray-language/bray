@@ -173,6 +173,7 @@ access-expression =
 access-root-expression =
       identifier [ "." "self" ]
     | "self"
+    | "Self"
     | internal-access-expression
     | grouped-access-expression ;
 
@@ -206,6 +207,7 @@ element-index-operation =
 
 primary-expression =
       literal-expression
+    | template-expression
     | unit-expression
     | absence-expression
     | access-primary-expression
@@ -273,11 +275,21 @@ literal-expression =
     | imaginary-literal
     | boolean-literal
     | character-literal
-    | string-literal ;
+    | string-literal
+    | byte-string-literal ;
 
 boolean-literal =
       "true"
     | "false" ;
+
+template-expression =
+    template-start [ template-text ] { template-value [ template-text ] } template-end ;
+
+template-value =
+    "{" expression [ template-options ] "}" ;
+
+template-options =
+    ":" argument-sequence ;
 
 unit-expression =
     "unit" ;
@@ -887,10 +899,14 @@ borrows-clause =
     "borrows" "(" [ dependency-entry-sequence [ "," ] ] ")" ;
 
 writes-clause =
-    "writes" "(" [ access-path-sequence [ "," ] ] ")" ;
+    "writes" "(" [ write-entry-sequence [ "," ] ] ")" ;
 
-access-path-sequence =
-    access-expression { "," access-expression } ;
+write-entry-sequence =
+    write-entry { "," write-entry } ;
+
+write-entry =
+    "static"
+    | access-expression ;
 
 dependency-entry-sequence =
     dependency-entry { "," dependency-entry } ;

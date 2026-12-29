@@ -57,7 +57,7 @@ impl TimeZoneErrorFormat = TimeZoneError(std.format.Format<Destination>)
 /// of this type can be copied freely.
 @copy
 struct TimeZone
-    requires(trusted TimeZone.loaded(value = &self))
+    requires(trusted Self.loaded(value = &self))
 {
     internal handle: u64;
 

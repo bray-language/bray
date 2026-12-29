@@ -198,9 +198,7 @@ where
                 CallableParameterMode::Mutable => crate::ReceiverCapability::OwnedMutable,
             })
         }
-        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Entry(_) => {
-            Ok(crate::ReceiverCapability::Owned)
-        }
+        _ => Ok(crate::ReceiverCapability::Owned),
     }
 }
 

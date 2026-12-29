@@ -11,6 +11,7 @@ mod index;
 mod kind;
 mod layout;
 mod list;
+mod multiline;
 mod node;
 mod surface;
 mod syntax;
@@ -25,6 +26,9 @@ mod walk;
 pub use fragment::{PreparsedSyntaxEvent, PreparsedSyntaxFragment, PreparsedSyntaxFragmentError};
 pub use identifier::{is_identifier, is_identifier_continue, is_identifier_start};
 pub use kind::SyntaxKind;
+pub use multiline::{
+    MULTILINE_STRING_QUOTES, MultilineStringError, MultilineStringErrorKind, MultilineStringLayout, template_text_lines,
+};
 pub use node::{SeparatedSyntaxNode, SourceSyntaxNode, SyntaxNode};
 pub use syntax::{
     AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, AbsenceExpressionSyntax, AbsenceExpressionSyntaxBuilder,
@@ -101,7 +105,9 @@ pub use syntax::{
     StructFieldInitializerSyntaxBuilder, SymbolDirectiveSyntax, SymbolDirectiveSyntaxBuilder,
     SyncLifecycleMemberModifiersSyntax, SyncLifecycleMemberModifiersSyntaxBuilder, TagDirectiveSyntax,
     TagDirectiveSyntaxBuilder, TargetDirectiveSyntax, TargetDirectiveSyntaxBuilder, TargetSelectionOperationSyntax,
-    TargetSelectionOperationSyntaxBuilder, TestDirectiveSyntax, TestDirectiveSyntaxBuilder, ThreadLocalDirectiveSyntax,
+    TargetSelectionOperationSyntaxBuilder, TemplateExpressionSyntax, TemplateExpressionSyntaxBuilder,
+    TemplateOptionsSyntax, TemplateOptionsSyntaxBuilder, TemplateTexts, TemplateValueSyntax,
+    TemplateValueSyntaxBuilder, TestDirectiveSyntax, TestDirectiveSyntaxBuilder, ThreadLocalDirectiveSyntax,
     ThreadLocalDirectiveSyntaxBuilder, TraitApplicationSyntax, TraitApplicationSyntaxBuilder, TraitBodySyntax,
     TraitBodySyntaxBuilder, TraitCallableMemberDeclarationSyntax, TraitCallableMemberDeclarationSyntaxBuilder,
     TraitCallableMemberModifiersSyntax, TraitCallableMemberModifiersSyntaxBuilder,
@@ -129,8 +135,8 @@ pub use syntax::{
     UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntax, UsesClauseSyntaxBuilder,
     UsingDeclarationSyntax, UsingDeclarationSyntaxBuilder, VariantDirectivesSyntax, VariantDirectivesSyntaxBuilder,
     WhileExpressionSyntax, WhileExpressionSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder,
-    WithExpressionSyntax, WithExpressionSyntaxBuilder, WritesClauseSyntax, WritesClauseSyntaxBuilder,
-    YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
+    WithExpressionSyntax, WithExpressionSyntaxBuilder, WriteEntrySyntax, WriteEntrySyntaxBuilder, WritesClauseSyntax,
+    WritesClauseSyntaxBuilder, YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
 };
 pub use text::SyntaxText;
 pub use token::{SharedTexts, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView};

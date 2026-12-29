@@ -41,8 +41,7 @@ func main()
     let oats: usize = reserve(0, count = 3, capacity = 10);
     let reserved: usize = reserve(oats, count = 4, capacity = 10);
 
-    std.io.print("Sacks with a reserved place: ");
-    std.io.print_line(reserved);
+    std.io.print_line(f"Sacks with a reserved place: {reserved}");
 }
 ```
 
@@ -165,8 +164,7 @@ let mut crate: Crate<10> = {};
 crate.pack(3);
 crate.pack(4);
 
-std.io.print("Sacks packed: ");
-std.io.print_line(crate.used);
+std.io.print_line(f"Sacks packed: {crate.used}");
 ```
 
 Run `bray run`. The new line is:
@@ -304,8 +302,7 @@ Append this to `main`:
 let code: u8 = 7;
 let pointer: DataPointer<u8> = core.memory.address_of<u8>(&code);
 
-std.io.print("Crate code: ");
-std.io.print_line(trusted read_code(pointer));
+std.io.print_line(f"Crate code: {trusted read_code(pointer)}");
 ```
 
 Run `bray run`. The new line is:
@@ -358,8 +355,7 @@ Append this to `main`:
 ```bray
 let codes: [u8; 3] = [4, 5, 6];
 
-std.io.print("Third crate code: ");
-std.io.print_line(code_at(&codes[..], index = 2));
+std.io.print_line(f"Third crate code: {code_at(&codes[..], index = 2)}");
 ```
 
 Run `bray run`. The new line is:

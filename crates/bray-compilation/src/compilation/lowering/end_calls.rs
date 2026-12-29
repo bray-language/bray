@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_bound_tree::{BoundUnitKey, LifecycleCallable};
-use bray_checker::flow::{EndChanges, TypeRequirements, ValueEnding, changed_types};
+use bray_checker::flow::{TypeRequirements, ValueEnding, changed_types};
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
     MirAsyncOperation, MirCleanupPlan, MirCleanupScalars, MirEndAction, MirOperand, MirOperationKind, MirUnit,
@@ -17,6 +17,7 @@ use bray_symbols::{BorrowKind, CallablePhaseBehaviors, TypeAssociatedLifecycleSl
 use super::super::Compilation;
 use super::callees::called;
 use super::declared_inputs::{Callee, CalleeInputs};
+use super::reports::EndEffects;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -47,10 +48,10 @@ impl Compilation {
         Ok(Some((exposed, calls)))
     }
 
-    /// Returns what the ends of the values in a body may change besides `calls`, which the body makes itself. This covers
+    /// Returns what the ends of the values in a body may do besides `calls`, which the body makes itself. This covers
     /// the arguments that the futures which the body makes hold, because ending such a future ends them, and values of
     /// the types in `others`.
-    pub(super) fn end_changes(
+    pub(super) fn body_end_effects(
         &self,
         mir: &MirUnit,
         calls: &EndCalls,
@@ -58,8 +59,8 @@ impl Compilation {
         key: &BoundUnitKey,
         known: &KnownConditions,
         cancellation: &CancellationToken,
-    ) -> Result<BTreeMap<TypeId, EndChanges>, FactQueryError> {
-        let mut changes = BTreeMap::new();
+    ) -> Result<BTreeMap<TypeId, EndEffects>, FactQueryError> {
+        let mut ends = BTreeMap::new();
         let cleanup = self.storage_cleanup_with_cancellation(key.clone(), cancellation)?;
         let checked = cleanup.value();
 
@@ -78,20 +79,14 @@ impl Compilation {
             .chain(captured)
             .chain(others)
         {
-            if let Entry::Vacant(entry) = changes.entry(ty) {
+            if let Entry::Vacant(entry) = ends.entry(ty) {
                 let effects = self.end_effects_besides(calls, ty, ValueEnding::Whole, checked, known, cancellation)?;
 
-                entry.insert(if effects.changes_outside {
-                    EndChanges::Anything
-                } else if effects.releases_memory {
-                    EndChanges::OwnedMemory
-                } else {
-                    EndChanges::Nothing
-                });
+                entry.insert(effects);
             }
         }
 
-        Ok(changes)
+        Ok(ends)
     }
 
     /// Returns what the ends of values of some types run. Only code whose contract says something to a proof counts, and

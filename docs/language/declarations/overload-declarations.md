@@ -44,7 +44,7 @@ If more than one arm remains applicable, the use is ambiguous and rejected.
 
 Result type and expected type do not select overload arms.
 
-Default arguments do not make a callable overload arm selectable.
+A call can leave out the defaulted parameters of a callable overload arm.
 
 ## Navigation
 

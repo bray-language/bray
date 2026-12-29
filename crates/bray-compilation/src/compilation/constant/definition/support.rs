@@ -96,9 +96,7 @@ pub(in crate::compilation) fn collect_constant_references_from<R>(
                     Some(name.target().declared())
                 }
                 BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_)) => Some(name.target().declared()),
-                BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Local(_) | BoundReferenceTarget::Entry(_) => {
-                    None
-                }
+                _ => None,
             },
             BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
                 match selections.expression(expression) {

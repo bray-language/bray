@@ -175,6 +175,7 @@ fn names_enclosing_local(bound: &BoundUnit, count: BoundExpressionId) -> bool {
                 .is_none_or(|declaration| !range.contains_range(declaration.range())),
             // A value from before a call is as unknown as the input that it comes from.
             BoundReferenceTarget::Entry(_) => true,
+            BoundReferenceTarget::SelfType(_) => false,
             BoundReferenceTarget::Surface(symbol) => {
                 matches!(symbol, AnySymbolId::CallableParameter(_) | AnySymbolId::ReceiverParameter(_))
             }

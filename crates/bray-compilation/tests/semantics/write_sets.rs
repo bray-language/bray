@@ -1,4 +1,4 @@
-use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, SeverityKind};
+use bray_diagnostics::{DiagnosticKind, DiagnosticLabelKind, DiagnosticNoteKind, SeverityKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use super::call_requirements::unproven_calls;
@@ -504,6 +504,41 @@ fn a_body_changes_only_the_fields_that_its_clause_names() {
 }
 
 #[test]
+fn a_call_that_changes_a_field_leaves_what_the_borrows_of_the_input_reach() {
+    assert_exceeded(
+        r#"
+            struct Reader { text: &[u8]; mut offset: usize; mut line: usize; }
+            struct Meter { count: &core.atomic.Atomic<usize>; mut offset: usize; }
+            struct Cursor { target: &mut Cell; mut offset: usize; }
+
+            func step(pos reader: &mut Reader) writes(reader.offset) { reader.offset += 1; }
+            func steps(pos reader: &mut Reader) writes(reader.offset) { step(reader); step(reader); }
+            func other_field(pos reader: &mut Reader) writes(reader.line) { step(reader); }
+
+            func advance_meter(pos meter: &mut Meter) writes(meter.offset) { meter.offset += 1; }
+            func change_meter(pos meter: &mut Meter) writes(meter) {}
+            func count(pos meter: &Meter) writes(meter) {}
+
+            func meter_field(pos meter: &mut Meter) writes(meter.offset) { advance_meter(meter); }
+            func whole_meter(pos meter: &mut Meter) writes(meter.offset) { change_meter(meter); }
+            func shared_meter(pos meter: &Meter) writes(meter.offset) { count(meter); }
+
+            func advance_cursor(pos cursor: &mut Cursor) writes(cursor.offset) { cursor.offset += 1; }
+            func change_target(pos cursor: &mut Cursor) writes(cursor.target.value) { cursor.target.value = 1; }
+
+            func cursor_field(pos cursor: &mut Cursor) writes(cursor.offset) { advance_cursor(cursor); }
+            func cursor_target(pos cursor: &mut Cursor) writes(cursor.offset) { change_target(cursor); }
+        "#,
+        &[
+            "step(reader)",
+            "change_meter(meter)",
+            "count(meter)",
+            "change_target(cursor)",
+        ],
+    );
+}
+
+#[test]
 fn a_call_that_changes_a_field_leaves_the_rest_of_the_input_as_it_is() {
     assert_eq!(
         unproven_calls(
@@ -660,6 +695,12 @@ fn a_body_changes_only_the_parts_of_statics_that_its_clause_names() {
         ("OTHER", "one()", false),
         ("external", "one()", false),
         ("COUNT", "shows(&{ value = 1 })", false),
+        ("static", "bump(&COUNT)", true),
+        ("static", "bump(&STATS.misses)", true),
+        ("static", "one()", true),
+        ("static", "shows(&{ value = 1 })", false),
+        ("static", "anything(&mut { value = 1 })", false),
+        ("static, external", "anything(&mut { value = 1 })", true),
         ("COUNT", "anything(&mut { value = 1 })", false),
     ] {
         let body = format!("{STATICS} func check() writes({clause}) {{ {call}; }}");
@@ -676,10 +717,110 @@ fn a_body_changes_only_the_parts_of_statics_that_its_clause_names() {
 
 #[test]
 fn a_const_function_names_no_static_in_its_write_set() {
-    assert_eq!(
-        errors("const func outside(pos cell: &mut Cell) writes(cell, COUNT) {}"),
-        [(DiagnosticKind::CheckingConstantWritesOutside, "COUNT".to_owned())]
+    for entry in ["COUNT", "static"] {
+        assert_eq!(
+            errors(&format!("const func outside(pos cell: &mut Cell) writes(cell, {entry}) {{}}")),
+            [(DiagnosticKind::CheckingConstantWritesOutside, entry.to_owned())]
+        );
+    }
+}
+
+#[test]
+fn a_clause_with_every_static_and_external_limits_only_the_inputs() {
+    let declarations = |clause: &str| {
+        r#"
+            trait Action { func act(pos cell: &mut Cell); }
+            struct Pointed { target: DataPointer<Cell>; destruct() {} }
+            struct Borrowed { target: &mut Cell; destruct() {} }
+
+            func whole(pos meter: &mut Meter) {}
+            func hand(pos pointer: DataPointer<Cell>) {}
+            async func later(pos cell: &mut Cell) {}
+
+            struct Meter
+            {
+                mut count: Cell;
+                mut other: Cell;
+
+                mut func direct() writes({clause}) { anything(&mut self.count); }
+                mut func bound<T>(pos value: &T) writes({clause}, value) with(T: Action) { value.act(&mut self.count); }
+                mut func viewed(pos value: &view Action) writes({clause}, value) { value.act(&mut self.count); }
+                mut func called(pos run: func(pos cell: &mut Cell)) writes({clause}) { run(&mut self.count); }
+                mut func ended(pos value: Loud) writes({clause}) { self.count.value = value.id; }
+                mut func handed(pos value: DataPointer<Cell>) writes({clause}, value) { hand(value); }
+                mut async func awaited() writes({clause}) { await later(&mut self.count); }
+
+                mut func beside() writes({clause}) { anything(&mut self.other); }
+                mut func all() writes({clause}) { whole(&mut self); }
+                mut func unnamed(pos value: &view Action) writes({clause}) { value.act(&mut self.count); }
+                mut func pointer(pos value: Pointed) writes({clause}) {}
+                mut func unnamed_pointer(pos value: DataPointer<Cell>) writes({clause}) { hand(value); }
+                mut func lent() writes({clause}) { let held = Borrowed { target = &mut self.other }; }
+                mut async func awaited_beside() writes({clause}) { await later(&mut self.other); }
+                mut async func kept() writes({clause}) { let future = later(&mut self.other); await future; }
+                mut async func given(pos future: Future<unit>) writes({clause}) { await future; }
+            }
+        "#
+        .replace("{clause}", clause)
+    };
+
+    let beyond_the_inputs = [
+        "anything(&mut self.other)",
+        "whole(&mut self)",
+        "value.act(&mut self.count)",
+        "{}",
+        "hand(value)",
+        "{ let held = Borrowed { target = &mut self.other }; }",
+        "await later(&mut self.other)",
+        "await future",
+        "await future",
+    ];
+
+    assert_exceeded(&declarations("self.count, static, external"), &beyond_the_inputs);
+
+    let everywhere = [
+        "anything(&mut self.count)",
+        "value.act(&mut self.count)",
+        "value.act(&mut self.count)",
+        "run(&mut self.count)",
+        "{ self.count.value = value.id; }",
+        "hand(value)",
+        "await later(&mut self.count)",
+    ];
+
+    assert_exceeded(
+        &declarations("self.count, external"),
+        &[&everywhere[..], &beyond_the_inputs].concat(),
     );
+}
+
+#[test]
+fn an_exceeded_write_set_says_when_nothing_limits_the_code_that_runs() {
+    for (body, note) in [
+        (
+            "func check(pos cell: &mut Cell) writes(cell) { anything(cell); }",
+            DiagnosticNoteKind::AllowUnlimitedCode,
+        ),
+        (
+            "func check(pos cell: &Cell) writes(cell) { shows(cell); }",
+            DiagnosticNoteKind::NameChangedStorage,
+        ),
+        (
+            "func check(pos cell: &mut Cell) writes(static, external) { anything(cell); }",
+            DiagnosticNoteKind::NameChangedStorage,
+        ),
+    ] {
+        let compilation = compilation(&format!("{DECLARATIONS}{body}"));
+        let diagnostics = compilation.check_diagnostics();
+
+        let notes = diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingWriteSetExceeded)
+            .flat_map(|diagnostic| diagnostic.notes().iter().map(|note| note.kind()))
+            .collect::<Vec<_>>();
+
+        assert_eq!(notes, [note], "{body}");
+    }
 }
 
 #[test]

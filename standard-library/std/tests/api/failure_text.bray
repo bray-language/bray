@@ -23,7 +23,7 @@ internal func assert_text<Value>(
     let mut sink: std.format.ByteSink = std.format.ByteSink();
     let options: std.format.Options = std.format.Options(width = width);
 
-    try std.format.Argument<Value>(value, options = options).write_to<std.format.ByteSink>(&mut sink);
+    try std.format.Argument<&Value>(value, options = options).write_to<std.format.ByteSink>(&mut sink);
 
     assert(std.bytes.equals(sink.as_bytes(), expected.as_bytes()));
 
@@ -145,7 +145,7 @@ func small_errors_describe_themselves_and_can_be_compared() -> Result<unit, std.
 
     try assert_text<std.memory.MemoryLayoutError>(&alignment, "the target can't align memory for the elements");
     try assert_text<std.random.EntropyError>(&entropy, "the system has no source of random bytes");
-    try assert_text<std.string.Utf8Error>(&encoding, "the bytes aren't valid UTF-8");
+    try assert_text<std.string.Utf8Error>(&encoding, "the bytes aren't valid UTF-8 at byte 0");
 
     try assert_text<std.format.FixedSinkError>(
         &std.format.FixedSinkError.CapacityExceeded,

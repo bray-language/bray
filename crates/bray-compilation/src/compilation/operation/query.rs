@@ -13,7 +13,7 @@ use bray_diagnostics::{
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
 use super::super::Compilation;
-use super::super::binder::CompilationBindingContext;
+use super::super::binder::{CompilationBindingContext, binding_query_error};
 use super::super::checker::checker_result;
 
 use crate::compilation::implementation::has_overlap;
@@ -113,7 +113,7 @@ impl Compilation {
             return self.resolve_trait_view_borrow(key, binding_context, unit, types, borrow, diagnostics);
         }
 
-        let selection_kind = selection_kind_for(binding_context, unit, key.expression(), expression);
+        let selection_kind = selection_kind_for(binding_context, unit, key.expression(), expression)?;
 
         let resolution = match selection_kind {
             bray_bound_tree::SelectionKind::Member => self.resolve_member_operation(
@@ -191,7 +191,7 @@ impl Compilation {
                 unit.view()
                     .expression(key.expression())
                     .unwrap_or_else(|| panic!("operation subject {key:?} must name a committed expression")),
-            ),
+            )?,
             operands,
             candidates,
         );
@@ -290,13 +290,15 @@ fn is_variant_construction_callee(
     unit: &BoundUnit,
     id: BoundExpressionId,
     expression: &BoundExpression,
-) -> bool {
-    unit.view().is_callee(id)
+) -> Result<bool, FactQueryError> {
+    Ok(unit.view().is_callee(id)
         && match expression {
             BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => true,
-            BoundExpression::MemberAccess(_) => qualified_union_variant(binding_context, unit, id).is_some(),
+            BoundExpression::MemberAccess(_) => qualified_union_variant(binding_context, unit, id)
+                .map_err(binding_query_error)?
+                .is_some(),
             _ => false,
-        }
+        })
 }
 
 pub(in crate::compilation) fn trait_view_borrows<'a>(
@@ -328,12 +330,12 @@ pub(in crate::compilation) fn is_operation(
     unit: &BoundUnit,
     id: BoundExpressionId,
     expression: &BoundExpression,
-) -> bool {
+) -> Result<bool, FactQueryError> {
     let is_scoped_use = matches!(expression, BoundExpression::Structured(structured)
         if structured.kind() == BoundStructuredExpressionKind::With);
 
-    (is_scoped_use || selection_kind(expression).is_some())
-        && !is_variant_construction_callee(binding_context, unit, id, expression)
+    Ok((is_scoped_use || selection_kind(expression).is_some())
+        && !is_variant_construction_callee(binding_context, unit, id, expression)?)
 }
 
 fn selection_kind_for(
@@ -341,17 +343,19 @@ fn selection_kind_for(
     unit: &BoundUnit,
     expression_id: BoundExpressionId,
     expression: &BoundExpression,
-) -> bray_bound_tree::SelectionKind {
-    if qualified_union_variant(binding_context, unit, expression_id).is_some() {
-        return bray_bound_tree::SelectionKind::Construction;
+) -> Result<bray_bound_tree::SelectionKind, FactQueryError> {
+    let variant = qualified_union_variant(binding_context, unit, expression_id).map_err(binding_query_error)?;
+
+    if variant.is_some() {
+        return Ok(bray_bound_tree::SelectionKind::Construction);
     }
 
-    selection_kind(expression).unwrap_or_else(|| {
+    Ok(selection_kind(expression).unwrap_or_else(|| {
         panic!(
             "demanded operation must have a selectable expression: unit={:?}, expression={expression_id:?}",
             unit.key()
         )
-    })
+    }))
 }
 
 pub(super) fn operation_contract_failure(key: &OperationSubject, violation: SemanticQueryViolation) -> FactQueryError {
@@ -403,7 +407,7 @@ fn has_invalid_operand(
         return Ok(false);
     }
 
-    let selection_kind = selection_kind_for(binding_context, unit, key.expression(), expression);
+    let selection_kind = selection_kind_for(binding_context, unit, key.expression(), expression)?;
 
     if selection_kind == bray_bound_tree::SelectionKind::Construction {
         return Ok(false);

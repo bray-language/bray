@@ -428,6 +428,12 @@ impl Point(Cloneable)
 
 `Self` means `Point`.
 
+In the body of a `struct` or `union`, `Self` is the declared type with its own generic parameters.
+
+`Self` can also start an expression that names a type. `Self.zero()` calls a static function, `Self { x = 0, y = 0 }`
+constructs a value, and `Self(Hashable).SEED` selects a member of one trait. In a trait, such an expression can use the
+members of the trait and those of the traits that `Self` is constrained to implement.
+
 `self` is the current receiver inside an instance method body.
 
 ```bray

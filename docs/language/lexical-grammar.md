@@ -335,26 +335,102 @@ After escape processing, a character literal must contain exactly one Unicode sc
 
 ```ebnf
 string-literal =
-    "\"" { string-literal-item } "\"" ;
+      line-string-literal
+    | multiline-string-literal ;
 
-string-literal-item =
-      string-literal-scalar
-    | string-escape-sequence ;
+line-string-literal =
+    "\"" { string-literal-scalar | string-escape-sequence } "\"" ;
 
 string-literal-scalar =
     ? any Unicode scalar value except double quote, backslash, U+000A, or U+000D ? ;
+
+multiline-string-literal =
+    "\"\"\"" { multiline-string-scalar | string-escape-sequence } "\"\"\"" ;
+
+multiline-string-scalar =
+    ? any Unicode scalar value except backslash that does not start three double quotes ? ;
 ```
 
-A string literal is enclosed in double quotes.
+A string literal is enclosed in double quotes, or in three double quotes when it spans several lines.
 
-A line break cannot appear unescaped inside a string literal.
+A line break cannot appear unescaped inside a literal with one quote at each end.
 
-String literals perform no interpolation.
+A string literal holds only fixed text. A [template literal](#template-literals) has values between its text.
+
+### Several lines
+
+A string literal that starts with three double quotes spans several lines:
+
+```bray
+let text = """
+    Dear reader,
+
+      this line starts with two spaces, and "quotes" need no escape.
+    """;
+```
+
+A line break must follow the opening quotes. Only spaces and tabs may stand before the closing quotes on their line.
+These spaces and tabs are the **indentation** of the literal.
+
+Every line between them that is not blank must start with this indentation, which is not part of the value. A blank
+line contains only spaces and tabs, and contributes only its line break.
+
+The line breaks after the opening quotes and before the closing quotes are not part of the value. Every other line
+break contributes U+000A, also when the source file uses CRLF.
+
+Escapes work as in other string literals. They are not part of the layout, so `\n` neither ends a line of the literal
+nor needs indentation after it. Three double quotes within the value need an escape for the first of them.
+
+### Byte strings
 
 A byte string literal starts with `b"` and ends at the next unescaped `"`. It has no implicit trailing zero.
 Unescaped source characters and Unicode escapes contribute their UTF-8 bytes. `\xHH` contributes exactly one byte
 with two hexadecimal digits, including values that are not valid UTF-8. Byte strings also accept the ordinary
 string escapes. A byte string may be empty.
+
+### Template literals
+
+[Literal expressions](expressions/literal-expressions.md#template-literals) defines typing and value semantics.
+
+```ebnf
+template-start =
+      "f\""
+    | "f\"\"\"" ;
+
+template-text =
+      line-template-character { line-template-character }
+    | multiline-template-character { multiline-template-character } ;
+
+line-template-character =
+      line-template-scalar
+    | template-escape-sequence ;
+
+line-template-scalar =
+    ? any Unicode scalar value except double quote, backslash, opening brace, closing brace, U+000A, or U+000D ? ;
+
+multiline-template-character =
+      multiline-template-scalar
+    | template-escape-sequence ;
+
+multiline-template-scalar =
+    ? any Unicode scalar value except backslash, opening brace, or closing brace that does not start three double quotes ? ;
+
+template-end =
+      "\""
+    | "\"\"\"" ;
+```
+
+A template literal starts with `f` directly before its quotes, as in `f"{count} files"`. It ends with as many quotes as
+it starts with. It isn't one token. Its fixed text consists of `template-text` tokens, and the tokens of the
+[values](syntax-grammar.md#expression-roots-and-precedence-structure) between them follow the ordinary lexical rules.
+
+`{` starts a value and `}` ends it. `\{` and `\}` stand for the braces themselves. An unescaped `}` in the text and two
+opening braces in a row are errors. A value that starts with a brace needs parentheses around it.
+
+A template literal with one quote at each end contains no line break, also not within a value.
+
+A template literal that starts with three double quotes has the [layout](#several-lines) of a string literal over
+several lines. A line break within a value isn't part of the layout, so the line after it needs no indentation.
 
 ---
 
@@ -373,6 +449,11 @@ string-escape-sequence =
     | "\\t"
     | "\\0"
     | unicode-escape ;
+
+template-escape-sequence =
+      string-escape-sequence
+    | "\\{"
+    | "\\}" ;
 
 byte-string-literal =
     "b\"" { string-literal-scalar | string-escape-sequence | byte-escape-sequence } "\"" ;
@@ -400,6 +481,8 @@ The valid string-literal escape sequences are:
 The valid character-literal escape sequences are the string-literal escape sequences plus `\'`.
 
 A Unicode escape has one to six hexadecimal digits and must denote a valid Unicode scalar value.
+
+The text of a template literal also accepts `\{` and `\}` for braces.
 
 Unknown escape sequences are invalid.
 

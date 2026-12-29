@@ -1,21 +1,18 @@
 use std::sync::Arc;
 
-use bray_ir::{MirExecutableTemplateId, MirTargetContract, MirUnit, MirUnitId};
+use bray_ir::MirExecutableTemplateId;
 use bray_symbols::{AnySymbolId, InterfaceSymbolId};
 
 use crate::implementation::codec::configuration_identity;
-use crate::implementation::payload::{
-    decode_native_binding, decode_native_boundary, decode_pre_specialized_mir, specialization_discriminator,
-};
+use crate::implementation::payload::{decode_native_binding, decode_native_boundary, specialization_discriminator};
 use crate::implementation::{
     InterfaceConstantCallableBody, InterfaceConstantCode, InterfaceExecutableTemplate, InterfaceNativeBinding,
     InterfaceNativeBoundary, PackageImplementationConfiguration, PackageImplementationSpecializationKey,
-    PreSpecializedMirDecodeError,
 };
 use crate::semantic::decode_template_payload;
 use crate::{
-    ImportedSemantics, InterfaceContentHash, InterfaceLanguageRevision, InterfaceSymbolResolver,
-    InterfaceValidationError, PackageInterfaceSurface, ValidatedPackageInterface,
+    InterfaceContentHash, InterfaceLanguageRevision, InterfaceValidationError, PackageInterfaceSurface,
+    ValidatedPackageInterface,
 };
 
 use super::construction::check_body_owner;
@@ -251,59 +248,6 @@ impl PackageImplementationArtifact {
         let payload = self.payload(index, entry)?;
 
         decode_native_boundary(owner, &payload, self.limits).map(Some)
-    }
-
-    /// Lazily reconstructs optional MIR only when its complete specialization key matches exactly.
-    pub fn pre_specialized_mir(
-        &self,
-        key: &PackageImplementationSpecializationKey,
-        owner: AnySymbolId,
-        unit: MirUnitId,
-        target: MirTargetContract,
-        properties: &ImportedSemantics,
-        symbols: &impl InterfaceSymbolResolver,
-    ) -> Result<Option<MirUnit>, PreSpecializedMirDecodeError> {
-        let discriminator = specialization_discriminator(key);
-
-        let Some((index, entry)) = self.entry(
-            InterfaceSymbolId::new(0),
-            ImplementationPayloadKind::PreSpecializedMir,
-            discriminator,
-        ) else {
-            return Ok(None);
-        };
-
-        let payload = self.payload(index, entry)?;
-        let mir = decode_pre_specialized_mir(&payload, self.limits)?;
-
-        if mir.key() != key {
-            return Err(InterfaceValidationError::SpecializationKeyMismatch {
-                expected: key.cache_identity(),
-                actual: mir.key().cache_identity(),
-            }
-            .into());
-        }
-
-        let template = InterfaceExecutableTemplate::new(
-            InterfaceSymbolId::new(0),
-            MirExecutableTemplateId::ROOT,
-            1,
-            nonempty_payload(mir.shared_payload(), entry)?,
-        )
-        .expect("the root of a one-member family is a member");
-
-        let unit = crate::implementation::decode_executable_template(
-            &template,
-            owner,
-            unit,
-            target,
-            properties,
-            None,
-            symbols,
-            self.limits,
-        )?;
-
-        Ok(Some(unit))
     }
 
     /// Rejects a bundle that does not match the selected interface and dependency graph exactly.

@@ -320,6 +320,9 @@ fn a_consumer_knows_which_statics_of_another_package_a_result_leads_to() {
         {
             core.atomic.store<usize, 0>(count, 1);
         }
+
+        func every() writes(static) {}
+        func anything() {}
     "#;
 
     let provider = compilation(library);
@@ -342,6 +345,17 @@ fn a_consumer_knows_which_statics_of_another_package_a_result_leads_to() {
             "func caller() writes(api.COUNT) { api.change(); }",
             Some(DiagnosticKind::CheckingWriteSetExceeded),
         ),
+        ("func caller() writes(static) { api.change(); }", None),
+        (
+            "func caller() writes(static) { api.anything(); }",
+            Some(DiagnosticKind::CheckingWriteSetExceeded),
+        ),
+        (
+            "func caller() writes(api.COUNT) { api.every(); }",
+            Some(DiagnosticKind::CheckingWriteSetExceeded),
+        ),
+        ("func caller() writes(static) { api.every(); }", None),
+        ("func caller() writes(static, external) { api.anything(); }", None),
         ("func caller() { api.change(); }", None),
     ] {
         let declaration = declaration.replace("api.", "example.package.api.");

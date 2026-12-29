@@ -1,4 +1,4 @@
-use bray_ir::{MirAggregateKind, MirOperand, MirOperationKind, MirPanicCause, MirTerminatorKind};
+use bray_ir::{MirOperand, MirOperationKind, MirPanicCause, MirTerminatorKind};
 
 use super::support::lowered_mir;
 use crate::test_support::{compilation, source_callable_body_key, source_function_body_key};
@@ -358,8 +358,7 @@ fn half_open_ranges_lower_to_aggregate_cursors_and_direct_advancement() {
 
     assert!(mir.operations().iter().any(|operation| matches!(
         operation.kind(),
-        MirOperationKind::Aggregate(aggregate)
-            if aggregate.kind() == MirAggregateKind::Range
+        MirOperationKind::Construct(range) if range.inputs().len() == 2
     )));
 
     assert!(
@@ -372,7 +371,7 @@ fn half_open_ranges_lower_to_aggregate_cursors_and_direct_advancement() {
     assert!(mir.operations().iter().any(|operation| matches!(
         operation.kind(),
         MirOperationKind::Store { kind: bray_ir::MirStoreKind::Assign, destination, .. }
-            if matches!(destination.projections(), [bound] if *bound.kind() == bray_ir::MirProjectionKind::TupleField(0))
+            if matches!(destination.projections(), [start] if matches!(start.kind(), bray_ir::MirProjectionKind::Field(_)))
     )));
 }
 

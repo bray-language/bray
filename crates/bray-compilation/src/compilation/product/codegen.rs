@@ -21,4 +21,4 @@ pub(crate) use demand::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemand
 pub use error::NativeProductPlanningError;
 pub(in crate::compilation) use error::{codegen_preparation_failure_kind, native_product_preparation_diagnostic};
 pub use plan::NativeProductPlan;
-pub(in crate::compilation) use reuse::native_producer_identity;
+pub(in crate::compilation) use reuse::{native_producer_identity, published_specialization_key};

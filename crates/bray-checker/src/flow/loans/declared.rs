@@ -34,6 +34,16 @@ pub enum StoredBorrows {
     Nothing,
 }
 
+/// Where in an input a call stores no borrow that was already inside another value that it is lent, because the
+/// declaration hides the guarded storage that could take it in.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ClosedStorage {
+    /// Whether it stores none in the value that the input borrows.
+    pub value: bool,
+    /// Whether it stores none behind the borrows that are already inside the input, although it can store others there.
+    pub behind: bool,
+}
+
 /// What a declaration says about its inputs.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DeclaredInputs {
@@ -54,6 +64,9 @@ pub struct DeclaredInputs {
     /// each as a whole, because the declaration hides those values behind types that it knows nothing about. It is empty
     /// when that is so for no input.
     pub moves_whole: Box<[bool]>,
+    /// For each input, where a call stores no borrow that was already inside another value that it is lent. It is empty
+    /// when it can store one everywhere.
+    pub closed: Box<[ClosedStorage]>,
     /// Whether the result can contain a future or a task. Its completion value may then hold what the result keeps.
     pub completes_later: bool,
     /// Whether a clause of the declaration lists the lent borrows that the result depends on. Otherwise the type of the
@@ -218,6 +231,16 @@ impl DeclaredInputs {
             .unwrap_or(false)
     }
 
+    /// Returns where in the input at a position a call stores no borrow that was already inside another value that it is
+    /// lent.
+    pub(in crate::flow) fn closed(&self, position: u32) -> ClosedStorage {
+        usize::try_from(position)
+            .ok()
+            .and_then(|position| self.closed.get(position))
+            .copied()
+            .unwrap_or_default()
+    }
+
     /// Returns what the result can depend on among the borrows already inside the input at a position.
     pub(in crate::flow) fn stored(&self, position: u32) -> StoredBorrows {
         usize::try_from(position)
@@ -330,6 +353,9 @@ pub struct BorrowRules<'body> {
     pub default_borrows: &'body [DefaultBorrow],
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
+    /// Whether the end of a value of a type runs code that can use the borrows in it. Calls that the body makes for the end
+    /// don't count.
+    pub end_reads: &'body dyn Fn(TypeId) -> bool,
     /// Whether a borrow of a static can't leave the body that makes it, because the static has one instance for each
     /// thread. The initializer of a static leaves its borrows to the rules for statics.
     pub stays_on_thread: &'body dyn Fn(StaticSymbolId) -> bool,
@@ -410,6 +436,7 @@ impl BorrowRules<'static> {
         defaults: &BTreeMap::new(),
         default_borrows: &[],
         end_changes: &|_| EndChanges::Nothing,
+        end_reads: &|_| false,
         stays_on_thread: &|_| false,
         contents_stay_on_thread: &|_| false,
         body: None,

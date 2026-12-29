@@ -4,6 +4,7 @@ use bray_syntax::{
     SyntaxToken,
 };
 
+use crate::diagnostic::expected_operator;
 use crate::parser::separated::{SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds};
 use crate::parser::state::Parser;
 
@@ -127,7 +128,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_argument(&mut self) -> ArgumentSyntax {
+    pub(in crate::parser::expression) fn parse_argument(&mut self) -> ArgumentSyntax {
         let start = self.peek().full_range().start();
         let mut builder = ArgumentSyntax::builder(self.syntax_source(), start);
 
@@ -173,11 +174,35 @@ impl Parser {
         let mut builder = StructFieldInitializerSyntax::builder(self.syntax_source(), start);
 
         builder.push_identifier_token(self.parse_identifier());
-        builder.push_equals_token(self.expect(SyntaxKind::EqualsToken));
 
-        let mut at_initializer_boundary = Parser::at_struct_field_initializer_boundary;
+        let mut at_boundary = Parser::at_struct_field_initializer_boundary;
 
-        builder.push_expression(self.parse_expression_until(&mut at_initializer_boundary));
+        let expression = if self.at(SyntaxKind::ColonToken) {
+            // Other languages write a colon before the value.
+            let source = self.syntax_source();
+            let actual = self.peek();
+            let start = actual.start();
+
+            self.record_syntax_diagnostic(expected_operator(&source, SyntaxKind::EqualsToken, actual));
+            builder.push_equals_token(SyntaxToken::missing(SyntaxKind::EqualsToken, start));
+
+            let primary = self.skipped_primary_expression(&mut at_boundary);
+
+            self.primary_to_expression(primary)
+        } else {
+            let equals_token = self.expect(SyntaxKind::EqualsToken);
+            let equals_missing = equals_token.is_missing();
+
+            builder.push_equals_token(equals_token);
+
+            if equals_missing && at_boundary(self) {
+                self.absent_expression()
+            } else {
+                self.parse_expression_until(&mut at_boundary)
+            }
+        };
+
+        builder.push_expression(expression);
 
         builder.build()
     }
@@ -214,8 +239,38 @@ mod tests {
     use crate::test_support::{diagnostic_kinds, source};
 
     #[test]
+    fn a_field_without_an_equals_sign_gives_one_error() {
+        for body in [
+            "{ first }",
+            "{ first, second = 2 }",
+            "{ first: 1, second = 2 }",
+            "{ first 1 }",
+        ] {
+            let sources = source_store([body]);
+            let mut parser = Parser::new(source(&sources, 0));
+
+            let construction = parser.parse_struct_construction_body();
+
+            assert_eq!(construction.full_text().to_string(), body);
+
+            assert_eq!(
+                diagnostic_kinds(&parser.finish()),
+                [DiagnosticKind::SyntaxExpectedToken],
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
     fn an_unclosed_array_ends_where_the_code_around_it_goes_on() {
-        for (text, missing) in [("[{ }", 2), ("[first { }", 1), ("[first, { }", 2)] {
+        let bracket = DiagnosticKind::SyntaxExpectedToken;
+        let element = DiagnosticKind::SyntaxExpectedExpression;
+
+        for (text, missing) in [
+            ("[{ }", vec![element, bracket]),
+            ("[first { }", vec![bracket]),
+            ("[first, { }", vec![element, bracket]),
+        ] {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
             let mut boundary = |parser: &mut Parser| parser.at(SyntaxKind::OpenBraceToken);
@@ -227,11 +282,7 @@ mod tests {
 
             let diagnostics = parser.finish();
 
-            assert_eq!(
-                diagnostic_kinds(&diagnostics),
-                vec![DiagnosticKind::SyntaxExpectedToken; missing],
-                "{text}"
-            );
+            assert_eq!(diagnostic_kinds(&diagnostics), missing, "{text}");
         }
     }
 

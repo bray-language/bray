@@ -1,6 +1,6 @@
 //! Programs that don't work yet. Each one gets the errors that say what is wrong, and never stops the compiler.
 
-use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
+use bray_diagnostics::{Diagnostic, DiagnosticKind, DiagnosticNoteKind};
 use bray_testing::assert_goal_state_diagnostic_kind;
 
 use super::support::fixtures::source_errors;
@@ -377,6 +377,48 @@ fn a_local_name_that_a_module_has_suggests_another_name() {
         .collect::<Vec<_>>();
 
     assert_eq!(notes, [DiagnosticNoteKind::NameBelongsOutsideFile]);
+}
+
+#[test]
+fn a_module_can_use_a_name_of_the_language_by_its_full_path() {
+    let declarations = "module app; struct Heap { id: i32; } func same() -> i32 { return 1; }";
+
+    assert_eq!(
+        source_errors(&format!(
+            "{declarations} func f(pos heap: &app.Heap) -> i32 {{ return heap.id + app.same(); }}"
+        )),
+        []
+    );
+
+    for ambiguous in [
+        "func f(pos heap: &Heap) {}",
+        "func f() -> i32 { return same(); }",
+    ] {
+        let compilation = compilation(&format!("{declarations} {ambiguous}"));
+        let diagnostics = compilation.check_diagnostics();
+
+        assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingAmbiguousName);
+
+        let notes = diagnostics.iter().map(Diagnostic::notes).collect::<Vec<_>>();
+
+        assert!(
+            matches!(notes[..], [[note]] if note.kind() == DiagnosticNoteKind::NameByFullPath),
+            "{ambiguous}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn a_name_inside_a_declaration_can_equal_a_name_of_the_language() {
+    let errors = source_errors(
+        "module app;
+        struct Pair<Heap> { Range: Heap; }
+        union Kind { Heap; Range; }
+        func first(pos pair: &Pair<i32>) -> i32 { return pair.Range; }
+        func kind() -> Kind { return Kind.Heap; }",
+    );
+
+    assert_eq!(errors, []);
 }
 
 #[test]

@@ -1,0 +1,216 @@
+trusted module std.format;
+
+/// What a template literal such as `f"{count} files"` makes: fixed text and the values between it.
+///
+/// It is written like any other value, and `to_string` makes a text of it. A `TemplateReceiver` gets the text and the
+/// values one by one.
+struct Template<Parts>
+{
+    internal values: Parts;
+    /// The text after the last value.
+    internal end: string;
+
+    /// Passes the fixed text and the values to `receiver` in their order. Stops at the first failure.
+    func send<Receiver>(pos receiver: &mut Receiver) -> Result<unit, Receiver(TemplateReceiver).Failure>
+        with(Receiver: TemplateReceiver, Parts: TemplateParts<Receiver>)
+    {
+        try self.values.send(receiver);
+
+        return send_text(receiver, text = &self.end);
+    }
+
+    /// Returns the text with every value written into it.
+    func to_string() -> string
+        with(Parts: TemplateParts<TextSink>)
+    {
+        return std.format.to_string(&self);
+    }
+}
+
+/// Takes in the fixed text of a template. An implementation of `Receives` says what happens to a value.
+///
+/// Every `Sink` receives templates and writes the values as text. A type that must keep text and values apart, such as
+/// a database query, implements these traits instead of `Sink`.
+trait TemplateReceiver
+{
+    /// The failure that ends the transfer.
+    type Failure;
+
+    /// Takes in fixed text, which stands in the program itself.
+    mut func text(pos text: &string) -> Result<unit, Failure>;
+}
+
+/// Takes in the values of one type from a template.
+///
+/// A value without an implementation for its type is an error at the literal, so a receiver never turns a value into
+/// text without saying so.
+trait Receives<Value>
+    with(Self: TemplateReceiver)
+{
+    /// Takes in a value that stands between the fixed text.
+    mut func value(pos value: &Value) -> Result<unit, Self(TemplateReceiver).Failure>;
+}
+
+/// The text and values in a `Template`, which a `Receiver` can take in when it receives the type of every value.
+trait TemplateParts<Receiver>
+    with(Receiver: TemplateReceiver)
+{
+    /// Passes the parts on in their order.
+    func send(pos receiver: &mut Receiver) -> Result<unit, Receiver(TemplateReceiver).Failure>;
+}
+
+// The parts of a template form a balanced tree. In a chain, the type of the template would nest as deep as it has
+// values, and the work for its types would grow with the square of their number.
+
+internal struct TemplateValue<Value>
+{
+    text: string;
+    value: Value;
+}
+
+// The same with a borrow of the value. The receiver gets the value itself, so it doesn't have to know about the borrow.
+internal struct TemplateBorrow<Value>
+{
+    text: string;
+    value: &Value;
+}
+
+internal struct TemplatePair<First, Second>
+{
+    first: First;
+    second: Second;
+}
+
+// A template literal calls the functions below.
+
+internal func template<Parts>(pos values: Parts, pos end: string) -> Template<Parts>
+{
+    return
+    {
+        values = values,
+        end = end
+    };
+}
+
+internal func template_value<Value>(pos text: string, pos value: Value) -> TemplateValue<Value>
+{
+    return
+    {
+        text = text,
+        value = value
+    };
+}
+
+internal func template_borrow<Value>(pos text: string, pos value: &Value) -> TemplateBorrow<Value>
+{
+    return
+    {
+        text = text,
+        value = value
+    };
+}
+
+internal func template_pair<First, Second>(pos first: First, pos second: Second) -> TemplatePair<First, Second>
+{
+    return
+    {
+        first = first,
+        second = second
+    };
+}
+
+internal func template_argument<Value>(pos value: Value, pos options: Options) -> Argument<Value>
+{
+    return
+    {
+        value = value,
+        options = options
+    };
+}
+
+/// The parts of a template without values.
+impl TemplateNoParts = unit(TemplateParts<Receiver>)
+    with(Receiver: TemplateReceiver)
+{
+    func send(pos receiver: &mut Receiver) -> Result<unit, Receiver(TemplateReceiver).Failure>
+    {
+        return Ok(unit);
+    }
+}
+
+impl TemplateValueParts = TemplateValue<Value>(TemplateParts<Receiver>)
+    with(Receiver: TemplateReceiver, Receiver: Receives<Value>)
+{
+    func send(pos receiver: &mut Receiver) -> Result<unit, Receiver(TemplateReceiver).Failure>
+    {
+        try send_text(receiver, text = &self.text);
+
+        return receiver.value(&self.value);
+    }
+}
+
+impl TemplateBorrowParts = TemplateBorrow<Value>(TemplateParts<Receiver>)
+    with(Receiver: TemplateReceiver, Receiver: Receives<Value>)
+{
+    func send(pos receiver: &mut Receiver) -> Result<unit, Receiver(TemplateReceiver).Failure>
+    {
+        try send_text(receiver, text = &self.text);
+
+        return receiver.value(self.value);
+    }
+}
+
+impl TemplatePairParts = TemplatePair<First, Second>(TemplateParts<Receiver>)
+    with(Receiver: TemplateReceiver, First: TemplateParts<Receiver>, Second: TemplateParts<Receiver>)
+{
+    func send(pos receiver: &mut Receiver) -> Result<unit, Receiver(TemplateReceiver).Failure>
+    {
+        try self.first.send(receiver);
+
+        return self.second.send(receiver);
+    }
+}
+
+internal func send_text<Receiver>(
+    pos receiver: &mut Receiver,
+    text: &string
+) -> Result<unit, Receiver(TemplateReceiver).Failure>
+    with(Receiver: TemplateReceiver)
+{
+    if text.is_empty()
+    {
+        return Ok(unit);
+    }
+
+    return receiver.text(text);
+}
+
+impl SinkTemplateReceiver = Destination(TemplateReceiver)
+    with(Destination: Sink)
+{
+    type Failure = Destination(Sink).Failure;
+
+    mut func text(pos text: &string) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.write(text.as_bytes());
+    }
+}
+
+impl SinkReceives = Destination(Receives<Value>)
+    with(Destination: Sink, Value: Format<Destination>)
+{
+    mut func value(pos value: &Value) -> Result<unit, Destination(Sink).Failure>
+    {
+        return value.format(&mut self, &Options());
+    }
+}
+
+/// Writes the text with every value in it. The options don't apply to it, because each value has its own.
+impl TemplateFormat = Template<Parts>(Format<Destination>)
+    with(Destination: Sink, Parts: TemplateParts<Destination>)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.send(destination);
+    }
+}

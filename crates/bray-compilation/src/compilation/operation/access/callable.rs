@@ -249,7 +249,7 @@ impl Compilation {
         Ok(template.value().clone())
     }
 
-    pub(in crate::compilation::operation) fn resolve_callable_defaults(
+    pub(in crate::compilation) fn resolve_callable_defaults(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         signature: &CallableSignature,

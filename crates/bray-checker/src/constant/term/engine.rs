@@ -374,7 +374,13 @@ where
             }
             BoundStructuredExpressionKind::Unit => Ok(self.intern_value_term(ty, ConstantValueKind::Unit)),
             BoundStructuredExpressionKind::Absence => Ok(self.intern_value_term(ty, ConstantValueKind::NullableAbsent)),
-            BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => {
+            BoundStructuredExpressionKind::Range => {
+                let bounds = self.request.available_compiler_known_symbols().range_bounds();
+                let terms = self.build_elements(expression, operands, ty)?;
+
+                self.product_term(ty, bounds.into_iter().zip(terms).collect())
+            }
+            BoundStructuredExpressionKind::Tuple => {
                 let terms = self.build_elements(expression, operands, ty)?;
 
                 match self.closed_elements(&terms)? {

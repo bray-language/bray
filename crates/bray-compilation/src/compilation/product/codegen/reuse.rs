@@ -4,17 +4,19 @@ use std::sync::Arc;
 use bray_base::StableDigestHasher;
 
 use bray_codegen::{
-    BackendIdentity, CodegenInstanceKey, CodegenOptions, CodegenPartitionPolicy, CodegenSpecialization,
+    BackendIdentity, CodegenGenericArgument, CodegenImplementationWitness, CodegenInstanceKey, CodegenOptions,
+    CodegenPartitionPolicy, CodegenSpecialization,
 };
 use bray_ir::{MirExecutableTemplateId, MirUnitKey};
 use bray_linker::LinkInputSpec;
 use bray_native_artifact::{NativeContentDigest, NativeIndexError, NativeUnitKind};
 use bray_package_interface::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, PackageImplementationConfiguration,
-    PackageImplementationSpecializationKey, PackageNativeArtifactError,
+    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
+    ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness, InterfaceDependency,
+    PackageImplementationConfiguration, PackageImplementationSpecializationKey, PackageNativeArtifactError,
 };
 use bray_runtime_interface::BinarySymbolName;
-use bray_symbols::{PackageIdentity, SymbolKeyData};
+use bray_symbols::{ExternalSymbolKey, PackageIdentity, SymbolKeyData};
 use bray_target::NativeTarget;
 
 use super::super::super::Compilation;
@@ -66,6 +68,66 @@ pub(in crate::compilation) fn native_producer_identity(
     NativeContentDigest::new(hasher.finalize())
 }
 
+/// Returns the key under which a library publishes the code of an instance.
+///
+/// Products that import the library calculate the same key. An instance without one is compiled in each product.
+pub(in crate::compilation) fn published_specialization_key(
+    instance: &CodegenInstanceKey,
+    declaration: &ExternalSymbolKey,
+    configuration: &PackageImplementationConfiguration,
+    dependencies: &[InterfaceDependency],
+) -> Option<PackageImplementationSpecializationKey> {
+    if instance.runs_entry_checks() || instance.completes_directly() {
+        return None;
+    }
+
+    let witnesses = instance.witnesses().iter().map(published_witness).collect::<Option<Vec<_>>>()?;
+
+    let contextual_self = match instance.contextual_self_witness() {
+        Some(witness) => Some(published_witness(witness)?),
+        None => None,
+    };
+
+    Some(
+        PackageImplementationSpecializationKey::new(
+            ImplementationExternalSymbolIdentity::new(declaration),
+            published_arguments(instance.specialization()),
+            witnesses,
+            // The key outlives the implementation that it comes from.
+            configuration.clone(),
+            CURRENT_TEMPLATE_SCHEMA_REVISION,
+            dependencies.iter().cloned(),
+        )
+        .with_contextual_self(contextual_self),
+    )
+}
+
+fn published_witness(witness: &CodegenImplementationWitness) -> Option<ImplementationSpecializationWitness> {
+    let SymbolKeyData::External(definition) = witness.definition().data() else {
+        return None;
+    };
+
+    Some(ImplementationSpecializationWitness::new(
+        ImplementationExternalSymbolIdentity::new(definition),
+        published_arguments(witness.specialization()),
+    ))
+}
+
+fn published_arguments(
+    specialization: &CodegenSpecialization,
+) -> impl Iterator<Item = ImplementationSpecializationArgument> {
+    specialization.arguments().iter().map(|argument| {
+        let (kind, identity) = match argument {
+            CodegenGenericArgument::Type(identity) => (ImplementationSpecializationArgumentKind::Type, identity),
+            CodegenGenericArgument::Constant(identity) => {
+                (ImplementationSpecializationArgumentKind::Constant, identity)
+            }
+        };
+
+        ImplementationSpecializationArgument::new(kind, identity.digest())
+    })
+}
+
 impl Compilation {
     pub(super) fn selected_imported_native_unit(
         &self,
@@ -90,14 +152,7 @@ impl Compilation {
             _ => options,
         };
 
-        if imported.template() != MirExecutableTemplateId::ROOT
-            || imported.platform_service().is_some()
-            || key.specialization() != &CodegenSpecialization::NonGeneric
-            || !key.witnesses().is_empty()
-            || key.contextual_self_witness().is_some()
-            || key.runs_entry_checks()
-            || key.completes_directly()
-        {
+        if imported.template() != MirExecutableTemplateId::ROOT || imported.platform_service().is_some() {
             return Ok(None);
         }
 
@@ -145,15 +200,14 @@ impl Compilation {
             panic!("imported executable {:?} must have an external declaration key", key);
         };
 
-        let specialization = PackageImplementationSpecializationKey::new(
-            ImplementationExternalSymbolIdentity::new(external),
-            [],
-            [],
-            // The specialization key owns the immutable package configuration.
-            implementation.identity().configuration().clone(),
-            CURRENT_TEMPLATE_SCHEMA_REVISION,
-            implementation.identity().dependencies().iter().cloned(),
-        );
+        let Some(specialization) = published_specialization_key(
+            key,
+            external,
+            implementation.identity().configuration(),
+            implementation.identity().dependencies(),
+        ) else {
+            return Ok(None);
+        };
 
         let native_failure = |error| {
             NativeProductPlanningError::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(

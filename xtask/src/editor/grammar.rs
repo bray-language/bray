@@ -191,6 +191,39 @@ impl Grammar {
         }))
     }
 
+    /// Returns the template literals with each kind of quotes, the longest first. Their values are ordinary source.
+    fn templates(&self) -> Result<Vec<Value>, String> {
+        let quotes = |name| match self.rule(name)? {
+            Expression::Choice(quotes) => quotes
+                .iter()
+                .rev()
+                .map(|quotes| match quotes {
+                    Expression::Literal(quotes) => Ok(escape(quotes)),
+                    _ => Err(format!("`{name}` in {SPECIFICATION} has an alternative that is not a literal")),
+                })
+                .collect::<Result<Vec<_>, _>>(),
+            _ => Err(format!("`{name}` in {SPECIFICATION} is not a list of choices")),
+        };
+
+        let escapes = format!("(?:{})", self.pattern("template-escape-sequence")?);
+
+        Ok(quotes("template-start")?
+            .into_iter()
+            .zip(quotes("template-end")?)
+            .map(|(start, end)| {
+                json!({
+                    "name": "string.template.bray",
+                    "begin": start,
+                    "end": end,
+                    "patterns": [
+                        { "name": "constant.character.escape.bray", "match": escapes },
+                        { "include": "#template-value" },
+                    ],
+                })
+            })
+            .collect())
+    }
+
     fn textmate(&self) -> Result<Value, String> {
         Ok(json!({
             "information_for_contributors": [
@@ -201,6 +234,7 @@ impl Grammar {
             "fileTypes": ["bray"],
             "patterns": [
                 { "include": "#comments" },
+                { "include": "#templates" },
                 { "include": "#strings" },
                 { "include": "#characters" },
                 { "include": "#numbers" },
@@ -220,6 +254,13 @@ impl Grammar {
                 },
                 "documentation-block-comment": self.block("documentation-block-comment", "comment.block.documentation.bray")?,
                 "block-comment": self.block("block-comment", "comment.block.bray")?,
+                "templates": { "patterns": self.templates()? },
+                "template-value": {
+                    "name": "meta.embedded.expression.bray",
+                    "begin": escape("{"),
+                    "end": escape("}"),
+                    "patterns": [{ "include": "#template-value" }, { "include": "$self" }],
+                },
                 "strings": {
                     "patterns": [
                         self.string(
@@ -227,7 +268,12 @@ impl Grammar {
                             "string.quoted.double.byte.bray",
                             &["string-escape-sequence", "byte-escape-sequence"],
                         )?,
-                        self.string("string-literal", "string.quoted.double.bray", &["string-escape-sequence"])?,
+                        self.string(
+                            "multiline-string-literal",
+                            "string.quoted.triple.bray",
+                            &["string-escape-sequence"],
+                        )?,
+                        self.string("line-string-literal", "string.quoted.double.bray", &["string-escape-sequence"])?,
                     ],
                 },
                 "characters": {

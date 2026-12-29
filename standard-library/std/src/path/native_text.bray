@@ -421,23 +421,17 @@ internal func decoded_text(pos native: &NativeText) -> (string, bool)
 internal func replaced_utf8(pos bytes: &[u8]) -> string
 {
     let mut utf8: std.bytes.Buffer = std.bytes.Buffer.with_capacity(bytes.length());
-    let mut index: usize = 0;
+    let mut rest: &[u8] = bytes;
 
-    while index < bytes.length()
+    while let Error(failure) = string.from_utf8(rest)
     {
-        let end: usize = index + utf8_sequence_length(bytes[index]);
+        utf8.append(&rest[..failure.offset()]);
+        utf8.append(REPLACEMENT.to_utf8().as_slice());
 
-        if end <= bytes.length() && string.from_utf8(&bytes[index..end]) matches Ok(_)
-        {
-            utf8.append(&bytes[index..end]);
-            index = end;
-        }
-        else
-        {
-            utf8.append(REPLACEMENT.to_utf8().as_slice());
-            index += 1;
-        }
+        rest = &rest[failure.offset() + 1..];
     }
+
+    utf8.append(rest);
 
     return text_from_valid_utf8(&utf8);
 }

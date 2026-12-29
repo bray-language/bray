@@ -3,13 +3,13 @@ use bray_bound_tree::{
     BoundPatternReferenceExpression, BoundStructuredExpressionKind, BoundUnqualifiedVariantExpression,
     BoundUnresolvedReferenceExpression,
 };
-use bray_symbols::{LocalScopeId, MemberLookupResult, SymbolName};
+use bray_symbols::{LocalScopeId, MemberLookupResult, SelfTypeContext, SymbolName};
 use bray_syntax::{
     AccessExpressionSyntax, ArrayExpressionSyntax, AwaitExpressionSyntax, ConditionalExpressionSyntax,
     ForExpressionSyntax, GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
     LiteralExpressionSyntax, MatchExpressionSyntax, PrimaryExpressionSyntax, SourceSyntaxNode, SyntaxKind,
-    SyntaxNodeView, SyntaxToken, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax, WithExpressionSyntax,
-    walk_direct_child_nodes,
+    SyntaxNodeView, SyntaxToken, SyntaxWalkControl, TemplateExpressionSyntax, TypeExpressionSyntax,
+    WhileExpressionSyntax, WithExpressionSyntax, walk_direct_child_nodes,
 };
 
 use super::super::{BindingError, BindingResult};
@@ -46,7 +46,7 @@ impl ExpressionBinder {
                 binder.lookup_reference_identifier(context, path.source(), root.clone())?,
                 MemberLookupResult::NotFound
             )
-            && binder.report_runtime_value(path.source(), &root)
+            && binder.report_enclosing_value(path.source(), &root)
         {
             return self.push_error(binder, Some(syntax));
         }
@@ -295,6 +295,10 @@ impl ExpressionBinder {
             return self.bind_literal(binder, &literal);
         }
 
+        if let Some(template) = root.cast::<TemplateExpressionSyntax>() {
+            return self.bind_template(binder, scope, &template);
+        }
+
         if root.kind() == SyntaxKind::ArrayExpression {
             let Some(array) = root.cast::<ArrayExpressionSyntax>() else {
                 return self.push_error(binder, Some(recovery_origin));
@@ -387,6 +391,7 @@ impl ExpressionBinder {
 
         let mut current = match (route, root) {
             _ if let Some(input) = old_input => input,
+            _ if let Some(token) = syntax.self_type_token() => self.bind_self_type(binder, syntax, &token, access)?,
             (Some((lookup, _, _)), _) => match lookup.result {
                 MemberLookupResult::Found(ResolvedName::Surface(bray_symbols::AnySymbolId::Module(module))) => {
                     let origin = binder.source_origin(syntax);
@@ -529,6 +534,45 @@ impl ExpressionBinder {
         failure.map_or(Ok(current), Err)
     }
 
+    /// Binds the `Self` at the start of an access to the type that it stands for.
+    fn bind_self_type<C>(
+        &mut self,
+        binder: &mut Binder<'_, C>,
+        syntax: &AccessExpressionSyntax,
+        token: &SyntaxToken,
+        access: NameAccess,
+    ) -> BindingResult<BoundExpressionId, C::UpstreamError>
+    where
+        C: BindingQueryContext + ?Sized,
+    {
+        let symbols = binder.binding_context().symbols();
+
+        let owner = symbols
+            .symbol_for_key(binder.unit_view().key().declared_owner())
+            .expect("a bound unit belongs to a declaration");
+
+        let self_type = SelfTypeContext::try_new(owner).or_else(|| symbols.enclosing_self_type_context(owner));
+
+        let Some(self_type) = self_type else {
+            binder.add_diagnostic(crate::binding::type_expression::self_outside_type_diagnostic(
+                syntax.source(),
+                token.range(),
+            ));
+
+            return self.push_error(binder, Some(syntax));
+        };
+
+        let origin = binder.source_origin(syntax);
+
+        self.push_resolved_reference(
+            binder,
+            origin,
+            token.is_missing(),
+            bray_bound_tree::BoundReferenceTarget::SelfType(self_type),
+            access,
+        )
+    }
+
     fn bind_root_reference<C>(
         &mut self,
         binder: &mut Binder<'_, C>,
@@ -581,7 +625,7 @@ impl ExpressionBinder {
         match &found {
             MemberLookupResult::Found(_) => {}
             MemberLookupResult::NotFound => {
-                if binder.report_runtime_value(syntax.source(), &token) {
+                if binder.report_enclosing_value(syntax.source(), &token) {
                     return self.push_error(binder, Some(syntax));
                 }
 

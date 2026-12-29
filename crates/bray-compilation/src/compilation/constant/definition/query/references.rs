@@ -37,7 +37,7 @@ impl Compilation {
                     BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(constant)) => self
                         .block_constant_term(bound, constant, cancellation, &mut diagnostics)
                         .map(Some),
-                    BoundReferenceTarget::Local(_) => Ok(None),
+                    BoundReferenceTarget::Local(_) | BoundReferenceTarget::SelfType(_) => Ok(None),
                     BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
                 }
             })?;

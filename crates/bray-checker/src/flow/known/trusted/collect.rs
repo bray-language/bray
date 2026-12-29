@@ -57,6 +57,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         conditions.add_scope_ends(&addressed);
         conditions.find_held(owners);
+        conditions.add_obtained(owners)?;
 
         if conditions.evidence.iter().any(|evidence| evidence.condition.names_owner()) {
             conditions.known = Cow::Owned(premises.with_owners(known, &owned, &conditions.edges)?);
@@ -397,28 +398,6 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
             }
         }
 
-        // A task that the body observes promises what its call does where its run result says that the call completed.
-        if let Some(completed) = completed {
-            let unless = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![completed]);
-
-            let found = parts
-                .into_iter()
-                .filter_map(|(part, others)| {
-                    let condition = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![unless.clone(), part]);
-
-                    self.add_evidence((condition, others))
-                })
-                .collect::<Vec<_>>();
-
-            self.steps
-                .entry(BodyLocation::Operation(call.completion()))
-                .or_default()
-                .completed
-                .extend(found);
-
-            return Ok(());
-        }
-
         // A call gives its result, and each input that it changes, as values that satisfy what their types require.
         let mut required = Vec::new();
         let mut owned_result = Vec::new();
@@ -439,6 +418,32 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
                     required.extend(self.value_requirements(unborrowed, value, owner)?);
                 }
             }
+        }
+
+        // A task that the body observes promises what its call does where its run result says that the call completed.
+        if let Some(completed) = completed {
+            let unless = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![completed]);
+
+            let guarded = |(part, others): ConditionPart| {
+                let condition = ExecutionCondition::operation(BoundOperator::LogicalOr, vec![unless.clone(), part]);
+
+                (condition, others)
+            };
+
+            required.extend(owned_result);
+
+            let required = required.into_iter().map(|(part, by_type)| (guarded(part), by_type)).collect();
+            let mut found = self.add_required_evidence(required);
+
+            found.extend(parts.into_iter().filter_map(|part| self.add_evidence(guarded(part))));
+
+            self.steps
+                .entry(BodyLocation::Operation(call.completion()))
+                .or_default()
+                .completed
+                .extend(found);
+
+            return Ok(());
         }
 
         // The body owns the memory that the call says it owns, and the memory that the type of a result that it owns
@@ -724,8 +729,12 @@ impl BodyPremises<'_> {
             .any(is_required);
 
         // The call of an async callable promises where the body awaits its frame.
-        let promises =
-            call.behaviors.body().predicate_guarantees().iter().any(is_trusted) || (call.completes && gives_required);
+        let promises = call.behaviors.body().predicate_guarantees().iter().any(is_trusted)
+            || if call.completes {
+                gives_required
+            } else {
+                self.clauses.require_trusted_of_values()
+            };
 
         let evaluates = self.tested_predicate(operation).is_some();
 

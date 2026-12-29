@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bray_base::Cancellation;
+use bray_compiler_known::RecognizedStandardLibraryDeclarationKey;
 use bray_declarations::{DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
@@ -46,6 +47,14 @@ pub trait BindingQueryContext: Send + Sync {
 
     /// Returns the immutable compilation-wide symbol identity graph.
     fn symbols(&self) -> &SymbolGraph;
+
+    /// Returns a declaration that the catalog recognizes in the standard library, or `None` without the library.
+    fn standard_library_declaration(
+        &self,
+        _key: &RecognizedStandardLibraryDeclarationKey,
+    ) -> BindingQueryResult<Option<AnySymbolId>, Self::UpstreamError> {
+        Err(crate::BindingQueryError::DependencyUnavailable)
+    }
 
     /// Returns one exact symbol's stable semantic key across supported origins.
     fn symbol_key(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<&SymbolKey>, Self::UpstreamError> {
@@ -96,6 +105,16 @@ pub trait BindingQueryContext: Send + Sync {
         &self,
         _member: AnySymbolId,
     ) -> BindingQueryResult<Option<bray_symbols::TraitSymbolId>, Self::UpstreamError> {
+        Ok(None)
+    }
+
+    /// Returns the struct or union that `Self` stands for in the declarations of `context`, with its generic arguments.
+    ///
+    /// There is none in a trait, or in an implementation for another kind of type.
+    fn named_self_type(
+        &self,
+        _context: bray_symbols::SelfTypeContext,
+    ) -> BindingQueryResult<Option<(NamedTypeSymbolId, bray_symbols::GenericSubstitutionId)>, Self::UpstreamError> {
         Ok(None)
     }
 

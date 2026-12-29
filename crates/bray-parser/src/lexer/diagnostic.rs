@@ -6,6 +6,9 @@ use bray_diagnostics::{
     DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
+use bray_syntax::{MultilineStringError, MultilineStringErrorKind};
+
+use super::text::text_size_from_usize;
 
 pub(super) fn misplaced_bom(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
@@ -143,7 +146,7 @@ pub(super) fn unterminated_character_literal(snapshot: &SourceSnapshot, range: T
     .with_suggestion(terminator_suggestion(snapshot, range, "'"))
 }
 
-pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
+pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: TextRange, terminator: &str) -> Diagnostic {
     lexical_diagnostic(
         snapshot,
         DiagnosticKind::LexicalUnterminatedStringLiteral,
@@ -151,7 +154,45 @@ pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: Text
         range,
     )
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::StringLiteralNeedsTerminator))
-    .with_suggestion(terminator_suggestion(snapshot, range, "\""))
+    .with_suggestion(terminator_suggestion(snapshot, range, terminator))
+}
+
+pub(super) fn multiline_string_layout(
+    snapshot: &SourceSnapshot,
+    content_start: usize,
+    error: &MultilineStringError,
+) -> Diagnostic {
+    let position = |offset| text_size_from_usize(content_start + offset);
+    let range = TextRange::new(position(error.range().start), position(error.range().end));
+
+    let (kind, label) = match error.kind() {
+        MultilineStringErrorKind::TextAfterOpeningQuotes => (
+            DiagnosticKind::LexicalTextAfterOpeningQuotes,
+            DiagnosticLabelKind::TextAfterOpeningQuotes,
+        ),
+        MultilineStringErrorKind::TextBeforeClosingQuotes => (
+            DiagnosticKind::LexicalTextBeforeClosingQuotes,
+            DiagnosticLabelKind::TextBeforeClosingQuotes,
+        ),
+        MultilineStringErrorKind::MissingIndentation => (
+            DiagnosticKind::LexicalMissingStringIndentation,
+            DiagnosticLabelKind::LineWithoutStringIndentation,
+        ),
+    };
+
+    lexical_diagnostic(snapshot, kind, label, range)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::FollowMultilineStringLayout))
+}
+
+/// Reports a brace in the text of a template literal.
+pub(super) fn unescaped_template_brace(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
+    lexical_diagnostic(
+        snapshot,
+        DiagnosticKind::LexicalUnescapedTemplateBrace,
+        DiagnosticLabelKind::UnescapedTemplateBrace,
+        range,
+    )
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapeTemplateBraces))
 }
 
 pub(super) fn unknown_escape(snapshot: &SourceSnapshot, range: TextRange, escaped: Option<char>) -> Diagnostic {

@@ -22,10 +22,9 @@ pub(in crate::implementation) enum ImplementationPayloadKind {
     ConstantCallableBody = 1,
     ExecutableTemplate = 2,
     NativeBoundary = 3,
-    PreSpecializedMir = 4,
-    NativeIndex = 5,
-    NativeUnit = 6,
-    NativeBinding = 7,
+    NativeIndex = 4,
+    NativeUnit = 5,
+    NativeBinding = 6,
 }
 
 impl ImplementationPayloadKind {
@@ -35,10 +34,9 @@ impl ImplementationPayloadKind {
             1 => Some(Self::ConstantCallableBody),
             2 => Some(Self::ExecutableTemplate),
             3 => Some(Self::NativeBoundary),
-            4 => Some(Self::PreSpecializedMir),
-            5 => Some(Self::NativeIndex),
-            6 => Some(Self::NativeUnit),
-            7 => Some(Self::NativeBinding),
+            4 => Some(Self::NativeIndex),
+            5 => Some(Self::NativeUnit),
+            6 => Some(Self::NativeBinding),
             _ => None,
         }
     }

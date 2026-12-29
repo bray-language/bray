@@ -41,4 +41,4 @@ pub(crate) use solver::{
     Dependence, FactGroups, Facts, Range, Reach, ValueTypes, is_arithmetic, literal_integer, only_type_argument,
 };
 pub(crate) use statements::Statement;
-pub use statements::hidden_end;
+pub use statements::{denied_predicates, hidden_end};

@@ -15,7 +15,7 @@ pub use artifact::{ImplementationAccessStatistics, PackageImplementationArtifact
 pub use executable::{
     ExecutableTemplateDecodeError, ExecutableTemplateEncodeContext, ExecutableTemplateEncodeError,
     ExecutableTemplateField, ExecutableTemplateReferences, ExecutableTemplateSlots, decode_executable_template,
-    encode_codegen_mir, encode_executable_template, encode_pre_specialized_mir, executable_template_references,
+    encode_codegen_mir, encode_executable_template, executable_template_references,
 };
 pub(crate) use executable::{TemplateTable, selected_index};
 pub use identity::{
@@ -28,8 +28,7 @@ pub use model::{
     InterfaceNativeBoundary, InterfaceNativeBoundaryKind, PackageImplementationArtifactBuildError,
 };
 pub use specialization::{
-    CURRENT_MIR_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationMirSchemaRevision,
-    ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind,
-    ImplementationSpecializationWitness, InterfacePreSpecializedMir, PackageImplementationSpecializationKey,
-    PreSpecializedMirDecodeError,
+    ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
+    ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness,
+    PackageImplementationSpecializationKey,
 };

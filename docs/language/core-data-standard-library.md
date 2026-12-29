@@ -7,7 +7,8 @@ memory contracts. This chapter collects caller-visible behavior that is specific
 
 Text positions count Unicode scalars unless an operation explicitly accepts UTF-8 byte offsets. `string.get` returns its
 `default`, or `none` without one, outside the scalar sequence. `as_bytes` returns a dependent view, while `from_utf8`
-validates external bytes and returns an owning string or `Utf8Error.InvalidEncoding`.
+validates external bytes and returns an owning string or a `Utf8Error`. The `offset()` of the error is the index of the
+first byte that doesn't begin a complete, valid character. All bytes before it are valid text.
 
 A `std.string.TextSlice` is a view of a part of a text and holds whole scalars. It depends on that text and copies
 nothing. `to_string` returns a string of its own with the same scalars. A text slice has every method that this
@@ -172,6 +173,65 @@ Formatting options retain typed radix, precision, width, alignment, sign, and es
 uses defaults, and named options override them. Omitted precision differs from an explicit zero. Formatting streams to a
 sink, while convenience operations returning a string make allocation explicit. Equal values and options produce equal
 output when the value's ordering contract is defined. `std.format.to_string` returns the text of any printable value.
+
+The width of a text or a character is its number of Unicode scalar values. A quoted text or character is written like a
+literal. In place of the quote, the backslash, a control character, a line separator or a mark for the reading direction
+stands its escape, so text of unknown origin can't change how the output around it appears.
+
+### Templates
+
+A [template literal](expressions/literal-expressions.md#template-literals) makes a `std.format.Template`. A template
+formats like other printable values, so every function that prints a value takes one. Its text is written as it is, and
+each value with its own options. The options for the whole template have no effect.
+
+```bray
+using std.io;
+
+std.io.print_line(f"{name}: {price: precision = 2}");
+```
+
+`Template.to_string` returns the text. `Template.send` passes the parts to a `TemplateReceiver`. It calls `text` for
+each piece of fixed text that isn't empty and `value` for each value, in the order of the literal, and stops at the
+first failure.
+
+Every `Sink` is a `TemplateReceiver` and writes the values as text. A type for which text and values must stay apart
+implements `TemplateReceiver` itself, and `Receives<Value>` for each type of value that it takes. It then never
+takes a value for a part of the fixed text:
+
+```bray
+struct Query
+{
+    mut text: string;
+    mut values: List<string>;
+}
+
+impl Query(std.format.TemplateReceiver)
+{
+    type Failure = never;
+
+    mut func text(pos text: &string) -> Result<unit, never>
+    {
+        self.text = f"{self.text}{text}".to_string();
+
+        return Ok(unit);
+    }
+}
+
+impl Query(std.format.Receives<string>)
+{
+    mut func value(pos value: &string) -> Result<unit, never>
+    {
+        self.text = f"{self.text}?".to_string();
+        self.values.push(value.*);
+
+        return Ok(unit);
+    }
+}
+```
+
+A template with a value of any other type is an error where it is sent to this type. A receiver gets a borrowed value
+itself, not the borrow. A type that takes several types of values names its implementations of `Receives` and lists them
+in an [overload](types/implementations.md#trait-implementation-overload-families).
 
 ### Values with parts
 

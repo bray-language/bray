@@ -8,6 +8,7 @@ use bray_binder::{
 };
 use bray_bound_tree::{BoundUnitKey, BoundUnitKeyData};
 use bray_checker::ImplementationHookResolution;
+use bray_compiler_known::RecognizedStandardLibraryDeclarationKey;
 use bray_declarations::{DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
@@ -17,7 +18,7 @@ use bray_symbols::{
     MemberLookupResult, ModuleSurfaceQuery, ModuleSymbolId, NamedTypeSymbolId, ReceiverParameterSymbol,
     ReceiverParameterSymbolId, SemanticValueStore, StaticSymbol, StaticSymbolId, StructFieldSymbol,
     StructFieldSymbolId, StructSymbol, StructSymbolId, SymbolGraph, SymbolQueryRequest, TypeAssociatedSurface,
-    TypeExpressionTemplate, UnionPayloadFieldSymbol, UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId,
+    TypeData, TypeExpressionTemplate, UnionPayloadFieldSymbol, UnionPayloadFieldSymbolId, UnionSymbol, UnionSymbolId,
     UnionVariantSymbol, UnionVariantSymbolId,
 };
 use bray_syntax::{PathSyntax, SyntaxKind, SyntaxTree};
@@ -356,6 +357,15 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         Ok(self.imported_symbols()?.and_then(|symbols| symbols.symbol_key(symbol)))
     }
 
+    fn standard_library_declaration(
+        &self,
+        key: &RecognizedStandardLibraryDeclarationKey,
+    ) -> BindingQueryResult<Option<AnySymbolId>> {
+        self.compilation
+            .standard_library_declaration(key, self.cancellation())
+            .map_err(BindingQueryError::Upstream)
+    }
+
     fn symbol_is_recovered(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<bool>> {
         if let Some(is_recovered) = self.symbols.symbol_is_recovered(symbol) {
             return Ok(Some(is_recovered));
@@ -408,6 +418,24 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         let refinement = crate::compilation::trait_refinement::enclosing_refinement(self, member)?;
 
         Ok(refinement.map(|(_, refined)| self.semantic_values().trait_application_data(refined).definition()))
+    }
+
+    fn named_self_type(
+        &self,
+        context: bray_symbols::SelfTypeContext,
+    ) -> BindingQueryResult<Option<(NamedTypeSymbolId, bray_symbols::GenericSubstitutionId)>> {
+        // The header of the declaration reports its own errors.
+        let mut diagnostics = bray_diagnostics::DiagnosticBag::new();
+
+        let ty = self
+            .compilation
+            .resolve_self_type(self, context, &mut diagnostics)
+            .map_err(BindingQueryError::Upstream)?;
+
+        Ok(match self.semantic_values.type_data(ty) {
+            TypeData::Named { definition, substitution } => Some((*definition, *substitution)),
+            _ => None,
+        })
     }
 
     fn own_trait_predicate(

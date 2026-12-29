@@ -574,7 +574,7 @@ mod tests {
         assert_eq!(expression.full_text(), "value + ");
         assert!(token.is_missing());
 
-        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken]);
+        assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedExpression]);
     }
 
     #[test]

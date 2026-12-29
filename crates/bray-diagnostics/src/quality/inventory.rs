@@ -124,8 +124,9 @@ impl DiagnosticKind {
 
         use DiagnosticNoteKind::{
             BlockCommentNeedsTerminator, BomOnlyAllowedAtStart, CharacterLiteralMustContainOneScalar,
-            CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown, IdentifierSpellingMustBeValid,
-            IdentifiersMustBeAscii, LineBreaksMustBeLfOrCrlf, OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid,
+            CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown, EscapeTemplateBraces,
+            FollowMultilineStringLayout, IdentifierSpellingMustBeValid, IdentifiersMustBeAscii,
+            LineBreaksMustBeLfOrCrlf, OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid,
             PackageVersionMustBeValid, RuntimeArtifactMustBeUsable, SeparateStarFromTargetSelection,
             SourceFileMustBeReadable, SourceIdsAreCompact, SourceInputNeedsStableIdentity, SourceInputRequired,
             SourceMustBeUtf8, SourceMustMatchFormatterOutput, SourceTextOffsetsAreCompact,
@@ -144,9 +145,16 @@ impl DiagnosticKind {
             Self::CheckingContractAssertionUnderTotal => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveAssertionUnderTotal))
             }
-            Self::CheckingWriteSetExceeded => {
-                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::NameChangedStorage))
-            }
+            Self::CheckingWriteSetExceeded => Self::quality_source(
+                &[],
+                note_components!(
+                    &[],
+                    [
+                        DiagnosticNoteKind::NameChangedStorage,
+                        DiagnosticNoteKind::AllowUnlimitedCode
+                    ]
+                ),
+            ),
             Self::CheckingConstantWritesOutside => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveOutsideWrite))
             }
@@ -505,6 +513,14 @@ impl DiagnosticKind {
                     MachineApplicable
                 ),
             ),
+            Self::LexicalTextAfterOpeningQuotes
+            | Self::LexicalTextBeforeClosingQuotes
+            | Self::LexicalMissingStringIndentation => {
+                Self::quality_source(&[], note_components!(&[], FollowMultilineStringLayout))
+            }
+            Self::LexicalUnescapedTemplateBrace => {
+                Self::quality_source(&[], note_components!(&[], EscapeTemplateBraces))
+            }
             Self::LexicalUnknownEscape => Self::quality_source(&[], note_components!(&[], EscapeMustBeKnown)),
             Self::LexicalInvalidUnicodeEscape => {
                 Self::quality_source(&[TokenText], note_components!(&[TokenText], UnicodeEscapeMustBeScalar))
@@ -687,6 +703,10 @@ impl DiagnosticKind {
             Self::BindingRuntimeValueInConstant => Self::quality_source(
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::ConstantReadsOnlyConstants),
+            ),
+            Self::BindingEnclosingValueInLambda => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::PassValueToLambda),
             ),
             Self::BindingNameAlreadyDefined => Self::quality_source(
                 &[ReferencedName],
@@ -1582,6 +1602,10 @@ impl DiagnosticKind {
             Self::CheckingTrustedPredicateNotMarked => Self::quality_source(
                 &[DeclarationName],
                 note_components!(&[DeclarationName], DiagnosticNoteKind::MarkTrustedPredicate),
+            ),
+            Self::CheckingTypeRequiresFalsePredicate => Self::quality_source(
+                &[DeclarationName],
+                note_components!(&[DeclarationName], DiagnosticNoteKind::DeclareOppositePredicate),
             ),
             Self::CheckingTargetSelectionNeedsIndirection => Self::quality_source(
                 &[ActualType],

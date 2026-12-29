@@ -117,6 +117,9 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `full-struct-construction-expression` | `expressions.md`             | `Point { x = 1.0, y = 2.0, }`                               |
 | `literal-expression`                  | `expressions.md`             | `0xff`                                                      |
 | `boolean-literal`                     | `expressions.md`             | `true`                                                      |
+| `template-expression`                 | `expressions.md`             | `f"{number} of {real: precision = 2}"`                      |
+| `template-value`                      | `expressions.md`             | `{number}`                                                  |
+| `template-options`                    | `expressions.md`             | `: precision = 2`                                           |
 | `unit-expression`                     | `expressions.md`             | `unit`                                                      |
 | `absence-expression`                  | `expressions.md`             | `none`                                                      |
 | `grouped-expression`                  | `expressions.md`             | `(point)`                                                   |
@@ -350,7 +353,8 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `uses-clause`                          | `callables.md`               | `uses(raw_memory)`                                             |
 | `borrows-clause`                       | `ownership-and-borrowing.md` | `borrows(first, second)`                                       |
 | `writes-clause`                        | `callables.md`               | `writes(counter.value, log.length)`                            |
-| `access-path-sequence`                 | `callables.md`               | `writes(counter.value, log.length)`                            |
+| `write-entry-sequence`                 | `callables.md`               | `writes(counter.value, log.length)`                            |
+| `write-entry`                          | `callables.md`               | `writes(counter.value, static, external)`                      |
 | `dependency-entry-sequence`            | `ownership-and-borrowing.md` | `borrows(first, second)`                                       |
 | `dependency-entry`                     | `ownership-and-borrowing.md` | `borrows(&item.name)`                                          |
 | `predicate-expression-sequence`        | `contracts-and-trust.md`     | `requires(length <= capacity, requested <= capacity - length)` |

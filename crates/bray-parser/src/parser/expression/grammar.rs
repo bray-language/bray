@@ -1,6 +1,6 @@
 use bray_syntax::SyntaxKind;
 
-pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 45] = [
+pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 47] = [
     SyntaxKind::AmpersandToken,
     SyntaxKind::AssertKeyword,
     SyntaxKind::AsyncKeyword,
@@ -35,8 +35,10 @@ pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 45] = [
     SyntaxKind::PanicKeyword,
     SyntaxKind::RealLiteralToken,
     SyntaxKind::ReturnKeyword,
+    SyntaxKind::SelfTypeKeyword,
     SyntaxKind::SelfValueKeyword,
     SyntaxKind::StringLiteralToken,
+    SyntaxKind::TemplateStartToken,
     SyntaxKind::TildeToken,
     SyntaxKind::TrueKeyword,
     SyntaxKind::TrustedKeyword,
@@ -48,47 +50,52 @@ pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 45] = [
     SyntaxKind::YieldKeyword,
 ];
 
-pub(in crate::parser::expression) const ARGUMENT_LIST_TERMINATORS: [SyntaxKind; 5] = [
+pub(in crate::parser::expression) const ARGUMENT_LIST_TERMINATORS: [SyntaxKind; 6] = [
     SyntaxKind::CloseParenToken,
     SyntaxKind::CloseBracketToken,
     SyntaxKind::SemicolonToken,
     SyntaxKind::CloseBraceToken,
+    SyntaxKind::TemplateEndToken,
     SyntaxKind::EndOfFileToken,
 ];
 
 pub(in crate::parser::expression) const STRUCT_FIELD_INITIALIZER_START_KINDS: [SyntaxKind; 1] =
     [SyntaxKind::IdentifierToken];
 
-pub(in crate::parser::expression) const STRUCT_CONSTRUCTION_BODY_TERMINATORS: [SyntaxKind; 5] = [
+pub(in crate::parser::expression) const STRUCT_CONSTRUCTION_BODY_TERMINATORS: [SyntaxKind; 6] = [
     SyntaxKind::CloseBraceToken,
     SyntaxKind::CloseParenToken,
     SyntaxKind::CloseBracketToken,
     SyntaxKind::SemicolonToken,
+    SyntaxKind::TemplateEndToken,
     SyntaxKind::EndOfFileToken,
 ];
 
-pub(in crate::parser::expression) const ARRAY_EXPRESSION_TERMINATORS: [SyntaxKind; 4] = [
+pub(in crate::parser::expression) const ARRAY_EXPRESSION_TERMINATORS: [SyntaxKind; 5] = [
     SyntaxKind::CloseBracketToken,
     SyntaxKind::CloseParenToken,
     SyntaxKind::CloseBraceToken,
+    SyntaxKind::TemplateEndToken,
     SyntaxKind::EndOfFileToken,
 ];
 
-pub(in crate::parser::expression) const SLICE_SELECTOR_TERMINATORS: [SyntaxKind; 4] = [
+pub(in crate::parser::expression) const SLICE_SELECTOR_TERMINATORS: [SyntaxKind; 5] = [
     SyntaxKind::DotDotToken,
     SyntaxKind::CloseBracketToken,
     SyntaxKind::CloseBraceToken,
+    SyntaxKind::TemplateEndToken,
     SyntaxKind::EndOfFileToken,
 ];
 
-pub(in crate::parser::expression) const SLICE_END_TERMINATORS: [SyntaxKind; 3] = [
+pub(in crate::parser::expression) const SLICE_END_TERMINATORS: [SyntaxKind; 4] = [
     SyntaxKind::CloseBracketToken,
     SyntaxKind::CloseBraceToken,
+    SyntaxKind::TemplateEndToken,
     SyntaxKind::EndOfFileToken,
 ];
 
 /// The tokens after whose `>` a `<` in an expression starts a generic argument list instead of comparing.
-pub(in crate::parser::expression) const GENERIC_ARGUMENT_LIST_FOLLOWERS: [SyntaxKind; 19] = [
+pub(in crate::parser::expression) const GENERIC_ARGUMENT_LIST_FOLLOWERS: [SyntaxKind; 20] = [
     SyntaxKind::OpenParenToken,
     SyntaxKind::DotToken,
     SyntaxKind::OpenBracketToken,
@@ -107,6 +114,7 @@ pub(in crate::parser::expression) const GENERIC_ARGUMENT_LIST_FOLLOWERS: [Syntax
     SyntaxKind::PipePipeToken,
     SyntaxKind::PipeToken,
     SyntaxKind::CaretToken,
+    SyntaxKind::TemplateEndToken,
     SyntaxKind::EndOfFileToken,
 ];
 
@@ -117,7 +125,10 @@ pub(in crate::parser::expression) fn at_literal_expression_start(kind: SyntaxKin
 pub(in crate::parser::expression) fn at_access_expression_start(kind: SyntaxKind) -> bool {
     matches!(
         kind,
-        SyntaxKind::IdentifierToken | SyntaxKind::InternalKeyword | SyntaxKind::SelfValueKeyword
+        SyntaxKind::IdentifierToken
+            | SyntaxKind::InternalKeyword
+            | SyntaxKind::SelfTypeKeyword
+            | SyntaxKind::SelfValueKeyword
     )
 }
 
@@ -129,6 +140,7 @@ pub(in crate::parser::expression) fn at_primary_hard_boundary(kind: SyntaxKind) 
             | SyntaxKind::CloseBracketToken
             | SyntaxKind::CloseBraceToken
             | SyntaxKind::SemicolonToken
+            | SyntaxKind::TemplateEndToken
             | SyntaxKind::EndOfFileToken
     )
 }

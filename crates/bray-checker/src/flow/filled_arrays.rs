@@ -1,14 +1,13 @@
 //! Whether an array generator fills its array.
 
-use bray_bound_tree::BoundOperator;
+use bray_bound_tree::{BoundOperator, StorageProjection};
 use bray_ir::{MirOperand, MirPlace, MirStorageId};
-use bray_symbols::{SemanticValueStoreError, TypeData, TypeId};
+use bray_symbols::{SemanticValueStoreError, StructFieldSymbolId, TypeData, TypeId};
 use num_bigint::BigInt;
 
 use super::dataflow::BodyLocation;
 use super::known::{BodyPremises, compare, integer};
 use super::recursion::RemainingFunction;
-use super::terms::RANGE_BOUNDS;
 use crate::execution_guarantees::parts::part_of;
 use crate::execution_guarantees::{decode_condition, literal_integer, only_type_argument};
 use crate::{ExecutionCondition, ExecutionConditionKind};
@@ -16,8 +15,8 @@ use crate::{ExecutionCondition, ExecutionConditionKind};
 /// How proofs count the elements of a source, by its cursor.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum SourceCount {
-    /// The cursor is a range, whose bounds say it. A range can have more elements than `usize` can count.
-    Range,
+    /// The cursor is a range, whose bounds are these fields. A range can have more elements than `usize` can count.
+    Range([StructFieldSymbolId; 2]),
     /// The cursor's `remaining` function returns it.
     Remaining(RemainingFunction),
 }
@@ -51,7 +50,7 @@ impl BodyPremises<'_> {
             .operand_at(location, &MirOperand::Copy(MirPlace::new(cursor, [], ty)));
 
         let remaining = match self.source_counts.get(&ty) {
-            Some(SourceCount::Range) => return self.range_fills_array(&held, ty, array),
+            Some(SourceCount::Range(bounds)) => return self.range_fills_array(&held, *bounds, ty, array),
             Some(SourceCount::Remaining(remaining)) => remaining,
             None => return Ok((ExecutionCondition::boolean(false), SourceElements::Uncounted)),
         };
@@ -92,6 +91,7 @@ impl BodyPremises<'_> {
     fn range_fills_array(
         &self,
         range: &ExecutionCondition,
+        bounds: [StructFieldSymbolId; 2],
         range_type: TypeId,
         array: TypeId,
     ) -> Result<Filling, SemanticValueStoreError> {
@@ -101,7 +101,7 @@ impl BodyPremises<'_> {
 
         let bound = only_type_argument(self.constants, *substitution).expect("a range has one type for its bounds");
 
-        let [start, end] = RANGE_BOUNDS.map(|bound| part_of(range, bound));
+        let [start, end] = bounds.map(|field| part_of(range, StorageProjection::ProductField(field)));
 
         let exact = exact_integer(&start)
             .zip(exact_integer(&end))

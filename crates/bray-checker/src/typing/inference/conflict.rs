@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bray_bound_tree::{
     BoundExpression, BoundExpressionId, MemberTarget, SelectedOperation, SemanticSelection, SemanticSelectionEntry,
 };
+use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName, DiagnosticNote,
     DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, SeverityKind,
@@ -11,6 +12,7 @@ use bray_source::SourceSpan;
 use bray_symbols::{AnySymbolId, TypeData, TypeId};
 
 use crate::diagnostic::{block_span, expression_span};
+use crate::representation::representation_type;
 use crate::{
     CheckerQueryError, CheckerRequestContext, CheckerUnitView, callable_contract_conversion_is_valid,
     conversion_hides_end, declaration_path,
@@ -140,6 +142,8 @@ where
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ConvertCallableContract));
         } else if conversion_hides_end(request.context(), conflict.value.ty, conflict.expected) {
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StateEndInCallableType));
+        } else if is_text(request, conflict.expected) && request.context().is_template(conflict.value.ty)? {
+            diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::MakeStringOfTemplate));
         }
 
         let implementations = request
@@ -192,6 +196,17 @@ where
     }
 
     Ok(diagnostics)
+}
+
+/// Returns whether a type is `string` or a borrow of it.
+fn is_text<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> bool
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let string = representation_type(request, RepresentationRole::String);
+
+    ty == string
+        || matches!(request.semantic_values().type_data(ty), TypeData::Borrow { target, .. } if *target == string)
 }
 
 /// Returns the mismatches that a mismatch of an operand explains. In `1 + number`, the operation has the type of

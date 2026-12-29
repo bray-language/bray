@@ -8,9 +8,11 @@ mod grammar;
 mod lambda;
 mod list;
 mod r#match;
+mod missing;
 mod operator;
 mod postfix;
 mod primary;
+mod template;
 mod type_form;
 
 #[cfg(test)]

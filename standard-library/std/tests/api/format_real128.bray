@@ -19,17 +19,17 @@ func optional_real_and_complex_formatting_use_the_canonical_sink()
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.Argument<r128>(&value, options = std.format.Options(precision = 2)).write_to<std.format.FixedSink>(
+        std.format.Argument<r128>(value, options = std.format.Options(precision = 2)).write_to<std.format.FixedSink>(
             &mut sink
         )
     );
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.Argument<c256>(&complex).write_to<std.format.FixedSink>(&mut sink)
+        std.format.Argument<c256>(complex).write_to<std.format.FixedSink>(&mut sink)
     );
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.Argument<c256>(&positive).write_to<std.format.FixedSink>(&mut sink)
+        std.format.Argument<c256>(positive).write_to<std.format.FixedSink>(&mut sink)
     );
 
     let length: usize = sink.finish();
@@ -48,7 +48,7 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
         let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
         std.testing.assert_ok<unit, std.format.FixedSinkError>(
-            std.format.Argument<r128>(&maximum, options = std.format.Options(precision = 1)).write_to<
+            std.format.Argument<r128>(maximum, options = std.format.Options(precision = 1)).write_to<
                 std.format.FixedSink
             >(&mut sink)
         );
@@ -63,7 +63,7 @@ func real_precision_reaches_the_last_digit_of_the_extreme_values()
         let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
         std.testing.assert_ok<unit, std.format.FixedSinkError>(
-            std.format.Argument<r128>(&minimum, options = std.format.Options(precision = 16494)).write_to<
+            std.format.Argument<r128>(minimum, options = std.format.Options(precision = 16494)).write_to<
                 std.format.FixedSink
             >(&mut sink)
         );

@@ -205,8 +205,8 @@ impl Compilation {
             })
             .collect::<Vec<_>>();
 
-        // A constant belongs to the type, so a value can't select it.
-        let selects_constants = unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections()));
+        // A constant and a predicate belong to the type, so a value can't select them.
+        let names_type = unit.view().is_compile_time_qualifier(receiver, Some(semantics.selections()));
 
         let mut matches = Vec::new();
         let mut inaccessible = DiagnosticBag::new();
@@ -222,7 +222,11 @@ impl Compilation {
             };
 
             if TraitCallableMemberSymbolId::try_from_any(member).is_none()
-                && !(selects_constants && matches!(member, AnySymbolId::TraitConstantMember(_)))
+                && !(names_type
+                    && matches!(
+                        member,
+                        AnySymbolId::TraitConstantMember(_) | AnySymbolId::TraitPredicateMember(_)
+                    ))
             {
                 continue;
             }
@@ -253,7 +257,7 @@ impl Compilation {
             let mut arms = Vec::with_capacity(selected.len());
 
             for (application, member) in selected {
-                // The constants of different traits are different constants.
+                // The constants and predicates of different traits are different ones.
                 let Some(callable) = TraitCallableMemberSymbolId::try_from_any(member) else {
                     return Ok(None);
                 };
@@ -300,8 +304,13 @@ impl Compilation {
                     diagnostics,
                 );
             }
+            AnySymbolId::TraitPredicateMember(predicate) => {
+                let requirement = ImplementationRequirementKey::new(receiver_type, application);
+
+                return self.resolve_trait_predicate_operation(site, requirement, predicate, name, diagnostics);
+            }
             member => TraitCallableMemberSymbolId::try_from_any(member)
-                .expect("selected trait members are constants or callables"),
+                .expect("selected trait members are constants, predicates or callables"),
         };
 
         self.resolve_constrained_trait_member_operation(

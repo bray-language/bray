@@ -19,7 +19,7 @@ use bray_syntax::SyntaxKind;
 
 use super::obligations::Postcondition;
 use super::unproven::{MissingProof, TransferredWitness, UnprovenPostcondition, UnprovenRequirement};
-use crate::diagnostic::{expression_category, expression_snippet, expression_span};
+use crate::diagnostic::{expression_category, expression_span, source_condition};
 use crate::portable_condition::{body_condition, condition_over, portable_condition};
 use crate::typing::inference::{array_generator_diagnostic, iteration_problem, source_problem};
 use crate::{CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
@@ -539,9 +539,7 @@ fn inputs<C: CheckerRequestContext + ?Sized>(
 
         // The callee evaluates a default itself, so only its name is known. A borrowed argument is named by its place.
         let supplied = match input.expression() {
-            Some(expression) => {
-                DiagnosticCondition::Source(expression_snippet(request, borrowed_place(request, expression)))
-            }
+            Some(expression) => source_condition(request, borrowed_place(request, expression)),
             None => declared.clone(),
         };
 
@@ -637,7 +635,7 @@ fn value_condition<C: CheckerRequestContext + ?Sized>(
 
             DiagnosticCondition::Named(vec![DiagnosticName::of(binding.name())])
         }
-        _ => DiagnosticCondition::Source(expression_snippet(request, value)),
+        _ => source_condition(request, value),
     })
 }
 

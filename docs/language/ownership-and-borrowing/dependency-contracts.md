@@ -102,7 +102,8 @@ the storage that a lent borrow reaches.
 The result can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a
 place, and so is a raw pointer. A type has a place when one of its parts does. A type that
 [ends what it contains](../targets-layout-abi-and-raw-memory/memory-field-types.md#what-the-basic-types-contain) has a
-place only when that content has one, because nobody lends memory that a value owns. A type parameter, a type-valued
+place only when that content has one, because nobody lends memory that a value owns. A trait view has a place unless it
+is [self-contained](../contracts-and-trust/static-constraints.md#self-contained-types). A type parameter, a type-valued
 trait member, and `Self` in a trait have none, whatever type a call selects for them, unless the declaration's
 `with(...)` clause equates them to a type that has one.
 
@@ -325,6 +326,39 @@ A callable value has the same limit. When a callable type writes the type of an 
 can become a value of that type only if its own declaration rules out such a store.
 
 A call of a generic declaration therefore stores nothing behind a borrow that a type parameter hides.
+
+[Guarded storage](../targets-layout-abi-and-raw-memory/memory-field-types.md#guarded-storage) can take in a borrow
+although a call borrows the value around it as shared. A declaration hides such storage when it writes the type of the
+value with a type parameter, `Self` or a type-valued member and that type shows no guarded storage that can hold a
+borrow. The callable then can't store a borrow there that was already inside another value that it borrows, also when a
+borrow inside the value leads to that storage. It can still store one that is inside a value which it takes by value.
+
+```bray
+trait Keep<Item>
+{
+    func keep(pos item: Item);
+    func keep_from(pos holder: &mut Holder<Item>);
+}
+
+impl Shelf(Keep<&u32>)
+{
+    func keep(pos item: &u32)
+    {
+        self.put(item);
+    }
+
+    func keep_from(pos holder: &mut Holder<&u32>)
+    {
+        self.put(holder.item); // invalid
+    }
+}
+```
+
+Here `put` stores the borrow in guarded storage of `Shelf`. The trait writes that type as `Self`, so callers of
+`keep_from` know that the value doesn't depend on what `holder` contains.
+
+A declaration that takes a callable has no such limit, because the callable can know the types that the declaration
+hides.
 
 ## Values that borrow from each other
 

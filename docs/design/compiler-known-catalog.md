@@ -60,6 +60,9 @@ the selected package, module, owner chain, and exact declaration category.
 A recognized declaration retains ordinary visibility and member relationships. Recognition adds the language-defined
 behavior associated with its identity, without creating an ambient symbol or accepting a similar signature as proof.
 
+A form of the language can stand for calls of recognized declarations, as a template literal does. The binder then makes
+ordinary calls, so later phases treat them like calls in the source.
+
 ## Related documents
 
 - [Symbols](symbols.md)

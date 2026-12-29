@@ -363,16 +363,23 @@ mod tests {
     }
 
     #[test]
-    fn overload_selection_does_not_use_omitted_parameter_defaults() {
+    fn overload_selection_accepts_arms_with_defaults_for_omitted_parameters() {
         let fixture = overload_call_fixture(BoundUnitId::new(71), true);
         let candidate = callable_candidate(1, fixture.value_type, true);
 
         let input = call_request(&fixture.unit, fixture.call);
         let result = select(&fixture.unit, &fixture.types, &input, &[candidate]);
 
+        let CandidateSelection::Selected(call) = result.value() else {
+            panic!("an arm with a default for the omitted parameter must be selected");
+        };
+
         assert!(matches!(
-            result.value(),
-            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
+            call.arguments(),
+            [
+                SelectedArgument::Explicit { ordinal: 1, .. },
+                SelectedArgument::Default { ordinal: 0, .. }
+            ]
         ));
     }
 

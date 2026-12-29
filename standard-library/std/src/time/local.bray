@@ -33,7 +33,7 @@ struct TimeOfDay
 
     internal static func parse_string(pos text: &string) -> Result<TimeOfDay, ParseError>
     {
-        return TimeOfDay.parse_slice(text.as_slice());
+        return Self.parse_slice(text.as_slice());
     }
 
     internal static func parse_slice(pos text: std.string.TextSlice) -> Result<TimeOfDay, ParseError>
@@ -170,7 +170,7 @@ struct LocalDateTime
 
     internal static func parse_string(pos text: &string) -> Result<LocalDateTime, ParseError>
     {
-        return LocalDateTime.parse_slice(text.as_slice());
+        return Self.parse_slice(text.as_slice());
     }
 
     internal static func parse_slice(pos text: std.string.TextSlice) -> Result<LocalDateTime, ParseError>
@@ -219,7 +219,7 @@ struct LocalDateTime
     {
         if let ?date = self.calendar_date.add(period, adjustment = adjustment)
         {
-            return LocalDateTime(date, self.clock_time);
+            return Self(date, self.clock_time);
         }
 
         return none;

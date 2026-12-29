@@ -27,7 +27,7 @@ fn packed_file_reads_only_metadata_and_demanded_bodies_and_shares_parallel_cache
         }))
         .collect::<Vec<_>>();
 
-    let bytes = encode_artifact(&identity, &bodies, &[], &[], &[], None, &[], &[])
+    let bytes = encode_artifact(&identity, &bodies, &[], &[], None, &[], &[])
         .expect("fixture implementation artifact must encode");
 
     let directory = bray_testing::temporary_directory();
@@ -107,7 +107,6 @@ fn open_file_snapshot_survives_path_replacement_and_new_input_detects_corruption
         [fixture.body.clone()],
         [],
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
@@ -172,7 +171,6 @@ fn packed_read_errors_preserve_path_and_exact_io_cause() {
         [fixture.body.clone()],
         [],
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
@@ -234,7 +232,6 @@ fn complete_reads_enforce_metadata_promises_and_share_their_immutable_snapshot()
         fixture.bundle.semantics(),
         fixture.bundle.implementation_configuration().clone(),
         [fixture.body.clone()],
-        [],
         [],
         [],
         InterfaceValidationLimits::default(),

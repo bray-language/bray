@@ -14,6 +14,7 @@ mod precedence;
 mod primary;
 mod selection;
 mod support;
+mod template;
 
 pub(crate) use core::ExpressionBinder;
 pub(in crate::binding) use literal::literal_kind;

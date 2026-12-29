@@ -201,14 +201,53 @@ character-literal-scalar =
     ? any Unicode scalar value except single quote, backslash, U+000A, or U+000D ? ;
 
 string-literal =
-    "\"" { string-literal-item } "\"" ;
+      line-string-literal
+    | multiline-string-literal ;
 
-string-literal-item =
-      string-literal-scalar
-    | string-escape-sequence ;
+line-string-literal =
+    "\"" { string-literal-scalar | string-escape-sequence } "\"" ;
 
 string-literal-scalar =
     ? any Unicode scalar value except double quote, backslash, U+000A, or U+000D ? ;
+
+multiline-string-literal =
+    "\"\"\"" { multiline-string-scalar | string-escape-sequence } "\"\"\"" ;
+
+multiline-string-scalar =
+    ? any Unicode scalar value except backslash that does not start three double quotes ? ;
+
+template-start =
+      "f\""
+    | "f\"\"\"" ;
+
+template-text =
+      line-template-character { line-template-character }
+    | multiline-template-character { multiline-template-character } ;
+
+line-template-character =
+      line-template-scalar
+    | template-escape-sequence ;
+
+line-template-scalar =
+    ? any Unicode scalar value except double quote, backslash, opening brace, closing brace, U+000A, or U+000D ? ;
+
+multiline-template-character =
+      multiline-template-scalar
+    | template-escape-sequence ;
+
+multiline-template-scalar =
+    ? any Unicode scalar value except backslash, opening brace, or closing brace that does not start three double quotes ? ;
+
+template-end =
+      "\""
+    | "\"\"\"" ;
+
+(* A template-text starts only after a template-start or after the closing brace of a template value. *)
+
+template-escape-sequence =
+      string-escape-sequence
+    | "\\{"
+    | "\\}" ;
 
 byte-string-literal =
     "b\"" { string-literal-scalar | string-escape-sequence | byte-escape-sequence } "\"" ;

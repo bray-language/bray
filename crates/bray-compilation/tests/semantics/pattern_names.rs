@@ -2,7 +2,7 @@ use super::support::traversal::{first_expression, first_pattern_reference};
 use crate::test_support::{assert_type_representation, compilation, pattern_compilation, source_callable_body_key};
 use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 
 #[test]
 fn late_typed_match_subjects_resolve_contextual_variants() {
@@ -281,6 +281,68 @@ fn patterns_introduce_bare_bindings_after_pattern_name_resolution_fails() {
 }
 
 #[test]
+fn a_variant_of_a_nullable_subject_needs_the_pattern_of_a_present_value() {
+    for test in [
+        "match value { case North { return 1; } case _ { return 2; } }",
+        "match value { case .North { return 1; } case _ { return 2; } }",
+        "match value { case North | South { return 1; } case _ { return 2; } }",
+        "if let North = value { return 1; } return 2;",
+        "return if value matches North { yield 1; } else { yield 2; };",
+    ] {
+        for ty in ["Direction?", "&Direction?", "(&Direction)?", "Direction??"] {
+            let source = format!(
+                "
+                module app;
+
+                union Direction {{ North; South; }}
+
+                func turn(pos value: {ty}) -> i32 {{ {test} }}
+                "
+            );
+
+            let compilation = compilation(&source);
+            let diagnostics = compilation.check_diagnostics();
+
+            assert!(!diagnostics.is_empty(), "{source}");
+
+            for diagnostic in diagnostics.iter() {
+                assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingIncompatiblePattern, "{source}");
+
+                assert!(
+                    diagnostic
+                        .notes()
+                        .iter()
+                        .any(|note| note.kind() == DiagnosticNoteKind::MatchPresentValue),
+                    "{source}: {diagnostic:?}"
+                );
+            }
+        }
+    }
+
+    let accepted = compilation(
+        "
+        module app;
+
+        union Direction { North; South; }
+
+        func turn(pos value: Direction?) -> i32
+        {
+            return match value { case ?North { yield 1; } case ?South { yield 2; } case none { yield 3; } };
+        }
+
+        func rest(pos value: Direction?) -> bool
+        {
+            return match value { case ?_ { yield true; } case other { yield other matches none; } };
+        }
+        ",
+    );
+
+    let diagnostics = accepted.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+#[test]
 fn bare_variants_never_activate_provisional_bindings_for_guards_or_bodies() {
     let compilation = compilation(concat!(
         "module app;\n",
@@ -447,4 +509,71 @@ func is_empty(pos choice: {subject}) -> bool
             compilation.check_diagnostics()
         );
     }
+}
+
+#[test]
+fn a_subject_with_another_name_for_its_type_supplies_its_bare_variants() {
+    let compilation = compilation(
+        r#"module app;
+
+union Choice { Empty; Full(pos value: u32); }
+
+trait Source
+{
+    type Item;
+}
+
+impl Choice
+{
+    func number() -> u32
+    {
+        return match self
+        {
+            case Empty { yield 0; }
+            case Full(value) { yield value; }
+        };
+    }
+
+    func is_empty() -> bool
+    {
+        return self matches Empty;
+    }
+
+    func has_value() -> bool
+    {
+        if let Empty = self
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    consume func into_number() -> u32
+    {
+        return match consume self
+        {
+            case Empty { yield 0; }
+            case Full(value) { yield value; }
+        };
+    }
+}
+
+func item_number<T>(pos item: &T(Source).Item) -> u32
+    with(T: Source, T(Source).Item == Choice)
+{
+    return match item
+    {
+        case Empty { yield 0; }
+        case Full(value) { yield value; }
+    };
+}
+"#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }

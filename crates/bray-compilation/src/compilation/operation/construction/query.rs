@@ -220,9 +220,8 @@ impl Compilation {
                 return Ok(target.result_type());
             }
 
-            // A head with generic arguments, as in `Holder<u32> { value = 1 }`, names the whole type.
             if let Some(BoundExpression::Name(name)) = unit.view().expression(head)
-                && name.generic_argument_list().is_some()
+                && name.names_whole_type()
             {
                 return self
                     .stated_construction_type(binding_context, unit, types, head, diagnostics)
@@ -340,8 +339,7 @@ impl Compilation {
             _ => None,
         };
 
-        // A receiver with generic arguments, as in `Edge<u32>.Open`, names the whole type.
-        if named_receiver.is_some_and(|receiver| receiver.generic_argument_list().is_some()) {
+        if named_receiver.is_some_and(|receiver| receiver.names_whole_type()) {
             return self
                 .stated_construction_type(binding_context, unit, types, member.receiver(), diagnostics)
                 .map(Some);
