@@ -127,18 +127,15 @@ fn panic_and_assertion_arguments_preserve_required_message_and_condition_types()
 
 #[test]
 fn assertion_arguments_keep_their_condition_and_optional_message_grammar() {
-    for call in [
-        "assert()",
-        "assert(true, \"one\", \"two\")",
-        "assert(condition = true)",
+    for (call, kind) in [
+        ("assert()", DiagnosticKind::SyntaxExpectedExpression),
+        ("assert(true, \"one\", \"two\")", DiagnosticKind::SyntaxExpectedToken),
+        ("assert(condition = true)", DiagnosticKind::SyntaxExpectedToken),
     ] {
         let source = format!("module app; func main() {{ {call}; }}");
         let compilation = compilation(&source);
 
-        bray_testing::assert_goal_state_diagnostic_kind(
-            compilation.check_diagnostics(),
-            DiagnosticKind::SyntaxExpectedToken,
-        );
+        bray_testing::assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), kind);
     }
 }
 

@@ -2960,6 +2960,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::DereferenceCallable
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::NameBelongsOutsideFile
+        | DiagnosticNoteKind::NameByFullPath
         | DiagnosticNoteKind::PropagateNullableValue
         | DiagnosticNoteKind::PropagateResult
         | DiagnosticNoteKind::StateEndInCallableType
@@ -3973,7 +3974,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RemoveTrustedFromModule
         | DiagnosticNoteKind::AcceptTrustedCode
         | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
-        | DiagnosticNoteKind::NameBelongsOutsideFile => module_note_template(kind),
+        | DiagnosticNoteKind::NameBelongsOutsideFile
+        | DiagnosticNoteKind::NameByFullPath => module_note_template(kind),
         DiagnosticNoteKind::SelfRequiresEnclosingType => MessageTemplate::new(NOTE_SELF_REQUIRES_ENCLOSING_TYPE),
         DiagnosticNoteKind::NameInputAfterOld => MessageTemplate::new(NOTE_NAME_INPUT_AFTER_OLD),
         DiagnosticNoteKind::WritePathFromOld => MessageTemplate::new(NOTE_WRITE_PATH_FROM_OLD),
@@ -4317,7 +4319,10 @@ const fn module_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "remove `\"trusted\": true` from the entry of this package",
         )]),
         DiagnosticNoteKind::NameBelongsOutsideFile => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "a module or an imported declaration already has this name, and a new declaration can't hide it. Choose another name.",
+            "The language, a module or an imported declaration already has this name, and a new declaration can't hide it. Choose another name.",
+        )]),
+        DiagnosticNoteKind::NameByFullPath => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "The language, this module or an imported declaration also has this name. Write the full path of the declaration that you mean, such as `app.shapes.Range`, or rename your own.",
         )]),
         _ => panic!("only a note about modules has a template here"),
     }
