@@ -173,6 +173,10 @@ uses defaults, and named options override them. Omitted precision differs from a
 sink, while convenience operations returning a string make allocation explicit. Equal values and options produce equal
 output when the value's ordering contract is defined. `std.format.to_string` returns the text of any printable value.
 
+The width of a text or a character is its number of Unicode scalar values. A quoted text or character is written like a
+literal. In place of the quote, the backslash, a control character, a line separator or a mark for the reading direction
+stands its escape, so text of unknown origin can't change how the output around it appears.
+
 ### Values with parts
 
 A slice, an array or a sequence collection formats as its elements in square brackets, such as `[1, 2]`. A set uses
