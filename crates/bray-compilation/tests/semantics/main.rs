@@ -119,6 +119,7 @@ mod pattern_lowering;
 mod pattern_names;
 mod postconditions;
 mod proof_constants;
+mod range_bounds;
 mod raw_memory_refinements;
 mod raw_moves;
 mod raw_places;

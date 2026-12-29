@@ -98,6 +98,37 @@ func random_numbers_below_a_large_limit_are_even()
 }
 
 @test
+func random_numbers_of_a_range_can_be_negative()
+{
+    let mut generator: std.random.Generator = counting_generator();
+
+    for expected in [1, -3, -3, -1, -1, 0, 2, 1]
+    {
+        assert(generator.next_in(-3..3) == expected);
+    }
+
+    let smallest: i8 = i8.MIN;
+
+    assert(generator.next_in(smallest..smallest + 1) == smallest);
+
+    for _ in 0..20
+    {
+        let number: i64 = generator.next_in(i64.MIN..i64.MAX);
+
+        assert(number < i64.MAX);
+    }
+}
+
+@test
+func a_random_number_of_an_empty_range_panics()
+{
+    let mut generator: std.random.Generator = counting_generator();
+    let number: Result<i32, PanicReport> = catch { yield generator.next_in(4..4); };
+
+    _ = std.testing.assert_error<i32, PanicReport>(number);
+}
+
+@test
 func a_random_number_below_zero_panics()
 {
     for limit in [0, -3]

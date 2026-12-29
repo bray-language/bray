@@ -151,7 +151,6 @@ pub(super) fn validate_operation(
         MirOperationKind::Aggregate(aggregate) => {
             let valid_arity = match aggregate.kind() {
                 MirAggregateKind::Tuple | MirAggregateKind::Array => true,
-                MirAggregateKind::Range => aggregate.operands().len() == 2,
                 MirAggregateKind::RepeatedArray | MirAggregateKind::NullablePresent => aggregate.operands().len() == 1,
             };
 

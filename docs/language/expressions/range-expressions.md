@@ -51,6 +51,9 @@ let defaults_to_i32 = 0..4;
 The result type is the built-in protected-representation type `Range<T>`. `Range<T>` has a language-defined copy
 contract and has no partial state or lifecycle obligations.
 
+The public fields `start` and `end` of a range hold its bounds. Iterating over a range advances its `start`, so
+afterwards `start` is the next value that the range would produce. `start` is declared `mut` and `end` isn't.
+
 The `..` form is built-in range construction and selects no operator trait.
 
 The expression's effects and capability requirements come from evaluating its bounds.

@@ -154,7 +154,12 @@ impl Lowerer<'_> {
         // A proof counts the elements of a source that fills an array by what the calls of its protocol promise.
         let generated = self.filled_array(id);
 
-        let cursor_value = if matches!(
+        let cursor_value = if iterate_hook == Some(ImplementationHook::RangeSharedIterate) && borrow.is_none() {
+            // The source is a borrow of a range, and the cursor is a copy of the range.
+            let range = self.iteration_lowering(id).operand_place(current, &source_operand)?;
+
+            MirOperand::Copy(range.project(MirProjectionKind::Dereference, selection.cursor_type()))
+        } else if matches!(
             iterate_hook,
             Some(ImplementationHook::RangeSharedIterate | ImplementationHook::IteratorIterate)
         ) {

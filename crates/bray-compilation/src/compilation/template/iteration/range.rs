@@ -1,11 +1,20 @@
 use bray_binder::BindingQueryContext;
 use bray_bound_tree::{CheckedTemplateNodeId, CheckedTemplateOperation};
-use bray_symbols::{ConstantBinaryOperation, SymbolOrdinal, TypeId};
+use bray_symbols::{AnySymbolId, ConstantBinaryOperation, TypeId};
 
 use super::super::build::SourceTemplateBuilder;
 use crate::fact::FactQueryError;
 
 impl SourceTemplateBuilder<'_, '_, '_> {
+    /// Returns the fields that hold the start and the end of a range.
+    pub(in crate::compilation::template) fn range_bounds(&self) -> [AnySymbolId; 2] {
+        self.context
+            .compilation()
+            .available_compiler_known_symbols()
+            .range_bounds()
+            .map(AnySymbolId::from)
+    }
+
     /// Expands the fixed half-open range operation before native or constant realization.
     /// Advancing is guarded by start < end, so the established integer representation cannot wrap.
     pub(in crate::compilation::template) fn range_step(
@@ -28,15 +37,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .compilation()
             .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-        let start = self.push_node(
-            CheckedTemplateOperation::TupleElement { subject: cursor, index: SymbolOrdinal::new(0) },
-            element,
-        );
+        let bounds = self.range_bounds();
 
-        let end = self.push_node(
-            CheckedTemplateOperation::TupleElement { subject: cursor, index: SymbolOrdinal::new(1) },
-            element,
-        );
+        let [start, end] =
+            bounds.map(|member| self.push_node(CheckedTemplateOperation::Project { subject: cursor, member }, element));
 
         let condition = self.push_node(
             CheckedTemplateOperation::Binary {
@@ -58,7 +62,7 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             element,
         );
 
-        let advanced = self.push_node(CheckedTemplateOperation::tuple([next, end]), cursor_type);
+        let advanced = self.push_node(CheckedTemplateOperation::construct(None, bounds.into_iter().zip([next, end])), cursor_type);
 
         let advanced = self.push_node(
             CheckedTemplateOperation::Update {

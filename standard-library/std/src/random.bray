@@ -148,6 +148,22 @@ struct Generator
         return std.numeric.wrap_to<T>(self.next_offset(std.numeric.wrap_to<u128>(limit)));
     }
 
+    /// Returns a number of `range`, such as `generator.next_in(1..7)` for a die. Each one is equally likely.
+    ///
+    /// Panics when the range is empty.
+    mut func next_in<T>(pos range: Range<T>) -> T
+        with(T: RangeElement, T: Copyable, T: TotalOrder<T>, integer<T>())
+    {
+        assert(range.start < range.end, "a random number needs a range that isn't empty");
+
+        // Negative numbers wrap around to large ones, and the difference and the sum wrap around in the same way.
+        let start: u128 = std.numeric.wrap_to<u128>(range.start);
+        let count: u128 = std.numeric.wrapping_subtract<u128>(std.numeric.wrap_to<u128>(range.end), start);
+        let offset: u128 = self.next_offset(count);
+
+        return std.numeric.wrap_to<T>(std.numeric.wrapping_add<u128>(start, offset));
+    }
+
     /// Puts the elements of `values` in a random order.
     mut func shuffle<T>(pos values: &mut [T])
     {

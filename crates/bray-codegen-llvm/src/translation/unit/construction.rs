@@ -30,7 +30,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR construction translation requires an established mapping or value");
 
         match aggregate.kind() {
-            MirAggregateKind::Tuple | MirAggregateKind::Range => {
+            MirAggregateKind::Tuple => {
                 let CodegenTypeKind::Aggregate(fields) = &kind else {
                     panic!("checked MIR construction translation violated an established compiler contract");
                 };

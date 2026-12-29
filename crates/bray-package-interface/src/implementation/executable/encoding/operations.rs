@@ -387,7 +387,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirAggregateKind::Array => 1,
             MirAggregateKind::RepeatedArray => 2,
             MirAggregateKind::NullablePresent => 3,
-            MirAggregateKind::Range => 4,
         });
     }
 

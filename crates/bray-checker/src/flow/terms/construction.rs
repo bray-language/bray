@@ -81,17 +81,10 @@ fn constructed_part(target: ConstructionTarget, input: ConstructionInputId) -> O
     }
 }
 
-/// The parts that hold the start and the end of a range. Source can't name them, so terms borrow the names of the two
-/// elements of a pair.
-pub(in crate::flow) const RANGE_BOUNDS: [StorageProjection; 2] = [
-    StorageProjection::TupleElement(SymbolOrdinal::new(0)),
-    StorageProjection::TupleElement(SymbolOrdinal::new(1)),
-];
-
-/// Returns how the parts of a new tuple, array or range follow from their positions.
+/// Returns how the parts of a new tuple or array follow from their positions.
 fn aggregate_part(kind: MirAggregateKind) -> Option<fn(u32) -> StorageProjection> {
     match kind {
-        MirAggregateKind::Tuple | MirAggregateKind::Range => {
+        MirAggregateKind::Tuple => {
             Some(|position| StorageProjection::TupleElement(SymbolOrdinal::new(position)))
         }
         MirAggregateKind::Array => Some(|position| StorageProjection::ElementFromStart(SymbolOrdinal::new(position))),
@@ -197,7 +190,7 @@ impl TermAnalysis<'_> {
             .then(|| self.with_parts(state, self.opaque_value(result), [(StorageProjection::OwnedTarget, held)]))
     }
 
-    /// Returns the term of a new tuple, array, range or nullable value.
+    /// Returns the term of a new tuple, array or nullable value.
     pub(super) fn aggregate(
         &self,
         state: &TermState,
@@ -207,7 +200,7 @@ impl TermAnalysis<'_> {
         match aggregate.kind() {
             MirAggregateKind::NullablePresent => return Some(self.present(state, &aggregate.operands()[0], result)),
             MirAggregateKind::RepeatedArray => return self.repeated(state, aggregate, result),
-            MirAggregateKind::Tuple | MirAggregateKind::Array | MirAggregateKind::Range => {}
+            MirAggregateKind::Tuple | MirAggregateKind::Array => {}
         }
 
         let parts = (0..).map(aggregate_part(aggregate.kind())?);

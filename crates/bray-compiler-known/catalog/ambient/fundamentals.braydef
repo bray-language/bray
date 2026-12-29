@@ -136,13 +136,13 @@ scope Ambient at ambient {
     declaration RangeStart {
         owner Range;
 
-        surface { internal start: T; }
+        surface { mut start: T; }
     }
 
     declaration RangeEnd {
         owner Range;
 
-        surface { internal end: T; }
+        surface { end: T; }
     }
 
     declaration DataPointer {
