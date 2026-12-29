@@ -95,6 +95,10 @@ impl<'body> CalleeBodies<'body> {
         }
     }
 
+    pub(in crate::flow) const fn known(&self) -> &'body KnownCallees {
+        self.callees
+    }
+
     /// Returns a number that no other call has.
     fn number(&self) -> u32 {
         self.numbered.replace(self.numbered.get() + 1)

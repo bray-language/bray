@@ -30,6 +30,7 @@ mod trusted;
 pub use calls::named_facts;
 
 pub(super) use calls::CalleeBodies;
+pub(super) use changes::changes_memory;
 pub(super) use cleanup::CleanupCalls;
 pub use cleanup::cleanups_promise;
 pub(super) use established::Established;
