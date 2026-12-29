@@ -702,6 +702,8 @@ define_diagnostic_categories! {
     CheckingTargetSelectionNeedsIndirection,
     /// A contract clause calls a trusted predicate without `trusted` in front of the call.
     CheckingTrustedPredicateNotMarked,
+    /// A type or a trait requires of its values that a trusted predicate is false.
+    CheckingTypeRequiresFalsePredicate,
     /// A callable address operation names a type without a foreign callable ABI.
     CheckingCallableAddressTypeUnsupported,
     /// A fixed-layout helper names a type without a complete fixed-size representation.
@@ -1250,6 +1252,7 @@ impl DiagnosticKind {
             Self::CheckingElseBodyRequired => 7163,
             Self::CheckingTargetSelectionNeedsIndirection => 7164,
             Self::CheckingTrustedPredicateNotMarked => 7165,
+            Self::CheckingTypeRequiresFalsePredicate => 7320,
             Self::CheckingCallableAddressTypeUnsupported => 7105,
             Self::CheckingFixedLayoutQueryTypeUnsupported => 7106,
             Self::CheckingTrailingLayoutQueryTypeUnsupported => 7107,
@@ -1702,6 +1705,7 @@ impl DiagnosticKind {
             Self::CheckingElseBodyRequired => "checking_else_body_required",
             Self::CheckingTargetSelectionNeedsIndirection => "checking_target_selection_needs_indirection",
             Self::CheckingTrustedPredicateNotMarked => "checking_trusted_predicate_not_marked",
+            Self::CheckingTypeRequiresFalsePredicate => "checking_type_requires_false_predicate",
             Self::CheckingCallableAddressTypeUnsupported => "checking_callable_address_type_unsupported",
             Self::CheckingFixedLayoutQueryTypeUnsupported => "checking_fixed_layout_query_type_unsupported",
             Self::CheckingTrailingLayoutQueryTypeUnsupported => "checking_trailing_layout_query_type_unsupported",

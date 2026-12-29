@@ -8,8 +8,8 @@ use bray_checker::flow::ContainedParts;
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{
-    AnySymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId, PredicateDomain,
-    SelfTypeContext, SymbolOrdinal, TypeData, TypeId, TypeWalk,
+    AnySymbolId, DeclaredStorageShape, GenericArgument, GenericSubstitutionId, NamedTypeSymbolId, SelfTypeContext,
+    SymbolOrdinal, TypeData, TypeId, TypeWalk,
 };
 
 use super::Compilation;
@@ -209,12 +209,14 @@ impl Compilation {
         })
     }
 
-    /// Returns the parts that lead from values of `types` to the values in them whose types require something trusted.
+    /// Returns the parts that lead from values of `types` to the values in them whose types `is_target` accepts.
     /// What a reference in a value leads to counts too, but not what only trusted statements say is there: what a pointer
-    /// addresses, also one that owns or shares its memory, and what storage holds that may be empty.
-    pub(in crate::compilation) fn parts_with_trusted_requirements(
+    /// addresses, also one that owns or shares its memory, what storage holds that may be empty, and the result that a task
+    /// may still have to make.
+    pub(in crate::compilation) fn parts_leading_to(
         &self,
         types: impl IntoIterator<Item = TypeId>,
+        is_target: impl Fn(TypeId) -> Result<bool, FactQueryError>,
         cancellation: &CancellationToken,
     ) -> Result<ContainedParts, FactQueryError> {
         let values = self.semantic_value_store()?;
@@ -226,13 +228,7 @@ impl Compilation {
         while let Some(ty) = walk.next_type() {
             cancellation.check()?;
 
-            if let TypeData::Named { definition, .. } = values.type_data(ty)
-                && self
-                    .declared_type_requirements(definition.into_any(), cancellation)?
-                    .value()
-                    .iter()
-                    .any(|requirement| requirement.domain() == PredicateDomain::Trusted)
-            {
+            if is_target(ty)? {
                 leading.push(ty);
             }
 
@@ -263,8 +259,8 @@ impl Compilation {
         Ok(parts)
     }
 
-    /// Returns the parts of a value with how its storage selects each of them, without what a pointer addresses and what
-    /// storage holds that may be empty.
+    /// Returns the parts of a value with how its storage selects each of them, without what a pointer addresses, what
+    /// storage holds that may be empty, and the result of a task.
     fn selected_parts(
         &self,
         ty: TypeId,
@@ -280,7 +276,7 @@ impl Compilation {
             }
 
             return Ok(match self.basic_content_of(*definition, *substitution)? {
-                Some((basic, _)) if basic.may_be_empty || basic.location == ContentLocation::Addressed => Vec::new(),
+                Some((basic, _)) if basic.may_be_empty || basic.location != ContentLocation::Inside => Vec::new(),
                 Some((_, content)) => vec![(StorageProjection::OwnedTarget, content)],
                 None => self
                     .type_fields(*definition, *substitution, cancellation)?

@@ -430,7 +430,7 @@ impl BodyPremises<'_> {
                     continue;
                 };
 
-                seen.element(&BodyTerms::any_index(length.ty))
+                seen.element(&BodyTerms::any_value(length.ty))
             } else {
                 seen.part(part)
             };

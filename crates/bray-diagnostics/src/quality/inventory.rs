@@ -1583,6 +1583,10 @@ impl DiagnosticKind {
                 &[DeclarationName],
                 note_components!(&[DeclarationName], DiagnosticNoteKind::MarkTrustedPredicate),
             ),
+            Self::CheckingTypeRequiresFalsePredicate => Self::quality_source(
+                &[DeclarationName],
+                note_components!(&[DeclarationName], DiagnosticNoteKind::DeclareOppositePredicate),
+            ),
             Self::CheckingTargetSelectionNeedsIndirection => Self::quality_source(
                 &[ActualType],
                 note_components!(&[ActualType], DiagnosticNoteKind::TargetSelectionNeedsIndirection),

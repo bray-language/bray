@@ -840,7 +840,8 @@ by the constrained code.
 
 A `requires(...)` clause on a trait lists conditions that are true of every value whose type implements the trait. The
 subject type's own [requirements](type-declarations.md#type-requirements) must prove them. An implementation can't add
-requirements to its subject type.
+requirements to its subject type. The same
+[rule about trusted predicates](type-declarations.md#type-requirements) applies as for a type.
 
 Code that uses a value through a generic constraint or a trait view can rely on the trait's requirements.
 

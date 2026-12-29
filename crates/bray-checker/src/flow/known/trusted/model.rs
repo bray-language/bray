@@ -8,6 +8,7 @@ use bray_bound_tree::StorageProjection;
 use bray_ir::{MirBlockId, MirOperationId};
 use bray_symbols::TypeId;
 
+use super::obtained::Obtained;
 use crate::ExecutionCondition;
 use crate::execution_guarantees::Dependence;
 use crate::flow::dataflow::{BodyLocation, ForwardResults};
@@ -89,6 +90,9 @@ pub(super) struct OwnedMemory {
 pub(super) struct Step {
     pub(super) changes: Vec<MemoryChange>,
     pub(super) completed: Vec<EvidenceId>,
+    /// What the types of the values that the body gets here say, collected only for bodies with evidence that a trusted
+    /// predicate is false.
+    pub(super) obtained: Vec<Obtained>,
 }
 
 /// A trusted condition that has to hold at a point of the body.
