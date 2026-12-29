@@ -89,6 +89,7 @@ func invalid_utf8_names_the_first_byte_that_begins_no_character()
 
     // A character of four bytes needs three continuation bytes. The third or the fourth byte isn't one here.
     assert_invalid_from(&b"\xC3\xA9\xF0\x9FA\x80"[..], offset = 2);
+
     assert_invalid_from(&b"\xC3\xA9\xF0\x9F\x98A"[..], offset = 2);
 
     // The last character isn't complete.

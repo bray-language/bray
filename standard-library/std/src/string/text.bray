@@ -8,8 +8,8 @@ struct Utf8Error
 {
     internal invalid_from: usize;
 
-    /// Returns the index of the first byte that doesn't begin a complete, valid character. All bytes before it are valid
-    /// text.
+    /// Returns the index of the first byte that doesn't begin a complete, valid character. All bytes before it are
+    /// valid text.
     func offset() -> usize
     {
         return self.invalid_from;
@@ -79,7 +79,12 @@ impl string
     {
         if let ?offset = internal std.runtime.text.invalid_utf8_offset(bytes)
         {
-            return Error(Utf8Error { invalid_from = offset });
+            return Error(
+                Utf8Error
+                {
+                    invalid_from = offset
+                }
+            );
         }
 
         return Ok(internal decode_utf8(bytes));
