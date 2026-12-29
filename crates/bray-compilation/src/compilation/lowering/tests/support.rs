@@ -15,6 +15,8 @@ pub(super) fn standard_text_compilation(additional_sources: &[&str]) -> Compilat
         include_str!("../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../standard-library/std/src/runtime.bray"),
+        crate::test_support::RUNTIME_TEXT_SOURCE,
     ]
     .into_iter()
     .chain(additional_sources.iter().copied())

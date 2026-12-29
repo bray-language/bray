@@ -16,12 +16,6 @@ internal struct OwnedText
     owner: DataPointer<u8>;
 }
 
-internal struct ValidatedText
-{
-    valid: bool;
-    text: OwnedText;
-}
-
 internal const TEXT_BLOCK: usize = internal std.bytes.BLOCK_BYTES;
 
 // The highest bit of every byte of a word. A byte of an ASCII character doesn't have it.
@@ -255,31 +249,18 @@ internal func scalar_offset(pos bytes: &[u8], from: usize, count: usize) -> usiz
     };
 }
 
-trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> ValidatedText
+/// Copies the bytes of a text. They have to be valid UTF-8.
+trusted internal func from_utf8(pos data: DataPointer<u8>, length: usize) -> OwnedText
     requires(
         trusted core.memory.valid_read<u8>(pointer = data, count = length),
         trusted core.memory.initialized_range_as<u8>(pointer = data, count = length),
     )
 {
-    let bytes: &[u8] = trusted text_bytes(data, length = length);
-
-    if !valid_utf8(bytes)
-    {
-        return
-        {
-            valid = false,
-            text = empty_text(),
-        };
-    }
-
-    return
-    {
-        valid = true,
-        text = copy_text(bytes),
-    };
+    return copy_text(trusted text_bytes(data, length = length));
 }
 
-internal func valid_utf8(pos bytes: &[u8]) -> bool
+/// Returns the index of the first byte that doesn't begin a complete, valid character.
+internal func invalid_utf8_offset(pos bytes: &[u8]) -> usize?
 {
     let length: usize = bytes.length();
     let mut offset: usize = 0;
@@ -297,13 +278,13 @@ internal func valid_utf8(pos bytes: &[u8]) -> bool
 
         if width == 0
         {
-            return false;
+            return offset;
         }
 
         offset += width;
     }
 
-    return true;
+    return none;
 }
 
 /// Returns where the ASCII characters end that begin at `from`.

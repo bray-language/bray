@@ -177,12 +177,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .result_type()
             .expect("checked MIR text translation requires an established mapping or value");
 
-        let string = if self.string_type(result) {
-            result
-        } else {
-            self.result_string_type(result)
-        };
-
-        self.string_value(string, data, length, owner)
+        self.string_value(result, data, length, owner)
     }
 }

@@ -1863,6 +1863,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/bytes/comparison.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
+        include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
@@ -2700,6 +2701,8 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
+        crate::test_support::RUNTIME_TEXT_SOURCE,
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         r#"
             module bray.standard_library_tests.string_operations;
@@ -2894,9 +2897,9 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         r#"
             module std.string;
 
-            union Utf8Error
+            struct Utf8Error
             {
-                InvalidEncoding;
+                offset: usize;
             }
 
             impl string
@@ -2908,7 +2911,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
                 static func from_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
                 {
-                    return internal decode_utf8(bytes);
+                    return Ok(internal decode_utf8(bytes));
                 }
             }
 
@@ -2919,7 +2922,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
 
-            internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
+            internal func decode_utf8(pos bytes: &[u8]) -> string
             {
                 loop
                 {

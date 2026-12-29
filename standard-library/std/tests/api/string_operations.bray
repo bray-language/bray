@@ -79,23 +79,31 @@ func utf8_conversion_and_scalar_iteration()
 
     std.testing.assert_equal(&text, &value);
     assert(empty_text.is_empty());
+}
 
-    let invalid: bytes = b"\xFF";
-    let rejected: Result<string, std.string.Utf8Error> = string.from_utf8(&invalid[..]);
+@test
+func invalid_utf8_names_the_first_byte_that_begins_no_character()
+{
+    assert_invalid_from(&b"\xFF"[..], offset = 0);
+    assert_invalid_from(&b"A\x80"[..], offset = 1);
 
-    assert(
-        std.testing.assert_error<string, std.string.Utf8Error>(rejected) matches std.string.Utf8Error.InvalidEncoding
+    // A character of four bytes needs three continuation bytes. The third or the fourth byte isn't one here.
+    assert_invalid_from(&b"\xC3\xA9\xF0\x9FA\x80"[..], offset = 2);
+
+    assert_invalid_from(&b"\xC3\xA9\xF0\x9F\x98A"[..], offset = 2);
+
+    // The last character isn't complete.
+    assert_invalid_from(&b"A long text of ASCII letters\xF0\x9F\x98"[..], offset = 28);
+}
+
+func assert_invalid_from(pos invalid: &[u8], offset: usize)
+{
+    let failure: std.string.Utf8Error = std.testing.assert_error<string, std.string.Utf8Error>(
+        string.from_utf8(invalid)
     );
 
-    // A scalar of four bytes needs three continuation bytes. Each of these values has one that isn't valid.
-    let broken_third: bytes = b"\xF0\x9FA\x80";
-
-    let broken_fourth: bytes = b"\xF0\x9F\x98A";
-    let third: Result<string, std.string.Utf8Error> = string.from_utf8(&broken_third[..]);
-    let fourth: Result<string, std.string.Utf8Error> = string.from_utf8(&broken_fourth[..]);
-
-    assert(third matches Error(_));
-    assert(fourth matches Error(_));
+    std.testing.assert_equal(&failure.offset(), &offset);
+    assert(string.from_utf8(&invalid[..offset]) matches Ok(_));
 }
 
 /// Returns `sequence` with `before` plain letters in front of it and `after` behind it.

@@ -7,7 +7,8 @@ memory contracts. This chapter collects caller-visible behavior that is specific
 
 Text positions count Unicode scalars unless an operation explicitly accepts UTF-8 byte offsets. `string.get` returns its
 `default`, or `none` without one, outside the scalar sequence. `as_bytes` returns a dependent view, while `from_utf8`
-validates external bytes and returns an owning string or `Utf8Error.InvalidEncoding`.
+validates external bytes and returns an owning string or a `Utf8Error`. The `offset()` of the error is the index of the
+first byte that doesn't begin a complete, valid character. All bytes before it are valid text.
 
 A `std.string.TextSlice` is a view of a part of a text and holds whole scalars. It depends on that text and copies
 nothing. `to_string` returns a string of its own with the same scalars. A text slice has every method that this

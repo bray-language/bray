@@ -2,12 +2,10 @@ use bray_codegen::{CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
 use inkwell::AtomicOrdering;
 use inkwell::IntPredicate;
-use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{integer_constant, llvm};
-use crate::translation::clear_storage;
+use super::super::support::llvm;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(in super::super) fn translate_text(
@@ -110,21 +108,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (data, length) = self.slice_parts_value(*bytes, *bytes_type)?;
 
-        let (validated, validated_type) = self.invoke_text_helper_result(
+        let (text, text_type) = self.invoke_text_helper_result(
             operation_id,
             MirStandardLibraryHelper::StringFromUtf8,
             &[data.into(), length.into()],
         )?;
 
-        let valid = self.aggregate_field_value(validated, validated_type, 0)?.into_int_value();
-
-        let text = self.aggregate_field_value(validated, validated_type, 1)?;
-        let fields = self.text_aggregate_fields(validated_type, 2);
-        let text_type = fields[1].ty();
-
-        let string = self.owned_text(operation, text, text_type)?;
-
-        self.utf8_result(operation.result_type(), valid, string)
+        self.owned_text(operation, text, text_type)
     }
 
     fn release_string(
@@ -355,102 +345,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         owner: PointerValue<'context>,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         self.construct_positional_product(ty, &[data.into(), owner.into(), length.into()])
-    }
-
-    fn utf8_result(
-        &mut self,
-        result: Option<bray_symbols::TypeId>,
-        valid: IntValue<'context>,
-        string: BasicValueEnum<'context>,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let result = result.expect("checked MIR text translation requires an established mapping or value");
-
-        let mapping = self
-            .type_mapping(result)
-            .expect("checked MIR text translation requires an established mapping or value");
-
-        let CodegenTypeKind::Union { tag, variants } = mapping.kind() else {
-            panic!("checked MIR text translation violated an established compiler contract");
-        };
-
-        let success = variants
-            .iter()
-            .find(|variant| variant.fields().iter().any(|field| self.string_type(field.ty())))
-            .cloned()
-            .expect("checked MIR text translation requires an established mapping or value");
-
-        let failure = variants
-            .iter()
-            .find(|variant| variant.variant() != success.variant())
-            .cloned()
-            .expect("checked MIR text translation requires an established mapping or value");
-
-        let tag = (*tag).expect("checked MIR text translation requires an established mapping or value");
-
-        let success = self.union_value(result, tag, &success, Some(string))?;
-        let failure = self.union_value(result, tag, &failure, None)?;
-
-        llvm(self.builder.build_select(valid, success, failure, "string.utf8.result"))
-    }
-
-    fn union_value(
-        &mut self,
-        result: bray_symbols::TypeId,
-        tag: bray_symbols::TypeId,
-        variant: &bray_codegen::CodegenUnionVariantLayout,
-        payload: Option<BasicValueEnum<'context>>,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        let llvm_type = self.types.map(result)?;
-        let storage = self.allocate_temporary(llvm_type, "string.result")?;
-
-        clear_storage(&self.builder, self.types, storage, llvm_type)?;
-
-        let BasicTypeEnum::IntType(tag_type) = self.types.map(tag)? else {
-            panic!("checked MIR text translation violated an established compiler contract");
-        };
-
-        llvm(
-            self.builder.build_store(
-                storage,
-                integer_constant(
-                    tag_type,
-                    variant
-                        .tag()
-                        .expect("checked MIR text translation requires an established mapping or value"),
-                ),
-            ),
-        )?;
-
-        if let Some(payload) = payload {
-            let field = variant
-                .fields()
-                .iter()
-                .find(|field| self.string_type(field.ty()))
-                .expect("checked MIR text translation requires an established mapping or value");
-
-            let destination = self.representation_offset_pointer(storage, field.offset_bytes())?;
-
-            self.store_value(destination, payload, field.ty())?;
-        }
-
-        self.place_value(storage, result, "string.result.value")
-    }
-
-    pub(super) fn result_string_type(&self, result: bray_symbols::TypeId) -> bray_symbols::TypeId {
-        let mapping = self
-            .type_mapping(result)
-            .unwrap_or_else(|| panic!("text result type {result:?} has no codegen mapping"));
-
-        let CodegenTypeKind::Union { variants, .. } = mapping.kind() else {
-            panic!("text result type {result:?} must be a union, got {:?}", mapping.kind());
-        };
-
-        variants
-            .iter()
-            .flat_map(|variant| variant.fields())
-            .map(bray_codegen::CodegenFieldLayout::ty)
-            .find(|ty| self.string_type(*ty))
-            .expect("text result union must contain its string payload type")
     }
 
     pub(super) fn string_type(&self, ty: bray_symbols::TypeId) -> bool {

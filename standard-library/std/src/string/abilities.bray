@@ -10,7 +10,10 @@ using internal std.hash;
 impl Utf8ErrorHashable = Utf8Error(std.hash.Hashable<Sink>)
     with(Sink: std.hash.HashSink)
 {
-    func contribute(pos sink: &mut Sink) -> unit {}
+    func contribute(pos sink: &mut Sink) -> unit
+    {
+        self.invalid_from(std.hash.Hashable<Sink>).contribute(sink);
+    }
 }
 
 impl Utf8ErrorFormat = Utf8Error(std.format.Format<Destination>)
@@ -24,6 +27,7 @@ impl Utf8ErrorFormat = Utf8Error(std.format.Format<Destination>)
         return internal std.format.write_failure<Destination>(
             destination,
             "the bytes aren't valid UTF-8",
+            offset = self.invalid_from,
             options = options
         );
     }
