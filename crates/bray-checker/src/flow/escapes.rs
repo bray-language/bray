@@ -147,7 +147,9 @@ pub fn escaping_borrows(
         || stored.iter().any(|loan| {
             let borrow = loans.loan(loan);
 
-            borrow.is_made_by_body() && borrow.is_behind_reference() || loans.outside_entry(loan).is_some()
+            borrow.is_made_by_body() && borrow.is_behind_reference()
+                || loans.outside_entry(loan).is_some()
+                || loans.is_kept_out_of_some(loan)
         });
 
     let stored = stored

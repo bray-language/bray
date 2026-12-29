@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use bray_binder::{BindingQueryContext, SymbolQueryProvider};
-use bray_checker::flow::EscapingBorrow;
+use bray_checker::flow::{ClosedStorage, EscapingBorrow};
 use bray_symbols::{
     AnySymbolId, BorrowKind, CallableSymbolId, GenericArgument, ImplementationCoherenceQuery, ImplementationSymbolId,
     SemanticValueStore, SymbolQueryRequest, TypeData, TypeId,
@@ -34,6 +34,55 @@ impl Compilation {
             .iter()
             .map(|input| input.brought_type().map_or(Ok(true), |ty| self.may_contain(ty, &mut shown)))
             .collect()
+    }
+
+    /// Returns for each input where a call stores no borrow that was already inside another value that it is lent.
+    ///
+    /// Where the declaration shows no storage for the borrow, only guarded storage of a type that it doesn't know could
+    /// take it in. Generic code gets a borrow there only with a trait member, whose own declaration has the same limit, or
+    /// with a callable. A declaration that gets a callable has no such limit.
+    pub(super) fn closed_inputs(
+        &self,
+        inputs: &ClauseInputs,
+        cancellation: &CancellationToken,
+    ) -> Result<Box<[ClosedStorage]>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let reach = self.input_reach(inputs, cancellation)?;
+
+        let brings_lent = |input: &InputReach| input.lent.is_some();
+        let is_generic = |input: &InputReach| input.brought_type().is_some_and(|ty| !values.type_is_concrete(ty));
+
+        if reach.len() < 2 || !reach.iter().any(brings_lent) || !reach.iter().any(is_generic) {
+            return Ok(Box::default());
+        }
+
+        let mut callables = TypeContents::callables();
+
+        for ty in reach.iter().filter_map(InputReach::brought_type) {
+            if self.may_contain(ty, &mut callables)? {
+                return Ok(Box::default());
+            }
+        }
+
+        let mut guards = TypeContents::shown_guards();
+        let mut stores = TypeContents::shown_stores();
+        let mut shown = TypeContents::wholly_shown_stores();
+
+        let closed = |input: &InputReach| {
+            let value = match input.lent {
+                Some((BorrowKind::Shared, target)) => !self.may_contain(target, &mut guards)?,
+                _ => false,
+            };
+
+            let behind = match input.brought_type() {
+                Some(ty) => self.may_contain(ty, &mut stores)? && !self.may_contain(ty, &mut shown)?,
+                None => false,
+            };
+
+            Ok(ClosedStorage { value, behind })
+        };
+
+        reach.iter().map(closed).collect()
     }
 
     /// Returns the positions of the inputs with borrows that the body of a callable can store a borrow behind although

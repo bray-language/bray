@@ -327,6 +327,39 @@ can become a value of that type only if its own declaration rules out such a sto
 
 A call of a generic declaration therefore stores nothing behind a borrow that a type parameter hides.
 
+[Guarded storage](../targets-layout-abi-and-raw-memory/memory-field-types.md#guarded-storage) can take in a borrow
+although a call borrows the value around it as shared. A declaration hides such storage when it writes the type of the
+value with a type parameter, `Self` or a type-valued member and that type shows no guarded storage that can hold a
+borrow. The callable then can't store a borrow there that was already inside another value that it borrows, also when a
+borrow inside the value leads to that storage. It can still store one that is inside a value which it takes by value.
+
+```bray
+trait Keep<Item>
+{
+    func keep(pos item: Item);
+    func keep_from(pos holder: &mut Holder<Item>);
+}
+
+impl Shelf(Keep<&u32>)
+{
+    func keep(pos item: &u32)
+    {
+        self.put(item);
+    }
+
+    func keep_from(pos holder: &mut Holder<&u32>)
+    {
+        self.put(holder.item); // invalid
+    }
+}
+```
+
+Here `put` stores the borrow in guarded storage of `Shelf`. The trait writes that type as `Self`, so callers of
+`keep_from` know that the value doesn't depend on what `holder` contains.
+
+A declaration that takes a callable has no such limit, because the callable can know the types that the declaration
+hides.
+
 ## Values that borrow from each other
 
 Two owners in one body can hold borrows of each other. That is an error when they end and the end of either one runs a

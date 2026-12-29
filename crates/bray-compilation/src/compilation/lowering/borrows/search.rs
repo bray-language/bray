@@ -101,7 +101,7 @@ impl Compilation {
                 true
             }
             TypeData::Named { definition, substitution }
-                if matches!(known.content, Content::Guarded)
+                if matches!(known.content, Content::Guarded { .. })
                     && let Some((basic, content)) = self.basic_content_of(*definition, *substitution)?
                     && basic.takes_borrows() =>
             {
@@ -185,7 +185,7 @@ impl Compilation {
                     | Content::UnknownPart
                     | Content::UnknownPartOrPointer
                     | Content::ChangingBorrow { .. }
-                    | Content::Guarded
+                    | Content::Guarded { .. }
                     | Content::SharedChange => {
                         let completion = available
                             .unary_representation_argument(values, role, ty)
@@ -223,7 +223,7 @@ impl Compilation {
             | TypeData::ContextualSelf(SelfTypeContext::Trait(_))
             | TypeData::TypeValuedMemberProjection { .. }
             | TypeData::TraitView(_)
-                if matches!(known.content, Content::Guarded) =>
+                if matches!(known.content, Content::Guarded { unknown: true }) =>
             {
                 let targets = known
                     .targets
@@ -258,7 +258,10 @@ impl Compilation {
                 | Content::ChangeablePlace => false,
                 Content::Behind => !matches!(values.type_data(ty), TypeData::TypeParameter(_)),
                 Content::Whole { unknown_takes_borrows, .. } => unknown_takes_borrows,
-                Content::Guarded => unreachable!("guarded storage in an open type is the type's own answer"),
+                Content::Guarded { unknown: false } => false,
+                Content::Guarded { unknown: true } => {
+                    unreachable!("guarded storage in an open type is the type's own answer")
+                }
             },
             // Code that gets a trait view can only call the trait, whose declarations have no place for a borrow that
             // the body lends.
@@ -266,7 +269,7 @@ impl Compilation {
                 false
             }
             // Code that runs a generator gives it nothing, and gets only its elements.
-            TypeData::Generator(element) if matches!(known.content, Content::Guarded) => {
+            TypeData::Generator(element) if matches!(known.content, Content::Guarded { .. }) => {
                 self.may_contain_within(*element, visiting, known)?
             }
             TypeData::Error
@@ -331,7 +334,7 @@ impl Compilation {
                 through_mutable || self.may_contain(target, guarded)?
             }
             // Guarded and atomic storage behind a borrow of either kind can change.
-            Content::Guarded | Content::SharedChange => self.may_contain_within(target, visiting, known)?,
+            Content::Guarded { .. } | Content::SharedChange => self.may_contain_within(target, visiting, known)?,
         };
 
         Ok(contains)

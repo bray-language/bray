@@ -184,6 +184,8 @@ impl Compilation {
 
         declared.moves_whole = self.moves_whole(callable, &own.inputs, cancellation)?;
 
+        declared.closed = self.closed_inputs(&contract.inputs, cancellation)?;
+
         Ok(declared)
     }
 
@@ -413,6 +415,7 @@ impl Compilation {
             leads_to_stored: leads_to_stored.into(),
             stores_behind: self.stores_behind(&contract.inputs, cancellation)?,
             moves_whole: Box::default(),
+            closed: Box::default(),
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
