@@ -896,7 +896,7 @@ fn format_operands(condition: &DiagnosticCondition) -> String {
     };
 
     let [
-        DiagnosticCondition::Source(index),
+        DiagnosticCondition::Source(index) | DiagnosticCondition::SourceOperation(index),
         DiagnosticCondition::Application { arguments, .. },
     ] = operands.as_slice()
     else {
