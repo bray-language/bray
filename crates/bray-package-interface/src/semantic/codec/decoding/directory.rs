@@ -1,8 +1,8 @@
 use crate::semantic::codec::common::{SemanticDecodeContext, map_wire_error, read_number, read_symbol_reference};
 use crate::tag::WireTag;
 use crate::{
-    InterfaceLimit, InterfaceSectionTag, InterfaceSemanticRecord, InterfaceSemanticRecordKind,
-    InterfaceValidationError, InterfaceValidationLimits, ValidatedInterfaceSection,
+    InterfaceLimit, InterfaceSemanticRecord, InterfaceSemanticRecordKind, InterfaceValidationError,
+    InterfaceValidationLimits, ValidatedInterfaceSection,
 };
 use bray_base::WireReader;
 use std::sync::Arc;
@@ -90,19 +90,13 @@ fn read_semantic_directory(
 
         let kind_raw = read_number(&mut reader, crate::InterfaceValidationField::SemanticRecordKind)?;
 
-        let kind = InterfaceSemanticRecordKind::from_wire(kind_raw).ok_or(
-            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SemanticRecordKind, kind_raw),
-        )?;
-
-        let section_raw = read_number(&mut reader, crate::InterfaceValidationField::SectionTag)?;
-
-        let section = InterfaceSectionTag::from_wire_value(section_raw).ok_or(
-            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SectionTag, section_raw),
-        )?;
+        let kind = InterfaceSemanticRecordKind::from_wire(kind_raw).ok_or_else(|| {
+            crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::SemanticRecordKind, kind_raw)
+        })?;
 
         let record = read_number(&mut reader, crate::InterfaceValidationField::Index)?;
 
-        entries.push(InterfaceSemanticRecord { owner, kind, section, record });
+        entries.push(InterfaceSemanticRecord { owner, kind, record });
     }
 
     reader.finish().map_err(map_wire_error)?;
@@ -148,12 +142,6 @@ pub(super) fn entry_mismatch(
             rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::DirectoryRecordOwner,
             subject: None,
         }
-    } else if actual.section() != expected.section() {
-        value_mismatch(
-            crate::InterfaceValidationField::SectionTag,
-            expected.section().wire_value(),
-            actual.section().wire_value(),
-        )
     } else {
         value_mismatch(crate::InterfaceValidationField::Index, expected.record(), actual.record())
     };
@@ -198,7 +186,6 @@ mod tests {
         let reference_length = encoder.bytes().len();
 
         encoder.write_number(InterfaceSemanticRecordKind::CallableSignature.to_wire());
-        encoder.write_number(InterfaceSectionTag::DeclarationSemantics.wire_value());
         encoder.write_number(0);
 
         let section =
@@ -254,7 +241,6 @@ mod tests {
             );
 
             encoder.write_number(InterfaceSemanticRecordKind::CallableSignature.to_wire());
-            encoder.write_number(InterfaceSectionTag::DeclarationSemantics.wire_value());
             encoder.write_number(0);
         }
 
@@ -289,7 +275,6 @@ mod tests {
         let expected = crate::InterfaceSemanticRecord {
             owner: local(0),
             kind: InterfaceSemanticRecordKind::CallableSignature,
-            section: InterfaceSectionTag::DeclarationSemantics,
             record: 4,
         };
 
@@ -332,15 +317,6 @@ mod tests {
                 rule: bray_diagnostics::DiagnosticInterfaceDeclarationRule::DirectoryRecordOwner,
                 subject: None,
             }
-        );
-
-        assert_eq!(
-            differ(|actual| actual.section = InterfaceSectionTag::DeclarationTemplates),
-            value_mismatch(
-                crate::InterfaceValidationField::SectionTag,
-                InterfaceSectionTag::DeclarationSemantics.wire_value(),
-                InterfaceSectionTag::DeclarationTemplates.wire_value(),
-            )
         );
 
         assert_eq!(
