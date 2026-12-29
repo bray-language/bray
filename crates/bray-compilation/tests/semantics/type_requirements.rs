@@ -382,6 +382,23 @@ fn code_relies_on_and_proves_trusted_requirements() {
 }
 
 #[test]
+fn a_value_whose_type_says_the_opposite_ends_what_another_type_requires() {
+    let declarations = "trusted predicate ready();
+        struct Running requires(trusted ready()) { id: u32; }
+        struct Stopped requires(!(trusted ready())) { id: u32; }
+        @link(name = \"native\")
+        @symbol(name = \"stop\")
+        extern func stop() -> Stopped;
+        func run(pos running: &Running, pos count: u32) requires(count > 0) {}
+        func halted(pos running: &Running) { let stopped = stop(); run(running, 1); }";
+
+    assert_eq!(
+        trusted_errors(declarations),
+        [(DiagnosticKind::CheckingTrustedObligationNotProven, 9)]
+    );
+}
+
+#[test]
 fn trusted_code_vouches_for_its_promises_and_ordinary_parts_can_hold_instead() {
     let declarations =
         "struct Waiter requires(!self.active || trusted live(&self.marker)) { marker: Marker; mut active: bool; }
