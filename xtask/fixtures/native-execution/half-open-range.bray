@@ -1,7 +1,9 @@
 module range_execution;
 
 const SPAN: Range<i32> = 2..6;
+
 const BOUNDS: i32 = SPAN.start * 10 + SPAN.end;
+
 const SUM: i32 = sum_twice();
 
 // The first loop goes through a copy of the range.

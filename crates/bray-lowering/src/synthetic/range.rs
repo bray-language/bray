@@ -2,8 +2,8 @@ use std::num::NonZeroU16;
 
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirFieldReference, MirImmediateValue, MirOperand, MirOperationKind, MirPlace,
-    MirProjectionKind, MirTerminatorKind,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirFieldReference, MirImmediateValue, MirOperand,
+    MirOperationKind, MirPlace, MirProjectionKind, MirTerminatorKind,
 };
 use bray_symbols::{TypeData, TypeId};
 

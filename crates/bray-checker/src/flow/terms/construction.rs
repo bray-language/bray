@@ -84,9 +84,7 @@ fn constructed_part(target: ConstructionTarget, input: ConstructionInputId) -> O
 /// Returns how the parts of a new tuple or array follow from their positions.
 fn aggregate_part(kind: MirAggregateKind) -> Option<fn(u32) -> StorageProjection> {
     match kind {
-        MirAggregateKind::Tuple => {
-            Some(|position| StorageProjection::TupleElement(SymbolOrdinal::new(position)))
-        }
+        MirAggregateKind::Tuple => Some(|position| StorageProjection::TupleElement(SymbolOrdinal::new(position))),
         MirAggregateKind::Array => Some(|position| StorageProjection::ElementFromStart(SymbolOrdinal::new(position))),
         MirAggregateKind::NullablePresent | MirAggregateKind::RepeatedArray => None,
     }

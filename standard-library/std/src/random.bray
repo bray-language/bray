@@ -158,6 +158,7 @@ struct Generator
 
         // Negative numbers wrap around to large ones, and the difference and the sum wrap around in the same way.
         let start: u128 = std.numeric.wrap_to<u128>(range.start);
+
         let count: u128 = std.numeric.wrapping_subtract<u128>(std.numeric.wrap_to<u128>(range.end), start);
         let offset: u128 = self.next_offset(count);
 

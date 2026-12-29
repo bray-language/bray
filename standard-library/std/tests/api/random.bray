@@ -66,10 +66,10 @@ func random_numbers_below_a_limit_are_the_same_on_every_target()
 
     for expected in [4, 0, 0, 2, 2, 3, 5, 4]
     {
-        assert(generator.next_below(6) == expected);
+        std.testing.assert_equal(&generator.next_below(6), &expected);
     }
 
-    assert(generator.next_below(1 as u8) == 0);
+    std.testing.assert_equal(&generator.next_below(1 as u8), &0);
 }
 
 @test
@@ -79,22 +79,22 @@ func random_numbers_below_a_large_limit_are_even()
     let limit: u64 = 9223372036854775809;
 
     // The first number of the sequence would make some results more likely, so it takes two.
-    assert(generator.next_below(limit) == 1353186762500501786);
+    std.testing.assert_equal(&generator.next_below(limit), &1353186762500501786);
 
-    assert(generator.next_below(limit) == 44481227613220822);
+    std.testing.assert_equal(&generator.next_below(limit), &44481227613220822);
 
     generator = counting_generator();
 
     let wide_limit: i128 = 85070591730234615865843651857942052865;
 
-    assert(generator.next_below(wide_limit) == 820533821865506874318311466483482958);
-    assert(generator.next_below(wide_limit) == 77045438924043344784685877030535342834);
+    std.testing.assert_equal(&generator.next_below(wide_limit), &820533821865506874318311466483482958);
+    std.testing.assert_equal(&generator.next_below(wide_limit), &77045438924043344784685877030535342834);
 
     generator = counting_generator();
 
     let first_wide_limit: u128 = 18446744073709551616;
 
-    assert(generator.next_below(first_wide_limit) == 13557399450712487245);
+    std.testing.assert_equal(&generator.next_below(first_wide_limit), &13557399450712487245);
 }
 
 @test
@@ -104,12 +104,12 @@ func random_numbers_of_a_range_can_be_negative()
 
     for expected in [1, -3, -3, -1, -1, 0, 2, 1]
     {
-        assert(generator.next_in(-3..3) == expected);
+        std.testing.assert_equal(&generator.next_in(-3..3), &expected);
     }
 
     let smallest: i8 = i8.MIN;
 
-    assert(generator.next_in(smallest..smallest + 1) == smallest);
+    std.testing.assert_equal(&generator.next_in(smallest..smallest + 1), &smallest);
 
     for _ in 0..20
     {
@@ -123,7 +123,11 @@ func random_numbers_of_a_range_can_be_negative()
 func a_random_number_of_an_empty_range_panics()
 {
     let mut generator: std.random.Generator = counting_generator();
-    let number: Result<i32, PanicReport> = catch { yield generator.next_in(4..4); };
+
+    let number: Result<i32, PanicReport> = catch
+    {
+        yield generator.next_in(4..4);
+    };
 
     _ = std.testing.assert_error<i32, PanicReport>(number);
 }
@@ -153,11 +157,11 @@ func shuffling_keeps_every_element()
 
     generator.shuffle(&mut values[..]);
 
-    assert(values == expected);
+    std.testing.assert_equal(&values, &expected);
 
     generator.shuffle(&mut values[..0]);
 
-    assert(values == expected);
+    std.testing.assert_equal(&values, &expected);
 }
 
 /// Returns a generator whose seed has other bits in every word.

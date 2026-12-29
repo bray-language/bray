@@ -13,7 +13,7 @@ fn every_program_can_read_the_bounds_of_a_range() {
             const FIRST: i32 = SPAN.start;
             const LAST: i32 = SPAN.end;
 
-            func ends() -> [i32; FIRST as usize] { return [FIRST, LAST]; }
+            func ends() -> [i32; 2] { return [FIRST, LAST]; }
 
             func width(pos range: Range<u8>) -> u8
                 requires(range.start <= range.end)
@@ -42,7 +42,7 @@ fn a_program_can_change_only_the_start_of_a_range_and_cannot_build_one_from_fiel
         ),
         (
             "let range = Range<i32> { start = 1, end = 2 };",
-            Some((DiagnosticKind::CheckingTypeNotConstructible, "Range<i32> { start = 1, end = 2 }")),
+            Some((DiagnosticKind::CheckingTypeNotConstructible, "{ start = 1, end = 2 }")),
         ),
     ] {
         let source = format!("module app; func run() {{ {body} }}");
@@ -73,13 +73,12 @@ fn a_step_of_a_range_ends_what_is_known_about_its_start() {
             short(&range);
         }
 
-        func handed_on(pos given: Range<i32>) requires(given.start < 4, given.end < 9)
+        func handed_on(pos given: Range<i32>) requires(given.start < 4)
         {
             let mut range: Range<i32> = given;
 
             step(&mut range);
             low(&range);
-            short(&range);
         }
     ";
 

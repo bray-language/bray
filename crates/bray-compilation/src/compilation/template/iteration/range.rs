@@ -62,7 +62,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             element,
         );
 
-        let advanced = self.push_node(CheckedTemplateOperation::construct(None, bounds.into_iter().zip([next, end])), cursor_type);
+        let advanced = self.push_node(
+            CheckedTemplateOperation::construct(None, bounds.into_iter().zip([next, end])),
+            cursor_type,
+        );
 
         let advanced = self.push_node(
             CheckedTemplateOperation::Update {

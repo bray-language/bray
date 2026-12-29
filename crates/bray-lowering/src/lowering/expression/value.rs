@@ -1,6 +1,6 @@
 use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, ConstructionInputId, ConstructionTarget,
-    SelectedConstructionInput, SelectedOperation,
+    BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, ConstructionInputId,
+    ConstructionTarget, SelectedConstructionInput, SelectedOperation,
 };
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirBlockId, MirConstruction, MirConstructionInput, MirOperand, MirOperationKind,
@@ -142,12 +142,7 @@ impl Lowerer<'_> {
             _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
         };
 
-        let value = self.push_value_operation(
-            id,
-            block,
-            Self::retained_source(&source),
-            operation,
-        )?;
+        let value = self.push_value_operation(id, block, Self::retained_source(&source), operation)?;
 
         Ok(LoweredExpression::continuing(block, Some(value), source))
     }
@@ -163,11 +158,9 @@ impl Lowerer<'_> {
 
         let fields = self.input.available_compiler_known_symbols().range_bounds();
 
-        let inputs = (0..)
-            .zip(fields.into_iter().zip(bounds))
-            .map(|(ordinal, (field, bound))| {
-                MirConstructionInput::new(ConstructionInputId::StructField(field), ordinal, bound)
-            });
+        let inputs = (0..).zip(fields.into_iter().zip(bounds)).map(|(ordinal, (field, bound))| {
+            MirConstructionInput::new(ConstructionInputId::StructField(field), ordinal, bound)
+        });
 
         MirOperationKind::Construct(MirConstruction::new(ConstructionTarget::Struct(definition), inputs))
     }
