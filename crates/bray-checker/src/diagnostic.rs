@@ -229,18 +229,20 @@ pub(crate) fn source_condition<C: CheckerRequestContext + ?Sized>(
     let snippet = expression_snippet(request, expression);
 
     let operation = match request.view().expression(expression) {
-        Some(BoundExpression::Binary(_) | BoundExpression::Conversion(_)) => true,
-        // A negative number reads well without parentheses.
-        Some(BoundExpression::Unary(unary)) => {
-            let literal = |operand: &BoundExpressionId| {
-                matches!(request.view().expression(*operand), Some(BoundExpression::Literal(_)))
-            };
-
-            !unary.operands().iter().all(literal)
-        }
+        Some(
+            BoundExpression::Unary(_)
+            | BoundExpression::Binary(_)
+            | BoundExpression::Conversion(_)
+            | BoundExpression::Await(_),
+        ) => true,
         Some(BoundExpression::Structured(structured)) => matches!(
             structured.kind(),
-            BoundStructuredExpressionKind::Range | BoundStructuredExpressionKind::PatternTest
+            BoundStructuredExpressionKind::Range
+                | BoundStructuredExpressionKind::PatternTest
+                | BoundStructuredExpressionKind::Borrow
+                | BoundStructuredExpressionKind::TrustBoundary
+                | BoundStructuredExpressionKind::ResultPropagation
+                | BoundStructuredExpressionKind::Catch
         ),
         _ => false,
     };
