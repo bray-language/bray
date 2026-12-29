@@ -497,12 +497,7 @@ mod tests {
     }
 
     fn dependency_surface(product_name: &str) -> PackageInterfaceSurface {
-        surface(
-            "dependency.package",
-            product_name,
-            [],
-            Some(("run", InterfaceSymbolReference::Local(InterfaceSymbolId::new(2)))),
-        )
+        surface("dependency.package", product_name, [], None)
     }
 
     fn consumer_surface(
