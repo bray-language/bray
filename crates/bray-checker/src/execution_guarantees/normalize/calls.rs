@@ -150,7 +150,7 @@ pub(crate) fn sequence_length(
     let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("SequenceLength")
         .expect("closed sequence length key must be valid");
 
-    let symbol = *known.provider().declaration_symbols().get(&key)?;
+    let symbol = known.provider().untyped_declaration_symbol(&key)?;
 
     let definition =
         bray_symbols::CallableDefinitionId::try_new(symbol).expect("the sequence length declaration is callable");

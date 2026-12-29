@@ -1,6 +1,6 @@
 use bray_declarations::{ContainerId, DeclarationId, DeclarationKind, ModulePartId};
 
-use crate::{CompilerKnownSymbolBuildError, SymbolKind, allocator::SymbolIdCapacityError};
+use crate::{SymbolKind, allocator::SymbolIdCapacityError};
 
 /// A structural failure while constructing an immutable symbol identity graph.
 ///
@@ -8,8 +8,6 @@ use crate::{CompilerKnownSymbolBuildError, SymbolKind, allocator::SymbolIdCapaci
 /// contracts or exhausted compact identity space rather than ordinary source diagnostics.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum SymbolGraphBuildError {
-    /// The generated compiler-known catalog violated its trusted symbol contract.
-    CompilerKnown(CompilerKnownSymbolBuildError),
     /// The number of compilation-wide symbols exceeded the compact ID representation.
     SymbolCapacityExceeded {
         /// The collection index that could not be represented.
@@ -79,9 +77,6 @@ pub enum SymbolGraphBuildError {
 impl std::fmt::Display for SymbolGraphBuildError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::CompilerKnown(error) => {
-                write!(formatter, "compiler-known symbols failed: {error}")
-            }
             Self::SymbolCapacityExceeded { index } => {
                 write!(formatter, "symbol index {index} exceeds compact identity capacity")
             }
@@ -131,29 +126,7 @@ impl std::fmt::Display for SymbolGraphBuildError {
     }
 }
 
-impl std::error::Error for SymbolGraphBuildError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            Self::CompilerKnown(error) => Some(error),
-            Self::SymbolCapacityExceeded { .. }
-            | Self::MissingContainer { .. }
-            | Self::MissingModuleOwner { .. }
-            | Self::MissingModulePath { .. }
-            | Self::MissingModulePart { .. }
-            | Self::MissingContainingDeclaration { .. }
-            | Self::MissingContainingSymbol { .. }
-            | Self::MissingSourceSymbol { .. }
-            | Self::InvalidSourceSymbolKind { .. }
-            | Self::MissingRecoveredModuleAnchor { .. } => None,
-        }
-    }
-}
-
-impl From<CompilerKnownSymbolBuildError> for SymbolGraphBuildError {
-    fn from(error: CompilerKnownSymbolBuildError) -> Self {
-        Self::CompilerKnown(error)
-    }
-}
+impl std::error::Error for SymbolGraphBuildError {}
 
 impl From<SymbolIdCapacityError> for SymbolGraphBuildError {
     fn from(error: SymbolIdCapacityError) -> Self {

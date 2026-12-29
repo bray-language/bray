@@ -356,10 +356,7 @@ impl From<bray_symbols::SymbolGraphBuildError> for FactQueryError {
     #[track_caller]
     fn from(cause: bray_symbols::SymbolGraphBuildError) -> Self {
         match cause {
-            bray_symbols::SymbolGraphBuildError::SymbolCapacityExceeded { index }
-            | bray_symbols::SymbolGraphBuildError::CompilerKnown(
-                bray_symbols::CompilerKnownSymbolBuildError::SymbolCapacityExceeded { index },
-            ) => Self::SymbolCapacity { index },
+            bray_symbols::SymbolGraphBuildError::SymbolCapacityExceeded { index } => Self::SymbolCapacity { index },
             _ => panic!("declaration-backed symbol graph construction failed: {cause:?}"),
         }
     }

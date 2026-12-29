@@ -1,6 +1,5 @@
 mod audit;
 mod availability;
-mod error;
 mod provider;
 mod role;
 mod semantic;
@@ -12,7 +11,6 @@ pub use audit::{
     CompilerKnownTargetProfile,
 };
 pub use availability::AvailableCompilerKnownSymbols;
-pub use error::CompilerKnownSymbolBuildError;
 pub use provider::{CompilerKnownScopeSymbolId, CompilerKnownSymbolProvider};
 pub use role::{
     CompilerKnownIterationProtocol, CompilerKnownOperationContract, CompilerKnownOrderingRepresentation,

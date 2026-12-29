@@ -130,14 +130,7 @@ pub fn available_compiler_known_symbols() -> &'static AvailableCompilerKnownSymb
     // rust-style: allow(global-mutable-state, reason = "the symbols never change, so all tests share one set")
     static SYMBOLS: OnceLock<AvailableCompilerKnownSymbols> = OnceLock::new();
 
-    SYMBOLS.get_or_init(|| {
-        let provider = match CompilerKnownSymbolProvider::build() {
-            Ok(provider) => provider,
-            Err(error) => panic!("test compiler-known provider must build: {error:?}"),
-        };
-
-        Arc::new(provider).available_symbols(|_| true)
-    })
+    SYMBOLS.get_or_init(|| Arc::new(CompilerKnownSymbolProvider::build()).available_symbols(|_| true))
 }
 
 /// Returns the canonical source function key used by cross-crate semantic fixtures.

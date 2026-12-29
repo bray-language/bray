@@ -1,89 +1,53 @@
 use std::collections::BTreeMap;
 
-use bray_compiler_known::{
-    CatalogDeclarationSignature, CatalogDeclarationSurfaceSyntax, CatalogGenericParameter, CatalogGenericParameterKind,
-    CompilerKnownCatalog, CompilerKnownDeclarationDescriptor, CompilerKnownDeclarationId,
-};
+use bray_compiler_known::{CatalogDeclarationSignature, CatalogGenericParameter, CatalogGenericParameterKind};
 
+use super::declaration::CatalogDeclaration;
+use super::implementation::next_symbol_id;
 use crate::allocator::SymbolIdAllocator;
 use crate::build::{declaration_symbol_id, receiver_owner};
 use crate::record::{DeclarationSymbolIdentity, ReceiverParameterSymbol};
 use crate::{
-    AnySymbolId, CompilerKnownSymbolBuildError, ReceiverParameterSymbolId, SymbolKey, SymbolKind, SymbolName,
-    SymbolOrdinal, SymbolOrigin, SynthesizedSymbolKey,
+    AnySymbolId, ReceiverParameterSymbolId, SymbolKey, SymbolKind, SymbolName, SymbolOrdinal, SynthesizedSymbolKey,
 };
 
-use super::support::required_declaration_value;
-
 pub(super) struct CompilerKnownSignatureSymbols {
-    pub(super) declarations: Vec<(CompilerKnownDeclarationId, AnySymbolId, DeclarationSymbolIdentity)>,
+    pub(super) declarations: Vec<(AnySymbolId, DeclarationSymbolIdentity)>,
     pub(super) receivers: Vec<ReceiverParameterSymbol>,
-    pub(super) completion_children: BTreeMap<CompilerKnownDeclarationId, Box<[AnySymbolId]>>,
-}
-
-/// One declaration of the catalog with its syntax and its signature.
-pub(super) struct CatalogDeclaration<'a> {
-    pub(super) descriptor: &'a CompilerKnownDeclarationDescriptor,
-    pub(super) surface: &'a CatalogDeclarationSurfaceSyntax,
-    pub(super) signature: CatalogDeclarationSignature,
-}
-
-/// Returns the declarations of the catalog in its order.
-pub(super) fn catalog_declarations(
-    catalog: &CompilerKnownCatalog,
-) -> Result<Vec<CatalogDeclaration<'_>>, CompilerKnownSymbolBuildError> {
-    catalog
-        .compiler_known_declarations()
-        .iter()
-        .map(|descriptor| {
-            let surface = catalog
-                .declaration_surface(descriptor.surface())
-                .ok_or(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() })?;
-
-            Ok(CatalogDeclaration {
-                descriptor,
-                surface,
-                signature: surface.signature(),
-            })
-        })
-        .collect()
+    /// Each parameter with its declaration, in the order in which the parameters of a declaration are completed.
+    pub(super) children: Vec<(AnySymbolId, AnySymbolId)>,
 }
 
 pub(super) fn allocate_signature_symbols(
-    catalog_declarations: &[CatalogDeclaration<'_>],
-    declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-    declaration_keys: &BTreeMap<CompilerKnownDeclarationId, SymbolKey>,
+    catalog_declarations: &[CatalogDeclaration],
     allocator: &mut SymbolIdAllocator,
-) -> Result<CompilerKnownSignatureSymbols, CompilerKnownSymbolBuildError> {
+) -> CompilerKnownSignatureSymbols {
     let mut declarations = Vec::new();
     let mut receivers = Vec::new();
-    let mut completion_children = BTreeMap::new();
-    let declared_names = declared_names(catalog_declarations, declaration_symbols)?;
+    let mut children = Vec::new();
 
-    for CatalogDeclaration { descriptor, signature, .. } in catalog_declarations {
-        let owner = required_declaration_value(declaration_symbols, descriptor.id()).copied()?;
+    let declared_names = declared_names(catalog_declarations);
+
+    for declaration in catalog_declarations {
+        let CatalogDeclaration {
+            descriptor,
+            symbol: owner,
+            key: owner_key,
+            signature,
+            ..
+        } = declaration;
 
         if owner.kind() == SymbolKind::TrustedCapability {
             continue;
         }
 
-        let owner_key = required_declaration_value(declaration_keys, descriptor.id())?;
-
-        let children = signature_children(signature, &declared_names);
-        let origin = declaration_origin(descriptor.implementation_hook().is_some());
-
+        // The receiver is completed after the generic parameters and before the others.
         let mut generic_children = Vec::new();
-        let mut callable_children = Vec::new();
-        let mut predicate_children = Vec::new();
+        let mut other_children = Vec::new();
 
-        for child in children {
-            let SignatureChild { kind, ordinal, name } = child;
-
-            let raw_id = allocator.next()?;
-
-            let Some(symbol) = declaration_symbol_id(raw_id, kind.symbol_kind()) else {
-                return Err(CompilerKnownSymbolBuildError::InvalidDeclarationSurface { declaration: descriptor.id() });
-            };
+        for SignatureChild { kind, ordinal, name } in signature_children(signature, &declared_names) {
+            let symbol = declaration_symbol_id(next_symbol_id(allocator), kind.symbol_kind())
+                .expect("the kind of a parameter has symbols of its own");
 
             // Each child key owns the shared immutable identity of its declaration owner.
             let key = SymbolKey::synthesized(kind.key(owner_key.clone(), ordinal));
@@ -91,15 +55,19 @@ pub(super) fn allocate_signature_symbols(
             let identity = match name {
                 Some(name) => DeclarationSymbolIdentity::compiler_known_parameter(
                     key,
-                    owner,
+                    *owner,
                     descriptor.id(),
                     descriptor.surface(),
-                    origin,
+                    declaration.origin(),
                     name,
                 ),
-                None => {
-                    DeclarationSymbolIdentity::compiler_known(key, owner, descriptor.id(), descriptor.surface(), origin)
-                }
+                None => DeclarationSymbolIdentity::compiler_known(
+                    key,
+                    *owner,
+                    descriptor.id(),
+                    descriptor.surface(),
+                    declaration.origin(),
+                ),
             };
 
             match kind {
@@ -107,63 +75,33 @@ pub(super) fn allocate_signature_symbols(
                 | SignatureChildKind::GenericConst
                 | SignatureChildKind::InferredType
                 | SignatureChildKind::InferredConst => generic_children.push(symbol),
-                SignatureChildKind::Callable => callable_children.push(symbol),
-                SignatureChildKind::Predicate => predicate_children.push(symbol),
+                SignatureChildKind::Callable | SignatureChildKind::Predicate => other_children.push(symbol),
             }
 
-            declarations.push((descriptor.id(), symbol, identity));
+            declarations.push((symbol, identity));
         }
 
-        let mut receiver = None;
-
-        if let Some(callable) = receiver_owner(owner, signature.is_static()) {
-            let id = ReceiverParameterSymbolId::from_symbol_id(allocator.next()?);
+        let receiver = receiver_owner(*owner, signature.is_static()).map(|callable| {
+            let id = ReceiverParameterSymbolId::from_symbol_id(next_symbol_id(allocator));
 
             // The receiver key independently owns the same immutable declaration identity.
             let key = SymbolKey::synthesized(SynthesizedSymbolKey::receiver_parameter(owner_key.clone()));
 
             receivers.push(ReceiverParameterSymbol::new(id, key, callable));
 
-            receiver = Some(AnySymbolId::from(id));
-        }
+            AnySymbolId::from(id)
+        });
 
-        generic_children.extend(receiver);
-        generic_children.extend(callable_children);
-        generic_children.extend(predicate_children);
-
-        if !generic_children.is_empty() {
-            completion_children.insert(descriptor.id(), generic_children.into_boxed_slice());
-        }
-    }
-
-    Ok(CompilerKnownSignatureSymbols { declarations, receivers, completion_children })
-}
-
-pub(super) fn order_completion_children(
-    mut completion_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
-    signature_children: BTreeMap<AnySymbolId, Box<[AnySymbolId]>>,
-) -> BTreeMap<AnySymbolId, Box<[AnySymbolId]>> {
-    for (owner, signature_children) in signature_children {
-        let nested_children = match completion_children.remove(&owner) {
-            Some(children) => children,
-            None => Box::new([]),
-        };
-
-        let mut ordered = Vec::with_capacity(nested_children.len());
-
-        ordered.extend(signature_children.iter().copied());
-
-        ordered.extend(
-            nested_children
-                .iter()
-                .copied()
-                .filter(|child| !signature_children.contains(child)),
+        children.extend(
+            generic_children
+                .into_iter()
+                .chain(receiver)
+                .chain(other_children)
+                .map(|child| (child, *owner)),
         );
-
-        completion_children.insert(owner, ordered.into_boxed_slice());
     }
 
-    completion_children
+    CompilerKnownSignatureSymbols { declarations, receivers, children }
 }
 
 #[derive(Clone)]
@@ -286,29 +224,16 @@ fn signature_children(
 }
 
 /// Maps the name of every declaration to its generic parameters.
-fn declared_names<'a>(
-    catalog_declarations: &'a [CatalogDeclaration<'_>],
-    declaration_symbols: &BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
-) -> Result<BTreeMap<SymbolName, &'a [CatalogGenericParameter]>, CompilerKnownSymbolBuildError> {
-    let mut names = BTreeMap::new();
-
-    for CatalogDeclaration { descriptor, surface, signature } in catalog_declarations {
-        let symbol = required_declaration_value(declaration_symbols, descriptor.id()).copied()?;
-
-        if let Some(name) = super::lookup::member_name(surface, symbol.kind()) {
-            names.insert(name, signature.generic_parameters());
-        }
-    }
-
-    Ok(names)
-}
-
-const fn declaration_origin(has_implementation_hook: bool) -> SymbolOrigin {
-    if has_implementation_hook {
-        SymbolOrigin::CompilerProvided
-    } else {
-        SymbolOrigin::CompilerKnown
-    }
+fn declared_names(catalog_declarations: &[CatalogDeclaration]) -> BTreeMap<SymbolName, &[CatalogGenericParameter]> {
+    catalog_declarations
+        .iter()
+        .filter_map(|CatalogDeclaration { surface, symbol, signature, .. }| {
+            Some((
+                super::lookup::member_name(surface, symbol.kind())?,
+                signature.generic_parameters(),
+            ))
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -327,10 +252,7 @@ mod tests {
     /// The heading `ArrayMoveCursor<T, N>(FiniteIterator)` writes a type and a constant alike.
     #[test]
     fn inferred_parameters_take_the_category_that_the_named_declaration_gives_them() {
-        let provider = match CompilerKnownSymbolProvider::build() {
-            Ok(provider) => provider,
-            Err(error) => panic!("generated compiler-known symbols should build: {error:?}"),
-        };
+        let provider = CompilerKnownSymbolProvider::build();
 
         let Some(implementation) = provider.declaration_symbol::<NamedTraitImplementationSymbolId>(&declaration_key(
             "ArrayMoveCursorFiniteImplementation",
@@ -356,10 +278,7 @@ mod tests {
 
     #[test]
     fn generated_signature_children_follow_direct_declaration_lists_only() {
-        let provider = match CompilerKnownSymbolProvider::build() {
-            Ok(provider) => provider,
-            Err(error) => panic!("generated compiler-known symbols should build: {error:?}"),
-        };
+        let provider = CompilerKnownSymbolProvider::build();
 
         let Some(pointer) = provider.declaration_symbol::<StructSymbolId>(&declaration_key("DataPointer")) else {
             panic!("DataPointer should have a struct symbol");
