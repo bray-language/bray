@@ -2,12 +2,10 @@ use bray_codegen::{CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
 use inkwell::AtomicOrdering;
 use inkwell::IntPredicate;
-use inkwell::types::BasicTypeEnum;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
-use super::super::support::{integer_constant, llvm};
-use crate::translation::clear_storage;
+use super::super::support::llvm;
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(in super::super) fn translate_text(
