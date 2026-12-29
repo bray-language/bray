@@ -350,7 +350,8 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `uses-clause`                          | `callables.md`               | `uses(raw_memory)`                                             |
 | `borrows-clause`                       | `ownership-and-borrowing.md` | `borrows(first, second)`                                       |
 | `writes-clause`                        | `callables.md`               | `writes(counter.value, log.length)`                            |
-| `access-path-sequence`                 | `callables.md`               | `writes(counter.value, log.length)`                            |
+| `write-entry-sequence`                 | `callables.md`               | `writes(counter.value, log.length)`                            |
+| `write-entry`                          | `callables.md`               | `writes(counter.value, static, external)`                      |
 | `dependency-entry-sequence`            | `ownership-and-borrowing.md` | `borrows(first, second)`                                       |
 | `dependency-entry`                     | `ownership-and-borrowing.md` | `borrows(&item.name)`                                          |
 | `predicate-expression-sequence`        | `contracts-and-trust.md`     | `requires(length <= capacity, requested <= capacity - length)` |

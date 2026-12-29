@@ -2409,6 +2409,10 @@ const NOTE_NAME_CHANGED_STORAGE: &[MessageTemplatePart] = &[MessageTemplatePart:
     "Name the changed storage in the declaration's `writes(...)` clause, or change a local copy instead.",
 )];
 
+const NOTE_ALLOW_UNLIMITED_CODE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Code without a `writes(...)` clause can change every static and `external`. Add `static` and `external` to the declaration's clause, or give the code that runs here a clause.",
+)];
+
 const NOTE_STATE_CONDITION_WITHOUT_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "State the condition without calling a predicate or function that leads back to it, for example by writing out that part of the condition directly.",
 )];
@@ -2795,6 +2799,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::RemoveUncheckableAssertion
         | DiagnosticNoteKind::StatePortableCondition
         | DiagnosticNoteKind::NameChangedStorage
+        | DiagnosticNoteKind::AllowUnlimitedCode
         | DiagnosticNoteKind::StateConditionWithoutCycle
         | DiagnosticNoteKind::DeclareTrustedCapability
         | DiagnosticNoteKind::NameArgument
@@ -4065,7 +4070,10 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::KeepIsolatedStorageUnreached
         | DiagnosticNoteKind::VouchInTrustedPostcondition
         | DiagnosticNoteKind::PassIsolatedStorage
-        | DiagnosticNoteKind::RequireStatedIsolation => dependency_note_template(kind),
+        | DiagnosticNoteKind::RequireStatedIsolation
+        | DiagnosticNoteKind::EscapingStorageDependencyResolution
+        | DiagnosticNoteKind::NameChangedStorage
+        | DiagnosticNoteKind::AllowUnlimitedCode => dependency_note_template(kind),
         DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::EndStaticAnywhere
@@ -4113,9 +4121,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RebuildRetainedProduct => product_note_template(kind),
         DiagnosticNoteKind::CallbackStateRequirements => MessageTemplate::new(NOTE_CALLBACK_STATE_REQUIREMENTS),
         DiagnosticNoteKind::InterfaceDependencyContext => MessageTemplate::new(NOTE_INTERFACE_DEPENDENCY_CONTEXT),
-        DiagnosticNoteKind::EscapingStorageDependencyResolution => {
-            MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
-        }
         DiagnosticNoteKind::AsynchronousCallableRequired => MessageTemplate::new(NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED),
         DiagnosticNoteKind::WrapMethodInLambda => MessageTemplate::new(NOTE_WRAP_METHOD_IN_LAMBDA),
         DiagnosticNoteKind::NameOverloadedFunction => MessageTemplate::new(NOTE_NAME_OVERLOADED_FUNCTION),
@@ -4146,7 +4151,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RemoveAssertionUnderTotal
         | DiagnosticNoteKind::RemoveUncheckableAssertion => promise_note_template(kind),
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
-        DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
         DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
@@ -4588,6 +4592,11 @@ const fn requirement_note_template(kind: DiagnosticNoteKind) -> MessageTemplate 
 const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
         DiagnosticNoteKind::BorrowMentionedInput => MessageTemplate::new(NOTE_BORROW_MENTIONED_INPUT),
+        DiagnosticNoteKind::EscapingStorageDependencyResolution => {
+            MessageTemplate::new(NOTE_ESCAPING_STORAGE_DEPENDENCY_RESOLUTION)
+        }
+        DiagnosticNoteKind::NameChangedStorage => MessageTemplate::new(NOTE_NAME_CHANGED_STORAGE),
+        DiagnosticNoteKind::AllowUnlimitedCode => MessageTemplate::new(NOTE_ALLOW_UNLIMITED_CODE),
         DiagnosticNoteKind::RemoveOutsideWrite => MessageTemplate::new(NOTE_REMOVE_OUTSIDE_WRITE),
         DiagnosticNoteKind::BorrowEntryShared => MessageTemplate::new(NOTE_BORROW_ENTRY_SHARED),
         DiagnosticNoteKind::NameOwnedEntryValue => MessageTemplate::new(NOTE_NAME_OWNED_ENTRY_VALUE),

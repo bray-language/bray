@@ -122,6 +122,13 @@ func bump_root(pos tree: &mut Tree)
     tree.root.*.count += 1;
 }
 
+func count_call(pos counter: &mut Counter, action: &func())
+    writes(counter.value, static, external)
+{
+    counter.value += 1;
+    action.*();
+}
+
 async func fetch(pos request: Request) -> Result<Response, FetchError>
     requires(network_execution())
 {
@@ -179,7 +186,7 @@ async func execution_forms(pos request: Request, pos pointer: DataPointer<u8>) -
 }
 ```
 
-`writes(...)` lists the storage a call can change that its caller can reach, and `writes()` states that it changes none. An entry can name fields and [target paths](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#target-paths): `writes(tree.root.*)` lets `bump_root` change the node that `tree.root` owns, but not the box in `tree.root` or any other field of `tree`. For `counter: &mut Counter`, `writes(counter)` and `writes(counter.*)` allow the same changes. An async call produces an inactive `Future<T>` whose execution obligations remain attached to it. `const` exposes constant-evaluation eligibility, while `trusted` and `uses(...)` describe exact trusted declaration and implementation capability boundaries. Variadic syntax follows at least one fixed parameter on an extern trusted function or ABI-qualified callable type, with positional trailing arguments and the selected ABI's promotions. Callable declarations are public by default. External use of [`internal`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/visibility-and-paths.md) behavior requires path-specific acknowledgement. `uses(...)` lists trusted capabilities, not ordinary safe mutation, allocation, or I/O.
+`writes(...)` lists the storage a call can change that its caller can reach, and `writes()` states that it changes none. An entry can name fields and [target paths](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/path-expressions.md#target-paths): `writes(tree.root.*)` lets `bump_root` change the node that `tree.root` owns, but not the box in `tree.root` or any other field of `tree`. The entry `static` stands for every static, so a declaration with `writes(self.count, static, external)` can call code without a clause and still limits what a call changes through its inputs. For `counter: &mut Counter`, `writes(counter)` and `writes(counter.*)` allow the same changes. An async call produces an inactive `Future<T>` whose execution obligations remain attached to it. `const` exposes constant-evaluation eligibility, while `trusted` and `uses(...)` describe exact trusted declaration and implementation capability boundaries. Variadic syntax follows at least one fixed parameter on an extern trusted function or ABI-qualified callable type, with positional trailing arguments and the selected ABI's promotions. Callable declarations are public by default. External use of [`internal`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/visibility-and-paths.md) behavior requires path-specific acknowledgement. `uses(...)` lists trusted capabilities, not ordinary safe mutation, allocation, or I/O.
 
 ### Generics and explicit overloads
 

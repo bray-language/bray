@@ -273,7 +273,10 @@ fn a_conversion_keeps_the_write_set_within_the_target() {
         ("sets", "", true),
         ("sets", "writes(right)", false),
         ("anything", "writes(left, right)", false),
-        ("anything", "writes(left, right, external)", true),
+        ("anything", "writes(left, right, external)", false),
+        ("anything", "writes(left, right, static)", false),
+        ("anything", "writes(left, right, static, external)", true),
+        ("anything", "writes(left, static, external)", false),
         ("quiet", "writes()", true),
     ] {
         let source = format!(

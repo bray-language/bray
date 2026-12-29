@@ -81,7 +81,7 @@ impl Compilation {
             if let Entry::Vacant(entry) = changes.entry(ty) {
                 let effects = self.end_effects_besides(calls, ty, ValueEnding::Whole, checked, known, cancellation)?;
 
-                entry.insert(if effects.changes_outside {
+                entry.insert(if effects.changes_other_storage() {
                     EndChanges::Anything
                 } else if effects.releases_memory {
                     EndChanges::OwnedMemory

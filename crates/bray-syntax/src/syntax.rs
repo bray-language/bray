@@ -51,7 +51,8 @@ pub use contract::{
     BorrowsClauseSyntax, BorrowsClauseSyntaxBuilder, DependencyEntrySyntax, DependencyEntrySyntaxBuilder,
     EnsuresClauseSyntax, EnsuresClauseSyntaxBuilder, RequiresClauseSyntax, RequiresClauseSyntaxBuilder,
     StaticTypeOperandSyntax, TraitSatisfactionConstraintSyntax, TypeEqualityConstraintSyntax, UsesClauseSyntax,
-    UsesClauseSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder, WritesClauseSyntax, WritesClauseSyntaxBuilder,
+    UsesClauseSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder, WriteEntrySyntax, WriteEntrySyntaxBuilder,
+    WritesClauseSyntax, WritesClauseSyntaxBuilder,
 };
 pub use directive::{
     AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, CopyDirectiveSyntax, CopyDirectiveSyntaxBuilder,

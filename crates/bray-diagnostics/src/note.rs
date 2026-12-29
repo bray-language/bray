@@ -370,6 +370,8 @@ define_diagnostic_categories! {
     StatePortableCondition,
     /// Name the changed storage in the write set, or change a local copy.
     NameChangedStorage,
+    /// Allow a change of every static and `external`, or limit the code that runs.
+    AllowUnlimitedCode,
     /// State a condition without a predicate that leads back to it.
     StateConditionWithoutCycle,
     /// Declare the trusted capability, which the note names, in `uses(...)`.
@@ -662,6 +664,7 @@ impl DiagnosticNoteKind {
             Self::RemoveUncheckableAssertion => "remove_uncheckable_assertion",
             Self::StatePortableCondition => "state_portable_condition",
             Self::NameChangedStorage => "name_changed_storage",
+            Self::AllowUnlimitedCode => "allow_unlimited_code",
             Self::StateConditionWithoutCycle => "state_condition_without_cycle",
             Self::DeclareTrustedCapability => "declare_trusted_capability",
             Self::AddTrustBoundary => "add_trust_boundary",
