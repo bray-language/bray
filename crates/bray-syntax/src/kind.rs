@@ -257,6 +257,12 @@ pub enum SyntaxKind {
     StructFieldInitializer,
     /// Literal expression.
     LiteralExpression,
+    /// Template literal.
+    TemplateExpression,
+    /// Value of a template literal with its braces.
+    TemplateValue,
+    /// Formatting options of a value in a template literal.
+    TemplateOptions,
     /// Unit expression.
     UnitExpression,
     /// Absence expression.
@@ -367,6 +373,12 @@ pub enum SyntaxKind {
     CharacterLiteralToken,
     StringLiteralToken,
     ByteStringLiteralToken,
+    /// Prefix and opening quotes of a template literal.
+    TemplateStartToken,
+    /// Fixed text of a template literal between its quotes and values.
+    TemplateTextToken,
+    /// Closing quotes of a template literal.
+    TemplateEndToken,
     AsKeyword,
     AssertKeyword,
     AsyncKeyword,
@@ -653,6 +665,9 @@ impl SyntaxKind {
                 | Self::StructConstructionBody
                 | Self::StructFieldInitializer
                 | Self::LiteralExpression
+                | Self::TemplateExpression
+                | Self::TemplateValue
+                | Self::TemplateOptions
                 | Self::UnitExpression
                 | Self::AbsenceExpression
                 | Self::GroupedExpression
@@ -1027,6 +1042,9 @@ impl SyntaxKind {
             Self::StructConstructionBody => "struct_construction_body",
             Self::StructFieldInitializer => "struct_field_initializer",
             Self::LiteralExpression => "literal_expression",
+            Self::TemplateExpression => "template_expression",
+            Self::TemplateValue => "template_value",
+            Self::TemplateOptions => "template_options",
             Self::UnitExpression => "unit_expression",
             Self::AbsenceExpression => "absence_expression",
             Self::GroupedExpression => "grouped_expression",
@@ -1087,6 +1105,9 @@ impl SyntaxKind {
             Self::CharacterLiteralToken => "character_literal_token",
             Self::StringLiteralToken => "string_literal_token",
             Self::ByteStringLiteralToken => "byte_string_literal_token",
+            Self::TemplateStartToken => "template_start_token",
+            Self::TemplateTextToken => "template_text_token",
+            Self::TemplateEndToken => "template_end_token",
             Self::AsKeyword => "as_keyword",
             Self::AssertKeyword => "assert_keyword",
             Self::AsyncKeyword => "async_keyword",
@@ -1348,6 +1369,9 @@ mod tests {
         assert!(SyntaxKind::StructConstructionBody.is_node());
         assert!(SyntaxKind::StructFieldInitializer.is_node());
         assert!(SyntaxKind::LiteralExpression.is_node());
+        assert!(SyntaxKind::TemplateExpression.is_node());
+        assert!(SyntaxKind::TemplateValue.is_node());
+        assert!(SyntaxKind::TemplateOptions.is_node());
         assert!(SyntaxKind::UnitExpression.is_node());
         assert!(SyntaxKind::AbsenceExpression.is_node());
         assert!(SyntaxKind::GroupedExpression.is_node());

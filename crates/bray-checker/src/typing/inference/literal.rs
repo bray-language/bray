@@ -179,7 +179,8 @@ const fn literal_numeric_kind(literal: BoundLiteralKind) -> Option<NumericRepres
         BoundLiteralKind::Boolean
         | BoundLiteralKind::Character
         | BoundLiteralKind::String
-        | BoundLiteralKind::ByteString => None,
+        | BoundLiteralKind::ByteString
+        | BoundLiteralKind::TemplateText { .. } => None,
     }
 }
 

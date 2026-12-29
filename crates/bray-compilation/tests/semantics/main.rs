@@ -158,6 +158,7 @@ mod storage_plans;
 mod structural_patterns;
 mod target_paths;
 mod task_borrows;
+mod template_literals;
 mod terminal_destructor;
 mod text_literals;
 mod total_function_values;

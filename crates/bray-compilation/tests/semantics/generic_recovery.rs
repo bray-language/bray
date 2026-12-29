@@ -1,4 +1,4 @@
-use crate::test_support::compilation;
+use crate::test_support::{compilation, diagnostic_kinds};
 use bray_compilation::Compilation;
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -69,6 +69,20 @@ fn generic_calls_reject_excess_explicit_arguments() {
     let application = compilation_calling_identity("identity<bool, bool>(true)");
 
     assert_goal_state_diagnostic_kind(application.check_diagnostics(), DiagnosticKind::CheckingIncompatibleCandidate);
+}
+
+#[test]
+fn a_broken_argument_of_a_generic_call_is_the_only_error() {
+    for call in [
+        "identity(1 +)",
+        "identity(identity(1 +))",
+        "identity<bool>(true &&)",
+    ] {
+        let application = compilation_calling_identity(call);
+        let kinds = diagnostic_kinds(application.check_diagnostics());
+
+        assert_eq!(kinds, [DiagnosticKind::SyntaxExpectedExpression], "{call}");
+    }
 }
 
 #[test]

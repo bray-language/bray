@@ -8,8 +8,8 @@ use bray_compiler_known::{
 };
 
 use crate::{
-    AnySymbolId, ExactSymbolId, ExternalSymbolKey, ImportedSymbolSkeleton, ModulePathKey, PackageIdentity, SymbolName,
-    SymbolOrdinal, catalog_declaration_symbol_kind,
+    AnySymbolId, ExternalSymbolKey, ImportedSymbolSkeleton, ModulePathKey, PackageIdentity, SymbolName, SymbolOrdinal,
+    catalog_declaration_symbol_kind,
 };
 
 /// One exact association between a recognition descriptor and an ordinary imported declaration.
@@ -101,13 +101,11 @@ impl RecognizedStandardLibraryDeclarations {
         self.symbol_descriptors.get(&symbol).copied()
     }
 
-    /// Returns a recognized declaration by stable catalog key and exact symbol category.
-    pub fn declaration_symbol<I: ExactSymbolId>(&self, key: &RecognizedStandardLibraryDeclarationKey) -> Option<I> {
+    /// Returns a recognized declaration by stable catalog key.
+    pub fn declaration_symbol(&self, key: &RecognizedStandardLibraryDeclarationKey) -> Option<AnySymbolId> {
         let descriptor = COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration_by_key(key)?;
 
-        let symbol = self.descriptor_symbols.get(&descriptor.id()).copied()?;
-
-        I::try_from_any(symbol)
+        self.descriptor_symbols.get(&descriptor.id()).copied()
     }
 }
 
@@ -197,7 +195,7 @@ mod tests {
     use crate::imported::test_support::{
         build_skeleton, interface_fixture_at_module, interface_fixture_with_lookup, package_identity,
     };
-    use crate::{AnySymbolId, FunctionSymbolId, StructSymbolId, SymbolKind, SymbolOrigin, SymbolProvider};
+    use crate::{AnySymbolId, FunctionSymbolId, SymbolKind, SymbolOrigin, SymbolProvider};
 
     #[test]
     fn exact_imported_identity_is_recognized_without_changing_the_symbol() {
@@ -230,8 +228,8 @@ mod tests {
         assert_eq!(recognized.imported(), imported.as_ref());
 
         assert_eq!(
-            recognized.declaration_symbol::<StructSymbolId>(&recognized_key("StandardTruncateTo")),
-            None
+            recognized.declaration_symbol(&recognized_key("StandardTruncateTo")),
+            Some(function.into())
         );
     }
 
@@ -250,9 +248,7 @@ mod tests {
 
         assert_eq!(
             imported.symbol_by_external_key(&function_key),
-            recognized
-                .declaration_symbol::<FunctionSymbolId>(descriptor.key())
-                .map(AnySymbolId::from)
+            recognized.declaration_symbol(descriptor.key())
         );
     }
 
@@ -282,11 +278,11 @@ mod tests {
 
         let key = recognized_key("StandardTruncateTo");
 
-        let Some(symbol) = recognized.declaration_symbol::<FunctionSymbolId>(&key) else {
+        let Some(symbol) = recognized.declaration_symbol(&key) else {
             panic!("selected standard-library identity must resolve");
         };
 
-        assert_eq!(imported.symbol_by_external_key(&standard_key), Some(symbol.into()));
+        assert_eq!(imported.symbol_by_external_key(&standard_key), Some(symbol));
 
         let Some(imitation) = imported.symbol_by_external_key(&imitation_key) else {
             panic!("same-shaped user declaration must remain imported");

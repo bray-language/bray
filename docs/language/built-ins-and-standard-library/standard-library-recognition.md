@@ -24,7 +24,9 @@ declarations, and public API compatibility.
 A recognized trait implementation participates in the
 [coherence domain](../types/implementations.md#trait-coherence) of every package that depends on the standard library,
 without a `using` declaration. A source implementation therefore can't have its exact coherence key. Every trait
-implementation that the standard library declares for a scalar type or for `string` is recognized.
+implementation that the standard library declares for a scalar type or for `string` is recognized. So are the ones that
+print a [template literal](../expressions/literal-expressions.md#template-literals) or make a `string` of it. Those for
+the types of its values follow the ordinary rules.
 
 If the relevant standard-library declaration is not visible, a source reference to it is rejected by ordinary name
 resolution.

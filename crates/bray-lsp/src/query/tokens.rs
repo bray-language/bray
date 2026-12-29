@@ -225,9 +225,12 @@ const fn syntax_token_type(kind: SyntaxKind) -> Option<u32> {
     }
 
     match kind {
-        SyntaxKind::StringLiteralToken | SyntaxKind::ByteStringLiteralToken | SyntaxKind::CharacterLiteralToken => {
-            Some(16)
-        }
+        SyntaxKind::StringLiteralToken
+        | SyntaxKind::TemplateStartToken
+        | SyntaxKind::TemplateTextToken
+        | SyntaxKind::TemplateEndToken
+        | SyntaxKind::ByteStringLiteralToken
+        | SyntaxKind::CharacterLiteralToken => Some(16),
         SyntaxKind::DecimalIntegerLiteralToken
         | SyntaxKind::BinaryIntegerLiteralToken
         | SyntaxKind::HexadecimalIntegerLiteralToken
@@ -405,6 +408,32 @@ mod tests {
         assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 11));
         assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 13));
         assert!(tokens.data.as_chunks::<5>().0.iter().any(|token| token[3] == 15));
+    }
+
+    #[test]
+    fn the_values_of_a_template_have_their_own_tokens() {
+        let document = document("module app;\nfunc run() { let text = f\"a {1} b\"; }\n");
+        let cancellation = CancellationToken::new();
+
+        let tokens = semantic_tokens(&document, &cancellation, true)
+            .unwrap_or_else(|error| panic!("semantic tokens should complete: {error:?}"));
+
+        let literals = absolute_tokens(&tokens.data)
+            .into_iter()
+            .filter(|token| token.0 == 1 && token.1 >= 24)
+            .map(|(_, start, length, kind)| (start, length, kind))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            literals,
+            [
+                (24, 2, 16),
+                (26, 2, 16),
+                (29, 1, 17),
+                (31, 2, 16),
+                (33, 1, 16)
+            ]
+        );
     }
 
     #[test]

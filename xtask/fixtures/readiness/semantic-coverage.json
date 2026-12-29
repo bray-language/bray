@@ -70,7 +70,7 @@
       "production": [{ "path": "crates/bray-compilation/src/compilation/implementation/coherence.rs", "item": "Compilation::implementation_coherence_diagnostics" }],
       "diagnostic_source_tests": ["exact_and_generic_implementation_overlap_is_reported_at_each_declaration"],
       "valid_source_tests": ["source_headers_retain_target_dependencies_for_applicability"],
-      "boundary_tests": ["dependency_interfaces_do_not_contribute_or_get_demanded"],
+      "boundary_tests": ["the_implementations_of_a_package_without_a_using_do_not_participate"],
       "published": [{ "path": "crates/bray-symbols/src/semantic/implementation/candidate.rs", "item": "ImplementationCoherenceEvidence" }]
     },
     {

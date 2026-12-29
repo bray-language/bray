@@ -3,8 +3,8 @@ use bray_source::{
     SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceSnapshot, SourceVersion, leading_utf8_bom_len,
 };
 use bray_syntax::{
-    MULTILINE_STRING_QUOTES, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken, SyntaxTrivia,
-    SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
+    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken, SyntaxTrivia, SyntaxWalkControl,
+    SyntaxWalkEvent, walk_source_unit,
 };
 
 use super::block::BlockParagraphs;
@@ -118,11 +118,11 @@ pub fn format_source_unit(
     Ok(FormattedSource { text, changed })
 }
 
-struct Formatter<'configuration> {
-    configuration: &'configuration FormatterConfiguration,
-    writer: FormatWriter,
-    nodes: Vec<SyntaxKind>,
-    previous: PreviousToken,
+pub(super) struct Formatter<'configuration> {
+    pub(super) configuration: &'configuration FormatterConfiguration,
+    pub(super) writer: FormatWriter,
+    pub(super) nodes: Vec<SyntaxKind>,
+    pub(super) previous: PreviousToken,
     source_space_pending: bool,
     source_line_breaks_pending: u8,
     headers: Headers,
@@ -139,7 +139,7 @@ struct CompactMatchArm {
 }
 
 impl<'configuration> Formatter<'configuration> {
-    fn new(
+    pub(super) fn new(
         line_ending: &'static str,
         ends_with_line_break: bool,
         configuration: &'configuration FormatterConfiguration,
@@ -166,7 +166,7 @@ impl<'configuration> Formatter<'configuration> {
         }
     }
 
-    fn visit(&mut self, event: SyntaxWalkEvent<'_>) -> SyntaxWalkControl {
+    pub(super) fn visit(&mut self, event: SyntaxWalkEvent<'_>) -> SyntaxWalkControl {
         match event {
             SyntaxWalkEvent::EnterNode(node) => self.enter_node(node),
             SyntaxWalkEvent::Token(token) => self.write_token(&token.to_token()),
@@ -175,10 +175,18 @@ impl<'configuration> Formatter<'configuration> {
     }
 
     fn enter_node(&mut self, node: SyntaxNodeView<'_>) -> SyntaxWalkControl {
-        if node.kind() == SyntaxKind::SkippedSyntax {
-            self.write_skipped_syntax(node);
+        match node.kind() {
+            SyntaxKind::SkippedSyntax => {
+                self.write_skipped_syntax(node);
 
-            return SyntaxWalkControl::SkipChildren;
+                return SyntaxWalkControl::SkipChildren;
+            }
+            SyntaxKind::TemplateExpression => {
+                self.write_template(node);
+
+                return SyntaxWalkControl::SkipChildren;
+            }
+            _ => {}
         }
 
         if leading_separation_rule(node.kind(), self.nodes.last().copied(), self.previous.kind)
@@ -240,7 +248,7 @@ impl<'configuration> Formatter<'configuration> {
     }
 
     fn exit_node(&mut self, node: SyntaxNodeView<'_>) -> SyntaxWalkControl {
-        if node.kind() == SyntaxKind::SkippedSyntax {
+        if matches!(node.kind(), SyntaxKind::SkippedSyntax | SyntaxKind::TemplateExpression) {
             return SyntaxWalkControl::Continue;
         }
 
@@ -334,14 +342,7 @@ impl<'configuration> Formatter<'configuration> {
             }
         }
 
-        if kind == SyntaxKind::StringLiteralToken
-            && token.text().starts_with(MULTILINE_STRING_QUOTES)
-            && self.configuration.is_enabled(FormatterRule::Indentation)
-        {
-            self.writer.write_multiline_string(token.text());
-        } else {
-            self.writer.write(token.text());
-        }
+        self.write_token_text(token);
 
         // A group ends at its closing delimiter, so line breaks around a
         // trailing comment cannot break the group.
@@ -374,7 +375,7 @@ impl<'configuration> Formatter<'configuration> {
         SyntaxWalkControl::Continue
     }
 
-    fn prepare_token(
+    pub(super) fn prepare_token(
         &mut self,
         kind: SyntaxKind,
         operator_is_prefix: bool,
@@ -654,7 +655,7 @@ impl<'configuration> Formatter<'configuration> {
         }
     }
 
-    fn write_trivia<'token>(&mut self, trivia: impl Iterator<Item = SyntaxTrivia<'token>>) {
+    pub(super) fn write_trivia<'token>(&mut self, trivia: impl Iterator<Item = SyntaxTrivia<'token>>) {
         let mut line_breaks = 0_u8;
         let mut last_comment = None;
 
@@ -731,7 +732,7 @@ impl<'configuration> Formatter<'configuration> {
         self.source_line_breaks_pending = 0;
     }
 
-    fn finish(self) -> String {
+    pub(super) fn finish(self) -> String {
         self.writer.finish()
     }
 

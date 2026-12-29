@@ -12,6 +12,7 @@ mod missing;
 mod operator;
 mod postfix;
 mod primary;
+mod template;
 mod type_form;
 
 #[cfg(test)]

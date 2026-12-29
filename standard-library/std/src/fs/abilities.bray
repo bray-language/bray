@@ -163,11 +163,7 @@ impl OpenOptionsFormat = OpenOptions(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: std.format.ByteSink = std.format.ByteSink();
-
-        _ = text.write(file_access_text(&self.access).as_bytes());
-        _ = text.write(", ".as_bytes());
-        _ = text.write(file_creation_text(&self.creation).as_bytes());
+        let text = f"{file_access_text(&self.access)}, {file_creation_text(&self.creation)}".to_string();
 
         return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
     }
@@ -201,18 +197,11 @@ impl FileMetadataFormat = FileMetadata(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: std.format.ByteSink = std.format.ByteSink();
-        let plain: std.format.Options = std.format.Options();
-
-        _ = text.write(file_kind_text(&self.kind).as_bytes());
-        _ = text.write(", ".as_bytes());
-        _ = self.bytes(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
-        _ = text.write(" bytes".as_bytes());
+        let mut text = f"{file_kind_text(&self.kind)}, {self.bytes} bytes".to_string();
 
         if let ?modified = self.modified
         {
-            _ = text.write(", modified ".as_bytes());
-            _ = modified(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
+            text = f"{text}, modified {modified}".to_string();
         }
 
         return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);

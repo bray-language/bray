@@ -172,7 +172,11 @@ impl<'unit> BoundUnitView<'unit> {
     pub fn is_callee(self, id: BoundExpressionId) -> bool {
         self.expression_parent(id)
             .and_then(|parent| self.expression(parent))
-            .is_some_and(|parent| matches!(parent, BoundExpression::Call(call) if call.callee() == id))
+            .is_some_and(|parent| match parent {
+                BoundExpression::Call(call) => call.callee() == id,
+                BoundExpression::ErrorCall(call) => call.callee() == id,
+                _ => false,
+            })
     }
 
     /// Returns one committed pattern through checked typed access.

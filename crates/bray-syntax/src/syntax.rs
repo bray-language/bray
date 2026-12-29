@@ -86,10 +86,12 @@ pub use expression::{
     ReturnExpressionSyntaxBuilder, SliceIndexOperationSyntax, SliceIndexOperationSyntaxBuilder,
     StructConstructionBodySyntax, StructConstructionBodySyntaxBuilder, StructFieldInitializerSyntax,
     StructFieldInitializerSyntaxBuilder, TargetSelectionOperationSyntax, TargetSelectionOperationSyntaxBuilder,
-    TrustBoundaryExpressionSyntax, TrustBoundaryExpressionSyntaxBuilder, TupleExpressionSyntax,
-    TupleExpressionSyntaxBuilder, TypeFormConstructionExpressionSyntax, TypeFormConstructionExpressionSyntaxBuilder,
-    UnitExpressionSyntax, UnitExpressionSyntaxBuilder, WhileExpressionSyntax, WhileExpressionSyntaxBuilder,
-    WithExpressionSyntax, WithExpressionSyntaxBuilder, YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
+    TemplateExpressionSyntax, TemplateExpressionSyntaxBuilder, TemplateOptionsSyntax, TemplateOptionsSyntaxBuilder,
+    TemplateTexts, TemplateValueSyntax, TemplateValueSyntaxBuilder, TrustBoundaryExpressionSyntax,
+    TrustBoundaryExpressionSyntaxBuilder, TupleExpressionSyntax, TupleExpressionSyntaxBuilder,
+    TypeFormConstructionExpressionSyntax, TypeFormConstructionExpressionSyntaxBuilder, UnitExpressionSyntax,
+    UnitExpressionSyntaxBuilder, WhileExpressionSyntax, WhileExpressionSyntaxBuilder, WithExpressionSyntax,
+    WithExpressionSyntaxBuilder, YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
 };
 pub use field::{
     FieldModifiersSyntax, FieldModifiersSyntaxBuilder, StructFieldDeclarationSyntax,

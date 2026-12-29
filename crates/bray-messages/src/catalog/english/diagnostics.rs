@@ -1667,6 +1667,10 @@ const LEXICAL_MISSING_STRING_INDENTATION: &[MessageTemplatePart] = &[MessageTemp
     "a line of a string literal doesn't have the indentation of the closing quotes",
 )];
 
+const LEXICAL_UNESCAPED_TEMPLATE_BRACE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a brace in the text of a template literal needs an escape",
+)];
+
 const LEXICAL_UNKNOWN_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("unknown escape sequence")];
 
 const LEXICAL_INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] = &[
@@ -2192,6 +2196,10 @@ const NOTE_STRING_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] =
 
 const NOTE_FOLLOW_MULTILINE_STRING_LAYOUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Start the text on the line after the opening quotes, and put the closing quotes on a line of their own. Start every other line with the spaces and tabs before the closing quotes. None of this is part of the text. To write three quotes within the text, start with `\\\"`.",
+)];
+
+const NOTE_ESCAPE_TEMPLATE_BRACES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Write `\\{` and `\\}` for braces in the text. A value stands between two braces, such as `{name}`. Put a value that starts with a brace in parentheses.",
 )];
 
 const NOTE_ESCAPE_MUST_BE_KNOWN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
@@ -2789,243 +2797,10 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
         | DiagnosticNoteKind::InterfaceDependencyContext
         | DiagnosticNoteKind::LinkPlanContext
-        | DiagnosticNoteKind::NameUnmetTypeConstraint => RenderedDiagnosticNoteKind::Note,
-        DiagnosticNoteKind::ReturnRequiredResult
-        | DiagnosticNoteKind::AddElseBody
-        | DiagnosticNoteKind::FollowTraitRequirement
-        | DiagnosticNoteKind::StateEndInTrait
-        | DiagnosticNoteKind::SeparateStarFromTargetSelection
-        | DiagnosticNoteKind::TargetSelectionNeedsIndirection
-        | DiagnosticNoteKind::ParenthesizeComparison
-        | DiagnosticNoteKind::ComparePresentValue
-        | DiagnosticNoteKind::CompareWhatViewOrCallableGives
-        | DiagnosticNoteKind::MeetTraitRefinement
-        | DiagnosticNoteKind::RequirePresentTraitResult
-        | DiagnosticNoteKind::GuardIntegerOperation
-        | DiagnosticNoteKind::ShrinkRecursiveArgument
-        | DiagnosticNoteKind::BoundLoopCounter
-        | DiagnosticNoteKind::CheckBeforePanickingOperation
-        | DiagnosticNoteKind::CompareIndexWithLength
-        | DiagnosticNoteKind::CallPromisingDeclaration
-        | DiagnosticNoteKind::ReturnOnPromisedPaths
-        | DiagnosticNoteKind::ChangeLocalCopy
-        | DiagnosticNoteKind::EstablishPostcondition
-        | DiagnosticNoteKind::PromiseWhatTraitPromises
-        | DiagnosticNoteKind::RemoveAssertionUnderTotal
-        | DiagnosticNoteKind::RemoveUncheckableAssertion
-        | DiagnosticNoteKind::StatePortableCondition
-        | DiagnosticNoteKind::NameChangedStorage
-        | DiagnosticNoteKind::AllowUnlimitedCode
-        | DiagnosticNoteKind::StateConditionWithoutCycle
-        | DiagnosticNoteKind::DeclareTrustedCapability
-        | DiagnosticNoteKind::NameArgument
-        | DiagnosticNoteKind::AddTrustBoundary
-        | DiagnosticNoteKind::RemoveTrustBoundary
-        | DiagnosticNoteKind::BorrowMentionedInput
-        | DiagnosticNoteKind::RemoveOutsideWrite
-        | DiagnosticNoteKind::BorrowEntryShared
-        | DiagnosticNoteKind::NameOwnedEntryValue
-        | DiagnosticNoteKind::KeepUniqueValueInStatic
-        | DiagnosticNoteKind::BreakConstantCycle
-        | DiagnosticNoteKind::ConstantMustNotPanic
-        | DiagnosticNoteKind::ConstantOperationNeedsAcceptedOperands
-        | DiagnosticNoteKind::UseBuiltInImplementation
-        | DiagnosticNoteKind::FinishBorrowBeforeAccess
-        | DiagnosticNoteKind::ShowElementsDiffer
-        | DiagnosticNoteKind::LetOneValueBorrowTheOther
-        | DiagnosticNoteKind::MakeStorageMutable
-        | DiagnosticNoteKind::WriteThroughBorrow
-        | DiagnosticNoteKind::AssignToNamedStorage
-        | DiagnosticNoteKind::TakeOwnershipOrCopy
-        | DiagnosticNoteKind::BorrowUnsizedStorage
-        | DiagnosticNoteKind::NullableTypeRequired
-        | DiagnosticNoteKind::CheckActiveVariant
-        | DiagnosticNoteKind::CheckValuePresence
-        | DiagnosticNoteKind::FinishBeforeSynchronousEnd
-        | DiagnosticNoteKind::RestoreMovedPart
-        | DiagnosticNoteKind::StoreCleanupValueElsewhere
-        | DiagnosticNoteKind::LimitDestructorCallEffects
-        | DiagnosticNoteKind::BreakStaticCycle
-        | DiagnosticNoteKind::MarkStaticThreadLocal
-        | DiagnosticNoteKind::EndStaticAnywhere
-        | DiagnosticNoteKind::GuardSelfContainedContent
-        | DiagnosticNoteKind::KeepMainThreadStateOwned
-        | DiagnosticNoteKind::ShareProductStatic
-        | DiagnosticNoteKind::FixStaticSelfReferenceArguments
-        | DiagnosticNoteKind::MeetStaticConstraints
-        | DiagnosticNoteKind::StateConditionForTypeParameters
-        | DiagnosticNoteKind::CallNeedsTypeCondition
-        | DiagnosticNoteKind::WriteGenericArguments
-        | DiagnosticNoteKind::ChangeFieldTypeOrStateCondition
-        | DiagnosticNoteKind::ImplementForSatisfyingTypes
-        | DiagnosticNoteKind::MeetTypeConstraints
-        | DiagnosticNoteKind::MeetTraitConstraints
-        | DiagnosticNoteKind::ConstrainRefinedTrait
-        | DiagnosticNoteKind::MeetMemberImplementation
-        | DiagnosticNoteKind::SeparateOverlappingImplementations
-        | DiagnosticNoteKind::AddBehaviorOutsideType
-        | DiagnosticNoteKind::GroupImplementationOverloads
-        | DiagnosticNoteKind::ListMatchingImplementations
-        | DiagnosticNoteKind::ListInOneOverloadFamily
-        | DiagnosticNoteKind::DistinguishOverloadArms
-        | DiagnosticNoteKind::StoreRecursiveFieldIndirectly
-        | DiagnosticNoteKind::EndValueBeforeAwait
-        | DiagnosticNoteKind::ShrinkCursorBeforeElement
-        | DiagnosticNoteKind::KeepRemainingExact
-        | DiagnosticNoteKind::ImplementFiniteIterator
-        | DiagnosticNoteKind::NeedTraitForSmallerTypes
-        | DiagnosticNoteKind::ImplementRefinedTrait
-        | DiagnosticNoteKind::RefineTraitItself
-        | DiagnosticNoteKind::DeclareCopyDirective
-        | DiagnosticNoteKind::MarkTrustedPredicate
-        | DiagnosticNoteKind::DeclareOppositePredicate => RenderedDiagnosticNoteKind::Help,
-        DiagnosticNoteKind::ResolveFinalization | DiagnosticNoteKind::RequireDisposableType => {
-            RenderedDiagnosticNoteKind::Help
-        }
-        DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
-        DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
-            RenderedDiagnosticNoteKind::Note
-        }
-        DiagnosticNoteKind::SourceFileMustBeReadable
-        | DiagnosticNoteKind::SourceMustBeUtf8
-        | DiagnosticNoteKind::SourceMustMatchFormatterOutput
-        | DiagnosticNoteKind::SourceInputRequired
-        | DiagnosticNoteKind::SourceInputNeedsStableIdentity
-        | DiagnosticNoteKind::WorkerBudgetMustBePositive
-        | DiagnosticNoteKind::PackageIdentityMustBeValid
-        | DiagnosticNoteKind::PackageVersionMustBeValid
-        | DiagnosticNoteKind::CharacterNotAccepted
-        | DiagnosticNoteKind::LineBreaksMustBeLfOrCrlf
-        | DiagnosticNoteKind::IdentifierSpellingMustBeValid
-        | DiagnosticNoteKind::CharacterLiteralNeedsTerminator
-        | DiagnosticNoteKind::StringLiteralNeedsTerminator
-        | DiagnosticNoteKind::FollowMultilineStringLayout
-        | DiagnosticNoteKind::EscapeMustBeKnown
-        | DiagnosticNoteKind::BlockCommentNeedsTerminator
-        | DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi
-        | DiagnosticNoteKind::DirectiveArgumentMustHaveCompleteForm
-        | DiagnosticNoteKind::GenericArgumentCountMustMatch
-        | DiagnosticNoteKind::PanicRequiresOneMessage
-        | DiagnosticNoteKind::PanicMessageRequiresPositionalArgument
-        | DiagnosticNoteKind::ModuleDependencyRequiresUsing
-        | DiagnosticNoteKind::RemoveUnusedUsing
-        | DiagnosticNoteKind::DiscardUnreadVariable
-        | DiagnosticNoteKind::RemoveUnreadStore
-        | DiagnosticNoteKind::GenericArgumentRequiresType
-        | DiagnosticNoteKind::GenericArgumentRequiresConstant
-        | DiagnosticNoteKind::GenericApplicationRequiresDeclaredName
-        | DiagnosticNoteKind::SelfRequiresEnclosingType
-        | DiagnosticNoteKind::NameInputAfterOld
-        | DiagnosticNoteKind::WritePathFromOld
-        | DiagnosticNoteKind::KeepEarlierValueInBody
-        | DiagnosticNoteKind::SelfMemberBelongsToOld
-        | DiagnosticNoteKind::YieldBelongsToRegion
-        | DiagnosticNoteKind::LoopControlBelongsToLoop
-        | DiagnosticNoteKind::KeywordCoversWholeExpression
-        | DiagnosticNoteKind::ExplicitDiscardAcknowledgesResult
-        | DiagnosticNoteKind::TypeInferenceNeedsConstraint
-        | DiagnosticNoteKind::BlockEndGivesUnit
-        | DiagnosticNoteKind::ImplementTraitOfView
-        | DiagnosticNoteKind::ImportImplementation
-        | DiagnosticNoteKind::IterateOverBorrowedValue
-        | DiagnosticNoteKind::StoreValueBeforeLoop
-        | DiagnosticNoteKind::MoveIterationSource
-        | DiagnosticNoteKind::ImplementTraitForCall
-        | DiagnosticNoteKind::ConstrainTypeParameter
-        | DiagnosticNoteKind::NameTraitArguments
-        | DiagnosticNoteKind::BoxDisposableValueInView
-        | DiagnosticNoteKind::WriteViewOfTrait
-        | DiagnosticNoteKind::ConsumeOwnedView
-        | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
-        | DiagnosticNoteKind::ConstantReadsOnlyConstants
-        | DiagnosticNoteKind::PassValueToLambda
-        | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
-        | DiagnosticNoteKind::UseTargetPropertiesInGate
-        | DiagnosticNoteKind::WriteOneConditionInGate
-        | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
-        | DiagnosticNoteKind::MoveConditionToType
-        | DiagnosticNoteKind::AddTrustedToModule
-        | DiagnosticNoteKind::RemoveTrustedFromModule
-        | DiagnosticNoteKind::AcceptTrustedCode
-        | DiagnosticNoteKind::RemoveTrustedFromPackageEntry
-        | DiagnosticNoteKind::ContainSameOrSmallerTypes
-        | DiagnosticNoteKind::DropTotalOrTakeAnotherType
-        | DiagnosticNoteKind::KeepSharedOwnerOutside
-        | DiagnosticNoteKind::TypeLayoutDirectiveForms
-        | DiagnosticNoteKind::UnionTagDirectiveForms
-        | DiagnosticNoteKind::CopyContractRequirements
-        | DiagnosticNoteKind::ConstructArrayElementsIndividually
-        | DiagnosticNoteKind::PredicateControlFlowRequiresConstHelper
-        | DiagnosticNoteKind::TrustedObligationEvidenceRequired
-        | DiagnosticNoteKind::ReachedValueRequirement
-        | DiagnosticNoteKind::StateEndOfRequirement
-        | DiagnosticNoteKind::RequirementEvidenceRequired
-        | DiagnosticNoteKind::CompileTimeRequirementEvidenceRequired
-        | DiagnosticNoteKind::ExecutionRequirementEvidenceRequired
-        | DiagnosticNoteKind::StorageEvidenceRequired
-        | DiagnosticNoteKind::LifecycleRequirementFromType
-        | DiagnosticNoteKind::RequireConditionOfSubjectType
-        | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
-        | DiagnosticNoteKind::TrustedWitnessTransferRequired
-        | DiagnosticNoteKind::StoredTypeRequiresIndirection
-        | DiagnosticNoteKind::SelectionMustBeDisambiguated
-        | DiagnosticNoteKind::PropagationBoundaryMustMatch
-        | DiagnosticNoteKind::ArrayGeneratorMustYieldOncePerElement
-        | DiagnosticNoteKind::ArrayGeneratorMustNotBreak
-        | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
-        | DiagnosticNoteKind::CopyPackedValueBeforeBorrow
-        | DiagnosticNoteKind::TakeDefaultSourceByBorrow
-        | DiagnosticNoteKind::NameStaticInBorrows
-        | DiagnosticNoteKind::NameStaticContentsInBorrows
-        | DiagnosticNoteKind::ReturnStaticBorrow
-        | DiagnosticNoteKind::SelectNewerCpu
-        | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength
-        | DiagnosticNoteKind::CallbackStateRequirements
-        | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
-        | DiagnosticNoteKind::PatternTestMustNotBind
-        | DiagnosticNoteKind::MatchPayloadFieldsByName
-        | DiagnosticNoteKind::MatchPresentValue
-        | DiagnosticNoteKind::EscapingStorageDependencyResolution
-        | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
-        | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
-        | DiagnosticNoteKind::NameExternalInBorrows
-        | DiagnosticNoteKind::ReturnExternalBorrow
-        | DiagnosticNoteKind::StoreValueWithoutBorrows
-        | DiagnosticNoteKind::StoreBorrowElsewhere
-        | DiagnosticNoteKind::PutBorrowedPartFirst
-        | DiagnosticNoteKind::StateSelfContainedOrOwnStorage
-        | DiagnosticNoteKind::StoreCopyOrOwnStorage
-        | DiagnosticNoteKind::LimitCallableWrites
-        | DiagnosticNoteKind::ConvertCallableContract
-        | DiagnosticNoteKind::ConvertNumberByRule
-        | DiagnosticNoteKind::ConstructFromFields
-        | DiagnosticNoteKind::ConstructVariant
-        | DiagnosticNoteKind::DereferenceCallable
-        | DiagnosticNoteKind::ImplementConversion
-        | DiagnosticNoteKind::NameBelongsOutsideFile
-        | DiagnosticNoteKind::NameByFullPath
-        | DiagnosticNoteKind::PropagateNullableValue
-        | DiagnosticNoteKind::PropagateResult
-        | DiagnosticNoteKind::StateEndInCallableType
-        | DiagnosticNoteKind::UseSameImplementation
-        | DiagnosticNoteKind::WriteMovedValueBack
-        | DiagnosticNoteKind::KeepIsolatedStorageUnreached
-        | DiagnosticNoteKind::VouchInTrustedPostcondition
-        | DiagnosticNoteKind::PassIsolatedStorage
-        | DiagnosticNoteKind::RequireStatedIsolation
-        | DiagnosticNoteKind::AsynchronousCallableRequired
-        | DiagnosticNoteKind::WrapMethodInLambda
-        | DiagnosticNoteKind::NameOverloadedFunction
-        | DiagnosticNoteKind::ExecutableEntrypointRequired
-        | DiagnosticNoteKind::EntrypointDirectiveRequiresExecutableProduct
-        | DiagnosticNoteKind::ProductEntryRequirements
-        | DiagnosticNoteKind::TestEntryRequirements
-        | DiagnosticNoteKind::TestDirectiveRequirements
-        | DiagnosticNoteKind::UniqueTestIdentityRequired
-        | DiagnosticNoteKind::PublicDependencyRequired
-        | DiagnosticNoteKind::ExternalToolExitRequiresCorrection
-        | DiagnosticNoteKind::RuntimeArtifactMustBeUsable
-        | DiagnosticNoteKind::StandardLibraryDependencyRequired => RenderedDiagnosticNoteKind::Help,
+        | DiagnosticNoteKind::NameUnmetTypeConstraint
+        | DiagnosticNoteKind::DocumentFailureLocation
+        | DiagnosticNoteKind::FalseAssertedCondition => RenderedDiagnosticNoteKind::Note,
+        _ => RenderedDiagnosticNoteKind::Help,
     }
 }
 
@@ -3156,6 +2931,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::LexicalTextAfterOpeningQuotes => MessageTemplate::new(LEXICAL_TEXT_AFTER_OPENING_QUOTES),
         DiagnosticKind::LexicalTextBeforeClosingQuotes => MessageTemplate::new(LEXICAL_TEXT_BEFORE_CLOSING_QUOTES),
         DiagnosticKind::LexicalMissingStringIndentation => MessageTemplate::new(LEXICAL_MISSING_STRING_INDENTATION),
+        DiagnosticKind::LexicalUnescapedTemplateBrace => MessageTemplate::new(LEXICAL_UNESCAPED_TEMPLATE_BRACE),
         DiagnosticKind::LexicalUnknownEscape => MessageTemplate::new(LEXICAL_UNKNOWN_ESCAPE),
         DiagnosticKind::LexicalInvalidUnicodeEscape => MessageTemplate::new(LEXICAL_INVALID_UNICODE_ESCAPE),
         DiagnosticKind::LexicalUnterminatedBlockComment => MessageTemplate::new(LEXICAL_UNTERMINATED_BLOCK_COMMENT),
@@ -4010,6 +3786,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::CharacterLiteralNeedsTerminator
         | DiagnosticNoteKind::StringLiteralNeedsTerminator
         | DiagnosticNoteKind::FollowMultilineStringLayout
+        | DiagnosticNoteKind::EscapeTemplateBraces
         | DiagnosticNoteKind::EscapeMustBeKnown
         | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
         | DiagnosticNoteKind::BlockCommentNeedsTerminator => lexical_note_template(kind),
@@ -4085,6 +3862,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::StoreCopyOrOwnStorage
         | DiagnosticNoteKind::LimitCallableWrites
         | DiagnosticNoteKind::ConvertCallableContract
+        | DiagnosticNoteKind::MakeStringOfTemplate
         | DiagnosticNoteKind::StateEndInCallableType
         | DiagnosticNoteKind::UseSameImplementation
         | DiagnosticNoteKind::WriteMovedValueBack
@@ -4094,7 +3872,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RequireStatedIsolation
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
         | DiagnosticNoteKind::NameChangedStorage
-        | DiagnosticNoteKind::AllowUnlimitedCode => dependency_note_template(kind),
+        | DiagnosticNoteKind::AllowUnlimitedCode
+        | DiagnosticNoteKind::TakeDefaultSourceByBorrow => dependency_note_template(kind),
         DiagnosticNoteKind::BreakStaticCycle
         | DiagnosticNoteKind::MarkStaticThreadLocal
         | DiagnosticNoteKind::EndStaticAnywhere
@@ -4129,9 +3908,6 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::ArrayGeneratorNeedsCountedSource
         | DiagnosticNoteKind::ArrayGeneratorSourceMustMatchLength => array_generator_note_template(kind),
         DiagnosticNoteKind::CopyPackedValueBeforeBorrow => MessageTemplate::new(NOTE_COPY_PACKED_VALUE_BEFORE_BORROW),
-        DiagnosticNoteKind::TakeDefaultSourceByBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "A default value runs before the function gets its arguments, so it can only read an argument that the function takes by value. Take the earlier parameter by borrow, with `&` or `&mut`, or remove the default and let callers pass this argument.",
-        )]),
         DiagnosticNoteKind::SelectNewerCpu
         | DiagnosticNoteKind::LinkPlanContext
         | DiagnosticNoteKind::ExternalToolExitRequiresCorrection
@@ -4531,6 +4307,7 @@ const fn lexical_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::StringLiteralNeedsTerminator => MessageTemplate::new(NOTE_STRING_LITERAL_NEEDS_TERMINATOR),
         DiagnosticNoteKind::FollowMultilineStringLayout => MessageTemplate::new(NOTE_FOLLOW_MULTILINE_STRING_LAYOUT),
+        DiagnosticNoteKind::EscapeTemplateBraces => MessageTemplate::new(NOTE_ESCAPE_TEMPLATE_BRACES),
         DiagnosticNoteKind::EscapeMustBeKnown => MessageTemplate::new(NOTE_ESCAPE_MUST_BE_KNOWN),
         DiagnosticNoteKind::UnicodeEscapeMustBeScalar => MessageTemplate::new(NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR),
         DiagnosticNoteKind::BlockCommentNeedsTerminator => MessageTemplate::new(NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR),
@@ -4642,6 +4419,9 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             "The callable ends a condition from its `requires(...)`, and callers through this type would still rely on it. State the same in the `ensures(...)` of the callable type.",
         )]),
         DiagnosticNoteKind::ConvertCallableContract => MessageTemplate::new(NOTE_CONVERT_CALLABLE_CONTRACT),
+        DiagnosticNoteKind::MakeStringOfTemplate => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A template literal keeps its text and values apart. Call `.to_string()` on it to make a `string`.",
+        )]),
         DiagnosticNoteKind::UseSameImplementation => MessageTemplate::new(&[
             MessageTemplatePart::Text("a constraint of the type uses "),
             MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -4656,6 +4436,9 @@ const fn dependency_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::RequireStatedIsolation => MessageTemplate::new(NOTE_REQUIRE_STATED_ISOLATION),
         DiagnosticNoteKind::KeepIsolatedStorageUnreached => MessageTemplate::new(NOTE_KEEP_ISOLATED_STORAGE_UNREACHED),
         DiagnosticNoteKind::VouchInTrustedPostcondition => MessageTemplate::new(NOTE_VOUCH_IN_TRUSTED_POSTCONDITION),
+        DiagnosticNoteKind::TakeDefaultSourceByBorrow => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "A default value runs before the function gets its arguments, so it can only read an argument that the function takes by value. Take the earlier parameter by borrow, with `&` or `&mut`, or remove the default and let callers pass this argument.",
+        )]),
         _ => panic!("only a note about dependency clauses has a template here"),
     }
 }

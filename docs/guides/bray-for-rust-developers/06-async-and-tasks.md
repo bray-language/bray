@@ -31,8 +31,7 @@ using std.task;
 
 async func roast(pos name: string) -> i32
 {
-    std.io.print("Roasting ");
-    std.io.print_line(name);
+    std.io.print_line(f"Roasting {name}");
 
     await std.task.yield_now();
 
@@ -47,8 +46,7 @@ async func main()
 
     let minutes: i32 = await oats;
 
-    std.io.print("Minutes in the pan: ");
-    std.io.print_line(minutes);
+    std.io.print_line(f"Minutes in the pan: {minutes}");
 }
 ```
 
@@ -103,8 +101,7 @@ let beans: Task<i32> = simmer(minutes = 4).start();
 let rice_minutes: i32 = try await rice.join();
 let bean_minutes: i32 = try await beans.join();
 
-std.io.print("Minutes on the stove: ");
-std.io.print_line(rice_minutes + bean_minutes);
+std.io.print_line(f"Minutes on the stove: {rice_minutes + bean_minutes}");
 ```
 
 Run `bray run`. The new line is:
@@ -213,8 +210,7 @@ struct Oven
 
     destruct()
     {
-        std.io.print("Oven off: ");
-        std.io.print_line(self.name);
+        std.io.print_line(f"Oven off: {self.name}");
     }
 }
 
@@ -341,8 +337,7 @@ shelf.trays += 1;
 
 try await filling.join();
 
-std.io.print("Trays on the shelf: ");
-std.io.print_line(shelf.trays);
+std.io.print_line(f"Trays on the shelf: {shelf.trays}");
 ```
 
 Run `bray check`. It rejects our own update:

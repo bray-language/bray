@@ -95,6 +95,8 @@ define_diagnostic_categories! {
     TextBeforeClosingQuotes,
     /// Label for a line without the indentation of the string literal it belongs to.
     LineWithoutStringIndentation,
+    /// Points at a brace that needs an escape.
+    UnescapedTemplateBrace,
     /// Label for an unknown escape sequence.
     UnknownEscape,
     /// Label for an invalid Unicode escape sequence.
@@ -271,8 +273,6 @@ define_diagnostic_categories! {
     ConstantOutsideWrite,
     /// A postcondition mention of an owned input that the body changes or moves.
     ChangedOwnedInput,
-    /// A compound execution-context requirement lacks caller evidence.
-    ExecutionRequirementFailure,
     /// A callable body that falls through without its result.
     CallableResultRequired,
     /// A conditional without an else body whose condition can fail.
@@ -372,6 +372,7 @@ impl DiagnosticLabelKind {
             Self::TextAfterOpeningQuotes => "text_after_opening_quotes",
             Self::TextBeforeClosingQuotes => "text_before_closing_quotes",
             Self::LineWithoutStringIndentation => "line_without_string_indentation",
+            Self::UnescapedTemplateBrace => "unescaped_template_brace",
             Self::UnknownEscape => "unknown_escape",
             Self::InvalidUnicodeEscape => "invalid_unicode_escape",
             Self::UnterminatedBlockCommentStart => "unterminated_block_comment_start",
@@ -461,7 +462,6 @@ impl DiagnosticLabelKind {
             Self::WriteSetLimit => "write_set_limit",
             Self::ConstantOutsideWrite => "constant_outside_write",
             Self::ChangedOwnedInput => "changed_owned_input",
-            Self::ExecutionRequirementFailure => "execution_requirement_failure",
             Self::CallableResultRequired => "callable_result_required",
             Self::ConditionCanFail => "condition_can_fail",
             Self::InvalidConstructorResult => "invalid_constructor_result",

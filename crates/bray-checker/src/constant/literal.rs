@@ -10,7 +10,7 @@ use bray_symbols::{
     ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId,
 };
-use bray_syntax::{MULTILINE_STRING_QUOTES, multiline_string_lines};
+use bray_syntax::{MULTILINE_STRING_QUOTES, MultilineStringLayout, template_text_lines};
 
 use super::integer::fits_integer_representation;
 use super::integer::integer_to_usize;
@@ -63,6 +63,7 @@ pub fn check_constant_literal(
         BoundLiteralKind::Character => parse_character(text),
         BoundLiteralKind::String => parse_string(text),
         BoundLiteralKind::ByteString => Err(ConstantLiteralError::Invalid),
+        BoundLiteralKind::TemplateText { indentation } => parse_template_text(text, indentation),
     }
 }
 
@@ -292,12 +293,7 @@ fn parse_character(text: &str) -> Result<ConstantValueKind, ConstantLiteralError
         return Err(ConstantLiteralError::Invalid);
     };
 
-    let decoded = decode_quoted_bytes(content, BoundLiteralKind::Character)?;
-
-    // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
-    let decoded = String::from_utf8(decoded)
-        .unwrap_or_else(|error| panic!("decoded text literal escapes must form UTF-8: {error}"));
-
+    let decoded = decoded_text(decode_quoted_bytes(content, BoundLiteralKind::Character)?);
     let mut characters = decoded.chars();
 
     let Some(character) = characters.next() else {
@@ -316,11 +312,7 @@ fn parse_string(text: &str) -> Result<ConstantValueKind, ConstantLiteralError> {
 
     decode_string_units(text, |_, bytes| decoded.extend_from_slice(bytes))?;
 
-    // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
-    let decoded = String::from_utf8(decoded)
-        .unwrap_or_else(|error| panic!("decoded text literal escapes must form UTF-8: {error}"));
-
-    Ok(ConstantValueKind::string(decoded))
+    Ok(ConstantValueKind::string(decoded_text(decoded)))
 }
 
 /// Decodes a byte string. Ordinary source scalars and Unicode escapes use UTF-8.
@@ -371,6 +363,27 @@ fn decode_quoted_bytes(content: &str, kind: BoundLiteralKind) -> Result<Vec<u8>,
     Ok(decoded)
 }
 
+fn parse_template_text(text: &str, indentation: usize) -> Result<ConstantValueKind, ConstantLiteralError> {
+    let kind = BoundLiteralKind::TemplateText { indentation };
+    let mut decoded = Vec::new();
+
+    for (index, line) in template_text_lines(text, indentation).enumerate() {
+        if index > 0 {
+            decoded.push(b'\n');
+        }
+
+        decode_quoted_units(&text[line], kind, |_, bytes| decoded.extend_from_slice(bytes))?;
+    }
+
+    Ok(ConstantValueKind::string(decoded_text(decoded)))
+}
+
+/// Returns the text that the source units of a character, string or template literal decode to.
+fn decoded_text(decoded: Vec<u8>) -> String {
+    // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
+    String::from_utf8(decoded).unwrap_or_else(|error| panic!("decoded text literal escapes must form UTF-8: {error}"))
+}
+
 /// Decodes a string literal, quotes included, and passes each source unit with the bytes it decodes to. Such a unit is a
 /// plain character, an escape, or a line break together with the indentation after it.
 fn decode_string_units(
@@ -388,12 +401,12 @@ fn decode_string_units(
         });
     };
 
-    let lines = multiline_string_lines(content)
+    let layout = MultilineStringLayout::new(content, &[])
         .unwrap_or_else(|error| panic!("the lexer must reject the layout of {literal:?}: {error:?}"));
 
     let mut previous_end = None;
 
-    for line in lines {
+    for line in layout.lines() {
         let start = MULTILINE_STRING_QUOTES.len() + line.start;
 
         if let Some(end) = previous_end {
@@ -493,6 +506,8 @@ fn decode_quoted_units(
         let decoded: &[u8] = match escaped {
             '"' => b"\"",
             '\'' if kind == BoundLiteralKind::Character => b"'",
+            '{' if matches!(kind, BoundLiteralKind::TemplateText { .. }) => b"{",
+            '}' if matches!(kind, BoundLiteralKind::TemplateText { .. }) => b"}",
             '\\' => b"\\",
             'n' => b"\n",
             'r' => b"\r",

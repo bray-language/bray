@@ -190,6 +190,9 @@ pub trait CheckerRequestContext: Sync {
         second: bray_symbols::TypeId,
     ) -> CheckerQueryResult<Option<[bray_symbols::ImplementationSymbolId; 2]>, Self::UpstreamError>;
 
+    /// Returns whether a type is that of a template literal.
+    fn is_template(&self, ty: bray_symbols::TypeId) -> CheckerQueryResult<bool, Self::UpstreamError>;
+
     /// Returns the first type with an implementation of another package that a `using` declaration has to bring in, so that
     /// each of the `missing` types implements its trait where the constraints around the unit hold. The `dependent`
     /// constraints are about what these implementations give, and have to hold with them.
@@ -204,8 +207,7 @@ pub trait CheckerRequestContext: Sync {
 
     /// Returns the substitutions under which the constraints of the only implementation whose header fits a
     /// requirement have to hold. There is one for each element when the implementation is for tuples. Returns nothing
-    /// when no implementation or several ones fit. An implementation for every type doesn't count, because it says
-    /// nothing about this one.
+    /// when no implementation or several ones fit. An implementation for every type only counts when no other one fits.
     fn fitting_implementation(
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,

@@ -128,7 +128,7 @@ impl Parser {
         builder.build()
     }
 
-    fn parse_argument(&mut self) -> ArgumentSyntax {
+    pub(in crate::parser::expression) fn parse_argument(&mut self) -> ArgumentSyntax {
         let start = self.peek().full_range().start();
         let mut builder = ArgumentSyntax::builder(self.syntax_source(), start);
 

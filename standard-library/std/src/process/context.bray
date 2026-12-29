@@ -89,21 +89,9 @@ impl EnvironmentEntryFormat = EnvironmentEntry(std.format.Format<Destination>)
         pos options: &std.format.Options,
     ) -> Result<unit, Destination(std.format.Sink).Failure>
     {
-        let mut text: std.format.ByteSink = std.format.ByteSink();
-        let plain: std.format.Options = std.format.Options();
+        let text = f"{self.key}={self.value}".to_string();
 
-        _ = self.key(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
-        _ = text.write("=".as_bytes());
-        _ = self.value(std.format.Format<std.format.ByteSink>).format(&mut text, &plain);
-
-        // Printing a native text always gives valid UTF-8.
-        let joined: string = match string.from_utf8(text.as_bytes())
-        {
-            case Ok(value) { yield value; }
-            case Error(_) { panic("an environment entry was printed as invalid text"); }
-        };
-
-        return joined(std.format.Format<Destination>).format(destination, options);
+        return text(std.format.Format<Destination>).format(destination, options);
     }
 }
 

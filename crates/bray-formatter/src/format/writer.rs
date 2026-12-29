@@ -1,4 +1,5 @@
 use super::layout::{self, BreakKind, LayoutElement};
+use super::literal::MultilineLiteral;
 
 enum PendingWhitespace {
     None,
@@ -149,7 +150,7 @@ impl FormatWriter {
 
                     break;
                 }
-                LayoutElement::Text(_) | LayoutElement::MultilineString(_) | LayoutElement::Comment(_) => break,
+                LayoutElement::Text(_) | LayoutElement::MultilineLiteral(_) | LayoutElement::Comment(_) => break,
                 _ => {}
             }
         }
@@ -162,10 +163,10 @@ impl FormatWriter {
         self.continuation_pending = false;
     }
 
-    /// Writes a string literal over several lines, whose lines follow the indentation of the code around it.
-    pub(super) fn write_multiline_string(&mut self, text: &str) {
+    /// Writes a literal over several lines, whose lines follow the indentation of the code around it.
+    pub(super) fn write_multiline_literal(&mut self, literal: MultilineLiteral) {
         self.flush_layout();
-        self.elements.push(LayoutElement::MultilineString(text.into()));
+        self.elements.push(LayoutElement::MultilineLiteral(literal));
         self.line_start = false;
         self.continuation_pending = false;
     }

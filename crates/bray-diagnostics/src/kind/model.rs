@@ -184,6 +184,8 @@ define_diagnostic_categories! {
     LexicalTextBeforeClosingQuotes,
     /// A line in a string literal over several lines lacks the indentation of the closing quotes.
     LexicalMissingStringIndentation,
+    /// A brace stands in the text of a template literal without an escape.
+    LexicalUnescapedTemplateBrace,
     /// Source input contains an escape sequence that is not accepted.
     LexicalUnknownEscape,
     /// Source input contains a Unicode escape that is not valid.
@@ -1003,6 +1005,7 @@ impl DiagnosticKind {
             Self::LexicalTextAfterOpeningQuotes => 2016,
             Self::LexicalTextBeforeClosingQuotes => 2017,
             Self::LexicalMissingStringIndentation => 2018,
+            Self::LexicalUnescapedTemplateBrace => 2019,
             Self::SyntaxExpectedToken => 3001,
             Self::SyntaxExpectedExpression => 3005,
             Self::SyntaxUnexpectedToken => 3002,
@@ -1456,6 +1459,7 @@ impl DiagnosticKind {
             Self::LexicalTextAfterOpeningQuotes => "lexical_text_after_opening_quotes",
             Self::LexicalTextBeforeClosingQuotes => "lexical_text_before_closing_quotes",
             Self::LexicalMissingStringIndentation => "lexical_missing_string_indentation",
+            Self::LexicalUnescapedTemplateBrace => "lexical_unescaped_template_brace",
             Self::LexicalUnknownEscape => "lexical_unknown_escape",
             Self::LexicalInvalidUnicodeEscape => "lexical_invalid_unicode_escape",
             Self::LexicalUnterminatedBlockComment => "lexical_unterminated_block_comment",

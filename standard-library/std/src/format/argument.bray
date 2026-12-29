@@ -2,14 +2,14 @@ trusted module std.format;
 
 using std.memory;
 
-/// A value to print, together with the options for it.
+/// A value to print, together with the options for it. The value can be a borrow.
 struct Argument<Value>
 {
-    value: &Value;
+    value: Value;
     options: Options;
 
     /// Creates a formatting argument with default or explicit options.
-    const construct(pos value: &Value, options: Options = default_options()) -> Self
+    const construct(pos value: Value, options: Options = default_options()) -> Self
     {
         return
         {
@@ -31,4 +31,14 @@ trait Format<Destination>
     with(Destination: Sink)
 {
     func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>;
+}
+
+/// Writes the value with its own options instead of those for the whole argument.
+impl ArgumentFormat = Argument<Value>(Format<Destination>)
+    with(Destination: Sink, Value: Format<Destination>)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.value.format(destination, &self.options);
+    }
 }

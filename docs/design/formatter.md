@@ -11,7 +11,7 @@ determines whitespace and legal breakpoints. Source relationships around comment
 
 Width-aware layout uses groups, indentation, required breaks, and optional breaks. A shared layout engine chooses among
 legal breaks instead of scattering column checks through grammar-specific code. An indivisible token or preserved
-comment can exceed the width target.
+comment can exceed the width target. The text of a template literal is indivisible, and its values are formatted.
 
 The same source and resolved configuration produce the same output. Formatting that output again makes no changes.
 
