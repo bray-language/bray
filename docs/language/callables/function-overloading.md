@@ -7,20 +7,20 @@ Same-name function declarations do not automatically form an overload set.
 An overload declaration introduces a shared call name over separately named callable declarations.
 
 ```bray
-func parse_int(pos text: string, radix: i32 = 10) -> i64
+func parse_text(pos text: string, radix: i32 = 10) -> i64
 {
     ...
 }
 
-func parse_float(pos text: string) -> r64
+func parse_bytes(pos content: &[u8], radix: i32 = 10) -> i64
 {
     ...
 }
 
 overload parse =
 {
-    parse_int,
-    parse_float,
+    parse_text,
+    parse_bytes,
 }
 ```
 
@@ -31,10 +31,10 @@ Each overload arm keeps its own declaration name.
 The separately named arm can still be referenced and called directly.
 
 ```bray
-let value = parse_int(input);
+let value = parse_text(input);
 ```
 
-Direct calls to an arm use that arm's ordinary callable rules, including default arguments.
+Direct calls to an arm use that arm's ordinary callable rules.
 
 Calls through the overload name use overload selection.
 
@@ -45,9 +45,8 @@ let value = parse(input);
 Of the call's arguments, overload selection uses only those explicitly supplied by the caller. It also applies receiver
 rules, explicit generic substitution and static constraints, and target availability where those categories are present.
 
-Default arguments do not participate in overload selection.
-
-A defaulted parameter does not make an overload arm selectable when that parameter is omitted.
+A call can leave out a parameter that has a [default](../expressions/defaulted-arguments.md) in the arm. The type and the
+value of the default do not participate in the selection, and an arm is not preferred because it uses fewer defaults.
 
 After a single overload arm has been selected, the call is checked as a call to that selected arm.
 
@@ -81,24 +80,19 @@ func append_copies<T, I>(pos to: &mut List<T>, pos values: I)
 In this comparison, an expression with a constant parameter counts as equal to any value of its type. So arms for
 `Two<N, N>` and `Two<N, N + 1>` are rejected.
 
-For the overload above:
+A call that leaves out defaulted parameters counts too. These arms are rejected, because `find(text)` matches both:
+
+```bray
+func find_word(pos text: string, skip: usize = 0) -> usize;
+
+func find_line(pos text: string) -> usize;
+```
+
+For the overload `parse` above, with an `input` of type `string`, both of these calls select `parse_text`:
 
 ```bray
 parse(input)
-```
-
-selects `parse_float`.
-
-```bray
-parse(input, radix = 10)
-```
-
-selects `parse_int`.
-
-The direct call remains valid:
-
-```bray
-parse_int(input)
+parse(input, radix = 16)
 ```
 
 An overload arm matches a call only when:
@@ -106,7 +100,7 @@ An overload arm matches a call only when:
 - every supplied named argument exists as a parameter of the arm,
 - every supplied positional argument corresponds to a `pos` parameter at the same position in the arm,
 - no parameter is supplied more than once,
-- every parameter of the arm is supplied explicitly by the call,
+- every parameter of the arm that the call does not supply has a default,
 - each supplied argument meets [argument type matching](../expressions/arguments.md#argument-type-matching) for the
   corresponding parameter type,
 - every generic argument that the call writes forms a valid substitution, and its ordinary arguments

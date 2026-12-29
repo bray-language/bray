@@ -111,6 +111,7 @@ mod omitted_arguments;
 mod open_generic_types;
 mod operators;
 mod overload_conflicts;
+mod overload_defaults;
 mod overloads;
 mod packed_borrows;
 mod pattern_conditions;

@@ -100,8 +100,8 @@ A method call selects exactly one method through [receiver matching](#receiver-m
 target availability, and overload resolution. Ordinary call checking then validates ownership, borrowing, mutation
 authority, dependency contracts, capabilities, effects, trusted obligations, and contract guarantees for that method.
 
-For overloaded methods, receiver matching, explicit argument mapping and argument type matching, explicit generic
-substitution and static constraints, and target availability select the overload arm.
+For overloaded methods, receiver matching, argument mapping and argument type matching, explicit generic substitution
+and static constraints, and target availability select the overload arm.
 
 For method calls through a trait implementation overload family, the same inputs and the member name select the
 implementation arm.

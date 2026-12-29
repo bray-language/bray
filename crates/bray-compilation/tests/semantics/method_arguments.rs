@@ -92,6 +92,8 @@ fn the_arguments_of_a_method_call_select_the_implementation() {
         // The names of the arguments select the implementation too.
         "let result: First = holder.call(1, named = 2);",
         "let result: Second = holder.call(1, other = 2);",
+        // Only one of the implementations has a default for the missing argument.
+        "let result: First = holder.call(1);",
         // The selected implementation decides the type of the call.
         "let result = left.combine(right); let copy: First = result;",
         "holder.take({ yield 1; }); holder.take(if flag { yield true; } else { yield false; });",
@@ -114,12 +116,6 @@ fn a_method_call_that_no_single_implementation_takes_is_rejected() {
             "left.combine(&1.5)",
         ),
         ("holder.take();", DiagnosticKind::CheckingIncompatibleCandidate, "holder.take()"),
-        // A default value doesn't take part in the selection.
-        (
-            "holder.call(1);",
-            DiagnosticKind::CheckingIncompatibleCandidate,
-            "holder.call(1)",
-        ),
         // Nothing calls the method.
         ("let method = holder.take;", DiagnosticKind::CheckingCallRequired, "holder.take"),
         ("let make = Holder.make;", DiagnosticKind::BindingAmbiguousName, "Holder.make"),

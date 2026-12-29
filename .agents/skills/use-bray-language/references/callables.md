@@ -220,7 +220,7 @@ func selection_forms(pos values: &Buffer<i32, 4>)
 }
 ```
 
-Generic callable arguments are explicit. Overload selection uses the explicitly supplied argument mapping, compatible types, receiver mode, explicit generic substitution, static constraints, and target availability. It does not use defaults or expected result type and never ranks candidates.
+Generic callable arguments are explicit. Overload selection uses the explicitly supplied argument mapping, compatible types, receiver mode, explicit generic substitution, static constraints, and target availability. A call can leave out parameters with defaults, but an arm that needs fewer defaults isn't preferred. The selection does not use the expected result type and never ranks candidates. Two arms that accept the same call are rejected at the declaration.
 
 ### Callable types, named contracts, and higher-order calls
 
@@ -406,7 +406,7 @@ separates returning a value, yielding to a nested block, and ending a path witho
 | Permit positional arguments             | [An initial `pos` parameter run](https://github.com/lejmer/bray/blob/develop/docs/language/callables/parameters.md)                              | Parameters remain named bindings, and callers may still supply `pos` parameters by name.                  |
 | Omit a routine argument                 | [A parameter default](https://github.com/lejmer/bray/blob/develop/docs/language/expressions/defaulted-arguments.md)                              | Defaults run only after callable selection and all explicit arguments.                                    |
 | Parameterize behavior                   | [Type and `const` generic parameters plus `with(...)`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/generic-functions.md) | Calls always supply generic arguments explicitly.                                                         |
-| Share one call name                     | [An explicit `overload`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/function-overloading.md)                            | Selection must find exactly one arm and ignores defaults, result type, and expected type.                 |
+| Share one call name                     | [An explicit `overload`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/function-overloading.md)                            | Selection must find exactly one arm. Defaults, result type and expected type give none priority.          |
 | Pass behavior as a value                | [A callable type](https://github.com/lejmer/bray/blob/develop/docs/language/callables/callable-types-and-values.md)                              | The target type must preserve every caller-visible obligation of the value.                               |
 | Name a reusable callable contract       | [`callable`](https://github.com/lejmer/bray/blob/develop/docs/language/callables/callable-types-and-values.md#named-callable-contracts)          | It names a callable type only and creates neither a value nor an adapter.                                 |
 | Define block-local behavior             | [A lambda](https://github.com/lejmer/bray/blob/develop/docs/language/callables/lambda-expressions-and-anonymous-callables.md)                    | Lambdas create callable values but cannot capture locals, `self`, or scoped capabilities.                 |

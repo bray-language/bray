@@ -219,7 +219,7 @@ fn a_borrow_gives_up_a_view_that_its_context_no_longer_expects() {
     let declarations = r#"
         impl Holder
         {
-            static func paired(pos value: (&view Named, u8), pos other: i32? = none) -> i32 { return 1; }
+            static func paired(pos value: (&view Named, u8), pos other: i32?) -> i32 { return 1; }
             static func numbered(pos value: bool, pos other: i64) -> i32 { return 1; }
             overload late = { paired, numbered }
         }

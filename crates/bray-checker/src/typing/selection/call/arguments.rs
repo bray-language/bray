@@ -40,9 +40,8 @@ where
     let defaults = candidate.defaults();
     let parameter_borrows = candidate.parameter_borrows();
 
-    // A call of an overload supplies every parameter.
     let default_of = |index: usize| {
-        let signature = signatures.filter(|_| mode != CallableSelectionMode::Overload)?[index];
+        let signature = signatures?[index];
 
         defaults
             .iter()

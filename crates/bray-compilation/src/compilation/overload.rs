@@ -39,6 +39,7 @@ enum CallableFamilyContext {
 struct CallableArm {
     anchor: SyntaxAnchor,
     signature: CallableSignature,
+    has_default: Vec<bool>,
     generic: Arc<bray_diagnostics::DiagnosticResult<GenericDeclarationTemplate>>,
     context: Option<CallableFamilyContext>,
     may_be_satisfied: bool,
@@ -186,7 +187,7 @@ impl Compilation {
                         continue;
                     }
 
-                    let arms = [left, right].map(|arm| (&arm.signature, arm.generic.value()));
+                    let arms = [left, right].map(|arm| (&arm.signature, &*arm.has_default, arm.generic.value()));
 
                     if self.callables_conflict(arms, cancellation)? {
                         diagnostics.add(problem_diagnostic(
@@ -336,9 +337,18 @@ impl Compilation {
             return Ok(None);
         };
 
+        let defaults = self.resolve_callable_defaults(binding_context, &signature, &mut DiagnosticBag::new())?;
+
+        let has_default = signature
+            .parameters()
+            .iter()
+            .map(|parameter| defaults.iter().any(|(defaulted, _)| *defaulted == parameter.parameter()))
+            .collect();
+
         Ok(Some(CallableArm {
             anchor,
             signature,
+            has_default,
             generic,
             context,
             may_be_satisfied,
