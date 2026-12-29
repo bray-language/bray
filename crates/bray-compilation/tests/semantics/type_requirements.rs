@@ -584,6 +584,25 @@ fn a_value_that_a_body_gets_ends_only_what_it_can_contradict() {
 }
 
 #[test]
+fn an_awaited_result_satisfies_what_its_type_requires() {
+    assert_not_ready(
+        &[
+            "async func f() { let a = await start(); trusted relies(); }",
+            "async func g() { \
+                let task = start().start(); let a = await task.join(); \
+                match &a { case Completed(value) { run(&value); trusted relies(); } case Panicked(_) {} case Cancelled {} } \
+            }",
+            "async func h() { \
+                let task = start().start(); let a = await task.join(); \
+                match &a { case Completed(value) { run(&value); } case Panicked(_) {} case Cancelled {} } \
+                trusted relies(); \
+            }",
+        ],
+        &[3],
+    );
+}
+
+#[test]
 fn trusted_code_vouches_for_its_promises_and_ordinary_parts_can_hold_instead() {
     let declarations =
         "struct Waiter requires(!self.active || trusted live(&self.marker)) { marker: Marker; mut active: bool; }
