@@ -441,6 +441,74 @@ fn a_call_that_says_the_opposite_ends_what_a_type_requires() {
     );
 }
 
+/// Declares calls that give a value whose type requires a trusted predicate, whole or inside another value.
+const READY: &str = "trusted predicate ready();
+    struct Running requires(trusted ready()) { id: u32; }
+    struct Engine { running: Running; }
+    union State { Active(running: Running); Idle; }
+    @link(name = \"native\")
+    @symbol(name = \"engine\")
+    extern func engine() -> Engine;
+    @link(name = \"native\")
+    @symbol(name = \"found\")
+    extern func found() -> Running?;
+    @link(name = \"native\")
+    @symbol(name = \"state\")
+    extern func state() -> State;
+    @link(name = \"native\")
+    @symbol(name = \"start\")
+    extern async func start() -> Running;
+    @link(name = \"native\")
+    @symbol(name = \"many\")
+    extern func many() -> [Running; 2];
+    @link(name = \"native\")
+    @symbol(name = \"lent\")
+    extern func lent() -> (&Running)?;
+    @link(name = \"native\")
+    @symbol(name = \"refill\")
+    extern func refill(pos slot: &mut Running?);
+    trait Gate requires(trusted ready()) {}
+    @link(name = \"native\")
+    @symbol(name = \"count\")
+    extern func count() -> u32?;
+    func gated<T>() -> T? with(T: Gate) { return none; }
+    func run(pos running: &Running) {}
+    func relies() requires(trusted ready()) {}
+    func waits() requires(!(trusted ready())) {}";
+
+/// Checks that the only errors in functions after [`READY`] are unproven trusted requirements in the given functions,
+/// counted from 1.
+fn assert_not_ready(functions: &[&str], unproven: &[usize]) {
+    let mut found = trusted_errors(&format!("{READY}\n{}", functions.join("\n")));
+
+    found.dedup();
+
+    // The module comes first.
+    let first = READY.lines().count() + 1;
+
+    let expected = unproven
+        .iter()
+        .map(|function| (DiagnosticKind::CheckingTrustedObligationNotProven, first + function))
+        .collect::<Vec<_>>();
+
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn what_a_part_requires_holds_only_where_the_part_is_there() {
+    assert_not_ready(
+        &[
+            "func f() { let a = found(); match &a { case ?x { run(&x); } case none {} } trusted relies(); }",
+            "func g() { let a = found(); match &a { case ?x { run(&x); trusted relies(); } case none {} } }",
+            "func h(pos a: Running?) { match &a { case ?x { run(&x); } case none { trusted relies(); } } }",
+            "func i() { let a = state(); match &a { case .Active(running = x) { run(&x); } case .Idle {} } trusted relies(); }",
+            "func j() { let a = state(); match &a { case .Active(running = x) { run(&x); trusted relies(); } case .Idle {} } }",
+            "func k() { let a = engine(); run(&a.running); trusted relies(); }",
+        ],
+        &[1, 3, 4],
+    );
+}
+
 #[test]
 fn trusted_code_vouches_for_its_promises_and_ordinary_parts_can_hold_instead() {
     let declarations =
@@ -942,7 +1010,7 @@ fn a_call_leaves_a_value_valid_that_it_gets_whole() {
         "func f(pos span: &mut Span) { shrink(span); needs(span.start, span.end); }",
         "func f(pos span: &mut Span) { shrink(span); shrink(span); }",
         "func f(pos span: &mut Span) { span.close(); needs(span.start, span.end); }",
-        "async func f(pos span: &mut Span) { await shrink_later(span); needs(span.start, span.end); }",
+        "async func gets_f(pos span: &mut Span) { await shrink_later(span); needs(span.start, span.end); }",
         "func f(pos outer: &mut Outer) { shrink(&mut outer.span); needs(outer.span.start, outer.span.end); }",
         "func f(pos start: u32) { let mut span: Span = { start = start, end = start }; shrink(&mut span); needs(span.start, span.end); }",
         "func f(pos span: &mut Span) { for _ in 0..3 { shrink(span); } needs(span.start, span.end); }",

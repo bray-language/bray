@@ -18,7 +18,7 @@ use crate::flow::known::find::BodyPremises;
 use crate::flow::known::inputs::BodyInput;
 use crate::flow::known::origins::{Extent, Origin, Origins};
 use crate::flow::known::promises::{compare, integer};
-use crate::flow::known::requirements::{MayBreak, OtherChanges, UnprovenGoal, ValuePoint};
+use crate::flow::known::requirements::{MayBreak, OtherChanges, UnprovenGoal, ValuePoint, or};
 use crate::flow::terms::{BodyTerms, BodyValueName, NamePoint, value_name};
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -76,11 +76,19 @@ impl TrustedConditions<'_, '_> {
 
             let (current, owner) = ([follow(value)], [follow(owner)]);
 
+            // The type says something only where the part is there.
+            let Some(missing) = self.premises.missing(&current[0]) else {
+                continue;
+            };
+
             for condition in self.premises.clauses.types[&ty].known_trusted() {
-                for part in self.parts_of(condition, (&current, None), (&owner, None))? {
+                for mut part in self.parts_of(condition, (&current, None), (&owner, None))? {
                     let by_type = if self.claims_ownership(&part.0) {
+                        // It says something only about the pointer in the part, which nothing has where the part isn't.
                         ByType::Ownership
                     } else {
+                        part.0 = or(missing.clone(), part.0);
+
                         ByType::Condition
                     };
 
