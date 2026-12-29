@@ -1,15 +1,14 @@
 use std::hash::Hash;
 
 use bray_base::StableDigestHasher;
-use bray_binder::BindingQueryContext;
 use bray_codegen::{CodegenGenericArgument, CodegenValueKey};
 use bray_symbols::{
     AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, ConstantValueKind, GenericArgument,
     GenericSubstitutionId, ImplementationInstanceId, SemanticValueStore, TraitApplicationId, TypeId,
 };
 
-use crate::compilation::binder::{CompilationBindingContext, binding_query_error};
-use crate::compilation::product::{ProductDataKind, ProductQueryContext, ProductQueryFailure, ProductValueKind};
+use crate::compilation::binder::CompilationBindingContext;
+use crate::compilation::product::{ProductQueryContext, ProductQueryFailure, ProductValueKind};
 use crate::fact::FactQueryError;
 
 pub(in crate::compilation) fn structural_type_identity(
@@ -128,7 +127,19 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     }
 
     pub(super) fn substitution(&mut self, id: GenericSubstitutionId) -> Result<(), FactQueryError> {
-        self.value(self.values.generic_substitution_data(id))
+        let data = self.values.generic_substitution_data(id);
+
+        // An instance states a choice only when it differs from what its package selects. Another package can select a
+        // different implementation, so the identity states every choice.
+        let compilation = self.binding_context.compilation();
+        let choices = compilation.stated_choices(id, None, &compilation.state.cancellation)?;
+
+        if choices.is_empty() {
+            return self.value(data);
+        }
+
+        // The stated choices replace those of the shared data.
+        self.value(&data.clone().with_choices(choices))
     }
 
     pub(super) fn trait_application(&mut self, id: TraitApplicationId) -> Result<(), FactQueryError> {
@@ -144,11 +155,11 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     }
 
     pub(super) fn symbol(&mut self, id: AnySymbolId) -> Result<(), FactQueryError> {
+        // A library publishes the code of its instances under these identities, and other products look it up.
         let key = self
             .binding_context
-            .symbol_key(id)
-            .map_err(binding_query_error)?
-            .ok_or_else(|| ProductQueryFailure::missing(ProductQueryContext::Symbol(id), ProductDataKind::SymbolKey))?;
+            .compilation()
+            .portable_codegen_symbol_key(self.binding_context, id)?;
 
         key.hash(&mut self.digest);
 
@@ -164,10 +175,89 @@ enum CodegenArgumentKind {
 #[cfg(test)]
 mod tests {
     use super::structural_type_identity;
+    use crate::compilation::product::codegen::test_support::{imported_consumer, reachability_for_compilation};
+    use bray_codegen::{CodegenInstance, CodegenOptions};
+    use bray_ir::MirUnitKey;
     use bray_symbols::{
         CallableAbi, CallableConstness, CallableExecution, CallablePhaseBehaviors, CallableTrust, CallableTypeData,
         ExecutionProperty, TypeData,
     };
+
+    #[test]
+    fn types_with_different_implementations_have_different_cleanup_code() {
+        let library = r#"
+            module marks;
+
+            trait Marked
+            {
+                func mark() -> i32;
+            }
+
+            struct Key {}
+
+            struct Holder<T>
+                with(T: Marked)
+            {
+                value: T;
+
+                finalize()
+                {
+                    _ = self.value.mark();
+                }
+            }
+
+            func hold<T>(pos value: T) -> Holder<T>
+                with(T: Marked)
+            {
+                return
+                {
+                    value = value
+                };
+            }
+        "#;
+
+        let cleanups = ["FirstMark", "SecondMark"].map(|implementation| {
+            let source = format!(
+                r#"
+                    module app;
+
+                    using example.dependency.marks.Key;
+                    using example.dependency.marks.Marked;
+                    using example.dependency.marks.hold;
+
+                    impl {implementation} = example.dependency.marks.Key(example.dependency.marks.Marked)
+                    {{
+                        func mark() -> i32
+                        {{
+                            return 1;
+                        }}
+                    }}
+
+                    func main() -> i32
+                    {{
+                        let holder = example.dependency.marks.hold<example.dependency.marks.Key>(example.dependency.marks.Key {{}});
+
+                        return holder.value.mark();
+                    }}
+                "#
+            );
+
+            let compilation = imported_consumer(library, &source);
+
+            // The keys outlive the compilation that they are compared with.
+            reachability_for_compilation(&compilation, CodegenOptions::default())
+                .graph()
+                .instances()
+                .iter()
+                .map(CodegenInstance::key)
+                .filter(|key| matches!(key.template(), MirUnitKey::GeneratedLifecycle(_)))
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+        });
+
+        assert!(!cleanups[0].is_empty(), "the program ends a `Holder`");
+        assert!(cleanups[0].is_disjoint(&cleanups[1]), "{cleanups:#?}");
+    }
 
     #[test]
     fn callable_execution_properties_distinguish_specialization_identities() {

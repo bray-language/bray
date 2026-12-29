@@ -151,7 +151,6 @@ pub(super) fn standard_memory_dependency() -> crate::DependencyInterfaceInput {
         [],
         bundle.executable_templates().iter().cloned(),
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .expect("standard portable implementation must retain exported templates");

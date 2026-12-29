@@ -3,7 +3,8 @@ use std::sync::Arc;
 
 use bray_base::shared_slice;
 use bray_codegen::{
-    AssemblySyntaxKind, CodegenInstanceKey, DebugInformationMode, DebugInformationOutputMode, LinkableArtifactKind,
+    AssemblySyntaxKind, CodegenInstanceKey, CodegenSpecialization, DebugInformationMode, DebugInformationOutputMode,
+    LinkableArtifactKind,
 };
 use bray_diagnostics::DiagnosticResult;
 use bray_emitter::{BackendEmissionPolicy, EmissionBackend};
@@ -12,6 +13,7 @@ use bray_linker::Linker;
 use bray_runtime_interface::{RuntimeArtifact, RuntimeArtifactSelection, RuntimeCapability};
 use bray_symbols::{CallableDefinitionId, ProductIdentity, ProductKind, ProductSemantics};
 
+use super::super::ConcreteCodegenRoot;
 use super::super::error::NativeProductPlanningError;
 use super::super::plan::NativeProductPlan;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, NativeProductQueryKey};
@@ -177,6 +179,14 @@ impl Compilation {
             .map(|root| root.instance().clone())
             .collect::<Vec<_>>();
 
+        // The plan names these instances after the roots move into the preparation.
+        let generic_roots = source_roots
+            .iter()
+            .map(ConcreteCodegenRoot::key)
+            .filter(|key| key.specialization() != &CodegenSpecialization::NonGeneric)
+            .cloned()
+            .collect();
+
         // Native product plans retain the exact immutable catalog selected for this host.
         let test_catalog = test_discovery.as_ref().map(|discovery| discovery.value().catalog().clone());
 
@@ -323,6 +333,7 @@ impl Compilation {
             link,
             units,
             mappings: shared_slice(mappings),
+            generic_roots,
             static_instances: shared_slice(static_instances),
             product_host,
             native_statics: shared_slice(native_statics),

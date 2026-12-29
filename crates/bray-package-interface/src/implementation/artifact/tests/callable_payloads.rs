@@ -1,26 +1,18 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_base::NonEmptySharedStr;
 use bray_symbols::{
-    ExternalSymbolKey, ForeignCallableDirection, ImportedInterfaceId, InterfaceSymbolId, NativeLinkKind,
-    NativeLinkRequirement, NativeSymbolContract, PackageIdentity, SemanticValueStore, SymbolId,
+    ForeignCallableDirection, InterfaceSymbolId, NativeLinkKind, NativeLinkRequirement, NativeSymbolContract, SymbolId,
 };
 
 use crate::implementation::hash::{compute_artifact_hash, compute_payload_hash};
 use crate::{
-    CURRENT_MIR_SCHEMA_REVISION, CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity,
-    ImplementationSpecializationArgument, ImplementationSpecializationArgumentKind, InterfaceConstantCallableBody,
-    InterfaceExecutableTemplate, InterfaceNativeBoundary, InterfacePreSpecializedMir, InterfaceValidationError,
-    InterfaceValidationLimits, LoadedInterfaceSurface, PackageImplementationSpecializationKey,
-    PreSpecializedMirDecodeError, construct_imported_symbol_skeletons,
+    InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBoundary, InterfaceValidationLimits,
 };
 
 use super::super::encoding::encode_artifact;
-use super::super::{
-    ARTIFACT_HASH_OFFSET, DIRECTORY_ENTRY_LENGTH, ImplementationPayloadKind, PackageImplementationArtifact,
-};
-use super::support::{ArtifactFixture, artifact_fixture, generic_callable_owner};
+use super::super::{ARTIFACT_HASH_OFFSET, DIRECTORY_ENTRY_LENGTH, PackageImplementationArtifact};
+use super::support::{artifact_fixture, generic_callable_owner};
 
 #[test]
 fn artifacts_decode_only_the_requested_constant_body() {
@@ -32,7 +24,6 @@ fn artifacts_decode_only_the_requested_constant_body() {
         fixture.bundle.semantics(),
         fixture.bundle.implementation_configuration().clone(),
         [fixture.body.clone()],
-        [],
         [],
         [],
         InterfaceValidationLimits::default(),
@@ -73,7 +64,7 @@ fn malformed_unrequested_payloads_do_not_block_other_body_lookups() {
         fixture.bundle.implementation_configuration().clone(),
     );
 
-    let encoded = encode_artifact(&identity, &[fixture.body.clone(), second], &[], &[], &[], None, &[], &[])
+    let encoded = encode_artifact(&identity, &[fixture.body.clone(), second], &[], &[], None, &[], &[])
         .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
 
     let pristine =
@@ -157,7 +148,6 @@ fn artifacts_load_executable_templates_independently() {
         [],
         [template.clone()],
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("executable template artifact must validate: {error:?}"));
@@ -223,111 +213,9 @@ fn artifacts_load_native_boundaries_by_declaration_owner() {
         [],
         [],
         [boundary.clone()],
-        [],
         InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("native boundary artifact must validate: {error:?}"));
 
     assert_eq!(artifact.native_boundary(owner), Ok(Some(boundary)));
-}
-
-#[test]
-fn pre_specialized_mir_uses_the_complete_specialization_identity() {
-    let fixture = artifact_fixture();
-    let key = specialization_key(&fixture, [1; 32]);
-
-    // The payload holds only its format version.
-    let mir = InterfacePreSpecializedMir::new(key.clone(), CURRENT_MIR_SCHEMA_REVISION, [1_u8])
-        .unwrap_or_else(|| panic!("nonempty pre-specialized MIR must be valid"));
-
-    let artifact = PackageImplementationArtifact::try_new(
-        &fixture.interface,
-        fixture.bundle.surface(),
-        fixture.bundle.semantics(),
-        fixture.bundle.implementation_configuration().clone(),
-        [],
-        [],
-        [],
-        [mir.clone()],
-        InterfaceValidationLimits::default(),
-    )
-    .unwrap_or_else(|error| panic!("pre-specialized MIR artifact must validate: {error:?}"));
-
-    let entry = artifact
-        .directory
-        .iter()
-        .find(|entry| entry.kind == Some(ImplementationPayloadKind::PreSpecializedMir))
-        .unwrap_or_else(|| panic!("pre-specialized MIR must be addressable"));
-
-    assert_eq!(entry.discriminator, key.cache_identity());
-
-    let different_substitution = specialization_key(&fixture, [2; 32]);
-
-    assert_ne!(key.cache_identity(), different_substitution.cache_identity());
-
-    assert_ne!(entry.discriminator, different_substitution.cache_identity());
-
-    let loaded = LoadedInterfaceSurface::new(
-        ImportedInterfaceId::new(0),
-        fixture.interface.header().content_hash(),
-        fixture.bundle.surface(),
-    );
-
-    let skeleton = construct_imported_symbol_skeletons([loaded])
-        .unwrap_or_else(|error| panic!("test interface symbols must import: {error:?}"));
-
-    let compiler_known = BTreeMap::new();
-
-    let resolver = crate::ImportedInterfaceSymbolResolver::new(loaded, [loaded], &skeleton, &compiler_known);
-
-    let store =
-        SemanticValueStore::try_new().unwrap_or_else(|error| panic!("test semantic store must construct: {error:?}"));
-
-    let properties = fixture
-        .bundle
-        .semantics()
-        .clone()
-        .intern(&store, &resolver, &std::collections::BTreeSet::new())
-        .unwrap_or_else(|error| panic!("test imported semantics must load: {error:?}"));
-
-    let owner_key = fixture
-        .bundle
-        .surface()
-        .symbols()
-        .symbol(generic_callable_owner(&fixture.bundle))
-        .map(bray_symbols::ImportedSymbolIdentity::key)
-        .unwrap_or_else(|| panic!("test callable identity must be present"));
-
-    let owner = skeleton
-        .symbol_by_external_key(owner_key)
-        .unwrap_or_else(|| panic!("test callable must import"));
-
-    let target = bray_ir::MirTargetContract::new(
-        bray_target::NativeTarget::X86_64LinuxGnu.profile(),
-        fixture.bundle.implementation_configuration().runtime_abi(),
-    );
-
-    assert!(matches!(
-        artifact.pre_specialized_mir(&key, owner, bray_ir::MirUnitId::new(0), target, &properties, &resolver,),
-        Err(PreSpecializedMirDecodeError::Executable(
-            crate::ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated { .. }),
-        ))
-    ));
-}
-
-fn specialization_key(fixture: &ArtifactFixture, argument: [u8; 32]) -> PackageImplementationSpecializationKey {
-    let package = PackageIdentity::try_new("example.specialization")
-        .unwrap_or_else(|| panic!("specialization package identity must be valid"));
-
-    PackageImplementationSpecializationKey::new(
-        ImplementationExternalSymbolIdentity::new(&ExternalSymbolKey::package(package)),
-        [ImplementationSpecializationArgument::new(
-            ImplementationSpecializationArgumentKind::Type,
-            argument,
-        )],
-        [],
-        fixture.bundle.implementation_configuration().clone(),
-        CURRENT_TEMPLATE_SCHEMA_REVISION,
-        fixture.bundle.surface().dependencies().iter().cloned(),
-    )
 }

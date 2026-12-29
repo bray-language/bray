@@ -9,14 +9,14 @@ use bray_native_artifact::{
     NativeArtifactIndex, NativeContentDigest, NativeIndexError, NativeUnit, NativeUnitKind, NativeUnitSummary,
 };
 use bray_package_interface::{
-    CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, InterfaceArtifact, InterfaceNativeBinding,
-    InterfaceValidationLimits, PackageImplementationArtifact, PackageImplementationSpecializationKey,
+    InterfaceArtifact, InterfaceNativeBinding, InterfaceValidationLimits, PackageImplementationArtifact,
     PackageInterfaceExportBundle,
 };
 use bray_symbols::SymbolKeyData;
 use bray_target::{NativeTarget, ObjectFormat};
 
 use super::diagnostics::ProductEmissionErrorKind;
+use crate::compilation::product::published_specialization_key;
 use crate::compilation::{Compilation, NativeProductPlan};
 use crate::fact::CancellationToken;
 
@@ -356,11 +356,9 @@ fn native_bindings(
                 continue;
             };
 
+            // Other products compile the remaining instances themselves, because their code then fits their callers.
             if instance.specialization() != &CodegenSpecialization::NonGeneric
-                || !instance.witnesses().is_empty()
-                || instance.contextual_self_witness().is_some()
-                || instance.runs_entry_checks()
-                || instance.completes_directly()
+                && !native.generic_roots().contains(instance)
             {
                 continue;
             }
@@ -410,17 +408,14 @@ fn native_bindings(
                 continue;
             };
 
-            // The binding key owns the configuration after the export bundle is released.
-            let configuration = bundle.implementation_configuration().clone();
-
-            let key = PackageImplementationSpecializationKey::new(
-                ImplementationExternalSymbolIdentity::new(&external),
-                [],
-                [],
-                configuration,
-                CURRENT_TEMPLATE_SCHEMA_REVISION,
-                bundle.surface().dependencies().iter().cloned(),
-            );
+            let Some(key) = published_specialization_key(
+                instance,
+                &external,
+                bundle.implementation_configuration(),
+                bundle.surface().dependencies(),
+            ) else {
+                continue;
+            };
 
             bindings.push(
                 InterfaceNativeBinding::new(owner, key, *native.options(), digest.bytes(), symbol)
@@ -471,81 +466,260 @@ fn native_contribution_unit(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::sync::Arc;
+
     use bray_base::NonEmptySharedStr;
+    use bray_codegen::{CodeGenerator, CodegenInstanceKey, CodegenSymbolKey};
+    use bray_ir::MirUnitKey;
     use bray_native_artifact::{
         NativeContentDigest, NativeDefinition, NativeDefinitionSelection, NativeUnit, NativeUnitKind, NativeUnitSummary,
     };
-    use bray_symbols::{NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence};
+    use bray_package_interface::{
+        InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, InterfaceValidationLimits,
+        InterfaceValidationPolicy, PackageImplementationArtifact, PackageInterfaceIdentity, encode_package_interface,
+    };
+    use bray_symbols::{
+        NativeSymbolBinding, NativeSymbolContract, NativeSymbolPresence, PackageIdentity, ProductIdentity, ProductKind,
+    };
 
     use super::exact_native_binding_symbol;
 
+    /// A library that calls its own generic code, with a function that only generic code calls.
+    const MEASURES: &str = r#"
+        module measures;
+
+        trait Measured
+        {
+            func measure() -> i32;
+
+            func measure_twice() -> i32
+            {
+                return self.measure() + self.measure();
+            }
+        }
+
+        struct Point
+        {
+            x: i32;
+            y: i32;
+        }
+
+        impl PointMeasured = Point(Measured)
+        {
+            func measure() -> i32
+            {
+                return self.x + self.y;
+            }
+        }
+
+        func checked<Value>(pos value: &Value) -> i32
+            with(Value: Measured)
+        {
+            return checked_measure(value);
+        }
+
+        internal func checked_measure<Value>(pos value: &Value) -> i32
+            with(Value: Measured)
+        {
+            return at_least_zero(value.measure());
+        }
+
+        internal func at_least_zero(pos value: i32) -> i32
+        {
+            return if value < 0 { yield 0; } else { yield value; };
+        }
+
+        func twice_the_first_point() -> i32
+        {
+            let point: Point = Point { x = 1, y = 2 };
+
+            return point.measure_twice();
+        }
+    "#;
+
     #[test]
     fn anonymous_native_symbols_do_not_bind_the_enclosing_declaration() {
-        use bray_codegen::CodeGenerator;
+        let library = publish(
+            "example.library",
+            r#"
+                module library;
 
-        use bray_package_interface::{
-            InterfaceLanguageRevision, InterfaceProductIdentity, InterfaceProductKind, PackageInterfaceIdentity,
-        };
+                func exported() -> i32
+                {
+                    let first = lambda() -> i32 { return 1; };
+                    let second = lambda(pos value: i32) -> i32 { return value; };
 
-        use std::sync::Arc;
-
-        let backend = Arc::new(
-            bray_codegen_llvm::LlvmCodeGenerator::try_new().expect("fixture llvm code generator must be valid"),
+                    return second(first());
+                }
+            "#,
         );
 
-        let registry = bray_codegen::CodeGeneratorRegistry::try_new([Arc::clone(&backend) as Arc<dyn CodeGenerator>])
-            .expect("fixture code generator registry must be valid");
+        assert!(
+            library.definitions >= 3,
+            "the native plan must retain both local callable definitions"
+        );
 
-        let codegen = bray_codegen::CodegenConfiguration::try_new(registry, backend.identity().clone())
-            .expect("fixture codegen configuration must be valid");
+        assert_eq!(library.bindings, 1, "only the declared exported function has a package binding");
+    }
 
-        let package = crate::test_support::package_identity();
+    #[test]
+    fn products_link_the_methods_that_a_library_generates() {
+        let library = publish("example.library", MEASURES);
+
+        for method in ["measure", "measure_twice"] {
+            let source = format!(
+                r#"
+                    module application;
+
+                    using example.library.measures;
+                    using example.library.measures.PointMeasured;
+
+                    func use_measures()
+                    {{
+                        let value = example.library.measures.Point {{ x = 1, y = 2 }};
+
+                        _ = value.{method}();
+                    }}
+                "#
+            );
+
+            assert_eq!(linked_and_generated(&library, &source), (1, 0), "{method}");
+        }
+    }
+
+    #[test]
+    fn products_link_only_the_generic_instances_that_a_library_keeps() {
+        let library = publish(
+            "std",
+            r#"
+                module std.io;
+
+                func first<Value>(pos value: (Value, Value)) -> Value
+                    with(disposable<Value>())
+                {
+                    let (kept, _) = value;
+
+                    return kept;
+                }
+
+                func first_number() -> u64
+                {
+                    return first<u64>((1, 2));
+                }
+
+                internal func print_common_types()
+                {
+                    _ = first<i32>((1, 2));
+                }
+            "#,
+        );
+
+        for (ty, expected) in [("i32", (1, 0)), ("u64", (0, 1))] {
+            let source = format!(
+                r#"
+                    module application;
+
+                    using std.io;
+
+                    func use_first() -> {ty}
+                    {{
+                        return std.io.first<{ty}>((1, 2));
+                    }}
+                "#
+            );
+
+            assert_eq!(linked_and_generated(&library, &source), expected, "{ty}");
+        }
+    }
+
+    #[test]
+    fn products_link_the_internal_functions_that_generic_code_calls() {
+        let source = r#"
+            module application;
+
+            using example.library.measures;
+
+            struct Length
+            {
+                meters: i32;
+            }
+
+            impl LengthMeasured = Length(example.library.measures.Measured)
+            {
+                func measure() -> i32
+                {
+                    return self.meters;
+                }
+            }
+
+            func use_measures()
+            {
+                let length: Length = Length { meters = 5 };
+
+                _ = example.library.measures.checked<Length>(&length);
+            }
+        "#;
+
+        assert_eq!(linked_and_generated(&publish("example.library", MEASURES), source), (1, 2));
+    }
+
+    #[test]
+    fn libraries_generate_nothing_for_generic_code_that_products_cannot_reach() {
+        let library = publish(
+            "example.library",
+            r#"
+                module library;
+
+                internal func first<Value>(pos value: (Value, Value)) -> Value
+                    with(disposable<Value>())
+                {
+                    let (kept, _) = value;
+
+                    end_first();
+
+                    return kept;
+                }
+
+                internal func end_first() {}
+            "#,
+        );
+
+        assert_eq!(library.definitions, 0);
+    }
+
+    struct PublishedLibrary {
+        definitions: usize,
+        bindings: usize,
+        dependency: crate::DependencyInterfaceInput,
+    }
+
+    /// Publishes a library whose native units hold stand-ins for the machine code.
+    fn publish(package: &str, source: &str) -> PublishedLibrary {
+        let package = PackageIdentity::try_new(package).expect("fixture package identity must be valid");
+
+        let product =
+            InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid");
 
         let identity = PackageInterfaceIdentity::try_new(
             package.clone(),
             crate::test_support::package_version(),
-            InterfaceProductIdentity::try_new("library").expect("fixture interface product identity must be valid"),
+            product.clone(),
             InterfaceProductKind::Library,
             "public",
         )
         .expect("fixture package interface identity must be valid");
 
-        let source = r#"
-            module app;
-            func exported() -> i32 {
-                let first = lambda() -> i32 { return 1; };
-                let second = lambda(pos value: i32) -> i32 { return value; };
-                return second(first());
-            }
-        "#;
-
-        let compilation = crate::Compilation::load_with_codegen(
-            crate::CompilationRequest::with_options(
-                package.clone(),
-                vec![crate::test_support::source_input(source, 0)],
-                crate::CompilationOptions::new(
-                    crate::WorkerBudget::serial(),
-                    bray_symbols::ProductKind::Library,
-                    crate::SelectedTarget::baseline(),
-                ),
-            )
-            .with_package_interface_export(crate::PackageInterfaceExportRequest::new(
-                identity,
-                InterfaceLanguageRevision::new(0),
-            )),
-            codegen,
+        let request = compilation_request(package.clone(), source, ProductKind::Library).with_package_interface_export(
+            crate::PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)),
         );
 
-        let native = compilation
-            .native_product_plan(
-                bray_symbols::ProductIdentity::try_new(package, "library")
-                    .expect("fixture product identity must be valid"),
-                crate::BuildConfiguration::Development,
-                None,
-                [],
-                None,
-            )
-            .expect("fixture product must reach native planning");
+        let request = match package.as_str() {
+            "std" => request.with_standard_library_source_authority(),
+            _ => request,
+        };
+
+        let (compilation, native) = planned(request, ProductIdentity::try_new(package.clone(), "library"));
 
         let bundle = compilation
             .package_interface_export_bundle()
@@ -556,22 +730,20 @@ mod tests {
         let target = bray_target::NativeTarget::for_identity(native.target().identity())
             .expect("fixture `bray_target::NativeTarget::for_identity` call must succeed");
 
-        let mut digests = std::collections::BTreeMap::new();
+        let mut digests = BTreeMap::new();
         let mut units = Vec::new();
+        let mut payloads = Vec::new();
         let mut symbols = 0;
 
         for (ordinal, mappings) in native.mappings().iter().enumerate() {
-            let mut bytes = [0; 32];
+            let bytes: Arc<[u8]> = Arc::from(format!("object {ordinal}").into_bytes());
 
-            bytes[..8].copy_from_slice(
-                &u64::try_from(ordinal)
-                    .expect("fixture value must fit the requested representation")
-                    .to_le_bytes(),
+            let digest = NativeContentDigest::new(
+                bray_base::sha256_reader(bytes.as_ref()).expect("hashing bytes in memory cannot fail"),
             );
 
-            let digest = NativeContentDigest::new(bytes);
-
             digests.insert(mappings.unit().clone(), digest);
+            payloads.push((digest.bytes(), bytes));
 
             let definitions = mappings
                 .symbols()
@@ -600,16 +772,119 @@ mod tests {
             ));
         }
 
-        assert!(symbols >= 3, "the native plan must retain both local callable definitions");
+        let producer = crate::compilation::product::native_producer_identity(
+            native.backend().identity(),
+            native.options(),
+            bundle.implementation_configuration(),
+            target,
+        );
 
-        let index =
-            bray_native_artifact::NativeArtifactIndex::try_new(target, NativeContentDigest::new([255; 32]), units, [])
-                .expect("fixture native artifact index must be valid");
+        let index = bray_native_artifact::NativeArtifactIndex::try_new(target, producer, units, [])
+            .expect("fixture native artifact index must be valid");
 
         let bindings = super::native_bindings(&compilation, &native, bundle, target, &index, &digests)
             .expect("fixture `super::native_bindings` call must succeed");
 
-        assert_eq!(bindings.len(), 1, "only the declared exported function has a package binding");
+        let interface = encode_package_interface(bundle).expect("fixture interface must encode");
+
+        let implementation = PackageImplementationArtifact::try_from_export_bundle_with_native(
+            &interface,
+            bundle,
+            &index.encode().expect("fixture native artifact index must encode"),
+            &payloads,
+            &bindings,
+            InterfaceValidationLimits::default(),
+        )
+        .expect("fixture implementation must be valid");
+
+        PublishedLibrary {
+            definitions: symbols,
+            bindings: bindings.len(),
+            dependency: crate::DependencyInterfaceInput::new(
+                package,
+                product,
+                "library.brayi",
+                interface.shared_bytes(),
+                InterfaceValidationPolicy::new(InterfaceLanguageRevision::new(0)),
+            )
+            .with_implementation_artifact("library.brayimpl", Arc::new(implementation)),
+        }
+    }
+
+    /// Returns how many functions of the library another one links and how many it generates.
+    fn linked_and_generated(library: &PublishedLibrary, source: &str) -> (usize, usize) {
+        let package = crate::test_support::package_identity();
+
+        // Every user of the library gets the same shared interface and implementation.
+        let request = compilation_request(package.clone(), source, ProductKind::Library)
+            .with_dependency_interfaces([library.dependency.clone()]);
+
+        let (_, native) = planned(request, ProductIdentity::try_new(package, "application"));
+
+        let imported = |key: &CodegenInstanceKey| matches!(key.template(), MirUnitKey::ImportedExecutable(_));
+
+        let generated = native
+            .units()
+            .iter()
+            .flat_map(|unit| unit.instances())
+            .map(|instance| instance.key())
+            .filter(|key| imported(key))
+            .collect::<BTreeSet<_>>();
+
+        let used = native
+            .mappings()
+            .iter()
+            .flat_map(|mappings| mappings.symbols())
+            .filter_map(|mapping| match mapping.key() {
+                CodegenSymbolKey::Instance(key) if imported(key) => Some(key),
+                _ => None,
+            })
+            .collect::<BTreeSet<_>>();
+
+        (used.difference(&generated).count(), generated.len())
+    }
+
+    fn compilation_request(package: PackageIdentity, source: &str, kind: ProductKind) -> crate::CompilationRequest {
+        crate::CompilationRequest::with_options(
+            package,
+            vec![crate::test_support::source_input(source, 0)],
+            crate::CompilationOptions::new(crate::WorkerBudget::serial(), kind, crate::SelectedTarget::baseline()),
+        )
+    }
+
+    fn planned(
+        request: crate::CompilationRequest,
+        product: Option<ProductIdentity>,
+    ) -> (crate::Compilation, Arc<crate::NativeProductPlan>) {
+        let backend = Arc::new(
+            bray_codegen_llvm::LlvmCodeGenerator::try_new().expect("fixture llvm code generator must be valid"),
+        );
+
+        let registry = bray_codegen::CodeGeneratorRegistry::try_new([Arc::clone(&backend) as Arc<dyn CodeGenerator>])
+            .expect("fixture code generator registry must be valid");
+
+        let codegen = bray_codegen::CodegenConfiguration::try_new(registry, backend.identity().clone())
+            .expect("fixture codegen configuration must be valid");
+
+        let compilation = crate::Compilation::load_with_codegen(request, codegen);
+
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
+
+        let native = compilation
+            .native_product_plan(
+                product.expect("fixture product identity must be valid"),
+                crate::BuildConfiguration::Development,
+                None,
+                [],
+                None,
+            )
+            .expect("fixture product must reach native planning");
+
+        (compilation, native)
     }
 
     #[test]
