@@ -205,6 +205,7 @@ pub(crate) const fn selected_semantic_sections(
         InterfaceSectionTag::SemanticTypes,
         InterfaceSectionTag::Constants,
         InterfaceSectionTag::Contracts,
+        InterfaceSectionTag::DeclarationSemantics,
         InterfaceSectionTag::Implementations,
         InterfaceSectionTag::TargetDependencies,
     ];

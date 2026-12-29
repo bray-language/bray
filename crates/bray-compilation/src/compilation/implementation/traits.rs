@@ -365,6 +365,7 @@ mod tests {
         let context = compilation
             .binding_context(cancellation)
             .expect("a binding context must be available");
+
         let traits = compilation
             .implemented_traits(cancellation)
             .expect("the traits must be available");

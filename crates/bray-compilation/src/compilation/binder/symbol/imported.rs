@@ -6,9 +6,9 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_package_interface::{ImportedImplementation, ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_symbols::{
     AnySymbolId, CallFacts, CallableContractTemplate, CallableSignatureTemplate, GenericArgumentTemplate,
-    GenericDeclarationTemplate, GenericNeed, GenericOwnerId, ImportedSemanticAddress, PredicateDefinitionState,
-    PredicateDefinitionSymbolId, PredicateSemanticSummary, TraitApplicationId, TraitApplicationTemplate,
-    UnevaluatedDefaultTemplate,
+    GenericDeclarationTemplate, GenericNeed, GenericOwnerId, ImplementationSymbolId, ImportedSemanticAddress,
+    PredicateDefinitionState, PredicateDefinitionSymbolId, PredicateSemanticSummary, TraitApplicationId,
+    TraitApplicationTemplate, UnevaluatedDefaultTemplate,
 };
 
 use crate::compilation::binder::CompilationBindingContext;
@@ -41,6 +41,13 @@ pub(super) fn imported_generic_declaration(
     owner: GenericOwnerId,
     address: ImportedSemanticAddress,
 ) -> BindingQueryResult<DiagnosticResult<GenericDeclarationTemplate>> {
+    // Every use of an implementation needs its header, which includes the generic declaration.
+    if ImplementationSymbolId::try_from_any(owner.symbol()).is_some() {
+        let implementation = imported_implementation(context, address)?;
+
+        return Ok(implementation.map(|implementation| implementation.generic().clone()));
+    }
+
     let result = imported_records(context, address, InterfaceSemanticRecordKind::GenericDeclaration)?;
 
     let declaration = match result.value().as_ref() {

@@ -10,10 +10,10 @@ use crate::{
 
 use super::common::{finish_table, invalid_symbol, lookup, resolve_symbol};
 use super::{
-    ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics, InterfaceSemanticInternError,
-    InterfaceSymbolResolver, InternState,
+    ImportedGenericDeclaration, ImportedImplementation, ImportedRuntimeRequirement, ImportedSemantics,
+    InterfaceSemanticInternError, InterfaceSymbolResolver, InternState,
 };
-use crate::semantic::model::{ImportedConstraint, ImportedTargetProperty};
+use crate::semantic::model::ImportedTargetProperty;
 
 impl InternState<'_> {
     pub(super) fn finish(
@@ -39,7 +39,8 @@ impl InternState<'_> {
         let generic_needs = self.convert_records(&semantics.generic_needs, symbols)?;
         let target_dependencies = self.convert_records(&semantics.target_dependencies, symbols)?;
 
-        let implementations = self.convert_implementations(&semantics, symbols, &constraints, &target_dependencies)?;
+        let implementations =
+            self.convert_implementations(&semantics, symbols, &generic_declarations, &target_dependencies)?;
 
         let abi_dependencies = self.convert_records(&semantics.abi_dependencies, symbols)?;
         let runtime_requirements = self.convert_runtime_requirements(&semantics, symbols)?;
@@ -96,7 +97,7 @@ impl InternState<'_> {
         &self,
         semantics: &InterfaceSemantics,
         symbols: &impl InterfaceSymbolResolver,
-        constraints: &[ImportedConstraint],
+        generic_declarations: &[ImportedGenericDeclaration],
         target_dependencies: &[ImportedTargetProperty],
     ) -> Result<Vec<ImportedImplementation>, InterfaceSemanticInternError> {
         semantics
@@ -115,12 +116,11 @@ impl InternState<'_> {
 
                 let owner = implementation.into_any();
 
-                let constraints = constraints
+                let generic = generic_declarations
                     .iter()
-                    .filter(|constraint| constraint.owner.symbol() == owner)
-                    .map(|constraint| constraint.constraint)
-                    .collect::<Vec<_>>()
-                    .into();
+                    .find(|declaration| declaration.owner.symbol() == owner)
+                    .map(|declaration| declaration.declaration.clone())
+                    .expect("a selected implementation comes with its generic declaration");
 
                 // Header semantics retain shallow copies of shared semantic values independently.
                 let target_dependencies = target_dependencies
@@ -135,7 +135,7 @@ impl InternState<'_> {
                     subject,
                     trait_application,
                     trait_conditions: record.trait_conditions,
-                    constraints,
+                    generic,
                     target_dependencies,
                 })
             })
