@@ -41,7 +41,9 @@ pub(super) fn format_obligation(obligation: &DiagnosticContractObligation) -> St
 
 pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
     match condition {
-        DiagnosticCondition::Source(value) | DiagnosticCondition::Literal(value) => value.to_string(),
+        DiagnosticCondition::Source(value)
+        | DiagnosticCondition::SourceOperation(value)
+        | DiagnosticCondition::Literal(value) => value.to_string(),
         DiagnosticCondition::Named(path) => format_path(path),
         DiagnosticCondition::Boolean(value) => value.to_string(),
         DiagnosticCondition::String(value) => {
@@ -70,17 +72,20 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
             }
         }
         DiagnosticCondition::Operation { operation, operands } => {
-            let operands = operands.iter().map(format_condition).collect::<Vec<_>>();
             let operator = operation_token(*operation);
 
             match operands.as_slice() {
-                [value] => format!("{operator}({value})"),
-                [left, right] => format!("({left} {operator} {right})"),
-                operands => format!("{operator}({})", operands.join(", ")),
+                [value] => format!("{operator}({})", format_condition(value)),
+                [left, right] => format!("({} {operator} {})", format_operand(left), format_operand(right)),
+                operands => {
+                    let operands = operands.iter().map(format_condition).collect::<Vec<_>>();
+
+                    format!("{operator}({})", operands.join(", "))
+                }
             }
         }
         DiagnosticCondition::Projection { value, projection } => {
-            let value = format_condition(value);
+            let value = format_operand(value);
 
             match projection {
                 DiagnosticConditionProjection::Field(field) => format!("{value}.{}", bounded_snippet(field.as_str())),
@@ -96,7 +101,7 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
         }
         DiagnosticCondition::Present(value) => format!("?{}", format_condition(value)),
         DiagnosticCondition::VariantTest { value, variant } => {
-            format!("{} matches {}", format_condition(value), bounded_snippet(variant.as_str()))
+            format!("{} matches {}", format_operand(value), bounded_snippet(variant.as_str()))
         }
         DiagnosticCondition::StaticAddress(path) => format!("address_of({})", format_path(path)),
         DiagnosticCondition::NullPointer => "null".to_owned(),
@@ -132,6 +137,16 @@ fn format_group(index: &DiagnosticCondition) -> String {
 
     match index {
         DiagnosticCondition::Operation { operands, .. } if operands.len() == 2 => text[1..text.len() - 1].to_owned(),
+        _ => text,
+    }
+}
+
+/// Formats a part that an operator or a selection applies to.
+fn format_operand(operand: &DiagnosticCondition) -> String {
+    let text = format_condition(operand);
+
+    match operand {
+        DiagnosticCondition::SourceOperation(_) => format!("({text})"),
         _ => text,
     }
 }
@@ -300,6 +315,30 @@ mod tests {
             })),
             "packet[index + 1..]"
         );
+    }
+
+    #[test]
+    fn source_with_an_operator_has_parentheses_only_as_an_operand() {
+        let sum = DiagnosticCondition::SourceOperation(crate::test_support::snippet("a + 1"));
+
+        assert_eq!(format_condition(&sum), "a + 1");
+
+        let doubled = DiagnosticCondition::Operation {
+            operation: DiagnosticConstantOperation::Multiply,
+            operands: vec![
+                sum,
+                DiagnosticCondition::Literal(crate::test_support::snippet("2")),
+            ],
+        };
+
+        assert_eq!(format_condition(&doubled), "((a + 1) * 2)");
+
+        let start = DiagnosticCondition::Projection {
+            value: Box::new(DiagnosticCondition::SourceOperation(crate::test_support::snippet("a..6"))),
+            projection: DiagnosticConditionProjection::Field(crate::test_support::name("start")),
+        };
+
+        assert_eq!(format_condition(&start), "(a..6).start");
     }
 
     #[test]

@@ -3,9 +3,9 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
-    DiagnosticName, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation,
-    DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticTypeArgument, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticCondition, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel,
+    DiagnosticLabelKind, DiagnosticName, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind,
+    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticTypeArgument, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -219,6 +219,37 @@ pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
     };
 
     request.source(expression.origin().source_anchor()).snippet()
+}
+
+/// Shows an expression of a condition as its source spells it.
+pub(crate) fn source_condition<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+) -> DiagnosticCondition {
+    let snippet = expression_snippet(request, expression);
+
+    let operation = match request.view().expression(expression) {
+        Some(BoundExpression::Binary(_) | BoundExpression::Conversion(_)) => true,
+        // A negative number reads well without parentheses.
+        Some(BoundExpression::Unary(unary)) => {
+            let literal = |operand: &BoundExpressionId| {
+                matches!(request.view().expression(*operand), Some(BoundExpression::Literal(_)))
+            };
+
+            !unary.operands().iter().all(literal)
+        }
+        Some(BoundExpression::Structured(structured)) => matches!(
+            structured.kind(),
+            BoundStructuredExpressionKind::Range | BoundStructuredExpressionKind::PatternTest
+        ),
+        _ => false,
+    };
+
+    if operation {
+        DiagnosticCondition::SourceOperation(snippet)
+    } else {
+        DiagnosticCondition::Source(snippet)
+    }
 }
 
 pub(crate) fn block_span<C>(request: CheckerUnitView<'_, C>, block: BoundBlockId) -> SourceSpan
