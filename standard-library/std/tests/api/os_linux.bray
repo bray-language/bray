@@ -4,6 +4,7 @@ trusted module bray.standard_library_tests.os_linux;
 using std.os.linux;
 using std.memory;
 using bray.standard_library_tests.platform_transfer_unix;
+using std.testing;
 
 @test
 trusted func linux_descriptor_interruption_preserves_the_native_error()
@@ -19,7 +20,7 @@ func linux_native_values_are_typed_and_target_gated()
 {
     let descriptor: std.os.linux.FileDescriptor = std.os.linux.FileDescriptor(7);
 
-    assert(descriptor.value() == 7);
-    assert(std.os.linux.AT_FDCWD == -100);
-    assert(std.os.linux.O_CLOEXEC == 524288);
+    std.testing.assert_equal(&descriptor.value(), &7);
+    std.testing.assert_equal(&std.os.linux.AT_FDCWD, &-100);
+    std.testing.assert_equal(&std.os.linux.O_CLOEXEC, &524288);
 }

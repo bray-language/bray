@@ -147,77 +147,71 @@ fn requested_records(
     owner: InterfaceSymbolId,
     kind: InterfaceSemanticRecordKind,
 ) -> Result<Vec<PendingRecord>, InterfaceValidationError> {
-    use InterfaceSectionTag as Section;
     use InterfaceSemanticRecordKind as Kind;
 
     let reference = InterfaceSymbolReference::Local(owner);
-    let all = |kind, section| owned_records(directory, &reference, kind, section);
-    let one = |section| one_owned_record(directory, &reference, kind, section);
-    let optional = |kind, section| optional_owned_record(directory, &reference, kind, section);
+    let all = |kind| owned_records(directory, &reference, kind);
+    let one = || one_owned_record(directory, &reference, kind);
+    let optional = |kind| optional_owned_record(directory, &reference, kind);
 
     let mut records = Vec::new();
 
     match kind {
         Kind::GenericConstraint => {
-            records.extend(all(kind, Section::Contracts)?.map(PendingRecord::Constraint));
+            records.extend(all(kind).map(PendingRecord::Constraint));
         }
         Kind::GenericDeclaration => {
-            records.extend(all(Kind::GenericConstraint, Section::Contracts)?.map(PendingRecord::Constraint));
-            records.extend(optional(kind, Section::DeclarationSemantics)?.map(PendingRecord::GenericDeclaration));
+            records.extend(all(Kind::GenericConstraint).map(PendingRecord::Constraint));
+            records.extend(optional(kind)?.map(PendingRecord::GenericDeclaration));
         }
         Kind::Implementation => {
-            records.extend(all(Kind::GenericConstraint, Section::Contracts)?.map(PendingRecord::Constraint));
-            records.push(PendingRecord::Implementation(one(Section::Implementations)?));
-            records.extend(all(Kind::TargetProperty, Section::TargetDependencies)?.map(PendingRecord::Target));
+            records.extend(all(Kind::GenericConstraint).map(PendingRecord::Constraint));
+            records.push(PendingRecord::Implementation(one()?));
+            records.extend(all(Kind::TargetProperty).map(PendingRecord::Target));
         }
         Kind::CallableSignature => {
-            records.push(PendingRecord::CallableSignature(one(Section::DeclarationSemantics)?, owner));
+            records.push(PendingRecord::CallableSignature(one()?, owner));
         }
         Kind::CallableContracts => {
-            records.push(PendingRecord::CallableContract(one(Section::Contracts)?, owner));
+            records.push(PendingRecord::CallableContract(one()?, owner));
         }
         Kind::CallFacts => {
-            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::CallFacts));
+            records.extend(optional(kind)?.map(PendingRecord::CallFacts));
         }
         Kind::TypeRequirements => {
-            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::TypeRequirements));
+            records.extend(optional(kind)?.map(PendingRecord::TypeRequirements));
         }
         Kind::TraitRefinement => {
-            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::TraitRefinement));
+            records.extend(optional(kind)?.map(PendingRecord::TraitRefinement));
         }
         Kind::GenericNeeds => {
-            records.extend(optional(kind, Section::Contracts)?.map(PendingRecord::GenericNeeds));
+            records.extend(optional(kind)?.map(PendingRecord::GenericNeeds));
         }
         Kind::DeclaredType => {
-            records.push(PendingRecord::DeclaredType(one(Section::DeclarationSemantics)?));
+            records.push(PendingRecord::DeclaredType(one()?));
         }
         Kind::CallableParameterDefault => {
-            records.push(PendingRecord::CallableParameterDefault(one(Section::DeclarationSemantics)?));
+            records.push(PendingRecord::CallableParameterDefault(one()?));
         }
         // Validation pairs the definition of a predicate with its template.
         Kind::PredicateDefinition => {
-            records.push(PendingRecord::PredicateDefinition(one(Section::DeclarationSemantics)?));
+            records.push(PendingRecord::PredicateDefinition(one()?));
 
-            records.extend(
-                all(Kind::DeclarationTemplate, Section::DeclarationTemplates)?.map(PendingRecord::DeclarationTemplate),
-            );
+            records.extend(all(Kind::DeclarationTemplate).map(PendingRecord::DeclarationTemplate));
         }
         Kind::DeclarationTemplate => {
-            records.extend(
-                optional(Kind::PredicateDefinition, Section::DeclarationSemantics)?
-                    .map(PendingRecord::PredicateDefinition),
-            );
+            records.extend(optional(Kind::PredicateDefinition)?.map(PendingRecord::PredicateDefinition));
 
-            records.extend(all(kind, Section::DeclarationTemplates)?.map(PendingRecord::DeclarationTemplate));
+            records.extend(all(kind).map(PendingRecord::DeclarationTemplate));
         }
         Kind::TypeRepresentation => {
-            records.extend(all(kind, Section::DeclarationSemantics)?.map(PendingRecord::TypeRepresentation));
+            records.extend(all(kind).map(PendingRecord::TypeRepresentation));
         }
         Kind::TargetProperty => {
-            records.extend(all(kind, Section::TargetDependencies)?.map(PendingRecord::Target));
+            records.extend(all(kind).map(PendingRecord::Target));
         }
-        Kind::Abi => records.push(PendingRecord::Abi(one(Section::TargetDependencies)?)),
-        Kind::Runtime => records.push(PendingRecord::Runtime(one(Section::TargetDependencies)?)),
+        Kind::Abi => records.push(PendingRecord::Abi(one()?)),
+        Kind::Runtime => records.push(PendingRecord::Runtime(one()?)),
     }
 
     Ok(records)
@@ -227,24 +221,18 @@ fn owned_records(
     directory: &[InterfaceSemanticRecord],
     owner: &InterfaceSymbolReference,
     kind: InterfaceSemanticRecordKind,
-    section: InterfaceSectionTag,
-) -> Result<impl ExactSizeIterator<Item = u32>, InterfaceValidationError> {
-    let entries = directory::records_for_owner(directory, owner, kind);
-
-    if entries.iter().any(|entry| entry.section() != section) {
-        return Err(directory_rule(Rule::DirectoryRecordSection, owner));
-    }
-
-    Ok(entries.iter().map(InterfaceSemanticRecord::record))
+) -> impl ExactSizeIterator<Item = u32> {
+    directory::records_for_owner(directory, owner, kind)
+        .iter()
+        .map(InterfaceSemanticRecord::record)
 }
 
 fn optional_owned_record(
     directory: &[InterfaceSemanticRecord],
     owner: &InterfaceSymbolReference,
     kind: InterfaceSemanticRecordKind,
-    section: InterfaceSectionTag,
 ) -> Result<Option<u32>, InterfaceValidationError> {
-    let mut records = owned_records(directory, owner, kind, section)?;
+    let mut records = owned_records(directory, owner, kind);
 
     if records.len() > 1 {
         return Err(directory_rule(Rule::DirectoryRecordDuplicate, owner));
@@ -257,10 +245,8 @@ fn one_owned_record(
     directory: &[InterfaceSemanticRecord],
     owner: &InterfaceSymbolReference,
     kind: InterfaceSemanticRecordKind,
-    section: InterfaceSectionTag,
 ) -> Result<u32, InterfaceValidationError> {
-    optional_owned_record(directory, owner, kind, section)?
-        .ok_or_else(|| directory_rule(Rule::DirectoryRecordMissing, owner))
+    optional_owned_record(directory, owner, kind)?.ok_or_else(|| directory_rule(Rule::DirectoryRecordMissing, owner))
 }
 
 #[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
@@ -410,17 +396,13 @@ impl<'bytes, 'records> SelectionBuilder<'bytes, 'records> {
         owner: InterfaceSymbolId,
         kind: InterfaceSemanticRecordKind,
     ) -> Result<(), InterfaceValidationError> {
-        let (section, record): (_, fn(u32, InterfaceSymbolId) -> PendingRecord) = match kind {
-            InterfaceSemanticRecordKind::CallableSignature => {
-                (InterfaceSectionTag::DeclarationSemantics, PendingRecord::CallableSignature)
-            }
-            InterfaceSemanticRecordKind::CallableContracts => {
-                (InterfaceSectionTag::Contracts, PendingRecord::CallableContract)
-            }
+        let record: fn(u32, InterfaceSymbolId) -> PendingRecord = match kind {
+            InterfaceSemanticRecordKind::CallableSignature => PendingRecord::CallableSignature,
+            InterfaceSemanticRecordKind::CallableContracts => PendingRecord::CallableContract,
             _ => unreachable!("only callable signatures and contracts join an execution proof graph"),
         };
 
-        let index = one_owned_record(self.directory, &InterfaceSymbolReference::Local(owner), kind, section)?;
+        let index = one_owned_record(self.directory, &InterfaceSymbolReference::Local(owner), kind)?;
 
         self.enqueue(record(index, owner));
 

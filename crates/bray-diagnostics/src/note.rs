@@ -135,6 +135,10 @@ define_diagnostic_categories! {
     StoreValueBeforeLoop,
     /// Write `move` before the source of a loop, because only the value itself is `Iterable`, not its borrow.
     MoveIterationSource,
+    /// Implement the trait that a call needs, or call it with a type that has it.
+    ImplementTraitForCall,
+    /// Ask for a trait of a type parameter in the `with(...)` clause of the function with the call or around it.
+    ConstrainTypeParameter,
     /// A `using` declaration makes a named implementation of another package count.
     ImportImplementation,
     /// A receiver that names the trait with its arguments determines every parameter of the implementation.
@@ -537,6 +541,8 @@ impl DiagnosticNoteKind {
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
             Self::StoreValueBeforeLoop => "store_value_before_loop",
             Self::MoveIterationSource => "move_iteration_source",
+            Self::ImplementTraitForCall => "implement_trait_for_call",
+            Self::ConstrainTypeParameter => "constrain_type_parameter",
             Self::BoxDisposableValueInView => "box_disposable_value_in_view",
             Self::WriteViewOfTrait => "write_view_of_trait",
             Self::ConsumeOwnedView => "consume_owned_view",

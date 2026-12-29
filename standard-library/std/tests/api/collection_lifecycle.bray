@@ -410,7 +410,7 @@ func a_deque_keeps_its_other_elements_when_one_panics_during_clear()
 
         _ = std.testing.assert_error<unit, PanicReport>(caught);
 
-        assert(deque.length() == 1);
+        std.testing.assert_equal(&deque.length(), &1);
 
         deque.push(fragile(&ended, count));
     }

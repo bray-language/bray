@@ -34,26 +34,26 @@ func bits(pos value: r64) -> u64
 @test
 func decimal_texts_have_their_closest_value()
 {
-    assert(parsed("0") == 0.0);
-    assert(parsed("42") == 42.0);
-    assert(parsed("+1.5") == 1.5);
-    assert(parsed("-0.1") == -0.1);
-    assert(parsed(".5") == 0.5);
-    assert(parsed("5.") == 5.0);
-    assert(parsed("6.02214076e23") == 602214076000000000000000.0);
-    assert(parsed("1E-7") == 0.0000001);
-    assert(parsed("1e+2") == 100.0);
-    assert(parsed("000123.4500") == 123.45);
-    assert(parsed("0.000000000000000000000000000000000000000000001e45") == 1.0);
-    assert(bits(parsed("-0")) == 9223372036854775808);
-    assert(bits(parsed("1.7976931348623157e308")) == 9218868437227405311);
-    assert(bits(parsed("5e-324")) == 1);
-    assert(bits(parsed("2.2250738585072011e-308")) == 4503599627370495);
-    assert(bits(parsed("1e-400")) == 0);
-    assert(bits(parsed("0e99999999999999999999999999")) == 0);
-    assert(bits(parsed("1e-99999999999999999999999999")) == 0);
-    assert(parsed_single("16777217") == 16777216.0);
-    assert(parsed_single("3.4028235e38") == 340282350000000000000000000000000000000.0);
+    std.testing.assert_equal(&parsed("0"), &0.0);
+    std.testing.assert_equal(&parsed("42"), &42.0);
+    std.testing.assert_equal(&parsed("+1.5"), &1.5);
+    std.testing.assert_equal(&parsed("-0.1"), &-0.1);
+    std.testing.assert_equal(&parsed(".5"), &0.5);
+    std.testing.assert_equal(&parsed("5."), &5.0);
+    std.testing.assert_equal(&parsed("6.02214076e23"), &602214076000000000000000.0);
+    std.testing.assert_equal(&parsed("1E-7"), &0.0000001);
+    std.testing.assert_equal(&parsed("1e+2"), &100.0);
+    std.testing.assert_equal(&parsed("000123.4500"), &123.45);
+    std.testing.assert_equal(&parsed("0.000000000000000000000000000000000000000000001e45"), &1.0);
+    std.testing.assert_equal(&bits(parsed("-0")), &9223372036854775808);
+    std.testing.assert_equal(&bits(parsed("1.7976931348623157e308")), &9218868437227405311);
+    std.testing.assert_equal(&bits(parsed("5e-324")), &1);
+    std.testing.assert_equal(&bits(parsed("2.2250738585072011e-308")), &4503599627370495);
+    std.testing.assert_equal(&bits(parsed("1e-400")), &0);
+    std.testing.assert_equal(&bits(parsed("0e99999999999999999999999999")), &0);
+    std.testing.assert_equal(&bits(parsed("1e-99999999999999999999999999")), &0);
+    std.testing.assert_equal(&parsed_single("16777217"), &16777216.0);
+    std.testing.assert_equal(&parsed_single("3.4028235e38"), &340282350000000000000000000000000000000.0);
 }
 
 // The digits of the first text and its power of ten are exact, so one division gives the value. The second text has too
@@ -61,62 +61,74 @@ func decimal_texts_have_their_closest_value()
 @test
 func short_and_long_texts_of_a_number_have_the_same_value()
 {
-    assert(bits(parsed("0.1")) == bits(parsed("0.1000000000000000000")));
-    assert(bits(parsed("2.675")) == bits(parsed("2.675000000000000000")));
-    assert(bits(parsed("-123.45")) == bits(parsed("-123.4500000000000000")));
-    assert(bits(parsed("0.9007199254740992")) == bits(parsed("0.9007199254740992000")));
-    assert(bits(parsed("9007199254740991e-22")) == bits(parsed("9007199254740991000e-25")));
-    assert(bits(parsed("9007199254740991e-23")) == bits(parsed("9007199254740991000e-26")));
-    assert(bits(parsed("7e-22")) == bits(parsed("7000000000000000000e-40")));
+    std.testing.assert_equal(&bits(parsed("0.1")), &bits(parsed("0.1000000000000000000")));
+    std.testing.assert_equal(&bits(parsed("2.675")), &bits(parsed("2.675000000000000000")));
+    std.testing.assert_equal(&bits(parsed("-123.45")), &bits(parsed("-123.4500000000000000")));
+    std.testing.assert_equal(&bits(parsed("0.9007199254740992")), &bits(parsed("0.9007199254740992000")));
+    std.testing.assert_equal(&bits(parsed("9007199254740991e-22")), &bits(parsed("9007199254740991000e-25")));
+    std.testing.assert_equal(&bits(parsed("9007199254740991e-23")), &bits(parsed("9007199254740991000e-26")));
+    std.testing.assert_equal(&bits(parsed("7e-22")), &bits(parsed("7000000000000000000e-40")));
 }
 
 // 2^53 + 1 lies in the middle between two values. One more digit, however far away, decides.
 @test
 func the_middle_between_two_values_rounds_to_the_even_one()
 {
-    assert(parsed("9007199254740993") == 9007199254740992.0);
-    assert(parsed("9007199254740995") == 9007199254740996.0);
-    assert(parsed("9007199254740993.00000000000000000000000000000000000000000000000000001") == 9007199254740994.0);
-    assert(parsed("9007199254740992.99999999999999999999999999999999999999999999999999999") == 9007199254740992.0);
-    assert(parsed("9007199254740993000000000000000000000000000000000000000000001e-45") == 9007199254740994.0);
+    std.testing.assert_equal(&parsed("9007199254740993"), &9007199254740992.0);
+    std.testing.assert_equal(&parsed("9007199254740995"), &9007199254740996.0);
+
+    std.testing.assert_equal(
+        &parsed("9007199254740993.00000000000000000000000000000000000000000000000000001"),
+        &9007199254740994.0
+    );
+
+    std.testing.assert_equal(
+        &parsed("9007199254740992.99999999999999999999999999999999999999999999999999999"),
+        &9007199254740992.0
+    );
+
+    std.testing.assert_equal(
+        &parsed("9007199254740993000000000000000000000000000000000000000000001e-45"),
+        &9007199254740994.0
+    );
 
     // Half of the smallest value, and a bit more than it.
-    assert(bits(parsed("2.4703282292062327e-324")) == 0);
+    std.testing.assert_equal(&bits(parsed("2.4703282292062327e-324")), &0);
 
-    assert(bits(parsed("2.4703282292062328e-324")) == 1);
-    assert(bits(parsed("2.47032822920623272088284396434110686182e-324")) == 0);
-    assert(bits(parsed("2.47032822920623272088284396434110686183e-324")) == 1);
-    assert(parsed_single("700649232162408535461864791644958065640e-84") == 0.0);
+    std.testing.assert_equal(&bits(parsed("2.4703282292062328e-324")), &1);
+    std.testing.assert_equal(&bits(parsed("2.47032822920623272088284396434110686182e-324")), &0);
+    std.testing.assert_equal(&bits(parsed("2.47032822920623272088284396434110686183e-324")), &1);
+    std.testing.assert_equal(&parsed_single("700649232162408535461864791644958065640e-84"), &0.0);
     assert(parsed_single("700649232162408535461864791644958065641e-84") > 0.0);
 }
 
 @test
 func names_of_special_values_are_numbers()
 {
-    assert(bits(parsed("inf")) == 9218868437227405312);
-    assert(bits(parsed("-INF")) == 18442240474082181120);
-    assert(bits(parsed("NaN")) == 9221120237041090560);
-    assert(bits(parsed("-nan")) == 18444492273895866368);
+    std.testing.assert_equal(&bits(parsed("inf")), &9218868437227405312);
+    std.testing.assert_equal(&bits(parsed("-INF")), &18442240474082181120);
+    std.testing.assert_equal(&bits(parsed("NaN")), &9221120237041090560);
+    std.testing.assert_equal(&bits(parsed("-nan")), &18444492273895866368);
 }
 
 @test
 func wrong_texts_have_the_position_of_the_wrong_byte()
 {
-    assert(parse_failure("") == std.numeric.ParseError.Empty);
-    assert(parse_failure("-") == std.numeric.ParseError.Empty);
-    assert(parse_failure("+.") == std.numeric.ParseError.Empty);
-    assert(parse_failure("e5") == std.numeric.ParseError.InvalidDigit(0));
-    assert(parse_failure(" 1") == std.numeric.ParseError.InvalidDigit(0));
-    assert(parse_failure("1 ") == std.numeric.ParseError.InvalidDigit(1));
-    assert(parse_failure("1.2.3") == std.numeric.ParseError.InvalidDigit(3));
-    assert(parse_failure("--1") == std.numeric.ParseError.InvalidDigit(1));
-    assert(parse_failure("1e") == std.numeric.ParseError.InvalidDigit(1));
-    assert(parse_failure("1e-") == std.numeric.ParseError.InvalidDigit(1));
-    assert(parse_failure("1e5x") == std.numeric.ParseError.InvalidDigit(3));
-    assert(parse_failure("infinity") == std.numeric.ParseError.InvalidDigit(0));
-    assert(parse_failure("1.7976931348623159e308") == std.numeric.ParseError.Overflow);
-    assert(parse_failure("-1e309") == std.numeric.ParseError.Overflow);
-    assert(parse_failure("1e99999999999999999999999999") == std.numeric.ParseError.Overflow);
+    std.testing.assert_equal(&parse_failure(""), &std.numeric.ParseError.Empty);
+    std.testing.assert_equal(&parse_failure("-"), &std.numeric.ParseError.Empty);
+    std.testing.assert_equal(&parse_failure("+."), &std.numeric.ParseError.Empty);
+    std.testing.assert_equal(&parse_failure("e5"), &std.numeric.ParseError.InvalidDigit(0));
+    std.testing.assert_equal(&parse_failure(" 1"), &std.numeric.ParseError.InvalidDigit(0));
+    std.testing.assert_equal(&parse_failure("1 "), &std.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure("1.2.3"), &std.numeric.ParseError.InvalidDigit(3));
+    std.testing.assert_equal(&parse_failure("--1"), &std.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure("1e"), &std.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure("1e-"), &std.numeric.ParseError.InvalidDigit(1));
+    std.testing.assert_equal(&parse_failure("1e5x"), &std.numeric.ParseError.InvalidDigit(3));
+    std.testing.assert_equal(&parse_failure("infinity"), &std.numeric.ParseError.InvalidDigit(0));
+    std.testing.assert_equal(&parse_failure("1.7976931348623159e308"), &std.numeric.ParseError.Overflow);
+    std.testing.assert_equal(&parse_failure("-1e309"), &std.numeric.ParseError.Overflow);
+    std.testing.assert_equal(&parse_failure("1e99999999999999999999999999"), &std.numeric.ParseError.Overflow);
     assert(r32.parse(&"3.4028236e38") matches Error(ParseError.Overflow));
 }
 

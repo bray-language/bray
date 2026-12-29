@@ -52,11 +52,11 @@ func file_transfers_preserve_empty_requests_partial_reads_and_eof() -> Result<un
 
     let eof: usize = std.testing.assert_ok<usize, std.io.IoError>(file.read(&mut destination[read..]));
 
-    assert(empty_read == 0);
-    assert(empty_write == 0);
-    assert(position == 0);
-    assert(read == 3);
-    assert(eof == 0);
+    std.testing.assert_equal(&empty_read, &0);
+    std.testing.assert_equal(&empty_write, &0);
+    std.testing.assert_equal(&position, &0);
+    std.testing.assert_equal(&read, &3);
+    std.testing.assert_equal(&eof, &0);
     assert(std.bytes.equals(&destination[0..3], &source[..]));
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
@@ -135,8 +135,8 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
     let first_written: usize = std.testing.assert_ok<usize, std.io.IoError>(writer(std.io.Writer).write(&first[..]));
     let second_written: usize = std.testing.assert_ok<usize, std.io.IoError>(writer(std.io.Writer).write(&second[..]));
 
-    assert(first_written == 2);
-    assert(second_written == 1);
+    std.testing.assert_equal(&first_written, &2);
+    std.testing.assert_equal(&second_written, &1);
 
     let mut writable: std.fs.File = std.testing.assert_ok<std.fs.File, std.io.IoError>(writer.into_sink());
 
@@ -144,7 +144,7 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
         writable.seek(offset = 0, origin = std.io.SeekOrigin.Start),
     );
 
-    assert(position == 0);
+    std.testing.assert_equal(&position, &0);
 
     let mut reader: std.io.BufferedReader<std.fs.File> = std.io.BufferedReader<std.fs.File>(writable, capacity = 2);
 
@@ -164,9 +164,9 @@ func buffered_file_io_preserves_order_and_flushes() -> Result<unit, std.io.IoErr
 
     let mut readable: std.fs.File = reader.into_source();
 
-    assert(first_read == 1);
-    assert(second_read == 1);
-    assert(third_read == 1);
+    std.testing.assert_equal(&first_read, &1);
+    std.testing.assert_equal(&second_read, &1);
+    std.testing.assert_equal(&third_read, &1);
 
     let expected: bytes = b"ABC";
 
@@ -211,7 +211,7 @@ async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoErro
         await file.seek_async(offset = 0, origin = std.io.SeekOrigin.Start),
     );
 
-    assert(position == 0);
+    std.testing.assert_equal(&position, &0);
 
     let mut read: bytes<2> = [0; 2];
     let mut read_count: usize = 0;
@@ -227,15 +227,15 @@ async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoErro
     let mut extra: bytes<1> = [0];
     let eof: usize = std.testing.assert_ok<usize, std.io.IoError>(await file.read_async(&mut extra[..]));
 
-    assert(eof == 0);
-    assert(read[0] == 88);
-    assert(read[1] == 89);
+    std.testing.assert_equal(&eof, &0);
+    std.testing.assert_equal(&read[0], &88);
+    std.testing.assert_equal(&read[1], &89);
 
     let metadata: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(
         await file.metadata_async(),
     );
 
-    assert(metadata.bytes == 2);
+    std.testing.assert_equal(&metadata.bytes, &2);
 
     std.testing.assert_ok<unit, std.io.IoError>(await file.close_async());
 
@@ -247,7 +247,7 @@ async func exercise_asynchronous_file_operations() -> Result<unit, std.io.IoErro
         await std.fs.metadata_async(&destination),
     );
 
-    assert(renamed.bytes == 2);
+    std.testing.assert_equal(&renamed.bytes, &2);
 
     std.testing.assert_ok<unit, std.io.IoError>(await std.fs.remove_file_async(&destination));
 
@@ -278,7 +278,7 @@ func synced_file_keeps_its_contents() -> Result<unit, std.io.IoError>
         std.fs.metadata(&path)
     );
 
-    assert(metadata.bytes == 6);
+    std.testing.assert_equal(&metadata.bytes, &6);
 
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
 
@@ -294,7 +294,7 @@ func missing_files_report_the_portable_error_kind()
 
     let error: std.io.IoError = std.testing.assert_error<std.fs.FileMetadata, std.io.IoError>(std.fs.metadata(&path));
 
-    assert(error.kind == std.io.IoErrorKind.NotFound);
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.NotFound);
 }
 
 @test(serial)
@@ -316,7 +316,7 @@ func create_or_truncate_replaces_existing_contents() -> Result<unit, std.io.IoEr
 
     let metadata: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(file.metadata());
 
-    assert(metadata.bytes == 0);
+    std.testing.assert_equal(&metadata.bytes, &0);
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
     std.testing.assert_ok<unit, std.io.IoError>(std.fs.remove_file(&path));
@@ -343,23 +343,23 @@ func write_file(pos path: &std.path.Path, value: u8) -> Result<unit, std.io.IoEr
     let bytes: bytes<1> = [value];
     let written: usize = std.testing.assert_ok<usize, std.io.IoError>(file.write(&bytes[..]));
 
-    assert(written == 1);
+    std.testing.assert_equal(&written, &1);
 
     let position: u64 = std.testing.assert_ok<u64, std.io.IoError>(
         file.seek(offset = 0, origin = std.io.SeekOrigin.Start),
     );
 
-    assert(position == 0);
+    std.testing.assert_equal(&position, &0);
 
     let mut destination: bytes<1> = [0];
     let read: usize = std.testing.assert_ok<usize, std.io.IoError>(file.read(&mut destination[..]));
 
-    assert(read == 1);
-    assert(destination[0] == value);
+    std.testing.assert_equal(&read, &1);
+    std.testing.assert_equal(&destination[0], &value);
 
     let metadata: std.fs.FileMetadata = std.testing.assert_ok<std.fs.FileMetadata, std.io.IoError>(file.metadata());
 
-    assert(metadata.bytes == 1);
+    std.testing.assert_equal(&metadata.bytes, &1);
 
     std.testing.assert_ok<unit, std.io.IoError>(file.close());
 
@@ -413,7 +413,7 @@ trusted func owned_platform_paths_expose_terminated_storage()
     // Taking the address isn't declared pure, so it comes after the call that needs the path's memory to stay readable.
     let original: u64 = internal std.platform.pointer_handle(internal std.fs.platform_path(&path).address);
 
-    assert(internal std.platform.pointer_handle(prepared.pointer) == original);
+    std.testing.assert_equal(&(internal std.platform.pointer_handle(prepared.pointer)), &original);
 
     let empty: std.path.Path = test_path("");
     let empty_native: std.fs.PlatformPath = internal std.fs.platform_path(&empty);
@@ -457,7 +457,7 @@ trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<u
         new_path = destination_owned
     );
 
-    assert(first.category == 0);
+    std.testing.assert_equal(&first.category, &0);
     try assert_renamed_byte(&source, &destination, value = 7);
 
     let source_again: std.fs.PlatformPath = internal std.fs.platform_path(&source);
@@ -475,7 +475,7 @@ trusted func rename_accepts_mixed_owned_and_length_delimited_paths() -> Result<u
         new_path = source_again
     );
 
-    assert(second.category == 0);
+    std.testing.assert_equal(&second.category, &0);
     try assert_renamed_byte(&destination, &source, value = 7);
     try std.fs.remove_file(&source);
 
@@ -490,7 +490,7 @@ func assert_renamed_byte(
 {
     let absent = std.testing.assert_error<std.fs.FileMetadata, std.io.IoError>(std.fs.metadata(original));
 
-    assert(absent.kind == std.io.IoErrorKind.NotFound);
+    std.testing.assert_equal(&absent.kind, &std.io.IoErrorKind.NotFound);
 
     let content: std.bytes.Buffer = try std.fs.read(current);
 
@@ -551,7 +551,7 @@ trusted func length_delimited_native_paths_remain_supported()
     }
     else
     {
-        assert(prepared_address == base + 1);
+        std.testing.assert_equal(&prepared_address, &(base + 1));
 
         yield 1;
     };
@@ -559,12 +559,12 @@ trusted func length_delimited_native_paths_remain_supported()
     let actual: &[u8] = trusted std.memory.initialized_slice<u8>(&storage);
 
     assert(std.bytes.equals(&actual[offset..offset + length], &bytes[0..length]));
-    assert(actual[offset + length] == 0);
+    std.testing.assert_equal(&actual[offset + length], &0);
 
     if width == 2
     {
-        assert(prepared_address % 2 == 0);
-        assert(actual[offset + length + 1] == 0);
+        std.testing.assert_equal(&(prepared_address % 2), &0);
+        std.testing.assert_equal(&actual[offset + length + 1], &0);
 
         let odd: std.fs.PlatformPath =
         {

@@ -253,8 +253,8 @@ mod tests {
             panic!("constant section must be encoded");
         };
 
-        // The two record counts and the offset of the only term precede its length.
-        constants[6] = 3;
+        // The end of the only term follows the two record counts.
+        constants[2] = 3;
 
         assert_eq!(
             decode_owned(&malformed, &surface, limits),
@@ -262,7 +262,7 @@ mod tests {
                 context: crate::InterfaceValidationContext::Section(
                     crate::InterfaceSectionTag::SemanticRecordDirectory,
                 ),
-                offset: 13,
+                offset: 9,
                 count: 2,
             })
         );

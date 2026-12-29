@@ -171,7 +171,7 @@ callbacks. Formatting or tests cannot assume stable order for an unordered conta
 Formatting options retain typed radix, precision, width, alignment, sign, and escaping choices. Ordinary construction
 uses defaults, and named options override them. Omitted precision differs from an explicit zero. Formatting streams to a
 sink, while convenience operations returning a string make allocation explicit. Equal values and options produce equal
-output when the value's ordering contract is defined.
+output when the value's ordering contract is defined. `std.format.to_string` returns the text of any printable value.
 
 ### Values with parts
 

@@ -1,6 +1,8 @@
 @target(target.scalar.R16)
 trusted module bray.standard_library_tests.real_power;
 
+using std.testing;
+
 func power_16(pos base: r16, pos exponent: r16) -> r16
 {
     return base ** exponent;
@@ -20,13 +22,13 @@ func real_16_powers_preserve_domain_and_dispatch()
     let expected: r16 = -8.0;
     let mut assigned = base;
 
-    assert(power_16(base, exponent) == expected);
-    assert(generic_power<r16>(base, exponent) == expected);
-    assert(CLOSED_POWER_16 == expected);
-    assert(CLOSED_ROOT_16 == 3.0);
+    std.testing.assert_equal(&power_16(base, exponent), &expected);
+    std.testing.assert_equal(&generic_power<r16>(base, exponent), &expected);
+    std.testing.assert_equal(&CLOSED_POWER_16, &expected);
+    std.testing.assert_equal(&CLOSED_ROOT_16, &3.0);
     assert(CLOSED_DOMAIN_16 != CLOSED_DOMAIN_16);
     assigned **= exponent;
-    assert(assigned == expected);
-    assert(power_16(16.0, 0.25) == 2.0);
-    assert(power_16(2.0, -3.0) == 0.125);
+    std.testing.assert_equal(&assigned, &expected);
+    std.testing.assert_equal(&power_16(16.0, 0.25), &2.0);
+    std.testing.assert_equal(&power_16(2.0, -3.0), &0.125);
 }

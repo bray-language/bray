@@ -12,11 +12,11 @@ using std.testing;
 @test
 func handle_requests_are_bounded_without_unsigned_wraparound()
 {
-    assert(internal std.platform.handle_request_length(0) == 0);
-    assert(internal std.platform.handle_request_length(3) == 3);
-    assert(internal std.platform.handle_request_length(u32.MAX as u64) == u32.MAX);
-    assert(internal std.platform.handle_request_length(u32.MAX as u64 + 1) == u32.MAX);
-    assert(internal std.platform.handle_request_length(u64.MAX) == u32.MAX);
+    std.testing.assert_equal(&internal std.platform.handle_request_length(0), &0);
+    std.testing.assert_equal(&internal std.platform.handle_request_length(3), &3);
+    std.testing.assert_equal(&internal std.platform.handle_request_length(u32.MAX as u64), &u32.MAX);
+    std.testing.assert_equal(&internal std.platform.handle_request_length(u32.MAX as u64 + 1), &u32.MAX);
+    std.testing.assert_equal(&internal std.platform.handle_request_length(u64.MAX), &u32.MAX);
 }
 
 @test
@@ -33,8 +33,8 @@ trusted func handle_zero_length_and_failure_preserve_progress()
         transferred = std.memory.address_of_mut<u64>(&mut transferred),
     );
 
-    assert(read.category == 0);
-    assert(transferred == 0);
+    std.testing.assert_equal(&read.category, &0);
+    std.testing.assert_equal(&transferred, &0);
 
     transferred = 99;
 
@@ -45,8 +45,8 @@ trusted func handle_zero_length_and_failure_preserve_progress()
         transferred = std.memory.address_of_mut<u64>(&mut transferred),
     );
 
-    assert(write.category == 0);
-    assert(transferred == 0);
+    std.testing.assert_equal(&write.category, &0);
+    std.testing.assert_equal(&transferred, &0);
 
     let mut byte: u8 = 0;
     let destination: DataPointer<u8> = std.memory.address_of_mut<u8>(&mut byte);
@@ -61,8 +61,8 @@ trusted func handle_zero_length_and_failure_preserve_progress()
     );
 
     assert(failed_read.category != 0);
-    assert(failed_read.native_code == 6);
-    assert(transferred == 0);
+    std.testing.assert_equal(&failed_read.native_code, &6);
+    std.testing.assert_equal(&transferred, &0);
 
     let source: [u8; 1] = b"x";
 
@@ -76,8 +76,8 @@ trusted func handle_zero_length_and_failure_preserve_progress()
     );
 
     assert(failed_write.category != 0);
-    assert(failed_write.native_code == 6);
-    assert(transferred == 0);
+    std.testing.assert_equal(&failed_write.native_code, &6);
+    std.testing.assert_equal(&transferred, &0);
 }
 
 @test
@@ -93,9 +93,9 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
         internal std.io.checked_transfer(status, transferred = 2, maximum = 4, require_progress = false)
     );
 
-    assert(error.kind == std.io.IoErrorKind.Other);
-    assert(std.testing.assert_present<i64>(error.native_code) == 234);
-    assert(error.transferred == 2);
+    std.testing.assert_equal(&error.kind, &std.io.IoErrorKind.Other);
+    std.testing.assert_equal(&std.testing.assert_present<i64>(error.native_code), &234);
+    std.testing.assert_equal(&error.transferred, &2);
 
     trusted std.os.windows.set_last_error(std.os.windows.ERROR_OPERATION_ABORTED);
 
@@ -105,17 +105,18 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
         internal std.io.checked_transfer(interrupted, transferred = 1, maximum = 4, require_progress = false)
     );
 
-    assert(interrupted_error.kind == std.io.IoErrorKind.Interrupted);
+    std.testing.assert_equal(&interrupted_error.kind, &std.io.IoErrorKind.Interrupted);
 
-    assert(
-        std.testing.assert_present<i64>(interrupted_error.native_code) == std.os.windows.ERROR_OPERATION_ABORTED as i64
+    std.testing.assert_equal(
+        &std.testing.assert_present<i64>(interrupted_error.native_code),
+        &(std.os.windows.ERROR_OPERATION_ABORTED as i64)
     );
 
-    assert(interrupted_error.transferred == 1);
+    std.testing.assert_equal(&interrupted_error.transferred, &1);
 
     let partial: std.platform.PlatformStatus = internal std.platform.handle_transfer_status(1);
 
-    assert(partial.category == 0);
+    std.testing.assert_equal(&partial.category, &0);
 
     assert(
         std.testing.assert_ok<usize, std.io.IoError>(
@@ -125,7 +126,7 @@ trusted func handle_failure_keeps_the_reported_prefix_in_the_caller_error()
 
     let eof: std.platform.PlatformStatus = internal std.platform.handle_transfer_status(1);
 
-    assert(eof.category == 0);
+    std.testing.assert_equal(&eof.category, &0);
 
     assert(
         std.testing.assert_ok<usize, std.io.IoError>(

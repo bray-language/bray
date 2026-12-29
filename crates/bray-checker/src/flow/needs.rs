@@ -1,9 +1,12 @@
+use hashbrown::HashSet;
+
 use bray_bound_tree::PatternOperation;
-use bray_ir::{MirAggregateKind, MirOperand, MirOperationKind, MirPlace, MirTerminatorKind, MirUnit};
+use bray_ir::{MirAggregateKind, MirOperand, MirOperationKind, MirPlace, MirPlaceEffect, MirTerminatorKind, MirUnit};
 use bray_symbols::{PredicateDomain, PredicateSemanticSummary};
 
 use super::callees::KnownCallees;
-use super::known::ContractCall;
+use super::known::{ContractCall, changes_memory};
+use super::loans::is_behind_reference;
 
 /// Whether a body must prove something before one of its calls.
 pub fn calls_with_requirements(unit: &MirUnit, compile_time: bool) -> bool {
@@ -97,6 +100,35 @@ pub fn uses_raw_memory(unit: &MirUnit) -> bool {
     unit.operations()
         .iter()
         .any(|operation| matches!(operation.kind(), MirOperationKind::Memory(_)))
+}
+
+/// Whether a body stores values in raw memory or moves values out of it itself.
+pub(super) fn changes_raw_memory(unit: &MirUnit) -> bool {
+    unit.operations()
+        .iter()
+        .any(|operation| matches!(operation.kind(), MirOperationKind::Memory(memory) if changes_memory(memory.kind())))
+}
+
+/// Whether a body moves or ends the value in a storage that it also borrows, so that a pointer can lead to what is gone.
+pub(super) fn loses_borrowed_storage(unit: &MirUnit) -> bool {
+    let mut borrowed = HashSet::new();
+    let mut lost = HashSet::new();
+
+    for operation in unit.operations() {
+        operation.kind().for_each_place_effect(|storage, projections, effect| {
+            if is_behind_reference(projections) {
+                return;
+            }
+
+            match effect {
+                MirPlaceEffect::Borrow(_) => borrowed.insert(storage),
+                MirPlaceEffect::Move | MirPlaceEffect::End => lost.insert(storage),
+                _ => false,
+            };
+        });
+    }
+
+    !borrowed.is_disjoint(&lost)
 }
 
 /// Whether a body calls a callable that promises a trusted condition.

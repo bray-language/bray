@@ -211,7 +211,7 @@ fn a_generic_refinement_of_another_package_keeps_its_arguments() {
         &format!(
             "{clock} func caller<S>(pos source: &S) -> i32 with(S: API.EndlessSource<i32>) {{ return read(source); }}"
         ),
-        Some(DiagnosticKind::CheckingNoApplicableCandidate),
+        Some(DiagnosticKind::CheckingTypeLacksTrait),
     );
 }
 

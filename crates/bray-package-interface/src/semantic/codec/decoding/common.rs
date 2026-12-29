@@ -26,5 +26,5 @@ pub(super) fn decode_tag<T: WireTag>(
     field: crate::InterfaceValidationField,
     value: u32,
 ) -> Result<T, InterfaceValidationError> {
-    T::from_wire(value).ok_or(crate::semantic::codec::invalid_discriminant(field, value))
+    T::from_wire(value).ok_or_else(|| crate::semantic::codec::invalid_discriminant(field, value))
 }

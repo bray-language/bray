@@ -280,6 +280,19 @@ where
     context.available_compiler_known_symbols().provider().heap_storage_policy() == Some(definition)
 }
 
+/// Describes a trait with its type arguments as the type that names it.
+pub(crate) fn diagnostic_applied_trait<C>(
+    context: &C,
+    application: TraitApplicationId,
+) -> Result<DiagnosticType, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let described = diagnostic_trait_application(context, application, &mut { DiagnosticType::PART_LIMIT })?;
+
+    Ok(described.map_or(DiagnosticType::Unknown, DiagnosticType::Named))
+}
+
 fn diagnostic_trait_application<C>(
     context: &C,
     application: TraitApplicationId,

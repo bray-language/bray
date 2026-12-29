@@ -1,16 +1,17 @@
 module bray.standard_library_tests.generator_buffer;
 
 using internal std.runtime.memory;
+using std.testing;
 
 @test
 func a_full_generator_buffer_grows_up_to_its_limit()
 {
-    assert(internal std.runtime.memory.grown_capacity(0, limit = 100) == 4);
-    assert(internal std.runtime.memory.grown_capacity(64, limit = 100) == 100);
+    std.testing.assert_equal(&(internal std.runtime.memory.grown_capacity(0, limit = 100)), &4);
+    std.testing.assert_equal(&(internal std.runtime.memory.grown_capacity(64, limit = 100)), &100);
 }
 
 @test
 func a_generator_buffer_at_its_limit_cannot_grow()
 {
-    assert(internal std.runtime.memory.grown_capacity(100, limit = 100) == 0);
+    std.testing.assert_equal(&(internal std.runtime.memory.grown_capacity(100, limit = 100)), &0);
 }

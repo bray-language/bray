@@ -77,7 +77,12 @@ pub(super) const OUTCOME_CASES: &[OutcomeCase] = &[
     OutcomeCase::new(
         "assert-ok-rejects-error",
         "assert_ok_rejects_an_error",
-        OutcomeExpectation::Explicit { message: "expected Result.Ok" },
+        OutcomeExpectation::Explicit { message: "expected Result.Ok, but the error is: 7" },
+    ),
+    OutcomeCase::new(
+        "assert-equal-shows-both-values",
+        "assert_equal_shows_both_values",
+        OutcomeExpectation::Explicit { message: "expected \"b\\n\", but found \"a\"" },
     ),
     OutcomeCase::new(
         "assert-error-rejects-success",

@@ -39,7 +39,7 @@ async func independently_started_computation_completes()
     let computation: Task<i32> = internal completed_value().start();
     let value: i32 = try await computation.join();
 
-    assert(value == 13);
+    std.testing.assert_equal(&value, &13);
 }
 
 @test
@@ -51,7 +51,7 @@ async func buffered_send_completes_before_receiving()
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await send.join());
 
-    assert(std.testing.assert_present<i32>(receiver.try_receive()) == 13);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(receiver.try_receive()), &13);
 
     sender.close();
     receiver.close();
@@ -65,9 +65,9 @@ async func buffered_channel_transfers_messages_in_commit_order()
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await sender.send(11).start().join());
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await sender.send(29).start().join());
 
-    assert(std.testing.assert_present<i32>(try await receiver.receive().start().join()) == 11);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(try await receiver.receive().start().join()), &11);
 
-    assert(std.testing.assert_present<i32>(try await receiver.receive().start().join()) == 29);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(try await receiver.receive().start().join()), &29);
 
     sender.close();
     receiver.close();
@@ -86,11 +86,11 @@ async func rendezvous_send_requires_a_receiver()
         case Closed(_) { panic("open rendezvous channel rejected its endpoint"); }
     };
 
-    assert(recovered == 41);
+    std.testing.assert_equal(&recovered, &41);
 
     let send: Task<Result<unit, std.channel.SendError<i32>>> = sender.send(recovered).start();
 
-    assert(std.testing.assert_present<i32>(try await receiver.receive().start().join()) == 41);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(try await receiver.receive().start().join()), &41);
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await send.join());
 
@@ -115,7 +115,7 @@ async func cancelling_a_rendezvous_wait_withdraws_it_before_reuse()
 
     let next: Task<Result<unit, std.channel.SendError<i32>>> = sender.send(23).start();
 
-    assert(std.testing.assert_present<i32>(try await receiver.receive().start().join()) == 23);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(try await receiver.receive().start().join()), &23);
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await next.join());
 
@@ -174,7 +174,10 @@ async func cancelling_a_registered_receiver_preserves_a_committed_rendezvous_val
             case Completed(result) { assert(std.testing.assert_present<i32>(result) == 31); }
             case Cancelled
             {
-                assert(std.testing.assert_present<i32>(try await receiver.receive().start().join()) == 31);
+                std.testing.assert_equal(
+                    &std.testing.assert_present<i32>(try await receiver.receive().start().join()),
+                    &31
+                );
             }
             case Panicked(_) { assert(false); }
         }
@@ -208,7 +211,11 @@ async func endpoint_closure_preserves_unsent_values_and_terminal_receives()
     draining_sender.close();
 
     assert(!draining_receiver.is_closed());
-    assert(std.testing.assert_present<i32>(try await draining_receiver.receive().start().join()) == 41);
+
+    std.testing.assert_equal(
+        &std.testing.assert_present<i32>(try await draining_receiver.receive().start().join()),
+        &41
+    );
 
     std.testing.assert_absent<i32>(try await draining_receiver.receive().start().join());
     std.testing.assert_absent<i32>(draining_receiver.try_receive());
@@ -297,7 +304,7 @@ async func a_loop_receives_until_the_channel_is_closed()
     std.testing.assert_ok<unit, std.channel.SendNowError<i32>>(sender.send_now(4));
     sender.close();
 
-    assert((await unload(&receiver)) == 7);
+    std.testing.assert_equal(&(await unload(&receiver)), &7);
     assert(receiver.is_closed());
 }
 
@@ -331,7 +338,7 @@ async func discarded_unstarted_sends_retain_the_endpoint_owners()
 
     std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await sender.send(37).start().join());
 
-    assert(std.testing.assert_present<i32>(try await receiver.receive().start().join()) == 37);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(try await receiver.receive().start().join()), &37);
 }
 
 static ENDED_REQUESTS: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
@@ -370,7 +377,7 @@ func a_message_can_hold_a_sender_of_its_own_channel()
 
         let request: Request = std.testing.assert_present<Request>(receiver.try_receive());
 
-        assert(request.id == 1);
+        std.testing.assert_equal(&request.id, &1);
         std.testing.assert_ok<unit, std.channel.SendNowError<Request>>(request.replies.send_now(second));
     }
 

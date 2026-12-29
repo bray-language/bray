@@ -11,11 +11,11 @@ func hidden(pos index: usize) -> usize
 
 func assert_holds<const N: usize>(pos values: &[u64], pos expected: [u64; N])
 {
-    assert(values.length() == N);
+    std.testing.assert_equal(&values.length(), &N);
 
     for index in 0..N
     {
-        assert(values[index] == expected[index]);
+        std.testing.assert_equal(&values[index], &expected[index]);
     }
 }
 
@@ -34,7 +34,7 @@ func a_collection_is_created_from_everything_that_a_loop_goes_through()
     assert(std.collection.Queue<u64>.from(&list).first() matches ?1);
     assert(std.collection.Stack<u64>.from(&list).last() matches ?3);
     assert(std.collection.HashSet<u64>.from(&list).contains(&2));
-    assert(std.collection.OrderedSet<u64>.from([3, 1, 2, 1]).length() == 3);
+    std.testing.assert_equal(&std.collection.OrderedSet<u64>.from([3, 1, 2, 1]).length(), &3);
 
     let counts: std.collection.HashMap<string, u64> = std.collection.HashMap<string, u64>.from([("a", 1), ("b", 2)]);
 
@@ -49,7 +49,7 @@ func a_collection_is_created_from_everything_that_a_loop_goes_through()
 
     let moved: std.collection.List<u64> = std.collection.List<u64>.from(list);
 
-    assert(moved.length() == 3);
+    std.testing.assert_equal(&moved.length(), &3);
 }
 
 @test
@@ -76,7 +76,7 @@ func appended_values_follow_the_ones_that_were_there()
     set.append([4, 5]);
     sorted.append(&set);
 
-    assert(set.length() == 5);
+    std.testing.assert_equal(&set.length(), &5);
     assert_holds(std.collection.List<u64>.from(&sorted).as_slice(), [1, 2, 3, 4, 5]);
 
     let mut names: std.collection.OrderedMap<u64, string> = std.collection.OrderedMap<u64, string>.from([(1, "one")]);
@@ -84,7 +84,7 @@ func appended_values_follow_the_ones_that_were_there()
     names.append([(1, "uno"), (2, "due")]);
 
     assert(names.get(&1) matches ?"uno");
-    assert(names.length() == 2);
+    std.testing.assert_equal(&names.length(), &2);
 }
 
 @test
@@ -95,19 +95,19 @@ func a_missing_element_is_none_or_the_default()
 
     assert(list.get(1) matches ?20);
     assert(list.get(2) matches none);
-    assert(list.get(1, default = &0) == 20);
-    assert(list.get(2, default = &0) == 0);
+    std.testing.assert_equal(list.get(1, default = &0), &20);
+    std.testing.assert_equal(list.get(2, default = &0), &0);
     assert(deque.get(0) matches ?10);
     assert(deque.get(2) matches none);
-    assert(deque.get(2, default = &7) == 7);
+    std.testing.assert_equal(deque.get(2, default = &7), &7);
 
     let hashed: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>.from([(1, 10)]);
     let sorted: std.collection.OrderedMap<u64, u64> = std.collection.OrderedMap<u64, u64>.from(&hashed);
 
-    assert(hashed.get(&1, default = &0) == 10);
-    assert(hashed.get(&2, default = &0) == 0);
-    assert(sorted.get(&1, default = &0) == 10);
-    assert(sorted.get(&2, default = &0) == 0);
+    std.testing.assert_equal(hashed.get(&1, default = &0), &10);
+    std.testing.assert_equal(hashed.get(&2, default = &0), &0);
+    std.testing.assert_equal(sorted.get(&1, default = &0), &10);
+    std.testing.assert_equal(sorted.get(&2, default = &0), &0);
 }
 
 @test
@@ -145,13 +145,13 @@ func replacing_and_taking_return_the_old_value()
     let mut list: std.collection.List<u64> = std.collection.List<u64>.from([1, 2, 3]);
     let mut deque: std.collection.Deque<u64> = std.collection.Deque<u64>.from(&list);
 
-    assert(list.replace(1, 20) == 2);
-    assert(list.take(0) == 1);
+    std.testing.assert_equal(&list.replace(1, 20), &2);
+    std.testing.assert_equal(&list.take(0), &1);
 
     list.remove(1);
 
     assert_holds(list.as_slice(), [20]);
-    assert(deque.replace(2, 30) == 3);
+    std.testing.assert_equal(&deque.replace(2, 30), &3);
     assert(deque.last() matches ?30);
 
     let mut hashed: std.collection.HashMap<u64, u64> = std.collection.HashMap<u64, u64>();
@@ -185,13 +185,13 @@ func a_tree_finds_the_values_that_it_stored_before_their_first_change()
         counts.get_or_insert(step * 617 % count, 0).* += step;
     }
 
-    assert(counts.length() == count);
+    std.testing.assert_equal(&counts.length(), &count);
 
     for step in 0..count
     {
         let expected: usize = 3 * step + 3 * count;
 
-        assert(counts.get(&(step * 617 % count), default = &0) == expected);
+        std.testing.assert_equal(counts.get(&(step * 617 % count), default = &0), &expected);
     }
 }
 
@@ -203,13 +203,13 @@ func shrinking_keeps_the_values()
     list.append([4, 5, 6]);
     list.shrink_to_fit();
 
-    assert(list.capacity() == 3);
+    std.testing.assert_equal(&list.capacity(), &3);
     assert(list[0] == 4 && list[1] == 5 && list[2] == 6);
 
     list.clear();
     list.shrink_to_fit();
 
-    assert(list.capacity() == 0);
+    std.testing.assert_equal(&list.capacity(), &0);
 
     let mut map: std.collection.HashMap<usize, usize> = std.collection.HashMap<usize, usize>.with_capacity(1_000);
     let mut set: std.collection.HashSet<usize> = std.collection.HashSet<usize>.with_capacity(1_000);
@@ -230,7 +230,7 @@ func shrinking_keeps_the_values()
 
     for value in 0..count
     {
-        assert(map.get(&value, default = &0) == value * 2);
+        std.testing.assert_equal(map.get(&value, default = &0), &(value * 2));
         assert(set.contains(&value));
     }
 }

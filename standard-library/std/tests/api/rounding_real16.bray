@@ -9,8 +9,8 @@ func the_narrowest_real_type_rounds()
 {
     let third: r64 = 0.3333333333333333;
 
-    assert(std.numeric.round_to<r16>(third) == 0.33325195);
-    assert(std.numeric.round_to<r16>(third, rule = AwayFromZero) == 0.33349609);
+    std.testing.assert_equal(&std.numeric.round_to<r16>(third), &0.33325195);
+    std.testing.assert_equal(&std.numeric.round_to<r16>(third, rule = AwayFromZero), &0.33349609);
 
     let limit: r16 = 65504.0;
     let infinity = limit * limit;
@@ -20,9 +20,9 @@ func the_narrowest_real_type_rounds()
     assert(!std.numeric.in_rounding_domain<i32>(-infinity));
 
     // Every integer above the largest finite value lies between it and infinity.
-    assert(std.numeric.round_to<r16>(i128.MAX) == infinity);
+    std.testing.assert_equal(&std.numeric.round_to<r16>(i128.MAX), &infinity);
 
-    assert(std.numeric.round_to<r16>(i128.MAX, rule = TowardZero) == limit);
-    assert(std.numeric.round_to<r16>(i128.MIN) == -infinity);
-    assert(std.numeric.round_to<r16>(i128.MIN, rule = TowardPositiveInfinity) == -limit);
+    std.testing.assert_equal(&std.numeric.round_to<r16>(i128.MAX, rule = TowardZero), &limit);
+    std.testing.assert_equal(&std.numeric.round_to<r16>(i128.MIN), &-infinity);
+    std.testing.assert_equal(&std.numeric.round_to<r16>(i128.MIN, rule = TowardPositiveInfinity), &-limit);
 }

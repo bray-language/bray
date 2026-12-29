@@ -6,6 +6,7 @@ using std.numeric;
 using std.dynamic;
 using std.ffi;
 using std.ffi.c;
+using std.format;
 using std.memory;
 using std.path;
 using std.testing;
@@ -105,6 +106,24 @@ union NativeResourceError
 {
     Invalid;
     Release;
+}
+
+impl NativeResourceErrorFormat = NativeResourceError(std.format.Format<Destination>)
+    with(Destination: std.format.Sink)
+{
+    func format(
+        pos destination: &mut Destination,
+        pos options: &std.format.Options,
+    ) -> Result<unit, Destination(std.format.Sink).Failure>
+    {
+        let text = match self
+        {
+            case Invalid { yield "the resource is invalid"; }
+            case Release { yield "the release failed"; }
+        };
+
+        return text(std.format.Format<Destination>).format(destination, options);
+    }
 }
 
 struct NativeResource

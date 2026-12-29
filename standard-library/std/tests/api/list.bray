@@ -18,7 +18,7 @@ func numbered(count: usize) -> std.collection.List<usize>
 
 func assert_holds(pos values: &std.collection.List<usize>, pos expected: &[usize])
 {
-    assert(values.as_slice().* == expected.*);
+    std.testing.assert_equal(values.as_slice(), expected);
 }
 
 @test
@@ -43,7 +43,7 @@ func an_element_changes_through_its_index()
 
     let middle: [usize; 2] = [15, 20];
 
-    assert(values[1..3] == middle[..]);
+    std.testing.assert_equal(&values[1..3], &middle[..]);
 }
 
 @test
@@ -57,7 +57,7 @@ func a_method_changes_an_element_through_its_index()
 
     let expected: [usize; 3] = [0, 1, 7];
 
-    assert(rows[0].length() == 1);
+    std.testing.assert_equal(&rows[0].length(), &1);
     assert_holds(&rows[1], &expected[..]);
 }
 
@@ -95,21 +95,21 @@ func inserting_and_removing_at_any_index_keeps_the_order_of_the_others()
 
         values.insert(index, 100);
 
-        assert(values.length() == count + 1);
+        std.testing.assert_equal(&values.length(), &(count + 1));
 
         for position in 0..index
         {
-            assert(values[position] == position);
+            std.testing.assert_equal(&values[position], &position);
         }
 
-        assert(values[index] == 100);
+        std.testing.assert_equal(&values[index], &100);
 
         for position in index..count
         {
-            assert(values[position + 1] == position);
+            std.testing.assert_equal(&values[position + 1], &position);
         }
 
-        assert(values.take(index) == 100);
+        std.testing.assert_equal(&values.take(index), &100);
 
         let expected: [usize; 5] = [0, 1, 2, 3, 4];
 

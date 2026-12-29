@@ -87,7 +87,7 @@ fn copyable_constraints_reject_non_copyable_instantiations() {
     "#,
     );
 
-    assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::CheckingNoApplicableCandidate));
+    assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::CheckingTypeLacksTrait));
 }
 
 #[test]
@@ -154,7 +154,7 @@ fn trait_satisfaction_constraints_select_exact_implementations() {
     "#,
     );
 
-    assert!(diagnostic_kinds(rejected.check_diagnostics()).contains(&DiagnosticKind::CheckingNoApplicableCandidate));
+    assert!(diagnostic_kinds(rejected.check_diagnostics()).contains(&DiagnosticKind::CheckingTypeLacksTrait));
 }
 
 #[test]

@@ -104,12 +104,8 @@ impl<'find, 'body> ValuePoints<'find, 'body> {
         let mut dropped = ChangedValues::new(self.others);
         let mut released = Vec::new();
 
-        for ((id, storage), holds_references) in premises.unit.storages_with_ids().zip(premises.hold_references()) {
-            // A pointer that lowering makes to reach a place stands for the place, and holds nothing of its own.
-            if storage.addresses().is_some() {
-                continue;
-            }
-
+        for (id, holds_references) in premises.leading_storages().iter().copied() {
+            let storage = premises.unit.storage(id).expect("a storage belongs to its body");
             let is_whole = held.as_ref().is_some_and(|held| held.contains(&id));
 
             // The terms of owners know that a storage whose scope ended holds no value, although it stays initialized.
@@ -288,17 +284,6 @@ const fn is_own(kind: &MirStorageKind) -> bool {
 }
 
 impl BodyPremises<'_> {
-    /// Returns whether each storage of the body can hold references, in the order of the storages. Every location of the
-    /// body asks about all of them.
-    fn hold_references(&self) -> &[bool] {
-        self.implied.hold_references.get_or_init(|| {
-            self.unit
-                .storages_with_ids()
-                .map(|(_, storage)| self.terms.carries_references(storage.ty()))
-                .collect()
-        })
-    }
-
     /// Returns the storages of inputs that hold a reference and that the body never replaces, so that each still holds
     /// the same reference when the body ends.
     pub(in crate::flow::known) fn kept_inputs(&self) -> &HashSet<MirStorageId> {
@@ -378,7 +363,7 @@ impl BodyPremises<'_> {
         let named = named
             .iter()
             .filter_map(|named| Some((&named.term, types.type_of(&named.term)?)))
-            .filter(|(_, ty)| !types.scalars.contains_key(ty))
+            .filter(|(_, ty)| self.leads_to_requirement(*ty))
             .collect::<Vec<_>>();
 
         let mut changed = ChangedValues::new(others);
@@ -502,9 +487,13 @@ impl BodyPremises<'_> {
                         self.add_changed_in(&self.place(storage, inside), terms, used);
                     }
                     MirPlaceEffect::End if used.others.may_break().is_some() => {
-                        let gone = self.moved_parts(block, location, storage, inside);
+                        let place = self.place(storage, inside);
 
-                        self.add_ended(&self.place(storage, inside), &gone, terms, used);
+                        if self.leads_to_requirement(place.ty()) {
+                            let gone = self.moved_parts(block, location, storage, inside);
+
+                            self.add_ended(&place, &gone, terms, used);
+                        }
                     }
                     _ => {}
                 });

@@ -257,6 +257,10 @@ pub(super) enum Where {
 impl BodyPremises<'_> {
     /// Adds the changed values in a term of a type.
     pub(super) fn add_changed(&self, seen: &Seen, ty: TypeId, place: Where, found: &mut ChangedValues<'_>) {
+        if !self.leads_to_requirement(ty) {
+            return;
+        }
+
         if let Some(choices) = seen.choices() {
             for seen in choices {
                 self.add_changed(&seen, ty, place, found);
@@ -416,7 +420,7 @@ impl BodyPremises<'_> {
         let is_empty = given > 0 && known_array_length(self.constants, ty) == Some(given);
 
         for (part, part_type) in types.parts_of(ty) {
-            if part == StorageProjection::AnyElement && is_empty {
+            if part == StorageProjection::AnyElement && is_empty || !self.leads_to_requirement(part_type) {
                 continue;
             }
 
@@ -482,6 +486,11 @@ impl BodyPremises<'_> {
             .iter()
             .take_while(|projection| component(projection.kind()).is_some() || self.follows_borrow(projection))
             .count();
+
+        // Whatever the projections go through, only a value of the type that they end at counts.
+        if !self.leads_to_requirement(self.place(storage, &projections).ty()) {
+            return;
+        }
 
         let (known, rest) = projections.split_at(known);
 

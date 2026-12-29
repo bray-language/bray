@@ -403,7 +403,7 @@ fn an_unknown_trait_in_a_constraint_gives_no_error_where_the_constraint_is_neede
         ),
         (
             "func user<T>(pos value: T, pos flag: bool) -> i32 with(T: Missing) { return needs(&flag); }",
-            &[DiagnosticKind::CheckingNoApplicableCandidate],
+            &[DiagnosticKind::CheckingTypeLacksTrait],
         ),
     ] {
         let compilation = compilation(&format!("{declarations} {user}"));

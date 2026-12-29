@@ -54,22 +54,22 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         std.testing.assert_absent(replaced);
     }
 
-    assert(map.length() == 64);
+    std.testing.assert_equal(&map.length(), &64);
     assert(map.capacity() >= 64);
     assert(map.contains(&31));
     assert(!map.contains(&64));
 
     let initial: &u64 = std.testing.assert_present(map.get(&31));
 
-    assert(initial == 310);
+    std.testing.assert_equal(initial, &310);
 
     let replaced: u64? = map.replace(31, 999);
 
-    assert(std.testing.assert_present(replaced) == 310);
+    std.testing.assert_equal(&std.testing.assert_present(replaced), &310);
 
     let updated: &u64 = std.testing.assert_present(map.get(&31));
 
-    assert(updated == 999);
+    std.testing.assert_equal(updated, &999);
 
     {
         let value: &mut u64 = std.testing.assert_present(map.get_mut(&31));
@@ -82,10 +82,10 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
     let (lower, _) = std.testing.assert_present(map.lower_bound(&20));
     let (upper, _) = std.testing.assert_present(map.upper_bound(&20));
 
-    assert(first == 0);
-    assert(last == 63);
-    assert(lower == 20);
-    assert(upper == 21);
+    std.testing.assert_equal(first, &0);
+    std.testing.assert_equal(last, &63);
+    std.testing.assert_equal(lower, &20);
+    std.testing.assert_equal(upper, &21);
 
     {
         let source: &std.collection.OrderedMap<u64, u64> = &map;
@@ -97,8 +97,8 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         {
             let (visited, stored) = std.testing.assert_present(cursor.next());
 
-            assert(visited == expected);
-            assert(stored == expected * 10);
+            std.testing.assert_equal(visited, &expected);
+            std.testing.assert_equal(stored, &(expected * 10));
         }
 
         std.testing.assert_absent(cursor.next());
@@ -115,7 +115,7 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
         {
             let (visited, _) = std.testing.assert_present(cursor.next());
 
-            assert(visited == expected);
+            std.testing.assert_equal(visited, &expected);
         }
 
         std.testing.assert_absent(cursor.next());
@@ -127,12 +127,12 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
             std.collection.Bound.Excluded(&upper_key)
         )
         {
-            assert(visited == expected);
+            std.testing.assert_equal(visited, &expected);
 
             expected += 1;
         }
 
-        assert(expected == upper_key);
+        std.testing.assert_equal(&expected, &upper_key);
     }
 
     for (_, value) in mut map
@@ -142,15 +142,15 @@ trusted func ordered_map_orders_lookup_updates_and_ranges()
 
     let incremented: &u64 = std.testing.assert_present(map.get(&20));
 
-    assert(incremented == 201);
+    std.testing.assert_equal(incremented, &201);
 
     let removed: (u64, u64) = std.testing.assert_present(map.take_entry(&31));
 
-    assert(removed.0 == 31);
-    assert(removed.1 == 311);
+    std.testing.assert_equal(&removed.0, &31);
+    std.testing.assert_equal(&removed.1, &311);
 
-    assert(std.testing.assert_present(map.take(&0)) == 1);
-    assert(std.testing.assert_present(map.take(&63)) == 631);
+    std.testing.assert_equal(&std.testing.assert_present(map.take(&0)), &1);
+    std.testing.assert_equal(&std.testing.assert_present(map.take(&63)), &631);
 
     std.testing.assert_absent(map.take(&100));
 }
@@ -168,19 +168,19 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
         assert(set.replace(value) matches ?_);
     }
 
-    assert(set.length() == 96);
+    std.testing.assert_equal(&set.length(), &96);
 
     let first: &u64 = std.testing.assert_present(set.first());
     let last: &u64 = std.testing.assert_present(set.last());
 
-    assert(first == 0);
-    assert(last == 95);
+    std.testing.assert_equal(first, &0);
+    std.testing.assert_equal(last, &95);
 
     let lower: &u64 = std.testing.assert_present(set.lower_bound(&40));
     let upper: &u64 = std.testing.assert_present(set.upper_bound(&40));
 
-    assert(lower == 40);
-    assert(upper == 41);
+    std.testing.assert_equal(lower, &40);
+    std.testing.assert_equal(upper, &41);
 
     std.testing.assert_absent(set.upper_bound(&95));
 
@@ -192,7 +192,7 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
         {
             let observed: &u64 = std.testing.assert_present(cursor.next());
 
-            assert(observed == value);
+            std.testing.assert_equal(observed, &value);
         }
 
         std.testing.assert_absent(cursor.next());
@@ -209,7 +209,7 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
         {
             let observed: &u64 = std.testing.assert_present(cursor.next());
 
-            assert(observed == value);
+            std.testing.assert_equal(observed, &value);
         }
 
         std.testing.assert_absent(cursor.next());
@@ -220,7 +220,7 @@ trusted func ordered_set_orders_replaces_removes_and_ranges()
     assert(set.take(&95) matches ?_);
     assert(set.take(&100) matches none);
 
-    assert(std.testing.assert_present(set.take(&48)) == 48);
+    std.testing.assert_equal(&std.testing.assert_present(set.take(&48)), &48);
 }
 
 /// Asserts which even numbers below 20 lie within the bounds.
@@ -245,19 +245,19 @@ trusted func assert_even_range(
 
     for value in cursor
     {
-        assert(value == first + visited * 2);
+        std.testing.assert_equal(value, &(first + visited * 2));
 
         visited += 1;
     }
 
-    assert(visited == count);
+    std.testing.assert_equal(&visited, &count);
 
     // The loop left the range where it was.
     for step in 0..count
     {
         let observed: &u64 = std.testing.assert_present(cursor.next());
 
-        assert(observed == first + step * 2);
+        std.testing.assert_equal(observed, &(first + step * 2));
     }
 
     std.testing.assert_absent(cursor.next());
@@ -323,25 +323,25 @@ trusted func ordered_collections_preserve_membership_under_monotonic_updates()
     {
         let observed: &u64 = std.testing.assert_present(ascending.get(&lookup));
 
-        assert(observed == lookup);
+        std.testing.assert_equal(observed, &lookup);
         assert(descending.contains(&lookup));
 
         if lookup % 2 == 0
         {
-            assert(std.testing.assert_present(ascending.take(&lookup)) == lookup);
+            std.testing.assert_equal(&std.testing.assert_present(ascending.take(&lookup)), &lookup);
             assert(descending.take(&lookup) matches ?_);
         }
     }
 
-    assert(ascending.length() == 512);
-    assert(descending.length() == 512);
+    std.testing.assert_equal(&ascending.length(), &512);
+    std.testing.assert_equal(&descending.length(), &512);
 
     for value in 0..value_count
     {
         let retained: bool = value % 2 == 1;
 
-        assert(ascending.contains(&value) == retained);
-        assert(descending.contains(&value) == retained);
+        std.testing.assert_equal(&ascending.contains(&value), &retained);
+        std.testing.assert_equal(&descending.contains(&value), &retained);
     }
 }
 
@@ -368,14 +368,14 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
 
     let replaced: OwnedOrderedValue? = map.replace(owned_ordered_value(20, 1), owned_ordered_value(500, 2));
 
-    assert(std.testing.assert_present<OwnedOrderedValue>(replaced).identity == 120);
+    std.testing.assert_equal(&std.testing.assert_present<OwnedOrderedValue>(replaced).identity, &120);
 
     let removed_key: OwnedOrderedValue = owned_ordered_value(10, 1);
 
     let removed: (OwnedOrderedValue, OwnedOrderedValue) = std.testing.assert_present(map.take_entry(&removed_key));
 
-    assert(removed.0.identity == 10);
-    assert(removed.1.identity == 110);
+    std.testing.assert_equal(&removed.0.identity, &10);
+    std.testing.assert_equal(&removed.1.identity, &110);
 
     map.clear();
 
@@ -398,7 +398,7 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
 
         let first: (OwnedOrderedValue, OwnedOrderedValue) = std.testing.assert_present(cursor.next());
 
-        assert(first.0.identity == 0);
+        std.testing.assert_equal(&first.0.identity, &0);
     }
 
     let mut set: std.collection.OrderedSet<OwnedOrderedValue> = std.collection.OrderedSet<
@@ -412,17 +412,17 @@ trusted func ordered_collections_preserve_owning_values_through_cleanup()
 
     let replaced_value: OwnedOrderedValue? = set.replace(owned_ordered_value(20, 2));
 
-    assert(std.testing.assert_present<OwnedOrderedValue>(replaced_value).identity == 20);
+    std.testing.assert_equal(&std.testing.assert_present<OwnedOrderedValue>(replaced_value).identity, &20);
 
     let taken_key: OwnedOrderedValue = owned_ordered_value(30, 1);
 
-    assert(std.testing.assert_present<OwnedOrderedValue>(set.take(&taken_key)).identity == 30);
+    std.testing.assert_equal(&std.testing.assert_present<OwnedOrderedValue>(set.take(&taken_key)).identity, &30);
 
     {
         let mut cursor: std.collection.OrderedSetMoveCursor<OwnedOrderedValue> = set(Iterable).iterate();
         let first: OwnedOrderedValue = std.testing.assert_present(cursor.next());
 
-        assert(first.identity == 0);
+        std.testing.assert_equal(&first.identity, &0);
     }
 }
 

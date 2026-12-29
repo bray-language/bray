@@ -6,6 +6,7 @@ using std.io;
 using std.memory;
 using core.atomic;
 using std.task;
+using std.testing;
 
 @test
 func imported_buffer_is_destroyed()
@@ -15,7 +16,7 @@ func imported_buffer_is_destroyed()
     buffer.push(b"A"[0]);
     buffer.push(b"B"[0]);
 
-    assert(buffer.length() == 2);
+    std.testing.assert_equal(&buffer.length(), &2);
 }
 
 @test
@@ -125,7 +126,7 @@ trusted async func borrowed_buffer_release_can_repeat_and_refill()
     trusted internal std.memory.raw_buffer_replace<BufferElement>(&mut buffer, replacement);
     trusted internal std.memory.raw_buffer_release<BufferElement>(&mut buffer);
 
-    assert(std.memory.initialized_count<BufferElement>(&buffer) == 0);
+    std.testing.assert_equal(&std.memory.initialized_count<BufferElement>(&buffer), &0);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 12);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 12);
 }
@@ -179,7 +180,7 @@ trusted async func buffer_cleanup_continues_after_suspending_finalizer_failure()
     };
 
     assert(failed);
-    assert(std.memory.initialized_count<BufferElement>(&buffer) == 0);
+    std.testing.assert_equal(&std.memory.initialized_count<BufferElement>(&buffer), &0);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 321);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 321);
 }
@@ -228,7 +229,7 @@ trusted async func buffer_replacement_installs_new_contents_before_cleanup_failu
         };
 
         assert(failed);
-        assert(std.memory.initialized_count<BufferElement>(&destination) == 1);
+        std.testing.assert_equal(&std.memory.initialized_count<BufferElement>(&destination), &1);
         assert(core.atomic.load<usize, 1>(&counts.destroyed) == 1);
     };
 
@@ -326,7 +327,7 @@ func return_cleanup_panic_inside_catch_reaches_the_catch()
 {
     let counts = cleanup_counts();
 
-    assert(return_through_catch(&counts) == 2);
+    std.testing.assert_equal(&return_through_catch(&counts), &2);
     assert(core.atomic.load<usize, 1>(&counts.finalized) == 4);
     assert(core.atomic.load<usize, 1>(&counts.destroyed) == 4);
 }
@@ -415,14 +416,14 @@ func default_digit(
 @test
 func an_owner_that_a_default_leaves_behind_ends()
 {
-    assert(default_digit() == 3);
+    std.testing.assert_equal(&default_digit(), &3);
     assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 1);
-    assert(default_digit(digit = 5) == 5);
+    std.testing.assert_equal(&default_digit(digit = 5), &5);
     assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 1);
 
     let value: DefaultDigit = {};
 
-    assert(value.digit == 4);
+    std.testing.assert_equal(&value.digit, &4);
     assert(core.atomic.load<usize, 1>(&DEFAULT_ENDS) == 2);
 }
 
@@ -438,7 +439,7 @@ trusted func every_owner_ends_once()
 
     let copied = cleanup_counts();
 
-    assert(copy_digit(&copied) == 8);
+    std.testing.assert_equal(&copy_digit(&copied), &8);
     assert(core.atomic.load<usize, 1>(&copied.finalized) == 8);
     assert(core.atomic.load<usize, 1>(&copied.destroyed) == 8);
 

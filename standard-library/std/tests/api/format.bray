@@ -39,8 +39,8 @@ trusted func sink_defaults_prepare_and_repeat_through_write()
     std.testing.assert_ok<unit, std.format.CountingSinkError>(sink.prepare(additional = 130));
     std.testing.assert_ok<unit, std.format.CountingSinkError>(sink.write_repeated(value = 7, count = 130));
 
-    assert(sink.length == 130);
-    assert(sink.write_count == 3);
+    std.testing.assert_equal(&sink.length, &130);
+    std.testing.assert_equal(&sink.write_count, &3);
 }
 
 trusted func assert_default_integer_format<Value>(pos value: &Value, pos expected: string)
@@ -60,7 +60,7 @@ func formatting_options_are_available()
 
     assert(options.radix matches std.format.Radix.Decimal);
 
-    assert(options.width == 0);
+    std.testing.assert_equal(&options.width, &0);
 
     std.testing.assert_absent<usize>(options.precision);
 
@@ -68,7 +68,7 @@ func formatting_options_are_available()
 
     let precision: usize = std.testing.assert_present<usize>(explicit_zero.precision);
 
-    assert(precision == 0);
+    std.testing.assert_equal(&precision, &0);
 }
 
 @test
@@ -222,7 +222,7 @@ trusted func counting_formatting_sizes_output_without_collecting_bytes()
         std.format.Argument<u32>(&value, options = options).write_to<std.format.CountingSink>(&mut sink)
     );
 
-    assert(sink.length() == 8);
+    std.testing.assert_equal(&sink.length(), &8);
 }
 
 @test
@@ -250,7 +250,7 @@ trusted func fixed_formatting_uses_borrowed_storage()
     let expected: bytes = b"   +00FF";
     let length: usize = sink.finish();
 
-    assert(length == 8);
+    std.testing.assert_equal(&length, &8);
     assert(std.bytes.equals(&storage[..], &expected[..]));
 }
 
@@ -266,7 +266,7 @@ trusted func fixed_formatting_accepts_zero_length_output()
 
     let length: usize = sink.finish();
 
-    assert(length == 0);
+    std.testing.assert_equal(&length, &0);
 }
 
 @test
@@ -287,9 +287,9 @@ trusted func fixed_formatting_reports_capacity_without_partial_digit_output()
 
     let length: usize = sink.finish();
 
-    assert(length == 0);
-    assert(storage[0] == 0);
-    assert(storage[1] == 0);
+    std.testing.assert_equal(&length, &0);
+    std.testing.assert_equal(&storage[0], &0);
+    std.testing.assert_equal(&storage[1], &0);
 }
 
 @test
@@ -321,7 +321,7 @@ trusted func fixed_formatting_handles_maximum_width_without_arithmetic_overflow(
 
     let length: usize = sink.finish();
 
-    assert(length == 0);
+    std.testing.assert_equal(&length, &0);
 }
 
 @test
@@ -394,7 +394,7 @@ func decimal_digits_name_every_number_below_a_thousand()
             named = named * 10 + digit as u32;
         }
 
-        assert(named == number);
+        std.testing.assert_equal(&named, &number);
         assert(length == 1 || storage[0] != b"0"[0]);
     }
 }
@@ -420,12 +420,12 @@ trusted func wide_integers_keep_the_zeroes_between_their_digits()
 
     let formatted: &[u8] = sink.as_bytes();
 
-    assert(formatted.length() == 129);
+    std.testing.assert_equal(&formatted.length(), &129);
     assert(std.bytes.equals(&formatted[..2], "-1".as_bytes()));
 
     for digit in formatted[2..]
     {
-        assert(digit == b"0"[0]);
+        std.testing.assert_equal(digit, &b"0"[0]);
     }
 }
 
@@ -506,7 +506,7 @@ trusted func fixed_formatting_handles_maximum_precision_and_sign_without_arithme
 
     let length: usize = sink.finish();
 
-    assert(length == 0);
+    std.testing.assert_equal(&length, &0);
 }
 
 struct RecordingWriter
@@ -575,10 +575,10 @@ trusted func streaming_formatting_writes_without_collecting_an_intermediate_buff
         std.format.Argument<u32>(&value, options = options).write_to<std.io.FormattingSink<RecordingWriter>>(&mut sink)
     );
 
-    assert(writer.length == 130);
-    assert(writer.write_count == 3);
-    assert(writer.preceding == 52);
-    assert(writer.last == 50);
+    std.testing.assert_equal(&writer.length, &130);
+    std.testing.assert_equal(&writer.write_count, &3);
+    std.testing.assert_equal(&writer.preceding, &52);
+    std.testing.assert_equal(&writer.last, &50);
 }
 
 @test
@@ -590,7 +590,7 @@ trusted func a_consumed_byte_sink_returns_its_buffer()
 
     let buffer: std.bytes.Buffer = sink.into_bytes();
 
-    assert(buffer.capacity() == 8);
+    std.testing.assert_equal(&buffer.capacity(), &8);
     assert(std.bytes.equals(buffer.as_slice(), "bray".as_bytes()));
 }
 
@@ -601,11 +601,11 @@ trusted func a_text_sink_keeps_its_text_after_a_copy()
 
     try sink.write("br".as_bytes());
 
-    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "br");
+    std.testing.assert_equal(&std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()), &"br");
 
     try sink.write("ay".as_bytes());
 
-    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "bray");
+    std.testing.assert_equal(&std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()), &"bray");
 }
 
 @test
@@ -623,7 +623,7 @@ func options_compare_every_choice()
 {
     let ordinary: std.format.Options = std.format.Options();
 
-    assert(ordinary == std.format.Options());
+    std.testing.assert_equal(&ordinary, &std.format.Options());
     assert(ordinary != std.format.Options(radix = std.format.Radix.Octal));
     assert(ordinary != std.format.Options(precision = 0));
     assert(ordinary != std.format.Options(width = 1));
@@ -657,11 +657,11 @@ func options_and_layouts_print_and_hash_their_parts()
 
     let expected: string = "decimal, precision 2, width 8, right, sign always, raw\n16 bytes aligned to 8";
 
-    assert(text.as_bytes() == expected.as_bytes());
+    std.testing.assert_equal(text.as_bytes(), expected.as_bytes());
 
     let hash: u128 = std.hash.stable_hash<std.format.Options>(&plain);
 
-    assert(hash == std.hash.stable_hash<std.format.Options>(&std.format.Options()));
+    std.testing.assert_equal(&hash, &std.hash.stable_hash<std.format.Options>(&std.format.Options()));
     assert(hash != std.hash.stable_hash<std.format.Options>(&wide));
 
     assert(

@@ -46,7 +46,7 @@ trusted func assert_real_format_parts<Value>(
         offset = end;
     }
 
-    assert(offset == length);
+    std.testing.assert_equal(&offset, &length);
 }
 
 @test
@@ -247,7 +247,7 @@ trusted func huge_real_precision_and_width_use_bulk_sink_operations()
         >(&mut sink)
     );
 
-    assert(sink.length() == 1000002);
+    std.testing.assert_equal(&sink.length(), &1000002);
 
     let mut wide: std.format.CountingSink = std.format.CountingSink();
     let complex: c128 = 1.25 - 2.5i;
@@ -259,7 +259,7 @@ trusted func huge_real_precision_and_width_use_bulk_sink_operations()
         >(&mut wide)
     );
 
-    assert(wide.length() == maximum);
+    std.testing.assert_equal(&wide.length(), &maximum);
 }
 
 @test
@@ -298,7 +298,7 @@ trusted func fixed_real_capacity_failure_preserves_existing_output()
             std.format.FixedSinkError.CapacityExceeded
     );
 
-    assert(sink.finish() == 0);
+    std.testing.assert_equal(&sink.finish(), &0);
     assert(storage[0] == 170 && storage[1] == 170 && storage[2] == 170);
 }
 
@@ -479,7 +479,7 @@ trusted func complex_equality_compares_both_components_with_real_policy()
     assert(value != different_imaginary);
     assert(!(value == different_real));
     assert(!(value == different_imaginary));
-    assert(zero == negative_zero);
+    std.testing.assert_equal(&zero, &negative_zero);
     assert(!(zero != negative_zero));
     assert(!(nan_real == nan_real));
     assert(!(nan_imaginary == nan_imaginary));
@@ -500,7 +500,7 @@ trusted func real_precision_reaches_the_last_digit_of_the_extreme_values()
         >(&mut sink)
     );
 
-    assert(sink.finish() == 1076);
+    std.testing.assert_equal(&sink.finish(), &1076);
     assert(std.bytes.equals(&storage[..3], "0.0".as_bytes()));
     assert(std.bytes.equals(&storage[323..345], "0049406564584124654417".as_bytes()));
     assert(std.bytes.equals(&storage[1056..], "19718265533447265625".as_bytes()));

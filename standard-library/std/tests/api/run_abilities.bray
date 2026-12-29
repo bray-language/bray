@@ -7,19 +7,20 @@ using std.format;
 using std.hash;
 using std.memory;
 using std.sync;
+using std.testing;
 
 @test
 func unsent_messages_can_be_compared_and_looked_up()
 {
     let closed: std.channel.SendError<i32> = .Closed(1);
 
-    assert(closed == std.channel.SendError<i32>.Closed(1));
+    std.testing.assert_equal(&closed, &std.channel.SendError<i32>.Closed(1));
     assert(closed != std.channel.SendError<i32>.Closed(2));
 
     let full: std.channel.SendNowError<i32> = .Full(1);
     let refused: std.channel.SendNowError<i32> = .Closed(1);
 
-    assert(full == std.channel.SendNowError<i32>.Full(1));
+    std.testing.assert_equal(&full, &std.channel.SendNowError<i32>.Full(1));
     assert(full != std.channel.SendNowError<i32>.Full(2));
     assert(full != refused);
 
@@ -47,7 +48,7 @@ func lock_errors_and_barrier_parts_can_be_compared_and_counted()
 {
     let interrupted: std.sync.LockError = .Interrupted;
 
-    assert(interrupted == std.sync.LockError.Interrupted);
+    std.testing.assert_equal(&interrupted, &std.sync.LockError.Interrupted);
 
     let mut failures: std.collection.HashMap<std.sync.LockError, i32> = std.collection.HashMap<std.sync.LockError, i32>(
     );
@@ -55,7 +56,7 @@ func lock_errors_and_barrier_parts_can_be_compared_and_counted()
     failures.get_or_insert(interrupted, 0).* += 1;
     failures.get_or_insert(interrupted, 0).* += 1;
 
-    assert(failures.get(&interrupted, default = &0) == 2);
+    std.testing.assert_equal(failures.get(&interrupted, default = &0), &2);
 
     let mut parts: std.collection.HashMap<std.sync.BarrierWait, i32> = std.collection.HashMap<
         std.sync.BarrierWait,
@@ -67,8 +68,8 @@ func lock_errors_and_barrier_parts_can_be_compared_and_counted()
         parts.get_or_insert(part, 0).* += 1;
     }
 
-    assert(parts.get(&std.sync.BarrierWait.Follower, default = &0) == 2);
-    assert(parts.get(&std.sync.BarrierWait.Leader, default = &0) == 1);
+    std.testing.assert_equal(parts.get(&std.sync.BarrierWait.Follower, default = &0), &2);
+    std.testing.assert_equal(parts.get(&std.sync.BarrierWait.Leader, default = &0), &1);
 }
 
 @test

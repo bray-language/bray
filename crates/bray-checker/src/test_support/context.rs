@@ -145,6 +145,13 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(None)
     }
 
+    fn fitting_implementation(
+        &self,
+        _: bray_symbols::ImplementationRequirementKey,
+    ) -> CheckerQueryResult<Vec<bray_symbols::GenericSubstitutionId>, Self::UpstreamError> {
+        Ok(Vec::new())
+    }
+
     fn stated_implementation(
         &self,
         _: bray_symbols::GenericSubstitutionId,

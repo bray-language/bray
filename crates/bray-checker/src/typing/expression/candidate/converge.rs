@@ -23,10 +23,10 @@ use crate::{
 use super::constraints::CandidateRejection;
 use super::expectation::add_candidate_expectations;
 use super::materialize::{dependency_progress, materialize_call_candidates, takes_arguments};
+use super::missing_implementation::missing_implementation_error;
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
 use super::uncallable::uncallable_diagnostic;
-use super::unimported::unimported_implementation_error;
 use super::view::formed_views;
 
 pub(in crate::typing::expression) fn converge<C>(
@@ -254,6 +254,11 @@ where
 
         let is_explained = has_reported_argument || has_recovered_member(request, types, prepared_call);
 
+        // An unresolved name in the type of an argument has its own error.
+        let has_unresolved_argument = call_arguments(request, prepared_call)
+            .filter_map(|argument| types.expression(argument))
+            .any(|argument| request.semantic_values().type_has_error(argument.ty()));
+
         // What is wrong with an argument says more than that some candidates have other parameters.
         let mut candidates = materialized.candidates;
 
@@ -322,20 +327,31 @@ where
                         call_callee(request, prepared_call).chain(call_arguments(request, prepared_call)),
                     );
 
-                    let unimported = if is_mismatch && input.names_unimported() {
-                        unimported_implementation_error(
+                    let missing = if is_mismatch && input.names_unimported() {
+                        missing_implementation_error(
                             request,
                             types,
                             prepared_call,
                             &prepared.member_targets,
                             &materialized.rejections.unmet,
+                            !is_rejected || materialized.rejections.hint.is_some(),
                         )?
                     } else {
                         None
                     };
 
-                    diagnostics.add(match (unimported, materialized.rejections.hint) {
-                        (Some(unimported), _) => unimported,
+                    // This error of the first check is what asks for the check that names a trait.
+                    if input.names_unimported()
+                        && missing.is_none()
+                        && is_unexplained
+                        && is_rejected
+                        && has_unresolved_argument
+                    {
+                        continue;
+                    }
+
+                    diagnostics.add(match (missing, materialized.rejections.hint) {
+                        (Some(missing), _) => missing,
                         (None, Some(rejection)) => explained(request, diagnostic, rejection)?,
                         (None, None) if is_rejected && lacks_candidates => {
                             uncallable_diagnostic(request, types, prepared_call, &prepared.member_targets)?
@@ -462,9 +478,16 @@ where
     // The selection of an operation reports its own error, and gives the operation a type with an error.
     let has_failed_operation = |id| input.evidence_of(id).any(|ty| request.semantic_values().type_has_error(ty));
 
+    // The callee of a call has no type of its own when the call decides it, as for a generic method. A call with a type
+    // has no error in its callee.
+    let has_reported_callee = |id| match request.view().expression(id) {
+        Some(BoundExpression::Call(call)) => is_recovered(id) && has_reported_name(call.callee()),
+        _ => false,
+    };
+
     call_arguments(request, prepared).any(|argument| {
         has_reported_name(argument)
-            || matches!(request.view().expression(argument), Some(BoundExpression::Call(call)) if has_reported_name(call.callee()))
+            || has_reported_callee(argument)
             || is_recovered(argument)
                 && (names_any(request, argument, untyped_names)
                     || has_reported_part(request, argument, errors())
