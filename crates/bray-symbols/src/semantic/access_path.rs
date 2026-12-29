@@ -20,6 +20,9 @@ pub enum AccessPathRoot<I: SemanticIds = SymbolIds> {
     /// arguments, because each list of arguments names storage of its own.
     #[semantic(tag = 4)]
     Static(I::Symbol<StaticSymbolId>, Option<I::Substitution>),
+    /// `static`, which stands for every static. Only a `writes(...)` clause has it.
+    #[semantic(tag = 5)]
+    EveryStatic,
 }
 
 /// A step of an access path in a `borrows(...)` or `writes(...)` entry, after its root.
@@ -79,7 +82,10 @@ impl<I: SemanticIds> AccessPath<I> {
 
     /// Whether the path starts from storage that no input of a call leads to.
     pub const fn is_outside(&self) -> bool {
-        matches!(self.root, AccessPathRoot::External | AccessPathRoot::Static(..))
+        matches!(
+            self.root,
+            AccessPathRoot::External | AccessPathRoot::Static(..) | AccessPathRoot::EveryStatic
+        )
     }
 
     /// Returns the steps of the path after its root, in order.
@@ -90,7 +96,10 @@ impl<I: SemanticIds> AccessPath<I> {
     /// Whether what another entry names lies within what this one names. An element or a range covers every element or
     /// range of the same storage, because the steps don't keep which one they select.
     pub fn covers(&self, other: &Self) -> bool {
-        self.root == other.root && Self::covers_kind(self.borrow, other.borrow) && other.steps.starts_with(&self.steps)
+        let covers_root = self.root == other.root
+            || self.root == AccessPathRoot::EveryStatic && matches!(other.root, AccessPathRoot::Static(..));
+
+        covers_root && Self::covers_kind(self.borrow, other.borrow) && other.steps.starts_with(&self.steps)
     }
 
     /// Whether an entry of the kind `kind` covers one of the kind `other` within its path. A borrow covers the borrows

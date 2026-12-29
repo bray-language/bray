@@ -77,6 +77,8 @@ define_diagnostic_categories! {
     CharacterLiteralNeedsTerminator,
     /// String literal terminator rule.
     StringLiteralNeedsTerminator,
+    /// Layout rule for string literals over several lines.
+    FollowMultilineStringLayout,
     /// Escape sequence spelling rule.
     EscapeMustBeKnown,
     /// Unicode escape scalar value rule.
@@ -157,6 +159,8 @@ define_diagnostic_categories! {
     ConstantExpressionMustBeEvaluable,
     /// Name only constants in a constant expression.
     ConstantReadsOnlyConstants,
+    /// Pass values to a lambda through its parameters.
+    PassValueToLambda,
     /// Recovery guidance for a default that a `const` function's caller may evaluate at compile time.
     ConstantDefaultMustBeEvaluable,
     /// What the condition of a module can contain.
@@ -203,8 +207,10 @@ define_diagnostic_categories! {
     DereferenceCallable,
     /// A type gets a conversion through an implementation.
     ImplementConversion,
-    /// A module or an imported declaration already has a name, and a declaration can't hide it.
+    /// A module, an imported declaration or the language already has a name, and a declaration can't hide it.
     NameBelongsOutsideFile,
+    /// Several declarations with one name are available, and a full path says which one is meant.
+    NameByFullPath,
     /// `?` leaves the function early for a nullable value, as `try` does for a result.
     PropagateNullableValue,
     /// `try` leaves the function early for a result, as `?` does for a nullable value.
@@ -245,6 +251,8 @@ define_diagnostic_categories! {
     PatternTestMustNotBind,
     /// A pattern for the payload of a variant names its fields and covers all of them.
     MatchPayloadFieldsByName,
+    /// A pattern for a nullable value names a variant of the value that can be present.
+    MatchPresentValue,
     /// Recovery guidance for an ambiguous semantic selection.
     SelectionMustBeDisambiguated,
     /// Package-selection context for an external interface diagnostic.
@@ -364,6 +372,8 @@ define_diagnostic_categories! {
     StatePortableCondition,
     /// Name the changed storage in the write set, or change a local copy.
     NameChangedStorage,
+    /// Allow a change of every static and `external`, or limit the code that runs.
+    AllowUnlimitedCode,
     /// State a condition without a predicate that leads back to it.
     StateConditionWithoutCycle,
     /// Declare the trusted capability, which the note names, in `uses(...)`.
@@ -482,6 +492,7 @@ define_diagnostic_categories! {
     StoreRecursiveFieldIndirectly,
     EndValueBeforeAwait,
     MarkTrustedPredicate,
+    DeclareOppositePredicate,
 }
 
 impl DiagnosticNoteKind {
@@ -509,6 +520,7 @@ impl DiagnosticNoteKind {
             Self::CharacterLiteralMustContainOneScalar => "character_literal_must_contain_one_scalar",
             Self::CharacterLiteralNeedsTerminator => "character_literal_needs_terminator",
             Self::StringLiteralNeedsTerminator => "string_literal_needs_terminator",
+            Self::FollowMultilineStringLayout => "follow_multiline_string_layout",
             Self::EscapeMustBeKnown => "escape_must_be_known",
             Self::UnicodeEscapeMustBeScalar => "unicode_escape_must_be_scalar",
             Self::BlockCommentNeedsTerminator => "block_comment_needs_terminator",
@@ -549,6 +561,7 @@ impl DiagnosticNoteKind {
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",
+            Self::PassValueToLambda => "pass_value_to_lambda",
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::UseTargetPropertiesInGate => "use_target_properties_in_gate",
             Self::WriteOneConditionInGate => "write_one_condition_in_gate",
@@ -573,6 +586,7 @@ impl DiagnosticNoteKind {
             Self::DereferenceCallable => "dereference_callable",
             Self::ImplementConversion => "implement_conversion",
             Self::NameBelongsOutsideFile => "name_belongs_outside_file",
+            Self::NameByFullPath => "name_by_full_path",
             Self::PropagateNullableValue => "propagate_nullable_value",
             Self::PropagateResult => "propagate_result",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
@@ -593,6 +607,7 @@ impl DiagnosticNoteKind {
             Self::RefutablePatternRequiresConditionalContext => "refutable_pattern_requires_conditional_context",
             Self::PatternTestMustNotBind => "pattern_test_must_not_bind",
             Self::MatchPayloadFieldsByName => "match_payload_fields_by_name",
+            Self::MatchPresentValue => "match_present_value",
             Self::SelectionMustBeDisambiguated => "selection_must_be_disambiguated",
             Self::InterfaceDependencyContext => "interface_dependency_context",
             Self::LinkPlanContext => "link_plan_context",
@@ -652,6 +667,7 @@ impl DiagnosticNoteKind {
             Self::RemoveUncheckableAssertion => "remove_uncheckable_assertion",
             Self::StatePortableCondition => "state_portable_condition",
             Self::NameChangedStorage => "name_changed_storage",
+            Self::AllowUnlimitedCode => "allow_unlimited_code",
             Self::StateConditionWithoutCycle => "state_condition_without_cycle",
             Self::DeclareTrustedCapability => "declare_trusted_capability",
             Self::AddTrustBoundary => "add_trust_boundary",
@@ -726,6 +742,7 @@ impl DiagnosticNoteKind {
             Self::StoreRecursiveFieldIndirectly => "store_recursive_field_indirectly",
             Self::EndValueBeforeAwait => "end_value_before_await",
             Self::MarkTrustedPredicate => "mark_trusted_predicate",
+            Self::DeclareOppositePredicate => "declare_opposite_predicate",
         }
     }
 }

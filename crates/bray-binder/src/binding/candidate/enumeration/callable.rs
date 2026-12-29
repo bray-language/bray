@@ -11,14 +11,15 @@ use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableOverloadSymbolId, CallableOverloadTemplateQuery,
     CallableParameterDefaultTemplateQuery, CallableSignatureQuery, GenericArgumentTemplate, GenericDeclarationTemplate,
-    GenericDeclarationTemplateQuery, GenericOwnerId, MemberLookupResult, NamedTypeSymbolId, OverloadArmTemplate,
-    PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract, SymbolQueryRequest,
-    TraitPredicateMemberSymbolId,
+    GenericDeclarationTemplateQuery, GenericOwnerId, GenericSubstitutionId, MemberLookupResult, NamedTypeSymbolId,
+    OverloadArmTemplate, PredicateDefinitionSymbolId, PredicateSignatureTemplateQuery, SymbolQueryContract,
+    SymbolQueryRequest, TraitPredicateMemberSymbolId,
 };
 use bray_syntax::{GenericArgumentSyntax, PathSyntax};
 
 use super::template::{
-    bind_generic_arguments, bind_trait_predicate_template, callable_declaration_template, combined_generic_declaration,
+    bind_generic_arguments, bind_member_generics, bind_trait_predicate_template, callable_declaration_template,
+    combined_generic_declaration,
 };
 
 use crate::lookup::{NameAccess, ResolvedName, bind_module_path, bind_owner_path};
@@ -35,7 +36,16 @@ pub(super) struct CallGenericContext<'syntax> {
 #[derive(Clone, Copy)]
 pub(super) struct InheritedGenericContext<'syntax> {
     pub(super) owner: NamedTypeSymbolId,
-    pub(super) arguments: &'syntax [GenericArgumentSyntax],
+    pub(super) arguments: InheritedGenericArguments<'syntax>,
+}
+
+/// The generic arguments of the type that a call names.
+#[derive(Clone, Copy)]
+pub(super) enum InheritedGenericArguments<'syntax> {
+    /// The arguments are written after the name of the type.
+    Written(&'syntax [GenericArgumentSyntax]),
+    /// `Self` stands for a type with these arguments.
+    SelfType(GenericSubstitutionId),
 }
 
 #[derive(Clone, Copy)]
@@ -119,15 +129,17 @@ where
 
             absence
         }
-        BoundExpression::MemberAccess(_) if type_member_subject(unit, callee).is_some() => bind_type_member_candidates(
-            context,
-            unit,
-            callee,
-            state_for_recovery(callee_expression.is_recovered()),
-            generic,
-            &mut diagnostics,
-            &mut candidates,
-        )?,
+        BoundExpression::MemberAccess(_) if let Some(subject) = type_member_subject(context, unit, callee)? => {
+            bind_type_member_candidates(
+                context,
+                unit,
+                (callee, subject),
+                state_for_recovery(callee_expression.is_recovered()),
+                generic,
+                &mut diagnostics,
+                &mut candidates,
+            )?
+        }
         _ => {
             bind_callable_value(
                 DeclaredValueTypeTerm::Expression(callee),
@@ -174,7 +186,22 @@ where
         BoundReferenceTarget::Surface(AnySymbolId::CallableOverload(overload)) => {
             bind_overload_candidates(context, overload, state, generic, None, diagnostics, candidates)
         }
-        BoundReferenceTarget::Surface(symbol) if let Some(subject) = NamedTypeSymbolId::try_from_any(symbol) => {
+        BoundReferenceTarget::Surface(symbol) if let Some(owner) = NamedTypeSymbolId::try_from_any(symbol) => {
+            let subject = InheritedGenericContext {
+                owner,
+                arguments: InheritedGenericArguments::Written(generic.arguments),
+            };
+
+            bind_primary_constructor_candidates(context, subject, site, state, generic, diagnostics, candidates)
+        }
+        BoundReferenceTarget::SelfType(self_type)
+            if let Some((owner, substitution)) = context.named_self_type(self_type)? =>
+        {
+            let subject = InheritedGenericContext {
+                owner,
+                arguments: InheritedGenericArguments::SelfType(substitution),
+            };
+
             bind_primary_constructor_candidates(context, subject, site, state, generic, diagnostics, candidates)
         }
         BoundReferenceTarget::Surface(symbol) if symbol.kind().is_callable() => {
@@ -186,7 +213,10 @@ where
         BoundReferenceTarget::Surface(symbol) if PredicateDefinitionSymbolId::try_from_any(symbol).is_some() => {
             Ok(bind_predicate_candidate(context, symbol, state, generic, None, diagnostics, candidates)?.absence())
         }
-        BoundReferenceTarget::Local(_) | BoundReferenceTarget::Surface(_) | BoundReferenceTarget::Entry(_) => {
+        BoundReferenceTarget::Local(_)
+        | BoundReferenceTarget::Surface(_)
+        | BoundReferenceTarget::Entry(_)
+        | BoundReferenceTarget::SelfType(_) => {
             bind_callable_value(DeclaredValueTypeTerm::Value(target.declared()), state, candidates);
 
             Ok(CandidateAbsence::UnresolvedReference)
@@ -518,10 +548,10 @@ where
     Ok(DeclarationCandidateOutcome::Added)
 }
 
-struct BoundDeclarationGenerics {
-    declaration: GenericDeclarationTemplate,
-    arguments: Vec<GenericArgumentTemplate>,
-    has_diagnostics: bool,
+pub(super) struct BoundDeclarationGenerics {
+    pub(super) declaration: GenericDeclarationTemplate,
+    pub(super) arguments: Vec<GenericArgumentTemplate>,
+    pub(super) has_diagnostics: bool,
 }
 
 fn bind_declaration_generics<C>(
@@ -559,6 +589,13 @@ where
         }));
     };
 
+    let written = match inherited.arguments {
+        InheritedGenericArguments::Written(arguments) => arguments,
+        InheritedGenericArguments::SelfType(substitution) => {
+            return bind_member_generics(context, owner, substitution, call, diagnostics);
+        }
+    };
+
     let inherited_owner =
         GenericOwnerId::try_new(inherited.owner.into_any()).ok_or(BindingQueryError::DependencyUnavailable)?;
 
@@ -570,7 +607,7 @@ where
 
     let declaration = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
 
-    let argument_syntax = inherited.arguments.iter().chain(call.arguments).cloned().collect::<Vec<_>>();
+    let argument_syntax = written.iter().chain(call.arguments).cloned().collect::<Vec<_>>();
 
     let combined_call = CallGenericContext { arguments: &argument_syntax, scope: call.scope };
 

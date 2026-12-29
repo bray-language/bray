@@ -229,7 +229,6 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
         [],
         bundle.executable_templates().iter().cloned(),
         [],
-        [],
         bray_package_interface::InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("runtime standard-library implementation must encode: {error:?}"));

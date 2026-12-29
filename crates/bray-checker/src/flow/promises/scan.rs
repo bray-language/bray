@@ -254,8 +254,13 @@ impl<'body> PromiseScan<'body> {
                         kind.for_each_place_effect(&mut access);
                         kind.for_each_successor_edge(|successor| successor.for_each_place_effect(&mut access));
 
-                        if stops_the_body(kind) {
-                            add(Cause::Unproven, Excuse::Unreached);
+                        // Other tasks run during a suspension. What the awaited code can change follows from the
+                        // operations that give it storage.
+                        let is_covered = matches!(kind, MirTerminatorKind::Suspend { .. })
+                            && permitted.includes_everything_outside();
+
+                        if stops_the_body(kind) && !is_covered {
+                            add(Cause::MissingEvidence, Excuse::Unreached);
                         }
                     }
                 }
@@ -290,8 +295,17 @@ impl<'body> PromiseScan<'body> {
 
                 self.changed_by_memory(memory, state, analysis)
             }
-            _ if writes.is_unlimited() || !permitted.includes_outside(writes) => {
-                return self.operation(id, kind, &PromisedEffect::Writes(permitted.clone()));
+            _ if !permitted.includes_outside(writes) => {
+                let (_, excuse) = self.operation(id, kind, &PromisedEffect::Writes(permitted.clone()))?;
+
+                // Code with a clause of its own names what it changes.
+                let cause = if writes.is_unlimited() {
+                    Cause::MissingEvidence
+                } else {
+                    Cause::InputMutation
+                };
+
+                return Some((cause, excuse));
             }
             _ => {
                 let loans = &self.loans.loans;
@@ -304,13 +318,7 @@ impl<'body> PromiseScan<'body> {
                     }
                 });
 
-                if writes.passes_shared_borrows() {
-                    state.close_over_referents(loans, &mut given);
-
-                    given
-                } else {
-                    state.mutable(loans, &given)
-                }
+                state.written(loans, &given, writes.passes_shared_borrows())
             }
         };
 

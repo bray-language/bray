@@ -170,7 +170,10 @@ trusted module application
         counts[1] = 20;
 
         let (sums, low): ([i32; 4], u64) = trusted core.target.assembly<([i32; 4], [i32; 4]), ([i32; 4], u64)>(
-            template = "paddd $3, $0\n\tmovq $0, $1",
+            template = """
+                paddd $3, $0
+                movq $0, $1
+                """,
             constraints = "+xmm,=&reg,xmm",
             clobbers = "",
             features = "",
@@ -199,7 +202,10 @@ trusted module application
         counts[1] = 20;
 
         let (sums, low): ([i32; 4], u64) = trusted core.target.assembly<([i32; 4], [i32; 4]), ([i32; 4], u64)>(
-            template = "add $0.4s, $0.4s, $3.4s\n\tumov $1, $0.d[0]",
+            template = """
+                add $0.4s, $0.4s, $3.4s
+                umov $1, $0.d[0]
+                """,
             constraints = "+vreg,=&reg,vreg",
             clobbers = "",
             features = "",

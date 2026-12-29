@@ -403,9 +403,12 @@ where
         } else if let Some(error) = literal_error {
             self.report_literal(id, error, subject.ty)?;
         } else if !compatible && !matches!(type_data, TypeData::Error) {
-            let note = self
-                .matched_variant(target, type_data)?
-                .map(|_| DiagnosticNoteKind::MatchPayloadFieldsByName);
+            let note = match (kind, type_data) {
+                (BoundPatternKind::Variant, TypeData::Nullable(_)) => Some(DiagnosticNoteKind::MatchPresentValue),
+                _ => self
+                    .matched_variant(target, type_data)?
+                    .map(|_| DiagnosticNoteKind::MatchPayloadFieldsByName),
+            };
 
             self.report_incompatible(id, subject.ty, note)?;
         } else if !pattern_mode_accepts_refutable(pattern.mode()) && refutability == PatternRefutability::Refutable {
@@ -462,13 +465,22 @@ where
         Ok((expected, false))
     }
 
+    /// Returns the variant that a pattern names, which can be one of the value inside a nullable subject. The pattern
+    /// doesn't match the subject then.
     fn expected_subject_variant(
         &self,
         pattern: &BoundPattern,
         subject: &TypeData,
     ) -> Result<Option<UnionVariantSymbolId>, CheckerQueryError<C::UpstreamError>> {
+        let types = self.request.semantic_values();
+
+        let present = match subject {
+            TypeData::Nullable(inner) => types.type_data(types.present_type(*inner)),
+            subject => subject,
+        };
+
         let (TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. }, Some(name)) =
-            (subject, pattern.name())
+            (present, pattern.name())
         else {
             return Ok(None);
         };

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bray_codegen::{CodegenMappings, CodegenOptions, CodegenTarget, CodegenUnit};
@@ -20,6 +20,7 @@ pub struct NativeProductPlan {
     pub(super) link: Option<ProductLinkInputs>,
     pub(super) units: Arc<[CodegenUnit]>,
     pub(super) mappings: Arc<[CodegenMappings]>,
+    pub(super) generic_roots: BTreeSet<bray_codegen::CodegenInstanceKey>,
     pub(super) static_instances: Arc<[bray_codegen::CodegenStaticInstanceKey]>,
     pub(super) product_host: Option<bray_codegen::CodegenProductHostMapping>,
     pub(super) native_lanes:
@@ -76,6 +77,11 @@ impl NativeProductPlan {
 
     pub(in crate::compilation) fn mappings(&self) -> &[CodegenMappings] {
         &self.mappings
+    }
+
+    /// Returns the instances with type or constant arguments that a library generates for other products.
+    pub(in crate::compilation) const fn generic_roots(&self) -> &BTreeSet<bray_codegen::CodegenInstanceKey> {
+        &self.generic_roots
     }
 
     pub(in crate::compilation) fn selected_native_units(&self) -> &[super::reuse::SelectedNativePayload] {

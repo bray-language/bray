@@ -150,7 +150,7 @@ pub enum MirOperationKind {
     },
     /// Apply one operation to the elements of arrays.
     Elements(crate::MirElements),
-    /// Construct a tuple, fixed-array, or range value.
+    /// Construct a tuple or fixed-array value.
     Aggregate(MirAggregate),
     /// Construct a declared or compiler-known value.
     Construct(MirConstruction),

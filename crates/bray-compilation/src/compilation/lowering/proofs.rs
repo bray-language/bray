@@ -143,7 +143,7 @@ impl Compilation {
 
             let counting = counts.values().filter_map(|count| match count {
                 SourceCount::Remaining(remaining) => Some(remaining.callee()),
-                SourceCount::Range => None,
+                SourceCount::Range(_) => None,
             });
 
             let named = counting.chain(used.named()).collect::<Vec<_>>();
@@ -197,12 +197,29 @@ impl Compilation {
         let traits = self.requiring_traits(analysis.context, cancellation)?;
 
         // The body can break what values require that lie in others, also where it doesn't name them. For that it has to
-        // work with raw memory itself, or call what says that a trusted condition is false.
-        let contained = if uses_raw_memory(mir) || calls_with_trusted_guarantees(mir) {
+        // work with raw memory itself, or call what says that a trusted condition is false. A value in another one can also
+        // say the opposite of what the body starts with.
+        let contained = if uses_raw_memory(mir)
+            || calls_with_trusted_guarantees(mir)
+            || own_clauses
+                .as_body_clauses(compile_time)
+                .deny_at_entry(constants)
+                .map_err(FactQueryError::SemanticValueStore)?
+        {
             let held = mir.storages().iter().map(|storage| storage.ty());
             let held = held.chain(mir.values().iter().map(|value| value.ty()));
 
-            self.parts_with_trusted_requirements(held, cancellation)?
+            let requires_trusted = |ty| {
+                let mut required = self.type_requirements([ty], cancellation)?;
+
+                self.add_trait_requirements(&mut required, [ty], &traits, analysis.context.key(), cancellation)?;
+
+                Ok(required
+                    .values()
+                    .any(|requirement| requirement.known_trusted().next().is_some()))
+            };
+
+            self.parts_leading_to(held, requires_trusted, cancellation)?
         } else {
             ContainedParts::new()
         };

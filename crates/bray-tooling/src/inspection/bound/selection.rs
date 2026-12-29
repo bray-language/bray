@@ -379,6 +379,9 @@ fn reference_target(
 ) -> Result<InspectionSelectionTarget, TypeInspectionError> {
     match target {
         BoundReferenceTarget::Entry(input) => reference_target(input.into(), locals, symbols),
+        BoundReferenceTarget::SelfType(context) => {
+            reference_target(BoundReferenceTarget::Surface(context.symbol()), locals, symbols)
+        }
         BoundReferenceTarget::Local(local) => Ok(local_target(local, locals)),
         BoundReferenceTarget::Surface(symbol) => Ok(InspectionSelectionTarget::Surface {
             symbol: InspectionSymbolIdentity::from_symbol(symbols, symbol),

@@ -3,7 +3,8 @@ use bray_bound_tree::{ExpressionCandidateSet, OperationCandidateSource};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CallableContractTemplateQuery, CallableOverloadTemplateQuery, CallableParameterDefaultTemplateQuery,
-    CallableSignatureQuery, GenericDeclarationTemplateQuery, MemberLookupResult, PredicateSignatureTemplateQuery,
+    CallableSignatureQuery, GenericDeclarationTemplateQuery, MemberLookupResult, NamedTypeSymbolId,
+    PredicateSignatureTemplateQuery,
 };
 use bray_syntax::GenericArgumentSyntax;
 
@@ -62,7 +63,7 @@ where
     };
 
     let candidates = match bound {
-        BoundExpression::Call(call) if is_union_variant_call(context, unit, call.callee()) => operation(
+        BoundExpression::Call(call) if is_union_variant_call(context, unit, call.callee())? => operation(
             expression,
             SelectionKind::Construction,
             call.arguments().iter().map(bray_bound_tree::BoundArgument::expression),
@@ -77,7 +78,7 @@ where
 
             return bind_call_candidates(context, unit, expression, call.callee(), &arguments, type_scope);
         }
-        BoundExpression::MemberAccess(_) if qualified_union_variant(context, unit, expression).is_some() => {
+        BoundExpression::MemberAccess(_) if qualified_union_variant(context, unit, expression)?.is_some() => {
             operation(expression, SelectionKind::Construction, [])
         }
         BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
@@ -164,19 +165,23 @@ fn operation(
     ExpressionCandidateSet::Operation(OperationCandidateSource::new(expression, kind, operands))
 }
 
-fn is_union_variant_call<C>(context: &C, unit: &BoundUnit, callee: BoundExpressionId) -> bool
+fn is_union_variant_call<C>(
+    context: &C,
+    unit: &BoundUnit,
+    callee: BoundExpressionId,
+) -> BindingQueryResult<bool, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
 {
-    match unit.view().expression(callee) {
+    Ok(match unit.view().expression(callee) {
         Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_)) => true,
         Some(BoundExpression::Name(name)) => matches!(
             name.target(),
             bray_bound_tree::BoundReferenceTarget::Surface(bray_symbols::AnySymbolId::UnionVariant(_))
         ),
-        Some(BoundExpression::MemberAccess(_)) => qualified_union_variant(context, unit, callee).is_some(),
+        Some(BoundExpression::MemberAccess(_)) => qualified_union_variant(context, unit, callee)?.is_some(),
         _ => false,
-    }
+    })
 }
 
 /// Returns the variant named by an explicitly union-qualified member expression.
@@ -184,28 +189,33 @@ pub fn qualified_union_variant<C>(
     context: &C,
     unit: &BoundUnit,
     expression: BoundExpressionId,
-) -> Option<bray_symbols::UnionVariantSymbolId>
+) -> BindingQueryResult<Option<bray_symbols::UnionVariantSymbolId>, C::UpstreamError>
 where
     C: BindingQueryContext + ?Sized,
 {
     let Some(BoundExpression::MemberAccess(member)) = unit.view().expression(expression) else {
-        return None;
+        return Ok(None);
     };
 
     let Some(BoundExpression::Name(receiver)) = unit.view().expression(member.receiver()) else {
-        return None;
+        return Ok(None);
     };
 
-    let bray_bound_tree::BoundReferenceTarget::Surface(AnySymbolId::Union(union)) = receiver.target() else {
-        return None;
+    let union = match receiver.target() {
+        bray_bound_tree::BoundReferenceTarget::Surface(AnySymbolId::Union(union)) => union,
+        bray_bound_tree::BoundReferenceTarget::SelfType(self_type) => match context.named_self_type(self_type)? {
+            Some((NamedTypeSymbolId::Union(union), _)) => union,
+            _ => return Ok(None),
+        },
+        _ => return Ok(None),
     };
 
     let Some(bray_bound_tree::BoundMemberSelector::Name(name)) = member.selector() else {
-        return None;
+        return Ok(None);
     };
 
-    match context.lookup_member(union.into(), name.as_str()).ok()? {
+    Ok(match context.lookup_member(union.into(), name.as_str())? {
         MemberLookupResult::Found(AnySymbolId::UnionVariant(variant)) => Some(variant),
         _ => None,
-    }
+    })
 }

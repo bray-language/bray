@@ -184,6 +184,8 @@ impl Compilation {
 
         declared.moves_whole = self.moves_whole(callable, &own.inputs, cancellation)?;
 
+        declared.closed = self.closed_inputs(&contract.inputs, cancellation)?;
+
         Ok(declared)
     }
 
@@ -413,6 +415,7 @@ impl Compilation {
             leads_to_stored: leads_to_stored.into(),
             stores_behind: self.stores_behind(&contract.inputs, cancellation)?,
             moves_whole: Box::default(),
+            closed: Box::default(),
             completes_later,
             lists_borrows: contract.clauses.borrows().is_some() || own.clauses.borrows().is_some(),
             parts: parts.into(),
@@ -569,7 +572,7 @@ pub(in crate::compilation::lowering) fn input_position(root: AccessPathRoot, fir
     match root {
         AccessPathRoot::Receiver => Some(0),
         AccessPathRoot::Parameter(position) => Some(first + position.raw()),
-        AccessPathRoot::External | AccessPathRoot::Static(..) => None,
+        AccessPathRoot::External | AccessPathRoot::Static(..) | AccessPathRoot::EveryStatic => None,
     }
 }
 
@@ -613,7 +616,10 @@ pub(super) fn declared_writes(named: Option<&[AccessPath]>, first: u32) -> Optio
     let inputs = named.iter().filter_map(|path| input_position(*path.root(), first));
 
     let external = named.iter().any(|path| *path.root() == AccessPathRoot::External);
-    let statics = named.iter().filter(|path| matches!(path.root(), AccessPathRoot::Static(..)));
+
+    let statics = named
+        .iter()
+        .filter(|path| matches!(path.root(), AccessPathRoot::Static(..) | AccessPathRoot::EveryStatic));
 
     Some(WriteSet::listed(inputs, external, statics.cloned()))
 }

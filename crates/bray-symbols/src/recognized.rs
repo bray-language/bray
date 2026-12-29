@@ -1,13 +1,12 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_compiler_known::{
-    AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownCatalog, RecognizedStandardLibraryDeclarationId,
-    RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationKey,
-    RecognizedStandardLibraryDeclarationOwner,
+    AvailabilityRule, COMPILER_KNOWN_CATALOG, CompilerKnownCatalog, RecognizedStandardLibraryDeclarationDescriptor,
+    RecognizedStandardLibraryDeclarationId, RecognizedStandardLibraryDeclarationIdentity,
+    RecognizedStandardLibraryDeclarationKey, RecognizedStandardLibraryDeclarationOwner,
 };
 
-use crate::availability::resolve_owned_availability;
 use crate::{
     AnySymbolId, ExactSymbolId, ExternalSymbolKey, ImportedSymbolSkeleton, ModulePathKey, PackageIdentity, SymbolName,
     SymbolOrdinal, catalog_declaration_symbol_kind,
@@ -48,47 +47,21 @@ impl RecognizedStandardLibraryDeclarations {
     fn build(
         imported: Arc<ImportedSymbolSkeleton>,
         standard_library_package: &PackageIdentity,
-        mut rule_is_available: impl FnMut(AvailabilityRule) -> bool,
+        rule_is_available: impl Fn(AvailabilityRule) -> bool,
     ) -> Self {
         let catalog = &COMPILER_KNOWN_CATALOG;
-        let descriptor_keys = recognized_external_keys(catalog, standard_library_package);
-
-        let direct_availability = catalog
-            .recognized_standard_library_declarations()
-            .iter()
-            .map(|descriptor| (descriptor.id(), rule_is_available(descriptor.availability_rule())))
-            .collect::<BTreeMap<_, _>>();
-
-        let mut resolved_availability = BTreeMap::new();
-        let mut resolving_availability = BTreeSet::new();
+        let mut keys = BTreeMap::new();
 
         let mut declarations = Vec::new();
 
         for descriptor in catalog.recognized_standard_library_declarations() {
-            let available = resolve_owned_availability(
-                descriptor.id(),
-                &direct_availability,
-                &mut resolved_availability,
-                &mut resolving_availability,
-                |declaration| {
-                    let descriptor = catalog.recognized_standard_library_declaration(declaration)?;
-
-                    match descriptor.owner() {
-                        RecognizedStandardLibraryDeclarationOwner::Scope(_) => None,
-                        RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => Some(owner),
-                    }
-                },
-            );
-
-            if !available {
+            if !is_available(descriptor, catalog, &rule_is_available) {
                 continue;
             }
 
-            let Some(external_key) = descriptor_keys.get(&descriptor.id()) else {
-                continue;
-            };
+            let key = external_key(descriptor, catalog, standard_library_package, &mut keys);
 
-            let Some(symbol) = imported.symbol_by_external_key(external_key) else {
+            let Some(symbol) = imported.symbol_by_external_key(&key) else {
                 continue;
             };
 
@@ -146,84 +119,71 @@ impl ImportedSymbolSkeleton {
     pub fn recognize_standard_library(
         self: Arc<Self>,
         standard_library_package: &PackageIdentity,
-        rule_is_available: impl FnMut(AvailabilityRule) -> bool,
+        rule_is_available: impl Fn(AvailabilityRule) -> bool,
     ) -> RecognizedStandardLibraryDeclarations {
         RecognizedStandardLibraryDeclarations::build(self, standard_library_package, rule_is_available)
     }
 }
 
-fn recognized_external_keys(
+/// Whether a declaration and the declarations that contain it are available.
+fn is_available(
+    descriptor: &RecognizedStandardLibraryDeclarationDescriptor,
     catalog: &CompilerKnownCatalog,
-    package: &PackageIdentity,
-) -> BTreeMap<RecognizedStandardLibraryDeclarationId, ExternalSymbolKey> {
-    let mut keys = BTreeMap::new();
-    let mut resolving = BTreeSet::new();
+    rule_is_available: &impl Fn(AvailabilityRule) -> bool,
+) -> bool {
+    rule_is_available(descriptor.availability_rule())
+        && match descriptor.owner() {
+            RecognizedStandardLibraryDeclarationOwner::Scope(_) => true,
+            RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => {
+                let owner = catalog
+                    .recognized_standard_library_declaration(owner)
+                    .unwrap_or_else(|| panic!("the owner of a declaration is in the catalog: {descriptor:?}"));
 
-    for descriptor in catalog.recognized_standard_library_declarations() {
-        let _ = resolve_recognized_external_key(descriptor.id(), catalog, package, &mut keys, &mut resolving);
-    }
-
-    keys
+                is_available(owner, catalog, rule_is_available)
+            }
+        }
 }
 
-fn resolve_recognized_external_key(
-    declaration: RecognizedStandardLibraryDeclarationId,
+/// Returns the key of a declaration and keeps the keys of everything that contains it.
+fn external_key(
+    descriptor: &RecognizedStandardLibraryDeclarationDescriptor,
     catalog: &CompilerKnownCatalog,
     package: &PackageIdentity,
     keys: &mut BTreeMap<RecognizedStandardLibraryDeclarationId, ExternalSymbolKey>,
-    resolving: &mut BTreeSet<RecognizedStandardLibraryDeclarationId>,
-) -> Option<ExternalSymbolKey> {
-    if let Some(key) = keys.get(&declaration) {
-        // External keys are cheap shared handles and callers need an owned ancestry component.
-        return Some(key.clone());
+) -> ExternalSymbolKey {
+    if let Some(key) = keys.get(&descriptor.id()) {
+        // An external key shares its contents.
+        return key.clone();
     }
 
-    if !resolving.insert(declaration) {
-        return None;
-    }
+    let owner = match descriptor.owner() {
+        RecognizedStandardLibraryDeclarationOwner::Scope(scope) => catalog
+            .recognized_standard_library_scope(scope)
+            .and_then(|scope| ModulePathKey::try_new(scope.path().segments()).ok())
+            // The key of a module shares the name of its package.
+            .and_then(|path| ExternalSymbolKey::module(ExternalSymbolKey::package(package.clone()), path)),
+        RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => catalog
+            .recognized_standard_library_declaration(owner)
+            .map(|owner| external_key(owner, catalog, package, keys)),
+    };
 
-    let key = (|| {
-        let descriptor = catalog.recognized_standard_library_declaration(declaration)?;
+    let owner = owner.unwrap_or_else(|| panic!("the owner of a declaration is in the catalog: {descriptor:?}"));
 
-        let owner = match descriptor.owner() {
-            RecognizedStandardLibraryDeclarationOwner::Scope(scope) => {
-                let scope = catalog.recognized_standard_library_scope(scope)?;
-
-                // Catalog paths hold one or more catalog identifiers.
-                let module_path = ModulePathKey::try_new(scope.path().segments())
-                    .unwrap_or_else(|error| panic!("recognized standard-library scope path: {error:?}"));
-
-                // External keys own their complete semantic ancestry, so these small immutable
-                // keys must be copied into the next construction layer.
-                let package_key = ExternalSymbolKey::package(package.clone());
-
-                ExternalSymbolKey::module(package_key, module_path)?
-            }
-            RecognizedStandardLibraryDeclarationOwner::Declaration(owner) => {
-                resolve_recognized_external_key(owner, catalog, package, keys, resolving)?
-            }
-        };
-
-        let kind = catalog_declaration_symbol_kind(descriptor.kind(), owner.kind())?;
-
-        match descriptor.identity() {
+    let key = catalog_declaration_symbol_kind(descriptor.kind(), owner.kind())
+        .and_then(|kind| match descriptor.identity() {
             RecognizedStandardLibraryDeclarationIdentity::Name(name) => {
                 ExternalSymbolKey::named(owner, kind, SymbolName::try_new(name.as_ref())?)
             }
             RecognizedStandardLibraryDeclarationIdentity::Ordinal(ordinal) => {
                 ExternalSymbolKey::ordinal(owner, kind, SymbolOrdinal::new(*ordinal))
             }
-        }
-    })();
+        })
+        .unwrap_or_else(|| panic!("a catalog declaration has an external key: {descriptor:?}"));
 
-    resolving.remove(&declaration);
+    // An external key shares its contents.
+    keys.insert(descriptor.id(), key.clone());
 
-    let key = key?;
-
-    // External keys recursively own semantic ancestry, so the cache retains one shared copy.
-    keys.insert(declaration, key.clone());
-
-    Some(key)
+    key
 }
 
 #[cfg(test)]

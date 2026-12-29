@@ -204,7 +204,7 @@ impl<'body> BodyTerms<'body> {
             BodyValueName::Joined(block, _) => block,
             BodyValueName::Entry(_)
             | BodyValueName::Unused(_)
-            | BodyValueName::AnyIndex
+            | BodyValueName::Any
             | BodyValueName::Borrow(_)
             | BodyValueName::MovedInput(_)
             | BodyValueName::Address(_) => return None,
@@ -224,9 +224,9 @@ impl<'body> BodyTerms<'body> {
         body_value(BodyValueName::Unused(position), ty)
     }
 
-    /// Returns the term of an index that can be any one of a sequence.
-    pub(in crate::flow) fn any_index(ty: TypeId) -> ExecutionCondition {
-        body_value(BodyValueName::AnyIndex, ty)
+    /// Returns the term of a value that can be any one of its type.
+    pub(in crate::flow) fn any_value(ty: TypeId) -> ExecutionCondition {
+        body_value(BodyValueName::Any, ty)
     }
 
     /// Whether a value of a type can contain a borrow that isn't a raw pointer.

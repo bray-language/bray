@@ -268,7 +268,7 @@ The recognized declarations under `std.string` are:
 - `Characters`, `impl CharactersIterator = Characters(Iterator)`, and its `next` fulfillment.
 
 The recognized declarations under `std.format` are the implementations of `Format<Destination>` for `bool`, `char`,
-`string`, and every integer, real, and complex type.
+`string`, and every integer, real, and complex type, and the implementation for borrows.
 
 The recognized declarations under `std.hash` are the implementations of `Hashable<Sink>` for `bool`, `char`, `string`,
 and every integer type.

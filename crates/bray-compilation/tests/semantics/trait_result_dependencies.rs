@@ -1,4 +1,4 @@
-use crate::support::fixtures::assert_storage_flow_error_free;
+use crate::support::fixtures::{assert_storage_flow_error_free, source_errors};
 use crate::test_support::{compilation, source_function_diagnostics, source_function_lowering};
 use bray_diagnostics::DiagnosticKind;
 use bray_testing::assert_goal_state_diagnostic_kind;
@@ -353,4 +353,46 @@ fn abstract_trait_results_substitute_generic_members() {
     );
 
     assert_storage_flow_error_free(&compilation, "good");
+}
+
+#[test]
+fn a_view_of_a_self_contained_trait_keeps_no_input_borrowed() {
+    let declarations = "module app;
+        trait Shape with(self_contained<Self>()) { func area() -> u32; }
+        trait Loose { func area() -> u32; }
+        struct Square { side: u32; }
+        struct Lent { side: &u32; }
+        struct Drawing { shape: box view Shape; count: u32; }
+        impl Square(Shape) { func area() -> u32 { return self.side; } }
+        impl Square(Loose) { func area() -> u32 { return self.side; } }
+        impl Lent(Loose) { func area() -> u32 { return self.side.*; } }
+        func boxed(pos side: &u32) -> box view Shape { return box(Square { side = side.* }); }
+        func present(pos side: &u32) -> (box view Shape)? { return box(Square { side = side.* }); }
+        func held(pos side: &u32) -> Drawing { return { shape = box(Square { side = side.* }), count = 1 }; }
+        func lent(pos square: &Square) -> &view Shape { return &square.*; }
+        func loose(pos side: &u32) -> box view Loose { return box(Lent { side = side }); }";
+
+    let accepted = "
+        func from_boxed() -> u32
+        { let mut side: u32 = 3; let shape = boxed(&side); side = 4; return shape.area() + side; }
+        func from_present() -> bool
+        { let mut side: u32 = 3; let shape = present(&side); side = 4; return side == 4 && shape matches ?_; }
+        func from_held() -> u32
+        { let mut side: u32 = 3; let drawing = held(&side); side = 4; return drawing.shape.area() + side; }
+        func leaves() -> box view Shape { let side: u32 = 3; return boxed(&side); }";
+
+    assert_eq!(source_errors(&format!("{declarations}{accepted}")), []);
+
+    // A borrow of a view and a view that can hide a borrow keep the input.
+    for rejected in [
+        "func from_lent() -> u32
+        { let mut square = Square { side = 3 }; let shape = lent(&square); square = Square { side = 4 };
+        return shape.area(); }",
+        "func from_loose() -> u32
+        { let mut side: u32 = 3; let shape = loose(&side); side = 4; return shape.area(); }",
+    ] {
+        let compilation = compilation(&format!("{declarations} {rejected}"));
+
+        assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingConflictingBorrow);
+    }
 }

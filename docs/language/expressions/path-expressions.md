@@ -178,6 +178,21 @@ ParseResult<i32>.EndOfInput
 
 No-payload union variant construction uses no parentheses.
 
+Where [`Self`](../types/implementations.md#self-and-self) stands for a type, it can start a path in the same way. It
+includes the generic arguments of that type, so it takes none of its own.
+
+```bray
+trait Counter
+{
+    static func zero() -> Self;
+
+    static func start() -> Self
+    {
+        return Self.zero();
+    }
+}
+```
+
 A type path can be used in compile-time contexts without producing a runtime value.
 
 ---

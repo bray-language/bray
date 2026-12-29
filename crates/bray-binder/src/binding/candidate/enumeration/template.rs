@@ -12,7 +12,7 @@ use bray_symbols::{
 };
 use bray_syntax::GenericArgumentSyntax;
 
-use super::callable::{CallGenericContext, resolve_symbol_query_value};
+use super::callable::{BoundDeclarationGenerics, CallGenericContext, resolve_symbol_query_value};
 use crate::{
     BindingQueryContext, BindingQueryError, BindingQueryResult, SymbolQueryProvider, TypeExpressionBinder,
     TypeExpressionScope,
@@ -167,18 +167,18 @@ where
 
     let mut diagnostics = DiagnosticBag::new();
 
-    let Some((generic, generic_arguments)) = bind_member_generics(
+    let Some(generics) = bind_member_generics(
         context,
         owner,
         inherited,
         CallGenericContext { arguments, scope },
         &mut diagnostics,
     )?
-    else {
+    .filter(|generics| !generics.has_diagnostics) else {
         return Ok(DiagnosticResult::new(None, diagnostics));
     };
 
-    let declaration = callable_declaration_template(context, symbol, generic, generic_arguments)?
+    let declaration = callable_declaration_template(context, symbol, generics.declaration, generics.arguments)?
         .and_then(|(declaration, has_diagnostics)| (!has_diagnostics).then_some(declaration))
         .map(|declaration| {
             let inherited = context.semantic_values().generic_substitution_data(inherited);
@@ -210,14 +210,14 @@ where
         .trait_application_data(requirement.trait_application())
         .substitution();
 
-    let Some((generic, generic_arguments)) = bind_member_generics(
+    let Some(generics) = bind_member_generics(
         context,
         owner,
         inherited,
         CallGenericContext { arguments, scope },
         &mut diagnostics,
     )?
-    else {
+    .filter(|generics| !generics.has_diagnostics) else {
         return Ok(DiagnosticResult::new(None, diagnostics));
     };
 
@@ -234,8 +234,8 @@ where
             key,
             predicate.into(),
             signature,
-            generic,
-            generic_arguments,
+            generics.declaration,
+            generics.arguments,
             CallableCandidateTemplateState::Visible,
         )
         .with_requirement(requirement)
@@ -245,14 +245,14 @@ where
 }
 
 /// Binds the generic parameters of a member together with those of the declaration that `inherited` has arguments for.
-/// Returns `None` when one of the declarations or of the arguments has errors.
-fn bind_member_generics<C>(
+/// Returns `None` when there are more arguments than parameters.
+pub(super) fn bind_member_generics<C>(
     context: &C,
     owner: GenericOwnerId,
     inherited: GenericSubstitutionId,
     call: CallGenericContext<'_>,
     diagnostics: &mut DiagnosticBag,
-) -> BindingQueryResult<Option<(GenericDeclarationTemplate, Vec<GenericArgumentTemplate>)>, C::UpstreamError>
+) -> BindingQueryResult<Option<BoundDeclarationGenerics>, C::UpstreamError>
 where
     C: BindingQueryContext,
     C::SymbolSemantics: SymbolQueryProvider<GenericDeclarationTemplateQuery>,
@@ -265,7 +265,7 @@ where
     let (direct_declaration, direct_diagnostics) =
         resolve_symbol_query_value::<_, GenericDeclarationTemplateQuery>(context, owner)?;
 
-    let generic = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
+    let declaration = combined_generic_declaration(owner, &inherited_declaration, &direct_declaration);
 
     if inherited_arguments.bindings().len() != inherited_declaration.parameters().len() {
         return Err(BindingQueryError::DependencyUnavailable);
@@ -277,16 +277,18 @@ where
         return Ok(None);
     };
 
-    let generic_arguments = inherited_arguments
+    let arguments = inherited_arguments
         .bindings()
         .iter()
         .map(|binding| GenericArgumentTemplate::Resolved(binding.argument()))
         .chain(direct_arguments.arguments)
         .collect();
 
-    let has_diagnostics = inherited_diagnostics || direct_diagnostics || direct_arguments.has_diagnostics;
-
-    Ok((!has_diagnostics).then_some((generic, generic_arguments)))
+    Ok(Some(BoundDeclarationGenerics {
+        declaration,
+        arguments,
+        has_diagnostics: inherited_diagnostics || direct_diagnostics || direct_arguments.has_diagnostics,
+    }))
 }
 
 pub(super) fn combined_generic_declaration(

@@ -14,8 +14,9 @@ use super::super::{
     PackageImplementationIdentity, PackageImplementationSpecializationKey,
 };
 use super::wire::{
-    check_strictly_increasing, host_size, product_kind_from_wire, product_kind_to_wire, read_arguments,
-    read_dependency, read_package_identity, read_string, wire_error, write_arguments, write_dependency, write_string,
+    check_strictly_increasing, host_size, invalid_discriminant, product_kind_from_wire, product_kind_to_wire,
+    read_arguments, read_dependency, read_package_identity, read_string, wire_error, write_arguments, write_dependency,
+    write_string,
 };
 use crate::external_key::{read_external_key, write_external_key};
 
@@ -185,8 +186,13 @@ pub(in crate::implementation) fn encode_specialization_key(
     encoder.write_count(key.witnesses().len());
 
     for witness in key.witnesses() {
-        write_external_key(encoder, witness.definition().key());
-        write_arguments(encoder, witness.substitution());
+        write_witness(encoder, witness);
+    }
+
+    encoder.write_u8(u8::from(key.contextual_self().is_some()));
+
+    if let Some(witness) = key.contextual_self() {
+        write_witness(encoder, witness);
     }
 
     write_configuration(encoder, key.configuration());
@@ -225,15 +231,16 @@ pub(in crate::implementation) fn decode_specialization_key(
     )?;
 
     for _ in 0..witness_count {
-        let definition = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
-
-        witnesses.push(ImplementationSpecializationWitness::new(
-            definition,
-            read_arguments(reader, &mut budget)?,
-        ));
+        witnesses.push(read_witness(reader, &mut budget)?);
     }
 
     check_strictly_increasing(InterfaceValidationField::Reference, &witnesses)?;
+
+    let contextual_self = match reader.read_u8().map_err(wire_error(InterfaceValidationField::Reference))? {
+        0 => None,
+        1 => Some(read_witness(reader, &mut budget)?),
+        actual => return Err(invalid_discriminant(InterfaceValidationField::Reference, u64::from(actual))),
+    };
 
     let configuration = read_configuration(reader, &mut budget)?;
 
@@ -276,6 +283,24 @@ pub(in crate::implementation) fn decode_specialization_key(
         configuration,
         template_schema_revision,
         dependencies,
+    )
+    .with_contextual_self(contextual_self))
+}
+
+fn write_witness(encoder: &mut WireEncoder, witness: &ImplementationSpecializationWitness) {
+    write_external_key(encoder, witness.definition().key());
+    write_arguments(encoder, witness.substitution());
+}
+
+fn read_witness(
+    reader: &mut WireReader<'_>,
+    budget: &mut DecodeBudget,
+) -> Result<ImplementationSpecializationWitness, InterfaceValidationError> {
+    let definition = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, budget)?);
+
+    Ok(ImplementationSpecializationWitness::new(
+        definition,
+        read_arguments(reader, budget)?,
     ))
 }
 
@@ -300,5 +325,68 @@ fn schema_revision_mismatch(actual: u16) -> InterfaceValidationError {
             expected: u64::from(CURRENT_TEMPLATE_SCHEMA_REVISION.raw()),
             actual: u64::from(actual),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bray_base::{WireEncoder, WireReader};
+    use bray_symbols::{ExternalSymbolKey, PackageIdentity};
+
+    use super::{decode_specialization_key, encode_specialization_key};
+    use crate::test_support::package_interface_export_bundle;
+    use crate::{
+        CURRENT_TEMPLATE_SCHEMA_REVISION, ImplementationExternalSymbolIdentity, ImplementationSpecializationArgument,
+        ImplementationSpecializationArgumentKind, ImplementationSpecializationWitness, InterfaceValidationLimits,
+        PackageImplementationSpecializationKey,
+    };
+
+    fn witness(argument: u8) -> ImplementationSpecializationWitness {
+        let package = PackageIdentity::try_new("example.specialization").expect("the package name is valid");
+
+        ImplementationSpecializationWitness::new(
+            ImplementationExternalSymbolIdentity::new(&ExternalSymbolKey::package(package)),
+            [ImplementationSpecializationArgument::new(
+                ImplementationSpecializationArgumentKind::Type,
+                [argument; 32],
+            )],
+        )
+    }
+
+    fn key(contextual_self: Option<ImplementationSpecializationWitness>) -> PackageImplementationSpecializationKey {
+        let bundle = package_interface_export_bundle();
+
+        PackageImplementationSpecializationKey::new(
+            witness(0).definition().clone(),
+            [],
+            [witness(1)],
+            bundle.implementation_configuration().clone(),
+            CURRENT_TEMPLATE_SCHEMA_REVISION,
+            [],
+        )
+        .with_contextual_self(contextual_self)
+    }
+
+    #[test]
+    fn specialization_keys_keep_the_implementation_that_self_comes_from() {
+        for contextual_self in [None, Some(witness(2))] {
+            let key = key(contextual_self);
+            let mut encoder = WireEncoder::new();
+
+            encode_specialization_key(&key, &mut encoder);
+
+            let bytes = encoder.into_bytes();
+            let decoded = decode_specialization_key(&mut WireReader::new(&bytes), InterfaceValidationLimits::default());
+
+            assert_eq!(decoded, Ok(key));
+        }
+    }
+
+    #[test]
+    fn specialization_identities_differ_by_the_implementation_that_self_comes_from() {
+        let identities = [None, Some(witness(1)), Some(witness(2))].map(|witness| key(witness).cache_identity());
+
+        assert_ne!(identities[0], identities[1]);
+        assert_ne!(identities[1], identities[2]);
     }
 }

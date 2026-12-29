@@ -356,7 +356,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 });
             }
             // An index leads nowhere.
-            BodyValueName::AnyIndex => {}
+            BodyValueName::Any => {}
             BodyValueName::Unused(_) | BodyValueName::Inside { .. } => {
                 into.insert(Origin::Outside);
             }
@@ -667,13 +667,13 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         changed
     }
 
-    /// Returns the origins of the raw memory that a call with a limited write set can change through what it gets, also
-    /// through pointers that lie in memory. The loans tell what the call changes through a borrow itself.
+    /// Returns the origins of the raw memory that a call can change through what it gets, also through pointers that lie in
+    /// memory. The loans tell what the call changes through a borrow itself.
     fn given_to_call(&self, id: MirOperationId, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
         let writes = self.premises.terms.other_code(id);
         let mut given = Origins::new();
 
-        if matches!(call, MirOperationKind::Memory(_)) || writes.is_unlimited() {
+        if matches!(call, MirOperationKind::Memory(_)) {
             return given;
         }
 

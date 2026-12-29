@@ -5,7 +5,7 @@ use bray_base::shared_slice;
 use bray_diagnostics::DiagnosticNameSource;
 use bray_symbols::{
     AnyLocalSymbolId, AnySymbolId, CallableParameterSymbolId, LocalBindingSymbolId, NamedTypeSymbolId,
-    ReceiverParameterSymbolId, SymbolName, TypeId,
+    ReceiverParameterSymbolId, SelfTypeContext, SymbolName, TypeId,
 };
 
 use crate::{BoundExpressionId, BoundNodeOrigin, BoundPatternId, BoundUnresolvedReferenceKind};
@@ -19,6 +19,8 @@ pub enum BoundReferenceTarget {
     Surface(AnySymbolId),
     /// An input as it was when the body started, which a postcondition names through `old`.
     Entry(EntryInput),
+    /// The type that `Self` stands for in the declaration that the body belongs to.
+    SelfType(SelfTypeContext),
 }
 
 /// An input of a declaration whose value at the start of the body a postcondition can name.
@@ -69,14 +71,17 @@ impl BoundReferenceTarget {
             Self::Local(symbol) => symbol.kind(),
             Self::Surface(symbol) => symbol.kind(),
             Self::Entry(input) => Self::from(input).symbol_kind(),
+            Self::SelfType(context) => context.symbol().kind(),
         }
     }
 
     /// Returns whether this target qualifies a path or type-associated member without producing a
     /// runtime value.
     pub fn is_compile_time_qualifier(self) -> bool {
-        let Self::Surface(symbol) = self else {
-            return false;
+        let symbol = match self {
+            Self::SelfType(_) => return true,
+            Self::Surface(symbol) => symbol,
+            Self::Local(_) | Self::Entry(_) => return false,
         };
 
         matches!(
@@ -221,6 +226,11 @@ impl BoundNameExpression {
     pub(crate) fn set_generic_argument_list(&mut self, syntax: bray_declarations::SyntaxAnchor) {
         self.origin = origin_through(self.origin, syntax);
         self.generic_argument_list = Some(syntax);
+    }
+
+    /// Returns whether this reference names a type with all its generic arguments, as in `Holder<u32>` and `Self`.
+    pub const fn names_whole_type(self) -> bool {
+        self.generic_argument_list.is_some() || matches!(self.target, BoundReferenceTarget::SelfType(_))
     }
 
     /// Returns the explicit generic application selected for this reference.

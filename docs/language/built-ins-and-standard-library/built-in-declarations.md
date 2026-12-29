@@ -20,6 +20,9 @@ enter each module's ordinary lookup directly.
 User code cannot declare another entity with the same ordinary name in the same declaration scope as a built-in
 declaration.
 
+A module is another declaration scope than the ambient scope, so a module can declare an ambient name. An unqualified use
+of that name in the module is ambiguous. The full path of the module's declaration names it without ambiguity.
+
 Built-in identities are supplied by the language, independently of package dependencies. A `using` for a named built-in
 module declares the source module's dependency on that namespace. It does not make the built-in declaration a
 package-owned declaration.

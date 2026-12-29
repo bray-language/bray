@@ -7,7 +7,7 @@ use bray_diagnostics::DiagnosticConstantOperation;
 use bray_symbols::{
     CallableInstanceData, ConstantBinaryOperation, ConstantProjection, ConstantProjectionKind, ConstantTermData,
     ConstantTermId, ConstantUnaryOperation, ConstantValueId, ConstantValueKind, ImplementationInstanceId,
-    NamedTypeSymbolId, SymbolOrdinal, TypeData, TypeId,
+    NamedTypeSymbolId, StructFieldSymbolId, SymbolOrdinal, TypeData, TypeId,
 };
 
 use crate::CheckerRequestContext;
@@ -663,6 +663,15 @@ where
             return Ok(self.intern_value_term(ty, ConstantValueKind::Unit));
         }
 
+        self.product_term(ty, fields)
+    }
+
+    /// Returns the term of a struct of type `ty` with these fields.
+    pub(super) fn product_term(
+        &mut self,
+        ty: TypeId,
+        fields: Vec<(StructFieldSymbolId, ConstantTermId)>,
+    ) -> Result<ConstantTermId, TermFailure> {
         match self.closed_fields(&fields)? {
             Some(fields) => Ok(self.intern_value_term(ty, ConstantValueKind::product(fields))),
             None => Ok(self.intern_term(ConstantTermData::product(fields))),

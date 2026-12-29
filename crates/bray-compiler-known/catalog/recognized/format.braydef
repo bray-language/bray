@@ -1,6 +1,12 @@
 catalog recognized_standard_library revision 1;
 
 scope StandardFormat at std.format {
+    declaration StandardBorrowFormat {
+        identity name BorrowFormat;
+
+        surface { impl BorrowFormat = &Value(Format<Destination>) {} }
+    }
+
     declaration StandardBooleanFormat {
         identity name BooleanFormat;
 
@@ -137,5 +143,14 @@ scope StandardFormat at std.format {
         identity name StringFormat;
 
         surface { impl StringFormat = string(Format<Destination>) {} }
+    }
+}
+
+scope StandardInputOutput at std.io {
+    declaration StandardPrintCommonTypes {
+        identity name print_common_types;
+        availability Allocation;
+
+        surface { internal func print_common_types() -> unit; }
     }
 }

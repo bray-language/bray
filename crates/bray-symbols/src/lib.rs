@@ -6,7 +6,6 @@
 extern crate self as bray_symbols;
 
 mod allocator;
-mod availability;
 mod build;
 mod collection;
 mod compiler_known;
@@ -46,8 +45,7 @@ pub use compiler_known::{
     CompilerKnownCatalogAuditReport, CompilerKnownDeclarationSemantics, CompilerKnownIterationProtocol,
     CompilerKnownOperationContract, CompilerKnownOrderingRepresentation, CompilerKnownResultRepresentation,
     CompilerKnownRunResultRepresentation, CompilerKnownScopeSymbolId, CompilerKnownSemanticKey,
-    CompilerKnownSymbolBuildError, CompilerKnownSymbolProvider, CompilerKnownSymbolRoleRegistry,
-    CompilerKnownTargetProfile,
+    CompilerKnownSymbolProvider, CompilerKnownSymbolRoleRegistry, CompilerKnownTargetProfile,
 };
 pub use diagnostic::{
     ProductLocalName, diagnostic_callable_abi, diagnostic_callable_constness, diagnostic_callable_execution,

@@ -119,6 +119,22 @@ func move_to(pos range: &mut Range, start: u32, length: u32)
 
 It is accepted when it computes the sum before it changes `range`.
 
+A requirement can only rely on a trusted predicate being true. It can't hold because the predicate is false, as in
+`!(trusted running())` or `self.idle || !(trusted running())`. Such a condition would end what
+[trusted guarantees](../contracts-and-trust/trusted-witness-values.md) say about the predicate wherever code gets a value
+of the type, also inside another value. A type that needs the opposite of a predicate requires a predicate of its own:
+
+```bray
+trusted predicate running();
+trusted predicate stopped();
+
+struct Stopped
+    requires(trusted stopped())
+{
+    id: u32;
+}
+```
+
 A finalizer must leave the requirements true. A destructor doesn't have to.
 
 What the type's own finalizer and destructor require must follow from the type's requirements. A value can therefore end

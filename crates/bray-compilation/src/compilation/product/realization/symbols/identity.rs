@@ -131,11 +131,12 @@ impl Compilation {
         }
     }
 
+    /// Returns the key that a declaration has in every product, whether it compiles the declaration or imports it.
     pub(in crate::compilation::product) fn portable_codegen_symbol_key(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         symbol: AnySymbolId,
-    ) -> Result<SymbolKey, CodegenPreparationError> {
+    ) -> Result<SymbolKey, FactQueryError> {
         let definition = binding_context
             .symbol_key(symbol)
             .map_err(crate::compilation::binder::binding_query_error)?
@@ -150,9 +151,7 @@ impl Compilation {
                     self.package_identity(),
                     symbol,
                 )
-                .map_err(|cause| {
-                    FactQueryError::from(ProductQueryFailure::ExternalSymbolIdentity { symbol, cause: Box::new(cause) })
-                })?,
+                .map_err(|cause| ProductQueryFailure::ExternalSymbolIdentity { symbol, cause: Box::new(cause) })?,
             ))
         } else {
             // Symbol keys are Arc-backed and the generated mapping owns its identity input.

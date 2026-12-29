@@ -205,6 +205,7 @@ pub(crate) const fn selected_semantic_sections(
         InterfaceSectionTag::SemanticTypes,
         InterfaceSectionTag::Constants,
         InterfaceSectionTag::Contracts,
+        InterfaceSectionTag::DeclarationSemantics,
         InterfaceSectionTag::Implementations,
         InterfaceSectionTag::TargetDependencies,
     ];
@@ -735,7 +736,13 @@ mod tests {
 
         assert_eq!(
             signature.callable_signatures()[0].signature().clauses().writes(),
-            Some([AccessPath::new(AccessPathRoot::External, [])].as_slice())
+            Some(
+                [
+                    AccessPath::new(AccessPathRoot::EveryStatic, []),
+                    AccessPath::new(AccessPathRoot::External, []),
+                ]
+                .as_slice()
+            )
         );
 
         assert_eq!(signature.types().len(), 3);
@@ -1042,34 +1049,36 @@ mod tests {
             ))
         );
 
-        let foreign_borrow = InterfaceCallableSignature::new(
-            signature.owner().clone(),
-            signature.signature().clone().with_clauses(AccessClauses::new(
-                Some(Arc::from([AccessPath::new(
-                    AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
+        for root in [
+            AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
+            AccessPathRoot::EveryStatic,
+        ] {
+            let invalid_borrow = InterfaceCallableSignature::new(
+                signature.owner().clone(),
+                signature.signature().clone().with_clauses(AccessClauses::new(
+                    Some(Arc::from([AccessPath::new(root, [])])),
+                    None,
                     [],
-                )])),
-                None,
-                [],
-                [],
-            )),
-        );
+                    [],
+                )),
+            );
 
-        let foreign_borrow_semantics = base.clone().with_declarations(
-            [foreign_borrow],
-            base.generic_declarations().iter().cloned(),
-            base.callable_parameter_defaults().iter().cloned(),
-            base.predicate_definitions().iter().cloned(),
-        );
+            let invalid_borrow_semantics = base.clone().with_declarations(
+                [invalid_borrow],
+                base.generic_declarations().iter().cloned(),
+                base.callable_parameter_defaults().iter().cloned(),
+                base.predicate_definitions().iter().cloned(),
+            );
 
-        assert_eq!(
-            encode_semantics(&foreign_borrow_semantics, surface, InterfaceValidationLimits::default(),),
-            Err(declaration_rule_error(
-                InterfaceSemanticRecordKind::CallableSignature,
-                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureAccessPathRoot,
-                declaration_of(signature.owner()),
-            ))
-        );
+            assert_eq!(
+                encode_semantics(&invalid_borrow_semantics, surface, InterfaceValidationLimits::default(),),
+                Err(declaration_rule_error(
+                    InterfaceSemanticRecordKind::CallableSignature,
+                    bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureAccessPathRoot,
+                    declaration_of(signature.owner()),
+                ))
+            );
+        }
 
         let generic = &base.generic_declarations()[0];
 
@@ -1219,26 +1228,39 @@ mod tests {
     }
 
     #[test]
-    fn narrow_decoding_validates_unrelated_record_ranges() {
+    fn narrow_decoding_ignores_the_ends_of_unrelated_records() {
         let (surface, owner, mut sections) = implementation_fixture();
 
-        let section = section_mut(&mut sections, InterfaceSectionTag::SemanticTypes);
+        let limits = InterfaceValidationLimits::default();
 
-        append_record(&mut section.2, 4, &[u8::MAX]);
-        section.1 += 1;
-
-        let unrelated = record_directory_entry(&section.2, 4, 2);
-
-        section.2[unrelated.start..unrelated.start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
-
-        assert_eq!(
+        let decode_implementation = |sections: &[OwnedSection]| {
             decode_semantic_graph(
-                &owned_section_views(&sections),
+                &owned_section_views(sections),
                 &surface,
                 owner,
                 InterfaceSemanticRecordKind::Implementation,
-                InterfaceValidationLimits::default(),
-            ),
+                limits,
+            )
+        };
+
+        let expected = decode_implementation(&sections);
+
+        let section = section_mut(&mut sections, InterfaceSectionTag::SemanticTypes);
+
+        for _ in 0..2 {
+            append_record(&mut section.2, 4, &[u8::MAX]);
+            section.1 += 1;
+        }
+
+        let unrelated = record_directory_entry(&section.2, 4, 2);
+
+        section.2[unrelated].copy_from_slice(&u32::MAX.to_le_bytes());
+
+        assert!(expected.is_ok());
+        assert_eq!(decode_implementation(&sections), expected);
+
+        assert_eq!(
+            decode_semantics(&owned_section_views(&sections), &surface, limits),
             Err(InterfaceValidationError::Malformed {
                 context: InterfaceValidationContext::Record {
                     section: InterfaceSectionTag::SemanticTypes,

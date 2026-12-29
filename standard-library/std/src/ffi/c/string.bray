@@ -134,7 +134,7 @@ struct OwnedNarrowString
     /// Encodes UTF-8 text as an owned NUL-terminated narrow C string.
     trusted construct from_string(pos value: &string) -> Result<Self, StringError>
     {
-        return OwnedNarrowString.from_bytes(value.as_bytes());
+        return Self.from_bytes(value.as_bytes());
     }
 
     /// Borrows this owned string as a NUL-terminated narrow C string.

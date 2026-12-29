@@ -1,10 +1,13 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::{SharedTexts, SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start};
+use bray_syntax::{
+    MULTILINE_STRING_QUOTES, SharedTexts, SyntaxKind, SyntaxToken, is_identifier_continue, is_identifier_start,
+};
 
 use super::diagnostic;
 use super::literal::{
-    scan_character_literal, scan_numeric_literal, scan_string_literal, scan_tuple_element_index_token,
+    scan_character_literal, scan_multiline_string_literal, scan_numeric_literal, scan_string_literal,
+    scan_tuple_element_index_token,
 };
 use super::text::{
     ScannedItem, first_character, make_scalar_token, make_token, offset_after_character, text_size_from_usize,
@@ -99,6 +102,10 @@ fn scan_normal_token(snapshot: &SourceSnapshot, start: TextSize, diagnostics: &m
     }
 
     if character == '"' {
+        if snapshot.bytes()[text_size_to_usize(start)..].starts_with(MULTILINE_STRING_QUOTES.as_bytes()) {
+            return scan_multiline_string_literal(snapshot, start, diagnostics);
+        }
+
         return scan_string_literal(snapshot, start, false, diagnostics);
     }
 

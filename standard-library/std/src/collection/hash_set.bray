@@ -67,7 +67,7 @@ struct HashSet<Value>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = HashSet<Value>();
+        let mut result = Self();
 
         result.append(values);
 
@@ -87,7 +87,7 @@ struct HashSet<Value>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = HashSet<Value>();
+        let mut result = Self();
 
         result.append(values);
 

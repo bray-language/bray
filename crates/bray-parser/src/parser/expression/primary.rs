@@ -4,13 +4,10 @@ use bray_syntax::{
     TupleExpressionSyntax, TupleExpressionSyntaxBuilder, UnitExpressionSyntax,
 };
 
-use crate::diagnostic;
 use crate::parser::delimiter::DelimiterDepth;
 use crate::parser::state::Parser;
 
-use super::grammar::{
-    EXPRESSION_START_KINDS, at_access_expression_start, at_literal_expression_start, at_primary_hard_boundary,
-};
+use super::grammar::{at_access_expression_start, at_literal_expression_start, at_primary_hard_boundary};
 
 impl Parser {
     pub(in crate::parser::expression) fn parse_primary_expression_until(
@@ -55,7 +52,6 @@ impl Parser {
             SyntaxKind::PanicKeyword => self.parse_panic_primary_expression(),
             SyntaxKind::BreakKeyword => self.parse_break_primary_expression(at_boundary),
             SyntaxKind::ContinueKeyword => self.parse_continue_primary_expression(),
-            kind if EXPRESSION_START_KINDS.contains(&kind) => self.parse_invalid_primary_expression_start(at_boundary),
             _ => self.parse_unknown_primary_expression(at_boundary),
         }
     }
@@ -445,40 +441,6 @@ impl Parser {
         primary.build()
     }
 
-    fn parse_invalid_primary_expression_start(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> PrimaryExpressionSyntax {
-        let start = self.peek().full_range().start();
-
-        let mut builder = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
-
-        let actual = self.peek();
-        let source = self.syntax_source();
-
-        self.record_syntax_diagnostic(diagnostic::expected_expression(&source, actual));
-
-        self.recover_current_and_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
-
-        builder.build()
-    }
-
-    fn parse_unknown_primary_expression(
-        &mut self,
-        at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
-    ) -> PrimaryExpressionSyntax {
-        let start = self.peek().full_range().start();
-        let mut builder = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
-        let actual = self.peek();
-        let source = self.syntax_source();
-
-        self.record_syntax_diagnostic(diagnostic::expected_expression(&source, actual));
-
-        self.recover_current_and_until_predicate(&mut builder, |parser| parser.at_primary_tail_boundary(at_boundary));
-
-        builder.build()
-    }
-
     pub(in crate::parser) fn recover_expression_nesting_limit(
         &mut self,
         at_boundary: &mut dyn FnMut(&mut Parser) -> bool,
@@ -557,6 +519,10 @@ impl Parser {
             SyntaxKind::SelfValueKeyword => {
                 builder.push_self_token(self.expect(SyntaxKind::SelfValueKeyword));
             }
+            // An entry of a contract clause names an input, never a type.
+            SyntaxKind::SelfTypeKeyword if !in_clause => {
+                builder.push_self_type_token(self.expect(SyntaxKind::SelfTypeKeyword));
+            }
             SyntaxKind::InternalKeyword => {
                 builder.push_internal_token(self.expect(SyntaxKind::InternalKeyword));
                 builder.push_access_expression(self.parse_access_path(at_boundary, in_clause));
@@ -619,21 +585,6 @@ impl Parser {
                 break;
             }
         }
-    }
-
-    pub(in crate::parser::expression) fn missing_expression(&mut self) -> ExpressionSyntax {
-        let primary = self.missing_primary_expression();
-
-        self.primary_to_expression(primary)
-    }
-
-    pub(in crate::parser::expression) fn missing_primary_expression(&mut self) -> PrimaryExpressionSyntax {
-        let start = self.peek().full_range().start();
-        let mut builder = PrimaryExpressionSyntax::builder(self.syntax_source(), start);
-
-        builder.push_token(self.expect(SyntaxKind::IdentifierToken));
-
-        builder.build()
     }
 }
 

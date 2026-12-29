@@ -90,7 +90,7 @@ where
         SelectionCandidateKey::Value(
             DeclaredValueTypeTerm::BoxStoragePolicy(_)
             | DeclaredValueTypeTerm::ConstantResult
-            | DeclaredValueTypeTerm::Value(BoundReferenceTarget::Entry(_)),
+            | DeclaredValueTypeTerm::Value(BoundReferenceTarget::Entry(_) | BoundReferenceTarget::SelfType(_)),
         ) => {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in diagnostic_candidate_identity"
@@ -183,7 +183,7 @@ where
         SelectionCandidateKey::Value(
             DeclaredValueTypeTerm::BoxStoragePolicy(_)
             | DeclaredValueTypeTerm::ConstantResult
-            | DeclaredValueTypeTerm::Value(BoundReferenceTarget::Entry(_)),
+            | DeclaredValueTypeTerm::Value(BoundReferenceTarget::Entry(_) | BoundReferenceTarget::SelfType(_)),
         ) => {
             panic!(
                 "Semantic-selection inputs do not describe the requested bound unit or operation category. in candidate_source_locations"

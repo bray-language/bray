@@ -54,7 +54,7 @@ struct RawBuffer<T>
     {
         if capacity == 0
         {
-            return RawBuffer<T>();
+            return Self();
         }
 
         require_layout<T>(count = capacity);

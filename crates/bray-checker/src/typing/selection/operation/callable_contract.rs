@@ -295,11 +295,13 @@ where
             Some(entries) => within(entries, limit),
             None if is_pure => true,
             None => {
-                // A `const` callable changes only what its inputs reach.
-                let stays_inside = source.constness() == CallableConstness::Constant
-                    || limit.iter().any(|allowed| *allowed.root() == AccessPathRoot::External);
+                let names = |root| limit.iter().any(|allowed| *allowed.root() == root);
 
-                stays_inside && within(&borrowing_inputs(request, source)?, limit)
+                // A `const` callable changes only what its inputs reach. Any other can change every static and `external`.
+                let stays_within = source.constness() == CallableConstness::Constant
+                    || names(AccessPathRoot::EveryStatic) && names(AccessPathRoot::External);
+
+                stays_within && within(&borrowing_inputs(request, source)?, limit)
             }
         };
 

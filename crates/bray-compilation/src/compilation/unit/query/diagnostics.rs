@@ -202,7 +202,7 @@ mod tests {
         // The syntax error is the only one.
         assert_eq!(
             diagnostic_kinds(compilation.check_diagnostics()),
-            [DiagnosticKind::SyntaxExpectedToken]
+            [DiagnosticKind::SyntaxExpectedExpression]
         );
     }
 

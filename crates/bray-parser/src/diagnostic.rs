@@ -75,8 +75,9 @@ pub(crate) fn unexpected_eof(snapshot: &SourceSnapshot, expected: SyntaxKind, eo
     diagnostic
 }
 
-pub(crate) fn expected_expression(snapshot: &SourceSnapshot, actual: &SyntaxToken) -> Diagnostic {
-    let span = SourceSpan::from_text(snapshot.source_id(), actual.range());
+/// Returns the error for a missing expression at `range`, where `actual` is the next token.
+pub(crate) fn expected_expression(snapshot: &SourceSnapshot, actual: &SyntaxToken, range: TextRange) -> Diagnostic {
+    let span = SourceSpan::from_text(snapshot.source_id(), range);
     let expected_arg = DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression);
 
     diagnostic(span, DiagnosticKind::SyntaxExpectedExpression)
@@ -294,7 +295,7 @@ mod tests {
 
         let token = token(SyntaxKind::AtToken, 0, "@");
 
-        let diagnostic = expected_expression(&snapshot, &token);
+        let diagnostic = expected_expression(&snapshot, &token, token.range());
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxExpectedExpression);
 

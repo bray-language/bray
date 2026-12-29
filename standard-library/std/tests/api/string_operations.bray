@@ -359,6 +359,21 @@ func strings_compare_like_their_code_points()
 }
 
 @test
+func a_literal_over_several_lines_leaves_out_its_indentation()
+{
+    let text = """
+        first
+
+          "second" \"""\n
+        """;
+
+    assert(text == "first\n\n  \"second\" \"\"\"\n");
+
+    assert("""
+        """ == "");
+}
+
+@test
 func white_space_around_a_text_is_left_out()
 {
     let text: string = " \t\u{a0}aé b\u{2003}\n";

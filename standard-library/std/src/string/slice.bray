@@ -193,11 +193,11 @@ struct TextSlice
         let (before, after) = internal std.bytes.split_at_first(self.bytes, pattern.as_slice())?;
 
         return (
-            TextSlice
+            Self
             {
                 bytes = before,
             },
-            TextSlice
+            Self
             {
                 bytes = after,
             }

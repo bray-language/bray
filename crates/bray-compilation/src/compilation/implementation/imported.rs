@@ -1,15 +1,14 @@
-use bray_binder::{BindingQueryContext, SymbolQueryProvider, can_access_symbol};
+use bray_binder::{BindingQueryContext, can_access_symbol};
 use bray_symbols::{
-    AnySymbolId, GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationInstanceData, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSymbolId, MemberLookupResult, NameAccess, ProofOutcome, SymbolKey,
-    SymbolName, SymbolQueryRequest, TraitApplicationId, TypeId,
+    AnySymbolId, ImplementationInstanceData, ImplementationInstanceId, ImplementationRequirementKey,
+    ImplementationSymbolId, MemberLookupResult, NameAccess, ProofOutcome, SymbolKey, SymbolName, TraitApplicationId,
+    TypeId,
 };
 
 use super::index::ImplementationHeader;
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, imported_implementation};
 use crate::compilation::generic_constraint::ConstraintEvidence;
-use crate::compilation::{SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation, SemanticSymbolCategory};
 use crate::fact::FactQueryError;
 
 /// The trait that a use needs an implementation of.
@@ -49,20 +48,6 @@ impl Compilation {
             return Ok(None);
         };
 
-        let owner = GenericOwnerId::try_new(symbol).ok_or_else(|| {
-            SemanticQueryFailure::contract(
-                SemanticQueryContext::Symbol(symbol),
-                SemanticQueryViolation::UnexpectedSymbolKind {
-                    expected: SemanticSymbolCategory::GenericOwner,
-                    actual: symbol.kind(),
-                },
-            )
-        })?;
-
-        let generic = context
-            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner))
-            .map_err(binding_query_error)?;
-
         // The header keeps the key, the template and the diagnostics longer than the query results. All share their
         // contents.
         Ok(Some(ImplementationHeader::new(
@@ -70,9 +55,9 @@ impl Compilation {
             implementation,
             imported.value().subject().ty(),
             trait_application,
-            generic.value().clone(),
+            imported.value().generic().clone(),
             imported.value().target_dependencies().iter().cloned(),
-            generic.diagnostics().clone(),
+            imported.diagnostics().clone(),
         )))
     }
 
@@ -94,7 +79,8 @@ impl Compilation {
         };
 
         let values = context.semantic_values();
-        let participating = self.participating_implementations(cancellation)?;
+        let participation = self.participating_implementations(cancellation)?;
+        let participating = participation.value().identities();
 
         let is_accessible = |symbol: AnySymbolId| {
             can_access_symbol(Some(context.symbols()), Some(imported), symbol, NameAccess::Public)

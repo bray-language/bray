@@ -226,6 +226,9 @@ impl Compilation {
     ) -> Result<Option<SyntaxAnchor>, FactQueryError> {
         match symbol {
             BoundReferenceTarget::Entry(input) => self.definition_for_symbol(input.into(), syntax, cancellation),
+            BoundReferenceTarget::SelfType(context) => {
+                self.definition_for_symbol(BoundReferenceTarget::Surface(context.symbol()), syntax, cancellation)
+            }
             BoundReferenceTarget::Surface(symbol) => Ok(self.symbol_graph()?.declaration_syntax_anchor(symbol)),
             BoundReferenceTarget::Local(symbol) => {
                 let Some((_, bound)) = self.bound_unit_for_syntax(syntax, cancellation)? else {

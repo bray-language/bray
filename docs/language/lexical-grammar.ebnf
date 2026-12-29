@@ -201,14 +201,20 @@ character-literal-scalar =
     ? any Unicode scalar value except single quote, backslash, U+000A, or U+000D ? ;
 
 string-literal =
-    "\"" { string-literal-item } "\"" ;
+      line-string-literal
+    | multiline-string-literal ;
 
-string-literal-item =
-      string-literal-scalar
-    | string-escape-sequence ;
+line-string-literal =
+    "\"" { string-literal-scalar | string-escape-sequence } "\"" ;
 
 string-literal-scalar =
     ? any Unicode scalar value except double quote, backslash, U+000A, or U+000D ? ;
+
+multiline-string-literal =
+    "\"\"\"" { multiline-string-scalar | string-escape-sequence } "\"\"\"" ;
+
+multiline-string-scalar =
+    ? any Unicode scalar value except backslash that does not start three double quotes ? ;
 
 byte-string-literal =
     "b\"" { string-literal-scalar | string-escape-sequence | byte-escape-sequence } "\"" ;

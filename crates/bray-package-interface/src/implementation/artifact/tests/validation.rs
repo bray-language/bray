@@ -22,7 +22,6 @@ fn truncated_headers_identify_the_exact_field() {
         [fixture.body],
         [],
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .unwrap_or_else(|error| panic!("implementation artifact must validate: {error:?}"));
@@ -70,7 +69,6 @@ fn artifacts_reject_duplicate_constant_body_owners() {
         [fixture.body.clone(), fixture.body.clone()],
         [],
         [],
-        [],
         InterfaceValidationLimits::default(),
     );
 
@@ -104,7 +102,6 @@ fn artifacts_reject_platform_services_on_nested_executable_templates() {
         [],
         [root, nested],
         [],
-        [],
         InterfaceValidationLimits::default(),
     );
 
@@ -129,7 +126,7 @@ fn artifacts_reject_incomplete_executable_template_families() {
         fixture.bundle.implementation_configuration().clone(),
     );
 
-    let bytes = encode_artifact(&identity, &[], std::slice::from_ref(&root), &[], &[], None, &[], &[])
+    let bytes = encode_artifact(&identity, &[], std::slice::from_ref(&root), &[], None, &[], &[])
         .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"));
 
     let result = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default());
@@ -156,7 +153,6 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
         fixture.bundle.surface(),
         fixture.bundle.semantics(),
         fixture.bundle.implementation_configuration().clone(),
-        [],
         [],
         [],
         [],
@@ -207,7 +203,6 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
         fixture.bundle.surface(),
         fixture.bundle.semantics(),
         mismatched.clone(),
-        [],
         [],
         [],
         [],
@@ -272,7 +267,6 @@ fn implementations_run_on_newer_cpus_but_not_on_older_ones() {
         [],
         [],
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .expect("an implementation for a selectable CPU must round trip");
@@ -301,7 +295,7 @@ fn encoded_templates(templates: &[InterfaceExecutableTemplate]) -> std::sync::Ar
         fixture.bundle.implementation_configuration().clone(),
     );
 
-    encode_artifact(&identity, &[], templates, &[], &[], None, &[], &[])
+    encode_artifact(&identity, &[], templates, &[], None, &[], &[])
         .unwrap_or_else(|error| panic!("test artifact must encode: {error:?}"))
 }
 
@@ -358,7 +352,7 @@ fn duplicate_directory_keys_are_reported_by_the_entry_that_repeats_them() {
     let root = template(0, 1, 1);
 
     assert_eq!(
-        encode_artifact(&identity, &[], &[root.clone(), root], &[], &[], None, &[], &[]).map(|_| ()),
+        encode_artifact(&identity, &[], &[root.clone(), root], &[], None, &[], &[]).map(|_| ()),
         Err(PackageImplementationArtifactBuildError::InvalidArtifact(
             InterfaceValidationError::Malformed {
                 context: crate::InterfaceValidationContext::Directory,
@@ -381,7 +375,6 @@ fn header_and_identity_revisions_must_agree() {
         fixture.bundle.semantics(),
         fixture.bundle.implementation_configuration().clone(),
         [fixture.body],
-        [],
         [],
         [],
         InterfaceValidationLimits::default(),

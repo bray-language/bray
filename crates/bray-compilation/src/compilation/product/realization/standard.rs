@@ -104,6 +104,17 @@ impl Compilation {
             .collect()
     }
 
+    /// Returns the function of this library that calls the generic instances which the library keeps for other products.
+    pub(in crate::compilation::product) fn source_function_that_calls_kept_instances(
+        &self,
+    ) -> Result<Option<FunctionSymbolId>, CodegenPreparationError> {
+        if !self.is_standard_library_source() {
+            return Ok(None);
+        }
+
+        self.source_standard_library_function(&recognized_function_key("StandardPrintCommonTypes"))
+    }
+
     fn is_standard_library_source(&self) -> bool {
         self.package_source_authority().is_standard_library()
             && bray_standard_library::is_public_standard_library_package(self.package_identity())

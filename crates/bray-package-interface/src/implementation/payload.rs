@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use bray_base::NonEmptySharedStr;
 use bray_codegen::{
     CodegenOptions, DebugInformationMode, OptimizationLevel, ReproducibilityLevel, RuntimeObservationMode,
@@ -19,59 +17,9 @@ use bray_base::{WireEncoder, WireReader};
 
 use super::codec::{decode_specialization_key, encode_specialization_key};
 use super::{
-    CURRENT_MIR_SCHEMA_REVISION, ImplementationMirSchemaRevision, InterfaceNativeBinding, InterfaceNativeBoundary,
-    InterfaceNativeBoundaryKind, InterfacePreSpecializedMir, PackageImplementationSpecializationKey,
+    InterfaceNativeBinding, InterfaceNativeBoundary, InterfaceNativeBoundaryKind,
+    PackageImplementationSpecializationKey,
 };
-
-pub(super) fn encode_pre_specialized_mir(mir: &InterfacePreSpecializedMir) -> Vec<u8> {
-    let mut encoder = WireEncoder::new();
-
-    encode_specialization_key(mir.key(), &mut encoder);
-
-    encoder.write_u16(mir.mir_schema_revision().raw());
-    encoder.write_u64(u64::try_from(mir.payload().len()).unwrap_or(u64::MAX));
-    encoder.write_bytes(mir.payload());
-
-    encoder.into_bytes()
-}
-
-pub(super) fn decode_pre_specialized_mir(
-    payload: &[u8],
-    limits: InterfaceValidationLimits,
-) -> Result<InterfacePreSpecializedMir, InterfaceValidationError> {
-    let mut reader = WireReader::new(payload);
-    let key = decode_specialization_key(&mut reader, limits)?;
-
-    let mir_schema_revision = ImplementationMirSchemaRevision::new(
-        reader
-            .read_u16()
-            .map_err(wire_error(InterfaceValidationField::SchemaRevision))?,
-    );
-
-    if mir_schema_revision != CURRENT_MIR_SCHEMA_REVISION {
-        return Err(value_mismatch(
-            InterfaceValidationField::SchemaRevision,
-            u64::from(CURRENT_MIR_SCHEMA_REVISION.raw()),
-            u64::from(mir_schema_revision.raw()),
-        ));
-    }
-
-    let length = reader.read_u64().map_err(wire_error(InterfaceValidationField::RecordLength))?;
-
-    limits.check(InterfaceLimit::BlobLength, length)?;
-
-    let length =
-        usize::try_from(length).map_err(|_| numeric_overflow(InterfaceValidationField::RecordLength, length))?;
-
-    let payload = reader
-        .read_bytes(length)
-        .map_err(wire_error(InterfaceValidationField::RecordPayload))?;
-
-    reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
-
-    InterfacePreSpecializedMir::new(key, mir_schema_revision, Arc::<[u8]>::from(payload))
-        .ok_or(crate::implementation::missing(crate::InterfaceValidationField::RecordPayload))
-}
 
 pub(super) fn specialization_discriminator(key: &PackageImplementationSpecializationKey) -> [u8; 32] {
     key.cache_identity()
@@ -464,13 +412,6 @@ const fn invalid_discriminant(field: InterfaceValidationField, actual: u8) -> In
 
 fn wire_error(field: InterfaceValidationField) -> impl FnOnce(bray_base::WireDecodeError) -> InterfaceValidationError {
     move |error| crate::decode::map_wire_error(InterfaceValidationContext::Artifact, field, error)
-}
-
-const fn value_mismatch(field: InterfaceValidationField, expected: u64, actual: u64) -> InterfaceValidationError {
-    InterfaceValidationError::Malformed {
-        context: InterfaceValidationContext::Artifact,
-        cause: InterfaceMalformedCause::ValueMismatch { field, expected, actual },
-    }
 }
 
 const fn numeric_overflow(field: InterfaceValidationField, value: u64) -> InterfaceValidationError {

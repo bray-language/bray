@@ -1,7 +1,7 @@
 use bray_bound_tree::{BoundExecutionSite, BoundExpressionId, SelectedCall, StorageAccessPurpose};
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirBlockId, MirOperand};
-use bray_symbols::BorrowKind;
+use bray_ir::{MirBlockId, MirOperand, MirProjectionKind};
+use bray_symbols::{BorrowKind, TypeId};
 
 use super::super::super::super::LoweringError;
 use super::super::super::super::block::LoweredExpression;
@@ -24,6 +24,19 @@ impl Lowerer<'_> {
 
             Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), source))
         })
+    }
+
+    /// Copies the range behind a borrow, as the cursor over it.
+    pub(super) fn borrowed_range(
+        &mut self,
+        id: BoundExpressionId,
+        block: MirBlockId,
+        borrow: &MirOperand,
+        range: TypeId,
+    ) -> Result<MirOperand, LoweringError> {
+        let borrow = self.iteration_lowering(id).operand_place(block, borrow)?;
+
+        Ok(MirOperand::Copy(borrow.project(MirProjectionKind::Dereference, range)))
     }
 
     pub(super) fn lower_range_next_call(

@@ -364,6 +364,32 @@ impl<'body> Loans<'body> {
         matches!(self.loan(loan).origin(), LoanOrigin::Contents(position) if self.rules.hidden_inputs.contains(&position))
     }
 
+    /// Returns whether callers count on it that the body doesn't store a borrow in what a loan leads to: `loan` is of the
+    /// borrows inside one value that the body is lent, and `target` leads to closed storage in another input.
+    pub(super) fn is_kept_out(&self, loan: LoanId, target: LoanId) -> bool {
+        let (Some(body), LoanOrigin::Contents(source)) = (self.rules.body, self.loan(loan).origin()) else {
+            return false;
+        };
+
+        let is_closed = |target| match self.loan(target).origin() {
+            LoanOrigin::Lent(position) if position != source => body.closed(position).value,
+            LoanOrigin::Contents(position) if position != source => body.closed(position).behind,
+            _ => false,
+        };
+
+        is_closed(target) && matches!(body.input(source), InputBorrows::Lent { .. })
+    }
+
+    /// Returns whether there is an input where callers count on it that the body doesn't store a loan.
+    pub(in crate::flow) fn is_kept_out_of_some(&self, loan: LoanId) -> bool {
+        matches!(self.loan(loan).origin(), LoanOrigin::Contents(source) if self.rules.body.is_some_and(|body| {
+            let mut positions = (0..).zip(&body.closed);
+
+            matches!(body.input(source), InputBorrows::Lent { .. })
+                && positions.any(|(position, closed)| (closed.value || closed.behind) && position != source)
+        }))
+    }
+
     /// Returns whether any input brings borrows that the callers of the body may not see.
     pub(in crate::flow) fn has_hidden_inputs(&self) -> bool {
         !self.rules.hidden_inputs.is_empty()
@@ -679,6 +705,12 @@ impl<'body> Loans<'body> {
     /// Returns whether a value of a type can contain a borrow.
     pub(in crate::flow) fn carries_borrows(&self, ty: TypeId) -> bool {
         (self.rules.carries_borrows)(ty)
+    }
+
+    /// Whether a place can lead to what the first reference on the way to it holds. A part of the storage behind that
+    /// reference doesn't when its type can't hold a borrow, because the borrows are in the parts around it.
+    pub(super) fn leads_further(&self, place: &MirPlace) -> bool {
+        self.carries_borrows(place.ty()) || reference_depth(place.projections()) > 1
     }
 
     /// Whether a value of a type can contain a borrow that isn't a raw pointer.

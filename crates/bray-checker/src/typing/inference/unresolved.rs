@@ -258,6 +258,7 @@ where
         Some(BoundExpression::MemberAccess(member)) => member.receiver() == expression,
         Some(BoundExpression::TraitQualifiedMember(member)) => member.receiver() == expression,
         Some(BoundExpression::Call(call)) => call.callee() == expression,
+        Some(BoundExpression::ErrorCall(call)) => call.callee() == expression,
         Some(BoundExpression::StructConstruction(construction)) => construction.head() == Some(expression),
         _ => false,
     }

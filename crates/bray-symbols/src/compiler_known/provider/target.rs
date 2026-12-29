@@ -3,35 +3,29 @@ use std::collections::BTreeMap;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_target::TargetPropertyKind;
 
-use super::super::CompilerKnownSymbolBuildError;
-use crate::{AnySymbolId, ConstantSymbolId, ExactSymbolId};
+use super::declaration::CatalogSymbols;
+use crate::{ConstantSymbolId, ExactSymbolId};
 
 pub(super) struct TargetPropertySymbols {
     pub(super) properties: BTreeMap<TargetPropertyKind, ConstantSymbolId>,
     pub(super) symbols: BTreeMap<ConstantSymbolId, TargetPropertyKind>,
 }
 
-pub(super) fn build_target_properties(
-    declarations: &BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>,
-) -> Result<TargetPropertySymbols, CompilerKnownSymbolBuildError> {
+pub(super) fn build_target_properties(declarations: &CatalogSymbols) -> TargetPropertySymbols {
     let mut properties = BTreeMap::new();
     let mut symbols = BTreeMap::new();
 
     for &property in TargetPropertyKind::ALL {
-        let key = CompilerKnownDeclarationKey::try_new(target_property_catalog_key(property))
-            .ok_or(CompilerKnownSymbolBuildError::MissingTargetProperty { property })?;
-
-        let symbol = declarations
-            .get(&key)
-            .copied()
+        let symbol = CompilerKnownDeclarationKey::try_new(target_property_catalog_key(property))
+            .and_then(|key| declarations.symbol_by_key(&key))
             .and_then(ConstantSymbolId::try_from_any)
-            .ok_or(CompilerKnownSymbolBuildError::MissingTargetProperty { property })?;
+            .unwrap_or_else(|| panic!("a target property is a constant of the catalog: {property:?}"));
 
         properties.insert(property, symbol);
         symbols.insert(symbol, property);
     }
 
-    Ok(TargetPropertySymbols { properties, symbols })
+    TargetPropertySymbols { properties, symbols }
 }
 
 const fn target_property_catalog_key(property: TargetPropertyKind) -> &'static str {

@@ -217,6 +217,16 @@ impl LoanState {
         }
     }
 
+    /// Records which of the borrows in `stored` were inside one input and get into another one that `target` borrows,
+    /// although callers count on it that the body doesn't store them there.
+    pub(super) fn note_kept_out(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
+        if let Some(unseen) = &mut self.unseen {
+            let kept_out = stored.iter().filter(|loan| loans.is_kept_out(*loan, target));
+
+            kept_out.for_each(|loan| unseen.hidden.insert(loan));
+        }
+    }
+
     /// Returns the loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
     pub(in crate::flow) const fn stored_outside(&self) -> &DenseSet<LoanId> {
         &self.stored_outside
@@ -550,7 +560,11 @@ impl LoanState {
 
         into.clear();
         into.union_with(&held.own);
-        into.union_with(&held.inside);
+
+        if loans.leads_further(place) {
+            into.union_with(&held.inside);
+        }
+
         loans.narrow_to_part(place.storage(), place.projections(), into);
     }
 
@@ -563,12 +577,23 @@ impl LoanState {
         held: &DenseSet<LoanId>,
         passes_shared: bool,
     ) -> Box<[LoanId]> {
+        self.written(loans, held, passes_shared)
+            .iter()
+            .filter(|loan| loans.loan(*loan).is_made_by_body())
+            .collect()
+    }
+
+    /// Returns the loans that code can write through when it gets what holds the loans in `held`, as `writable` does, also
+    /// those that the body got.
+    pub(in crate::flow) fn written(
+        &self,
+        loans: &Loans<'_>,
+        held: &DenseSet<LoanId>,
+        passes_shared: bool,
+    ) -> DenseSet<LoanId> {
         self.reachable(loans, held, |loan| {
             loan.kind() == BorrowKind::Mutable || passes_shared && (loans.rules.changes_shared)(loan.place().ty())
         })
-        .iter()
-        .filter(|loan| loans.loan(*loan).is_made_by_body())
-        .collect()
     }
 
     /// Returns the mutable loans that code reaches when it gets what holds the loans in `held`.
@@ -650,6 +675,7 @@ impl LoanState {
             }
 
             self.note_unseen(loans, &written.own, loan);
+            self.note_kept_out(loans, &written.own, loan);
 
             if loans.is_outside(loan) {
                 self.stored_outside

@@ -1,12 +1,12 @@
 use bray_bound_tree::{
-    BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, ConstructionTarget,
-    SelectedConstructionInput, SelectedOperation,
+    BoundExpressionId, BoundStructuredExpression, BoundStructuredExpressionKind, ConstructionInputId,
+    ConstructionTarget, SelectedConstructionInput, SelectedOperation,
 };
 use bray_ir::{
     MirAggregate, MirAggregateKind, MirBlockId, MirConstruction, MirConstructionInput, MirOperand, MirOperationKind,
     MirSourceAnchor,
 };
-use bray_symbols::{AnySymbolId, TypeData, TypeId};
+use bray_symbols::{AnySymbolId, NamedTypeSymbolId, TypeData, TypeId};
 
 use super::super::LoweringError;
 use super::super::block::LoweredExpression;
@@ -125,14 +125,6 @@ impl Lowerer<'_> {
         expression: &BoundStructuredExpression,
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
-        let kind = match expression.kind() {
-            BoundStructuredExpressionKind::Tuple => MirAggregateKind::Tuple,
-            BoundStructuredExpressionKind::Array => MirAggregateKind::Array,
-            BoundStructuredExpressionKind::RepeatedArray => MirAggregateKind::RepeatedArray,
-            BoundStructuredExpressionKind::Range => MirAggregateKind::Range,
-            _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
-        };
-
         let source = self.source(expression.origin());
 
         let (block, operands) = match self.lower_operands(id, expression.runtime_operands(), current)? {
@@ -140,14 +132,37 @@ impl Lowerer<'_> {
             LoweredOperands::Terminated(completion) => return Ok(completion),
         };
 
-        let value = self.push_value_operation(
-            id,
-            block,
-            Self::retained_source(&source),
-            MirOperationKind::Aggregate(MirAggregate::new(kind, operands)),
-        )?;
+        let aggregate = |kind| MirOperationKind::Aggregate(MirAggregate::new(kind, operands.iter().cloned()));
+
+        let operation = match expression.kind() {
+            BoundStructuredExpressionKind::Tuple => aggregate(MirAggregateKind::Tuple),
+            BoundStructuredExpressionKind::Array => aggregate(MirAggregateKind::Array),
+            BoundStructuredExpressionKind::RepeatedArray => aggregate(MirAggregateKind::RepeatedArray),
+            BoundStructuredExpressionKind::Range => self.range_construction(self.expression_type(id), operands),
+            _ => panic!("lowering contract violation: UnsupportedExpression {value:?}", value = id),
+        };
+
+        let value = self.push_value_operation(id, block, Self::retained_source(&source), operation)?;
 
         Ok(LoweredExpression::continuing(block, Some(value), source))
+    }
+
+    /// Returns the operation that makes a range from its bounds.
+    fn range_construction(&self, range: TypeId, bounds: Vec<MirOperand>) -> MirOperationKind {
+        let TypeData::Named {
+            definition: NamedTypeSymbolId::Struct(definition), ..
+        } = *self.input.semantic_values().type_data(range)
+        else {
+            panic!("a range is a built-in struct, not {range:?}");
+        };
+
+        let fields = self.input.available_compiler_known_symbols().range_bounds();
+
+        let inputs = (0..).zip(fields.into_iter().zip(bounds)).map(|(ordinal, (field, bound))| {
+            MirConstructionInput::new(ConstructionInputId::StructField(field), ordinal, bound)
+        });
+
+        MirOperationKind::Construct(MirConstruction::new(ConstructionTarget::Struct(definition), inputs))
     }
 
     pub(super) fn lower_construction(

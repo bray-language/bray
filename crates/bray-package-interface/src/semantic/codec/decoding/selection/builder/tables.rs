@@ -51,7 +51,8 @@ impl<'bytes> SelectedTables<'bytes> {
 
         let declarations = if matches!(
             kind,
-            InterfaceSemanticRecordKind::CallableSignature
+            InterfaceSemanticRecordKind::Implementation
+                | InterfaceSemanticRecordKind::CallableSignature
                 | InterfaceSemanticRecordKind::CallableContracts
                 | InterfaceSemanticRecordKind::GenericDeclaration
                 | InterfaceSemanticRecordKind::CallableParameterDefault

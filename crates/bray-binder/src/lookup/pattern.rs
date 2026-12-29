@@ -80,27 +80,56 @@ where
         }
 
         let lexical = lookup.classify(classify_pattern_target);
-        let subject = self.lookup_subject_pattern_name(context, input_type, name);
+        let subject = self.lookup_subject_pattern_name(context, input_type, name)?;
 
         Ok(combine_pattern_lookups(lexical, subject))
     }
 
+    /// Looks up a variant of the subject, or of the value inside a nullable subject. That variant doesn't match the
+    /// subject, but taking its name as a new binding would match every value by accident.
     fn lookup_subject_pattern_name(
         &self,
         context: PathBindingContext,
         input_type: TypeId,
         name: &str,
-    ) -> NameLookupResult<BoundPatternTarget> {
-        let values = self.binding_context().semantic_values();
-        let subject = values.type_data(values.unborrowed_type(input_type));
-
-        let TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } = subject else {
-            return MemberLookupResult::NotFound;
+    ) -> BindingQueryResult<NameLookupResult<BoundPatternTarget>, C::UpstreamError> {
+        let PatternSubject::Named(NamedTypeSymbolId::Union(union)) = self.pattern_subject(input_type)? else {
+            return Ok(MemberLookupResult::NotFound);
         };
 
-        lookup_surface_name(self.binding_context().symbols(), (*union).into(), name, context.access())
-            .classify(classify_pattern_target)
+        Ok(
+            lookup_surface_name(self.binding_context().symbols(), union.into(), name, context.access())
+                .classify(classify_pattern_target),
+        )
     }
+
+    /// Returns what binding can tell about the subject of a pattern, or about the value inside a nullable subject.
+    pub(crate) fn pattern_subject(&self, input_type: TypeId) -> BindingQueryResult<PatternSubject, C::UpstreamError> {
+        let values = self.binding_context().semantic_values();
+
+        Ok(match values.type_data(values.present_type(input_type)) {
+            TypeData::Named { definition, .. } => PatternSubject::Named(*definition),
+            TypeData::ContextualSelf(context) => self
+                .binding_context()
+                .named_self_type(*context)?
+                .map_or(PatternSubject::Unknown, |(definition, _)| PatternSubject::Named(definition)),
+            TypeData::Error | TypeData::TypeParameter(_) | TypeData::TypeValuedMemberProjection { .. } => {
+                PatternSubject::Unknown
+            }
+            _ => PatternSubject::Other,
+        })
+    }
+}
+
+/// What binding can tell about the subject of a pattern.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum PatternSubject {
+    /// The subject has this struct or union as its type.
+    Named(NamedTypeSymbolId),
+    /// The subject has a type without variants.
+    Other,
+    /// Only the checker knows the type, such as that of a call or of a type parameter that a constraint equates.
+    Unknown,
 }
 
 fn combine_pattern_lookups(

@@ -276,7 +276,7 @@ Fragile
 
 The supplied argument selects the arm: `&Item` matches `label_item`, and `string` matches `label_text`. Both functions keep their own names, so we can still call `label_item(&oats)` directly. Declaring two functions named `label` would not create this family.
 
-Selection must leave exactly one applicable arm. Bray doesn't rank candidates by which seems more specific, and the expected result type doesn't break a tie. Default arguments don't fill gaps during overload selection either: calls through the family must explicitly supply every parameter of the selected arm. A direct call to an arm can use that function's defaults. We'll deliberately create an ambiguous call in the exercise at the end.
+Selection must leave exactly one applicable arm. Bray doesn't rank candidates by which seems more specific, and the expected result type doesn't break a tie. A call through the family can leave out parameters that have defaults, just like a direct call. An arm that needs fewer defaults isn't preferred, though, so two arms that accept the same call are an error in the family. We'll deliberately create an ambiguous call in the exercise at the end.
 
 ## Choose between two implementations of a generic trait
 

@@ -201,6 +201,65 @@ trusted func escaped_string_formatting()
     assert(std.bytes.equals(sink.as_bytes(), &expected[..]));
 }
 
+internal func assert_quoted(pos text: string, pos expected: string, width: usize = 0)
+{
+    let options: std.format.Options = std.format.Options(width = width, escaping = std.format.Escaping.Quoted);
+
+    std.testing.assert_equal(&std.format.to_string(&text, options = options), &expected);
+}
+
+@test
+func a_quoted_text_contains_no_character_that_changes_the_text_around_it()
+{
+    assert_quoted("say \"hi\" \\ it's", "\"say \\\"hi\\\" \\\\ it's\"");
+    assert_quoted("\0\t\n\r", "\"\\0\\t\\n\\r\"");
+
+    // A control sequence of a terminal, and control characters of one and two bytes.
+    assert_quoted("\u{1b}[31mred\u{1}", "\"\\u{1b}[31mred\\u{1}\"");
+
+    assert_quoted("\u{7f}\u{80}\u{9f}\u{a0}", "\"\\u{7f}\\u{80}\\u{9f}\u{a0}\"");
+
+    // Line separators and marks for the reading direction, next to characters that stay as they are.
+    assert_quoted("\u{61b}\u{61c}\u{200d}\u{200e}\u{200f}", "\"\u{61b}\\u{61c}\u{200d}\\u{200e}\\u{200f}\"");
+
+    assert_quoted("\u{2027}\u{2028}\u{202e}\u{202f}", "\"\u{2027}\\u{2028}\\u{202e}\u{202f}\"");
+    assert_quoted("\u{2065}\u{2066}\u{2069}\u{206a}", "\"\u{2065}\\u{2066}\\u{2069}\u{206a}\"");
+    assert_quoted("\u{1f600}é", "\"\u{1f600}é\"");
+}
+
+@test
+func a_quoted_character_is_escaped_like_a_text()
+{
+    let options: std.format.Options = std.format.Options(escaping = std.format.Escaping.Quoted);
+
+    for (value, expected) in [
+        ('a', "'a'"),
+        ('é', "'é'"),
+        ('"', "'\"'"),
+        ('\'', "'\\''"),
+        ('\n', "'\\n'"),
+        ('\u{1b}', "'\\u{1b}'"),
+        ('\u{202e}', "'\\u{202e}'"),
+    ]
+    {
+        std.testing.assert_equal(&std.format.to_string(&value, options = options), &expected);
+    }
+}
+
+@test
+func the_width_counts_characters()
+{
+    let options: std.format.Options = std.format.Options(width = 4);
+
+    std.testing.assert_equal(&std.format.to_string(&"é", options = options), &"   é");
+    std.testing.assert_equal(&std.format.to_string(&"日本", options = options), &"  日本");
+    std.testing.assert_equal(&std.format.to_string(&"日本語日本", options = options), &"日本語日本");
+    std.testing.assert_equal(&std.format.to_string(&'é', options = options), &"   é");
+
+    assert_quoted("é", "   \"é\"", width = 6);
+    assert_quoted("é\u{1b}", " \"é\\u{1b}\"", width = 10);
+}
+
 @test
 trusted func counting_formatting_sizes_output_without_collecting_bytes()
 {

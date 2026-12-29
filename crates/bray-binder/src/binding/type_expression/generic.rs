@@ -75,16 +75,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         let Some(path) = base.path() else {
-            self.diagnostics.add(
-                super::diagnostic::generic_diagnostic(
-                    base.source(),
-                    base.range(),
-                    bray_diagnostics::DiagnosticKind::BindingGenericApplicationRequiresName,
-                )
-                .with_note(bray_diagnostics::DiagnosticNote::new(
-                    bray_diagnostics::DiagnosticNoteKind::GenericApplicationRequiresDeclaredName,
-                )),
-            );
+            self.diagnostics
+                .add(super::diagnostic::generic_application_diagnostic(base.source(), base.range()));
 
             return self.error_type_template();
         };

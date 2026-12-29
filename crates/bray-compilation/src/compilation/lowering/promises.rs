@@ -650,6 +650,12 @@ type CalledPromises = BTreeMap<(MirOperationId, ExecutionProperty), PromisedEntr
 
 /// Returns the error for a body that can change storage that its declaration doesn't name.
 fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<SourceSpan>) -> Diagnostic {
+    let note = match failure.cause {
+        // Nothing limits what the code that runs here can change.
+        DiagnosticExecutionProofFailure::MissingEvidence => DiagnosticNoteKind::AllowUnlimitedCode,
+        _ => DiagnosticNoteKind::NameChangedStorage,
+    };
+
     Diagnostic::new(DiagnosticKind::CheckingWriteSetExceeded, SeverityKind::Error)
         .with_primary_span(failure.source)
         .with_label(DiagnosticLabel::primary(
@@ -657,7 +663,7 @@ fn exceeded_write_set(limit: SourceSpan, failure: &ExecutionVerificationFailure<
             failure.source,
         ))
         .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::WriteSetLimit, limit))
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::NameChangedStorage))
+        .with_note(DiagnosticNote::new(note))
 }
 
 /// Whether `anchor` is the source of an operator in `unit`, compound assignments included.

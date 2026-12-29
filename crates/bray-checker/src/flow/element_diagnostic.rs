@@ -6,7 +6,7 @@ use bray_diagnostics::{
 };
 use bray_symbols::SymbolName;
 
-use crate::diagnostic::expression_snippet;
+use crate::diagnostic::source_condition;
 use crate::{CheckerRequestContext, CheckerUnitView};
 
 /// Returns what an index has to meet to select an element, for the access at `source`. `selected_inside` counts the
@@ -66,10 +66,7 @@ pub fn element_obligation<C: CheckerRequestContext + ?Sized>(
 
                 let condition = DiagnosticCondition::Operation {
                     operation: DiagnosticConstantOperation::Less,
-                    operands: vec![
-                        DiagnosticCondition::Source(expression_snippet(request, index)),
-                        length,
-                    ],
+                    operands: vec![source_condition(request, index), length],
                 };
 
                 return Some(DiagnosticContractObligation {

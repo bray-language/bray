@@ -2828,7 +2828,7 @@ func read(){let status:std.platform.PlatformStatus=trusted platform_file_metadat
 fn places_access_path_clauses_on_their_own_lines() {
     let source = concat!(
         "module app;",
-        "func pick(pos items: &Items,pos log: &mut Log)-> &Item borrows(items,& log.name,&mut  log.count)writes(log.count,external)",
+        "func pick(pos items: &Items,pos log: &mut Log)-> &Item borrows(items,& log.name,&mut  log.count)writes(log.count,static,external)",
         "{return first;}",
         "func check()writes(){}",
     );
@@ -2842,7 +2842,7 @@ fn places_access_path_clauses_on_their_own_lines() {
             "\n",
             "func pick(pos items: &Items, pos log: &mut Log) -> &Item\n",
             "    borrows(items, &log.name, &mut log.count)\n",
-            "    writes(log.count, external)\n",
+            "    writes(log.count, static, external)\n",
             "{\n",
             "    return first;\n",
             "}\n",
@@ -3118,4 +3118,56 @@ fn assert_valid_and_idempotent(output: &FormattedSource) {
 
     assert_eq!(second.text(), output.text());
     assert!(!second.changed());
+}
+
+#[test]
+fn a_string_over_several_lines_moves_with_its_statement() {
+    let source = r#"
+module app;
+
+func main()
+{
+        let text = """
+            first   
+
+              second
+            """;
+        print("""
+        only
+        """, text);
+        print(text, """
+          last
+          """);
+}
+"#;
+
+    let expected = r#"
+module app;
+
+func main()
+{
+    let text = """
+        first   
+
+          second
+        """;
+
+    print("""
+        only
+        """, text);
+
+    print(text, """
+        last
+        """);
+}
+"#;
+
+    let output = formatted_with_width(source.trim_start(), 120);
+
+    assert_eq!(output.text(), expected.trim_start());
+    assert!(!formatted_with_width(output.text(), 120).changed());
+
+    let windows = formatted_with_width(&source.trim_start().replace('\n', "\r\n"), 120);
+
+    assert_eq!(windows.text(), expected.trim_start().replace('\n', "\r\n"));
 }

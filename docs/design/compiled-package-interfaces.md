@@ -82,12 +82,13 @@ without selecting a runtime implementation.
 ## Executable bodies
 
 Implementation bundles bind their independently addressable payloads to the exact public interface, dependencies,
-semantic revision, and template schema. They contain checked source-independent templates, not syntax, machine code, or
-mutable compiler arenas. Private implementation entities stay behind implementation references in symbol APIs.
+semantic revision, and template schema. They contain checked source-independent templates and finished machine code, not
+syntax or mutable compiler arenas. Private implementation entities stay behind implementation references in symbol APIs.
 
 Specialization identity includes the declaration, substitutions, selected witnesses, relevant target and runtime inputs,
-schema, and dependency hashes. Optional target-specific pre-specialized MIR must validate against that complete
-identity. The same dependency model supports lazy constant-callable bodies without requiring source in the consumer.
+schema, and dependency hashes. A library publishes the machine code of an instance under that complete identity, and a
+consumer links the code only when its own instance has the same one. The same dependency model supports lazy
+constant-callable bodies without requiring source in the consumer.
 
 ## Format and validation
 

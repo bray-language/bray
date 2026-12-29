@@ -3,7 +3,9 @@ use std::collections::BTreeMap;
 use bray_compiler_known::CatalogDeclarationSurfaceSyntax;
 use bray_syntax::{PreparsedSyntaxEvent, SyntaxKind};
 
+use super::super::table::KnownSymbolTable;
 use super::CompilerKnownSymbolProvider;
+use super::declaration::CatalogDeclaration;
 use crate::{
     AnySymbolId, MemberEntry, MemberLookupIndex, MemberLookupResult, MemberValidity, MemberVisibility,
     NamedTypeSymbolId, SymbolKind, SymbolName,
@@ -33,7 +35,7 @@ pub(super) fn add_member_entry(
 
 pub(super) fn build_member_indexes(
     entries: BTreeMap<AnySymbolId, Vec<MemberEntry<AnySymbolId>>>,
-) -> BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>> {
+) -> KnownSymbolTable<MemberLookupIndex<AnySymbolId>> {
     entries
         .into_iter()
         .map(|(owner, entries)| {
@@ -63,16 +65,16 @@ impl CompilerKnownSymbolProvider {
 
     /// Returns one compiler-known member's ordinary name.
     pub fn member_name(&self, owner: AnySymbolId, member: AnySymbolId) -> Option<&SymbolName> {
-        self.member_indexes.get(&owner).and_then(|index| index.name(member))
+        self.member_indexes.get(owner).and_then(|index| index.name(member))
     }
 
     /// Returns the ordinary members of one compiler-known owner in enumeration order.
     pub fn members(&self, owner: AnySymbolId) -> &[MemberEntry<AnySymbolId>] {
-        self.member_indexes.get(&owner).map_or(&[], MemberLookupIndex::members)
+        self.member_indexes.get(owner).map_or(&[], MemberLookupIndex::members)
     }
 
     pub(crate) fn member_entry(&self, owner: AnySymbolId, member: AnySymbolId) -> Option<&MemberEntry<AnySymbolId>> {
-        self.member_indexes.get(&owner).and_then(|index| index.entry(member))
+        self.member_indexes.get(owner).and_then(|index| index.entry(member))
     }
 
     /// Resolves one compiler-known ordinary member through caller-provided visibility policy.
@@ -82,26 +84,22 @@ impl CompilerKnownSymbolProvider {
         name: &str,
         is_accessible: impl FnMut(AnySymbolId, MemberVisibility) -> bool,
     ) -> MemberLookupResult<AnySymbolId> {
-        self.member_indexes.get(&owner).map_or(MemberLookupResult::NotFound, |index| {
+        self.member_indexes.get(owner).map_or(MemberLookupResult::NotFound, |index| {
             index.lookup_with_access(name, is_accessible)
         })
     }
 }
 
-pub(super) fn internal_types(provider: &CompilerKnownSymbolProvider) -> BTreeMap<SymbolName, NamedTypeSymbolId> {
+/// Returns the hidden types by name.
+pub(super) fn internal_types(declarations: &[CatalogDeclaration]) -> BTreeMap<SymbolName, NamedTypeSymbolId> {
     let mut types = BTreeMap::new();
 
-    for symbol in provider.declaration_symbols().values().copied() {
+    for CatalogDeclaration { surface, symbol, .. } in declarations {
         let ty = match symbol {
-            AnySymbolId::Struct(ty) => NamedTypeSymbolId::Struct(ty),
-            AnySymbolId::Union(ty) => NamedTypeSymbolId::Union(ty),
+            AnySymbolId::Struct(ty) => NamedTypeSymbolId::Struct(*ty),
+            AnySymbolId::Union(ty) => NamedTypeSymbolId::Union(*ty),
             _ => continue,
         };
-
-        let surface = provider
-            .declaration_semantics_for_symbol(symbol)
-            .expect("compiler-known type retains its declaration surface")
-            .surface();
 
         if !has_internal_visibility(surface) {
             continue;

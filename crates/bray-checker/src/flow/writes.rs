@@ -62,7 +62,7 @@ impl WriteSet {
     }
 
     /// Returns the set that a declaration lists: what the inputs at some positions lead to, perhaps the storage outside
-    /// the program, and what some entries with a static as their root lead to.
+    /// the program, and what some entries for statics lead to.
     pub fn listed(
         inputs: impl IntoIterator<Item = u32>,
         external: bool,
@@ -73,9 +73,16 @@ impl WriteSet {
         inputs.sort_unstable();
         inputs.dedup();
 
+        let statics = statics.into_iter().collect::<Vec<_>>();
+        let every_static = statics.iter().any(|entry| *entry.root() == AccessPathRoot::EveryStatic);
+
         Self {
             inputs: WrittenInputs::Listed(inputs),
-            outside: OutsideStorage::Listed { statics: statics.into_iter().collect(), external },
+            outside: if external && every_static {
+                OutsideStorage::All
+            } else {
+                OutsideStorage::Listed { statics, external }
+            },
         }
     }
 
@@ -87,6 +94,11 @@ impl WriteSet {
     /// Whether the code may change storage that its inputs don't lead to.
     pub fn reaches_outside(&self) -> bool {
         self.outside != OutsideStorage::NOTHING
+    }
+
+    /// Whether the code may change every static and the storage outside the program.
+    pub const fn includes_everything_outside(&self) -> bool {
+        matches!(self.outside, OutsideStorage::All)
     }
 
     /// Whether the code may change the storage outside the program.
@@ -145,19 +157,19 @@ impl WriteSet {
     }
 
     /// Visits the operands of an operation that lead the code it runs to what that code may change. An input of a
-    /// callable with a listed write set comes with its position.
+    /// callable with a listed write set comes with its position. A callable value itself leads only to code.
     pub(in crate::flow) fn for_each_operand(
         &self,
         operation: &MirOperationKind,
         mut visit: impl FnMut(&MirOperand, Option<u32>),
     ) {
         match operation {
-            MirOperationKind::Call(call) if self.is_listed() => {
+            MirOperationKind::Call(call) => {
                 for argument in call.arguments() {
                     let position = call.input_position(argument);
 
                     if self.includes(position) {
-                        visit(argument.value(), Some(position));
+                        visit(argument.value(), self.is_listed().then_some(position));
                     }
                 }
             }
@@ -188,10 +200,12 @@ pub(in crate::flow) fn changed_operands(memory: &MirMemoryOperation) -> impl Ite
         .map(|(_, (operand, ty))| (operand, *ty))
 }
 
-/// Whether a clause entry names a static, and a part of it lies within what the entry selects.
+/// Whether a clause entry names a static or stands for every static, and a part of it lies within what the entry selects.
 pub(super) fn names_static(entry: &AccessPath, reference: &StaticReferenceSelection, part: &[MirProjection]) -> bool {
-    let AccessPathRoot::Static(declaration, arguments) = *entry.root() else {
-        return false;
+    let (declaration, arguments) = match *entry.root() {
+        AccessPathRoot::EveryStatic => return true,
+        AccessPathRoot::Static(declaration, arguments) => (declaration, arguments),
+        AccessPathRoot::Receiver | AccessPathRoot::Parameter(_) | AccessPathRoot::External => return false,
     };
 
     declaration == reference.template().declaration()

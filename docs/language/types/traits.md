@@ -171,6 +171,10 @@ For predicate member references, the same grouping applies before the predicate 
 (&mut SubjectType)(TraitApplication).predicate_name(...)
 ```
 
+A type parameter that is constrained to implement the trait can name a constant-valued or predicate member without the
+trait application, as in `T.MemberName` or `T.predicate_name(...)`. The reference is rejected as ambiguous
+when constraints of `T` provide a member with that name from more than one trait. `Self` can do the same in a trait.
+
 The trait application in a qualified trait member reference must be exact.
 
 The qualified reference is valid only when the referenced implementation is available in the checking context.
@@ -836,7 +840,8 @@ by the constrained code.
 
 A `requires(...)` clause on a trait lists conditions that are true of every value whose type implements the trait. The
 subject type's own [requirements](type-declarations.md#type-requirements) must prove them. An implementation can't add
-requirements to its subject type.
+requirements to its subject type. The same
+[rule about trusted predicates](type-declarations.md#type-requirements) applies as for a type.
 
 Code that uses a value through a generic constraint or a trait view can rely on the trait's requirements.
 

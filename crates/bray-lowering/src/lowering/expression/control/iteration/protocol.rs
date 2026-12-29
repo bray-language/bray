@@ -47,6 +47,8 @@ impl Lowerer<'_> {
 
                 let value = if matches!(receiver.mode(), ReceiverMode::Shared | ReceiverMode::Mutable) {
                     MirOperand::Copy(self.staged_receiver_target(&operand, receiver.target_type()))
+                } else if selection.implementation_hook() == Some(ImplementationHook::RangeSharedIterate) {
+                    self.borrowed_range(id, current, &operand, self.expression_type(id))?
                 } else {
                     operand
                 };
@@ -154,7 +156,9 @@ impl Lowerer<'_> {
         // A proof counts the elements of a source that fills an array by what the calls of its protocol promise.
         let generated = self.filled_array(id);
 
-        let cursor_value = if matches!(
+        let cursor_value = if iterate_hook == Some(ImplementationHook::RangeSharedIterate) && borrow.is_none() {
+            self.borrowed_range(id, current, &source_operand, selection.cursor_type())?
+        } else if matches!(
             iterate_hook,
             Some(ImplementationHook::RangeSharedIterate | ImplementationHook::IteratorIterate)
         ) {

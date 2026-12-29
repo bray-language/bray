@@ -2,8 +2,8 @@ use std::num::NonZeroU16;
 
 use bray_compiler_known::{IntegerRepresentation, RepresentationRole};
 use bray_ir::{
-    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirImmediateValue, MirOperand, MirOperationKind, MirPlace,
-    MirProjectionKind, MirTerminatorKind,
+    MirBinaryOperator, MirBlockId, MirBlockKind, MirEdge, MirFieldReference, MirImmediateValue, MirOperand,
+    MirOperationKind, MirPlace, MirProjectionKind, MirTerminatorKind,
 };
 use bray_symbols::{TypeData, TypeId};
 
@@ -52,7 +52,7 @@ impl IterationLowerer<'_> {
 
         let (next, available) = self.range_position(block, cursor)?;
 
-        let end = cursor.clone().project(MirProjectionKind::TupleField(1), next.ty());
+        let [_, end] = self.range_bounds(cursor, next.ty());
 
         let representation = self
             .symbols
@@ -148,6 +148,13 @@ impl IterationLowerer<'_> {
         Ok((join, MirOperand::Value(output)))
     }
 
+    /// Returns the places of the start and the end of a range.
+    fn range_bounds(&self, range: &MirPlace, element: TypeId) -> [MirPlace; 2] {
+        self.symbols
+            .range_bounds()
+            .map(|field| range.project(MirProjectionKind::Field(MirFieldReference::Struct(field)), element))
+    }
+
     /// Returns the place of the next item of a range, and whether the range still has that item.
     fn range_position(
         &mut self,
@@ -161,9 +168,7 @@ impl IterationLowerer<'_> {
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-        // Source can't name the bounds of a range. Its representation is a pair of them.
-        let [next, end] =
-            [0, 1].map(|bound| cursor.clone().project(MirProjectionKind::TupleField(bound), element_type));
+        let [next, end] = self.range_bounds(cursor, element_type);
 
         let available = self.push_typed_value_operation(
             block,

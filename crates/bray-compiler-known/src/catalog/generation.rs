@@ -677,6 +677,7 @@ mod tests {
         let expected = [
             "StandardBooleanFormat",
             "StandardBooleanHashable",
+            "StandardBorrowFormat",
             "StandardC128Format",
             "StandardC256Format",
             "StandardC32Format",
@@ -695,6 +696,7 @@ mod tests {
             "StandardI8Hashable",
             "StandardIsizeFormat",
             "StandardIsizeHashable",
+            "StandardPrintCommonTypes",
             "StandardR128Format",
             "StandardR16Format",
             "StandardR32Format",

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use bray_bound_tree::{BoundExpressionId, BoundOperator, CheckedExpressionTypes, StorageProjection};
 use bray_compiler_known::{ImplementationHook, RepresentationRole};
 use bray_symbols::{
-    CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, GenericSubstitutionId,
+    BorrowKind, CallableInstanceData, ConstantValueData, ConstantValueKind, GenericArgument, GenericSubstitutionId,
     NamedTypeSymbolId, PredicateDefinitionSymbolId, SemanticValueStore, TypeData, TypeId, UnionSymbolId,
     UnionVariantSymbolId,
 };
@@ -70,7 +70,7 @@ pub(crate) struct ValueTypes {
     /// The types of components by the type that has them. A reference has the type of what it reaches.
     pub(crate) parts: BTreeMap<(TypeId, StorageProjection), TypeId>,
     /// The components that are references, by the type that has them.
-    pub(crate) references: BTreeSet<(TypeId, StorageProjection)>,
+    pub(crate) references: BTreeMap<(TypeId, StorageProjection), BorrowKind>,
     pub(crate) scalars: BTreeMap<TypeId, ScalarType>,
     /// All variants of a union, by each of them.
     pub(crate) variants: BTreeMap<UnionVariantSymbolId, Arc<[UnionVariantSymbolId]>>,
@@ -195,8 +195,8 @@ impl ValueTypes {
     ) -> TypeId {
         let ty = values.unborrowed_type(declared);
 
-        if ty != declared {
-            self.references.insert((owner, part));
+        if let TypeData::Borrow { kind, .. } = values.type_data(declared) {
+            self.references.insert((owner, part), *kind);
         }
 
         self.parts.insert((owner, part), ty);
@@ -456,7 +456,12 @@ impl ValueTypes {
 
     /// Whether a part of a value is a reference to what its type describes.
     pub(crate) fn is_reference(&self, owner: TypeId, part: StorageProjection) -> bool {
-        self.references.contains(&(owner, any_element(part)))
+        self.reference(owner, part).is_some()
+    }
+
+    /// Returns how a part of a value borrows what its type describes, when the part is a reference.
+    pub(crate) fn reference(&self, owner: TypeId, part: StorageProjection) -> Option<BorrowKind> {
+        self.references.get(&(owner, any_element(part))).copied()
     }
 
     fn scalar(&self, value: &ExecutionCondition) -> Option<&ScalarType> {

@@ -286,7 +286,13 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                 BoundStructuredExpressionKind::PatternTest | BoundStructuredExpressionKind::PatternBinding => {
                     self.pattern_test(expression)
                 }
-                BoundStructuredExpressionKind::Tuple | BoundStructuredExpressionKind::Range => {
+                BoundStructuredExpressionKind::Range => {
+                    let bounds = self.range_bounds();
+                    let elements = self.elements(expression.operands(), ty)?;
+
+                    Ok(CheckedTemplateOperation::construct(None, bounds.into_iter().zip(elements)))
+                }
+                BoundStructuredExpressionKind::Tuple => {
                     Ok(CheckedTemplateOperation::tuple(self.elements(expression.operands(), ty)?))
                 }
                 BoundStructuredExpressionKind::Array => {

@@ -828,21 +828,26 @@ fn iteration_source_recovery_preserves_syntax_diagnostics() {
         cases.push((
             consumer.replace("SOURCE", producer),
             consumer.replace("SOURCE", &format!("({producer})")),
+            DiagnosticKind::SyntaxExpectedExpression,
         ));
     }
 
     for fold in ["all", "any"] {
-        cases.push((format!("_ = {fold}({producer};"), format!("_ = {fold}({producer});")));
+        cases.push((
+            format!("_ = {fold}({producer};"),
+            format!("_ = {fold}({producer});"),
+            DiagnosticKind::SyntaxExpectedToken,
+        ));
     }
 
-    for (malformed, valid) in cases {
+    for (malformed, valid, kind) in cases {
         for (statement, recovered) in [(malformed, true), (valid, false)] {
             let source = format!("module app; func main() {{ {statement} }}");
             let compilation = compilation(&source);
             let diagnostics = compilation.check_diagnostics();
 
             if recovered {
-                assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::SyntaxExpectedToken);
+                assert_goal_state_diagnostic_kind(diagnostics, kind);
                 continue;
             }
 

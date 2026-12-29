@@ -34,6 +34,17 @@ const UNTERMINATED_CHARACTER_LITERAL_START: &[MessageTemplatePart] =
 const UNTERMINATED_STRING_LITERAL_START: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("string literal starts here")];
 
+const TEXT_AFTER_OPENING_QUOTES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this stands on the line of the opening quotes",
+)];
+
+const TEXT_BEFORE_CLOSING_QUOTES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this stands before the closing quotes",
+)];
+
+const LINE_WITHOUT_STRING_INDENTATION: &[MessageTemplatePart] =
+    &[MessageTemplatePart::Text("this line starts differently")];
+
 const UNKNOWN_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("unknown escape")];
 
 const INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid Unicode escape")];
@@ -316,22 +327,23 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
             MessageTemplatePart::Text(": "),
             MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
         ]),
-        DiagnosticLabelKind::InvalidCharacter => MessageTemplate::new(INVALID_CHARACTER),
-        DiagnosticLabelKind::MisplacedBom => MessageTemplate::new(MISPLACED_BOM),
-        DiagnosticLabelKind::LoneCarriageReturn => MessageTemplate::new(LONE_CARRIAGE_RETURN),
-        DiagnosticLabelKind::NonAsciiIdentifier => MessageTemplate::new(NON_ASCII_IDENTIFIER),
-        DiagnosticLabelKind::InvalidIdentifier => MessageTemplate::new(INVALID_IDENTIFIER),
-        DiagnosticLabelKind::InvalidOperatorOrPunctuation => MessageTemplate::new(INVALID_OPERATOR_OR_PUNCTUATION),
-        DiagnosticLabelKind::MalformedLiteral => MessageTemplate::new(MALFORMED_LITERAL),
-        DiagnosticLabelKind::InvalidNumericSuffix => MessageTemplate::new(INVALID_NUMERIC_SUFFIX),
-        DiagnosticLabelKind::StarAfterTargetSelection => MessageTemplate::new(STAR_AFTER_TARGET_SELECTION),
-        DiagnosticLabelKind::UnterminatedCharacterLiteralStart => {
-            MessageTemplate::new(UNTERMINATED_CHARACTER_LITERAL_START)
-        }
-        DiagnosticLabelKind::UnterminatedStringLiteralStart => MessageTemplate::new(UNTERMINATED_STRING_LITERAL_START),
-        DiagnosticLabelKind::UnknownEscape => MessageTemplate::new(UNKNOWN_ESCAPE),
-        DiagnosticLabelKind::InvalidUnicodeEscape => MessageTemplate::new(INVALID_UNICODE_ESCAPE),
-        DiagnosticLabelKind::UnterminatedBlockCommentStart => MessageTemplate::new(UNTERMINATED_BLOCK_COMMENT_START),
+        DiagnosticLabelKind::InvalidCharacter
+        | DiagnosticLabelKind::MisplacedBom
+        | DiagnosticLabelKind::LoneCarriageReturn
+        | DiagnosticLabelKind::NonAsciiIdentifier
+        | DiagnosticLabelKind::InvalidIdentifier
+        | DiagnosticLabelKind::InvalidOperatorOrPunctuation
+        | DiagnosticLabelKind::MalformedLiteral
+        | DiagnosticLabelKind::InvalidNumericSuffix
+        | DiagnosticLabelKind::StarAfterTargetSelection
+        | DiagnosticLabelKind::UnterminatedCharacterLiteralStart
+        | DiagnosticLabelKind::UnterminatedStringLiteralStart
+        | DiagnosticLabelKind::TextAfterOpeningQuotes
+        | DiagnosticLabelKind::TextBeforeClosingQuotes
+        | DiagnosticLabelKind::LineWithoutStringIndentation
+        | DiagnosticLabelKind::UnknownEscape
+        | DiagnosticLabelKind::InvalidUnicodeEscape
+        | DiagnosticLabelKind::UnterminatedBlockCommentStart => lexical_template(kind),
         DiagnosticLabelKind::ExpectedTokenInsertionPoint => MessageTemplate::new(EXPECTED_TOKEN_INSERTION_POINT),
         DiagnosticLabelKind::ExpectedExpression => MessageTemplate::new(EXPECTED_EXPRESSION),
         DiagnosticLabelKind::NestingLimitExceeded => MessageTemplate::new(NESTING_LIMIT_EXCEEDED),
@@ -547,5 +559,31 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::ConflictingModuleDeclaration => MessageTemplate::new(CONFLICTING_MODULE_DECLARATION),
         DiagnosticLabelKind::TrustedDeclaration => MessageTemplate::new(TRUSTED_DECLARATION),
         DiagnosticLabelKind::TrustedModule => MessageTemplate::new(TRUSTED_MODULE_HEADER),
+    }
+}
+
+/// Returns the labels that the lexer uses.
+const fn lexical_template(kind: DiagnosticLabelKind) -> MessageTemplate {
+    match kind {
+        DiagnosticLabelKind::InvalidCharacter => MessageTemplate::new(INVALID_CHARACTER),
+        DiagnosticLabelKind::MisplacedBom => MessageTemplate::new(MISPLACED_BOM),
+        DiagnosticLabelKind::LoneCarriageReturn => MessageTemplate::new(LONE_CARRIAGE_RETURN),
+        DiagnosticLabelKind::NonAsciiIdentifier => MessageTemplate::new(NON_ASCII_IDENTIFIER),
+        DiagnosticLabelKind::InvalidIdentifier => MessageTemplate::new(INVALID_IDENTIFIER),
+        DiagnosticLabelKind::InvalidOperatorOrPunctuation => MessageTemplate::new(INVALID_OPERATOR_OR_PUNCTUATION),
+        DiagnosticLabelKind::MalformedLiteral => MessageTemplate::new(MALFORMED_LITERAL),
+        DiagnosticLabelKind::InvalidNumericSuffix => MessageTemplate::new(INVALID_NUMERIC_SUFFIX),
+        DiagnosticLabelKind::StarAfterTargetSelection => MessageTemplate::new(STAR_AFTER_TARGET_SELECTION),
+        DiagnosticLabelKind::UnterminatedCharacterLiteralStart => {
+            MessageTemplate::new(UNTERMINATED_CHARACTER_LITERAL_START)
+        }
+        DiagnosticLabelKind::UnterminatedStringLiteralStart => MessageTemplate::new(UNTERMINATED_STRING_LITERAL_START),
+        DiagnosticLabelKind::TextAfterOpeningQuotes => MessageTemplate::new(TEXT_AFTER_OPENING_QUOTES),
+        DiagnosticLabelKind::TextBeforeClosingQuotes => MessageTemplate::new(TEXT_BEFORE_CLOSING_QUOTES),
+        DiagnosticLabelKind::LineWithoutStringIndentation => MessageTemplate::new(LINE_WITHOUT_STRING_INDENTATION),
+        DiagnosticLabelKind::UnknownEscape => MessageTemplate::new(UNKNOWN_ESCAPE),
+        DiagnosticLabelKind::InvalidUnicodeEscape => MessageTemplate::new(INVALID_UNICODE_ESCAPE),
+        DiagnosticLabelKind::UnterminatedBlockCommentStart => MessageTemplate::new(UNTERMINATED_BLOCK_COMMENT_START),
+        _ => panic!("only a label for a token has a template here"),
     }
 }

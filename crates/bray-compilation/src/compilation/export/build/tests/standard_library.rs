@@ -2935,6 +2935,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         include_str!("../../../../../../../standard-library/std/src/format/argument.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/sink.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/integer_width.bray"),
+        include_str!("../../../../../../../standard-library/std/src/format/quoting.bray"),
         include_str!("../../../../../../../standard-library/std/src/format/rendering.bray"),
         // The other files of this module contain its trusted declarations.
         "trusted module std.format; trusted internal predicate witnessed();",
@@ -3100,7 +3101,6 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         interface.implementation_configuration().clone(),
         [],
         interface.executable_templates().iter().cloned(),
-        [],
         [],
         InterfaceValidationLimits::default(),
     )

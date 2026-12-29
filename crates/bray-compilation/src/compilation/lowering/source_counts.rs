@@ -54,7 +54,7 @@ impl Compilation {
                 .is_some();
 
             let count = if is_range {
-                Some(SourceCount::Range)
+                Some(SourceCount::Range(self.available_compiler_known_symbols().range_bounds()))
             } else {
                 self.counted_remaining(cursor, &evidence, cancellation)?
                     .map(SourceCount::Remaining)

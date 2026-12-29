@@ -12,7 +12,7 @@ use bray_syntax::{
     TraitScopeExitRequirementDeclarationSyntaxBuilder, TypeCallableMemberDeclarationSyntaxBuilder,
     TypeConstructorMemberDeclarationSyntaxBuilder, TypeExpressionSyntaxBuilder, UnionDeclarationSyntaxBuilder,
     UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntax, UsesClauseSyntaxBuilder, WhenClauseSyntax,
-    WithClauseSyntax, WithClauseSyntaxBuilder, WritesClauseSyntax, WritesClauseSyntaxBuilder,
+    WithClauseSyntax, WithClauseSyntaxBuilder, WriteEntrySyntax, WritesClauseSyntax, WritesClauseSyntaxBuilder,
 };
 
 use super::delimiter::DelimiterDepth;
@@ -47,6 +47,14 @@ pub(super) const BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS: [SyntaxKind; 5] =
 const PATH_START_KINDS: [SyntaxKind; 1] = [SyntaxKind::IdentifierToken];
 
 const ACCESS_PATH_START_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::IdentifierToken,
+    SyntaxKind::SelfValueKeyword,
+    SyntaxKind::InternalKeyword,
+    SyntaxKind::OpenParenToken,
+];
+
+const WRITE_ENTRY_START_KINDS: [SyntaxKind; 5] = [
+    SyntaxKind::StaticKeyword,
     SyntaxKind::IdentifierToken,
     SyntaxKind::SelfValueKeyword,
     SyntaxKind::InternalKeyword,
@@ -337,17 +345,12 @@ impl Parser {
 
         builder.push_borrows_keyword(self.expect(SyntaxKind::BorrowsKeyword));
 
-        if self.at(SyntaxKind::OpenParenToken) && self.lookahead(1).kind() == SyntaxKind::CloseParenToken {
-            builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
-            builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
-        } else {
-            self.parse_parenthesized_contract_clause_arguments(
-                &mut builder,
-                at_boundary,
-                &DEPENDENCY_ENTRY_START_KINDS,
-                Parser::parse_dependency_entry,
-            );
-        }
+        self.parse_entry_contract_clause_arguments(
+            &mut builder,
+            at_boundary,
+            &DEPENDENCY_ENTRY_START_KINDS,
+            Parser::parse_dependency_entry,
+        );
 
         builder.build()
     }
@@ -357,7 +360,13 @@ impl Parser {
         let mut builder = WritesClauseSyntax::builder(self.syntax_source(), start);
 
         builder.push_writes_keyword(self.expect(SyntaxKind::WritesKeyword));
-        self.parse_access_path_contract_clause_arguments(&mut builder, at_boundary);
+
+        self.parse_entry_contract_clause_arguments(
+            &mut builder,
+            at_boundary,
+            &WRITE_ENTRY_START_KINDS,
+            Parser::parse_write_entry,
+        );
 
         builder.build()
     }
@@ -401,11 +410,13 @@ impl Parser {
         );
     }
 
-    /// Parses an access-path list, which may be empty to declare that nothing is borrowed or written.
-    fn parse_access_path_contract_clause_arguments(
+    /// Parses a list of entries, which may be empty to declare that nothing is borrowed or written.
+    fn parse_entry_contract_clause_arguments<Item>(
         &mut self,
-        builder: &mut impl ParenthesizedContractClauseSyntaxSink<AccessExpressionSyntax>,
+        builder: &mut impl ParenthesizedContractClauseSyntaxSink<Item>,
         at_boundary: ContractBoundary,
+        entry_start_kinds: &[SyntaxKind],
+        parse_entry: impl FnMut(&mut Parser, ContractBoundary) -> Item,
     ) {
         if self.at(SyntaxKind::OpenParenToken) && self.lookahead(1).kind() == SyntaxKind::CloseParenToken {
             builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
@@ -414,12 +425,7 @@ impl Parser {
             return;
         }
 
-        self.parse_parenthesized_contract_clause_arguments(
-            builder,
-            at_boundary,
-            &ACCESS_PATH_START_KINDS,
-            Parser::parse_contract_clause_access_path,
-        );
+        self.parse_parenthesized_contract_clause_arguments(builder, at_boundary, entry_start_kinds, parse_entry);
     }
 
     fn parse_parenthesized_contract_clause_arguments<Item>(
@@ -490,6 +496,19 @@ impl Parser {
         }
 
         builder.push_access_path(self.parse_contract_clause_access_path(at_boundary));
+
+        builder.build()
+    }
+
+    fn parse_write_entry(&mut self, at_boundary: ContractBoundary) -> WriteEntrySyntax {
+        let start = self.peek().full_range().start();
+        let mut builder = WriteEntrySyntax::builder(self.syntax_source(), start);
+
+        if self.at(SyntaxKind::StaticKeyword) {
+            builder.push_static_keyword(self.expect(SyntaxKind::StaticKeyword));
+        } else {
+            builder.push_access_path(self.parse_contract_clause_access_path(at_boundary));
+        }
 
         builder.build()
     }
@@ -644,9 +663,9 @@ impl ParenthesizedContractClauseSyntaxSink<DependencyEntrySyntax> for BorrowsCla
     }
 }
 
-impl SeparatedListSyntaxSink<AccessExpressionSyntax> for WritesClauseSyntaxBuilder {
-    fn push_item(&mut self, item: AccessExpressionSyntax) {
-        WritesClauseSyntaxBuilder::push_access_path(self, item);
+impl SeparatedListSyntaxSink<WriteEntrySyntax> for WritesClauseSyntaxBuilder {
+    fn push_item(&mut self, item: WriteEntrySyntax) {
+        WritesClauseSyntaxBuilder::push_entry(self, item);
     }
 
     fn push_separator(&mut self, separator: SyntaxToken) {
@@ -654,7 +673,7 @@ impl SeparatedListSyntaxSink<AccessExpressionSyntax> for WritesClauseSyntaxBuild
     }
 }
 
-impl ParenthesizedContractClauseSyntaxSink<AccessExpressionSyntax> for WritesClauseSyntaxBuilder {
+impl ParenthesizedContractClauseSyntaxSink<WriteEntrySyntax> for WritesClauseSyntaxBuilder {
     fn push_open_paren_token(&mut self, token: SyntaxToken) {
         WritesClauseSyntaxBuilder::push_open_paren_token(self, token);
     }
@@ -1063,7 +1082,7 @@ mod tests {
         let source = concat!(
             "module main; ",
             "func check() borrows(first, &second.items[0], (internal third).value, &mut fourth.name,) writes() ",
-            "when(ready) { borrows(first) writes(external) } writes(self.count) {}",
+            "when(ready) { borrows(first) writes(external) } writes(static, self.count) {}",
         );
 
         let result = parse_compilation_unit(&source_store([source]));
@@ -1106,9 +1125,9 @@ mod tests {
 
         assert_eq!(borrows_clause.separator_tokens().count(), 4);
 
-        let write_counts = writes.iter().map(|clause| clause.access_paths().count()).collect::<Vec<_>>();
+        let write_counts = writes.iter().map(|clause| clause.entries().count()).collect::<Vec<_>>();
 
-        assert_eq!(write_counts, [0, 1]);
+        assert_eq!(write_counts, [0, 2]);
         assert_eq!(group.borrows_clauses().count(), 1);
         assert_eq!(group.writes_clauses().count(), 1);
     }
@@ -1121,6 +1140,9 @@ mod tests {
             ("first.call()", &["borrows", "writes"]),
             ("first,,second", &["borrows", "writes"]),
             ("&first", &["writes"]),
+            ("static", &["borrows"]),
+            ("static.first", &["writes"]),
+            ("static first", &["writes"]),
             ("&&first", &["borrows"]),
             ("&mut first.call()", &["borrows"]),
         ] {

@@ -70,7 +70,7 @@ struct StagedBytes
     predicate empty(bytes: &StagedBytes) = bytes.length == 0;
 
     finalize() -> Result<unit, IoError>
-        when(StagedBytes.empty(bytes = &self))
+        when(Self.empty(bytes = &self))
         {
             executes(pure, total)
             ensures(result matches Ok(_))
