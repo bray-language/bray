@@ -356,7 +356,7 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
                 });
             }
             // An index leads nowhere.
-            BodyValueName::AnyIndex => {}
+            BodyValueName::Any => {}
             BodyValueName::Unused(_) | BodyValueName::Inside { .. } => {
                 into.insert(Origin::Outside);
             }

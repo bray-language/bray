@@ -35,7 +35,7 @@ use super::types::BodyTypes;
 use super::unproven::{MissingProof, UnprovenClauses};
 use super::values::{TypeRequirement, TypeRequirements, changed_types};
 use crate::ExecutionCondition;
-use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts};
+use crate::execution_guarantees::{ConditionEncoder, FactGroups, Facts, denied_predicates};
 
 /// What the declaration or the lambda of a body states about it.
 #[derive(Clone, Copy)]
@@ -86,6 +86,20 @@ impl BodyClauses<'_> {
 
         for term in self.requires.iter().chain(self.constraints).chain(established) {
             if crate::execution_condition_from_type_term(values, *term, self.inputs.len())?.contains_trusted() {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
+    }
+
+    /// Whether a condition that holds where the body starts may say that a trusted predicate is false. Any value that the body
+    /// gets can then say the opposite.
+    pub fn deny_at_entry(&self, values: &SemanticValueStore) -> Result<bool, SemanticValueStoreError> {
+        for term in self.requires.iter().chain(self.constraints) {
+            let condition = crate::execution_condition_from_type_term(values, *term, self.inputs.len())?;
+
+            if denied_predicates(&condition).next().is_some() {
                 return Ok(true);
             }
         }

@@ -8,12 +8,13 @@ use crate::execution_guarantees::Statement;
 use crate::execution_guarantees::parts::part_within;
 use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
+use crate::flow::facts::block_index;
 
 impl EvidenceFlow<'_, '_> {
-    /// Ends the evidence that a call may contradict with what it says about the time after it, and breaks what types
-    /// require the same way. The later statement
-    /// counts, such as that a lock isn't held anymore. It doesn't matter whether the call completes, because it may have
-    /// done what it promises before it failed.
+    /// Ends the evidence that a call may contradict with what it says about the time after it, or with the values that it
+    /// gives to the body, and breaks what types require the same way. The later statement counts, such as that a lock
+    /// isn't held anymore. It doesn't matter whether the call completes, because it may have done what it promises before
+    /// it failed.
     pub(super) fn end_contradicted(&self, standing: &mut Standing, call: MirOperationId) {
         let conditions = self.conditions;
 
@@ -25,8 +26,18 @@ impl EvidenceFlow<'_, '_> {
             return;
         }
 
-        for later in &step.completed {
-            let said = Statement::of(&self.conditions.evidence[later.index()].condition);
+        // What the types of the values say is also in `obtained`, with whether the call has to complete first.
+        let completed = step
+            .completed
+            .iter()
+            .map(|id| &conditions.evidence[id.index()])
+            .filter(|evidence| evidence.by_type.is_none())
+            .map(|evidence| (&evidence.condition, false));
+
+        let obtained = step.obtained.iter().map(|obtained| (&obtained.condition, obtained.is_result));
+
+        for (later, is_result) in completed.chain(obtained) {
+            let said = Statement::of(later);
 
             if said.is_empty() {
                 continue;
@@ -44,7 +55,7 @@ impl EvidenceFlow<'_, '_> {
 
                 if earlier.iter().any(|earlier| {
                     said.iter()
-                        .any(|later| self.conditions.may_contradict(call, earlier, later, has_names))
+                        .any(|later| self.conditions.may_contradict((call, is_result), earlier, later, has_names))
                 }) {
                     *names = None;
                 }
@@ -55,7 +66,7 @@ impl EvidenceFlow<'_, '_> {
 
                 if earlier.iter().any(|earlier| {
                     said.iter()
-                        .any(|later| self.conditions.may_contradict(call, earlier, later, true))
+                        .any(|later| self.conditions.may_contradict((call, is_result), earlier, later, true))
                 }) {
                     standing.broken.insert(id);
                 }
@@ -107,9 +118,11 @@ impl TrustedConditions<'_, '_> {
         }
     }
 
+    /// Whether what a call says can be the opposite of an earlier statement. `is_result` tells that the call says it only
+    /// once it has completed.
     fn may_contradict(
         &self,
-        call: MirOperationId,
+        (call, is_result): (MirOperationId, bool),
         earlier: &Statement<'_>,
         later: &Statement<'_>,
         has_names: bool,
@@ -132,7 +145,7 @@ impl TrustedConditions<'_, '_> {
             .iter()
             .zip(later.arguments)
             .any(|(earlier, later)| has_names && self.are_different_owners(held, earlier, later))
-            && !self.are_different_values(call, earlier.arguments, later.arguments)
+            && !self.are_different_values((call, is_result), earlier.arguments, later.arguments)
     }
 
     /// Whether two arguments are different values that the body owns, so that a condition about one says nothing about
@@ -184,7 +197,7 @@ impl TrustedConditions<'_, '_> {
     /// Whether one of the plain values that a predicate takes is known to differ, such as the number of a resource.
     fn are_different_values(
         &self,
-        call: MirOperationId,
+        (call, is_result): (MirOperationId, bool),
         first: &[ExecutionCondition],
         second: &[ExecutionCondition],
     ) -> bool {
@@ -201,6 +214,17 @@ impl TrustedConditions<'_, '_> {
         }
 
         let mut facts = self.premises.at(&self.known, BodyLocation::Operation(call));
+
+        if is_result {
+            let block = self.premises.facts.block(BodyLocation::Operation(call));
+
+            self.known.blocks[block_index(block)]
+                .operations
+                .iter()
+                .filter(|operation| operation.operation == call)
+                .flat_map(|operation| operation.holding(true))
+                .for_each(|fact| self.premises.add(&mut facts, fact));
+        }
 
         plain.any(|(first, second)| {
             let same = ExecutionCondition::value_alias(first.clone(), second.clone());

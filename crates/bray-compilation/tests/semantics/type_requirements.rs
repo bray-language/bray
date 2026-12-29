@@ -396,7 +396,7 @@ fn a_type_requires_a_trusted_predicate_only_where_it_has_to_be_true() {
         ("trait T requires(!(trusted ready())) {}", true),
         ("struct S requires(self.idle || trusted ready()) { idle: bool; }", false),
         ("struct S requires(!(trusted idle())) { id: u32; }", false),
-        // These predicates aren't trusted.
+        // These conditions need no evidence from trusted code.
         (
             "struct S requires(!same(self.left.*, self.right.*)) { left: &u32; right: &u32; }",
             false,
@@ -472,6 +472,13 @@ const READY: &str = "trusted predicate ready();
     @symbol(name = \"count\")
     extern func count() -> u32?;
     func gated<T>() -> T? with(T: Gate) { return none; }
+    @link(name = \"native\")
+    @symbol(name = \"begin\")
+    extern func begin() -> Task<Running>;
+    trusted predicate noted();
+    @link(name = \"native\")
+    @symbol(name = \"note\")
+    extern func note() ensures(trusted noted());
     func run(pos running: &Running) {}
     func relies() requires(trusted ready()) {}
     func waits() requires(!(trusted ready())) {}";
@@ -504,8 +511,75 @@ fn what_a_part_requires_holds_only_where_the_part_is_there() {
             "func i() { let a = state(); match &a { case .Active(running = x) { run(&x); } case .Idle {} } trusted relies(); }",
             "func j() { let a = state(); match &a { case .Active(running = x) { run(&x); trusted relies(); } case .Idle {} } }",
             "func k() { let a = engine(); run(&a.running); trusted relies(); }",
+            "async func l() { let task = begin(); note(); trusted relies(); let a = await task.join(); }",
         ],
-        &[1, 3, 4],
+        &[1, 3, 4, 7],
+    );
+}
+
+#[test]
+fn a_value_inside_another_one_ends_what_says_the_opposite() {
+    let bodies = [
+        ("func gets_a()", ""),
+        ("func gets_b()", "let a = count();"),
+        ("func gets_c()", "let a = engine();"),
+        ("func gets_d()", "let a = found();"),
+        ("func gets_e()", "let a = state();"),
+        ("func gets_f()", "let a = many();"),
+        ("func gets_g()", "let a = lent();"),
+        ("func gets_h()", "let mut a: Running? = none; refill(&mut a);"),
+        ("func gets_i<T>() with(T: Gate, T: Copyable)", "let a = gated<T>();"),
+        ("async func gets_j()", "let a = await start();"),
+        ("async func gets_k(pos work: Future<Running>)", "let a = await work;"),
+        ("async func gets_l()", "let task = start().start(); let a = await task.join();"),
+    ];
+
+    // The promise lets each body end with either answer.
+    let functions = bodies.map(|(signature, body)| {
+        format!(
+            "{signature} requires(!(trusted ready())) ensures(!(trusted ready()) || trusted ready()) \
+                {{ {body} trusted waits(); }}"
+        )
+    });
+
+    assert_not_ready(&functions.each_ref().map(String::as_str), &[3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+}
+
+#[test]
+fn a_value_that_a_body_gets_ends_only_what_it_can_contradict() {
+    let declarations = "trusted predicate held(id: u32);
+        struct Guard requires(trusted held(self.id)) { id: u32; }
+        struct Kept { guard: Guard; }
+        struct View { guard: &Guard; }
+        struct Slot { guard: &mut Guard; }
+        @link(name = \"native\")
+        @symbol(name = \"lock\")
+        extern func lock(pos id: u32) -> Kept ensures(result.guard.id == id);
+        @link(name = \"native\")
+        @symbol(name = \"show\")
+        extern func show(pos shown: View);
+        @link(name = \"native\")
+        @symbol(name = \"change\")
+        extern func change(pos slot: Slot);
+        struct Chain requires(trusted held(self.id)) { id: u32; next: (box Chain)?; }
+        @link(name = \"native\")
+        @symbol(name = \"chain\")
+        extern func chain(pos id: u32) -> Chain ensures(result.id == id);
+        func free(pos id: u32) requires(!(trusted held(id))) {}";
+
+    let functions = [
+        "func a(pos a: u32, pos b: u32) requires(!(trusted held(a)), a != b) { let kept = lock(b); trusted free(a); }",
+        "func b(pos a: u32, pos b: u32) requires(!(trusted held(a))) ensures(!(trusted held(a)) || trusted held(a)) { let kept = lock(b); trusted free(a); }",
+        "func c(pos a: u32, pos shown: View) requires(!(trusted held(a))) { show(shown); trusted free(a); }",
+        "func d(pos a: u32, pos slot: Slot) requires(!(trusted held(a))) ensures(!(trusted held(a)) || trusted held(a)) { change(slot); trusted free(a); }",
+        "func e(pos a: u32, pos b: u32) requires(!(trusted held(a)), a != b) ensures(!(trusted held(a)) || trusted held(a)) { let first = chain(b); trusted free(a); }",
+    ];
+
+    let first = declarations.lines().count() + 1;
+
+    assert_eq!(
+        trusted_errors(&format!("{declarations}\n{}", functions.join("\n"))),
+        [2, 4, 5].map(|function| (DiagnosticKind::CheckingTrustedObligationNotProven, first + function))
     );
 }
 
@@ -1010,7 +1084,7 @@ fn a_call_leaves_a_value_valid_that_it_gets_whole() {
         "func f(pos span: &mut Span) { shrink(span); needs(span.start, span.end); }",
         "func f(pos span: &mut Span) { shrink(span); shrink(span); }",
         "func f(pos span: &mut Span) { span.close(); needs(span.start, span.end); }",
-        "async func gets_f(pos span: &mut Span) { await shrink_later(span); needs(span.start, span.end); }",
+        "async func f(pos span: &mut Span) { await shrink_later(span); needs(span.start, span.end); }",
         "func f(pos outer: &mut Outer) { shrink(&mut outer.span); needs(outer.span.start, outer.span.end); }",
         "func f(pos start: u32) { let mut span: Span = { start = start, end = start }; shrink(&mut span); needs(span.start, span.end); }",
         "func f(pos span: &mut Span) { for _ in 0..3 { shrink(span); } needs(span.start, span.end); }",

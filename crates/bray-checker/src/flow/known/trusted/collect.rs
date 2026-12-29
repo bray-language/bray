@@ -57,6 +57,7 @@ impl<'find, 'body> TrustedConditions<'find, 'body> {
 
         conditions.add_scope_ends(&addressed);
         conditions.find_held(owners);
+        conditions.add_obtained(owners)?;
 
         if conditions.evidence.iter().any(|evidence| evidence.condition.names_owner()) {
             conditions.known = Cow::Owned(premises.with_owners(known, &owned, &conditions.edges)?);
