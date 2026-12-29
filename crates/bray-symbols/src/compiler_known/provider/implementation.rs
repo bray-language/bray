@@ -451,6 +451,7 @@ fn build_scopes(
 
     for module in &modules {
         let segments = module.path().segments().collect::<Vec<_>>();
+
         let (name, parent) = segments.split_last().expect("a module path is never empty");
 
         let owner = if parent.is_empty() {
