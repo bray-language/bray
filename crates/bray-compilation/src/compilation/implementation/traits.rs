@@ -7,9 +7,9 @@ use bray_package_interface::{
     InterfaceSymbolResolver,
 };
 use bray_symbols::{
-    AnySymbolId, ExactSymbolId, ImplementationCoherenceDomainKey, ImplementationCoherenceQuery,
-    ImplementationParticipationKind, ImplementationSymbolId, ImplementedTraitApplicationQuery, ImportedInterfaceId,
-    InterfaceSymbolId, SymbolKey, SymbolQueryRequest, TraitApplicationTemplate, TraitSymbolId,
+    AnySymbolId, ExactSymbolId, ImplementationCoherenceQuery, ImplementationParticipationKind, ImplementationSymbolId,
+    ImplementedTraitApplicationQuery, ImportedInterfaceId, InterfaceSymbolId, SymbolKey, SymbolQueryRequest,
+    TraitApplicationTemplate, TraitSymbolId,
 };
 
 use crate::compilation::Compilation;
@@ -166,10 +166,7 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<ImplementedTraits>, FactQueryError> {
         let context = self.binding_context(cancellation)?;
-
-        // The coherence-domain key owns its package identity beyond this compilation borrow.
-        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
-        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let participation = self.participating_implementations(cancellation)?;
 
         let participants = participation.value().implementations();
 

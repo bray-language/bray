@@ -11,8 +11,8 @@ use bray_diagnostics::{
 };
 use bray_source::SourceId;
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationSymbolId, ModuleSurfaceQuery, ModuleSymbolId,
-    SymbolGraph, SymbolOrigin, SymbolQueryRequest,
+    AnySymbolId, ImplementationSymbolId, ModuleSurfaceQuery, ModuleSymbolId, SymbolGraph, SymbolOrigin,
+    SymbolQueryRequest,
 };
 use bray_syntax::{AccessExpressionSyntax, PathSyntax, SyntaxKind};
 
@@ -49,10 +49,7 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
         let binder = self.binding_context(cancellation)?;
 
-        // Participation retains this Arc-backed package identity and its exact source evidence.
-        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
-
-        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let participation = self.participating_implementations(cancellation)?;
 
         let mut implementations = BTreeMap::<SyntaxAnchor, BTreeSet<ImplementationSymbolId>>::new();
 

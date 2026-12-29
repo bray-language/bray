@@ -94,7 +94,8 @@ impl Compilation {
         };
 
         let values = context.semantic_values();
-        let participating = self.participating_implementations(cancellation)?;
+        let participation = self.participating_implementations(cancellation)?;
+        let participating = participation.value().identities();
 
         let is_accessible = |symbol: AnySymbolId| {
             can_access_symbol(Some(context.symbols()), Some(imported), symbol, NameAccess::Public)
