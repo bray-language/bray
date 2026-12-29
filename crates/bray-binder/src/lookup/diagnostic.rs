@@ -137,6 +137,10 @@ pub(crate) fn lookup_diagnostic<T, C>(
         diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::ModuleDependencyRequiresUsing));
     }
 
+    if kind == DiagnosticKind::BindingAmbiguousName {
+        diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::NameByFullPath));
+    }
+
     if kind == DiagnosticKind::BindingWrongNameKind {
         diagnostic = diagnostic.with_arg(DiagnosticArg::expected_name_kind(expected));
     }

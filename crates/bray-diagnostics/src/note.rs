@@ -203,8 +203,10 @@ define_diagnostic_categories! {
     DereferenceCallable,
     /// A type gets a conversion through an implementation.
     ImplementConversion,
-    /// A module or an imported declaration already has a name, and a declaration can't hide it.
+    /// A module, an imported declaration or the language already has a name, and a declaration can't hide it.
     NameBelongsOutsideFile,
+    /// Several declarations with one name are available, and a full path says which one is meant.
+    NameByFullPath,
     /// `?` leaves the function early for a nullable value, as `try` does for a result.
     PropagateNullableValue,
     /// `try` leaves the function early for a result, as `?` does for a nullable value.
@@ -575,6 +577,7 @@ impl DiagnosticNoteKind {
             Self::DereferenceCallable => "dereference_callable",
             Self::ImplementConversion => "implement_conversion",
             Self::NameBelongsOutsideFile => "name_belongs_outside_file",
+            Self::NameByFullPath => "name_by_full_path",
             Self::PropagateNullableValue => "propagate_nullable_value",
             Self::PropagateResult => "propagate_result",
             Self::PropagationBoundaryMustMatch => "propagation_boundary_must_match",
