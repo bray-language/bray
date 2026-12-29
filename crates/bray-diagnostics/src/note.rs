@@ -245,6 +245,8 @@ define_diagnostic_categories! {
     PatternTestMustNotBind,
     /// A pattern for the payload of a variant names its fields and covers all of them.
     MatchPayloadFieldsByName,
+    /// A pattern for a nullable value names a variant of the value that can be present.
+    MatchPresentValue,
     /// Recovery guidance for an ambiguous semantic selection.
     SelectionMustBeDisambiguated,
     /// Package-selection context for an external interface diagnostic.
@@ -593,6 +595,7 @@ impl DiagnosticNoteKind {
             Self::RefutablePatternRequiresConditionalContext => "refutable_pattern_requires_conditional_context",
             Self::PatternTestMustNotBind => "pattern_test_must_not_bind",
             Self::MatchPayloadFieldsByName => "match_payload_fields_by_name",
+            Self::MatchPresentValue => "match_present_value",
             Self::SelectionMustBeDisambiguated => "selection_must_be_disambiguated",
             Self::InterfaceDependencyContext => "interface_dependency_context",
             Self::LinkPlanContext => "link_plan_context",
