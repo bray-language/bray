@@ -36,7 +36,7 @@ struct Stack<T>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = Stack<T>();
+        let mut result = Self();
 
         result.append(values);
 
@@ -53,7 +53,7 @@ struct Stack<T>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = Stack<T>();
+        let mut result = Self();
 
         result.append(values);
 

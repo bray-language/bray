@@ -52,7 +52,7 @@ struct OrderedSet<Value>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = OrderedSet<Value>();
+        let mut result = Self();
 
         result.append(values);
 
@@ -71,7 +71,7 @@ struct OrderedSet<Value>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = OrderedSet<Value>();
+        let mut result = Self();
 
         result.append(values);
 

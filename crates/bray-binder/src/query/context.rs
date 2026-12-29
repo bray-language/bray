@@ -99,6 +99,16 @@ pub trait BindingQueryContext: Send + Sync {
         Ok(None)
     }
 
+    /// Returns the struct or union that `Self` stands for in the declarations of `context`, with its generic arguments.
+    ///
+    /// There is none in a trait, or in an implementation for another kind of type.
+    fn named_self_type(
+        &self,
+        _context: bray_symbols::SelfTypeContext,
+    ) -> BindingQueryResult<Option<(NamedTypeSymbolId, bray_symbols::GenericSubstitutionId)>, Self::UpstreamError> {
+        Ok(None)
+    }
+
     /// Finds the predicate of a trait that `name` alone means inside a member of the trait or of an implementation of it,
     /// with the type and the trait that it is named on: the trait's own `Self`, or the type that the implementation is
     /// for.

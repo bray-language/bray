@@ -542,7 +542,7 @@ impl Compilation {
                             .block_constant_reference(unit, constant, cancellation, &mut diagnostics)
                             .map(Some);
                     }
-                    BoundReferenceTarget::Local(_) => return Ok(None),
+                    BoundReferenceTarget::Local(_) | BoundReferenceTarget::SelfType(_) => return Ok(None),
                     BoundReferenceTarget::Entry(_) => panic!("a constant reference names a declaration, not `old`"),
                 };
 

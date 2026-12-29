@@ -12,7 +12,10 @@ use bray_symbols::{
     SemanticValueStore, SymbolGraph, SymbolName, TraitApplicationData, TraitApplicationId, TraitApplicationTemplate,
     TraitTypeMemberSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
-use bray_syntax::{ImplementationSubjectSyntax, PathSyntax, SyntaxToken, TraitApplicationSyntax, TypeExpressionSyntax};
+use bray_syntax::{
+    ImplementationSubjectSyntax, PathSyntax, SourceSyntaxNode, SyntaxToken, TraitApplicationSyntax,
+    TypeExpressionSyntax,
+};
 
 use super::contract::TypeExpressionScope;
 use crate::{
@@ -276,7 +279,10 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
 
         if syntax.self_keyword().is_some() {
             let Some(context) = self.self_type else {
-                self.diagnostics.add(super::diagnostic::self_outside_type_diagnostic(syntax));
+                self.diagnostics.add(super::diagnostic::self_outside_type_diagnostic(
+                    SourceSyntaxNode::source(syntax),
+                    syntax.range(),
+                ));
 
                 return self.error_type_template();
             };

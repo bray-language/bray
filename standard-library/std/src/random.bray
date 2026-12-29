@@ -116,7 +116,7 @@ struct Generator
 
         try fill_entropy(&mut seed[..]);
 
-        return Ok(Generator(seed = seed));
+        return Ok(Self(seed = seed));
     }
 
     /// Returns the next number. Every `u64` is equally likely.

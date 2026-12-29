@@ -270,6 +270,9 @@ explicit path such as `Result.Ok(value)` when context does not determine the uni
 improves clarity. The leading-dot form remains available where its expected-type shorthand is useful, but it is not the
 default spelling when an unqualified variant is clear.
 
+Inside a type and its implementations, write `Self` for the type itself, as in `Self(value)` and `Self.parse(text)`. The
+code then stays right when the type gets another name or more generic parameters.
+
 Use `value matches Pattern(_)` to assert a variant or structural shape. Use `if let` or `while let` when the successful
 body needs a matched part.
 

@@ -324,6 +324,7 @@ access-expression =
 access-root-expression =
       identifier [ "." "self" ]
     | "self"
+    | "Self"
     | internal-access-expression
     | grouped-access-expression ;
 
@@ -1201,7 +1202,8 @@ Prefix type forms consume a complete type expression as their subject. Postfix t
 primary type expression. For example, `box[Heap] Point?` is a box whose subject is `Point?`. `(box[Heap] Point)?` is a
 nullable box.
 
-`Self` is a keyword type expression in trait and implementation contexts.
+`Self` is a keyword type expression in a struct, a union, a trait and an implementation. It can also start an expression
+there, as [paths](expressions/path-expressions.md) describe.
 
 When a default-storage `box` subject begins with `[`, the subject is grouped so it is not parsed as a type-form argument
 list: `box ([u8])`.

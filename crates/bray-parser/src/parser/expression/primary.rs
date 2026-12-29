@@ -557,6 +557,10 @@ impl Parser {
             SyntaxKind::SelfValueKeyword => {
                 builder.push_self_token(self.expect(SyntaxKind::SelfValueKeyword));
             }
+            // An entry of a contract clause names an input, never a type.
+            SyntaxKind::SelfTypeKeyword if !in_clause => {
+                builder.push_self_type_token(self.expect(SyntaxKind::SelfTypeKeyword));
+            }
             SyntaxKind::InternalKeyword => {
                 builder.push_internal_token(self.expect(SyntaxKind::InternalKeyword));
                 builder.push_access_expression(self.parse_access_path(at_boundary, in_clause));

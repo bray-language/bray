@@ -311,7 +311,7 @@ trusted internal predicate child_handle_live(handle: u64);
 
 /// The part of a child process that owns the child itself, apart from its pipes.
 internal struct SpawnedChild
-    requires(SpawnedChild.reaped(value = &self) || trusted SpawnedChild.owned(value = &self))
+    requires(Self.reaped(value = &self) || trusted Self.owned(value = &self))
 {
     /// The handle of the child, or `none` when there is no child to reap.
     mut handle: u64?;
@@ -349,15 +349,15 @@ struct ChildProcess
     /// Reports whether this owner retains any process or pipe resource.
     func is_complete() -> bool
         executes(pure, total)
-        ensures(result == ChildProcess.complete(value = &self))
+        ensures(result == Self.complete(value = &self))
     {
         return self.child.handle matches none && self.standard_input.handle matches none &&
             self.standard_output.handle matches none && self.standard_error.handle matches none;
     }
 
     trusted finalize() -> Result<unit, ChildError>
-        ensures(result matches Error(_) || ChildProcess.complete(value = &self))
-        when(ChildProcess.complete(value = &self))
+        ensures(result matches Error(_) || Self.complete(value = &self))
+        when(Self.complete(value = &self))
         {
             executes(pure, total)
             ensures(result matches Ok(_))
@@ -414,14 +414,14 @@ struct ChildProcess
 
     /// Waits until the process has ended, and returns how it ended.
     mut func wait() -> Result<ExitStatus, ChildError>
-        ensures(result matches Error(_) || ChildProcess.complete(value = &self))
+        ensures(result matches Error(_) || Self.complete(value = &self))
     {
         return wait_for_child(&mut self);
     }
 
     /// Ends the process at once, and returns how it ended.
     mut func force_termination() -> Result<ExitStatus, ChildError>
-        ensures(result matches Error(_) || ChildProcess.complete(value = &self))
+        ensures(result matches Error(_) || Self.complete(value = &self))
     {
         return force_child_termination(&mut self);
     }

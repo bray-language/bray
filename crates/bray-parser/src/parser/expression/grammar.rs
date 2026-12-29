@@ -1,6 +1,6 @@
 use bray_syntax::SyntaxKind;
 
-pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 45] = [
+pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 46] = [
     SyntaxKind::AmpersandToken,
     SyntaxKind::AssertKeyword,
     SyntaxKind::AsyncKeyword,
@@ -35,6 +35,7 @@ pub(in crate::parser) const EXPRESSION_START_KINDS: [SyntaxKind; 45] = [
     SyntaxKind::PanicKeyword,
     SyntaxKind::RealLiteralToken,
     SyntaxKind::ReturnKeyword,
+    SyntaxKind::SelfTypeKeyword,
     SyntaxKind::SelfValueKeyword,
     SyntaxKind::StringLiteralToken,
     SyntaxKind::TildeToken,
@@ -117,7 +118,10 @@ pub(in crate::parser::expression) fn at_literal_expression_start(kind: SyntaxKin
 pub(in crate::parser::expression) fn at_access_expression_start(kind: SyntaxKind) -> bool {
     matches!(
         kind,
-        SyntaxKind::IdentifierToken | SyntaxKind::InternalKeyword | SyntaxKind::SelfValueKeyword
+        SyntaxKind::IdentifierToken
+            | SyntaxKind::InternalKeyword
+            | SyntaxKind::SelfTypeKeyword
+            | SyntaxKind::SelfValueKeyword
     )
 }
 

@@ -40,7 +40,7 @@ struct List<T>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = List<T>();
+        let mut result = Self();
 
         result.append(values);
 
@@ -57,7 +57,7 @@ struct List<T>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = List<T>();
+        let mut result = Self();
 
         result.append(values);
 

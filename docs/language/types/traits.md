@@ -171,6 +171,10 @@ For predicate member references, the same grouping applies before the predicate 
 (&mut SubjectType)(TraitApplication).predicate_name(...)
 ```
 
+A type parameter that is constrained to implement the trait can name a constant-valued or predicate member without the
+trait application, as in `T.MemberName` or `T.predicate_name(...)`. The reference is rejected as ambiguous
+when constraints of `T` provide a member with that name from more than one trait. `Self` can do the same in a trait.
+
 The trait application in a qualified trait member reference must be exact.
 
 The qualified reference is valid only when the referenced implementation is available in the checking context.

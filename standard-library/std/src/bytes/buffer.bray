@@ -37,10 +37,10 @@ struct Buffer
 
         if byte_count == 0
         {
-            return Buffer();
+            return Self();
         }
 
-        let mut buffer: Buffer = Buffer();
+        let mut buffer = Self();
 
         internal std.memory.reserve_raw_buffer<u8>(
             &mut buffer.storage,
@@ -68,7 +68,7 @@ struct Buffer
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = Buffer();
+        let mut result = Self();
 
         result.append(values);
 
@@ -85,7 +85,7 @@ struct Buffer
             disposable<(&Values)(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = Buffer();
+        let mut result = Self();
 
         result.append(values);
 
@@ -102,7 +102,7 @@ struct Buffer
             disposable<Values>(),
         )
     {
-        let mut result: Self = Buffer();
+        let mut result = Self();
 
         result.append(values);
 

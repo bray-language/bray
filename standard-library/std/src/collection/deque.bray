@@ -38,7 +38,7 @@ struct Deque<T>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = Deque<T>();
+        let mut result = Self();
 
         result.append(values);
 
@@ -55,7 +55,7 @@ struct Deque<T>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = Deque<T>();
+        let mut result = Self();
 
         result.append(values);
 
