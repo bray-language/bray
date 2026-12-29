@@ -1,9 +1,9 @@
 use bray_symbols::{CallablePosition, ImportedPackageIdentitySurface, ImportedSymbolIdentityInput, SymbolKind};
 
 use super::{
-    DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceDependency, InterfaceProductKind,
-    InterfaceSymbolReference, PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError,
-    SymbolRelationship, SymbolRelationshipKind,
+    DependencyInterfaceId, InterfaceDependency, InterfaceProductKind, InterfaceReExport, InterfaceSymbolReference,
+    PackageInterfaceIdentity, PackageInterfaceSurface, PackageInterfaceSurfaceBuildError, SymbolRelationship,
+    SymbolRelationshipKind,
 };
 
 impl PackageInterfaceSurface {
@@ -13,7 +13,7 @@ impl PackageInterfaceSurface {
         dependencies: impl IntoIterator<Item = InterfaceDependency>,
         symbols: impl IntoIterator<Item = ImportedSymbolIdentityInput>,
         relationships: impl IntoIterator<Item = SymbolRelationship>,
-        exports: impl IntoIterator<Item = ExportedLookupEdge>,
+        re_exports: impl IntoIterator<Item = InterfaceReExport>,
     ) -> Result<Self, PackageInterfaceSurfaceBuildError> {
         if identity.kind() != InterfaceProductKind::Library {
             return Err(PackageInterfaceSurfaceBuildError::NonLibraryProduct);
@@ -27,14 +27,14 @@ impl PackageInterfaceSurface {
 
         let relationships = canonical_relationships(&symbols, relationships)?;
 
-        let exports = canonical_exports(&symbols, &dependencies, &dependency_remap, exports)?;
+        let re_exports = canonical_re_exports(&symbols, &dependencies, &dependency_remap, re_exports)?;
 
         Ok(Self {
             identity,
             dependencies: dependencies.into(),
             symbols,
             relationships: relationships.into(),
-            exports: exports.into(),
+            re_exports: re_exports.into(),
         })
     }
 }
@@ -123,13 +123,13 @@ fn canonical_relationships(
     Ok(relationships)
 }
 
-fn canonical_exports(
+fn canonical_re_exports(
     symbols: &ImportedPackageIdentitySurface,
     dependencies: &[InterfaceDependency],
     dependency_remap: &[DependencyInterfaceId],
-    exports: impl IntoIterator<Item = ExportedLookupEdge>,
-) -> Result<Vec<ExportedLookupEdge>, PackageInterfaceSurfaceBuildError> {
-    let mut exports: Vec<_> = exports
+    re_exports: impl IntoIterator<Item = InterfaceReExport>,
+) -> Result<Vec<InterfaceReExport>, PackageInterfaceSurfaceBuildError> {
+    let mut re_exports: Vec<_> = re_exports
         .into_iter()
         .map(|edge| {
             edge.remap_dependency(dependency_remap)
@@ -137,22 +137,22 @@ fn canonical_exports(
         })
         .collect::<Result<_, _>>()?;
 
-    exports.sort();
+    re_exports.sort();
 
     let mut previous = None;
 
-    for edge in &exports {
+    for edge in &re_exports {
         let Some(owner) = symbols.symbol(edge.owner()) else {
             return Err(PackageInterfaceSurfaceBuildError::ExportOwnerOutOfBounds(edge.owner()));
         };
 
-        if !matches!(owner.kind(), SymbolKind::Package | SymbolKind::Module) {
+        if owner.kind() != SymbolKind::Module {
             return Err(PackageInterfaceSurfaceBuildError::InvalidExportOwner(edge.owner()));
         }
 
-        validate_export_target(symbols, dependencies, edge)?;
+        validate_target(symbols, dependencies, edge)?;
 
-        // Exports of the same name from one owner follow each other.
+        // Re-exports of the same name from one module follow each other.
         let export = (edge.owner(), edge.name());
 
         if previous.replace(export) == Some(export) {
@@ -163,32 +163,18 @@ fn canonical_exports(
         }
     }
 
-    Ok(exports)
+    Ok(re_exports)
 }
 
-fn validate_export_target(
+fn validate_target(
     symbols: &ImportedPackageIdentitySurface,
     dependencies: &[InterfaceDependency],
-    edge: &ExportedLookupEdge,
+    edge: &InterfaceReExport,
 ) -> Result<(), PackageInterfaceSurfaceBuildError> {
     match edge.target() {
         InterfaceSymbolReference::Local(target) => {
-            let Some(target_symbol) = symbols.symbol(*target) else {
+            if symbols.symbol(*target).is_none() {
                 return Err(PackageInterfaceSurfaceBuildError::ExportTargetOutOfBounds(*target));
-            };
-
-            if edge.kind() == ExportedLookupKind::Direct {
-                if target_symbol.container() != Some(edge.owner()) {
-                    return Err(PackageInterfaceSurfaceBuildError::InvalidDirectExportTarget(*target));
-                }
-
-                if target_symbol.visibility() != edge.visibility() {
-                    return Err(PackageInterfaceSurfaceBuildError::DirectExportVisibilityMismatch {
-                        name: edge.name().clone(),
-                        expected: target_symbol.visibility(),
-                        actual: edge.visibility(),
-                    });
-                }
             }
         }
         InterfaceSymbolReference::Dependency { dependency, key } => {
@@ -199,13 +185,9 @@ fn validate_export_target(
             if key.package_identity() != reference.package() {
                 return Err(PackageInterfaceSurfaceBuildError::DependencyKeyPackageMismatch(*dependency));
             }
-
-            if edge.kind() == ExportedLookupKind::Direct {
-                return Err(PackageInterfaceSurfaceBuildError::InvalidDirectExportTarget(edge.owner()));
-            }
         }
         InterfaceSymbolReference::CompilerKnown(_) => {
-            return Err(PackageInterfaceSurfaceBuildError::InvalidDirectExportTarget(edge.owner()));
+            return Err(PackageInterfaceSurfaceBuildError::CompilerKnownReExport(edge.owner()));
         }
     }
 

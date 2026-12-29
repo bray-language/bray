@@ -591,7 +591,7 @@ const fn diagnostic_section(section: InterfaceSectionTag) -> DiagnosticInterface
         InterfaceSectionTag::Dependencies => DiagnosticInterfaceSection::Dependencies,
         InterfaceSectionTag::SymbolIdentities => DiagnosticInterfaceSection::SymbolIdentities,
         InterfaceSectionTag::Relationships => DiagnosticInterfaceSection::Relationships,
-        InterfaceSectionTag::ExportedLookup => DiagnosticInterfaceSection::ExportedLookup,
+        InterfaceSectionTag::ReExports => DiagnosticInterfaceSection::ReExports,
         InterfaceSectionTag::SemanticRecordDirectory => DiagnosticInterfaceSection::SymbolDirectory,
         InterfaceSectionTag::SemanticTypes => DiagnosticInterfaceSection::SemanticTypes,
         InterfaceSectionTag::Constants => DiagnosticInterfaceSection::Constants,

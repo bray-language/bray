@@ -5,7 +5,7 @@ use crate::relationship::RelationshipIndex;
 use crate::{
     AnySymbolId, ExternalDeclarationIdentity, ExternalSymbolKeyData, ImportedSemanticAddress, ImportedSymbolIdentity,
     ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, MemberEntry,
-    MemberLookupIndex, MemberValidity, SymbolId, SymbolRelationshipKind,
+    MemberLookupIndex, MemberLookupResult, MemberValidity, SymbolId, SymbolRelationshipKind,
 };
 
 use super::snapshot::LocalSymbolIndex;
@@ -35,9 +35,8 @@ pub(super) fn build_imported_symbol_skeleton(
 
     let (relationship_index, provider_subjects) = build_relationships(&inputs, &assigned, &containers)?;
 
-    let lookups = build_lookups(&inputs, &assigned.local_index)?;
-
     let member_indexes = build_member_indexes(&assigned.identities, &relationship_index);
+    let re_exports = build_re_exports(&inputs, &assigned.local_index, &member_indexes)?;
 
     let records =
         super::records::build_records(assigned.identities, &containers, &provider_subjects, &relationship_index)?;
@@ -45,7 +44,7 @@ pub(super) fn build_imported_symbol_skeleton(
     Ok(records.finish(
         assigned.external_index,
         assigned.local_index,
-        lookups,
+        re_exports,
         member_indexes,
         &relationship_index,
     ))
@@ -260,33 +259,37 @@ fn build_relationships(
     Ok((index, provider_subjects))
 }
 
-fn build_lookups(
+fn build_re_exports(
     inputs: &[ImportedSymbolSkeletonInput],
     local_index: &LocalSymbolIndex,
-) -> Result<super::snapshot::ImportedLookups, ImportedSymbolSkeletonBuildError> {
-    let mut lookups = BTreeMap::<_, BTreeMap<_, _>>::new();
+    member_indexes: &BTreeMap<AnySymbolId, MemberLookupIndex<AnySymbolId>>,
+) -> Result<super::snapshot::ImportedReExports, ImportedSymbolSkeletonBuildError> {
+    let mut re_exports = BTreeMap::<_, BTreeMap<_, _>>::new();
 
     for input in inputs {
-        for edge in input.lookups() {
+        for edge in input.re_exports() {
             let owner = lookup_symbol(local_index, ImportedSemanticAddress::new(input.interface(), edge.owner()))?;
             let target = lookup_symbol(local_index, edge.target())?;
 
-            if !matches!(owner, AnySymbolId::Package(_) | AnySymbolId::Module(_)) {
+            if !matches!(owner, AnySymbolId::Module(_)) {
                 return Err(ImportedSymbolSkeletonBuildError::InvalidLookupOwner(owner));
             }
 
-            if lookups
-                .entry(owner)
-                .or_default()
-                .insert(edge.name().clone(), (target, edge.visibility()))
-                .is_some()
-            {
+            let is_declared = member_indexes
+                .get(&owner)
+                .is_some_and(|members| members.lookup(edge.name().as_str()) != MemberLookupResult::NotFound);
+
+            // The names are Arc-backed.
+            let name = edge.name().clone();
+            let entry = (target, edge.visibility());
+
+            if is_declared || re_exports.entry(owner).or_default().insert(name, entry).is_some() {
                 return Err(ImportedSymbolSkeletonBuildError::DuplicateLookupName { owner, name: edge.name().clone() });
             }
         }
     }
 
-    Ok(lookups)
+    Ok(re_exports)
 }
 
 fn build_member_indexes(
@@ -362,11 +365,12 @@ mod tests {
     use std::sync::Arc;
 
     use crate::{
-        ImportedInterfaceId, ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput,
-        InterfaceSymbolId, SymbolRelationship, SymbolRelationshipKind,
+        ImportedInterfaceId, ImportedReExport, ImportedSemanticAddress, ImportedSymbolSkeleton,
+        ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId, SymbolRelationship,
+        SymbolRelationshipKind,
     };
 
-    use super::super::test_support::{build_skeleton, interface_fixture};
+    use super::super::test_support::{build_skeleton, interface_fixture, symbol_name};
 
     #[test]
     fn external_key_assignment_is_deterministic_under_interface_permutations() {
@@ -453,6 +457,30 @@ mod tests {
                 relationship: SymbolRelationshipKind::PackageModule,
                 ..
             })
+        ));
+    }
+
+    #[test]
+    fn a_re_export_cannot_take_the_name_of_a_declaration_of_its_module() {
+        let fixture = interface_fixture(2, "example.package", "run");
+        let interface = fixture.input.interface();
+        let module = InterfaceSymbolId::new(1);
+
+        let input = ImportedSymbolSkeletonInput::new(
+            interface,
+            fixture.input.symbols().clone(),
+            fixture.input.relationships().into(),
+            [ImportedReExport::new(
+                module,
+                symbol_name("run"),
+                ImportedSemanticAddress::new(interface, module),
+                crate::MemberVisibility::Public,
+            )],
+        );
+
+        assert!(matches!(
+            super::build_imported_symbol_skeleton([input]),
+            Err(ImportedSymbolSkeletonBuildError::DuplicateLookupName { name, .. }) if name.as_str() == "run"
         ));
     }
 }

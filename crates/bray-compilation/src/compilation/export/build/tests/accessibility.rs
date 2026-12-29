@@ -825,14 +825,17 @@ fn available_internal_metadata_does_not_root_unused_executable_templates() {
 
     let bundle = super::fixtures::export(&provider);
 
-    assert!(
-        bundle
-            .surface()
-            .exports()
-            .iter()
-            .any(|edge| edge.name().as_str() == "hidden"
-                && edge.visibility() == bray_symbols::MemberVisibility::Internal)
-    );
+    assert!(bundle.surface().symbols().symbols().iter().any(|symbol| {
+        let bray_symbols::ExternalSymbolKeyData::Declaration {
+            identity: bray_symbols::ExternalDeclarationIdentity::Name(name),
+            ..
+        } = symbol.key().data()
+        else {
+            return false;
+        };
+
+        name.as_str() == "hidden" && symbol.visibility() == bray_symbols::MemberVisibility::Internal
+    }));
 
     let dependency = super::fixtures::implementation_dependency(bundle);
 
@@ -877,7 +880,7 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
 
     let proxy_bundle = super::fixtures::export(&proxy);
 
-    let [edge] = proxy_bundle.surface().exports() else {
+    let [edge] = proxy_bundle.surface().re_exports() else {
         panic!("proxy must contain exactly its internal re-export");
     };
 

@@ -2616,7 +2616,7 @@ fn standard_memory_surface_exports_uninitialized_storage() {
         [],
         identity.symbols,
         identity.relationships,
-        identity.exports,
+        identity.re_exports,
     )
     .unwrap_or_else(|error| panic!("standard memory interface surface must build: {error:?}"));
 

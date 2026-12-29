@@ -1436,17 +1436,23 @@ fn execution_guarantees_round_trip_and_reject_result_as_an_entry_guard() {
 
     let checked = original
         .surface()
-        .exports()
+        .symbols()
+        .symbols()
         .iter()
-        .find(|edge| edge.name().as_str() == "checked")
-        .expect("fixture function is exported")
-        .target();
+        .find(|symbol| {
+            matches!(symbol.key().data(), bray_symbols::ExternalSymbolKeyData::Declaration {
+                identity: bray_symbols::ExternalDeclarationIdentity::Name(name),
+                ..
+            } if name.as_str() == "checked")
+        })
+        .map(|symbol| bray_package_interface::InterfaceSymbolReference::Local(symbol.id()))
+        .expect("fixture function has a symbol record");
 
     let mut contracts = decoded.callable_contracts().to_vec();
 
     let index = contracts
         .iter()
-        .position(|contract| contract.owner() == checked)
+        .position(|contract| contract.owner() == &checked)
         .expect("fixture function has a decoded contract");
 
     let mut execution = contracts[index].contract().execution_contract().clone();

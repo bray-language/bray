@@ -17,17 +17,16 @@ use bray_symbols::{
 };
 
 use crate::{
-    ExportLookupInput, ExportRelationshipInput, ExportSymbolInput, ExportSymbolReferenceInput, ExportedLookupKind,
-    InterfaceCallableParameterDefault, InterfaceCallableSignature, InterfaceCheckedTemplate,
-    InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind, InterfaceCheckedTemplateNode,
-    InterfaceCheckedTemplateOperation, InterfaceConstantTerm, InterfaceConstantTermId, InterfaceConstantValue,
-    InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate, InterfaceGenericSubstitution,
-    InterfaceGenericSubstitutionId, InterfaceImplementationRecord, InterfaceLanguageRevision,
-    InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceProductKind, InterfaceSemantics,
-    InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
+    ExportRelationshipInput, ExportSymbolInput, InterfaceCallableParameterDefault, InterfaceCallableSignature,
+    InterfaceCheckedTemplate, InterfaceCheckedTemplateBehavior, InterfaceCheckedTemplateInputKind,
+    InterfaceCheckedTemplateNode, InterfaceCheckedTemplateOperation, InterfaceConstantTerm, InterfaceConstantTermId,
+    InterfaceConstantValue, InterfaceConstantValueId, InterfaceConstantValueKind, InterfaceDeclarationTemplate,
+    InterfaceGenericSubstitution, InterfaceGenericSubstitutionId, InterfaceImplementationRecord,
+    InterfaceLanguageRevision, InterfacePredicateDefinition, InterfaceProductIdentity, InterfaceProductKind,
+    InterfaceSemantics, InterfaceSymbolReference, InterfaceTargetPropertyDependency, InterfaceTraitApplication,
     InterfaceTraitApplicationId, InterfaceType, InterfaceTypeId, InterfaceTypeRepresentation,
-    PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface, SymbolRelationshipKind,
-    build_package_interface_surface, encode_package_interface,
+    PackageInterfaceExportBundle, PackageInterfaceIdentity, PackageInterfaceSurface, ReExportInput,
+    SymbolRelationshipKind, build_package_interface_surface, encode_package_interface,
 };
 
 /// A wire tag that no format assigns, and the largest number that takes one byte.
@@ -170,36 +169,7 @@ fn package_interface_export_bundle_for(
             required_predicate,
             defined_predicate,
         ],
-        [
-            ExportLookupInput::new(
-                ExternalSymbolKey::package(package.clone()),
-                symbol_name("templates"),
-                ExportedLookupKind::Direct,
-                ExportSymbolReferenceInput::Local(module.clone()),
-                bray_symbols::MemberVisibility::Public,
-            ),
-            ExportLookupInput::new(
-                module.clone(),
-                symbol_name("Record"),
-                ExportedLookupKind::Direct,
-                ExportSymbolReferenceInput::Local(structure.clone()),
-                bray_symbols::MemberVisibility::Public,
-            ),
-            ExportLookupInput::new(
-                module.clone(),
-                symbol_name("run"),
-                ExportedLookupKind::Direct,
-                ExportSymbolReferenceInput::Local(function.clone()),
-                bray_symbols::MemberVisibility::Public,
-            ),
-            ExportLookupInput::new(
-                module,
-                symbol_name("RecordContract"),
-                ExportedLookupKind::Direct,
-                ExportSymbolReferenceInput::Local(implementation.clone()),
-                bray_symbols::MemberVisibility::Public,
-            ),
-        ],
+        [],
     );
 
     let template_owner = surface
@@ -243,7 +213,7 @@ pub(crate) fn identity_surface(
     package: PackageIdentity,
     product: InterfaceProductIdentity,
     symbols: impl IntoIterator<Item = ExternalSymbolKey>,
-    exports: impl IntoIterator<Item = ExportLookupInput>,
+    exports: impl IntoIterator<Item = ReExportInput>,
 ) -> PackageInterfaceSurface {
     let (keys, records) = public_symbol_records(&package, symbols);
 

@@ -82,17 +82,17 @@ impl SymbolRelationship {
     }
 }
 
-/// One exported ordinary-name edge with the interface that defines its target.
+/// One name that a module exports for a declaration of another module, with the interface that defines the declaration.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct ImportedLookupEdge {
+pub struct ImportedReExport {
     owner: InterfaceSymbolId,
     name: SymbolName,
     target: ImportedSemanticAddress,
     visibility: MemberVisibility,
 }
 
-impl ImportedLookupEdge {
-    /// Creates one imported ordinary-name edge.
+impl ImportedReExport {
+    /// Creates one imported re-export.
     pub const fn new(
         owner: InterfaceSymbolId,
         name: SymbolName,
@@ -102,12 +102,12 @@ impl ImportedLookupEdge {
         Self { owner, name, target, visibility }
     }
 
-    /// Returns the interface-local lookup owner.
+    /// Returns the module that exports the name.
     pub const fn owner(&self) -> InterfaceSymbolId {
         self.owner
     }
 
-    /// Returns the exported ordinary name.
+    /// Returns the exported name.
     pub const fn name(&self) -> &SymbolName {
         &self.name
     }
@@ -129,7 +129,7 @@ pub struct ImportedSymbolSkeletonInput {
     interface: ImportedInterfaceId,
     symbols: ImportedPackageIdentitySurface,
     relationships: Arc<[SymbolRelationship]>,
-    lookups: Arc<[ImportedLookupEdge]>,
+    re_exports: Arc<[ImportedReExport]>,
 }
 
 impl ImportedSymbolSkeletonInput {
@@ -138,13 +138,13 @@ impl ImportedSymbolSkeletonInput {
         interface: ImportedInterfaceId,
         symbols: ImportedPackageIdentitySurface,
         relationships: Arc<[SymbolRelationship]>,
-        lookups: impl IntoIterator<Item = ImportedLookupEdge>,
+        re_exports: impl IntoIterator<Item = ImportedReExport>,
     ) -> Self {
         Self {
             interface,
             symbols,
             relationships,
-            lookups: shared_slice(lookups),
+            re_exports: shared_slice(re_exports),
         }
     }
 
@@ -163,24 +163,24 @@ impl ImportedSymbolSkeletonInput {
         &self.relationships
     }
 
-    /// Returns exported ordinary-name edges.
-    pub fn lookups(&self) -> &[ImportedLookupEdge] {
-        &self.lookups
+    /// Returns the names that modules export for declarations of other modules.
+    pub fn re_exports(&self) -> &[ImportedReExport] {
+        &self.re_exports
     }
 }
 
 #[cfg(test)]
 mod tests {
     use crate::{
-        ImportedInterfaceId, ImportedLookupEdge, ImportedSemanticAddress, ImportedSymbolSkeletonInput,
-        InterfaceSymbolId, SymbolRelationship, SymbolRelationshipKind,
+        ImportedInterfaceId, ImportedReExport, ImportedSemanticAddress, ImportedSymbolSkeletonInput, InterfaceSymbolId,
+        SymbolRelationship, SymbolRelationshipKind,
     };
 
-    use super::super::test_support::{interface_fixture, symbol_name};
+    use super::super::test_support::{interface_fixture_with_lookup, symbol_name};
 
     #[test]
     fn construction_inputs_preserve_typed_relationship_and_lookup_contracts() {
-        let fixture = interface_fixture(6, "example.package", "run");
+        let fixture = interface_fixture_with_lookup(6, "example.package", ["api"], "run", "renamed");
 
         assert_eq!(fixture.input.interface(), ImportedInterfaceId::new(6));
 
@@ -205,10 +205,10 @@ mod tests {
         );
 
         assert_eq!(
-            fixture.input.lookups(),
-            [ImportedLookupEdge::new(
+            fixture.input.re_exports(),
+            [ImportedReExport::new(
                 InterfaceSymbolId::new(1),
-                symbol_name("run"),
+                symbol_name("renamed"),
                 ImportedSemanticAddress::new(ImportedInterfaceId::new(6), InterfaceSymbolId::new(2)),
                 crate::MemberVisibility::Public,
             )]
@@ -221,6 +221,6 @@ mod tests {
 
         assert_send_sync::<ImportedSymbolSkeletonInput>();
         assert_send_sync::<SymbolRelationship>();
-        assert_send_sync::<ImportedLookupEdge>();
+        assert_send_sync::<ImportedReExport>();
     }
 }

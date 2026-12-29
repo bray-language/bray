@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_symbols::{
-    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedLookupEdge, ImportedSemanticAddress,
+    AnySymbolId, ExternalSymbolKey, ImportedInterfaceId, ImportedReExport, ImportedSemanticAddress,
     ImportedSymbolSkeleton, ImportedSymbolSkeletonBuildError, ImportedSymbolSkeletonInput, InterfaceSymbolId,
     PackageIdentity,
 };
@@ -110,7 +110,7 @@ pub enum ImportedSymbolConstructionError {
         /// Missing stable external identity.
         key: ExternalSymbolKey,
     },
-    /// An exported lookup attempted to project a compiler-known symbol.
+    /// A re-export targets a compiler-known symbol.
     CompilerKnownExportTarget {
         /// Interface attempting the invalid export.
         importing: ImportedInterfaceId,
@@ -245,12 +245,12 @@ fn construction_input(
 ) -> Result<ImportedSymbolSkeletonInput, ImportedSymbolConstructionError> {
     let lookups = loaded
         .surface()
-        .exports()
+        .re_exports()
         .iter()
         .map(|edge| {
             let target = lookup_target(loaded, package_index, edge.target())?;
 
-            Ok(ImportedLookupEdge::new(
+            Ok(ImportedReExport::new(
                 edge.owner(),
                 edge.name().clone(),
                 target,
@@ -335,8 +335,8 @@ mod tests {
     };
     use crate::test_support::package_version;
     use crate::{
-        DependencyInterfaceId, ExportedLookupEdge, ExportedLookupKind, InterfaceContentHash, InterfaceDependency,
-        InterfaceProductIdentity, InterfaceProductKind, InterfaceSymbolReference, PackageInterfaceIdentity,
+        DependencyInterfaceId, InterfaceContentHash, InterfaceDependency, InterfaceProductIdentity,
+        InterfaceProductKind, InterfaceReExport, InterfaceSymbolReference, PackageInterfaceIdentity,
         PackageInterfaceSurface, SymbolRelationship, SymbolRelationshipKind,
     };
 
@@ -581,14 +581,9 @@ mod tests {
         }
 
         let exports = export.into_iter().map(|(name, target)| {
-            ExportedLookupEdge::new(
+            InterfaceReExport::new(
                 InterfaceSymbolId::new(1),
                 symbol_name(name),
-                if matches!(target, InterfaceSymbolReference::Local(_)) {
-                    ExportedLookupKind::Direct
-                } else {
-                    ExportedLookupKind::ReExport
-                },
                 target,
                 bray_symbols::MemberVisibility::Public,
             )
