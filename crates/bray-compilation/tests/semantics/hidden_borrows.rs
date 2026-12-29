@@ -127,13 +127,6 @@ fn an_implementation_cannot_store_a_borrow_behind_one_that_its_trait_hides() {
              }",
             "self.first[1] = moved",
         ),
-        // Memory that the destination owns can hold borrows, which could end up in guarded storage of the value.
-        (
-            "struct Names { items: core.memory.OwnedPointer<&u32>; }
-             impl &V(Render<Names>) with(V: Render<Names>)
-             { func render(pos destination: &mut Names) { self.*(Render<Names>).render(destination); } }",
-            "self.*(Render<Names>).render(destination)",
-        ),
     ] {
         assert_hidden(declarations, &[store]);
     }
@@ -180,15 +173,196 @@ fn an_implementation_can_store_what_generic_code_sees_or_what_holds_no_borrow() 
          struct Attacher {}
          impl Attacher(Attach<&u32>)
          { func attach(pos cell: &mut Cell<&u32>, pos holder: Holder<&u32>) { cell.item = holder.item; } }",
-        // Nobody lends the memory that the destination owns, and the bytes in it hold no borrow.
-        "struct Text { bytes: core.memory.OwnedPointer<u8>; mut count: usize; }
-         impl &V(Render<Text>) with(V: Render<Text>)
-         { func render(pos destination: &mut Text) { self.*(Render<Text>).render(destination); } }",
         // This function doesn't implement a trait member, so its callers see its types.
         "struct Holder { node: &mut Node; other: &mut Node; }
          func link(pos holder: Holder) { holder.node.link = &holder.other.value; }",
     ] {
         assert_hidden(declarations, &[]);
+    }
+}
+
+/// Guarded storage for a borrow, and functions that store one there.
+const SLOT: &str = r#"
+    struct Slot { link: core.memory.Guarded<(&u32)?>; }
+
+    func put(pos slot: &Slot, pos link: (&u32)?) {}
+    func put_from(pos slot: &Slot, pos node: &mut Node) {}
+"#;
+
+#[test]
+fn a_borrow_inside_one_lent_value_stays_out_of_another_one_that_hides_its_guarded_storage() {
+    for (declarations, store) in [
+        (
+            "impl Slot(Render<Node>) { func render(pos destination: &mut Node) { put(&self, destination.link); } }",
+            "put(&self, destination.link)",
+        ),
+        (
+            "impl Slot(Render<Node>) { func render(pos destination: &mut Node) { put_from(&self, destination); } }",
+            "put_from(&self, destination)",
+        ),
+        // The value that the borrow comes from can be lent in any way, and the declaration can show its type.
+        (
+            "trait Watch { func watch(pos node: &Node); }
+             impl Slot(Watch) { func watch(pos node: &Node) { put(&self, node.link); } }",
+            "put(&self, node.link)",
+        ),
+        (
+            "trait Follow<S> { mut func follow(pos slot: &S); }
+             impl Node(Follow<Slot>) { mut func follow(pos slot: &Slot) { put(slot, self.link); } }",
+            "put(slot, self.link)",
+        ),
+        // A callable in the value can store the borrow.
+        (
+            "struct Handler { action: &func(pos slot: &Slot, pos node: &mut Node); slot: Slot; }
+             impl Handler(Render<Node>)
+             { func render(pos destination: &mut Node) { self.action.*(&self.slot, destination); } }",
+            "self.action.*(&self.slot, destination)",
+        ),
+        // The guarded storage can lie behind a borrow inside the other value.
+        (
+            "struct Holder<T> { slot: &T; }
+             trait Fill<T> { func fill(pos holder: &mut Holder<T>, pos node: &Node); }
+             struct Filler {}
+             impl Filler(Fill<Slot>)
+             { func fill(pos holder: &mut Holder<Slot>, pos node: &Node) { put(holder.slot, node.link); } }",
+            "put(holder.slot, node.link)",
+        ),
+        // A generic function has the same limit, whichever trait member it stores the borrow with.
+        (
+            "struct Holder<T> { slot: &T; }
+             trait Take<E> { func take(pos item: E); }
+             func hand_on<T>(pos holder: &Holder<T>, pos node: &Node) with(T: Take<(&u32)?>)
+             { holder.slot.take(node.link); }",
+            "holder.slot.take(node.link)",
+        ),
+    ] {
+        assert_hidden(&format!("{SLOT}{declarations}"), &[store]);
+    }
+}
+
+#[test]
+fn generic_code_can_hand_on_a_value_with_borrows_and_one_of_a_hidden_type() {
+    for declarations in [
+        "impl &V(Render<D>) with(V: Render<D>)
+         { func render(pos destination: &mut D) { self.*(Render<D>).render(destination); } }",
+        // A function or a struct in between makes no difference.
+        "func forward<V, D>(pos value: &V, pos destination: &mut D) with(V: Render<D>)
+         { value.*(Render<D>).render(destination); }
+         impl &V(Render<D>) with(V: Render<D>)
+         { func render(pos destination: &mut D) { forward<V, D>(self, destination); } }",
+        "struct Writer<D> { destination: &mut D; mut count: u32; }
+         impl Writer<D>
+         {
+             mut func write<V>(pos value: &V) -> unit with(V: Render<D>)
+             { value.*(Render<D>).render(self.destination); }
+         }
+         impl (A, B)(Render<D>) with(A: Render<D>, B: Render<D>)
+         {
+             func render(pos destination: &mut D)
+             {
+                 let mut writer: Writer<D> = { destination = destination, count = 0 };
+
+                 writer.write<A>(&self.0);
+                 writer.write<B>(&self.1);
+             }
+         }",
+        // One borrowed value of two is compared with a third.
+        "struct Two<V> { first: V; second: V; }
+         impl Two<V> { func pick(pos other: &V) -> &V { return other; } }
+         impl Two<V>(Equatable<Two<V>>) with(V: Equatable<V>)
+         {
+             func equals(pos rhs: &Two<V>) -> bool
+             {
+                 let picked = rhs.pick(&self.first);
+
+                 return picked.* == picked.* && picked.* == self.second;
+             }
+         }",
+        // A call that replaces one borrow stores nothing behind it.
+        "struct Holder<T> { mut item: &T; }
+         func replace<T>(pos holder: &mut Holder<T>, pos item: &T) { holder.item = item; }
+         func last<T>(pos first: &T, pos second: &T) -> Holder<T>
+         {
+             let mut holder: Holder<T> = { item = first };
+
+             replace<T>(&mut holder, second);
+
+             return holder;
+         }",
+        // Two values go to one destination, which could store its own borrows behind those that it got.
+        "struct Writer<D> { destination: &mut D; }
+         impl Writer<D>
+         {
+             mut func write_entry<K, V>(pos key: &K, pos value: &V) -> unit with(K: Render<D>, V: Render<D>)
+             {
+                 key.render(&mut self.destination.*);
+                 value.render(&mut self.destination.*);
+             }
+         }",
+        // The value brings the borrow itself, or the declaration shows where it can get.
+        "impl Slot(Sink<&u32>) { mut func put(pos item: &u32) { app.put(&self, item); } }
+         trait Take<E> { func take(pos item: E); }
+         impl Slot(Take<&u32>) { func take(pos item: &u32) { put(&self, item); } }",
+        "trait Fill { func fill(pos slot: &Slot, pos node: &mut Node); }
+         struct Filler {}
+         impl Filler(Fill) { func fill(pos slot: &Slot, pos node: &mut Node) { put(slot, node.link); } }",
+    ] {
+        assert_hidden(&format!("{SLOT}{declarations}"), &[]);
+    }
+}
+
+#[test]
+fn a_caller_can_change_what_a_value_borrowed_before_a_generic_call() {
+    const FUNCTIONS: &str = r#"
+        impl Slot(Render<Node>) { func render(pos destination: &mut Node) {} }
+
+        func render_both<V, D>(pos value: &V, pos destination: &mut D) with(V: Render<D>)
+        {
+            value.*(Render<D>).render(destination);
+        }
+
+        func apply<V>(pos value: &V, pos node: &mut Node, pos action: &func(pos value: &V, pos node: &mut Node))
+        {
+            action.*(value, node);
+        }
+
+        func store(pos value: &Slot, pos node: &mut Node) { put(value, node.link); }
+    "#;
+
+    for (call, conflicts) in [
+        ("slot(Render<Node>).render(&mut node);", &[][..]),
+        ("render_both<Slot, Node>(&slot, &mut node);", &[]),
+        ("let shown: &view Render<Node> = &slot; shown.render(&mut node);", &[]),
+        // The callable knows what the type parameter stands for.
+        ("apply<Slot>(&slot, &mut node, &store);", &["number"]),
+    ] {
+        let expected = conflicts
+            .iter()
+            .map(|text| (DiagnosticKind::CheckingConflictingBorrow, (*text).to_owned()))
+            .collect::<Vec<_>>();
+
+        let main = format!(
+            "func main()
+             {{
+                 let mut number: u32 = 1;
+                 let slot = Slot {{ link = core.memory.guarded<(&u32)?>(none) }};
+
+                 {{
+                     let mut node: Node = {{ link = &number, value = 2 }};
+
+                     {call}
+                 }}
+
+                 number = 2;
+                 put(&slot, none);
+             }}"
+        );
+
+        assert_eq!(
+            source_errors(&format!("{DECLARATIONS}{SLOT}{FUNCTIONS}{main}")),
+            expected,
+            "{call}"
+        );
     }
 }
 
@@ -206,9 +380,10 @@ fn the_error_suggests_what_fits_the_types_of_the_value_and_the_storage() {
         ),
         // Only an item of an unknown type can take in the borrow.
         (
-            "struct Pair<E> { left: &E; right: &E; }
-             trait Merge<Rhs> { func merge(pos other: &Rhs); }
-             impl Pair<E>(Copying) with(E: Merge<E>) { mut func copy_part() { self.left(Merge<E>).merge(self.right); } }",
+            "struct Pair<E> { left: &E; right: E; }
+             trait Merge<Rhs> { func merge(pos other: Rhs); }
+             impl Pair<E>(Copying) with(E: Merge<E>, E: Copyable)
+             { mut func copy_part() { self.left(Merge<E>).merge(self.right); } }",
             DiagnosticNoteKind::StateSelfContainedOrOwnStorage,
         ),
     ] {

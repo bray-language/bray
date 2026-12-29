@@ -677,6 +677,7 @@ mod tests {
         let expected = [
             "StandardBooleanFormat",
             "StandardBooleanHashable",
+            "StandardBorrowFormat",
             "StandardC128Format",
             "StandardC256Format",
             "StandardC32Format",

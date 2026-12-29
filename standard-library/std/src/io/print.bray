@@ -73,16 +73,6 @@ impl PrintSinkFormatting = PrintSink(std.format.Sink)
     }
 }
 
-/// A borrow prints like the value that it reaches.
-impl PrintBorrowFormat = &Value(std.format.Format<PrintSink>)
-    with(Value: std.format.Format<PrintSink>)
-{
-    func format(pos destination: &mut PrintSink, pos options: &std.format.Options) -> Result<unit, never>
-    {
-        return self.*(std.format.Format<PrintSink>).format(destination, options);
-    }
-}
-
 // The functions below don't depend on the printed type, so a program links them instead of compiling them again.
 
 internal func write_to_output(pos sink: &mut PrintSink, line_ending: string) -> Result<unit, IoError>

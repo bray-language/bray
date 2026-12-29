@@ -88,6 +88,16 @@ impl ArrayFormat = [T; N](Format<Destination>)
     }
 }
 
+/// A borrow is written like the value that it reaches.
+impl BorrowFormat = &Value(Format<Destination>)
+    with(Value: Format<Destination>, Destination: Sink)
+{
+    func format(pos destination: &mut Destination, pos options: &Options) -> Result<unit, Destination(Sink).Failure>
+    {
+        return self.*(Format<Destination>).format(destination, options);
+    }
+}
+
 impl NullableFormat = T?(Format<Destination>)
     with(T: Format<Destination>, Destination: Sink)
 {

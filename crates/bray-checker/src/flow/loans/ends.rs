@@ -11,7 +11,7 @@ use super::super::dataflow::{BodyLocation, ForwardResults};
 use super::super::facts::BodyFacts;
 use super::super::initialization::{InitializationAnalysis, InitializationState, InitializationStatus};
 use super::analysis::LoanAnalysis;
-use super::declared::{DeclaredInputs, EndChanges, InputBorrows, StoredBorrows};
+use super::declared::{ClosedStorage, DeclaredInputs, EndChanges, InputBorrows, StoredBorrows};
 use super::handed::HandedInput;
 use super::state::LoanState;
 
@@ -121,6 +121,7 @@ impl LoanAnalysis<'_> {
             leads_to_stored: false,
             stores_behind: true,
             moves_whole: false,
+            closed: ClosedStorage::default(),
         };
 
         self.hand_over(state, [input].into_iter(), None, &[], None);

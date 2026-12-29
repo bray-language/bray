@@ -217,6 +217,16 @@ impl LoanState {
         }
     }
 
+    /// Records which of the borrows in `stored` were inside one input and get into another one that `target` borrows,
+    /// although callers count on it that the body doesn't store them there.
+    pub(super) fn note_kept_out(&mut self, loans: &Loans<'_>, stored: &DenseSet<LoanId>, target: LoanId) {
+        if let Some(unseen) = &mut self.unseen {
+            let kept_out = stored.iter().filter(|loan| loans.is_kept_out(*loan, target));
+
+            kept_out.for_each(|loan| unseen.hidden.insert(loan));
+        }
+    }
+
     /// Returns the loans that the body, or a callee for it, may have stored in storage of a caller or of the program.
     pub(in crate::flow) const fn stored_outside(&self) -> &DenseSet<LoanId> {
         &self.stored_outside
@@ -665,6 +675,7 @@ impl LoanState {
             }
 
             self.note_unseen(loans, &written.own, loan);
+            self.note_kept_out(loans, &written.own, loan);
 
             if loans.is_outside(loan) {
                 self.stored_outside

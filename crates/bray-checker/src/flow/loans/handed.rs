@@ -3,7 +3,7 @@ use bray_ir::{MirOperand, MirOperationId};
 use super::super::dense::DenseSet;
 use super::super::writes::WriteSet;
 use super::analysis::LoanAnalysis;
-use super::declared::{BorrowRules, DeclaredIsolation, InputBorrows, StoredBorrows};
+use super::declared::{BorrowRules, ClosedStorage, DeclaredIsolation, InputBorrows, StoredBorrows};
 use super::held::Held;
 use super::model::LoanId;
 use super::places::Loans;
@@ -24,6 +24,8 @@ pub(super) struct HandedInput<'operand> {
     pub(super) stores_behind: bool,
     /// Whether the code can only move or end the values with the borrows that are already inside the input, each as a whole.
     pub(super) moves_whole: bool,
+    /// Where in the input the code stores no borrow that was already inside another value that it is lent.
+    pub(super) closed: ClosedStorage,
 }
 
 /// The loans that other code gets from the body.
@@ -58,10 +60,14 @@ struct HandedOver {
     own: DenseSet<LoanId>,
     /// Whether the input is a borrow that is only lent to the callee.
     is_lent: bool,
+    /// Whether the callee can store the lent borrow.
+    stores_lent: bool,
     /// Whether the callee can store a borrow behind the borrows that are already inside the input.
     stores_behind: bool,
     /// Whether the callee can only move or end the values with borrows inside the input as a whole.
     moves_whole: bool,
+    /// Where in the input the callee stores no borrow that was already inside another value that it is lent.
+    closed: ClosedStorage,
     /// Whether the input can hold more than one borrow.
     holds_several: bool,
     /// The loans that the callee may store in what it can change.
@@ -237,8 +243,10 @@ impl LoanAnalysis<'_> {
                 position,
                 own,
                 is_lent: matches!(borrows, InputBorrows::Lent { .. }),
+                stores_lent: matches!(borrows, InputBorrows::Lent { stored: true, .. }),
                 stores_behind: input.stores_behind,
                 moves_whole: input.moves_whole,
+                closed: input.closed,
                 holds_several: (self.loans.rules.holds_several)(ty),
                 passed_on: stored.unwrap_or(passed_on),
                 several,
@@ -279,6 +287,18 @@ impl LoanAnalysis<'_> {
         }
 
         Some(behind)
+    }
+}
+
+impl HandedOver {
+    /// Returns whether the callee stores nothing in what a loan borrows that was already inside another value that it is
+    /// lent.
+    fn is_closed(&self, written: LoanId) -> bool {
+        if self.is_lent && self.own.contains(written) {
+            self.closed.value
+        } else {
+            self.closed.behind
+        }
     }
 }
 
@@ -356,7 +376,21 @@ impl LoanState {
                         .filter(|written| takes_in.contains(*written));
 
                     for written in takes_in {
+                        // The lent borrow itself can still get there.
+                        if from.is_lent
+                            && source != target
+                            && into.is_closed(written)
+                            && !(from.stores_lent && from.own.contains(loan))
+                        {
+                            continue;
+                        }
+
                         self.note_unseen(loans, &held, written);
+
+                        // A borrow can move within the value that it was already inside.
+                        if source != target || !into.is_lent || !into.own.contains(written) {
+                            self.note_kept_out(loans, &held, written);
+                        }
 
                         // The caller knows only one borrow here, so it can't tell that one part of it got into another.
                         if is_split

@@ -1,6 +1,12 @@
 catalog recognized_standard_library revision 1;
 
 scope StandardFormat at std.format {
+    declaration StandardBorrowFormat {
+        identity name BorrowFormat;
+
+        surface { impl BorrowFormat = &Value(Format<Destination>) {} }
+    }
+
     declaration StandardBooleanFormat {
         identity name BooleanFormat;
 

@@ -69,7 +69,10 @@ pub(super) enum Content {
     ChangeablePlace,
     /// Guarded storage whose content has what `targets` looks for, in the value or behind any borrow in it. Code that
     /// gets the value can change the content even behind a shared borrow.
-    Guarded,
+    Guarded {
+        /// Whether a type that the body doesn't know can have such storage.
+        unknown: bool,
+    },
     /// Atomic or guarded storage, in the value or behind any borrow in it. Code that gets only a shared borrow of the
     /// value can still change it.
     SharedChange,
@@ -312,6 +315,24 @@ impl TypeContents {
         Self::guarded(Self::borrows())
     }
 
+    /// Answers whether a type itself shows guarded storage that can take in a borrow, in a value of the type or behind any
+    /// borrow in it.
+    pub(in crate::compilation::lowering) fn shown_guards() -> Self {
+        Self {
+            content: Content::Guarded { unknown: false },
+            ..Self::guarded_borrows()
+        }
+    }
+
+    /// Answers whether code that gets a value can store a borrow behind a borrow that the type of the value shows, without
+    /// counting guarded storage in types that the declaration doesn't know.
+    pub(in crate::compilation::lowering) fn wholly_shown_stores() -> Self {
+        Self {
+            guarded: Some(Box::new(Self::shown_guards())),
+            ..Self::shown_stores()
+        }
+    }
+
     /// A search for what code can change behind the borrows in a value: through a mutable borrow, or in guarded storage
     /// behind any borrow.
     fn changing(content: Content, targets: Self) -> Self {
@@ -325,7 +346,7 @@ impl TypeContents {
     fn guarded(targets: Self) -> Self {
         Self {
             targets: Some(Box::new(targets)),
-            ..Self::of(Content::Guarded)
+            ..Self::of(Content::Guarded { unknown: true })
         }
     }
 
