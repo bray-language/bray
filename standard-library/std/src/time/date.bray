@@ -67,7 +67,7 @@ struct Date
 
     internal static func parse_string(pos text: &string) -> Result<Date, ParseError>
     {
-        return Date.parse_slice(text.as_slice());
+        return Self.parse_slice(text.as_slice());
     }
 
     internal static func parse_slice(pos text: std.string.TextSlice) -> Result<Date, ParseError>

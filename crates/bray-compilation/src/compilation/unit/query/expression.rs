@@ -130,7 +130,7 @@ impl ExpressionCheck<'_, '_> {
         known: &SelectedOperations,
         is_reported: bool,
     ) -> Result<(DiagnosticResult<CheckedExpressionSemantics>, SelectedOperations), FactQueryError> {
-        let sites = self.sites(request);
+        let sites = self.sites(request)?;
         let mut selected = sites.select(known);
 
         self.select_members_of_known_values(variables, &sites, &mut selected)?;
@@ -439,14 +439,17 @@ impl ExpressionCheck<'_, '_> {
         Ok((sources, diagnostics))
     }
 
-    fn sites(&self, request: CheckerUnitView<'_, CompilationCheckerContext<'_>>) -> ExpressionSites {
+    fn sites(
+        &self,
+        request: CheckerUnitView<'_, CompilationCheckerContext<'_>>,
+    ) -> Result<ExpressionSites, FactQueryError> {
         let unit = request.unit();
         let mut sites = ExpressionSites::default();
 
         for (id, expression) in unit.view().expressions_in(request.outermost_node()) {
             sites.all.push(id);
 
-            if is_operation(self.binding_context, unit, id, expression) {
+            if is_operation(self.binding_context, unit, id, expression)? {
                 sites.operations.push(id);
             }
 
@@ -466,7 +469,7 @@ impl ExpressionCheck<'_, '_> {
             }
         }
 
-        sites
+        Ok(sites)
     }
 }
 

@@ -303,6 +303,7 @@ fn reads_no_entry_state(context: &CompilationBindingContext<'_>, guard: BoundUni
                 BoundExpression::Name(name) => match name.target() {
                     BoundReferenceTarget::Surface(symbol) => symbol,
                     BoundReferenceTarget::Entry(_) => return Ok(false),
+                    BoundReferenceTarget::SelfType(_) => continue,
                     local @ BoundReferenceTarget::Local(_) => {
                         if inputs.contains(&local) {
                             return Ok(false);

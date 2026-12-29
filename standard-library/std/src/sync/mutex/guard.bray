@@ -17,7 +17,7 @@ struct MutexGuard<T>
     predicate settled(guard: &MutexGuard<T>) = !guard.changing;
 
     trusted finalize() -> Result<unit, LockError>
-        when(MutexGuard<T>.settled(guard = &self))
+        when(Self.settled(guard = &self))
         {
             executes(pure, total)
             ensures(result matches Ok(_))
@@ -91,7 +91,7 @@ struct MutexGuard<T>
 
     /// Finishes the change to the value.
     mut func keep()
-        ensures(MutexGuard<T>.settled(guard = &self))
+        ensures(Self.settled(guard = &self))
         executes(confined, total)
         writes(self)
     {
@@ -100,6 +100,6 @@ struct MutexGuard<T>
 
     /// Ends the access.
     consume func unlock()
-        requires(MutexGuard<T>.settled(guard = &self))
+        requires(Self.settled(guard = &self))
         executes(total) {}
 }

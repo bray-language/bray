@@ -98,6 +98,7 @@ fn is_simple_condition(condition: &ExpressionSyntax) -> bool {
     for token in condition.tokens() {
         match token.kind() {
             SyntaxKind::IdentifierToken
+            | SyntaxKind::SelfTypeKeyword
             | SyntaxKind::SelfValueKeyword
             | SyntaxKind::TrueKeyword
             | SyntaxKind::FalseKeyword => saw_value = true,

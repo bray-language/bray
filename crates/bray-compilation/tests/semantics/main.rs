@@ -142,6 +142,7 @@ mod same_storage;
 mod scalar_target;
 mod scope_ends;
 mod scoped_borrows;
+mod self_expressions;
 mod sequence_and_nullable;
 mod sequence_iteration;
 mod several_refinements;

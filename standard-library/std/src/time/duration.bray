@@ -45,7 +45,7 @@ struct Duration
     {
         if let ?(seconds, nanoseconds) = moved_forward(self.whole_seconds, nanoseconds = self.subsecond, by = other)
         {
-            return Duration(seconds, nanoseconds = nanoseconds);
+            return Self(seconds, nanoseconds = nanoseconds);
         }
 
         return none;
@@ -56,7 +56,7 @@ struct Duration
     {
         if let ?(seconds, nanoseconds) = moved_back(self.whole_seconds, nanoseconds = self.subsecond, by = other)
         {
-            return Duration(seconds, nanoseconds = nanoseconds);
+            return Self(seconds, nanoseconds = nanoseconds);
         }
 
         return none;

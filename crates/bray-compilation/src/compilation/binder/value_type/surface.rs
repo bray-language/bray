@@ -528,7 +528,7 @@ impl DeclaredValueTypeBinding<'_> {
                 return self.bind_enclosing_constant_type(constant);
             }
             BoundReferenceTarget::Entry(input) => return self.bind_reference_type(input.into()),
-            BoundReferenceTarget::Local(_) => return Ok(()),
+            BoundReferenceTarget::Local(_) | BoundReferenceTarget::SelfType(_) => return Ok(()),
         };
 
         let template = match symbol {

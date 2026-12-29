@@ -173,6 +173,7 @@ access-expression =
 access-root-expression =
       identifier [ "." "self" ]
     | "self"
+    | "Self"
     | internal-access-expression
     | grouped-access-expression ;
 

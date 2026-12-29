@@ -63,7 +63,8 @@ where
                 ));
             }
             BoundReferenceTarget::Local(AnyLocalSymbolId::Constant(_) | AnyLocalSymbolId::AnonymousCallable(_))
-            | BoundReferenceTarget::Surface(_) => None,
+            | BoundReferenceTarget::Surface(_)
+            | BoundReferenceTarget::SelfType(_) => None,
         };
 
         match binding {

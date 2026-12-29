@@ -24,7 +24,7 @@ struct Path
     /// Converts text into a path. Returns `none` if the text contains a zero character, which no path can have.
     construct from_string(pos value: &string) -> Self?
     {
-        return Path.from_native(NativeText.from_string(value));
+        return Self.from_native(NativeText.from_string(value));
     }
 
     /// Returns the path in the form that the system uses.

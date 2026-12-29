@@ -39,13 +39,12 @@ pub(super) fn callable_abi_diagnostic(syntax: &impl SourceSyntaxNode, kind: Diag
 }
 
 /// Reports `Self` where no enclosing type, trait or implementation supplies it.
-pub(super) fn self_outside_type_diagnostic(syntax: &impl SourceSyntaxNode) -> Diagnostic {
-    let span = syntax.source().span(syntax.range());
+pub(in crate::binding) fn self_outside_type_diagnostic(source: &SourceSnapshot, reference: TextRange) -> Diagnostic {
+    let span = source.span(reference);
 
     span_diagnostic(span, DiagnosticKind::BindingSelfOutsideType)
         .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
-            syntax.source(),
-            syntax.range(),
+            source, reference,
         )))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
         .with_note(bray_diagnostics::DiagnosticNote::new(
@@ -81,6 +80,15 @@ pub(in crate::binding) fn constant_argument_diagnostic(syntax: &TypeExpressionSy
         DiagnosticKind::BindingGenericArgumentMustBeConstant,
     )
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::GenericArgumentRequiresConstant))
+}
+
+/// Reports generic arguments after `reference`, which isn't the name of a declaration.
+pub(in crate::binding) fn generic_application_diagnostic(source: &SourceSnapshot, reference: TextRange) -> Diagnostic {
+    generic_diagnostic(source, reference, DiagnosticKind::BindingGenericApplicationRequiresName).with_note(
+        bray_diagnostics::DiagnosticNote::new(
+            bray_diagnostics::DiagnosticNoteKind::GenericApplicationRequiresDeclaredName,
+        ),
+    )
 }
 
 pub(super) fn generic_diagnostic(source: &SourceSnapshot, reference: TextRange, kind: DiagnosticKind) -> Diagnostic {

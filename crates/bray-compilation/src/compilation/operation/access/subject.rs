@@ -1,5 +1,5 @@
 use bray_binder::BindingQueryContext;
-use bray_bound_tree::{BoundExpression, BoundExpressionId};
+use bray_bound_tree::{BoundExpression, BoundExpressionId, BoundReferenceTarget};
 use bray_checker::resolve_type_expression_template;
 use bray_diagnostics::DiagnosticBag;
 use bray_symbols::{AnySymbolId, SelfTypeContext, TypeData, TypeId};
@@ -28,8 +28,14 @@ impl Compilation {
             return Ok(types.expression(expression).filter(|ty| !ty.is_recovered()).map(|ty| ty.ty()));
         }
 
-        let bray_bound_tree::BoundReferenceTarget::Surface(symbol) = name.target() else {
-            unreachable!("type qualifier retains a surface declaration");
+        let symbol = match name.target() {
+            BoundReferenceTarget::Surface(symbol) => symbol,
+            BoundReferenceTarget::SelfType(self_type) => {
+                return self.resolve_self_type(context, self_type, diagnostics).map(Some);
+            }
+            BoundReferenceTarget::Local(_) | BoundReferenceTarget::Entry(_) => {
+                unreachable!("a type qualifier is a declaration or `Self`")
+            }
         };
 
         let owner = context
@@ -135,6 +141,21 @@ impl Compilation {
                 _ => return Ok(subjects),
             }
         }
+    }
+
+    /// Returns the type that `Self` stands for in the declarations of `self_type`. In a trait it stays abstract.
+    pub(in crate::compilation) fn resolve_self_type(
+        &self,
+        binding_context: &CompilationBindingContext<'_>,
+        self_type: SelfTypeContext,
+        diagnostics: &mut DiagnosticBag,
+    ) -> Result<TypeId, FactQueryError> {
+        let ty = binding_context
+            .semantic_values()
+            .intern_type(TypeData::ContextualSelf(self_type))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        self.resolve_contextual_self_type(binding_context, ty, diagnostics)
     }
 
     /// Replaces a contextual `Self` with the type it stands for, except in a trait, where `Self` stays abstract.

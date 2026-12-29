@@ -131,7 +131,7 @@ impl BufferedWriter<Sink>
 {
     internal mut func drain_buffered() -> Result<usize, IoError>
         with(Sink: Writer)
-        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
+        ensures(result matches Error(_) || Self.drained(writer = &self))
     {
         let mut committed: usize = 0;
 
@@ -176,7 +176,7 @@ impl BufferedWriter<Sink>
 
     internal mut func flush_buffered() -> Result<unit, IoError>
         with(Sink: Writer)
-        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
+        ensures(result matches Error(_) || Self.drained(writer = &self))
     {
         let committed: usize = try self.drain_buffered();
         let result: Result<unit, IoError> = self.sink.flush();
@@ -226,7 +226,7 @@ impl BufferedWriter<Sink>
 
     internal mut async func drain_buffered_async() -> Result<usize, IoError>
         with(Sink: AsyncWriter)
-        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
+        ensures(result matches Error(_) || Self.drained(writer = &self))
     {
         let mut committed: usize = 0;
 
@@ -271,7 +271,7 @@ impl BufferedWriter<Sink>
 
     internal mut async func flush_buffered_async() -> Result<unit, IoError>
         with(Sink: AsyncWriter)
-        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
+        ensures(result matches Error(_) || Self.drained(writer = &self))
     {
         let committed: usize = try await self.drain_buffered_async();
         let result: Result<unit, IoError> = await self.sink.flush_async();
@@ -383,7 +383,7 @@ impl BufferedWriterSinkWriter = BufferedWriter<Sink>(Writer)
     }
 
     mut func flush() -> Result<unit, IoError>
-        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
+        ensures(result matches Error(_) || Self.drained(writer = &self))
     {
         let result: Result<unit, IoError> = self.flush_buffered();
 
@@ -402,7 +402,7 @@ impl BufferedWriterSinkAsyncWriter = BufferedWriter<Sink>(AsyncWriter)
     }
 
     mut async func flush_async() -> Result<unit, IoError>
-        ensures(result matches Error(_) || BufferedWriter<Sink>.drained(writer = &self))
+        ensures(result matches Error(_) || Self.drained(writer = &self))
     {
         let result: Result<unit, IoError> = await self.flush_buffered_async();
 

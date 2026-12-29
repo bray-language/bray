@@ -30,7 +30,7 @@ trusted predicate library_handle_live(handle: u64);
 
 /// Owns a loaded library, and unloads it at the end.
 struct DynamicLibrary
-    requires(DynamicLibrary.complete(value = &self) || trusted DynamicLibrary.owned(value = &self))
+    requires(Self.complete(value = &self) || trusted Self.owned(value = &self))
 {
     /// The native handle, or `none` when nothing is left to release.
     internal mut handle: u64?;
@@ -62,8 +62,8 @@ struct DynamicLibrary
     predicate complete(value: &DynamicLibrary) = value.handle matches none;
 
     trusted finalize() -> Result<unit, std.ffi.ForeignError>
-        ensures(DynamicLibrary.complete(value = &self))
-        when(DynamicLibrary.complete(value = &self))
+        ensures(Self.complete(value = &self))
+        when(Self.complete(value = &self))
         {
             executes(pure, total)
             ensures(result matches Ok(_))

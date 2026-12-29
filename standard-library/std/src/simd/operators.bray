@@ -10,7 +10,7 @@ impl SimdAdd = Simd<T, N>(Add<Simd<T, N>>)
     const func add(pos rhs: &Simd<T, N>) -> Simd<T, N>
         requires(assert(self.add_fits(rhs), "every result fits its type"))
     {
-        return Simd<T, N>(elements_add<T, N>(self.elements, rhs.elements));
+        return Self(elements_add<T, N>(self.elements, rhs.elements));
     }
 }
 
@@ -21,7 +21,7 @@ impl SimdSubtract = Simd<T, N>(Subtract<Simd<T, N>>)
     const func subtract(pos rhs: &Simd<T, N>) -> Simd<T, N>
         requires(assert(self.subtract_fits(rhs), "every result fits its type"))
     {
-        return Simd<T, N>(elements_subtract<T, N>(self.elements, rhs.elements));
+        return Self(elements_subtract<T, N>(self.elements, rhs.elements));
     }
 }
 
@@ -32,7 +32,7 @@ impl SimdMultiply = Simd<T, N>(Multiply<Simd<T, N>>)
     const func multiply(pos rhs: &Simd<T, N>) -> Simd<T, N>
         requires(assert(self.multiply_fits(rhs), "every result fits its type"))
     {
-        return Simd<T, N>(elements_multiply<T, N>(self.elements, rhs.elements));
+        return Self(elements_multiply<T, N>(self.elements, rhs.elements));
     }
 }
 
@@ -43,7 +43,7 @@ impl SimdBitAnd = Simd<T, N>(BitAnd<Simd<T, N>>)
 
     const func bit_and(pos rhs: &Simd<T, N>) -> Simd<T, N>
     {
-        return Simd<T, N>(elements_bit_and<T, N>(self.elements, rhs.elements));
+        return Self(elements_bit_and<T, N>(self.elements, rhs.elements));
     }
 }
 
@@ -54,7 +54,7 @@ impl SimdBitOr = Simd<T, N>(BitOr<Simd<T, N>>)
 
     const func bit_or(pos rhs: &Simd<T, N>) -> Simd<T, N>
     {
-        return Simd<T, N>(elements_bit_or<T, N>(self.elements, rhs.elements));
+        return Self(elements_bit_or<T, N>(self.elements, rhs.elements));
     }
 }
 
@@ -65,7 +65,7 @@ impl SimdBitXor = Simd<T, N>(BitXor<Simd<T, N>>)
 
     const func bit_xor(pos rhs: &Simd<T, N>) -> Simd<T, N>
     {
-        return Simd<T, N>(elements_bit_xor<T, N>(self.elements, rhs.elements));
+        return Self(elements_bit_xor<T, N>(self.elements, rhs.elements));
     }
 }
 
@@ -77,7 +77,7 @@ impl SimdShiftLeft = Simd<T, N>(ShiftLeft<T>)
     const func shift_left(pos rhs: &T) -> Simd<T, N>
         requires(assert(self.shift_fits(rhs), "the shift count is less than the bit width"))
     {
-        return Simd<T, N>(elements_shift_left<T, N>(self.elements, elements_splat<T, N>(rhs)));
+        return Self(elements_shift_left<T, N>(self.elements, elements_splat<T, N>(rhs)));
     }
 }
 
@@ -89,7 +89,7 @@ impl SimdShiftRight = Simd<T, N>(ShiftRight<T>)
     const func shift_right(pos rhs: &T) -> Simd<T, N>
         requires(assert(self.shift_fits(rhs), "the shift count is less than the bit width"))
     {
-        return Simd<T, N>(elements_shift_right<T, N>(self.elements, elements_splat<T, N>(rhs)));
+        return Self(elements_shift_right<T, N>(self.elements, elements_splat<T, N>(rhs)));
     }
 }
 
@@ -100,7 +100,7 @@ impl SimdBitNot = Simd<T, N>(BitNot)
 
     const func bit_not() -> Simd<T, N>
     {
-        return Simd<T, N>(elements_bit_not<T, N>(self.elements));
+        return Self(elements_bit_not<T, N>(self.elements));
     }
 }
 
@@ -110,7 +110,7 @@ impl SimdR32Divide = Simd<r32, N>(Divide<Simd<r32, N>>)
 
     const func divide(pos rhs: &Simd<r32, N>) -> Simd<r32, N>
     {
-        return Simd<r32, N>(elements_divide<r32, N>(self.elements, rhs.elements));
+        return Self(elements_divide<r32, N>(self.elements, rhs.elements));
     }
 }
 
@@ -120,7 +120,7 @@ impl SimdR64Divide = Simd<r64, N>(Divide<Simd<r64, N>>)
 
     const func divide(pos rhs: &Simd<r64, N>) -> Simd<r64, N>
     {
-        return Simd<r64, N>(elements_divide<r64, N>(self.elements, rhs.elements));
+        return Self(elements_divide<r64, N>(self.elements, rhs.elements));
     }
 }
 
@@ -131,7 +131,7 @@ impl SimdI8Negate = Simd<i8, N>(Negate)
     const func negate() -> Simd<i8, N>
         requires(assert(self.negate_fits(), "every result fits its type"))
     {
-        return Simd<i8, N>(elements_negate<i8, N>(self.elements));
+        return Self(elements_negate<i8, N>(self.elements));
     }
 }
 
@@ -142,7 +142,7 @@ impl SimdI16Negate = Simd<i16, N>(Negate)
     const func negate() -> Simd<i16, N>
         requires(assert(self.negate_fits(), "every result fits its type"))
     {
-        return Simd<i16, N>(elements_negate<i16, N>(self.elements));
+        return Self(elements_negate<i16, N>(self.elements));
     }
 }
 
@@ -153,7 +153,7 @@ impl SimdI32Negate = Simd<i32, N>(Negate)
     const func negate() -> Simd<i32, N>
         requires(assert(self.negate_fits(), "every result fits its type"))
     {
-        return Simd<i32, N>(elements_negate<i32, N>(self.elements));
+        return Self(elements_negate<i32, N>(self.elements));
     }
 }
 
@@ -164,7 +164,7 @@ impl SimdI64Negate = Simd<i64, N>(Negate)
     const func negate() -> Simd<i64, N>
         requires(assert(self.negate_fits(), "every result fits its type"))
     {
-        return Simd<i64, N>(elements_negate<i64, N>(self.elements));
+        return Self(elements_negate<i64, N>(self.elements));
     }
 }
 
@@ -175,7 +175,7 @@ impl SimdIsizeNegate = Simd<isize, N>(Negate)
     const func negate() -> Simd<isize, N>
         requires(assert(self.negate_fits(), "every result fits its type"))
     {
-        return Simd<isize, N>(elements_negate<isize, N>(self.elements));
+        return Self(elements_negate<isize, N>(self.elements));
     }
 }
 
@@ -185,7 +185,7 @@ impl SimdR32Negate = Simd<r32, N>(Negate)
 
     const func negate() -> Simd<r32, N>
     {
-        return Simd<r32, N>(elements_negate<r32, N>(self.elements));
+        return Self(elements_negate<r32, N>(self.elements));
     }
 }
 
@@ -195,7 +195,7 @@ impl SimdR64Negate = Simd<r64, N>(Negate)
 
     const func negate() -> Simd<r64, N>
     {
-        return Simd<r64, N>(elements_negate<r64, N>(self.elements));
+        return Self(elements_negate<r64, N>(self.elements));
     }
 }
 
@@ -205,7 +205,7 @@ impl SimdMaskBitAnd = SimdMask<N>(BitAnd<SimdMask<N>>)
 
     const func bit_and(pos rhs: &SimdMask<N>) -> SimdMask<N>
     {
-        return SimdMask<N>(mask_and<N>(self.elements, rhs.elements));
+        return Self(mask_and<N>(self.elements, rhs.elements));
     }
 }
 
@@ -215,7 +215,7 @@ impl SimdMaskBitOr = SimdMask<N>(BitOr<SimdMask<N>>)
 
     const func bit_or(pos rhs: &SimdMask<N>) -> SimdMask<N>
     {
-        return SimdMask<N>(mask_or<N>(self.elements, rhs.elements));
+        return Self(mask_or<N>(self.elements, rhs.elements));
     }
 }
 
@@ -225,7 +225,7 @@ impl SimdMaskBitXor = SimdMask<N>(BitXor<SimdMask<N>>)
 
     const func bit_xor(pos rhs: &SimdMask<N>) -> SimdMask<N>
     {
-        return SimdMask<N>(mask_xor<N>(self.elements, rhs.elements));
+        return Self(mask_xor<N>(self.elements, rhs.elements));
     }
 }
 
@@ -235,7 +235,7 @@ impl SimdMaskBitNot = SimdMask<N>(BitNot)
 
     const func bit_not() -> SimdMask<N>
     {
-        return SimdMask<N>(mask_not<N>(self.elements));
+        return Self(mask_not<N>(self.elements));
     }
 }
 

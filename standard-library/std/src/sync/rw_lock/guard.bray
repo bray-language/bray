@@ -61,7 +61,7 @@ struct RwLockWriteGuard<T>
     predicate settled(guard: &RwLockWriteGuard<T>) = !guard.changing;
 
     trusted finalize() -> Result<unit, LockError>
-        when(RwLockWriteGuard<T>.settled(guard = &self))
+        when(Self.settled(guard = &self))
         {
             executes(pure, total)
             ensures(result matches Ok(_))
@@ -128,7 +128,7 @@ struct RwLockWriteGuard<T>
 
     /// Finishes the change to the value.
     mut func keep()
-        ensures(RwLockWriteGuard<T>.settled(guard = &self))
+        ensures(Self.settled(guard = &self))
         executes(confined, total)
         writes(self)
     {
@@ -137,5 +137,5 @@ struct RwLockWriteGuard<T>
 
     /// Ends the access.
     consume func unlock()
-        requires(RwLockWriteGuard<T>.settled(guard = &self)) {}
+        requires(Self.settled(guard = &self)) {}
 }

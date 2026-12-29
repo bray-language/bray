@@ -69,7 +69,7 @@ struct HashMap<Key, Value>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = HashMap<Key, Value>();
+        let mut result = Self();
 
         result.append(values);
 
@@ -91,7 +91,7 @@ struct HashMap<Key, Value>
             disposable<Values(Iterable).Cursor>(),
         )
     {
-        let mut result: Self = HashMap<Key, Value>();
+        let mut result = Self();
 
         result.append(values);
 

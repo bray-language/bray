@@ -112,28 +112,28 @@ pub(super) const IMPLEMENTATION_BODY: &[&str] = &[
 
 /// Keywords that begin a block item: `block-item`.
 pub(super) const STATEMENT: &[&str] = &[
-    "assert", "async", "await", "box", "break", "catch", "const", "continue", "each", "false", "for", "if", "internal",
-    "lambda", "let", "loop", "match", "none", "panic", "public", "return", "self", "true", "trusted", "try", "unit",
-    "while", "with", "yield",
+    "Self", "assert", "async", "await", "box", "break", "catch", "const", "continue", "each", "false", "for", "if",
+    "internal", "lambda", "let", "loop", "match", "none", "panic", "public", "return", "self", "true", "trusted",
+    "try", "unit", "while", "with", "yield",
 ];
 
 /// Keywords that begin an expression: `expression`.
 pub(super) const EXPRESSION: &[&str] = &[
-    "assert", "async", "await", "box", "break", "catch", "const", "continue", "false", "for", "if", "internal",
+    "Self", "assert", "async", "await", "box", "break", "catch", "const", "continue", "false", "for", "if", "internal",
     "lambda", "loop", "match", "none", "panic", "return", "self", "true", "trusted", "try", "unit", "while", "with",
     "yield",
 ];
 
 /// Keywords that begin a match subject: `match-subject`.
 pub(super) const MATCH_SUBJECT: &[&str] = &[
-    "assert", "async", "await", "box", "break", "catch", "const", "consume", "continue", "false", "for", "if",
+    "Self", "assert", "async", "await", "box", "break", "catch", "const", "consume", "continue", "false", "for", "if",
     "internal", "lambda", "loop", "match", "none", "panic", "return", "self", "true", "trusted", "try", "unit",
     "while", "with", "yield",
 ];
 
 /// Keywords that begin an iteration source: `iteration-source`.
 pub(super) const ITERATION_SOURCE: &[&str] = &[
-    "assert", "async", "await", "box", "break", "catch", "const", "continue", "false", "for", "if", "internal",
+    "Self", "assert", "async", "await", "box", "break", "catch", "const", "continue", "false", "for", "if", "internal",
     "lambda", "loop", "match", "move", "mut", "none", "panic", "return", "self", "true", "trusted", "try", "unit",
     "while", "with", "yield",
 ];
@@ -284,6 +284,7 @@ fn begins_expression(kind: SyntaxKind) -> bool {
             kind,
             SyntaxKind::CloseParenToken
                 | SyntaxKind::CloseBracketToken
+                | SyntaxKind::SelfTypeKeyword
                 | SyntaxKind::SelfValueKeyword
                 | SyntaxKind::TrueKeyword
                 | SyntaxKind::FalseKeyword

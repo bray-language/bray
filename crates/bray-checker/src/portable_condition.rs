@@ -343,7 +343,10 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
             Condition::Named(declaration_path(scope.context(), selection.template().declaration().into())?)
         }
         ValueOrigin::Initial(
-            PlaceRoot::Binding(BoundReferenceTarget::Local(_) | BoundReferenceTarget::Entry(_)) | PlaceRoot::Storage(_),
+            PlaceRoot::Binding(
+                BoundReferenceTarget::Local(_) | BoundReferenceTarget::Entry(_) | BoundReferenceTarget::SelfType(_),
+            )
+            | PlaceRoot::Storage(_),
         ) => {
             panic!("a portable condition reads only callable arguments and the result: {value:?}")
         }
