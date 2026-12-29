@@ -422,6 +422,17 @@ internal func write_text_value<Destination>(
         return destination.write(content);
     }
 
+    return write_text_with_options<Destination>(destination, content, options = options);
+}
+
+// Writes a text that is quoted or that can need padding.
+internal func write_text_with_options<Destination>(
+    pos destination: &mut Destination,
+    pos content: &[u8],
+    options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
     match options.escaping
     {
         case Raw { return write_aligned<Destination>(destination, content, options = options); }

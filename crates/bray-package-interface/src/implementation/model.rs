@@ -274,14 +274,10 @@ pub enum PackageImplementationArtifactBuildError {
     InvalidExecutableTemplateFamily(InterfaceSymbolId),
     /// Two native boundaries claim the same declaration identity.
     DuplicateNativeBoundary(InterfaceSymbolId),
-    /// Two pre-specialized MIR payloads claim the same complete specialization identity.
-    DuplicateSpecialization,
     /// Two native bindings claim the same owner and specialization.
     DuplicateNativeBinding(InterfaceSymbolId),
     /// Native binding identity differs from this implementation or names a missing unit.
     InvalidNativeBinding(InterfaceSymbolId),
-    /// A pre-specialized payload does not belong to this bundle configuration and dependency graph.
-    SpecializationIdentityMismatch,
     /// An executable template owner is missing or cannot own executable code.
     InvalidExecutableOwner(InterfaceSymbolId),
     /// A native boundary owner is missing or is not a function.

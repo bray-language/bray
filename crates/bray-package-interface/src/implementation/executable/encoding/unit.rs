@@ -255,21 +255,6 @@ fn encode_for_test<C: ExecutableTemplateEncodeContext>(
     Ok(encoder.wire.into_bytes())
 }
 
-/// Encodes one validated MIR unit under its complete specialization identity.
-pub fn encode_pre_specialized_mir<C: ExecutableTemplateEncodeContext>(
-    key: crate::PackageImplementationSpecializationKey,
-    unit: &MirUnit,
-    source_namespace: [u8; 32],
-    context: &mut C,
-) -> Result<crate::InterfacePreSpecializedMir, ExecutableTemplateEncodeError<C::Error>> {
-    let payload = encode_executable_template(unit, source_namespace, context)?;
-
-    Ok(
-        crate::InterfacePreSpecializedMir::new(key, crate::CURRENT_MIR_SCHEMA_REVISION, payload)
-            .unwrap_or_else(|| unreachable!("the executable MIR codec always emits a header")),
-    )
-}
-
 pub(super) struct Encoder<'context, C> {
     pub(super) wire: WireEncoder,
     pub(super) context: &'context mut C,

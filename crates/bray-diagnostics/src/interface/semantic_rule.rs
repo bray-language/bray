@@ -217,8 +217,6 @@ define_interface_rules! {
         PredicateDefinitionOwnerKind => "predicate_definition_owner_kind";
         /// A predicate signature lists parameters other than the declared predicate parameters.
         PredicateParametersMismatch => "predicate_parameters_mismatch";
-        /// A directory entry places a record in a section that does not hold that record kind.
-        DirectoryRecordSection => "directory_record_section";
         /// A directory lists no record for an owner that requires exactly one.
         DirectoryRecordMissing => "directory_record_missing";
         /// A module key belongs to a symbol that is not a package.

@@ -8,6 +8,7 @@ mod breaks;
 mod changed;
 mod goals;
 mod implied;
+mod leading;
 mod lifecycle;
 mod points;
 mod slices;

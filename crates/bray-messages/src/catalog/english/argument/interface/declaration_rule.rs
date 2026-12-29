@@ -114,7 +114,6 @@ pub(super) const fn format_english_interface_declaration_rule(rule: Rule) -> &'s
         }
         Rule::ProvenanceDocumentEmpty => "gives a provenance record an empty document name",
         Rule::DirectoryRecordOwner => "lists a record under an owner that the record does not name",
-        Rule::DirectoryRecordSection => "lists a record in a section that does not hold that record kind",
         Rule::DirectoryRecordMissing => "lists no record for an owner that requires exactly one",
         Rule::ModuleOwnerNotPackage => "gives a module key an owner that is not a package",
         Rule::ExternalDeclarationKind => "names an external declaration of a kind that another package cannot declare",

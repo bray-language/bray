@@ -1,8 +1,8 @@
+mod declaration;
 mod implementation;
 mod lookup;
 mod signature;
-mod support;
 mod target;
-mod validation;
 
+pub(super) use declaration::CatalogSymbols;
 pub use implementation::{CompilerKnownScopeSymbolId, CompilerKnownSymbolProvider};

@@ -28,10 +28,10 @@ fn streamed_digest_binds_metadata_and_identity_to_the_authenticated_bytes() {
         identity.runtime_requirements().iter().cloned(),
     );
 
-    let original = encode_artifact(&identity, &[], &[], &[], &[], None, &[], &[])
-        .expect("fixture implementation artifact must encode");
+    let original =
+        encode_artifact(&identity, &[], &[], &[], None, &[], &[]).expect("fixture implementation artifact must encode");
 
-    let replacement = encode_artifact(&replacement_identity, &[], &[], &[], &[], None, &[], &[])
+    let replacement = encode_artifact(&replacement_identity, &[], &[], &[], None, &[], &[])
         .expect("fixture implementation artifact must encode");
 
     let limits = InterfaceValidationLimits::default();
@@ -100,7 +100,7 @@ fn unread_corruption_is_rejected_on_selection_and_complete_verification() {
         fixture.body.template().clone(),
     );
 
-    let bytes = encode_artifact(&identity, &[fixture.body.clone(), second], &[], &[], &[], None, &[], &[])
+    let bytes = encode_artifact(&identity, &[fixture.body.clone(), second], &[], &[], None, &[], &[])
         .expect("fixture implementation artifact must encode");
 
     let pristine =
@@ -179,7 +179,6 @@ fn packed_metadata_and_full_digest_promises_are_distinct_and_enforced() {
         [fixture.body.clone()],
         [],
         [],
-        [],
         InterfaceValidationLimits::default(),
     )
     .expect("fixture package implementation artifact must be valid");
@@ -235,7 +234,6 @@ fn complete_verification_rechecks_in_place_metadata_and_file_length() {
         fixture.bundle.semantics(),
         fixture.bundle.implementation_configuration().clone(),
         [fixture.body.clone()],
-        [],
         [],
         [],
         InterfaceValidationLimits::default(),

@@ -1219,26 +1219,39 @@ mod tests {
     }
 
     #[test]
-    fn narrow_decoding_validates_unrelated_record_ranges() {
+    fn narrow_decoding_ignores_the_ends_of_unrelated_records() {
         let (surface, owner, mut sections) = implementation_fixture();
 
-        let section = section_mut(&mut sections, InterfaceSectionTag::SemanticTypes);
+        let limits = InterfaceValidationLimits::default();
 
-        append_record(&mut section.2, 4, &[u8::MAX]);
-        section.1 += 1;
-
-        let unrelated = record_directory_entry(&section.2, 4, 2);
-
-        section.2[unrelated.start..unrelated.start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
-
-        assert_eq!(
+        let decode_implementation = |sections: &[OwnedSection]| {
             decode_semantic_graph(
-                &owned_section_views(&sections),
+                &owned_section_views(sections),
                 &surface,
                 owner,
                 InterfaceSemanticRecordKind::Implementation,
-                InterfaceValidationLimits::default(),
-            ),
+                limits,
+            )
+        };
+
+        let expected = decode_implementation(&sections);
+
+        let section = section_mut(&mut sections, InterfaceSectionTag::SemanticTypes);
+
+        for _ in 0..2 {
+            append_record(&mut section.2, 4, &[u8::MAX]);
+            section.1 += 1;
+        }
+
+        let unrelated = record_directory_entry(&section.2, 4, 2);
+
+        section.2[unrelated].copy_from_slice(&u32::MAX.to_le_bytes());
+
+        assert!(expected.is_ok());
+        assert_eq!(decode_implementation(&sections), expected);
+
+        assert_eq!(
+            decode_semantics(&owned_section_views(&sections), &surface, limits),
             Err(InterfaceValidationError::Malformed {
                 context: InterfaceValidationContext::Record {
                     section: InterfaceSectionTag::SemanticTypes,

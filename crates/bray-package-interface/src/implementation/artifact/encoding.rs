@@ -10,12 +10,10 @@ use crate::implementation::codec::encode_identity;
 use crate::implementation::hash::{
     compute_artifact_hash, compute_content_hash, compute_payload_content_hash, compute_payload_hash,
 };
-use crate::implementation::payload::{
-    encode_native_binding, encode_native_boundary, encode_pre_specialized_mir, specialization_discriminator,
-};
+use crate::implementation::payload::{encode_native_binding, encode_native_boundary, specialization_discriminator};
 use crate::implementation::{
     InterfaceConstantCallableBody, InterfaceExecutableTemplate, InterfaceNativeBinding, InterfaceNativeBoundary,
-    InterfacePreSpecializedMir, PackageImplementationArtifactBuildError, PackageImplementationIdentity,
+    PackageImplementationArtifactBuildError, PackageImplementationIdentity,
 };
 
 use super::{
@@ -24,16 +22,11 @@ use super::{
     executable_discriminator,
 };
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "artifact encoding retains separate payload families, native index, native units, and bindings"
-)]
 pub(super) fn encode_artifact(
     identity: &PackageImplementationIdentity,
     bodies: &[InterfaceConstantCallableBody],
     templates: &[InterfaceExecutableTemplate],
     boundaries: &[InterfaceNativeBoundary],
-    pre_specialized_mir: &[InterfacePreSpecializedMir],
     native_index: Option<&[u8]>,
     native_units: &[([u8; 32], Arc<[u8]>)],
     native_bindings: &[InterfaceNativeBinding],
@@ -74,16 +67,6 @@ pub(super) fn encode_artifact(
             [0; 32],
             0,
             encode_native_boundary(boundary),
-        )
-    }));
-
-    payloads.extend(pre_specialized_mir.iter().map(|mir| {
-        EncodedImplementationPayload::new(
-            InterfaceSymbolId::new(0),
-            ImplementationPayloadKind::PreSpecializedMir,
-            specialization_discriminator(mir.key()),
-            0,
-            encode_pre_specialized_mir(mir),
         )
     }));
 

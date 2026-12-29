@@ -4,10 +4,7 @@ use super::CompilerKnownSymbolProvider;
 use crate::StructSymbolId;
 
 pub(crate) fn build_provider() -> CompilerKnownSymbolProvider {
-    match CompilerKnownSymbolProvider::build() {
-        Ok(provider) => provider,
-        Err(error) => panic!("generated compiler-known catalog must build: {error:?}"),
-    }
+    CompilerKnownSymbolProvider::build()
 }
 
 pub(crate) fn declaration_key(value: &str) -> CompilerKnownDeclarationKey {

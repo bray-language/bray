@@ -14,6 +14,11 @@ impl<T> KnownSymbolTable<T> {
 
         (*known == symbol).then_some(value)
     }
+
+    /// Returns the values in the order of their symbols.
+    pub(super) fn values(&self) -> impl Iterator<Item = &T> {
+        self.entries.iter().flatten().map(|(_, value)| value)
+    }
 }
 
 impl<T> FromIterator<(AnySymbolId, T)> for KnownSymbolTable<T> {

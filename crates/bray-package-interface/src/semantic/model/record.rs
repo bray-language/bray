@@ -122,7 +122,6 @@ impl InterfaceSemanticRecordKind {
 pub struct InterfaceSemanticRecord {
     pub(crate) owner: InterfaceSymbolReference,
     pub(crate) kind: InterfaceSemanticRecordKind,
-    pub(crate) section: crate::InterfaceSectionTag,
     pub(crate) record: u32,
 }
 
@@ -135,11 +134,6 @@ impl InterfaceSemanticRecord {
     /// Returns the stable semantic record category.
     pub const fn kind(&self) -> InterfaceSemanticRecordKind {
         self.kind
-    }
-
-    /// Returns the section containing the record payload.
-    pub const fn section(&self) -> crate::InterfaceSectionTag {
-        self.section
     }
 
     /// Returns the record index within the category table.

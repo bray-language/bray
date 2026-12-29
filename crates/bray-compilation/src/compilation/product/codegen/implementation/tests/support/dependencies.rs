@@ -362,7 +362,6 @@ pub(in super::super) fn dependency_from_fixture_for_target(
             [],
             templates,
             [],
-            [],
             InterfaceValidationLimits::default(),
         )
         .expect("dependency implementation must encode")

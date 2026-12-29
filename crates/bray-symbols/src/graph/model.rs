@@ -109,7 +109,7 @@ macro_rules! define_symbol_graph {
                 declarations: &bray_declarations::DeclarationTable,
                 syntax: &SyntaxTree,
             ) -> Result<Self, SymbolGraphBuildError> {
-                let compiler_known = Arc::new(CompilerKnownSymbolProvider::build()?);
+                let compiler_known = Arc::new(CompilerKnownSymbolProvider::build());
 
                 Self::build_source_with_provider(
                     package_identity,
@@ -159,7 +159,7 @@ macro_rules! define_symbol_graph {
 
             pub(crate) fn available_compiler_known_symbols(
                 &self,
-                rule_is_available: impl FnMut(bray_compiler_known::AvailabilityRule) -> bool,
+                rule_is_available: impl Fn(bray_compiler_known::AvailabilityRule) -> bool,
             ) -> crate::AvailableCompilerKnownSymbols {
                 Arc::clone(&self.compiler_known).available_symbols(rule_is_available)
             }
@@ -353,7 +353,7 @@ macro_rules! define_symbol_graph {
                         self.module_by_path(self.root_for_key(owner)?, path)?.id().into()
                     }
                     SymbolKeyData::CompilerKnownDeclaration { key, .. } => {
-                        *self.compiler_known.declaration_symbols().get(key)?
+                        self.compiler_known.untyped_declaration_symbol(key)?
                     }
                     SymbolKeyData::SourceDeclaration { declaration, .. } => {
                         self.symbol_for_declaration(*declaration)?

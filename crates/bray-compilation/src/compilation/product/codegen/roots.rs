@@ -2,21 +2,21 @@ use std::collections::BTreeSet;
 
 use bray_binder::BindingQueryContext;
 use bray_checker::CheckerRequestContext;
-use bray_codegen::CodegenTarget;
+use bray_codegen::{CodegenSpecialization, CodegenTarget, demanded_callable_instances_for_mir};
 use bray_ir::MirUnitKey;
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, ExactSymbolId, ImplementationSymbolId, ProductKind,
-    StaticSymbolId, TraitCallableMemberSymbolId,
+    StaticSymbolId, SymbolKind, SymbolOrigin, TraitCallableMemberSymbolId,
 };
 
 use super::super::super::Compilation;
-use super::super::super::binder::has_visible_generic_parameters;
+use super::super::super::binder::{CompilationBindingContext, has_visible_generic_parameters};
 use super::super::super::implementation::implementation_fulfillments;
 use super::super::super::substitution::empty_substitution;
 use super::super::error::{ProductDataKind, ProductQueryContext, ProductQueryFailure};
 use super::super::specialization::ConcreteCodegenInstance;
 use super::error::NativeProductPlanningError;
-use super::{ConcreteCodegenRoot, NativeDemandReason};
+use super::{ConcreteCodegenDemand, ConcreteCodegenRoot, NativeDemandReason};
 use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
@@ -68,6 +68,14 @@ impl Compilation {
                         .map(|symbol| (symbol, NativeDemandReason::ImplementationFulfillment)),
                 );
             }
+
+            let reachable = symbols.iter().map(|(symbol, _)| *symbol).collect();
+
+            symbols.extend(
+                self.functions_that_generic_code_calls(reachable, &binding_context, cancellation)?
+                    .into_iter()
+                    .map(|function| (function, NativeDemandReason::LibraryExport)),
+            );
 
             symbols.extend(
                 self.source_standard_library_helpers()?
@@ -187,6 +195,14 @@ impl Compilation {
             roots.push(ConcreteCodegenRoot::new(callable, reason));
         }
 
+        if semantic.kind() == ProductKind::Library {
+            roots.extend(
+                self.kept_instances(target, cancellation)?
+                    .into_iter()
+                    .map(|instance| ConcreteCodegenRoot::new(instance, NativeDemandReason::LibraryExport)),
+            );
+        }
+
         if semantic.kind() != ProductKind::Test {
             roots.sort_unstable();
             roots.dedup();
@@ -199,10 +215,94 @@ impl Compilation {
         Ok(roots)
     }
 
+    /// Returns the functions of this library that the generic code calls which other products can reach.
+    ///
+    /// Other products generate the instances of that code. They link these functions, which can be internal. `reachable`
+    /// holds the declarations that other products can name.
+    fn functions_that_generic_code_calls(
+        &self,
+        mut reachable: Vec<AnySymbolId>,
+        binding_context: &CompilationBindingContext<'_>,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<AnySymbolId>, NativeProductPlanningError> {
+        let symbols = binding_context.symbols();
+
+        let is_generic = |symbol: AnySymbolId| {
+            symbol.kind() == SymbolKind::TraitCallableMember || has_visible_generic_parameters(symbols, symbol)
+        };
+
+        reachable.retain(|symbol| is_generic(*symbol));
+
+        let mut seen = reachable.iter().copied().collect::<BTreeSet<_>>();
+        let mut functions = BTreeSet::new();
+
+        while let Some(symbol) = reachable.pop() {
+            let Some(definition) = CallableDefinitionId::try_new(symbol) else {
+                continue;
+            };
+
+            let Some(body) = self.callable_body_key(definition)? else {
+                continue;
+            };
+
+            let lowered = self.lowered_unit_with_cancellation(body, cancellation)?;
+
+            let Some(mir) = lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir) else {
+                continue;
+            };
+
+            for demand in demanded_callable_instances_for_mir(mir) {
+                let callee = demand.reference().instance().definition().symbol();
+
+                if symbols.symbol_origin(callee) != Some(SymbolOrigin::Source) {
+                    continue;
+                }
+
+                if !is_generic(callee) {
+                    functions.insert(callee);
+                } else if seen.insert(callee) {
+                    reachable.push(callee);
+                }
+            }
+        }
+
+        Ok(functions)
+    }
+
+    /// Returns the generic instances whose code this library keeps for other products.
+    ///
+    /// A product compiles most instances itself, because their code then fits their callers. The code of a kept instance
+    /// spends its time in the system, so compiling it again only costs time.
+    fn kept_instances(
+        &self,
+        target: &CodegenTarget,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeSet<ConcreteCodegenInstance>, NativeProductPlanningError> {
+        let Some(caller) = self.source_function_that_calls_kept_instances()? else {
+            return Ok(BTreeSet::new());
+        };
+
+        let symbol = AnySymbolId::from(caller);
+        let definition = CallableDefinitionId::try_new(symbol).expect("a function is callable");
+        let substitution = empty_substitution(self.semantic_value_store()?, symbol)?;
+        let caller = CallableInstanceData::new(definition, substitution);
+        let caller = self.concrete_codegen_callable(caller, [], cancellation)?;
+        let mir = self.codegen_body_mir(caller.key(), cancellation)?;
+
+        Ok(self
+            .concrete_codegen_dependencies_for_mir(&caller, &mir, target, cancellation)?
+            .iter()
+            .map(ConcreteCodegenDemand::instance)
+            .filter(|instance| instance.key().specialization() != &CodegenSpecialization::NonGeneric)
+            // The roots outlive the calls that name them.
+            .cloned()
+            .collect())
+    }
+
     fn product_root_static(
         &self,
         declaration: StaticSymbolId,
-        binding_context: &super::super::super::binder::CompilationBindingContext<'_>,
+        binding_context: &CompilationBindingContext<'_>,
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<Option<ConcreteCodegenInstance>, NativeProductPlanningError> {
@@ -268,7 +368,7 @@ impl Compilation {
         &self,
         symbol: AnySymbolId,
         definition: CallableDefinitionId,
-        binding_context: &super::super::super::binder::CompilationBindingContext<'_>,
+        binding_context: &CompilationBindingContext<'_>,
         cancellation: &CancellationToken,
     ) -> Result<(CallableInstanceData, Vec<bray_symbols::ImplementationInstanceId>), NativeProductPlanningError> {
         let Some(implementation) = binding_context
