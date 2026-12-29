@@ -100,6 +100,17 @@
           ]
         },
         {
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "name": "string.quoted.triple.bray",
+          "patterns": [
+            {
+              "match": "(?:\\\\\"|\\\\\\\\|\\\\n|\\\\r|\\\\t|\\\\0|\\\\u\\{[0-9A-Fa-f][0-9A-Fa-f]*\\})",
+              "name": "constant.character.escape.bray"
+            }
+          ]
+        },
+        {
           "begin": "\"",
           "end": "\"",
           "name": "string.quoted.double.bray",

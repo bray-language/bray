@@ -1,3 +1,4 @@
+use bray_syntax::{MULTILINE_STRING_QUOTES, multiline_string_lines};
 use unicode_width::UnicodeWidthStr;
 
 use super::line_ending;
@@ -17,6 +18,8 @@ pub(super) enum BreakKind {
 
 pub(super) enum LayoutElement {
     Text(Box<str>),
+    /// A string literal over several lines, whose lines move with the line that it starts on.
+    MultilineString(Box<str>),
     /// Preserved comment text. A comment does not count as an operand, so an
     /// operator followed by a comment and a line break still continues.
     Comment(Box<str>),
@@ -128,6 +131,10 @@ impl Renderer<'_> {
                 LayoutElement::Text(text) => {
                     self.settle_continuations();
                     self.write_text(text);
+                }
+                LayoutElement::MultilineString(literal) => {
+                    self.settle_continuations();
+                    self.write_multiline_string(literal);
                 }
                 LayoutElement::Comment(text) => self.write_text(text),
                 LayoutElement::TrailingComma if matches!(self.groups.last(), Some(GroupMode::Broken)) => {
@@ -308,6 +315,45 @@ impl Renderer<'_> {
         }
     }
 
+    /// Writes a string literal over several lines one level deeper than the line that it starts on.
+    fn write_multiline_string(&mut self, literal: &str) {
+        self.start_block_item();
+
+        let content = literal
+            .strip_prefix(MULTILINE_STRING_QUOTES)
+            .and_then(|text| text.strip_suffix(MULTILINE_STRING_QUOTES))
+            .expect("a string literal over several lines has its quotes");
+
+        let lines = multiline_string_lines(content).expect("the source of a formatted literal is valid");
+
+        let line_start = self.output.rfind(['\r', '\n']).map_or(0, |index| index + 1);
+
+        let indentation = self.output[line_start..]
+            .chars()
+            .take_while(|character| matches!(character, ' ' | '\t'))
+            .collect::<String>()
+            + INDENT;
+
+        self.output.push_str(MULTILINE_STRING_QUOTES);
+
+        self.line = self.line.saturating_add(lines.len() + 1);
+
+        for line in lines {
+            self.output.push_str(self.line_ending);
+
+            if !line.is_empty() {
+                self.output.push_str(&indentation);
+                self.output.push_str(&content[line]);
+            }
+        }
+
+        self.output.push_str(self.line_ending);
+        self.line_start_offset = self.output.len();
+        self.output.push_str(&indentation);
+        self.output.push_str(MULTILINE_STRING_QUOTES);
+        self.column = UnicodeWidthStr::width(indentation.as_str()) + MULTILINE_STRING_QUOTES.len();
+    }
+
     fn write_space(&mut self) {
         self.output.push(' ');
         self.column = self.column.saturating_add(1);
@@ -414,6 +460,8 @@ fn flat_width_until_break(elements: &[LayoutElement]) -> Option<usize> {
             LayoutElement::Text(text) | LayoutElement::Comment(text) => {
                 width = width.saturating_add(UnicodeWidthStr::width(text.as_ref()));
             }
+            // The rest of the literal stands on lines of its own.
+            LayoutElement::MultilineString(_) => return Some(width.saturating_add(MULTILINE_STRING_QUOTES.len())),
             // A suffix comma can belong to a broken enclosing group.
             LayoutElement::TrailingComma => width = width.saturating_add(1),
             LayoutElement::Space => width = width.saturating_add(1),
@@ -443,6 +491,7 @@ fn flat_width(elements: &[LayoutElement]) -> Option<usize> {
             LayoutElement::Text(text) | LayoutElement::Comment(text) => {
                 width = width.saturating_add(UnicodeWidthStr::width(text.as_ref()));
             }
+            LayoutElement::MultilineString(_) => return Some(width.saturating_add(MULTILINE_STRING_QUOTES.len())),
             LayoutElement::TrailingComma => {}
             LayoutElement::Space => width = width.saturating_add(1),
             LayoutElement::Break(BreakKind::Required(_)) => return None,

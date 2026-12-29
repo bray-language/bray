@@ -178,6 +178,12 @@ define_diagnostic_categories! {
     LexicalUnterminatedCharacterLiteral,
     /// A string literal reaches the end of input or a line break before its terminator.
     LexicalUnterminatedStringLiteral,
+    /// Something other than a line break follows the opening quotes of a string literal over several lines.
+    LexicalTextAfterOpeningQuotes,
+    /// Something other than spaces and tabs stands before the closing quotes of a string literal over several lines.
+    LexicalTextBeforeClosingQuotes,
+    /// A line in a string literal over several lines lacks the indentation of the closing quotes.
+    LexicalMissingStringIndentation,
     /// Source input contains an escape sequence that is not accepted.
     LexicalUnknownEscape,
     /// Source input contains a Unicode escape that is not valid.
@@ -994,6 +1000,9 @@ impl DiagnosticKind {
             Self::LexicalInvalidUnicodeEscape => 2013,
             Self::LexicalUnterminatedBlockComment => 2014,
             Self::LexicalStarAfterTargetSelection => 2015,
+            Self::LexicalTextAfterOpeningQuotes => 2016,
+            Self::LexicalTextBeforeClosingQuotes => 2017,
+            Self::LexicalMissingStringIndentation => 2018,
             Self::SyntaxExpectedToken => 3001,
             Self::SyntaxExpectedExpression => 3005,
             Self::SyntaxUnexpectedToken => 3002,
@@ -1444,6 +1453,9 @@ impl DiagnosticKind {
             Self::LexicalMalformedCharacterLiteral => "lexical_malformed_character_literal",
             Self::LexicalUnterminatedCharacterLiteral => "lexical_unterminated_character_literal",
             Self::LexicalUnterminatedStringLiteral => "lexical_unterminated_string_literal",
+            Self::LexicalTextAfterOpeningQuotes => "lexical_text_after_opening_quotes",
+            Self::LexicalTextBeforeClosingQuotes => "lexical_text_before_closing_quotes",
+            Self::LexicalMissingStringIndentation => "lexical_missing_string_indentation",
             Self::LexicalUnknownEscape => "lexical_unknown_escape",
             Self::LexicalInvalidUnicodeEscape => "lexical_invalid_unicode_escape",
             Self::LexicalUnterminatedBlockComment => "lexical_unterminated_block_comment",

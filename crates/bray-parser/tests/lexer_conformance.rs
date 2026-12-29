@@ -3,12 +3,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use bray_diagnostics::DiagnosticKind;
-use bray_parser::lex_source_unit;
+use bray_parser::{LexResult, lex_source_unit};
 use bray_source::{SourceIdentity, SourceInput, SourceStore, SourceVersion};
 use bray_syntax::SyntaxKind;
 use bray_testing::{
-    assert_lexer_parser_robustness, assert_single_final_eof, assert_tokens_cover_source_text, panic_payload_text,
-    test_source_snapshot, test_source_store,
+    assert_goal_state_diagnostic_kind, assert_lexer_parser_robustness, assert_single_final_eof,
+    assert_tokens_cover_source_text, panic_payload_text, test_source_snapshot, test_source_store,
 };
 
 /// Curated lexer and parser seeds, relative to the repository root. cargo-fuzz starts from the same directory.
@@ -81,6 +81,79 @@ fn final_eof_check_rejects_a_missing_or_repeated_eof() {
     for corrupted in [&[][..], without_eof, &repeated_eof] {
         assert_rejected(|| assert_single_final_eof(&snapshot, corrupted), "must end in");
     }
+}
+
+#[test]
+fn lexer_recognizes_strings_over_several_lines() {
+    let literal = "\"\"\"\n    \"one\" \\\"\"\"\n    \"\"\"";
+    let result = lex_source_unit(&test_source_snapshot(&format!("{literal}; \"\" next")));
+    let texts = result.tokens().iter().map(|token| token.text()).collect::<Vec<_>>();
+
+    assert_eq!(texts, [literal, ";", "\"\"", "next", ""]);
+    assert_eq!(result.tokens()[0].kind(), SyntaxKind::StringLiteralToken);
+    assert!(result.diagnostics().is_empty());
+
+    for (literal, kind, text) in [
+        ("\"\"\"one\"\"\"", DiagnosticKind::LexicalTextAfterOpeningQuotes, "one"),
+        (
+            "\"\"\"\n    one\"\"\"",
+            DiagnosticKind::LexicalTextBeforeClosingQuotes,
+            "    one",
+        ),
+        (
+            "\"\"\"\n    one\n  two\n    \"\"\"",
+            DiagnosticKind::LexicalMissingStringIndentation,
+            "  two",
+        ),
+    ] {
+        let result = lex_source_unit(&test_source_snapshot(&format!("{literal}; next")));
+
+        assert_goal_state_diagnostic_kind(result.diagnostics(), kind);
+        assert_eq!(problems_in_first_token(&result), [(kind, text)]);
+    }
+
+    let several = "\"\"\"\n\\q \\\n\\u{} \r\n\r\"\"\"";
+    let result = lex_source_unit(&test_source_snapshot(&format!("{several}; next")));
+
+    assert_eq!(
+        problems_in_first_token(&result),
+        [
+            (DiagnosticKind::LexicalUnknownEscape, "\\q"),
+            (DiagnosticKind::LexicalUnknownEscape, "\\"),
+            (DiagnosticKind::LexicalInvalidUnicodeEscape, "\\u"),
+            (DiagnosticKind::LexicalLoneCarriageReturn, "\r"),
+        ]
+    );
+
+    let unterminated = lex_source_unit(&test_source_snapshot("\"\"\"\none"));
+
+    assert_eq!(unterminated.tokens()[0].text(), "\"\"\"\none");
+
+    assert_goal_state_diagnostic_kind(unterminated.diagnostics(), DiagnosticKind::LexicalUnterminatedStringLiteral);
+}
+
+/// Returns the problems in an invalid first token of `... ; next`, each with the text that its diagnostic points at.
+fn problems_in_first_token(result: &LexResult) -> Vec<(DiagnosticKind, &str)> {
+    let [first, rest @ ..] = result.tokens() else {
+        panic!("a source unit has tokens");
+    };
+
+    assert_eq!(first.kind(), SyntaxKind::InvalidToken);
+    assert_eq!(rest.iter().map(|token| token.text()).collect::<Vec<_>>(), [";", "next", ""]);
+
+    result
+        .diagnostics()
+        .iter()
+        .map(|diagnostic| {
+            let range = diagnostic.labels()[0]
+                .span()
+                .text()
+                .and_then(|text| text.range().to_usize_range())
+                .expect("the lexer reports source text");
+
+            (diagnostic.kind(), &first.text()[range])
+        })
+        .collect()
 }
 
 #[test]
@@ -216,7 +289,7 @@ fn base_sources() -> [&'static str; 16] {
     ]
 }
 
-fn generated_case_fragments() -> [&'static str; 28] {
+fn generated_case_fragments() -> [&'static str; 29] {
     [
         "func",
         " main",
@@ -238,6 +311,7 @@ fn generated_case_fragments() -> [&'static str; 28] {
         "1.25",
         "1i",
         "\"string\"",
+        "\"\"\"\n    string\n    \"\"\"",
         "\"bad\\q\"",
         "'x'",
         "'xy'",

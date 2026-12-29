@@ -262,6 +262,18 @@ A **string literal** directly denotes a value of type `string`.
 
 A string literal is enclosed in double quotes.
 
+A literal over several lines is enclosed in three double quotes. Its
+[layout](../lexical-grammar.md#several-lines) is not part of the value:
+
+```bray
+"""
+    first line
+    second line
+    """
+```
+
+This literal has the same value as `"first line\nsecond line"`.
+
 Single quotes never delimit strings.
 
 `""` is the empty string.

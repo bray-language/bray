@@ -1,6 +1,6 @@
 use bray_diagnostics::DiagnosticBag;
 use bray_source::{SourceSnapshot, TextRange, TextSize};
-use bray_syntax::SyntaxKind;
+use bray_syntax::{MULTILINE_STRING_QUOTES, SyntaxKind, multiline_string_lines};
 
 use super::super::diagnostic;
 use super::super::text::{
@@ -29,6 +29,85 @@ pub(in crate::lexer) fn scan_character_literal(
         }
         Some(_) => make_invalid_character_literal_token(snapshot, start, CharacterLiteralError::Malformed, diagnostics),
     }
+}
+
+/// Scans a string literal over several lines. Its text ends at the next three quotes, so what is wrong inside it doesn't
+/// hide its end.
+pub(in crate::lexer) fn scan_multiline_string_literal(
+    snapshot: &SourceSnapshot,
+    start: TextSize,
+    diagnostics: &mut DiagnosticBag,
+) -> ScannedItem {
+    let bytes = snapshot.bytes();
+    let content_start = text_size_to_usize(start) + MULTILINE_STRING_QUOTES.len();
+
+    let mut index = content_start;
+    let mut kind = SyntaxKind::StringLiteralToken;
+
+    while !bytes[index..].starts_with(MULTILINE_STRING_QUOTES.as_bytes()) {
+        let part = |end| TextRange::new(text_size_from_usize(index), text_size_from_usize(end));
+
+        let (end, problem) = match bytes.get(index) {
+            Some(b'\\') => match scan_escape_sequence(snapshot, index, EscapeMode::String) {
+                EscapeScan::Valid(end) => (end, None),
+                EscapeScan::Invalid(EscapeError::Unterminated) => {
+                    let range = part(index + 1);
+
+                    (index + 1, Some(diagnostic::unknown_escape(snapshot, range, None)))
+                }
+                EscapeScan::Invalid(EscapeError::Unknown(character)) => {
+                    let end = index + 1 + character.map_or(0, char::len_utf8);
+
+                    (end, Some(diagnostic::unknown_escape(snapshot, part(end), character)))
+                }
+                EscapeScan::Invalid(EscapeError::InvalidUnicode) => {
+                    let end = index + 2;
+
+                    (end, Some(diagnostic::invalid_unicode_escape(snapshot, part(end))))
+                }
+            },
+            Some(b'\r') if bytes.get(index + 1) != Some(&b'\n') => {
+                let end = index + 1;
+
+                (end, Some(diagnostic::lone_carriage_return(snapshot, part(end))))
+            }
+            Some(_) => {
+                let length = character_len_at(snapshot, index).expect("the scan stops at whole characters");
+
+                (index + length, None)
+            }
+            None => {
+                let range = TextRange::new(start, text_size_from_usize(index));
+
+                diagnostics.add(diagnostic::unterminated_string_literal(
+                    snapshot,
+                    range,
+                    MULTILINE_STRING_QUOTES,
+                ));
+
+                return make_token(SyntaxKind::InvalidToken, start, range.end());
+            }
+        };
+
+        if let Some(problem) = problem {
+            diagnostics.add(problem);
+
+            kind = SyntaxKind::InvalidToken;
+        }
+
+        index = end;
+    }
+
+    if let Err(error) = multiline_string_lines(&snapshot.text()[content_start..index]) {
+        let position = |offset| text_size_from_usize(content_start + offset);
+        let range = TextRange::new(position(error.range().start), position(error.range().end));
+
+        diagnostics.add(diagnostic::multiline_string_layout(snapshot, range, error.kind()));
+
+        kind = SyntaxKind::InvalidToken;
+    }
+
+    make_token(kind, start, text_size_from_usize(index + MULTILINE_STRING_QUOTES.len()))
 }
 
 pub(in crate::lexer) fn scan_string_literal(
@@ -296,7 +375,7 @@ fn make_invalid_string_literal_token(
     diagnostics.add(match error {
         StringLiteralError::InvalidUnicodeEscape => diagnostic::invalid_unicode_escape(snapshot, range),
         StringLiteralError::UnknownEscape(character) => diagnostic::unknown_escape(snapshot, range, character),
-        StringLiteralError::Unterminated => diagnostic::unterminated_string_literal(snapshot, range),
+        StringLiteralError::Unterminated => diagnostic::unterminated_string_literal(snapshot, range, "\""),
     });
 
     token

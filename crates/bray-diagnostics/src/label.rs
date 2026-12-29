@@ -89,6 +89,12 @@ define_diagnostic_categories! {
     UnterminatedCharacterLiteralStart,
     /// Label for the start of an unterminated string literal.
     UnterminatedStringLiteralStart,
+    /// Label for what follows the opening quotes of a string literal over several lines.
+    TextAfterOpeningQuotes,
+    /// Label for what stands before the closing quotes of a string literal over several lines.
+    TextBeforeClosingQuotes,
+    /// Label for a line without the indentation of the string literal it belongs to.
+    LineWithoutStringIndentation,
     /// Label for an unknown escape sequence.
     UnknownEscape,
     /// Label for an invalid Unicode escape sequence.
@@ -363,6 +369,9 @@ impl DiagnosticLabelKind {
             Self::StarAfterTargetSelection => "star_after_target_selection",
             Self::UnterminatedCharacterLiteralStart => "unterminated_character_literal_start",
             Self::UnterminatedStringLiteralStart => "unterminated_string_literal_start",
+            Self::TextAfterOpeningQuotes => "text_after_opening_quotes",
+            Self::TextBeforeClosingQuotes => "text_before_closing_quotes",
+            Self::LineWithoutStringIndentation => "line_without_string_indentation",
             Self::UnknownEscape => "unknown_escape",
             Self::InvalidUnicodeEscape => "invalid_unicode_escape",
             Self::UnterminatedBlockCommentStart => "unterminated_block_comment_start",

@@ -10,6 +10,7 @@ use bray_symbols::{
     ConstantValueData, ConstantValueKind, IntegerConstant, IntegerSign, RealConstantBits, SemanticValueStore,
     SemanticValueStoreError, TypeData, TypeId,
 };
+use bray_syntax::{MULTILINE_STRING_QUOTES, multiline_string_lines};
 
 use super::integer::fits_integer_representation;
 use super::integer::integer_to_usize;
@@ -311,11 +312,9 @@ fn parse_character(text: &str) -> Result<ConstantValueKind, ConstantLiteralError
 }
 
 fn parse_string(text: &str) -> Result<ConstantValueKind, ConstantLiteralError> {
-    let Some(content) = text.strip_prefix('"').and_then(|text| text.strip_suffix('"')) else {
-        return Err(ConstantLiteralError::Invalid);
-    };
+    let mut decoded = Vec::new();
 
-    let decoded = decode_quoted_bytes(content, BoundLiteralKind::String)?;
+    decode_string_units(text, |_, bytes| decoded.extend_from_slice(bytes))?;
 
     // Only byte-string literals accept `\x` escapes, so every other escape decodes to UTF-8.
     let decoded = String::from_utf8(decoded)
@@ -372,40 +371,82 @@ fn decode_quoted_bytes(content: &str, kind: BoundLiteralKind) -> Result<Vec<u8>,
     Ok(decoded)
 }
 
+/// Decodes a string literal, quotes included, and passes each source unit with the bytes it decodes to. Such a unit is a
+/// plain character, an escape, or a line break together with the indentation after it.
+fn decode_string_units(
+    literal: &str,
+    mut unit: impl FnMut(std::ops::Range<usize>, &[u8]),
+) -> Result<(), ConstantLiteralError> {
+    let body = |quotes: &str| literal.strip_prefix(quotes).and_then(|text| text.strip_suffix(quotes));
+
+    let Some(content) = body(MULTILINE_STRING_QUOTES) else {
+        let content = body("\"").ok_or(ConstantLiteralError::Invalid)?;
+
+        // The opening quote precedes the content.
+        return decode_quoted_units(content, BoundLiteralKind::String, |source, bytes| {
+            unit(source.start + 1..source.end + 1, bytes);
+        });
+    };
+
+    let lines = multiline_string_lines(content)
+        .unwrap_or_else(|error| panic!("the lexer must reject the layout of {literal:?}: {error:?}"));
+
+    let mut previous_end = None;
+
+    for line in lines {
+        let start = MULTILINE_STRING_QUOTES.len() + line.start;
+
+        if let Some(end) = previous_end {
+            unit(end..start, b"\n");
+        }
+
+        decode_quoted_units(&content[line.clone()], BoundLiteralKind::String, |source, bytes| {
+            unit(start + source.start..start + source.end, bytes);
+        })?;
+
+        previous_end = Some(start + line.len());
+    }
+
+    Ok(())
+}
+
 /// Maps byte ranges of a string literal's decoded value back to the source text of the literal.
 ///
 /// Each decoded byte maps to its whole source unit, a plain character or an escape, so a mapped range never splits a
 /// unit. Building the map decodes the literal once.
 pub(crate) struct StringLiteralSourceMap {
-    /// Start and end of the source unit of each decoded byte, measured from the opening quote.
+    /// Start and end of the source unit of each decoded byte, measured from the start of the literal.
     units: Vec<(usize, usize)>,
-    /// Offset of the closing quote.
-    closing_quote: usize,
+    /// Offset of the closing quotes.
+    closing_quotes: usize,
 }
 
 impl StringLiteralSourceMap {
     /// Maps `literal`, the complete source spelling of a checked string literal, quotes included.
     pub(crate) fn new(literal: &str) -> Self {
-        let content = literal
-            .strip_prefix('"')
-            .and_then(|text| text.strip_suffix('"'))
-            .unwrap_or_else(|| panic!("checked string literal {literal:?} must be quoted"));
-
         let mut units = Vec::new();
 
-        decode_quoted_units(content, BoundLiteralKind::String, |source, bytes| {
-            // The opening quote precedes the content.
-            units.extend(bytes.iter().map(|_| (source.start + 1, source.end + 1)));
+        decode_string_units(literal, |source, bytes| {
+            units.extend(bytes.iter().map(|_| (source.start, source.end)));
         })
         .unwrap_or_else(|error| panic!("checked string literal {literal:?} must decode: {error:?}"));
 
-        Self { units, closing_quote: content.len() + 1 }
+        let quotes = if literal.starts_with(MULTILINE_STRING_QUOTES) {
+            MULTILINE_STRING_QUOTES
+        } else {
+            "\""
+        };
+
+        Self {
+            units,
+            closing_quotes: literal.len() - quotes.len(),
+        }
     }
 
     /// Returns the source start and length that spell the decoded bytes `start..start + length`.
     ///
     /// An empty range maps to the empty source range where the unit of its decoded position starts, or to the closing
-    /// quote at the end of the value.
+    /// quotes at the end of the value.
     pub(crate) fn range(&self, (start, length): (usize, usize)) -> (usize, usize) {
         assert!(
             start + length <= self.units.len(),
@@ -413,7 +454,7 @@ impl StringLiteralSourceMap {
             self.units.len()
         );
 
-        let source_start = self.units.get(start).map_or(self.closing_quote, |unit| unit.0);
+        let source_start = self.units.get(start).map_or(self.closing_quotes, |unit| unit.0);
 
         let source_end = match length {
             0 => source_start,
@@ -545,6 +586,29 @@ mod tests {
         assert_eq!(map.range((3, 1)), (5, 6));
         assert_eq!(map.range((1, 0)), (2, 0));
         assert_eq!(map.range((6, 0)), (12, 0));
+    }
+
+    #[test]
+    fn a_literal_over_several_lines_leaves_out_its_layout() {
+        let literal = "\"\"\"\r\n    one \\\"\"\"\r\n\r\n      two\\n\r\n    \"\"\"";
+
+        let value = parse_literal(BoundLiteralKind::String, literal, RepresentationRole::String, target_width);
+
+        assert_eq!(value, Ok(ConstantValueKind::string("one \"\"\"\n\n  two\n")));
+
+        let map = StringLiteralSourceMap::new(literal);
+
+        let source = |start, length| {
+            literal
+                .get(map.range((start, length)).0..)
+                .expect("a unit starts at a character")
+        };
+
+        assert!(source(0, 3).starts_with("one"));
+        assert!(source(7, 1).starts_with("\r\n\r\n"));
+        assert!(source(9, 1).starts_with("  two"));
+        assert!(source(14, 1).starts_with("\\n"));
+        assert!(source(15, 0).starts_with("\"\"\""));
     }
 
     #[test]

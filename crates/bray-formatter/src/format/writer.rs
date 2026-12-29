@@ -149,7 +149,7 @@ impl FormatWriter {
 
                     break;
                 }
-                LayoutElement::Text(_) | LayoutElement::Comment(_) => break,
+                LayoutElement::Text(_) | LayoutElement::MultilineString(_) | LayoutElement::Comment(_) => break,
                 _ => {}
             }
         }
@@ -158,6 +158,14 @@ impl FormatWriter {
     pub(super) fn write(&mut self, text: &str) {
         self.flush_layout();
         self.elements.push(LayoutElement::Text(text.into()));
+        self.line_start = false;
+        self.continuation_pending = false;
+    }
+
+    /// Writes a string literal over several lines, whose lines follow the indentation of the code around it.
+    pub(super) fn write_multiline_string(&mut self, text: &str) {
+        self.flush_layout();
+        self.elements.push(LayoutElement::MultilineString(text.into()));
         self.line_start = false;
         self.continuation_pending = false;
     }

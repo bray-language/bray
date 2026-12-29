@@ -335,21 +335,53 @@ After escape processing, a character literal must contain exactly one Unicode sc
 
 ```ebnf
 string-literal =
-    "\"" { string-literal-item } "\"" ;
+      line-string-literal
+    | multiline-string-literal ;
 
-string-literal-item =
-      string-literal-scalar
-    | string-escape-sequence ;
+line-string-literal =
+    "\"" { string-literal-scalar | string-escape-sequence } "\"" ;
 
 string-literal-scalar =
     ? any Unicode scalar value except double quote, backslash, U+000A, or U+000D ? ;
+
+multiline-string-literal =
+    "\"\"\"" { multiline-string-scalar | string-escape-sequence } "\"\"\"" ;
+
+multiline-string-scalar =
+    ? any Unicode scalar value except backslash that does not start three double quotes ? ;
 ```
 
-A string literal is enclosed in double quotes.
+A string literal is enclosed in double quotes, or in three double quotes when it spans several lines.
 
-A line break cannot appear unescaped inside a string literal.
+A line break cannot appear unescaped inside a literal with one quote at each end.
 
 String literals perform no interpolation.
+
+### Several lines
+
+A string literal that starts with three double quotes spans several lines:
+
+```bray
+let text = """
+    Dear reader,
+
+      this line starts with two spaces, and "quotes" need no escape.
+    """;
+```
+
+A line break must follow the opening quotes. Only spaces and tabs may stand before the closing quotes on their line.
+These spaces and tabs are the **indentation** of the literal.
+
+Every line between them that is not blank must start with this indentation, which is not part of the value. A blank
+line contains only spaces and tabs, and contributes only its line break.
+
+The line breaks after the opening quotes and before the closing quotes are not part of the value. Every other line
+break contributes U+000A, also when the source file uses CRLF.
+
+Escapes work as in other string literals. They are not part of the layout, so `\n` neither ends a line of the literal
+nor needs indentation after it. Three double quotes within the value need an escape for the first of them.
+
+### Byte strings
 
 A byte string literal starts with `b"` and ends at the next unescaped `"`. It has no implicit trailing zero.
 Unescaped source characters and Unicode escapes contribute their UTF-8 bytes. `\xHH` contributes exactly one byte

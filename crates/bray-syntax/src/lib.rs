@@ -11,6 +11,7 @@ mod index;
 mod kind;
 mod layout;
 mod list;
+mod multiline;
 mod node;
 mod surface;
 mod syntax;
@@ -25,6 +26,7 @@ mod walk;
 pub use fragment::{PreparsedSyntaxEvent, PreparsedSyntaxFragment, PreparsedSyntaxFragmentError};
 pub use identifier::{is_identifier, is_identifier_continue, is_identifier_start};
 pub use kind::SyntaxKind;
+pub use multiline::{MULTILINE_STRING_QUOTES, MultilineStringError, MultilineStringErrorKind, multiline_string_lines};
 pub use node::{SeparatedSyntaxNode, SourceSyntaxNode, SyntaxNode};
 pub use syntax::{
     AbiDirectiveSyntax, AbiDirectiveSyntaxBuilder, AbsenceExpressionSyntax, AbsenceExpressionSyntaxBuilder,
