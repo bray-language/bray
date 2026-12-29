@@ -1,19 +1,26 @@
 module std.string;
 
-/// Why bytes aren't the text of a string.
+using internal std.runtime.text;
+
+/// Says that bytes aren't valid UTF-8, and where.
 @copy
-union Utf8Error
+struct Utf8Error
 {
-    /// The bytes aren't valid UTF-8.
-    InvalidEncoding;
+    internal invalid_from: usize;
+
+    /// Returns the index of the first byte that doesn't begin a complete, valid character. All bytes before it are valid
+    /// text.
+    func offset() -> usize
+    {
+        return self.invalid_from;
+    }
 }
 
 impl Utf8ErrorEquatable = Utf8Error(Equatable<Utf8Error>)
 {
     func equals(pos rhs: &Utf8Error) -> bool
     {
-        // There is only one reason.
-        return true;
+        return self.invalid_from == rhs.invalid_from;
     }
 }
 
@@ -70,7 +77,12 @@ impl string
     /// Copies UTF-8 into a string.
     static func from_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
     {
-        return internal decode_utf8(bytes);
+        if let ?offset = internal std.runtime.text.invalid_utf8_offset(bytes)
+        {
+            return Error(Utf8Error { invalid_from = offset });
+        }
+
+        return Ok(internal decode_utf8(bytes));
     }
 }
 
@@ -82,7 +94,8 @@ extern internal func scalar_at(pos value: &string, index: usize) -> char?;
 
 extern internal func utf8(pos value: &string) -> &[u8];
 
-extern internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
+/// Copies bytes into a string. They have to be valid UTF-8.
+extern internal func decode_utf8(pos bytes: &[u8]) -> string
     borrows();
 
 /// Walks over the characters of a string.

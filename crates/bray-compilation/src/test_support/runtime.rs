@@ -51,12 +51,6 @@ internal struct OwnedText
     owner: DataPointer<u8>;
 }
 
-internal struct ValidatedText
-{
-    valid: bool;
-    text: OwnedText;
-}
-
 trusted internal func scalar_count(pos data: DataPointer<u8>, pos length: usize) -> usize
 {
     return 0;
@@ -87,13 +81,9 @@ trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, po
     return none;
 }
 
-trusted internal func from_utf8(pos data: DataPointer<u8>, pos length: usize) -> ValidatedText
+trusted internal func from_utf8(pos data: DataPointer<u8>, pos length: usize) -> OwnedText
 {
-    return
-    {
-        valid = true,
-        text = empty_text(),
-    };
+    return empty_text();
 }
 
 internal func empty_text() -> OwnedText

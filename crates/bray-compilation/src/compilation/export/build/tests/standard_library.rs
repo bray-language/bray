@@ -2897,9 +2897,9 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         r#"
             module std.string;
 
-            union Utf8Error
+            struct Utf8Error
             {
-                InvalidEncoding;
+                offset: usize;
             }
 
             impl string
@@ -2911,7 +2911,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
                 static func from_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
                 {
-                    return internal decode_utf8(bytes);
+                    return Ok(internal decode_utf8(bytes));
                 }
             }
 
@@ -2922,7 +2922,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 }
             }
 
-            internal func decode_utf8(pos bytes: &[u8]) -> Result<string, Utf8Error>
+            internal func decode_utf8(pos bytes: &[u8]) -> string
             {
                 loop
                 {
