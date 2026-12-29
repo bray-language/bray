@@ -157,6 +157,8 @@ define_diagnostic_categories! {
     ConstantExpressionMustBeEvaluable,
     /// Name only constants in a constant expression.
     ConstantReadsOnlyConstants,
+    /// Pass values to a lambda through its parameters.
+    PassValueToLambda,
     /// Recovery guidance for a default that a `const` function's caller may evaluate at compile time.
     ConstantDefaultMustBeEvaluable,
     /// What the condition of a module can contain.
@@ -554,6 +556,7 @@ impl DiagnosticNoteKind {
             Self::ExplicitDiscardAcknowledgesResult => "explicit_discard_acknowledges_result",
             Self::ConstantExpressionMustBeEvaluable => "constant_expression_must_be_evaluable",
             Self::ConstantReadsOnlyConstants => "constant_reads_only_constants",
+            Self::PassValueToLambda => "pass_value_to_lambda",
             Self::ConstantDefaultMustBeEvaluable => "constant_default_must_be_evaluable",
             Self::UseTargetPropertiesInGate => "use_target_properties_in_gate",
             Self::WriteOneConditionInGate => "write_one_condition_in_gate",

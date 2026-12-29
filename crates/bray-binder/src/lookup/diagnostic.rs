@@ -153,10 +153,15 @@ pub(crate) fn unresolved_name(reference: &NameReference) -> Diagnostic {
     name_diagnostic(reference, DiagnosticKind::BindingUnresolvedName)
 }
 
-/// Reports a parameter or a local that a constant expression names, with the place that declares it. `self` has none.
-pub(crate) fn runtime_value_diagnostic(reference: &NameReference, declaration: Option<SourceSpan>) -> Diagnostic {
-    let diagnostic = name_diagnostic(reference, DiagnosticKind::BindingRuntimeValueInConstant)
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantReadsOnlyConstants));
+/// Reports a parameter or a local that a constant expression or a lambda names, with the place that declares it. `self`
+/// has none.
+pub(crate) fn enclosing_value_diagnostic(
+    reference: &NameReference,
+    kind: DiagnosticKind,
+    note: DiagnosticNoteKind,
+    declaration: Option<SourceSpan>,
+) -> Diagnostic {
+    let diagnostic = name_diagnostic(reference, kind).with_note(DiagnosticNote::new(note));
 
     match declaration {
         Some(span) => diagnostic.with_related_location(DiagnosticRelatedLocation::new(

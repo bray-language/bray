@@ -1804,6 +1804,12 @@ const BINDING_RUNTIME_VALUE_IN_CONSTANT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(", because its value exists only while the program runs"),
 ];
 
+const BINDING_ENCLOSING_VALUE_IN_LAMBDA: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("a lambda can't use "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+    MessageTemplatePart::Text(" of the function around it"),
+];
+
 const BINDING_NAME_ALREADY_DEFINED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("name is already defined: "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
@@ -2656,6 +2662,11 @@ const NOTE_CONSTANT_READS_ONLY_CONSTANTS: &[MessageTemplatePart] = &[MessageTemp
     "Declare the name with `const`, or as a `const` generic parameter, if its value is known at compile time. Use `let` for a value that the program computes while it runs.",
 )];
 
+const NOTE_PASS_VALUE_TO_LAMBDA: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "A lambda keeps no values of the function that creates it. Pass the value as an argument, or store it in a struct \
+     and give the struct a method.",
+)];
+
 const NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "A default of a `const` function's parameter must be a constant expression. Use only literals, other constants, \
      values built from them, built-in operators and calls of `const` functions and constructors, or remove the \
@@ -2905,6 +2916,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::ConsumeOwnedView
         | DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
+        | DiagnosticNoteKind::PassValueToLambda
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::UseTargetPropertiesInGate
         | DiagnosticNoteKind::WriteOneConditionInGate
@@ -3159,6 +3171,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::DeclarationDuplicateLifecycleSlot => MessageTemplate::new(DECLARATION_DUPLICATE_LIFECYCLE_SLOT),
         DiagnosticKind::BindingUnresolvedName => MessageTemplate::new(BINDING_UNRESOLVED_NAME),
         DiagnosticKind::BindingRuntimeValueInConstant => MessageTemplate::new(BINDING_RUNTIME_VALUE_IN_CONSTANT),
+        DiagnosticKind::BindingEnclosingValueInLambda => MessageTemplate::new(BINDING_ENCLOSING_VALUE_IN_LAMBDA),
         DiagnosticKind::BindingAmbiguousName => MessageTemplate::new(BINDING_AMBIGUOUS_NAME),
         DiagnosticKind::BindingInaccessibleName => MessageTemplate::new(BINDING_INACCESSIBLE_NAME),
         DiagnosticKind::BindingUndeclaredDependency => MessageTemplate::new(BINDING_UNDECLARED_DEPENDENCY),
@@ -4023,6 +4036,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::ConsumeOwnedView => MessageTemplate::new(NOTE_CONSUME_OWNED_VIEW),
         DiagnosticNoteKind::ConstantExpressionMustBeEvaluable
         | DiagnosticNoteKind::ConstantReadsOnlyConstants
+        | DiagnosticNoteKind::PassValueToLambda
         | DiagnosticNoteKind::ConstantDefaultMustBeEvaluable
         | DiagnosticNoteKind::ConstantEvaluationMustFitLimits
         | DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements
@@ -4660,6 +4674,7 @@ const fn constant_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE)
         }
         DiagnosticNoteKind::ConstantReadsOnlyConstants => MessageTemplate::new(NOTE_CONSTANT_READS_ONLY_CONSTANTS),
+        DiagnosticNoteKind::PassValueToLambda => MessageTemplate::new(NOTE_PASS_VALUE_TO_LAMBDA),
         DiagnosticNoteKind::ConstantDefaultMustBeEvaluable => {
             MessageTemplate::new(NOTE_CONSTANT_DEFAULT_MUST_BE_EVALUABLE)
         }

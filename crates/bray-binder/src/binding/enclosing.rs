@@ -1,7 +1,9 @@
 //! What the syntax around a unit declares. A constant expression and a lambda are units of their own, so the scopes of
 //! the body around them aren't scopes of theirs.
 
+use bray_bound_tree::BoundUnitKind;
 use bray_declarations::SyntaxAnchor;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 use bray_source::{SourceSpan, TextRange, TextSize};
 use bray_symbols::{CallableSymbolId, LocalScopeId, SymbolOrdinal};
 use bray_syntax::{
@@ -13,7 +15,7 @@ use super::pattern::binding_token;
 use super::symbol_name;
 use crate::BindingQueryContext;
 use crate::binder::Binder;
-use crate::lookup::{NameReference, runtime_value_diagnostic};
+use crate::lookup::{NameReference, enclosing_value_diagnostic};
 use crate::unit::BoundUnitConstructionError;
 
 impl<C> Binder<'_, C>
@@ -72,12 +74,20 @@ where
         Ok(())
     }
 
-    /// Reports a name that the constant expression in this unit can't read, because it names a parameter or a local of
-    /// the body around it. Returns false when nothing around the expression declares such a name.
-    pub(crate) fn report_runtime_value(&mut self, source: &bray_source::SourceSnapshot, token: &SyntaxToken) -> bool {
-        if self.unit().key().kind() != bray_bound_tree::BoundUnitKind::EmbeddedConstant {
-            return false;
-        }
+    /// Reports a name that the constant expression or the lambda in this unit can't read, because it names a parameter
+    /// or a local of the body around it. Returns false when nothing around the unit declares such a name.
+    pub(crate) fn report_enclosing_value(&mut self, source: &bray_source::SourceSnapshot, token: &SyntaxToken) -> bool {
+        let (kind, note) = match self.unit().key().kind() {
+            BoundUnitKind::EmbeddedConstant => (
+                DiagnosticKind::BindingRuntimeValueInConstant,
+                DiagnosticNoteKind::ConstantReadsOnlyConstants,
+            ),
+            BoundUnitKind::AnonymousCallable => (
+                DiagnosticKind::BindingEnclosingValueInLambda,
+                DiagnosticNoteKind::PassValueToLambda,
+            ),
+            _ => return false,
+        };
 
         let Some(name) = symbol_name(token) else {
             return false;
@@ -99,7 +109,7 @@ where
 
         let reference = NameReference::new(source, token.range());
 
-        self.add_diagnostic(runtime_value_diagnostic(&reference, declaration));
+        self.add_diagnostic(enclosing_value_diagnostic(&reference, kind, note, declaration));
 
         true
     }

@@ -688,6 +688,10 @@ impl DiagnosticKind {
                 &[ReferencedName],
                 note_components!(&[ReferencedName], DiagnosticNoteKind::ConstantReadsOnlyConstants),
             ),
+            Self::BindingEnclosingValueInLambda => Self::quality_source(
+                &[ReferencedName],
+                note_components!(&[ReferencedName], DiagnosticNoteKind::PassValueToLambda),
+            ),
             Self::BindingNameAlreadyDefined => Self::quality_source(
                 &[ReferencedName],
                 related_components!(&[ReferencedName], DiagnosticRelatedLocationKind::FirstDeclaration),

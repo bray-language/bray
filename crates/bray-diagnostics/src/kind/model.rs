@@ -290,6 +290,8 @@ define_diagnostic_categories! {
     BindingUnresolvedName,
     /// A constant expression names a parameter or a local, whose value exists only while the program runs.
     BindingRuntimeValueInConstant,
+    /// A lambda names a parameter or a local of the function around it.
+    BindingEnclosingValueInLambda,
     /// A named cross-module path lacks its required using declaration.
     BindingUndeclaredDependency,
     /// A validated using declaration has no references in its logical module.
@@ -1076,6 +1078,7 @@ impl DiagnosticKind {
             Self::BindingLoopControlOutsideLoop => 6033,
             Self::BindingUnaryOperatorCoversOperation => 6034,
             Self::BindingUnreadVariable => 6035,
+            Self::BindingEnclosingValueInLambda => 6036,
             Self::CheckingIncompatibleExpressionType => 7001,
             Self::CheckingDifferentValueTypes => 7184,
             Self::CheckingMissingViewImplementation => 7195,
@@ -1497,6 +1500,7 @@ impl DiagnosticKind {
             Self::InterfaceExecutableTemplateUnavailable => INTERFACE_EXECUTABLE_TEMPLATE_KEY,
             Self::BindingUnresolvedName => "binding_unresolved_name",
             Self::BindingRuntimeValueInConstant => "binding_runtime_value_in_constant",
+            Self::BindingEnclosingValueInLambda => "binding_enclosing_value_in_lambda",
             Self::BindingUndeclaredDependency => "binding_undeclared_dependency",
             Self::BindingUnusedUsing => "binding_unused_using",
             Self::BindingUnreadVariable => "binding_unread_variable",
