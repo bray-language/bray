@@ -13,7 +13,7 @@ use crate::BindingQueryContext;
 use crate::binder::{Binder, PatternBindingMode};
 use crate::binding::name::{name_is_available, name_text_is_available, report_name_already_defined, symbol_name};
 use crate::binding::{BindingError, BindingResult};
-use crate::lookup::PathBindingContext;
+use crate::lookup::{PathBindingContext, PatternSubject};
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) struct BoundPatternBinding {
@@ -392,7 +392,7 @@ where
             resolved.push(bindings);
         }
 
-        if self.type_is_error(input_type) {
+        if self.pattern_subject(input_type)? == PatternSubject::Unknown {
             // Subject-dependent names remain provisional until the checker resolves variants.
             return Ok((true, resolved.into_iter().flatten().collect()));
         }
@@ -452,7 +452,7 @@ where
     ) -> BindingResult<(Option<BoundPatternTarget>, bool, bool), C::UpstreamError> {
         let is_contextual_name = syntax.bare_name_token().is_some()
             && matches!(mode, PatternBindingMode::MatchObserve | PatternBindingMode::MatchConsume)
-            && self.type_is_error(input_type);
+            && self.pattern_subject(input_type)? == PatternSubject::Unknown;
 
         let result = if let Some(token) = syntax.bare_name_token() {
             self.bind_pattern_identifier(
@@ -491,13 +491,6 @@ where
             | bray_symbols::MemberLookupResult::Inaccessible(_)
             | bray_symbols::MemberLookupResult::Malformed(_) => (None, false, false),
         })
-    }
-
-    fn type_is_error(&self, ty: TypeId) -> bool {
-        matches!(
-            self.binding_context().semantic_values().type_data(ty),
-            bray_symbols::TypeData::Error
-        )
     }
 
     fn report_incoherent_alternative_pattern(&mut self, syntax: &impl SourceSyntaxNode) {

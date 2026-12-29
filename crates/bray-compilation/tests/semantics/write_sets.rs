@@ -504,6 +504,41 @@ fn a_body_changes_only_the_fields_that_its_clause_names() {
 }
 
 #[test]
+fn a_call_that_changes_a_field_leaves_what_the_borrows_of_the_input_reach() {
+    assert_exceeded(
+        r#"
+            struct Reader { text: &[u8]; mut offset: usize; mut line: usize; }
+            struct Meter { count: &core.atomic.Atomic<usize>; mut offset: usize; }
+            struct Cursor { target: &mut Cell; mut offset: usize; }
+
+            func step(pos reader: &mut Reader) writes(reader.offset) { reader.offset += 1; }
+            func steps(pos reader: &mut Reader) writes(reader.offset) { step(reader); step(reader); }
+            func other_field(pos reader: &mut Reader) writes(reader.line) { step(reader); }
+
+            func advance_meter(pos meter: &mut Meter) writes(meter.offset) { meter.offset += 1; }
+            func change_meter(pos meter: &mut Meter) writes(meter) {}
+            func count(pos meter: &Meter) writes(meter) {}
+
+            func meter_field(pos meter: &mut Meter) writes(meter.offset) { advance_meter(meter); }
+            func whole_meter(pos meter: &mut Meter) writes(meter.offset) { change_meter(meter); }
+            func shared_meter(pos meter: &Meter) writes(meter.offset) { count(meter); }
+
+            func advance_cursor(pos cursor: &mut Cursor) writes(cursor.offset) { cursor.offset += 1; }
+            func change_target(pos cursor: &mut Cursor) writes(cursor.target.value) { cursor.target.value = 1; }
+
+            func cursor_field(pos cursor: &mut Cursor) writes(cursor.offset) { advance_cursor(cursor); }
+            func cursor_target(pos cursor: &mut Cursor) writes(cursor.offset) { change_target(cursor); }
+        "#,
+        &[
+            "step(reader)",
+            "change_meter(meter)",
+            "count(meter)",
+            "change_target(cursor)",
+        ],
+    );
+}
+
+#[test]
 fn a_call_that_changes_a_field_leaves_the_rest_of_the_input_as_it_is() {
     assert_eq!(
         unproven_calls(

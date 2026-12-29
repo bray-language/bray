@@ -510,3 +510,70 @@ func is_empty(pos choice: {subject}) -> bool
         );
     }
 }
+
+#[test]
+fn a_subject_with_another_name_for_its_type_supplies_its_bare_variants() {
+    let compilation = compilation(
+        r#"module app;
+
+union Choice { Empty; Full(pos value: u32); }
+
+trait Source
+{
+    type Item;
+}
+
+impl Choice
+{
+    func number() -> u32
+    {
+        return match self
+        {
+            case Empty { yield 0; }
+            case Full(value) { yield value; }
+        };
+    }
+
+    func is_empty() -> bool
+    {
+        return self matches Empty;
+    }
+
+    func has_value() -> bool
+    {
+        if let Empty = self
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    consume func into_number() -> u32
+    {
+        return match consume self
+        {
+            case Empty { yield 0; }
+            case Full(value) { yield value; }
+        };
+    }
+}
+
+func item_number<T>(pos item: &T(Source).Item) -> u32
+    with(T: Source, T(Source).Item == Choice)
+{
+    return match item
+    {
+        case Empty { yield 0; }
+        case Full(value) { yield value; }
+    };
+}
+"#,
+    );
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
+}

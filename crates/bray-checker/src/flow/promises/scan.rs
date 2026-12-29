@@ -304,13 +304,7 @@ impl<'body> PromiseScan<'body> {
                     }
                 });
 
-                if writes.passes_shared_borrows() {
-                    state.close_over_referents(loans, &mut given);
-
-                    given
-                } else {
-                    state.mutable(loans, &given)
-                }
+                state.written(loans, &given, writes.passes_shared_borrows())
             }
         };
 

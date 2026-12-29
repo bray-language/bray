@@ -550,7 +550,11 @@ impl LoanState {
 
         into.clear();
         into.union_with(&held.own);
-        into.union_with(&held.inside);
+
+        if loans.leads_further(place) {
+            into.union_with(&held.inside);
+        }
+
         loans.narrow_to_part(place.storage(), place.projections(), into);
     }
 
@@ -563,12 +567,23 @@ impl LoanState {
         held: &DenseSet<LoanId>,
         passes_shared: bool,
     ) -> Box<[LoanId]> {
+        self.written(loans, held, passes_shared)
+            .iter()
+            .filter(|loan| loans.loan(*loan).is_made_by_body())
+            .collect()
+    }
+
+    /// Returns the loans that code can write through when it gets what holds the loans in `held`, as `writable` does, also
+    /// those that the body got.
+    pub(in crate::flow) fn written(
+        &self,
+        loans: &Loans<'_>,
+        held: &DenseSet<LoanId>,
+        passes_shared: bool,
+    ) -> DenseSet<LoanId> {
         self.reachable(loans, held, |loan| {
             loan.kind() == BorrowKind::Mutable || passes_shared && (loans.rules.changes_shared)(loan.place().ty())
         })
-        .iter()
-        .filter(|loan| loans.loan(*loan).is_made_by_body())
-        .collect()
     }
 
     /// Returns the mutable loans that code reaches when it gets what holds the loans in `held`.

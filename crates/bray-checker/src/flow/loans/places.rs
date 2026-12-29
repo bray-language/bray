@@ -681,6 +681,12 @@ impl<'body> Loans<'body> {
         (self.rules.carries_borrows)(ty)
     }
 
+    /// Whether a place can lead to what the first reference on the way to it holds. A part of the storage behind that
+    /// reference doesn't when its type can't hold a borrow, because the borrows are in the parts around it.
+    pub(super) fn leads_further(&self, place: &MirPlace) -> bool {
+        self.carries_borrows(place.ty()) || reference_depth(place.projections()) > 1
+    }
+
     /// Whether a value of a type can contain a borrow that isn't a raw pointer.
     pub(in crate::flow) fn carries_references(&self, ty: TypeId) -> bool {
         (self.rules.carries_references)(ty)

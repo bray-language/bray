@@ -444,10 +444,13 @@ impl<'body> LoanAnalysis<'body> {
         };
 
         for part in parts.iter().filter(|part| part.written) {
-            let part = self.borrow(state, &part.place, part.loan);
+            let held = self.borrow(state, &part.place, part.loan);
 
-            into.union_with(&part.own);
-            into.union_with(&part.inside);
+            into.union_with(&held.own);
+
+            if self.loans.leads_further(&part.place) {
+                into.union_with(&held.inside);
+            }
         }
 
         true
