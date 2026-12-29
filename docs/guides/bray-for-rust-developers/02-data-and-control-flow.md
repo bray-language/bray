@@ -204,8 +204,7 @@ Add these statements to `main`:
 ```bray
 if let ?needed = reorder_quantity(name = "oats")
 {
-    std.io.print("Order: ");
-    std.io.print_line(needed);
+    std.io.print_line(f"Order: {needed}");
 }
 
 if reorder_quantity(name = "rice").is_absent()
@@ -220,6 +219,8 @@ Run `bray run`. The new lines are:
 Order: 1
 Rice not found
 ```
+
+The `f` in front of a text lets us put values between braces, like `println!("Order: {needed}")` does. Unlike a Rust macro, Bray's version is an ordinary value. It only becomes a `string` when we call `.to_string()` on it, and printing doesn't need one.
 
 For oats, `find_quantity` returns `2`, and `reorder_quantity` calculates how many more we need to reach three.
 

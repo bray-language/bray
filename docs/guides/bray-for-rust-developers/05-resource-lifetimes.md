@@ -46,8 +46,7 @@ struct Stall
 
     construct(pos name: string) -> Self
     {
-        std.io.print("Stall taken: ");
-        std.io.print_line(name);
+        std.io.print_line(f"Stall taken: {name}");
 
         return
         {
@@ -57,8 +56,7 @@ struct Stall
 
     destruct()
     {
-        std.io.print("Stall free: ");
-        std.io.print_line(self.name);
+        std.io.print_line(f"Stall free: {self.name}");
     }
 }
 
@@ -449,8 +447,7 @@ struct Courier
     {
         await std.task.yield_now();
 
-        std.io.print("Back home: ");
-        std.io.print_line(self.name);
+        std.io.print_line(f"Back home: {self.name}");
     }
 }
 ```

@@ -20,6 +20,11 @@ pub enum BoundLiteralKind {
     String,
     /// A fixed byte-array literal.
     ByteString,
+    /// Fixed text of a template literal. A piece of text has no quotes of its own.
+    TemplateText {
+        /// How many bytes of indentation follow each line break and aren't part of the text.
+        indentation: usize,
+    },
 }
 
 /// A source literal awaiting or retaining its checked type.

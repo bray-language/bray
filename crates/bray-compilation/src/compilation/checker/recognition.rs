@@ -6,7 +6,7 @@ use bray_compiler_known::{
     COMPILER_KNOWN_CATALOG, RecognizedStandardLibraryDeclarationDescriptor,
     RecognizedStandardLibraryDeclarationIdentity, RecognizedStandardLibraryDeclarationOwner,
 };
-use bray_standard_library::{PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY, is_public_standard_library_package};
+use bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY;
 use bray_symbols::{
     AnySymbolId, MemberLookupResult, PackageIdentity, SymbolGraph, SymbolRelationshipKind,
     catalog_declaration_symbol_kind,
@@ -25,7 +25,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
     ) -> Option<&'compilation BTreeMap<AnySymbolId, ImplementationHookResolution>> {
         let compilation = self.binding_context.compilation();
 
-        if !is_public_standard_library_source(compilation) {
+        if !compilation.is_standard_library_source() {
             return None;
         }
 
@@ -124,11 +124,6 @@ fn source_standard_library_declaration(
     }
 }
 
-pub(super) fn is_public_standard_library_source(compilation: &Compilation) -> bool {
-    compilation.package_source_authority().is_standard_library()
-        && is_public_standard_library_package(compilation.package_identity())
-}
-
 fn standard_library_package_identity() -> PackageIdentity {
     PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY)
         .expect("the public standard library has a valid package identity")
@@ -175,7 +170,7 @@ mod tests {
     use bray_diagnostics::DiagnosticKind;
     use bray_symbols::{AnySymbolId, PackageIdentity};
 
-    use super::{Compilation, is_public_standard_library_source};
+    use super::Compilation;
     use crate::request::CompilationRequest;
     use crate::test_support::{source_callable_body_key, source_function_body_key, source_input};
 
@@ -184,8 +179,8 @@ mod tests {
         let public = standard_library_compilation("std");
         let support = standard_library_compilation("std.runtime");
 
-        assert!(is_public_standard_library_source(&public));
-        assert!(!is_public_standard_library_source(&support));
+        assert!(public.is_standard_library_source());
+        assert!(!support.is_standard_library_source());
     }
 
     #[test]

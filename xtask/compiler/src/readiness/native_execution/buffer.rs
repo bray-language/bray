@@ -31,6 +31,7 @@ const STANDARD_FORMAT_OPTIONS_SOURCE: &str = "standard-library/std/src/format/op
 const STANDARD_FORMAT_ARGUMENT_SOURCE: &str = "standard-library/std/src/format/argument.bray";
 const STANDARD_FORMAT_SINK_SOURCE: &str = "standard-library/std/src/format/sink.bray";
 const STANDARD_FORMAT_INTEGER_WIDTH_SOURCE: &str = "standard-library/std/src/format/integer_width.bray";
+const STANDARD_FORMAT_PARTS_SOURCE: &str = "standard-library/std/src/format/parts.bray";
 const STANDARD_FORMAT_QUOTING_SOURCE: &str = "standard-library/std/src/format/quoting.bray";
 const STANDARD_FORMAT_RENDERING_SOURCE: &str = "standard-library/std/src/format/rendering.bray";
 const STANDARD_FORMAT_FIXTURE: &str = "xtask/fixtures/native-execution/standard-format.bray";
@@ -48,6 +49,7 @@ const STANDARD_FORMAT_FIXTURES: &[&str] = &[
     STANDARD_FORMAT_ARGUMENT_SOURCE,
     STANDARD_FORMAT_SINK_SOURCE,
     STANDARD_FORMAT_INTEGER_WIDTH_SOURCE,
+    STANDARD_FORMAT_PARTS_SOURCE,
     STANDARD_FORMAT_QUOTING_SOURCE,
     STANDARD_FORMAT_RENDERING_SOURCE,
     STANDARD_FORMAT_FIXTURE,

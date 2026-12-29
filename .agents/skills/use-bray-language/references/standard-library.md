@@ -34,15 +34,15 @@ func write_numbers(pos destination: &mut [u8]) -> Result<usize, std.format.Fixed
     let mut sink: std.format.FixedSink = std.format.FixedSink(destination);
     let precision: std.format.Options = std.format.Options(precision = 2);
 
-    try std.format.Argument<r64>(&real, options = precision).write_to<std.format.FixedSink>(&mut sink);
+    try std.format.Argument<r64>(real, options = precision).write_to<std.format.FixedSink>(&mut sink);
 
-    try std.format.Argument<c128>(&complex).write_to<std.format.FixedSink>(&mut sink);
+    try std.format.Argument<c128>(complex).write_to<std.format.FixedSink>(&mut sink);
 
     return Ok(sink.finish());
 }
 ```
 
-For output, pass any value that can be formatted to `print` or `print_line`, such as `print_line(5)`. Pass a value that isn't copied automatically as a borrow, such as `print_line(&path)`. `using std.io;` is enough for texts, numbers and values of types with their own `Format`. Both return `unit` and panic on output failure. Use a standard-output writer to handle synchronous failures as `IoError`. `print_async` and `print_line_async` return `Result<unit, IoError>`. Call `writer.write_all`, `reader.read_exact`, or their async methods to complete an entire borrowed byte range with exact failure progress. These are default trait methods over the individual partial-transfer operations. `reader.read_all` and `std.io.copy` transfer everything up to the end of a stream, and `BufferedReader.read_line` returns one line at a time. Buffered streams coalesce small writes, bypass empty buffers for transfers at least as large as their capacity, and flush only when requested. Blocking I/O announces that it blocks, so other tasks continue on another thread. See [I/O and platform services][io-platform] for detailed transfer, synchronization, and cleanup rules.
+For output, pass any value that can be formatted to `print` or `print_line`, such as `print_line(5)`. Pass a value that isn't copied automatically as a borrow, such as `print_line(&path)`. Put values into a text with a template literal, such as `print_line(f"{path} has {count} lines, {ratio: precision = 2} on average")`. It borrows the values that it names, and `.to_string()` makes a `string` of it. `using std.io;` is enough for texts, numbers and values of types with their own `Format`. Both return `unit` and panic on output failure. Use a standard-output writer to handle synchronous failures as `IoError`. `print_async` and `print_line_async` return `Result<unit, IoError>`. Call `writer.write_all`, `reader.read_exact`, or their async methods to complete an entire borrowed byte range with exact failure progress. These are default trait methods over the individual partial-transfer operations. `reader.read_all` and `std.io.copy` transfer everything up to the end of a stream, and `BufferedReader.read_line` returns one line at a time. Buffered streams coalesce small writes, bypass empty buffers for transfers at least as large as their capacity, and flush only when requested. Blocking I/O announces that it blocks, so other tasks continue on another thread. See [I/O and platform services][io-platform] for detailed transfer, synchronization, and cleanup rules.
 
 Use `string` methods for text: `length`, `is_empty`, `get`, `slice`, `characters`, and `as_bytes`. Construct validated text with `string.from_utf8`. Characters provide `code_point`, `char.from_code_point`, `to_utf8`, and Unicode classification methods. `to_utf8` returns `std.character.Utf8Encoding`. Borrow its initialized bytes with `as_slice`.
 

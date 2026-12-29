@@ -8,8 +8,8 @@ use bray_syntax::{
     AccessExpressionSyntax, ArrayExpressionSyntax, AwaitExpressionSyntax, ConditionalExpressionSyntax,
     ForExpressionSyntax, GeneralGeneratorExpressionSyntax, LambdaExpressionSyntax, LeadingDotVariantExpressionSyntax,
     LiteralExpressionSyntax, MatchExpressionSyntax, PrimaryExpressionSyntax, SourceSyntaxNode, SyntaxKind,
-    SyntaxNodeView, SyntaxToken, SyntaxWalkControl, TypeExpressionSyntax, WhileExpressionSyntax, WithExpressionSyntax,
-    walk_direct_child_nodes,
+    SyntaxNodeView, SyntaxToken, SyntaxWalkControl, TemplateExpressionSyntax, TypeExpressionSyntax,
+    WhileExpressionSyntax, WithExpressionSyntax, walk_direct_child_nodes,
 };
 
 use super::super::{BindingError, BindingResult};
@@ -293,6 +293,10 @@ impl ExpressionBinder {
             };
 
             return self.bind_literal(binder, &literal);
+        }
+
+        if let Some(template) = root.cast::<TemplateExpressionSyntax>() {
+            return self.bind_template(binder, scope, &template);
         }
 
         if root.kind() == SyntaxKind::ArrayExpression {

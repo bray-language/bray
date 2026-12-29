@@ -460,6 +460,7 @@ pub(super) fn rules(carries_borrows: &dyn Fn(TypeId) -> bool) -> BorrowRules<'_>
         defaults: &NO_DEFAULTS,
         default_borrows: &[],
         end_changes: &|_| EndChanges::Anything,
+        end_reads: &|_| true,
         stays_on_thread: &|_| false,
         contents_stay_on_thread: &|_| false,
         body: None,

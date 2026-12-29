@@ -237,6 +237,7 @@ where
             bray_bound_tree::BoundLiteralKind::Character => role == RepresentationRole::ScalarChar,
             bray_bound_tree::BoundLiteralKind::String => role == RepresentationRole::String,
             bray_bound_tree::BoundLiteralKind::ByteString => unreachable!("handled above"),
+            bray_bound_tree::BoundLiteralKind::TemplateText { .. } => unreachable!("a pattern has no template literal"),
             bray_bound_tree::BoundLiteralKind::Integer => {
                 role.numeric_kind() == Some(NumericRepresentationKind::Integer)
             }

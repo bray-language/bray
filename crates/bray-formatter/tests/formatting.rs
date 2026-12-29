@@ -3171,3 +3171,75 @@ func main()
 
     assert_eq!(windows.text(), expected.trim_start().replace('\n', "\r\n"));
 }
+
+#[test]
+fn a_template_keeps_its_text_and_formats_its_values() {
+    let source = r##"
+module app;
+
+func main()
+{
+    print_line( f"  {first+second}  of\{ {total :precision=2,width = 8} {names [ 0 ].length( )}" );
+    let quoted = f"{ translate("a  b",-count) }{( { size=1 } )}"  ;
+    let chosen = f"{if ready {yield 1;} else {yield 2;}} left";
+    return f"{f"{ inner }"}".to_string();
+}
+"##;
+
+    // A value that needs several lines stays as it is, because a line break would end the literal.
+    let expected = r##"
+module app;
+
+func main()
+{
+    print_line(f"  {first + second}  of\{ {total: precision = 2, width = 8} {names[0].length()}");
+
+    let quoted = f"{translate("a  b", -count)}{( { size=1 } )}";
+    let chosen = f"{if ready {yield 1;} else {yield 2;}} left";
+
+    return f"{f"{inner}"}".to_string();
+}
+"##;
+
+    assert_formats_to(source, expected);
+}
+
+#[test]
+fn a_template_over_several_lines_moves_with_its_statement() {
+    let source = r#"
+module app;
+
+func main()
+{
+        let text = f"""
+            Dear  {name },
+
+              {call(
+        first,
+     second)} files
+            """;
+        print(f"""
+          {text}
+          """, other);
+}
+"#;
+
+    let expected = r#"
+module app;
+
+func main()
+{
+    let text = f"""
+        Dear  {name},
+
+          {call(first, second)} files
+        """;
+
+    print(f"""
+        {text}
+        """, other);
+}
+"#;
+
+    assert_formats_to(source, expected);
+}

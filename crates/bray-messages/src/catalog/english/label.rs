@@ -42,6 +42,8 @@ const TEXT_BEFORE_CLOSING_QUOTES: &[MessageTemplatePart] = &[MessageTemplatePart
     "this stands before the closing quotes",
 )];
 
+const UNESCAPED_TEMPLATE_BRACE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("a brace starts or ends a value")];
+
 const LINE_WITHOUT_STRING_INDENTATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("this line starts differently")];
 
@@ -341,6 +343,7 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         | DiagnosticLabelKind::TextAfterOpeningQuotes
         | DiagnosticLabelKind::TextBeforeClosingQuotes
         | DiagnosticLabelKind::LineWithoutStringIndentation
+        | DiagnosticLabelKind::UnescapedTemplateBrace
         | DiagnosticLabelKind::UnknownEscape
         | DiagnosticLabelKind::InvalidUnicodeEscape
         | DiagnosticLabelKind::UnterminatedBlockCommentStart => lexical_template(kind),
@@ -433,9 +436,6 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         )]),
         DiagnosticLabelKind::ConditionCanFail => MessageTemplate::new(&[MessageTemplatePart::Text(
             "no else body gives the value when this condition fails or this loop ends without a `break`",
-        )]),
-        DiagnosticLabelKind::ExecutionRequirementFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
-            "the caller must establish this execution-context condition",
         )]),
         DiagnosticLabelKind::ChangedOwnedInput => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this parameter no longer holds its entry value when the body completes",
@@ -581,6 +581,7 @@ const fn lexical_template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::TextAfterOpeningQuotes => MessageTemplate::new(TEXT_AFTER_OPENING_QUOTES),
         DiagnosticLabelKind::TextBeforeClosingQuotes => MessageTemplate::new(TEXT_BEFORE_CLOSING_QUOTES),
         DiagnosticLabelKind::LineWithoutStringIndentation => MessageTemplate::new(LINE_WITHOUT_STRING_INDENTATION),
+        DiagnosticLabelKind::UnescapedTemplateBrace => MessageTemplate::new(UNESCAPED_TEMPLATE_BRACE),
         DiagnosticLabelKind::UnknownEscape => MessageTemplate::new(UNKNOWN_ESCAPE),
         DiagnosticLabelKind::InvalidUnicodeEscape => MessageTemplate::new(INVALID_UNICODE_ESCAPE),
         DiagnosticLabelKind::UnterminatedBlockCommentStart => MessageTemplate::new(UNTERMINATED_BLOCK_COMMENT_START),

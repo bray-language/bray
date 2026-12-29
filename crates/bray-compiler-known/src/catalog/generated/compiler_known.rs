@@ -16,7 +16,7 @@ use super::super::{CatalogDeclarationKind, CatalogDeclarationSurface, CatalogDec
 pub const CATALOG_GRAMMAR_REVISION: CatalogGrammarRevision = CatalogGrammarRevision::new(1);
 
 /// Digest of the revisioned canonical catalog source identity.
-pub const CATALOG_SOURCE_DIGEST: &str = "50466ae718fcbf056d6f87e28d8c782e05e9c3eeb3824a6ccc7e9b08e74dc927";
+pub const CATALOG_SOURCE_DIGEST: &str = "87f50663b976f33d6e719284eef91c2f106cab6908738a44d64a871bee175a96";
 
 static COMPILER_KNOWN_SCOPES: &[CompilerKnownScopeDescriptor] = &[
     CompilerKnownScopeDescriptor {
@@ -7938,139 +7938,149 @@ static RECOGNIZED_SCOPES: &[RecognizedStandardLibraryScopeDescriptor] = &[
         id: RecognizedStandardLibraryScopeId::new(0),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardBytes"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("bytes")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(4)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(5)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(1),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardCharacter"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("character")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(12), RecognizedStandardLibraryDeclarationId::new(14), RecognizedStandardLibraryDeclarationId::new(17), RecognizedStandardLibraryDeclarationId::new(19), RecognizedStandardLibraryDeclarationId::new(23), RecognizedStandardLibraryDeclarationId::new(26), RecognizedStandardLibraryDeclarationId::new(27), RecognizedStandardLibraryDeclarationId::new(31), RecognizedStandardLibraryDeclarationId::new(32)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(13), RecognizedStandardLibraryDeclarationId::new(15), RecognizedStandardLibraryDeclarationId::new(18), RecognizedStandardLibraryDeclarationId::new(20), RecognizedStandardLibraryDeclarationId::new(24), RecognizedStandardLibraryDeclarationId::new(27), RecognizedStandardLibraryDeclarationId::new(28), RecognizedStandardLibraryDeclarationId::new(32), RecognizedStandardLibraryDeclarationId::new(33)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(2),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardFfi"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("ffi")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(9), RecognizedStandardLibraryDeclarationId::new(11)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(10), RecognizedStandardLibraryDeclarationId::new(12)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(3),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardFormat"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("format")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(1), RecognizedStandardLibraryDeclarationId::new(3), RecognizedStandardLibraryDeclarationId::new(5), RecognizedStandardLibraryDeclarationId::new(6), RecognizedStandardLibraryDeclarationId::new(7), RecognizedStandardLibraryDeclarationId::new(8), RecognizedStandardLibraryDeclarationId::new(15), RecognizedStandardLibraryDeclarationId::new(89), RecognizedStandardLibraryDeclarationId::new(91), RecognizedStandardLibraryDeclarationId::new(93), RecognizedStandardLibraryDeclarationId::new(95), RecognizedStandardLibraryDeclarationId::new(97), RecognizedStandardLibraryDeclarationId::new(99), RecognizedStandardLibraryDeclarationId::new(164), RecognizedStandardLibraryDeclarationId::new(165), RecognizedStandardLibraryDeclarationId::new(166), RecognizedStandardLibraryDeclarationId::new(167), RecognizedStandardLibraryDeclarationId::new(231), RecognizedStandardLibraryDeclarationId::new(255), RecognizedStandardLibraryDeclarationId::new(257), RecognizedStandardLibraryDeclarationId::new(259), RecognizedStandardLibraryDeclarationId::new(261), RecognizedStandardLibraryDeclarationId::new(263), RecognizedStandardLibraryDeclarationId::new(266)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(0), RecognizedStandardLibraryDeclarationId::new(2), RecognizedStandardLibraryDeclarationId::new(4), RecognizedStandardLibraryDeclarationId::new(6), RecognizedStandardLibraryDeclarationId::new(7), RecognizedStandardLibraryDeclarationId::new(8), RecognizedStandardLibraryDeclarationId::new(9), RecognizedStandardLibraryDeclarationId::new(16), RecognizedStandardLibraryDeclarationId::new(90), RecognizedStandardLibraryDeclarationId::new(91), RecognizedStandardLibraryDeclarationId::new(93), RecognizedStandardLibraryDeclarationId::new(95), RecognizedStandardLibraryDeclarationId::new(97), RecognizedStandardLibraryDeclarationId::new(99), RecognizedStandardLibraryDeclarationId::new(101), RecognizedStandardLibraryDeclarationId::new(166), RecognizedStandardLibraryDeclarationId::new(167), RecognizedStandardLibraryDeclarationId::new(168), RecognizedStandardLibraryDeclarationId::new(169), RecognizedStandardLibraryDeclarationId::new(225), RecognizedStandardLibraryDeclarationId::new(226), RecognizedStandardLibraryDeclarationId::new(235), RecognizedStandardLibraryDeclarationId::new(253), RecognizedStandardLibraryDeclarationId::new(254), RecognizedStandardLibraryDeclarationId::new(255), RecognizedStandardLibraryDeclarationId::new(256), RecognizedStandardLibraryDeclarationId::new(257), RecognizedStandardLibraryDeclarationId::new(258), RecognizedStandardLibraryDeclarationId::new(259), RecognizedStandardLibraryDeclarationId::new(260), RecognizedStandardLibraryDeclarationId::new(261), RecognizedStandardLibraryDeclarationId::new(262), RecognizedStandardLibraryDeclarationId::new(263), RecognizedStandardLibraryDeclarationId::new(265), RecognizedStandardLibraryDeclarationId::new(271), RecognizedStandardLibraryDeclarationId::new(273), RecognizedStandardLibraryDeclarationId::new(275), RecognizedStandardLibraryDeclarationId::new(277), RecognizedStandardLibraryDeclarationId::new(279), RecognizedStandardLibraryDeclarationId::new(282)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(4),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardFunctionMemory"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("memory"), Cow::Borrowed("function")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(119), RecognizedStandardLibraryDeclarationId::new(120), RecognizedStandardLibraryDeclarationId::new(121)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(121), RecognizedStandardLibraryDeclarationId::new(122), RecognizedStandardLibraryDeclarationId::new(123)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(5),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardHash"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("hash")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(2), RecognizedStandardLibraryDeclarationId::new(18), RecognizedStandardLibraryDeclarationId::new(90), RecognizedStandardLibraryDeclarationId::new(92), RecognizedStandardLibraryDeclarationId::new(94), RecognizedStandardLibraryDeclarationId::new(96), RecognizedStandardLibraryDeclarationId::new(98), RecognizedStandardLibraryDeclarationId::new(100), RecognizedStandardLibraryDeclarationId::new(234), RecognizedStandardLibraryDeclarationId::new(256), RecognizedStandardLibraryDeclarationId::new(258), RecognizedStandardLibraryDeclarationId::new(260), RecognizedStandardLibraryDeclarationId::new(262), RecognizedStandardLibraryDeclarationId::new(264), RecognizedStandardLibraryDeclarationId::new(267)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(3), RecognizedStandardLibraryDeclarationId::new(19), RecognizedStandardLibraryDeclarationId::new(92), RecognizedStandardLibraryDeclarationId::new(94), RecognizedStandardLibraryDeclarationId::new(96), RecognizedStandardLibraryDeclarationId::new(98), RecognizedStandardLibraryDeclarationId::new(100), RecognizedStandardLibraryDeclarationId::new(102), RecognizedStandardLibraryDeclarationId::new(238), RecognizedStandardLibraryDeclarationId::new(272), RecognizedStandardLibraryDeclarationId::new(274), RecognizedStandardLibraryDeclarationId::new(276), RecognizedStandardLibraryDeclarationId::new(278), RecognizedStandardLibraryDeclarationId::new(280), RecognizedStandardLibraryDeclarationId::new(283)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(6),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardInputOutput"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("io")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(162)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(164)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(7),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardLinuxThread"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("os"), Cow::Borrowed("linux")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(101), RecognizedStandardLibraryDeclarationId::new(102)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(103), RecognizedStandardLibraryDeclarationId::new(104)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(8),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardMemory"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("memory")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(104), RecognizedStandardLibraryDeclarationId::new(105), RecognizedStandardLibraryDeclarationId::new(106), RecognizedStandardLibraryDeclarationId::new(107), RecognizedStandardLibraryDeclarationId::new(108), RecognizedStandardLibraryDeclarationId::new(109), RecognizedStandardLibraryDeclarationId::new(110), RecognizedStandardLibraryDeclarationId::new(111), RecognizedStandardLibraryDeclarationId::new(112), RecognizedStandardLibraryDeclarationId::new(113), RecognizedStandardLibraryDeclarationId::new(114), RecognizedStandardLibraryDeclarationId::new(115), RecognizedStandardLibraryDeclarationId::new(116), RecognizedStandardLibraryDeclarationId::new(117), RecognizedStandardLibraryDeclarationId::new(118), RecognizedStandardLibraryDeclarationId::new(122), RecognizedStandardLibraryDeclarationId::new(123), RecognizedStandardLibraryDeclarationId::new(124), RecognizedStandardLibraryDeclarationId::new(125), RecognizedStandardLibraryDeclarationId::new(126), RecognizedStandardLibraryDeclarationId::new(129), RecognizedStandardLibraryDeclarationId::new(132), RecognizedStandardLibraryDeclarationId::new(133), RecognizedStandardLibraryDeclarationId::new(134), RecognizedStandardLibraryDeclarationId::new(135), RecognizedStandardLibraryDeclarationId::new(136), RecognizedStandardLibraryDeclarationId::new(137), RecognizedStandardLibraryDeclarationId::new(138), RecognizedStandardLibraryDeclarationId::new(139), RecognizedStandardLibraryDeclarationId::new(140), RecognizedStandardLibraryDeclarationId::new(141), RecognizedStandardLibraryDeclarationId::new(142), RecognizedStandardLibraryDeclarationId::new(143), RecognizedStandardLibraryDeclarationId::new(144), RecognizedStandardLibraryDeclarationId::new(145), RecognizedStandardLibraryDeclarationId::new(146), RecognizedStandardLibraryDeclarationId::new(147), RecognizedStandardLibraryDeclarationId::new(148), RecognizedStandardLibraryDeclarationId::new(149), RecognizedStandardLibraryDeclarationId::new(150), RecognizedStandardLibraryDeclarationId::new(151), RecognizedStandardLibraryDeclarationId::new(152), RecognizedStandardLibraryDeclarationId::new(153), RecognizedStandardLibraryDeclarationId::new(154), RecognizedStandardLibraryDeclarationId::new(155), RecognizedStandardLibraryDeclarationId::new(156), RecognizedStandardLibraryDeclarationId::new(168), RecognizedStandardLibraryDeclarationId::new(172), RecognizedStandardLibraryDeclarationId::new(223)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(106), RecognizedStandardLibraryDeclarationId::new(107), RecognizedStandardLibraryDeclarationId::new(108), RecognizedStandardLibraryDeclarationId::new(109), RecognizedStandardLibraryDeclarationId::new(110), RecognizedStandardLibraryDeclarationId::new(111), RecognizedStandardLibraryDeclarationId::new(112), RecognizedStandardLibraryDeclarationId::new(113), RecognizedStandardLibraryDeclarationId::new(114), RecognizedStandardLibraryDeclarationId::new(115), RecognizedStandardLibraryDeclarationId::new(116), RecognizedStandardLibraryDeclarationId::new(117), RecognizedStandardLibraryDeclarationId::new(118), RecognizedStandardLibraryDeclarationId::new(119), RecognizedStandardLibraryDeclarationId::new(120), RecognizedStandardLibraryDeclarationId::new(124), RecognizedStandardLibraryDeclarationId::new(125), RecognizedStandardLibraryDeclarationId::new(126), RecognizedStandardLibraryDeclarationId::new(127), RecognizedStandardLibraryDeclarationId::new(128), RecognizedStandardLibraryDeclarationId::new(131), RecognizedStandardLibraryDeclarationId::new(134), RecognizedStandardLibraryDeclarationId::new(135), RecognizedStandardLibraryDeclarationId::new(136), RecognizedStandardLibraryDeclarationId::new(137), RecognizedStandardLibraryDeclarationId::new(138), RecognizedStandardLibraryDeclarationId::new(139), RecognizedStandardLibraryDeclarationId::new(140), RecognizedStandardLibraryDeclarationId::new(141), RecognizedStandardLibraryDeclarationId::new(142), RecognizedStandardLibraryDeclarationId::new(143), RecognizedStandardLibraryDeclarationId::new(144), RecognizedStandardLibraryDeclarationId::new(145), RecognizedStandardLibraryDeclarationId::new(146), RecognizedStandardLibraryDeclarationId::new(147), RecognizedStandardLibraryDeclarationId::new(148), RecognizedStandardLibraryDeclarationId::new(149), RecognizedStandardLibraryDeclarationId::new(150), RecognizedStandardLibraryDeclarationId::new(151), RecognizedStandardLibraryDeclarationId::new(152), RecognizedStandardLibraryDeclarationId::new(153), RecognizedStandardLibraryDeclarationId::new(154), RecognizedStandardLibraryDeclarationId::new(155), RecognizedStandardLibraryDeclarationId::new(156), RecognizedStandardLibraryDeclarationId::new(157), RecognizedStandardLibraryDeclarationId::new(158), RecognizedStandardLibraryDeclarationId::new(170), RecognizedStandardLibraryDeclarationId::new(174), RecognizedStandardLibraryDeclarationId::new(227)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(9),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardNumeric"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("numeric")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(36), RecognizedStandardLibraryDeclarationId::new(37), RecognizedStandardLibraryDeclarationId::new(38), RecognizedStandardLibraryDeclarationId::new(39), RecognizedStandardLibraryDeclarationId::new(40), RecognizedStandardLibraryDeclarationId::new(41), RecognizedStandardLibraryDeclarationId::new(42), RecognizedStandardLibraryDeclarationId::new(43), RecognizedStandardLibraryDeclarationId::new(44), RecognizedStandardLibraryDeclarationId::new(45), RecognizedStandardLibraryDeclarationId::new(46), RecognizedStandardLibraryDeclarationId::new(176), RecognizedStandardLibraryDeclarationId::new(177), RecognizedStandardLibraryDeclarationId::new(178), RecognizedStandardLibraryDeclarationId::new(179), RecognizedStandardLibraryDeclarationId::new(180), RecognizedStandardLibraryDeclarationId::new(181), RecognizedStandardLibraryDeclarationId::new(182), RecognizedStandardLibraryDeclarationId::new(183), RecognizedStandardLibraryDeclarationId::new(184), RecognizedStandardLibraryDeclarationId::new(185), RecognizedStandardLibraryDeclarationId::new(186), RecognizedStandardLibraryDeclarationId::new(192), RecognizedStandardLibraryDeclarationId::new(217), RecognizedStandardLibraryDeclarationId::new(218), RecognizedStandardLibraryDeclarationId::new(219), RecognizedStandardLibraryDeclarationId::new(220), RecognizedStandardLibraryDeclarationId::new(221), RecognizedStandardLibraryDeclarationId::new(222), RecognizedStandardLibraryDeclarationId::new(252), RecognizedStandardLibraryDeclarationId::new(253), RecognizedStandardLibraryDeclarationId::new(254), RecognizedStandardLibraryDeclarationId::new(274), RecognizedStandardLibraryDeclarationId::new(275), RecognizedStandardLibraryDeclarationId::new(276), RecognizedStandardLibraryDeclarationId::new(277)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(37), RecognizedStandardLibraryDeclarationId::new(38), RecognizedStandardLibraryDeclarationId::new(39), RecognizedStandardLibraryDeclarationId::new(40), RecognizedStandardLibraryDeclarationId::new(41), RecognizedStandardLibraryDeclarationId::new(42), RecognizedStandardLibraryDeclarationId::new(43), RecognizedStandardLibraryDeclarationId::new(44), RecognizedStandardLibraryDeclarationId::new(45), RecognizedStandardLibraryDeclarationId::new(46), RecognizedStandardLibraryDeclarationId::new(47), RecognizedStandardLibraryDeclarationId::new(178), RecognizedStandardLibraryDeclarationId::new(179), RecognizedStandardLibraryDeclarationId::new(180), RecognizedStandardLibraryDeclarationId::new(181), RecognizedStandardLibraryDeclarationId::new(182), RecognizedStandardLibraryDeclarationId::new(183), RecognizedStandardLibraryDeclarationId::new(184), RecognizedStandardLibraryDeclarationId::new(185), RecognizedStandardLibraryDeclarationId::new(186), RecognizedStandardLibraryDeclarationId::new(187), RecognizedStandardLibraryDeclarationId::new(188), RecognizedStandardLibraryDeclarationId::new(194), RecognizedStandardLibraryDeclarationId::new(219), RecognizedStandardLibraryDeclarationId::new(220), RecognizedStandardLibraryDeclarationId::new(221), RecognizedStandardLibraryDeclarationId::new(222), RecognizedStandardLibraryDeclarationId::new(223), RecognizedStandardLibraryDeclarationId::new(224), RecognizedStandardLibraryDeclarationId::new(268), RecognizedStandardLibraryDeclarationId::new(269), RecognizedStandardLibraryDeclarationId::new(270), RecognizedStandardLibraryDeclarationId::new(290), RecognizedStandardLibraryDeclarationId::new(291), RecognizedStandardLibraryDeclarationId::new(292), RecognizedStandardLibraryDeclarationId::new(293)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(10),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardPlatform"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("platform")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(163)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(165)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(11),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardPlatformHeap"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("platform"), Cow::Borrowed("heap")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(161)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(163)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(12),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardRun"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("run")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(193), RecognizedStandardLibraryDeclarationId::new(194), RecognizedStandardLibraryDeclarationId::new(195), RecognizedStandardLibraryDeclarationId::new(196)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(195), RecognizedStandardLibraryDeclarationId::new(196), RecognizedStandardLibraryDeclarationId::new(197), RecognizedStandardLibraryDeclarationId::new(198)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(13),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardRuntimeCharacter"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("runtime"), Cow::Borrowed("character")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(197), RecognizedStandardLibraryDeclarationId::new(198), RecognizedStandardLibraryDeclarationId::new(199), RecognizedStandardLibraryDeclarationId::new(200), RecognizedStandardLibraryDeclarationId::new(201), RecognizedStandardLibraryDeclarationId::new(202), RecognizedStandardLibraryDeclarationId::new(203)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(199), RecognizedStandardLibraryDeclarationId::new(200), RecognizedStandardLibraryDeclarationId::new(201), RecognizedStandardLibraryDeclarationId::new(202), RecognizedStandardLibraryDeclarationId::new(203), RecognizedStandardLibraryDeclarationId::new(204), RecognizedStandardLibraryDeclarationId::new(205)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(14),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardRuntimeMemory"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("runtime"), Cow::Borrowed("memory")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(204), RecognizedStandardLibraryDeclarationId::new(205), RecognizedStandardLibraryDeclarationId::new(206), RecognizedStandardLibraryDeclarationId::new(207)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(206), RecognizedStandardLibraryDeclarationId::new(207), RecognizedStandardLibraryDeclarationId::new(208), RecognizedStandardLibraryDeclarationId::new(209)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(15),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardRuntimeText"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("runtime"), Cow::Borrowed("text")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(208), RecognizedStandardLibraryDeclarationId::new(212), RecognizedStandardLibraryDeclarationId::new(213), RecognizedStandardLibraryDeclarationId::new(214), RecognizedStandardLibraryDeclarationId::new(215), RecognizedStandardLibraryDeclarationId::new(216)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(210), RecognizedStandardLibraryDeclarationId::new(214), RecognizedStandardLibraryDeclarationId::new(215), RecognizedStandardLibraryDeclarationId::new(216), RecognizedStandardLibraryDeclarationId::new(217), RecognizedStandardLibraryDeclarationId::new(218)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(16),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardSimd"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("simd")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(48), RecognizedStandardLibraryDeclarationId::new(49), RecognizedStandardLibraryDeclarationId::new(50), RecognizedStandardLibraryDeclarationId::new(51), RecognizedStandardLibraryDeclarationId::new(52), RecognizedStandardLibraryDeclarationId::new(53), RecognizedStandardLibraryDeclarationId::new(54), RecognizedStandardLibraryDeclarationId::new(55), RecognizedStandardLibraryDeclarationId::new(56), RecognizedStandardLibraryDeclarationId::new(57), RecognizedStandardLibraryDeclarationId::new(58), RecognizedStandardLibraryDeclarationId::new(59), RecognizedStandardLibraryDeclarationId::new(60), RecognizedStandardLibraryDeclarationId::new(61), RecognizedStandardLibraryDeclarationId::new(62), RecognizedStandardLibraryDeclarationId::new(63), RecognizedStandardLibraryDeclarationId::new(64), RecognizedStandardLibraryDeclarationId::new(65), RecognizedStandardLibraryDeclarationId::new(66), RecognizedStandardLibraryDeclarationId::new(67), RecognizedStandardLibraryDeclarationId::new(68), RecognizedStandardLibraryDeclarationId::new(69), RecognizedStandardLibraryDeclarationId::new(70), RecognizedStandardLibraryDeclarationId::new(71), RecognizedStandardLibraryDeclarationId::new(72), RecognizedStandardLibraryDeclarationId::new(73), RecognizedStandardLibraryDeclarationId::new(74), RecognizedStandardLibraryDeclarationId::new(75), RecognizedStandardLibraryDeclarationId::new(76), RecognizedStandardLibraryDeclarationId::new(77), RecognizedStandardLibraryDeclarationId::new(78), RecognizedStandardLibraryDeclarationId::new(79), RecognizedStandardLibraryDeclarationId::new(80), RecognizedStandardLibraryDeclarationId::new(81), RecognizedStandardLibraryDeclarationId::new(82), RecognizedStandardLibraryDeclarationId::new(83), RecognizedStandardLibraryDeclarationId::new(84), RecognizedStandardLibraryDeclarationId::new(85), RecognizedStandardLibraryDeclarationId::new(86), RecognizedStandardLibraryDeclarationId::new(87), RecognizedStandardLibraryDeclarationId::new(88)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(49), RecognizedStandardLibraryDeclarationId::new(50), RecognizedStandardLibraryDeclarationId::new(51), RecognizedStandardLibraryDeclarationId::new(52), RecognizedStandardLibraryDeclarationId::new(53), RecognizedStandardLibraryDeclarationId::new(54), RecognizedStandardLibraryDeclarationId::new(55), RecognizedStandardLibraryDeclarationId::new(56), RecognizedStandardLibraryDeclarationId::new(57), RecognizedStandardLibraryDeclarationId::new(58), RecognizedStandardLibraryDeclarationId::new(59), RecognizedStandardLibraryDeclarationId::new(60), RecognizedStandardLibraryDeclarationId::new(61), RecognizedStandardLibraryDeclarationId::new(62), RecognizedStandardLibraryDeclarationId::new(63), RecognizedStandardLibraryDeclarationId::new(64), RecognizedStandardLibraryDeclarationId::new(65), RecognizedStandardLibraryDeclarationId::new(66), RecognizedStandardLibraryDeclarationId::new(67), RecognizedStandardLibraryDeclarationId::new(68), RecognizedStandardLibraryDeclarationId::new(69), RecognizedStandardLibraryDeclarationId::new(70), RecognizedStandardLibraryDeclarationId::new(71), RecognizedStandardLibraryDeclarationId::new(72), RecognizedStandardLibraryDeclarationId::new(73), RecognizedStandardLibraryDeclarationId::new(74), RecognizedStandardLibraryDeclarationId::new(75), RecognizedStandardLibraryDeclarationId::new(76), RecognizedStandardLibraryDeclarationId::new(77), RecognizedStandardLibraryDeclarationId::new(78), RecognizedStandardLibraryDeclarationId::new(79), RecognizedStandardLibraryDeclarationId::new(80), RecognizedStandardLibraryDeclarationId::new(81), RecognizedStandardLibraryDeclarationId::new(82), RecognizedStandardLibraryDeclarationId::new(83), RecognizedStandardLibraryDeclarationId::new(84), RecognizedStandardLibraryDeclarationId::new(85), RecognizedStandardLibraryDeclarationId::new(86), RecognizedStandardLibraryDeclarationId::new(87), RecognizedStandardLibraryDeclarationId::new(88), RecognizedStandardLibraryDeclarationId::new(89)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(17),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardString"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("string")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(24), RecognizedStandardLibraryDeclarationId::new(33), RecognizedStandardLibraryDeclarationId::new(34), RecognizedStandardLibraryDeclarationId::new(227), RecognizedStandardLibraryDeclarationId::new(229), RecognizedStandardLibraryDeclarationId::new(230), RecognizedStandardLibraryDeclarationId::new(233), RecognizedStandardLibraryDeclarationId::new(235), RecognizedStandardLibraryDeclarationId::new(238), RecognizedStandardLibraryDeclarationId::new(239)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(25), RecognizedStandardLibraryDeclarationId::new(34), RecognizedStandardLibraryDeclarationId::new(35), RecognizedStandardLibraryDeclarationId::new(231), RecognizedStandardLibraryDeclarationId::new(233), RecognizedStandardLibraryDeclarationId::new(234), RecognizedStandardLibraryDeclarationId::new(237), RecognizedStandardLibraryDeclarationId::new(239), RecognizedStandardLibraryDeclarationId::new(242), RecognizedStandardLibraryDeclarationId::new(243)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(18),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardTask"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("task")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(240), RecognizedStandardLibraryDeclarationId::new(241), RecognizedStandardLibraryDeclarationId::new(242), RecognizedStandardLibraryDeclarationId::new(243), RecognizedStandardLibraryDeclarationId::new(244), RecognizedStandardLibraryDeclarationId::new(245), RecognizedStandardLibraryDeclarationId::new(246), RecognizedStandardLibraryDeclarationId::new(247), RecognizedStandardLibraryDeclarationId::new(248)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(244), RecognizedStandardLibraryDeclarationId::new(245), RecognizedStandardLibraryDeclarationId::new(246), RecognizedStandardLibraryDeclarationId::new(247), RecognizedStandardLibraryDeclarationId::new(248), RecognizedStandardLibraryDeclarationId::new(249), RecognizedStandardLibraryDeclarationId::new(250), RecognizedStandardLibraryDeclarationId::new(251), RecognizedStandardLibraryDeclarationId::new(252)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(19),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardTesting"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("testing")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(249)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(264)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(20),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardThread"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("thread")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(0), RecognizedStandardLibraryDeclarationId::new(47), RecognizedStandardLibraryDeclarationId::new(103), RecognizedStandardLibraryDeclarationId::new(157), RecognizedStandardLibraryDeclarationId::new(158), RecognizedStandardLibraryDeclarationId::new(159), RecognizedStandardLibraryDeclarationId::new(160), RecognizedStandardLibraryDeclarationId::new(250), RecognizedStandardLibraryDeclarationId::new(251), RecognizedStandardLibraryDeclarationId::new(265), RecognizedStandardLibraryDeclarationId::new(273)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(1), RecognizedStandardLibraryDeclarationId::new(48), RecognizedStandardLibraryDeclarationId::new(105), RecognizedStandardLibraryDeclarationId::new(159), RecognizedStandardLibraryDeclarationId::new(160), RecognizedStandardLibraryDeclarationId::new(161), RecognizedStandardLibraryDeclarationId::new(162), RecognizedStandardLibraryDeclarationId::new(266), RecognizedStandardLibraryDeclarationId::new(267), RecognizedStandardLibraryDeclarationId::new(281), RecognizedStandardLibraryDeclarationId::new(289)]),
     },
     RecognizedStandardLibraryScopeDescriptor {
         id: RecognizedStandardLibraryScopeId::new(21),
         key: RecognizedStandardLibraryScopeKey::from_static("StandardWindowsThread"),
         path: CatalogPath::from_static(&[Cow::Borrowed("std"), Cow::Borrowed("os"), Cow::Borrowed("windows")]),
-        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(268), RecognizedStandardLibraryDeclarationId::new(269), RecognizedStandardLibraryDeclarationId::new(270), RecognizedStandardLibraryDeclarationId::new(271), RecognizedStandardLibraryDeclarationId::new(272)]),
+        declaration_ids: Cow::Borrowed(&[RecognizedStandardLibraryDeclarationId::new(284), RecognizedStandardLibraryDeclarationId::new(285), RecognizedStandardLibraryDeclarationId::new(286), RecognizedStandardLibraryDeclarationId::new(287), RecognizedStandardLibraryDeclarationId::new(288)]),
     },
 ];
 
 static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor] = &[
     RecognizedStandardLibraryDeclarationDescriptor {
         id: RecognizedStandardLibraryDeclarationId::new(0),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardArgumentFormat"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("ArgumentFormat"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3792), TextSize::new(3855)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(1),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardAttachedThreadEntry"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("run_attached_native_thread"),
@@ -8080,7 +8090,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(1),
+        id: RecognizedStandardLibraryDeclarationId::new(2),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardBooleanFormat"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("BooleanFormat"),
@@ -8090,7 +8100,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(2),
+        id: RecognizedStandardLibraryDeclarationId::new(3),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardBooleanHashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("BooleanHashable"),
@@ -8100,7 +8110,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(3),
+        id: RecognizedStandardLibraryDeclarationId::new(4),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardBorrowFormat"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("BorrowFormat"),
@@ -8110,7 +8120,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(4),
+        id: RecognizedStandardLibraryDeclarationId::new(5),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardByteBytePattern"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(0)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("ByteBytePattern"),
@@ -8120,7 +8130,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(5),
+        id: RecognizedStandardLibraryDeclarationId::new(6),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardC128Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("C128Format"),
@@ -8130,7 +8140,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(6),
+        id: RecognizedStandardLibraryDeclarationId::new(7),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardC256Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("C256Format"),
@@ -8140,7 +8150,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(7),
+        id: RecognizedStandardLibraryDeclarationId::new(8),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardC32Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("C32Format"),
@@ -8150,7 +8160,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(8),
+        id: RecognizedStandardLibraryDeclarationId::new(9),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardC64Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("C64Format"),
@@ -8160,7 +8170,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(9),
+        id: RecognizedStandardLibraryDeclarationId::new(10),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCallbackContext"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(2)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("CallbackContext"),
@@ -8170,9 +8180,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(10),
+        id: RecognizedStandardLibraryDeclarationId::new(11),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCallbackContextConstructor"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(9)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(10)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(0),
         kind: CatalogDeclarationKind::TypeConstructorMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(16), range: TextRange::new(TextSize::new(2301), TextSize::new(2412)) }),
@@ -8180,7 +8190,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(11),
+        id: RecognizedStandardLibraryDeclarationId::new(12),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCallbackState"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(2)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("callback_state"),
@@ -8190,7 +8200,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(12),
+        id: RecognizedStandardLibraryDeclarationId::new(13),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterAlphabeticPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("alphabetic"),
@@ -8200,9 +8210,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(13),
+        id: RecognizedStandardLibraryDeclarationId::new(14),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterCodePoint"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(19)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("code_point"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(1039), TextSize::new(1068)) }),
@@ -8210,7 +8220,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(14),
+        id: RecognizedStandardLibraryDeclarationId::new(15),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterCodePointPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("scalar_value"),
@@ -8220,7 +8230,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(15),
+        id: RecognizedStandardLibraryDeclarationId::new(16),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterFormat"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("CharacterFormat"),
@@ -8230,9 +8240,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(16),
+        id: RecognizedStandardLibraryDeclarationId::new(17),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterFromCodePoint"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(19)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("from_code_point"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(1230), TextSize::new(1287)) }),
@@ -8240,7 +8250,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(17),
+        id: RecognizedStandardLibraryDeclarationId::new(18),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterFromCodePointPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("from_scalar_value"),
@@ -8250,7 +8260,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(18),
+        id: RecognizedStandardLibraryDeclarationId::new(19),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterHashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("CharacterHashable"),
@@ -8260,7 +8270,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(19),
+        id: RecognizedStandardLibraryDeclarationId::new(20),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterImplementation"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(1),
@@ -8270,9 +8280,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(20),
+        id: RecognizedStandardLibraryDeclarationId::new(21),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterIsAlphabetic"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(19)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_alphabetic"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(1628), TextSize::new(1661)) }),
@@ -8280,9 +8290,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(21),
+        id: RecognizedStandardLibraryDeclarationId::new(22),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterIsNumeric"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(19)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_numeric"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(1814), TextSize::new(1844)) }),
@@ -8290,9 +8300,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(22),
+        id: RecognizedStandardLibraryDeclarationId::new(23),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterIsWhitespace"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(19)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_whitespace"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(2003), TextSize::new(2036)) }),
@@ -8300,7 +8310,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(23),
+        id: RecognizedStandardLibraryDeclarationId::new(24),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterNumericPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("numeric"),
@@ -8310,7 +8320,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(24),
+        id: RecognizedStandardLibraryDeclarationId::new(25),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterTextPattern"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("CharacterTextPattern"),
@@ -8320,9 +8330,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(25),
+        id: RecognizedStandardLibraryDeclarationId::new(26),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterToUtf8"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(19)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("to_utf8"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(1434), TextSize::new(1469)) }),
@@ -8330,7 +8340,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(26),
+        id: RecognizedStandardLibraryDeclarationId::new(27),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterUtf8BytePrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("utf8_byte"),
@@ -8340,7 +8350,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(27),
+        id: RecognizedStandardLibraryDeclarationId::new(28),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterUtf8Encoding"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("Utf8Encoding"),
@@ -8350,9 +8360,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(28),
+        id: RecognizedStandardLibraryDeclarationId::new(29),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterUtf8EncodingAsSlice"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(27)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(28)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("as_slice"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(738), TextSize::new(767)) }),
@@ -8360,9 +8370,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(29),
+        id: RecognizedStandardLibraryDeclarationId::new(30),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterUtf8EncodingBytes"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(27)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(28)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("bytes"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(372), TextSize::new(398)) }),
@@ -8370,9 +8380,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(30),
+        id: RecognizedStandardLibraryDeclarationId::new(31),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterUtf8EncodingLength"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(27)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(28)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("length"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(13), range: TextRange::new(TextSize::new(554), TextSize::new(579)) }),
@@ -8380,7 +8390,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(31),
+        id: RecognizedStandardLibraryDeclarationId::new(32),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterUtf8LengthPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("utf8_length"),
@@ -8390,7 +8400,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(32),
+        id: RecognizedStandardLibraryDeclarationId::new(33),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacterWhitespacePrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(1)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("whitespace"),
@@ -8400,7 +8410,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(33),
+        id: RecognizedStandardLibraryDeclarationId::new(34),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharacters"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("Characters"),
@@ -8410,7 +8420,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(34),
+        id: RecognizedStandardLibraryDeclarationId::new(35),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharactersIterator"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("CharactersIterator"),
@@ -8420,9 +8430,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(35),
+        id: RecognizedStandardLibraryDeclarationId::new(36),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCharactersIteratorNext"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(34)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(35)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("next"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(3103), TextSize::new(3142)) }),
@@ -8430,7 +8440,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(36),
+        id: RecognizedStandardLibraryDeclarationId::new(37),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCheckedAdd"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("checked_add"),
@@ -8440,7 +8450,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(37),
+        id: RecognizedStandardLibraryDeclarationId::new(38),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCheckedDivide"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("checked_divide"),
@@ -8450,7 +8460,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(38),
+        id: RecognizedStandardLibraryDeclarationId::new(39),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCheckedMultiply"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("checked_multiply"),
@@ -8460,7 +8470,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(39),
+        id: RecognizedStandardLibraryDeclarationId::new(40),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCheckedRemainder"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("checked_remainder"),
@@ -8470,7 +8480,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(40),
+        id: RecognizedStandardLibraryDeclarationId::new(41),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCheckedShiftLeft"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("checked_shift_left"),
@@ -8480,7 +8490,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(41),
+        id: RecognizedStandardLibraryDeclarationId::new(42),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCheckedShiftRight"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("checked_shift_right"),
@@ -8490,7 +8500,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(42),
+        id: RecognizedStandardLibraryDeclarationId::new(43),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCheckedSubtract"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("checked_subtract"),
@@ -8500,7 +8510,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(43),
+        id: RecognizedStandardLibraryDeclarationId::new(44),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardConvertsLosslessly"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("converts_losslessly"),
@@ -8510,7 +8520,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(44),
+        id: RecognizedStandardLibraryDeclarationId::new(45),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCountLeadingZeros"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("count_leading_zeros"),
@@ -8520,7 +8530,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(45),
+        id: RecognizedStandardLibraryDeclarationId::new(46),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCountOnes"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("count_ones"),
@@ -8530,7 +8540,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(46),
+        id: RecognizedStandardLibraryDeclarationId::new(47),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCountTrailingZeros"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("count_trailing_zeros"),
@@ -8540,7 +8550,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(47),
+        id: RecognizedStandardLibraryDeclarationId::new(48),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardCurrentNativeThreadIdentity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("current_native_thread_identity"),
@@ -8550,7 +8560,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(48),
+        id: RecognizedStandardLibraryDeclarationId::new(49),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsAdd"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_add"),
@@ -8560,7 +8570,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(49),
+        id: RecognizedStandardLibraryDeclarationId::new(50),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsAddOverflows"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_add_overflows"),
@@ -8570,7 +8580,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(50),
+        id: RecognizedStandardLibraryDeclarationId::new(51),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsAll"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("mask_all"),
@@ -8580,7 +8590,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(51),
+        id: RecognizedStandardLibraryDeclarationId::new(52),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsAny"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("mask_any"),
@@ -8590,7 +8600,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(52),
+        id: RecognizedStandardLibraryDeclarationId::new(53),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsBitAnd"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_bit_and"),
@@ -8600,7 +8610,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(53),
+        id: RecognizedStandardLibraryDeclarationId::new(54),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsBitNot"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_bit_not"),
@@ -8610,7 +8620,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(54),
+        id: RecognizedStandardLibraryDeclarationId::new(55),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsBitOr"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_bit_or"),
@@ -8620,7 +8630,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(55),
+        id: RecognizedStandardLibraryDeclarationId::new(56),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsBitXor"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_bit_xor"),
@@ -8630,7 +8640,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(56),
+        id: RecognizedStandardLibraryDeclarationId::new(57),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsBits"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("mask_bits"),
@@ -8640,7 +8650,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(57),
+        id: RecognizedStandardLibraryDeclarationId::new(58),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsConvert"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_convert"),
@@ -8650,7 +8660,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(58),
+        id: RecognizedStandardLibraryDeclarationId::new(59),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsDivide"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_divide"),
@@ -8660,7 +8670,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(59),
+        id: RecognizedStandardLibraryDeclarationId::new(60),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsEqual"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_equal"),
@@ -8670,7 +8680,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(60),
+        id: RecognizedStandardLibraryDeclarationId::new(61),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsInterleaveHigh"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_interleave_high"),
@@ -8680,7 +8690,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(61),
+        id: RecognizedStandardLibraryDeclarationId::new(62),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsInterleaveLow"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_interleave_low"),
@@ -8690,7 +8700,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(62),
+        id: RecognizedStandardLibraryDeclarationId::new(63),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsLargest"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_largest"),
@@ -8700,7 +8710,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(63),
+        id: RecognizedStandardLibraryDeclarationId::new(64),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsLessThan"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_less"),
@@ -8710,7 +8720,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(64),
+        id: RecognizedStandardLibraryDeclarationId::new(65),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsLessThanOrEqual"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_less_or_equal"),
@@ -8720,7 +8730,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(65),
+        id: RecognizedStandardLibraryDeclarationId::new(66),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsLoad"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_load"),
@@ -8730,7 +8740,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(66),
+        id: RecognizedStandardLibraryDeclarationId::new(67),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMaskBitAnd"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("mask_and"),
@@ -8740,7 +8750,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(67),
+        id: RecognizedStandardLibraryDeclarationId::new(68),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMaskBitNot"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("mask_not"),
@@ -8750,7 +8760,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(68),
+        id: RecognizedStandardLibraryDeclarationId::new(69),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMaskBitOr"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("mask_or"),
@@ -8760,7 +8770,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(69),
+        id: RecognizedStandardLibraryDeclarationId::new(70),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMaskBitXor"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("mask_xor"),
@@ -8770,7 +8780,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(70),
+        id: RecognizedStandardLibraryDeclarationId::new(71),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMaximum"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_maximum"),
@@ -8780,7 +8790,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(71),
+        id: RecognizedStandardLibraryDeclarationId::new(72),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMinimum"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_minimum"),
@@ -8790,7 +8800,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(72),
+        id: RecognizedStandardLibraryDeclarationId::new(73),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMultiply"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_multiply"),
@@ -8800,7 +8810,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(73),
+        id: RecognizedStandardLibraryDeclarationId::new(74),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsMultiplyOverflows"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_multiply_overflows"),
@@ -8810,7 +8820,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(74),
+        id: RecognizedStandardLibraryDeclarationId::new(75),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsNegate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_negate"),
@@ -8820,7 +8830,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(75),
+        id: RecognizedStandardLibraryDeclarationId::new(76),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsPermute"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_permute"),
@@ -8830,7 +8840,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(76),
+        id: RecognizedStandardLibraryDeclarationId::new(77),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsReinterpret"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_reinterpret"),
@@ -8840,7 +8850,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(77),
+        id: RecognizedStandardLibraryDeclarationId::new(78),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSaturatingAdd"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_saturating_add"),
@@ -8850,7 +8860,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(78),
+        id: RecognizedStandardLibraryDeclarationId::new(79),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSaturatingMultiply"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_saturating_multiply"),
@@ -8860,7 +8870,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(79),
+        id: RecognizedStandardLibraryDeclarationId::new(80),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSaturatingSubtract"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_saturating_subtract"),
@@ -8870,7 +8880,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(80),
+        id: RecognizedStandardLibraryDeclarationId::new(81),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSelect"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_select"),
@@ -8880,7 +8890,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(81),
+        id: RecognizedStandardLibraryDeclarationId::new(82),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsShiftLeft"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_shift_left"),
@@ -8890,7 +8900,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(82),
+        id: RecognizedStandardLibraryDeclarationId::new(83),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsShiftRight"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_shift_right"),
@@ -8900,7 +8910,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(83),
+        id: RecognizedStandardLibraryDeclarationId::new(84),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSmallest"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_smallest"),
@@ -8910,7 +8920,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(84),
+        id: RecognizedStandardLibraryDeclarationId::new(85),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSplat"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_splat"),
@@ -8920,7 +8930,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(85),
+        id: RecognizedStandardLibraryDeclarationId::new(86),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSubtract"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_subtract"),
@@ -8930,7 +8940,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(86),
+        id: RecognizedStandardLibraryDeclarationId::new(87),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSubtractOverflows"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_subtract_overflows"),
@@ -8940,7 +8950,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(87),
+        id: RecognizedStandardLibraryDeclarationId::new(88),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSum"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_sum"),
@@ -8950,7 +8960,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(88),
+        id: RecognizedStandardLibraryDeclarationId::new(89),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardElementsSumOverflows"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(16)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("elements_sum_overflows"),
@@ -8960,7 +8970,17 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(89),
+        id: RecognizedStandardLibraryDeclarationId::new(90),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardFormatOptions"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("Options"),
+        kind: CatalogDeclarationKind::Struct,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3667), TextSize::new(3686)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(91),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI128Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I128Format"),
@@ -8970,7 +8990,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(90),
+        id: RecognizedStandardLibraryDeclarationId::new(92),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI128Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I128Hashable"),
@@ -8980,7 +9000,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(91),
+        id: RecognizedStandardLibraryDeclarationId::new(93),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI16Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I16Format"),
@@ -8990,7 +9010,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(92),
+        id: RecognizedStandardLibraryDeclarationId::new(94),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI16Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I16Hashable"),
@@ -9000,7 +9020,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(93),
+        id: RecognizedStandardLibraryDeclarationId::new(95),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI32Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I32Format"),
@@ -9010,7 +9030,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(94),
+        id: RecognizedStandardLibraryDeclarationId::new(96),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI32Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I32Hashable"),
@@ -9020,7 +9040,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(95),
+        id: RecognizedStandardLibraryDeclarationId::new(97),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI64Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I64Format"),
@@ -9030,7 +9050,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(96),
+        id: RecognizedStandardLibraryDeclarationId::new(98),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI64Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I64Hashable"),
@@ -9040,7 +9060,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(97),
+        id: RecognizedStandardLibraryDeclarationId::new(99),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI8Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I8Format"),
@@ -9050,7 +9070,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(98),
+        id: RecognizedStandardLibraryDeclarationId::new(100),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardI8Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("I8Hashable"),
@@ -9060,7 +9080,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(99),
+        id: RecognizedStandardLibraryDeclarationId::new(101),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardIsizeFormat"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("IsizeFormat"),
@@ -9070,7 +9090,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(100),
+        id: RecognizedStandardLibraryDeclarationId::new(102),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardIsizeHashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("IsizeHashable"),
@@ -9080,7 +9100,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(101),
+        id: RecognizedStandardLibraryDeclarationId::new(103),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardLinuxCurrentThreadIdentity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(7)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("pthread_self"),
@@ -9090,7 +9110,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::ForeignAbi,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(102),
+        id: RecognizedStandardLibraryDeclarationId::new(104),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardLinuxThreadStorageLoad"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(7)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("pthread_getspecific"),
@@ -9100,7 +9120,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::ForeignAbi,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(103),
+        id: RecognizedStandardLibraryDeclarationId::new(105),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMainNativeThreadIdentity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("main_native_thread_identity"),
@@ -9110,7 +9130,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(104),
+        id: RecognizedStandardLibraryDeclarationId::new(106),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryAddressOf"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("address_of"),
@@ -9120,7 +9140,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(105),
+        id: RecognizedStandardLibraryDeclarationId::new(107),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryAddressOfMut"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("address_of_mut"),
@@ -9130,7 +9150,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(106),
+        id: RecognizedStandardLibraryDeclarationId::new(108),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryAlignOf"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("align_of"),
@@ -9140,7 +9160,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(107),
+        id: RecognizedStandardLibraryDeclarationId::new(109),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryAllocate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("allocate"),
@@ -9150,7 +9170,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(108),
+        id: RecognizedStandardLibraryDeclarationId::new(110),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryAllocateBuffer"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("allocate_buffer"),
@@ -9160,7 +9180,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(109),
+        id: RecognizedStandardLibraryDeclarationId::new(111),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryAssumeInitialized"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("assume_initialized"),
@@ -9170,7 +9190,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(110),
+        id: RecognizedStandardLibraryDeclarationId::new(112),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryByteAddress"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("byte_address"),
@@ -9180,7 +9200,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(111),
+        id: RecognizedStandardLibraryDeclarationId::new(113),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryByteBufferFill"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("byte_buffer_fill"),
@@ -9190,7 +9210,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(112),
+        id: RecognizedStandardLibraryDeclarationId::new(114),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryByteBufferRead"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("byte_buffer_read"),
@@ -9200,7 +9220,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(113),
+        id: RecognizedStandardLibraryDeclarationId::new(115),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryByteOffset"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("byte_offset"),
@@ -9210,7 +9230,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(114),
+        id: RecognizedStandardLibraryDeclarationId::new(116),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryCallableFromPointer"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("callable_from_pointer"),
@@ -9220,7 +9240,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(115),
+        id: RecognizedStandardLibraryDeclarationId::new(117),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryCapacity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("capacity"),
@@ -9230,7 +9250,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(116),
+        id: RecognizedStandardLibraryDeclarationId::new(118),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryCopy"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("copy"),
@@ -9240,7 +9260,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(117),
+        id: RecognizedStandardLibraryDeclarationId::new(119),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryCopyOverlapping"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("copy_overlapping"),
@@ -9250,7 +9270,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(118),
+        id: RecognizedStandardLibraryDeclarationId::new(120),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryDeallocate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("deallocate"),
@@ -9260,7 +9280,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(119),
+        id: RecognizedStandardLibraryDeclarationId::new(121),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryFunctionPointerFromData"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(4)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("from_data"),
@@ -9270,7 +9290,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(120),
+        id: RecognizedStandardLibraryDeclarationId::new(122),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryFunctionPointerReinterpret"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(4)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("reinterpret"),
@@ -9280,7 +9300,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(121),
+        id: RecognizedStandardLibraryDeclarationId::new(123),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryFunctionPointerToData"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(4)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("to_data"),
@@ -9290,7 +9310,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(122),
+        id: RecognizedStandardLibraryDeclarationId::new(124),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryInitializedCount"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("initialized_count"),
@@ -9300,7 +9320,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(123),
+        id: RecognizedStandardLibraryDeclarationId::new(125),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryInitializedSlice"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("initialized_slice"),
@@ -9310,7 +9330,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(124),
+        id: RecognizedStandardLibraryDeclarationId::new(126),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryInitializedSliceMut"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("initialized_slice_mut"),
@@ -9320,7 +9340,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(125),
+        id: RecognizedStandardLibraryDeclarationId::new(127),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryIsNull"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_null"),
@@ -9330,7 +9350,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(126),
+        id: RecognizedStandardLibraryDeclarationId::new(128),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryLayout"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("MemoryLayout"),
@@ -9340,9 +9360,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(127),
+        id: RecognizedStandardLibraryDeclarationId::new(129),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryLayoutAlign"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(126)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(128)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("align"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(11864), TextSize::new(11879)) }),
@@ -9350,9 +9370,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(128),
+        id: RecognizedStandardLibraryDeclarationId::new(130),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryLayoutBytes"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(126)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(128)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("bytes"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(11713), TextSize::new(11728)) }),
@@ -9360,7 +9380,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(129),
+        id: RecognizedStandardLibraryDeclarationId::new(131),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryLayoutError"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("MemoryLayoutError"),
@@ -9370,9 +9390,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(130),
+        id: RecognizedStandardLibraryDeclarationId::new(132),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryLayoutErrorVariant0SizeOverflow"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(129)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(131)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(0),
         kind: CatalogDeclarationKind::UnionVariant,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(12179), TextSize::new(12194)) }),
@@ -9380,9 +9400,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(131),
+        id: RecognizedStandardLibraryDeclarationId::new(133),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryLayoutErrorVariant1UnsupportedAlignment"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(129)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(131)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(1),
         kind: CatalogDeclarationKind::UnionVariant,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(12362), TextSize::new(12385)) }),
@@ -9390,7 +9410,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(132),
+        id: RecognizedStandardLibraryDeclarationId::new(134),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryLayoutOf"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("layout_of"),
@@ -9400,7 +9420,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(133),
+        id: RecognizedStandardLibraryDeclarationId::new(135),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryMoveInitialized"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("move_initialized"),
@@ -9410,7 +9430,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(134),
+        id: RecognizedStandardLibraryDeclarationId::new(136),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryNull"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("null"),
@@ -9420,7 +9440,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(135),
+        id: RecognizedStandardLibraryDeclarationId::new(137),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryOffset"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("offset"),
@@ -9430,7 +9450,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(136),
+        id: RecognizedStandardLibraryDeclarationId::new(138),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryPointer"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("pointer"),
@@ -9440,7 +9460,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(137),
+        id: RecognizedStandardLibraryDeclarationId::new(139),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryPointerFromCallable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("function_address"),
@@ -9450,7 +9470,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(138),
+        id: RecognizedStandardLibraryDeclarationId::new(140),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryRawBufferGrow"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("raw_buffer_grow"),
@@ -9460,7 +9480,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(139),
+        id: RecognizedStandardLibraryDeclarationId::new(141),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryRawBufferPop"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("raw_buffer_pop"),
@@ -9470,7 +9490,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(140),
+        id: RecognizedStandardLibraryDeclarationId::new(142),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryRawBufferPush"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("raw_buffer_push"),
@@ -9480,7 +9500,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(141),
+        id: RecognizedStandardLibraryDeclarationId::new(143),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryRawBufferRelease"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("raw_buffer_release"),
@@ -9490,7 +9510,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(142),
+        id: RecognizedStandardLibraryDeclarationId::new(144),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryRawBufferRelocate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("raw_buffer_relocate"),
@@ -9500,7 +9520,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(143),
+        id: RecognizedStandardLibraryDeclarationId::new(145),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryRawBufferReplace"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("raw_buffer_replace"),
@@ -9510,7 +9530,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(144),
+        id: RecognizedStandardLibraryDeclarationId::new(146),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryRead"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("read"),
@@ -9520,7 +9540,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(145),
+        id: RecognizedStandardLibraryDeclarationId::new(147),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryReinterpret"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("reinterpret"),
@@ -9530,7 +9550,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(146),
+        id: RecognizedStandardLibraryDeclarationId::new(148),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemorySetInitializedCount"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("set_initialized_count"),
@@ -9540,7 +9560,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(147),
+        id: RecognizedStandardLibraryDeclarationId::new(149),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemorySizeOf"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("size_of"),
@@ -9550,7 +9570,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(148),
+        id: RecognizedStandardLibraryDeclarationId::new(150),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemorySparePointer"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("spare_pointer"),
@@ -9560,7 +9580,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(149),
+        id: RecognizedStandardLibraryDeclarationId::new(151),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryStrideOf"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("stride_of"),
@@ -9570,7 +9590,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(150),
+        id: RecognizedStandardLibraryDeclarationId::new(152),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryTrailingLayoutOf"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("trailing_layout_of"),
@@ -9580,7 +9600,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(151),
+        id: RecognizedStandardLibraryDeclarationId::new(153),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryUninitFrom"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("uninit_from"),
@@ -9590,7 +9610,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(152),
+        id: RecognizedStandardLibraryDeclarationId::new(154),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryUninitNew"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("uninit"),
@@ -9600,7 +9620,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(153),
+        id: RecognizedStandardLibraryDeclarationId::new(155),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryUninitPointer"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("uninit_pointer"),
@@ -9610,7 +9630,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(154),
+        id: RecognizedStandardLibraryDeclarationId::new(156),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryUninitPointerMut"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("uninit_pointer_mut"),
@@ -9620,7 +9640,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(155),
+        id: RecognizedStandardLibraryDeclarationId::new(157),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryUninitWrite"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("uninit_write"),
@@ -9630,7 +9650,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(156),
+        id: RecognizedStandardLibraryDeclarationId::new(158),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardMemoryWrite"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("write"),
@@ -9640,7 +9660,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::RawMemory,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(157),
+        id: RecognizedStandardLibraryDeclarationId::new(159),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardNativeThreadControl"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("native_thread_control"),
@@ -9650,7 +9670,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(158),
+        id: RecognizedStandardLibraryDeclarationId::new(160),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardNativeThreadControlRegistration"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("register_native_thread_control"),
@@ -9660,7 +9680,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(159),
+        id: RecognizedStandardLibraryDeclarationId::new(161),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardNativeThreadPanicReporting"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("report_native_thread_panic"),
@@ -9670,7 +9690,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(160),
+        id: RecognizedStandardLibraryDeclarationId::new(162),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardNativeThreadStart"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("start"),
@@ -9680,7 +9700,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(161),
+        id: RecognizedStandardLibraryDeclarationId::new(163),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardPlatformHeapAlignedAllocate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(11)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("aligned_allocate"),
@@ -9690,17 +9710,17 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(162),
+        id: RecognizedStandardLibraryDeclarationId::new(164),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardPrintCommonTypes"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(6)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("print_common_types"),
         kind: CatalogDeclarationKind::Function,
-        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3754), TextSize::new(3799)) }),
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(6591), TextSize::new(6636)) }),
         implementation_hook: None,
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(163),
+        id: RecognizedStandardLibraryDeclarationId::new(165),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardProcessStartState"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(10)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("process_start_state"),
@@ -9710,7 +9730,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(164),
+        id: RecognizedStandardLibraryDeclarationId::new(166),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardR128Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("R128Format"),
@@ -9720,7 +9740,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(165),
+        id: RecognizedStandardLibraryDeclarationId::new(167),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardR16Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("R16Format"),
@@ -9730,7 +9750,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(166),
+        id: RecognizedStandardLibraryDeclarationId::new(168),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardR32Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("R32Format"),
@@ -9740,7 +9760,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(167),
+        id: RecognizedStandardLibraryDeclarationId::new(169),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardR64Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("R64Format"),
@@ -9750,7 +9770,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(168),
+        id: RecognizedStandardLibraryDeclarationId::new(170),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawAllocation"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("RawAllocation"),
@@ -9760,9 +9780,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(169),
+        id: RecognizedStandardLibraryDeclarationId::new(171),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawAllocationAlign"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(168)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(170)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("align"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(14813), TextSize::new(14828)) }),
@@ -9770,9 +9790,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(170),
+        id: RecognizedStandardLibraryDeclarationId::new(172),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawAllocationBytes"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(168)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(170)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("bytes"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(14660), TextSize::new(14675)) }),
@@ -9780,9 +9800,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(171),
+        id: RecognizedStandardLibraryDeclarationId::new(173),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawAllocationPointer"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(168)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(170)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("pointer"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(14482), TextSize::new(14522)) }),
@@ -9790,7 +9810,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(172),
+        id: RecognizedStandardLibraryDeclarationId::new(174),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawBuffer"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("RawBuffer"),
@@ -9800,9 +9820,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(173),
+        id: RecognizedStandardLibraryDeclarationId::new(175),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawBufferCapacity"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(172)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(174)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("capacity"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(16789), TextSize::new(16807)) }),
@@ -9810,9 +9830,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(174),
+        id: RecognizedStandardLibraryDeclarationId::new(176),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawBufferInitialized"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(172)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(174)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("initialized"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(16949), TextSize::new(16970)) }),
@@ -9820,9 +9840,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(175),
+        id: RecognizedStandardLibraryDeclarationId::new(177),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRawBufferPointer"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(172)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(174)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("pointer"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(16614), TextSize::new(16653)) }),
@@ -9830,7 +9850,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(176),
+        id: RecognizedStandardLibraryDeclarationId::new(178),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardReverseBytes"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("reverse_bytes"),
@@ -9840,7 +9860,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(177),
+        id: RecognizedStandardLibraryDeclarationId::new(179),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRotateLeft"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("rotate_left"),
@@ -9850,7 +9870,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(178),
+        id: RecognizedStandardLibraryDeclarationId::new(180),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRotateRight"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("rotate_right"),
@@ -9860,7 +9880,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(179),
+        id: RecognizedStandardLibraryDeclarationId::new(181),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundAwayFromZero"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("round_away_from_zero"),
@@ -9870,7 +9890,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(180),
+        id: RecognizedStandardLibraryDeclarationId::new(182),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundNearestEven"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("round_nearest_even"),
@@ -9880,7 +9900,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(181),
+        id: RecognizedStandardLibraryDeclarationId::new(183),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundTo"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("round_to"),
@@ -9890,7 +9910,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(182),
+        id: RecognizedStandardLibraryDeclarationId::new(184),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundTowardNegativeInfinity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("round_toward_negative_infinity"),
@@ -9900,7 +9920,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(183),
+        id: RecognizedStandardLibraryDeclarationId::new(185),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundTowardPositiveInfinity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("round_toward_positive_infinity"),
@@ -9910,7 +9930,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(184),
+        id: RecognizedStandardLibraryDeclarationId::new(186),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundTowardZero"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("round_toward_zero"),
@@ -9920,7 +9940,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(185),
+        id: RecognizedStandardLibraryDeclarationId::new(187),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingDomain"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("in_rounding_domain"),
@@ -9930,7 +9950,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(186),
+        id: RecognizedStandardLibraryDeclarationId::new(188),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingRule"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("RoundingRule"),
@@ -9940,9 +9960,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(187),
+        id: RecognizedStandardLibraryDeclarationId::new(189),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingRuleVariant0NearestEven"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(186)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(188)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(0),
         kind: CatalogDeclarationKind::UnionVariant,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(10), range: TextRange::new(TextSize::new(354), TextSize::new(368)) }),
@@ -9950,9 +9970,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(188),
+        id: RecognizedStandardLibraryDeclarationId::new(190),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingRuleVariant1TowardZero"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(186)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(188)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(1),
         kind: CatalogDeclarationKind::UnionVariant,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(10), range: TextRange::new(TextSize::new(516), TextSize::new(529)) }),
@@ -9960,9 +9980,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(189),
+        id: RecognizedStandardLibraryDeclarationId::new(191),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingRuleVariant2TowardNegativeInfinity"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(186)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(188)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(2),
         kind: CatalogDeclarationKind::UnionVariant,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(10), range: TextRange::new(TextSize::new(689), TextSize::new(714)) }),
@@ -9970,9 +9990,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(190),
+        id: RecognizedStandardLibraryDeclarationId::new(192),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingRuleVariant3TowardPositiveInfinity"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(186)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(188)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(3),
         kind: CatalogDeclarationKind::UnionVariant,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(10), range: TextRange::new(TextSize::new(874), TextSize::new(899)) }),
@@ -9980,9 +10000,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(191),
+        id: RecognizedStandardLibraryDeclarationId::new(193),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingRuleVariant4AwayFromZero"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(186)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(188)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(4),
         kind: CatalogDeclarationKind::UnionVariant,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(10), range: TextRange::new(TextSize::new(1049), TextSize::new(1064)) }),
@@ -9990,7 +10010,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(192),
+        id: RecognizedStandardLibraryDeclarationId::new(194),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRoundingSupported"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("supports_rounding"),
@@ -10000,7 +10020,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(193),
+        id: RecognizedStandardLibraryDeclarationId::new(195),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRunBlockingAnnouncement"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(12)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("announce_blocking"),
@@ -10010,7 +10030,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(194),
+        id: RecognizedStandardLibraryDeclarationId::new(196),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRunCancellationDelivery"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(12)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("cancellation_deliverable"),
@@ -10020,7 +10040,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(195),
+        id: RecognizedStandardLibraryDeclarationId::new(197),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRunCancellationObservation"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(12)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("observe_cancellation"),
@@ -10030,7 +10050,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(196),
+        id: RecognizedStandardLibraryDeclarationId::new(198),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRunCancellationPropagation"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(12)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("propagate_cancellation"),
@@ -10040,7 +10060,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(197),
+        id: RecognizedStandardLibraryDeclarationId::new(199),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeCharacterFromScalarValue"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(13)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("from_scalar_value"),
@@ -10050,7 +10070,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(198),
+        id: RecognizedStandardLibraryDeclarationId::new(200),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeCharacterIsAlphabetic"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(13)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_alphabetic"),
@@ -10060,7 +10080,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(199),
+        id: RecognizedStandardLibraryDeclarationId::new(201),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeCharacterIsNumeric"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(13)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_numeric"),
@@ -10070,7 +10090,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(200),
+        id: RecognizedStandardLibraryDeclarationId::new(202),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeCharacterIsWhitespace"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(13)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_whitespace"),
@@ -10080,7 +10100,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(201),
+        id: RecognizedStandardLibraryDeclarationId::new(203),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeCharacterScalarValue"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(13)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("scalar_value"),
@@ -10090,7 +10110,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(202),
+        id: RecognizedStandardLibraryDeclarationId::new(204),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeCharacterUtf8Byte"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(13)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("utf8_byte"),
@@ -10100,7 +10120,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(203),
+        id: RecognizedStandardLibraryDeclarationId::new(205),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeCharacterUtf8Length"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(13)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("utf8_length"),
@@ -10110,7 +10130,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(204),
+        id: RecognizedStandardLibraryDeclarationId::new(206),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeMemoryAllocate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(14)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("allocate"),
@@ -10120,7 +10140,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(205),
+        id: RecognizedStandardLibraryDeclarationId::new(207),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeMemoryDeallocate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(14)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("deallocate"),
@@ -10130,7 +10150,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(206),
+        id: RecognizedStandardLibraryDeclarationId::new(208),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeMemoryGrownCapacity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(14)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("grown_capacity"),
@@ -10140,7 +10160,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(207),
+        id: RecognizedStandardLibraryDeclarationId::new(209),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeMemoryReallocate"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(14)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("reallocate"),
@@ -10150,7 +10170,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(208),
+        id: RecognizedStandardLibraryDeclarationId::new(210),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeOwnedText"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(15)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("OwnedText"),
@@ -10160,9 +10180,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(209),
+        id: RecognizedStandardLibraryDeclarationId::new(211),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeOwnedTextData"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(208)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(210)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("data"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(3467), TextSize::new(3500)) }),
@@ -10170,9 +10190,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(210),
+        id: RecognizedStandardLibraryDeclarationId::new(212),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeOwnedTextLength"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(208)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(210)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("length"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(3646), TextSize::new(3671)) }),
@@ -10180,9 +10200,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(211),
+        id: RecognizedStandardLibraryDeclarationId::new(213),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeOwnedTextOwner"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(208)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(210)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("owner"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(3815), TextSize::new(3849)) }),
@@ -10190,7 +10210,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(212),
+        id: RecognizedStandardLibraryDeclarationId::new(214),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeStringCompare"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(15)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("compare"),
@@ -10200,7 +10220,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(213),
+        id: RecognizedStandardLibraryDeclarationId::new(215),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeStringEquals"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(15)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("equals"),
@@ -10210,7 +10230,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(214),
+        id: RecognizedStandardLibraryDeclarationId::new(216),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeStringFromUtf8"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(15)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("from_utf8"),
@@ -10220,7 +10240,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(215),
+        id: RecognizedStandardLibraryDeclarationId::new(217),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeStringScalarAt"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(15)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("scalar_at"),
@@ -10230,7 +10250,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(216),
+        id: RecognizedStandardLibraryDeclarationId::new(218),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardRuntimeStringScalarCount"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(15)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("scalar_count"),
@@ -10240,7 +10260,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(217),
+        id: RecognizedStandardLibraryDeclarationId::new(219),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSaturateTo"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("saturate_to"),
@@ -10250,7 +10270,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(218),
+        id: RecognizedStandardLibraryDeclarationId::new(220),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSaturatingAdd"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("saturating_add"),
@@ -10260,7 +10280,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(219),
+        id: RecognizedStandardLibraryDeclarationId::new(221),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSaturatingMultiply"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("saturating_multiply"),
@@ -10270,7 +10290,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(220),
+        id: RecognizedStandardLibraryDeclarationId::new(222),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSaturatingSubtract"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("saturating_subtract"),
@@ -10280,7 +10300,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(221),
+        id: RecognizedStandardLibraryDeclarationId::new(223),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSaturationDomain"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("in_saturation_domain"),
@@ -10290,7 +10310,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(222),
+        id: RecognizedStandardLibraryDeclarationId::new(224),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSaturationSupported"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("supports_saturation"),
@@ -10300,7 +10320,27 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(223),
+        id: RecognizedStandardLibraryDeclarationId::new(225),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSinkReceives"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("SinkReceives"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3957), TextSize::new(4010)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(226),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSinkTemplateReceiver"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("SinkTemplateReceiver"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4128), TextSize::new(4190)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(227),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSlotBuffer"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(8)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("SlotBuffer"),
@@ -10310,9 +10350,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Allocation,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(224),
+        id: RecognizedStandardLibraryDeclarationId::new(228),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSlotBufferOccupancy"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(223)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(227)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("occupancy"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(17440), TextSize::new(17463)) }),
@@ -10320,9 +10360,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(225),
+        id: RecognizedStandardLibraryDeclarationId::new(229),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardSlotBufferSlots"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(223)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(227)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("slots"),
         kind: CatalogDeclarationKind::StructField,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(11), range: TextRange::new(TextSize::new(17278), TextSize::new(17300)) }),
@@ -10330,9 +10370,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(226),
+        id: RecognizedStandardLibraryDeclarationId::new(230),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringAsBytes"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(235)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(239)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("as_bytes"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(1189), TextSize::new(1218)) }),
@@ -10340,7 +10380,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(227),
+        id: RecognizedStandardLibraryDeclarationId::new(231),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringBytesPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("utf8"),
@@ -10350,9 +10390,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(228),
+        id: RecognizedStandardLibraryDeclarationId::new(232),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringCharacters"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(235)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(239)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("characters"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(1010), TextSize::new(1046)) }),
@@ -10360,7 +10400,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(229),
+        id: RecognizedStandardLibraryDeclarationId::new(233),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringDecodeUtf8Primitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("decode_utf8"),
@@ -10370,7 +10410,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(230),
+        id: RecognizedStandardLibraryDeclarationId::new(234),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringEmptyPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("empty"),
@@ -10380,7 +10420,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(231),
+        id: RecognizedStandardLibraryDeclarationId::new(235),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringFormat"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("StringFormat"),
@@ -10390,9 +10430,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(232),
+        id: RecognizedStandardLibraryDeclarationId::new(236),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringFromUtf8"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(235)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(239)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("from_utf8"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(1363), TextSize::new(1499)) }),
@@ -10400,7 +10440,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(233),
+        id: RecognizedStandardLibraryDeclarationId::new(237),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringGetPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("scalar_at"),
@@ -10410,7 +10450,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(234),
+        id: RecognizedStandardLibraryDeclarationId::new(238),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringHashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("StringHashable"),
@@ -10420,7 +10460,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(235),
+        id: RecognizedStandardLibraryDeclarationId::new(239),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringImplementation"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::Ordinal(1),
@@ -10430,9 +10470,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(236),
+        id: RecognizedStandardLibraryDeclarationId::new(240),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringIsEmpty"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(235)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(239)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("is_empty"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(834), TextSize::new(862)) }),
@@ -10440,9 +10480,9 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(237),
+        id: RecognizedStandardLibraryDeclarationId::new(241),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringLength"),
-        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(235)),
+        owner: RecognizedStandardLibraryDeclarationOwner::Declaration(RecognizedStandardLibraryDeclarationId::new(239)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("length"),
         kind: CatalogDeclarationKind::TypeCallableMember,
         surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(12), range: TextRange::new(TextSize::new(664), TextSize::new(691)) }),
@@ -10450,7 +10490,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(238),
+        id: RecognizedStandardLibraryDeclarationId::new(242),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringLengthPrimitive"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("scalar_count"),
@@ -10460,7 +10500,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(239),
+        id: RecognizedStandardLibraryDeclarationId::new(243),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardStringTextPattern"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(17)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("StringTextPattern"),
@@ -10470,7 +10510,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(240),
+        id: RecognizedStandardLibraryDeclarationId::new(244),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskCancel"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("cancel"),
@@ -10480,7 +10520,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(241),
+        id: RecognizedStandardLibraryDeclarationId::new(245),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskEventCreation"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("create_task_event"),
@@ -10490,7 +10530,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(242),
+        id: RecognizedStandardLibraryDeclarationId::new(246),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskEventDeadlineRegistration"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("start_task_event_deadline"),
@@ -10500,7 +10540,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(243),
+        id: RecognizedStandardLibraryDeclarationId::new(247),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskEventDeadlineWithdrawal"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("withdraw_task_event_deadline"),
@@ -10510,7 +10550,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(244),
+        id: RecognizedStandardLibraryDeclarationId::new(248),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskEventDestruction"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("destroy_task_event"),
@@ -10520,7 +10560,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(245),
+        id: RecognizedStandardLibraryDeclarationId::new(249),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskEventSignal"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("signal_task_event"),
@@ -10530,7 +10570,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(246),
+        id: RecognizedStandardLibraryDeclarationId::new(250),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskEventWait"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("wait_for_task_event"),
@@ -10540,7 +10580,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(247),
+        id: RecognizedStandardLibraryDeclarationId::new(251),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskJoin"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("join"),
@@ -10550,7 +10590,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(248),
+        id: RecognizedStandardLibraryDeclarationId::new(252),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTaskYield"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(18)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("yield_current_task"),
@@ -10560,7 +10600,117 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(249),
+        id: RecognizedStandardLibraryDeclarationId::new(253),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplate"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("template"),
+        kind: CatalogDeclarationKind::Function,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4284), TextSize::new(4371)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(254),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateArgument"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("template_argument"),
+        kind: CatalogDeclarationKind::Function,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4482), TextSize::new(4582)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(255),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateBorrow"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("template_borrow"),
+        kind: CatalogDeclarationKind::Function,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4689), TextSize::new(4790)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(256),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateBorrowParts"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("TemplateBorrowParts"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4906), TextSize::new(4984)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(257),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateFormat"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("TemplateFormat"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5090), TextSize::new(5153)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(258),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateNoParts"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("TemplateNoParts"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5261), TextSize::new(5318)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(259),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplatePair"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("template_pair"),
+        kind: CatalogDeclarationKind::Function,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5421), TextSize::new(5535)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(260),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplatePairParts"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("TemplatePairParts"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5647), TextSize::new(5729)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(261),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateType"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("Template"),
+        kind: CatalogDeclarationKind::Struct,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5827), TextSize::new(5854)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(262),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateValue"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("template_value"),
+        kind: CatalogDeclarationKind::Function,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5959), TextSize::new(6057)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(263),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTemplateValueParts"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("TemplateValueParts"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(6171), TextSize::new(6247)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(264),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTestingFail"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(19)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("fail"),
@@ -10570,7 +10720,17 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(250),
+        id: RecognizedStandardLibraryDeclarationId::new(265),
+        key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTextSinkFormatting"),
+        owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
+        identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("TextSinkFormatting"),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(6361), TextSize::new(6406)) }),
+        implementation_hook: None,
+        availability_rule: AvailabilityRule::Always,
+    },
+    RecognizedStandardLibraryDeclarationDescriptor {
+        id: RecognizedStandardLibraryDeclarationId::new(266),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardThreadTransferredSharedValue"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("transferred_shared_value"),
@@ -10580,7 +10740,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(251),
+        id: RecognizedStandardLibraryDeclarationId::new(267),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardThreadTransferredValue"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("transferred_value"),
@@ -10590,7 +10750,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(252),
+        id: RecognizedStandardLibraryDeclarationId::new(268),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTruncateTo"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("truncate_to"),
@@ -10600,7 +10760,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(253),
+        id: RecognizedStandardLibraryDeclarationId::new(269),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTruncationDomain"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("in_truncation_domain"),
@@ -10610,7 +10770,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(254),
+        id: RecognizedStandardLibraryDeclarationId::new(270),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardTruncationSupported"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("supports_truncation"),
@@ -10620,7 +10780,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(255),
+        id: RecognizedStandardLibraryDeclarationId::new(271),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU128Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U128Format"),
@@ -10630,7 +10790,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(256),
+        id: RecognizedStandardLibraryDeclarationId::new(272),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU128Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U128Hashable"),
@@ -10640,7 +10800,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(257),
+        id: RecognizedStandardLibraryDeclarationId::new(273),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU16Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U16Format"),
@@ -10650,7 +10810,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(258),
+        id: RecognizedStandardLibraryDeclarationId::new(274),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU16Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U16Hashable"),
@@ -10660,7 +10820,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(259),
+        id: RecognizedStandardLibraryDeclarationId::new(275),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU32Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U32Format"),
@@ -10670,7 +10830,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(260),
+        id: RecognizedStandardLibraryDeclarationId::new(276),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU32Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U32Hashable"),
@@ -10680,7 +10840,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(261),
+        id: RecognizedStandardLibraryDeclarationId::new(277),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU64Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U64Format"),
@@ -10690,7 +10850,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(262),
+        id: RecognizedStandardLibraryDeclarationId::new(278),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU64Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U64Hashable"),
@@ -10700,7 +10860,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(263),
+        id: RecognizedStandardLibraryDeclarationId::new(279),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU8Format"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U8Format"),
@@ -10710,7 +10870,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(264),
+        id: RecognizedStandardLibraryDeclarationId::new(280),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardU8Hashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("U8Hashable"),
@@ -10720,7 +10880,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(265),
+        id: RecognizedStandardLibraryDeclarationId::new(281),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardUnixThreadEntry"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("unix_thread_entry"),
@@ -10730,7 +10890,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(266),
+        id: RecognizedStandardLibraryDeclarationId::new(282),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardUsizeFormat"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(3)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("UsizeFormat"),
@@ -10740,7 +10900,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(267),
+        id: RecognizedStandardLibraryDeclarationId::new(283),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardUsizeHashable"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(5)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("UsizeHashable"),
@@ -10750,7 +10910,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(268),
+        id: RecognizedStandardLibraryDeclarationId::new(284),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWindowsCurrentThreadIdentity"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(21)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("get_current_thread_id"),
@@ -10760,7 +10920,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::ForeignAbi,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(269),
+        id: RecognizedStandardLibraryDeclarationId::new(285),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWindowsFiberStorageLoad"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(21)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("fls_get_value"),
@@ -10770,7 +10930,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::ForeignAbi,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(270),
+        id: RecognizedStandardLibraryDeclarationId::new(286),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWindowsFindClose"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(21)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("find_close"),
@@ -10780,7 +10940,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::ForeignAbi,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(271),
+        id: RecognizedStandardLibraryDeclarationId::new(287),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWindowsLastErrorRead"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(21)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("get_last_error"),
@@ -10790,7 +10950,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::ForeignAbi,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(272),
+        id: RecognizedStandardLibraryDeclarationId::new(288),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWindowsLastErrorWrite"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(21)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("set_last_error"),
@@ -10800,7 +10960,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::ForeignAbi,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(273),
+        id: RecognizedStandardLibraryDeclarationId::new(289),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWindowsThreadEntry"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(20)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("windows_thread_entry"),
@@ -10810,7 +10970,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(274),
+        id: RecognizedStandardLibraryDeclarationId::new(290),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWrapTo"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("wrap_to"),
@@ -10820,7 +10980,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(275),
+        id: RecognizedStandardLibraryDeclarationId::new(291),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWrappingAdd"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("wrapping_add"),
@@ -10830,7 +10990,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(276),
+        id: RecognizedStandardLibraryDeclarationId::new(292),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWrappingMultiply"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("wrapping_multiply"),
@@ -10840,7 +11000,7 @@ static RECOGNIZED_DECLARATIONS: &[RecognizedStandardLibraryDeclarationDescriptor
         availability_rule: AvailabilityRule::Always,
     },
     RecognizedStandardLibraryDeclarationDescriptor {
-        id: RecognizedStandardLibraryDeclarationId::new(277),
+        id: RecognizedStandardLibraryDeclarationId::new(293),
         key: RecognizedStandardLibraryDeclarationKey::from_static("StandardWrappingSubtract"),
         owner: RecognizedStandardLibraryDeclarationOwner::Scope(RecognizedStandardLibraryScopeId::new(9)),
         identity: RecognizedStandardLibraryDeclarationIdentity::name_from_static("wrapping_subtract"),
@@ -15898,7 +16058,87 @@ static DECLARATION_SURFACES: &[CatalogDeclarationSurfaceSyntax] = &[
         syntax: CatalogSurfaceSyntax::from_static("implStringFormat=string(Format<Destination>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 12), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 11), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
     },
     CatalogDeclarationSurfaceSyntax {
-        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3754), TextSize::new(3799)) }),
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3667), TextSize::new(3686)) }),
+        kind: CatalogDeclarationKind::Struct,
+        syntax: CatalogSurfaceSyntax::from_static("structOptions{}", &[EnterNode(SyntaxKind::StructDeclaration), EnterNode(SyntaxKind::TypeDirectives), ExitNode(SyntaxKind::TypeDirectives), EnterNode(SyntaxKind::TypeModifiers), ExitNode(SyntaxKind::TypeModifiers), Token(SyntaxKind::StructKeyword, 6), Token(SyntaxKind::IdentifierToken, 7), EnterNode(SyntaxKind::StructBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::StructBody), ExitNode(SyntaxKind::StructDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3792), TextSize::new(3855)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implArgumentFormat=Argument<Value>(Format<Destination>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 14), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 11), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(3957), TextSize::new(4010)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implSinkReceives=Destination(Receives<Value>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 12), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 11), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4128), TextSize::new(4190)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implSinkTemplateReceiver=Destination(TemplateReceiver){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 20), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 11), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 16), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4284), TextSize::new(4371)) }),
+        kind: CatalogDeclarationKind::Function,
+        syntax: CatalogSurfaceSyntax::from_static("internalfunctemplate<Parts>(posvalues:Parts,posend:string)->Template<Parts>;", &[EnterNode(SyntaxKind::FunctionDeclaration), EnterNode(SyntaxKind::FunctionDirectives), ExitNode(SyntaxKind::FunctionDirectives), EnterNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::InternalKeyword, 8), ExitNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::FuncKeyword, 4), Token(SyntaxKind::IdentifierToken, 8), EnterNode(SyntaxKind::GenericParameterList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericParameterList), EnterNode(SyntaxKind::ParameterList), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 6), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 3), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CloseParenToken, 1), ExitNode(SyntaxKind::ParameterList), EnterNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::ArrowToken, 2), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::SemicolonToken, 1), ExitNode(SyntaxKind::FunctionDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4482), TextSize::new(4582)) }),
+        kind: CatalogDeclarationKind::Function,
+        syntax: CatalogSurfaceSyntax::from_static("internalfunctemplate_argument<Value>(posvalue:Value,posoptions:Options)->Argument<Value>;", &[EnterNode(SyntaxKind::FunctionDeclaration), EnterNode(SyntaxKind::FunctionDirectives), ExitNode(SyntaxKind::FunctionDirectives), EnterNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::InternalKeyword, 8), ExitNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::FuncKeyword, 4), Token(SyntaxKind::IdentifierToken, 17), EnterNode(SyntaxKind::GenericParameterList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericParameterList), EnterNode(SyntaxKind::ParameterList), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 5), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 7), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 7), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CloseParenToken, 1), ExitNode(SyntaxKind::ParameterList), EnterNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::ArrowToken, 2), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::SemicolonToken, 1), ExitNode(SyntaxKind::FunctionDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4689), TextSize::new(4790)) }),
+        kind: CatalogDeclarationKind::Function,
+        syntax: CatalogSurfaceSyntax::from_static("internalfunctemplate_borrow<Value>(postext:string,posvalue:&Value)->TemplateBorrow<Value>;", &[EnterNode(SyntaxKind::FunctionDeclaration), EnterNode(SyntaxKind::FunctionDirectives), ExitNode(SyntaxKind::FunctionDirectives), EnterNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::InternalKeyword, 8), ExitNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::FuncKeyword, 4), Token(SyntaxKind::IdentifierToken, 15), EnterNode(SyntaxKind::GenericParameterList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericParameterList), EnterNode(SyntaxKind::ParameterList), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 4), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 5), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), Token(SyntaxKind::AmpersandToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CloseParenToken, 1), ExitNode(SyntaxKind::ParameterList), EnterNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::ArrowToken, 2), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 14), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::SemicolonToken, 1), ExitNode(SyntaxKind::FunctionDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(4906), TextSize::new(4984)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implTemplateBorrowParts=TemplateBorrow<Value>(TemplateParts<Receiver>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 19), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 14), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 13), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5090), TextSize::new(5153)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implTemplateFormat=Template<Parts>(Format<Destination>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 14), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 11), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5261), TextSize::new(5318)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implTemplateNoParts=unit(TemplateParts<Receiver>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 15), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), Token(SyntaxKind::UnitKeyword, 4), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 13), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5421), TextSize::new(5535)) }),
+        kind: CatalogDeclarationKind::Function,
+        syntax: CatalogSurfaceSyntax::from_static("internalfunctemplate_pair<First,Second>(posfirst:First,possecond:Second)->TemplatePair<First,Second>;", &[EnterNode(SyntaxKind::FunctionDeclaration), EnterNode(SyntaxKind::FunctionDirectives), ExitNode(SyntaxKind::FunctionDirectives), EnterNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::InternalKeyword, 8), ExitNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::FuncKeyword, 4), Token(SyntaxKind::IdentifierToken, 13), EnterNode(SyntaxKind::GenericParameterList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericParameterList), EnterNode(SyntaxKind::ParameterList), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 5), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 6), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CloseParenToken, 1), ExitNode(SyntaxKind::ParameterList), EnterNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::ArrowToken, 2), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 12), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::SemicolonToken, 1), ExitNode(SyntaxKind::FunctionDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5647), TextSize::new(5729)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implTemplatePairParts=TemplatePair<First,Second>(TemplateParts<Receiver>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 17), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 12), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 13), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5827), TextSize::new(5854)) }),
+        kind: CatalogDeclarationKind::Struct,
+        syntax: CatalogSurfaceSyntax::from_static("structTemplate<Parts>{}", &[EnterNode(SyntaxKind::StructDeclaration), EnterNode(SyntaxKind::TypeDirectives), ExitNode(SyntaxKind::TypeDirectives), EnterNode(SyntaxKind::TypeModifiers), ExitNode(SyntaxKind::TypeModifiers), Token(SyntaxKind::StructKeyword, 6), Token(SyntaxKind::IdentifierToken, 8), EnterNode(SyntaxKind::GenericParameterList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericParameterList), EnterNode(SyntaxKind::StructBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::StructBody), ExitNode(SyntaxKind::StructDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(5959), TextSize::new(6057)) }),
+        kind: CatalogDeclarationKind::Function,
+        syntax: CatalogSurfaceSyntax::from_static("internalfunctemplate_value<Value>(postext:string,posvalue:Value)->TemplateValue<Value>;", &[EnterNode(SyntaxKind::FunctionDeclaration), EnterNode(SyntaxKind::FunctionDirectives), ExitNode(SyntaxKind::FunctionDirectives), EnterNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::InternalKeyword, 8), ExitNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::FuncKeyword, 4), Token(SyntaxKind::IdentifierToken, 14), EnterNode(SyntaxKind::GenericParameterList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::GenericTypeParameter), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericParameterList), EnterNode(SyntaxKind::ParameterList), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 4), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 6), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CommaToken, 1), EnterNode(SyntaxKind::Parameter), EnterNode(SyntaxKind::ParameterModifiers), Token(SyntaxKind::PosKeyword, 3), ExitNode(SyntaxKind::ParameterModifiers), EnterNode(SyntaxKind::TypedIdentifier), Token(SyntaxKind::IdentifierToken, 5), EnterNode(SyntaxKind::TypeAnnotation), Token(SyntaxKind::ColonToken, 1), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::TypeAnnotation), ExitNode(SyntaxKind::TypedIdentifier), ExitNode(SyntaxKind::Parameter), Token(SyntaxKind::CloseParenToken, 1), ExitNode(SyntaxKind::ParameterList), EnterNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::ArrowToken, 2), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 13), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::SemicolonToken, 1), ExitNode(SyntaxKind::FunctionDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(6171), TextSize::new(6247)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implTemplateValueParts=TemplateValue<Value>(TemplateParts<Receiver>){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 18), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 13), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 5), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 13), ExitNode(SyntaxKind::Path), EnterNode(SyntaxKind::GenericArgumentList), Token(SyntaxKind::LessToken, 1), EnterNode(SyntaxKind::GenericArgument), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::GenericArgument), Token(SyntaxKind::GreaterToken, 1), ExitNode(SyntaxKind::GenericArgumentList), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(6361), TextSize::new(6406)) }),
+        kind: CatalogDeclarationKind::NamedTraitImplementation,
+        syntax: CatalogSurfaceSyntax::from_static("implTextSinkFormatting=TextSink(Sink){}", &[EnterNode(SyntaxKind::NamedTraitImplementationDeclaration), Token(SyntaxKind::ImplKeyword, 4), Token(SyntaxKind::IdentifierToken, 18), Token(SyntaxKind::EqualsToken, 1), EnterNode(SyntaxKind::ImplementationSubject), EnterNode(SyntaxKind::TypeExpression), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 8), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::ImplementationSubject), Token(SyntaxKind::OpenParenToken, 1), EnterNode(SyntaxKind::TraitApplication), EnterNode(SyntaxKind::Path), Token(SyntaxKind::IdentifierToken, 4), ExitNode(SyntaxKind::Path), ExitNode(SyntaxKind::TraitApplication), Token(SyntaxKind::CloseParenToken, 1), EnterNode(SyntaxKind::ImplementationBody), Token(SyntaxKind::OpenBraceToken, 1), Token(SyntaxKind::CloseBraceToken, 1), ExitNode(SyntaxKind::ImplementationBody), ExitNode(SyntaxKind::NamedTraitImplementationDeclaration)]),
+    },
+    CatalogDeclarationSurfaceSyntax {
+        surface: CatalogDeclarationSurface(CatalogSourceAnchor { source: CatalogSourceId::new(24), range: TextRange::new(TextSize::new(6591), TextSize::new(6636)) }),
         kind: CatalogDeclarationKind::Function,
         syntax: CatalogSurfaceSyntax::from_static("internalfuncprint_common_types()->unit;", &[EnterNode(SyntaxKind::FunctionDeclaration), EnterNode(SyntaxKind::FunctionDirectives), ExitNode(SyntaxKind::FunctionDirectives), EnterNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::InternalKeyword, 8), ExitNode(SyntaxKind::FunctionModifiers), Token(SyntaxKind::FuncKeyword, 4), Token(SyntaxKind::IdentifierToken, 18), EnterNode(SyntaxKind::ParameterList), Token(SyntaxKind::OpenParenToken, 1), Token(SyntaxKind::CloseParenToken, 1), ExitNode(SyntaxKind::ParameterList), EnterNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::ArrowToken, 2), EnterNode(SyntaxKind::TypeExpression), Token(SyntaxKind::UnitKeyword, 4), ExitNode(SyntaxKind::TypeExpression), ExitNode(SyntaxKind::CallableResultClause), Token(SyntaxKind::SemicolonToken, 1), ExitNode(SyntaxKind::FunctionDeclaration)]),
     },

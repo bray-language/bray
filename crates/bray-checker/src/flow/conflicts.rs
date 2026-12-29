@@ -2,7 +2,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeSet;
 
 use bray_ir::{MirBlockId, MirOperand, MirPlaceEffect, MirProjection, MirStorageId, MirTerminatorKind, MirUnit};
-use bray_symbols::BorrowKind;
+use bray_symbols::{BorrowKind, TypeId};
 
 use super::accesses::planned_access;
 use super::apart::{Overlap, overlap_by_shape};
@@ -70,7 +70,7 @@ pub(super) fn loan_conflicts(
     facts: &BodyFacts,
     loans: &Loans<'_>,
     held: &ForwardResults<LoanState>,
-    end_reads: &dyn Fn(MirStorageId) -> bool,
+    end_reads: &dyn Fn(TypeId) -> bool,
 ) -> LoanConflicts {
     let suspects = facts
         .order()

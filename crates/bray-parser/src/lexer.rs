@@ -2,6 +2,7 @@ mod diagnostic;
 mod literal;
 mod scanner;
 mod stream;
+mod template;
 mod text;
 mod token_source;
 mod trivia;

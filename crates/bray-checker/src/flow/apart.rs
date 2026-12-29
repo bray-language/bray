@@ -172,11 +172,25 @@ pub(super) fn stored_behind_other_element(
 /// Returns whether a body stores something behind one element of an owned input while it borrows from what another one
 /// leads to, so that only a proof tells whether they are different elements.
 pub(super) fn stores_beside_borrowed_element(unit: &MirUnit, facts: &BodyFacts, loans: &Loans<'_>) -> bool {
-    loans.ids().any(|loan| {
-        unit.operations()
-            .iter()
-            .any(|operation| element_beside(unit, facts, loans, loan, operation.kind()).is_some())
-    })
+    let candidates: Vec<_> = loans
+        .ids()
+        .filter(|loan| goes_through_mutable_input(unit, loans, *loan))
+        .collect();
+
+    !candidates.is_empty()
+        && unit.operations().iter().any(|operation| {
+            candidates
+                .iter()
+                .any(|loan| element_beside(unit, facts, loans, *loan, operation.kind()).is_some())
+        })
+}
+
+/// Returns whether a loan borrows from what a mutable reference in an input leads to.
+fn goes_through_mutable_input(unit: &MirUnit, loans: &Loans<'_>, loan: LoanId) -> bool {
+    let place = loans.loan(loan).place();
+    let storage = unit.storage(place.storage()).expect("a borrowed storage belongs to its body");
+
+    matches!(storage.kind(), MirStorageKind::Parameter(_)) && loans.goes_through_mutable(place.projections())
 }
 
 /// Returns the path to the mutable reference in an owned input that a store goes through, when a loan borrows from what
@@ -188,12 +202,11 @@ fn element_beside(
     loan: LoanId,
     operation: &MirOperationKind,
 ) -> Option<Box<[MirProjection]>> {
-    let place = loans.loan(loan).place();
-    let storage = unit.storage(place.storage()).expect("a borrowed storage belongs to its body");
-
-    if !matches!(storage.kind(), MirStorageKind::Parameter(_)) || !loans.goes_through_mutable(place.projections()) {
+    if !goes_through_mutable_input(unit, loans, loan) {
         return None;
     }
+
+    let place = loans.loan(loan).place();
 
     let MirOperationKind::Store { destination, .. } = operation else {
         return None;

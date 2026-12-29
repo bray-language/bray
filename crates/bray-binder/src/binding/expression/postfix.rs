@@ -6,7 +6,7 @@ use bray_bound_tree::{
 use bray_declarations::SyntaxAnchor;
 use bray_symbols::LocalScopeId;
 use bray_syntax::{
-    ArgumentListSyntax, CallOperationSyntax, ConversionOperationSyntax, ExpressionSyntax, GenericArgumentListSyntax,
+    ArgumentSyntax, CallOperationSyntax, ConversionOperationSyntax, ExpressionSyntax, GenericArgumentListSyntax,
     SourceSyntaxNode, SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes,
 };
 
@@ -169,7 +169,7 @@ impl ExpressionBinder {
             );
         }
 
-        let arguments = self.bind_arguments(binder, scope, &syntax.argument_list())?;
+        let arguments = self.bind_arguments(binder, scope, syntax.argument_list().arguments())?;
 
         let recovered = syntax.is_recovered()
             || rejects_generic_arguments
@@ -196,14 +196,14 @@ impl ExpressionBinder {
         &mut self,
         binder: &mut Binder<'_, C>,
         scope: LocalScopeId,
-        syntax: &ArgumentListSyntax,
+        syntax: impl IntoIterator<Item = ArgumentSyntax>,
     ) -> BindingResult<Vec<BoundArgument>, C::UpstreamError>
     where
         C: BindingQueryContext + ?Sized,
     {
         let mut arguments = Vec::new();
 
-        for argument in syntax.arguments() {
+        for argument in syntax {
             let expression = self.bind_expression(binder, scope, Some(&argument.expression()))?;
 
             let name = argument.identifier_token().and_then(|token| symbol_name(&token));

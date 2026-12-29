@@ -5,8 +5,8 @@ use bray_compiler_known::{
     RecognizedStandardLibraryDeclarationOwner, RecognizedStandardLibraryScopeId,
 };
 use bray_symbols::{
-    AnySymbolId, ModuleOwnerId, ModulePathKey, PackageSymbolId, RecognizedStandardLibraryDeclarations, SymbolGraph,
-    SymbolKey,
+    AnySymbolId, MemberLookupResult, ModuleOwnerId, ModulePathKey, PackageSymbolId,
+    RecognizedStandardLibraryDeclarations, SymbolGraph, SymbolKey,
 };
 
 use bray_binder::BindingQueryContext;
@@ -66,8 +66,8 @@ impl ImportedStandardLibraryRecognition {
             .find(|descriptor| descriptor.implementation_hook() == Some(hook))?;
 
         self.available
-            .declaration_symbol::<bray_symbols::FunctionSymbolId>(descriptor.key())
-            .and_then(|function| bray_symbols::CallableSymbolId::try_from_any(function.into()))
+            .declaration_symbol(descriptor.key())
+            .and_then(bray_symbols::CallableSymbolId::try_from_any)
     }
 }
 
@@ -102,6 +102,59 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
 
         recognized_declaration(&context, definition.into_any(), &SLOT_BUFFER)
+    }
+}
+
+impl Compilation {
+    /// Returns whether this compilation compiles the public standard library itself.
+    pub(in crate::compilation) fn is_standard_library_source(&self) -> bool {
+        self.package_source_authority().is_standard_library()
+            && bray_standard_library::is_public_standard_library_package(self.package_identity())
+    }
+
+    /// Returns a declaration of the standard library that the selected target provides, or `None` without the library.
+    pub(in crate::compilation) fn standard_library_declaration(
+        &self,
+        key: &RecognizedStandardLibraryDeclarationKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<AnySymbolId>, FactQueryError> {
+        if self.is_standard_library_source() {
+            return self.source_standard_library_declaration(key);
+        }
+
+        Ok(self
+            .imported_standard_library_recognition(cancellation)?
+            .and_then(|recognition| recognition.available.declaration_symbol(key)))
+    }
+
+    pub(in crate::compilation) fn source_standard_library_declaration(
+        &self,
+        key: &RecognizedStandardLibraryDeclarationKey,
+    ) -> Result<Option<AnySymbolId>, FactQueryError> {
+        let descriptor = COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration_by_key(key);
+
+        let Some((scope, name)) = descriptor.and_then(|descriptor| match descriptor.owner() {
+            RecognizedStandardLibraryDeclarationOwner::Scope(scope) => Some((scope, descriptor.identity().name()?)),
+            RecognizedStandardLibraryDeclarationOwner::Declaration(_) => None,
+        }) else {
+            return Ok(None);
+        };
+
+        let graph = self.symbol_graph()?;
+
+        let package = graph
+            .packages()
+            .iter()
+            .find(|package| package.identity() == self.package_identity());
+
+        let member = package
+            .and_then(|package| source_standard_library_scope_owner(graph, package.id(), scope))
+            .map(|owner| graph.lookup_member(owner, name));
+
+        match member {
+            Some(MemberLookupResult::Found(symbol)) => Ok(Some(symbol)),
+            _ => Ok(None),
+        }
     }
 }
 

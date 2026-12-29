@@ -273,7 +273,7 @@ impl Compilation {
         };
 
         let ending = hidden_ends(&mir, &callee, &declared, &viewed).chain(storage).collect();
-        let ends = self.end_changes(&mir, calls, ending, key, &scope.known(key), cancellation)?;
+        let ends = self.body_end_effects(&mir, calls, ending, key, &scope.known(key), cancellation)?;
         let thread_bound = self.thread_bound_statics(&body, key)?;
 
         let hidden_inputs = match own {
@@ -311,7 +311,8 @@ impl Compilation {
             shared_changes: &|whole| kept.shared_changes(whole),
             defaults: &defaults,
             default_borrows: &default_borrows,
-            end_changes: &|ty| ends[&ty],
+            end_changes: &|ty| ends[&ty].changes(),
+            end_reads: &|ty| ends[&ty].reads_borrowed,
             stays_on_thread: &|declaration| thread_bound.contains_key(&declaration),
             contents_stay_on_thread: &|declaration| thread_bound.get(&declaration) == Some(&true),
             body: own_inputs.as_deref(),

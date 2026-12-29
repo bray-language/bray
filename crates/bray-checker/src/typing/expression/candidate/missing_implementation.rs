@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use bray_bound_tree::{BoundExpressionId, CheckedExpressionTypes, MemberTarget};
@@ -129,8 +130,12 @@ where
 /// Returns the part of a type that keeps the type from implementing a trait, with the trait that this part lacks.
 ///
 /// `List<Plain>` implements what its implementation gives it only when `Plain` meets the constraints of that
-/// implementation. The type itself is the answer when nothing about its parts explains the lack. Each step goes to a
-/// strict part of the type, so the search ends for every implementation.
+/// implementation. The type itself is the answer when nothing about its parts explains the lack.
+///
+/// A step goes to a strict part of the type, or to other types of the requirement. `Output` implements `Takes<Plain>`
+/// only when `Plain` can be written to an output, so the search also gets from the one to the other. Such a step needs a
+/// new requirement that isn't larger than the first one. There is only a limited number of those, so the search ends for
+/// every implementation.
 fn innermost_lack<C>(
     request: CheckerUnitView<'_, C>,
     subject: TypeId,
@@ -148,6 +153,9 @@ where
 
     let (mut subject, mut application) = (subject, application);
 
+    let first_size = requirement_size(values, subject, application);
+    let mut visited = BTreeSet::from([(subject, application)]);
+
     loop {
         if Some(values.trait_application_data(application).definition()) == copyable_trait(context) {
             let known = copyable_subjects(context, active).collect::<Vec<_>>();
@@ -163,7 +171,18 @@ where
         for substitution in context.fitting_implementation(requirement)? {
             inner = lacked_constraints(request, substitution, active)?
                 .and_then(|lacked| lacked.missing.iter().chain(&lacked.open_members).next().copied())
-                .filter(|(part, _)| *part != subject && names_type(values, subject, |ty, _| ty == *part));
+                .filter(|&(part, needed)| {
+                    let is_part = |ty: TypeId, _: &TypeData| ty == part;
+
+                    let is_other_type = || {
+                        names_type(values, SemanticReference::TraitApplication(application), is_part)
+                            && requirement_size(values, part, needed) <= first_size
+                            && !visited.contains(&(part, needed))
+                    };
+
+                    part != subject
+                        && (names_type(values, SemanticReference::Type(subject), is_part) || is_other_type())
+                });
 
             if inner.is_some() {
                 break;
@@ -171,7 +190,10 @@ where
         }
 
         match inner {
-            Some(inner) => (subject, application) = inner,
+            Some(inner) => {
+                visited.insert(inner);
+                (subject, application) = inner;
+            }
             None => return Ok((subject, application)),
         }
     }
@@ -326,14 +348,34 @@ where
 
 /// Whether a normalized type names a member of a trait that no implementation gives.
 fn names_open_member(values: &SemanticValueStore, ty: TypeId) -> bool {
-    names_type(values, ty, |_, data| {
+    names_type(values, SemanticReference::Type(ty), |_, data| {
         matches!(data, TypeData::TypeValuedMemberProjection { .. })
     })
 }
 
-/// Whether a type is or names a type that passes a test.
-fn names_type(values: &SemanticValueStore, ty: TypeId, is_match: impl Fn(TypeId, &TypeData) -> bool) -> bool {
-    let mut pending = vec![SemanticReference::Type(ty)];
+/// Returns how many types a requirement names, each as often as it does.
+fn requirement_size(values: &SemanticValueStore, subject: TypeId, application: TraitApplicationId) -> usize {
+    let size = Cell::new(0);
+
+    let count = |_: TypeId, _: &TypeData| {
+        size.set(size.get() + 1);
+
+        false
+    };
+
+    names_type(values, SemanticReference::Type(subject), count);
+    names_type(values, SemanticReference::TraitApplication(application), count);
+
+    size.get()
+}
+
+/// Whether `reference` is or names a type that passes a test.
+fn names_type(
+    values: &SemanticValueStore,
+    reference: SemanticReference,
+    is_match: impl Fn(TypeId, &TypeData) -> bool,
+) -> bool {
+    let mut pending = vec![reference];
 
     while let Some(reference) = pending.pop() {
         if let SemanticReference::Type(ty) = &reference

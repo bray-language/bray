@@ -11,10 +11,7 @@ use bray_package_interface::{
 };
 use bray_runtime_interface::{PlatformServiceBinding, PlatformServiceRole};
 use bray_source::{SourceIdentity, SourceInput, SourceVersion};
-use bray_symbols::{
-    InherentImplementationSymbolId, MemberLookupResult, ModulePathKey, PackageIdentity, ProductKind,
-    TypeCallableMemberSymbolId,
-};
+use bray_symbols::{MemberLookupResult, ModulePathKey, PackageIdentity, ProductKind};
 use bray_syntax::{SyntaxWalkControl, SyntaxWalkEvent, walk_syntax_tree};
 use bray_testing::test_source_inputs;
 
@@ -3160,7 +3157,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
             func render(pos destination: &mut std.format.ByteSink, pos value: string) -> Result<unit, never>
             {
-                return std.format.Argument<string>(&value).write_to<std.format.ByteSink>(destination);
+                return std.format.Argument<string>(value).write_to<std.format.ByteSink>(destination);
             }
 
             func render_integer(
@@ -3168,7 +3165,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
                 pos value: i32
             ) -> Result<unit, never>
             {
-                return std.format.Argument<i32>(&value).write_to<std.format.ByteSink>(destination);
+                return std.format.Argument<i32>(value).write_to<std.format.ByteSink>(destination);
             }
 
             func resolved_defaults() -> std.format.Options
@@ -3180,7 +3177,7 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
             {
                 let mut destination: std.io.FormattingSink<RecordingWriter> = std.io.FormattingSink<RecordingWriter>(writer);
 
-                return std.format.Argument<u32>(&value).write_to<std.io.FormattingSink<RecordingWriter>>(&mut destination);
+                return std.format.Argument<u32>(value).write_to<std.io.FormattingSink<RecordingWriter>>(&mut destination);
             }
         "#,
     );
@@ -3222,16 +3219,14 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
     assert!(
         recognized
-            .declaration_symbol::<InherentImplementationSymbolId>(&recognized_key("StandardStringImplementation",))
+            .declaration_symbol(&recognized_key("StandardStringImplementation",))
             .is_some(),
         "the string implementation must retain its imported identity"
     );
 
     for key in ["StandardStringAsBytes", "StandardStringFromUtf8"] {
         assert!(
-            recognized
-                .declaration_symbol::<TypeCallableMemberSymbolId>(&recognized_key(key))
-                .is_some(),
+            recognized.declaration_symbol(&recognized_key(key)).is_some(),
             "{key} must retain its nested imported identity"
         );
     }

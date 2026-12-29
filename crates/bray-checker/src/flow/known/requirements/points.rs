@@ -757,7 +757,7 @@ impl BodyPremises<'_> {
 
     /// Returns what the body may still read from each location of a block on.
     fn live_in(&self, block: MirBlockId) -> HashMap<BodyLocation, LivenessState> {
-        let end_reads = |_: MirStorageId| true;
+        let end_reads = |_: TypeId| true;
         let analysis = LivenessAnalysis::new(self.unit, self.terms.loans(), &end_reads);
 
         let solved = self

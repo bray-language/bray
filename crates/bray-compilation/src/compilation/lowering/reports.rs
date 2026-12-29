@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bray_bound_tree::{AsyncStorageCleanupRequirement, CheckedStorageCleanup};
-use bray_checker::flow::{EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
+use bray_checker::flow::{EndChanges, EndingGuard, EndingPromise, PromisedEffect, ValueEnding, WriteSet};
 use bray_compiler_known::{CompilerKnownDeclarationKey, RepresentationRole};
 use bray_ir::{MirCleanupReport, MirOperationId, MirOperationKind, MirOutgoingOwner, MirProjectionKind, MirUnit};
 use bray_lowering::EndCalls;
@@ -25,6 +25,8 @@ pub(super) struct EndEffects {
     pub(super) report: MirCleanupReport,
     /// Whether everything that the end runs is `confined`.
     pub(super) is_confined: bool,
+    /// Whether the end may run code that gets the value's borrows and raw pointers.
+    pub(super) reads_borrowed: bool,
     /// Whether the end may change storage that the value's borrows and raw pointers lead to.
     pub(super) changes_borrowed: bool,
     /// Whether the end may change storage that the value doesn't lead to, such as a static.
@@ -37,6 +39,7 @@ impl EndEffects {
     const NOTHING: Self = Self {
         report: MirCleanupReport::Nothing,
         is_confined: true,
+        reads_borrowed: false,
         changes_borrowed: false,
         changes_outside: false,
         releases_memory: false,
@@ -45,6 +48,7 @@ impl EndEffects {
     const DEALLOCATION: Self = Self {
         report: MirCleanupReport::Nothing,
         is_confined: false,
+        reads_borrowed: false,
         changes_borrowed: false,
         changes_outside: false,
         releases_memory: true,
@@ -52,6 +56,7 @@ impl EndEffects {
     const UNKNOWN: Self = Self {
         report: MirCleanupReport::Failure,
         is_confined: false,
+        reads_borrowed: true,
         changes_borrowed: true,
         changes_outside: true,
         releases_memory: true,
@@ -62,6 +67,7 @@ impl EndEffects {
         Self {
             report: self.report.max(other.report),
             is_confined: self.is_confined && other.is_confined,
+            reads_borrowed: self.reads_borrowed || other.reads_borrowed,
             changes_borrowed: self.changes_borrowed || other.changes_borrowed,
             changes_outside: self.changes_outside || other.changes_outside,
             releases_memory: self.releases_memory || other.releases_memory,
@@ -71,6 +77,17 @@ impl EndEffects {
     /// Whether the end may change storage that the value doesn't own.
     pub(super) const fn changes_other_storage(self) -> bool {
         self.changes_borrowed || self.changes_outside
+    }
+
+    /// Returns the most that the end may change besides the value itself.
+    pub(super) const fn changes(self) -> EndChanges {
+        if self.changes_other_storage() {
+            EndChanges::Anything
+        } else if self.releases_memory {
+            EndChanges::OwnedMemory
+        } else {
+            EndChanges::Nothing
+        }
     }
 
     fn keeps(self, effect: &PromisedEffect) -> bool {
@@ -543,22 +560,34 @@ impl Compilation {
             reached.results.push(signature.result());
         }
 
-        let effects = self.declared_effects(signature)?;
+        let effects = EndEffects {
+            reads_borrowed: self.may_lead_outside(ty)?,
+            ..self.declared_effects(signature)?
+        };
 
         if !effects.changes_other_storage() {
             return Ok(effects);
         }
 
-        let (changes_borrowed, changes_outside) = self.lifecycle_changes(ty, *callable, cancellation)?;
+        let (borrowed, changes_outside) = self.lifecycle_changes(*callable, cancellation)?;
 
-        Ok(EndEffects { changes_borrowed, changes_outside, ..effects })
+        Ok(EndEffects {
+            changes_borrowed: borrowed && effects.reads_borrowed,
+            changes_outside,
+            ..effects
+        })
     }
 
-    /// Returns whether a lifecycle call may change storage that the borrows and raw pointers in its value lead to, and
-    /// whether it may change storage that the value doesn't lead to.
+    /// Returns whether a value of a type can contain borrows or raw pointers.
+    fn may_lead_outside(&self, ty: TypeId) -> Result<bool, FactQueryError> {
+        Ok(self.may_contain(ty, &mut TypeContents::borrows())?
+            || self.may_contain(ty, &mut TypeContents::raw_pointers())?)
+    }
+
+    /// Returns whether the declaration of a lifecycle call lets it change storage that the borrows and raw pointers in its
+    /// value lead to, and storage that the value doesn't lead to.
     fn lifecycle_changes(
         &self,
-        ty: TypeId,
         callable: CallableInstanceData,
         cancellation: &CancellationToken,
     ) -> Result<(bool, bool), FactQueryError> {
@@ -570,9 +599,7 @@ impl Compilation {
             .then(WriteSet::mutable_inputs));
 
         // The value is the only input.
-        let changes_borrowed = limited.as_ref().is_none_or(|writes| writes.includes(0))
-            && (self.may_contain(ty, &mut TypeContents::borrows())?
-                || self.may_contain(ty, &mut TypeContents::raw_pointers())?);
+        let changes_borrowed = limited.as_ref().is_none_or(|writes| writes.includes(0));
 
         let changes_outside = limited.is_none_or(|writes| writes.reaches_outside());
 
@@ -605,6 +632,7 @@ impl Compilation {
                 reached.release.push(*callable);
 
                 Ok(EndEffects {
+                    reads_borrowed: self.may_lead_outside(target)?,
                     releases_memory: true,
                     ..self.declared_effects(signature)?
                 })
@@ -635,6 +663,7 @@ impl Compilation {
         Ok(EndEffects {
             report,
             is_confined: promises(ExecutionProperty::Pure) || promises(ExecutionProperty::Confined),
+            reads_borrowed: true,
             changes_borrowed: !promises(ExecutionProperty::Pure),
             changes_outside: !promises(ExecutionProperty::Pure),
             releases_memory: false,

@@ -391,7 +391,10 @@ fn is_word(kind: SyntaxKind) -> bool {
         || kind.is_literal()
         || matches!(
             kind,
-            SyntaxKind::IdentifierToken | SyntaxKind::TupleElementIndexToken | SyntaxKind::UnderscoreToken
+            SyntaxKind::IdentifierToken
+                | SyntaxKind::TupleElementIndexToken
+                | SyntaxKind::UnderscoreToken
+                | SyntaxKind::TemplateEndToken
         )
 }
 
@@ -414,6 +417,7 @@ fn can_end_expression(kind: SyntaxKind) -> bool {
                 | SyntaxKind::SelfValueKeyword
                 | SyntaxKind::SelfTypeKeyword
                 | SyntaxKind::UnitKeyword
+                | SyntaxKind::TemplateEndToken
         )
         || closes_delimiter(kind)
         || matches!(kind, SyntaxKind::QuestionToken | SyntaxKind::DotStarToken)

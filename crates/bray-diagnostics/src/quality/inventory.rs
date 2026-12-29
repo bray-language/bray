@@ -124,13 +124,13 @@ impl DiagnosticKind {
 
         use DiagnosticNoteKind::{
             BlockCommentNeedsTerminator, BomOnlyAllowedAtStart, CharacterLiteralMustContainOneScalar,
-            CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown, FollowMultilineStringLayout,
-            IdentifierSpellingMustBeValid, IdentifiersMustBeAscii, LineBreaksMustBeLfOrCrlf,
-            OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid, PackageVersionMustBeValid,
-            RuntimeArtifactMustBeUsable, SeparateStarFromTargetSelection, SourceFileMustBeReadable,
-            SourceIdsAreCompact, SourceInputNeedsStableIdentity, SourceInputRequired, SourceMustBeUtf8,
-            SourceMustMatchFormatterOutput, SourceTextOffsetsAreCompact, StringLiteralNeedsTerminator,
-            UnicodeEscapeMustBeScalar, WorkerBudgetMustBePositive,
+            CharacterLiteralNeedsTerminator, CharacterNotAccepted, EscapeMustBeKnown, EscapeTemplateBraces,
+            FollowMultilineStringLayout, IdentifierSpellingMustBeValid, IdentifiersMustBeAscii,
+            LineBreaksMustBeLfOrCrlf, OnlyImaginaryNumericSuffix, PackageIdentityMustBeValid,
+            PackageVersionMustBeValid, RuntimeArtifactMustBeUsable, SeparateStarFromTargetSelection,
+            SourceFileMustBeReadable, SourceIdsAreCompact, SourceInputNeedsStableIdentity, SourceInputRequired,
+            SourceMustBeUtf8, SourceMustMatchFormatterOutput, SourceTextOffsetsAreCompact,
+            StringLiteralNeedsTerminator, UnicodeEscapeMustBeScalar, WorkerBudgetMustBePositive,
         };
 
         match self {
@@ -517,6 +517,9 @@ impl DiagnosticKind {
             | Self::LexicalTextBeforeClosingQuotes
             | Self::LexicalMissingStringIndentation => {
                 Self::quality_source(&[], note_components!(&[], FollowMultilineStringLayout))
+            }
+            Self::LexicalUnescapedTemplateBrace => {
+                Self::quality_source(&[], note_components!(&[], EscapeTemplateBraces))
             }
             Self::LexicalUnknownEscape => Self::quality_source(&[], note_components!(&[], EscapeMustBeKnown)),
             Self::LexicalInvalidUnicodeEscape => {

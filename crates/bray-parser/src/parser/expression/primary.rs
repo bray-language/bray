@@ -20,6 +20,7 @@ impl Parser {
 
         match self.peek().kind() {
             kind if at_literal_expression_start(kind) => self.parse_literal_primary_expression(),
+            SyntaxKind::TemplateStartToken => self.parse_template_primary_expression(),
             SyntaxKind::UnitKeyword => self.parse_unit_primary_expression(),
             SyntaxKind::NoneKeyword => self.parse_absence_primary_expression(),
             kind if at_access_expression_start(kind) => self.parse_access_primary_expression(at_boundary),

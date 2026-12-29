@@ -117,6 +117,9 @@ When the syntax grammar changes, update this fixture and the reference examples 
 | `full-struct-construction-expression` | `expressions.md`             | `Point { x = 1.0, y = 2.0, }`                               |
 | `literal-expression`                  | `expressions.md`             | `0xff`                                                      |
 | `boolean-literal`                     | `expressions.md`             | `true`                                                      |
+| `template-expression`                 | `expressions.md`             | `f"{number} of {real: precision = 2}"`                      |
+| `template-value`                      | `expressions.md`             | `{number}`                                                  |
+| `template-options`                    | `expressions.md`             | `: precision = 2`                                           |
 | `unit-expression`                     | `expressions.md`             | `unit`                                                      |
 | `absence-expression`                  | `expressions.md`             | `none`                                                      |
 | `grouped-expression`                  | `expressions.md`             | `(point)`                                                   |

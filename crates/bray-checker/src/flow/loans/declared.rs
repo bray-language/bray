@@ -353,6 +353,9 @@ pub struct BorrowRules<'body> {
     pub default_borrows: &'body [DefaultBorrow],
     /// What the end of a value of a type may change. Calls that the body makes for the end don't count.
     pub end_changes: &'body dyn Fn(TypeId) -> EndChanges,
+    /// Whether the end of a value of a type runs code that can use the borrows in it. Calls that the body makes for the end
+    /// don't count.
+    pub end_reads: &'body dyn Fn(TypeId) -> bool,
     /// Whether a borrow of a static can't leave the body that makes it, because the static has one instance for each
     /// thread. The initializer of a static leaves its borrows to the rules for statics.
     pub stays_on_thread: &'body dyn Fn(StaticSymbolId) -> bool,
@@ -433,6 +436,7 @@ impl BorrowRules<'static> {
         defaults: &BTreeMap::new(),
         default_borrows: &[],
         end_changes: &|_| EndChanges::Nothing,
+        end_reads: &|_| false,
         stays_on_thread: &|_| false,
         contents_stay_on_thread: &|_| false,
         body: None,

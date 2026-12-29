@@ -8,6 +8,7 @@ use bray_binder::{
 };
 use bray_bound_tree::{BoundUnitKey, BoundUnitKeyData};
 use bray_checker::ImplementationHookResolution;
+use bray_compiler_known::RecognizedStandardLibraryDeclarationKey;
 use bray_declarations::{DeclarationTable, SyntaxAnchor};
 use bray_diagnostics::DiagnosticResult;
 use bray_source::SourceSpan;
@@ -354,6 +355,15 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         }
 
         Ok(self.imported_symbols()?.and_then(|symbols| symbols.symbol_key(symbol)))
+    }
+
+    fn standard_library_declaration(
+        &self,
+        key: &RecognizedStandardLibraryDeclarationKey,
+    ) -> BindingQueryResult<Option<AnySymbolId>> {
+        self.compilation
+            .standard_library_declaration(key, self.cancellation())
+            .map_err(BindingQueryError::Upstream)
     }
 
     fn symbol_is_recovered(&self, symbol: AnySymbolId) -> BindingQueryResult<Option<bool>> {

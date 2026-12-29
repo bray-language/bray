@@ -20,9 +20,6 @@ use super::obligations::Obligations;
 use super::paths::MovePaths;
 use super::reached::replaced_owners;
 
-/// A cleanup of what its owner holds may read every borrow in it.
-const END_READS: &dyn Fn(MirStorageId) -> bool = &|_| true;
-
 /// Which parts of a body's storage hold a value and who holds each borrow, at every point of the body, and where the
 /// body uses a place against a borrow of it.
 pub struct BodyOwnership<'body> {
@@ -39,7 +36,7 @@ impl<'body> BodyOwnership<'body> {
             unit,
             facts,
             loans,
-            conflicts: loan_conflicts(unit, facts, &loans.loans, &loans.held, END_READS),
+            conflicts: loan_conflicts(unit, facts, &loans.loans, &loans.held, loans.loans.rules.end_reads),
         }
     }
 
@@ -67,7 +64,13 @@ impl<'body> BodyOwnership<'body> {
         let live = self
             .conflicts
             .live
-            .get_or_init(|| solve_backward(self.unit, self.facts, &LivenessAnalysis::new(self.unit, loans, END_READS)))
+            .get_or_init(|| {
+                solve_backward(
+                    self.unit,
+                    self.facts,
+                    &LivenessAnalysis::new(self.unit, loans, loans.rules.end_reads),
+                )
+            })
             .entry(block);
 
         held.entry(block).holders(loans, loan).iter().any(|holder| live.is_live(holder))

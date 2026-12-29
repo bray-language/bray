@@ -11,6 +11,9 @@
       "include": "#comments"
     },
     {
+      "include": "#templates"
+    },
+    {
       "include": "#strings"
     },
     {
@@ -118,6 +121,51 @@
             {
               "match": "(?:\\\\\"|\\\\\\\\|\\\\n|\\\\r|\\\\t|\\\\0|\\\\u\\{[0-9A-Fa-f][0-9A-Fa-f]*\\})",
               "name": "constant.character.escape.bray"
+            }
+          ]
+        }
+      ]
+    },
+    "template-value": {
+      "begin": "\\{",
+      "end": "\\}",
+      "name": "meta.embedded.expression.bray",
+      "patterns": [
+        {
+          "include": "#template-value"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "templates": {
+      "patterns": [
+        {
+          "begin": "f\"\"\"",
+          "end": "\"\"\"",
+          "name": "string.template.bray",
+          "patterns": [
+            {
+              "match": "(?:\\\\\"|\\\\\\\\|\\\\n|\\\\r|\\\\t|\\\\0|\\\\u\\{[0-9A-Fa-f][0-9A-Fa-f]*\\}|\\\\\\{|\\\\\\})",
+              "name": "constant.character.escape.bray"
+            },
+            {
+              "include": "#template-value"
+            }
+          ]
+        },
+        {
+          "begin": "f\"",
+          "end": "\"",
+          "name": "string.template.bray",
+          "patterns": [
+            {
+              "match": "(?:\\\\\"|\\\\\\\\|\\\\n|\\\\r|\\\\t|\\\\0|\\\\u\\{[0-9A-Fa-f][0-9A-Fa-f]*\\}|\\\\\\{|\\\\\\})",
+              "name": "constant.character.escape.bray"
+            },
+            {
+              "include": "#template-value"
             }
           ]
         }

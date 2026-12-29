@@ -174,11 +174,6 @@ impl Compilation {
             }
         }
 
-        // Without a `using`, nothing of another package can need an implementation, so no interface has to load.
-        if usings.is_empty() {
-            return Ok(Vec::new());
-        }
-
         let recognized = self.recognized_implementations(cancellation)?;
         let mut covered = CoveredImplementations::new(&context);
         let mut anchors = BTreeMap::<ImplementationSymbolId, BTreeSet<SyntaxAnchor>>::new();
@@ -483,7 +478,7 @@ impl First
     }
 
     #[test]
-    fn dependency_interfaces_do_not_contribute_or_get_demanded() {
+    fn the_implementations_of_a_package_without_a_using_do_not_participate() {
         let fixture = bray_package_interface::test_support::encoded_semantic_test_interface();
 
         let request = CompilationRequest::new(package_identity(), vec![source_input("module app;", 0)])
@@ -495,27 +490,11 @@ impl First
             .implementation_participation(domain())
             .unwrap_or_else(|error| panic!("baseline participation must publish: {error:?}"));
 
-        assert!(
-            with_dependency
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
-
         let result = with_dependency
             .implementation_participation(domain())
             .unwrap_or_else(|error| panic!("participation result must publish: {error:?}"));
 
         assert_eq!(result.as_ref(), baseline.as_ref());
-
-        assert!(
-            with_dependency
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
     }
 
     #[test]
