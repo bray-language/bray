@@ -353,6 +353,7 @@ element-index-operation =
 
 primary-expression =
       literal-expression
+    | template-expression
     | unit-expression
     | absence-expression
     | access-primary-expression
@@ -420,11 +421,21 @@ literal-expression =
     | imaginary-literal
     | boolean-literal
     | character-literal
-    | string-literal ;
+    | string-literal
+    | byte-string-literal ;
 
 boolean-literal =
       "true"
     | "false" ;
+
+template-expression =
+    template-start [ template-text ] { template-value [ template-text ] } template-end ;
+
+template-value =
+    "{" expression [ template-options ] "}" ;
+
+template-options =
+    ":" argument-sequence ;
 
 unit-expression =
     "unit" ;
@@ -2412,6 +2423,18 @@ character-literal =
     (* defined in lexical-grammar.ebnf *) ;
 
 string-literal =
+    (* defined in lexical-grammar.ebnf *) ;
+
+byte-string-literal =
+    (* defined in lexical-grammar.ebnf *) ;
+
+template-start =
+    (* defined in lexical-grammar.ebnf *) ;
+
+template-text =
+    (* defined in lexical-grammar.ebnf *) ;
+
+template-end =
     (* defined in lexical-grammar.ebnf *) ;
 
 identifier =

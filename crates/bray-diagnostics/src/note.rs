@@ -79,6 +79,8 @@ define_diagnostic_categories! {
     StringLiteralNeedsTerminator,
     /// Layout rule for string literals over several lines.
     FollowMultilineStringLayout,
+    /// Shows how to write braces in a template literal.
+    EscapeTemplateBraces,
     /// Escape sequence spelling rule.
     EscapeMustBeKnown,
     /// Unicode escape scalar value rule.
@@ -409,6 +411,8 @@ define_diagnostic_categories! {
     LimitCallableWrites,
     /// A callable value states more than its place asks for, and `as` converts it.
     ConvertCallableContract,
+    /// A template literal becomes a string with a call of its method.
+    MakeStringOfTemplate,
     /// State in a callable type that a required condition doesn't hold after a call.
     StateEndInCallableType,
     /// Two types differ only in an implementation that satisfies a trait constraint.
@@ -497,6 +501,7 @@ define_diagnostic_categories! {
 
 impl DiagnosticNoteKind {
     /// Returns the stable machine key for this note category.
+    // rust-style: allow(function-too-large, reason = "diagnostic note keys form one exhaustive flat mapping")
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::DocumentFailureLocation => "document_failure_location",
@@ -521,6 +526,7 @@ impl DiagnosticNoteKind {
             Self::CharacterLiteralNeedsTerminator => "character_literal_needs_terminator",
             Self::StringLiteralNeedsTerminator => "string_literal_needs_terminator",
             Self::FollowMultilineStringLayout => "follow_multiline_string_layout",
+            Self::EscapeTemplateBraces => "escape_template_braces",
             Self::EscapeMustBeKnown => "escape_must_be_known",
             Self::UnicodeEscapeMustBeScalar => "unicode_escape_must_be_scalar",
             Self::BlockCommentNeedsTerminator => "block_comment_needs_terminator",
@@ -687,6 +693,7 @@ impl DiagnosticNoteKind {
             Self::LimitCallableWrites => "limit_callable_writes",
             Self::StateEndInCallableType => "state_end_in_callable_type",
             Self::ConvertCallableContract => "convert_callable_contract",
+            Self::MakeStringOfTemplate => "make_string_of_template",
             Self::UseSameImplementation => "use_same_implementation",
             Self::WriteMovedValueBack => "write_moved_value_back",
             Self::KeepUniqueValueInStatic => "keep_unique_value_in_static",

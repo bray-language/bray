@@ -4,6 +4,7 @@ mod engine;
 mod header;
 mod layout;
 mod line_ending;
+mod literal;
 mod model;
 mod rewrite;
 mod syntax;

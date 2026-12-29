@@ -20,7 +20,7 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let arguments = self.bind_arguments(binder, scope, &syntax.argument_list())?;
+        let arguments = self.bind_arguments(binder, scope, syntax.argument_list().arguments())?;
 
         let mut recovered = syntax.is_recovered()
             || arguments

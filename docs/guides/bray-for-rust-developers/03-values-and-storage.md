@@ -46,8 +46,7 @@ func main()
 {
     let policy: &Policy = &POLICY;
 
-    std.io.print("Packing target: ");
-    std.io.print_line(policy.target);
+    std.io.print_line(f"Packing target: {policy.target}");
 }
 ```
 
@@ -140,10 +139,8 @@ let mut planned: Count = before;
 
 planned.quantity = policy.target;
 
-std.io.print("Original count: ");
-std.io.print_line(before.quantity);
-std.io.print("Planned count: ");
-std.io.print_line(planned.quantity);
+std.io.print_line(f"Original count: {before.quantity}");
+std.io.print_line(f"Planned count: {planned.quantity}");
 ```
 
 Run `bray run`. The new lines are:
@@ -182,8 +179,7 @@ Add this at the end of `main`:
 inspect(&packed);
 pack(&mut packed, target = planned.quantity);
 
-std.io.print("Packed count: ");
-std.io.print_line(packed.quantity);
+std.io.print_line(f"Packed count: {packed.quantity}");
 ```
 
 Run `bray run`. The new lines are:
@@ -335,8 +331,7 @@ Add this before the consuming dispatch loop, while `delivery` still owns the ite
 let first_count: i32 = delivery[FIRST].quantity;
 let report_count: i64 = first_count as i64;
 
-std.io.print("Report count: ");
-std.io.print_line(report_count);
+std.io.print_line(f"Report count: {report_count}");
 ```
 
 Run `bray run`. `Report count: 3` appears before the final `oats` and `rice` lines.

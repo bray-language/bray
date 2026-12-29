@@ -239,3 +239,43 @@ fn the_implementations_of_the_standard_library_for_scalar_types_need_no_using() 
 
     assert_eq!(errors, [DiagnosticKind::CheckingOverlappingImplementation]);
 }
+
+#[test]
+fn a_template_literal_needs_no_using() {
+    let provider = standard_library_compilation([r#"
+        module std.format;
+
+        trait Parts {}
+
+        struct Template<Values>
+        {
+            values: Values;
+            end: string;
+
+            func to_string() -> string with(Values: Parts) { return self.end; }
+        }
+
+        struct Value<Item> { text: string; value: Item; }
+
+        impl TemplateValueParts = Value<Item>(Parts) {}
+
+        internal func template<Values>(pos values: Values, pos end: string) -> Template<Values>
+        {
+            return { values = values, end = end };
+        }
+
+        internal func template_value<Item>(pos text: string, pos value: Item) -> Value<Item>
+        {
+            return { text = text, value = value };
+        }
+    "#]);
+
+    assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
+
+    let app = execution_consumer(
+        &provider,
+        r#"module app; func f() -> string { return f"item {1}".to_string(); }"#,
+    );
+
+    assert_eq!(messages(&app, SeverityKind::Error), []);
+}

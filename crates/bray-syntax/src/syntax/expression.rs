@@ -14,6 +14,7 @@ mod r#match;
 mod postfix;
 mod primary;
 mod root;
+mod template;
 mod type_form;
 
 pub use access::{
@@ -72,6 +73,10 @@ pub use postfix::{
 };
 pub use primary::{PrimaryExpressionSyntax, PrimaryExpressionSyntaxBuilder};
 pub use root::{ExpressionSyntax, ExpressionSyntaxBuilder};
+pub use template::{
+    TemplateExpressionSyntax, TemplateExpressionSyntaxBuilder, TemplateOptionsSyntax, TemplateOptionsSyntaxBuilder,
+    TemplateTexts, TemplateValueSyntax, TemplateValueSyntaxBuilder,
+};
 pub use type_form::{TypeFormConstructionExpressionSyntax, TypeFormConstructionExpressionSyntaxBuilder};
 
 pub(super) use root::first_expression;

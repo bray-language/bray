@@ -2,7 +2,7 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{Diagnostic, DiagnosticKind};
 use bray_parser::{LexResult, lex_source_unit};
 use bray_source::{SourceIdentity, SourceInput, SourceStore, SourceVersion};
 use bray_syntax::SyntaxKind;
@@ -84,6 +84,28 @@ fn final_eof_check_rejects_a_missing_or_repeated_eof() {
 }
 
 #[test]
+fn lexer_reports_unescaped_braces_in_templates() {
+    for (literal, text) in [
+        ("f\"{{name\"", "{{"),
+        ("f\"a }} b\"", "}}"),
+        ("f\"a } b\"", "}"),
+    ] {
+        let source = format!("{literal}; next");
+        let result = lex_source_unit(&test_source_snapshot(&source));
+
+        assert_goal_state_diagnostic_kind(result.diagnostics(), DiagnosticKind::LexicalUnescapedTemplateBrace);
+
+        let marked = result
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| &source[reported_range(diagnostic)])
+            .collect::<Vec<_>>();
+
+        assert_eq!(marked, [text], "{literal}");
+    }
+}
+
+#[test]
 fn lexer_recognizes_strings_over_several_lines() {
     let literal = "\"\"\"\n    \"one\" \\\"\"\"\n    \"\"\"";
     let result = lex_source_unit(&test_source_snapshot(&format!("{literal}; \"\" next")));
@@ -144,16 +166,16 @@ fn problems_in_first_token(result: &LexResult) -> Vec<(DiagnosticKind, &str)> {
     result
         .diagnostics()
         .iter()
-        .map(|diagnostic| {
-            let range = diagnostic.labels()[0]
-                .span()
-                .text()
-                .and_then(|text| text.range().to_usize_range())
-                .expect("the lexer reports source text");
-
-            (diagnostic.kind(), &first.text()[range])
-        })
+        .map(|diagnostic| (diagnostic.kind(), &first.text()[reported_range(diagnostic)]))
         .collect()
+}
+
+fn reported_range(diagnostic: &Diagnostic) -> std::ops::Range<usize> {
+    diagnostic.labels()[0]
+        .span()
+        .text()
+        .and_then(|text| text.range().to_usize_range())
+        .expect("the lexer reports source text")
 }
 
 #[test]

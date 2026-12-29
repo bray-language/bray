@@ -22,11 +22,13 @@ fn assert_errors(cases: &[(&str, &[(DiagnosticKind, &str)])]) {
 
             struct Plain {{ mut seen: &Item; }}
 
+            struct Named {{ mut name: string; mut seen: &Item; }}
+
             struct Holder<T> {{ mut value: T; }}
 
-            trait Named {{ func name() -> i32; }}
+            trait Numbered {{ func name() -> i32; }}
 
-            impl WatchNamed = Watch(Named) {{ func name() -> i32 {{ return 1; }} }}
+            impl WatchNumbered = Watch(Numbered) {{ func name() -> i32 {{ return 1; }} }}
 
             func eat(pos item: Item) {{}}
 
@@ -75,11 +77,33 @@ fn a_destructor_counts_wherever_its_value_is_kept() {
         "let kept: (Watch, i32) = ({ seen = &item }, 3);",
         "let kept: [Watch; 1] = [{ seen = &item }];",
         "let kept: Holder<Watch> = { value = { seen = &item } };",
-        "let kept: box view Named = box(Watch { seen = &item });",
+        "let kept: box view Numbered = box(Watch { seen = &item });",
     ] {
         assert_errors(&[
             (&format!("{kept} item.id = 2;"), &[(CheckingConflictingBorrow, "item.id")]),
             (&format!("{{ {kept} }} item.id = 2;"), &[]),
         ]);
+    }
+}
+
+#[test]
+fn a_cleanup_that_runs_no_code_with_the_borrow_does_not_use_it() {
+    for (kept, reads) in [
+        ("let kept: Named = { name = \"a\", seen = &item };", false),
+        ("let kept: (string, &Item) = (\"a\", &item);", false),
+        ("let kept: Holder<Named> = { value = { name = \"a\", seen = &item } };", false),
+        ("let kept: (Watch, string) = ({ seen = &item }, \"a\");", true),
+        (
+            "let kept: (Named, Watch) = ({ name = \"a\", seen = &item }, { seen = &other });",
+            true,
+        ),
+    ] {
+        let expected: &[_] = if reads {
+            &[(CheckingConflictingBorrow, "item.id")]
+        } else {
+            &[]
+        };
+
+        assert_errors(&[(&format!("{kept} item.id = 2;"), expected)]);
     }
 }

@@ -58,7 +58,7 @@ fn intrinsic_representation_role(expression: &BoundExpression) -> Option<Represe
         BoundExpression::Literal(literal) => match literal.kind() {
             BoundLiteralKind::Boolean => Some(RepresentationRole::ScalarBool),
             BoundLiteralKind::Character => Some(RepresentationRole::ScalarChar),
-            BoundLiteralKind::String => Some(RepresentationRole::String),
+            BoundLiteralKind::String | BoundLiteralKind::TemplateText { .. } => Some(RepresentationRole::String),
             BoundLiteralKind::Integer
             | BoundLiteralKind::Real
             | BoundLiteralKind::Imaginary

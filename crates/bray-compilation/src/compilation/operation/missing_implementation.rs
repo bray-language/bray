@@ -13,7 +13,8 @@ use bray_diagnostics::{
 };
 use bray_symbols::{
     AnySymbolId, CallImplementation, CheckedConstraintKind, GenericBinding, GenericSubstitutionId,
-    ImplementationSymbolId, SemanticValueStore, SymbolName, TraitApplicationId, TypeData, TypeId,
+    ImplementationRequirementKey, ImplementationSymbolId, SemanticValueStore, SymbolName, TraitApplicationId, TypeData,
+    TypeId,
 };
 
 use super::constraint::{constraint_evidence, unit_generic_constraints};
@@ -24,7 +25,7 @@ use crate::compilation::binder::{CompilationBindingContext, binding_query_error}
 use crate::compilation::generic_constraint::ConstraintEvidence;
 use crate::compilation::implementation::{NeededTrait, UnimportedImplementation};
 use crate::compilation::trait_refinement::applied_refined_trait_application;
-use crate::fact::FactQueryError;
+use crate::fact::{CancellationToken, FactQueryError};
 
 impl Compilation {
     /// Says why none of the types a value can be used as implements a trait. When a dependency has an implementation, the
@@ -313,6 +314,38 @@ impl Compilation {
         )?;
 
         Ok(Some(diagnostic))
+    }
+
+    /// Returns the substitutions under which the constraints of the only implementation whose header fits `requirement`
+    /// have to hold, one for each element when the implementation is for tuples. An implementation for every type only
+    /// counts when no other one fits.
+    pub(in crate::compilation) fn fitting_implementation(
+        &self,
+        requirement: ImplementationRequirementKey,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<GenericSubstitutionId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let definition = values.trait_application_data(requirement.trait_application()).definition();
+        let headers = self.implementation_header_index(definition, cancellation)?;
+        let candidates = self.implementation_candidate_set_result_with_cancellation(requirement, cancellation)?;
+
+        let (own, general): (Vec<_>, Vec<_>) = candidates.value().candidates().iter().partition(|candidate| {
+            headers.value().header(candidate.implementation()).is_some_and(|header| {
+                header.tuple_elements() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_))
+            })
+        });
+
+        let fitting = if own.is_empty() {
+            general
+        } else {
+            own
+        };
+
+        let [candidate] = fitting[..] else {
+            return Ok(Vec::new());
+        };
+
+        self.element_substitutions(candidate.implementation().into_any(), candidate.substitution())
     }
 
     /// Returns the first type with an implementation that a `using` declaration has to bring in, so that each of the

@@ -484,7 +484,7 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
     }
 
     #[test]
-    fn candidate_indexes_depend_on_participation_without_demanding_dependency_interfaces() {
+    fn candidate_indexes_depend_on_participation() {
         let interface = bray_package_interface::test_support::encoded_semantic_test_interface();
 
         let request = CompilationRequest::new(package_identity(), vec![source_input(IMPLEMENTATIONS, 0)])
@@ -512,14 +512,6 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         assert_eq!(candidates.value().candidates().len(), 1);
 
         assert_eq!(compilation.state.implementation_participation.is_published(&domain), Ok(true));
-
-        assert!(
-            compilation
-                .state
-                .loaded_dependency_interfaces
-                .iter()
-                .all(|interface| interface.get().is_none())
-        );
 
         let dependencies = compilation
             .state

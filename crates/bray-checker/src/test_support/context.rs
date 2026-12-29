@@ -136,6 +136,10 @@ impl CheckerRequestContext for TestCheckerContext {
         Ok(None)
     }
 
+    fn is_template(&self, _: TypeId) -> CheckerQueryResult<bool, Self::UpstreamError> {
+        Ok(false)
+    }
+
     fn unimported_implementation(
         &self,
         _: &crate::SemanticUnitContext,

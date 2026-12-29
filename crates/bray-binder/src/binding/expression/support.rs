@@ -25,7 +25,7 @@ pub(super) fn iteration_source_mode(
 }
 
 /// Whether `expression` is an access path. An expression with an error counts as one.
-fn names_storage(unit: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
+pub(super) fn names_storage(unit: BoundUnitView<'_>, expression: BoundExpressionId) -> bool {
     match unit.expression(expression) {
         Some(BoundExpression::Structured(expression)) => match expression.kind() {
             BoundStructuredExpressionKind::ElementIndex | BoundStructuredExpressionKind::SliceIndex => true,

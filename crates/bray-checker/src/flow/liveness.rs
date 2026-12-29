@@ -2,6 +2,7 @@ use bray_ir::{
     MirOperand, MirOperation, MirOperationId, MirPlaceEffect, MirProjection, MirStorageId, MirSuccessor,
     MirTerminatorKind, MirUnit, MirValueId,
 };
+use bray_symbols::TypeId;
 
 use super::dataflow::BackwardAnalysis;
 use super::dense::{DenseIndex, DenseSet};
@@ -72,23 +73,21 @@ impl LivenessState {
 pub struct LivenessAnalysis<'body> {
     unit: &'body MirUnit,
     loans: &'body Loans<'body>,
-    end_reads: &'body dyn Fn(MirStorageId) -> bool,
+    end_reads: &'body dyn Fn(TypeId) -> bool,
 }
 
 impl<'body> LivenessAnalysis<'body> {
     /// Prepares the analysis of one body.
-    pub fn new(
-        unit: &'body MirUnit,
-        loans: &'body Loans<'body>,
-        end_reads: &'body dyn Fn(MirStorageId) -> bool,
-    ) -> Self {
+    pub fn new(unit: &'body MirUnit, loans: &'body Loans<'body>, end_reads: &'body dyn Fn(TypeId) -> bool) -> Self {
         Self { unit, loans, end_reads }
     }
 
-    /// Applies effects in reverse evaluation order, so each one sees the state after it.
+    /// Applies effects in reverse evaluation order, so each one sees the state after it. `end_reads` tells whether the
+    /// end of a value uses the borrows in it.
     fn apply_effects(
         &self,
         state: &mut LivenessState,
+        end_reads: bool,
         visit: impl FnOnce(&mut dyn FnMut(MirStorageId, &[MirProjection], MirPlaceEffect)),
     ) {
         let mut effects = Vec::new();
@@ -114,7 +113,7 @@ impl<'body> LivenessAnalysis<'body> {
                     }
                 }
                 _ if behind_reference => state.storages.insert(slot),
-                MirPlaceEffect::End if (self.end_reads)(storage) => state.storages.insert(slot),
+                MirPlaceEffect::End if end_reads => state.storages.insert(slot),
                 MirPlaceEffect::Initialize | MirPlaceEffect::Assign | MirPlaceEffect::End if whole => {
                     state.storages.remove(slot);
                 }
@@ -140,13 +139,16 @@ impl BackwardAnalysis for LivenessAnalysis<'_> {
             state.values.remove(Slot(result.slot()));
         }
 
-        self.apply_effects(state, |visit| operation.kind().for_each_place_effect(visit));
+        // Releasing the storage of a box whose value has moved out runs no code that gets the value.
+        let end_reads = operation.kind().ended_type().is_some_and(self.end_reads);
+
+        self.apply_effects(state, end_reads, |visit| operation.kind().for_each_place_effect(visit));
 
         operation.kind().for_each_operand(|operand| state.use_value(operand));
     }
 
     fn apply_terminator(&self, state: &mut Self::State, terminator: &MirTerminatorKind) {
-        self.apply_effects(state, |visit| terminator.for_each_place_effect(visit));
+        self.apply_effects(state, false, |visit| terminator.for_each_place_effect(visit));
 
         terminator.for_each_input(|operand| state.use_value(operand));
     }
@@ -161,7 +163,7 @@ impl BackwardAnalysis for LivenessAnalysis<'_> {
             state.values.remove(Slot(parameter.slot()));
         }
 
-        self.apply_effects(state, |visit| successor.for_each_place_effect(visit));
+        self.apply_effects(state, false, |visit| successor.for_each_place_effect(visit));
 
         for argument in successor.arguments() {
             argument.for_each_operand(|operand| state.use_value(operand));
@@ -180,7 +182,7 @@ impl BackwardAnalysis for LivenessAnalysis<'_> {
 mod tests {
     use bray_ir::{MirBlockId, MirEdge, MirOperand, MirStorageId, MirStorageKind, MirUnit};
 
-    use bray_symbols::{BorrowKind, SemanticValueStore};
+    use bray_symbols::{BorrowKind, SemanticValueStore, TypeId};
 
     use super::{LivenessAnalysis, LivenessState};
     use crate::flow::dataflow::{BodyLocation, solve_backward};
@@ -195,7 +197,7 @@ mod tests {
         end_reads: bool,
     ) -> Vec<(BodyLocation, LivenessState)> {
         let facts = BodyFacts::new(unit);
-        let end_reads = move |_: MirStorageId| end_reads;
+        let end_reads = move |_: TypeId| end_reads;
         let loans = Loans::new(unit, &facts, values, rules(&|_| true));
         let analysis = LivenessAnalysis::new(unit, &loans, &end_reads);
         let results = solve_backward(unit, &facts, &analysis);

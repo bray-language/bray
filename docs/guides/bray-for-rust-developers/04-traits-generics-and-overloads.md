@@ -199,8 +199,7 @@ Append these statements to `main`:
 let item_code: i32 = label_code<Item>(&oats);
 let notice_code: string = label_code<Notice>(&notice);
 
-std.io.print("Item code: ");
-std.io.print_line(item_code);
+std.io.print_line(f"Item code: {item_code}");
 
 std.io.print_line(notice_code);
 ```

@@ -291,6 +291,7 @@ fn begins_expression(kind: SyntaxKind) -> bool {
                 | SyntaxKind::NoneKeyword
                 | SyntaxKind::UnitKeyword
                 | SyntaxKind::ContinueKeyword
+                | SyntaxKind::TemplateEndToken
         ))
 }
 

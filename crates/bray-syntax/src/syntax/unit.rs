@@ -793,16 +793,17 @@ mod tests {
         ScopeEnterMemberDeclarationSyntax, ScopeEnterMemberModifiersSyntax, ScopeExitMemberDeclarationSyntax,
         SequencedExpressionSyntax, SliceIndexOperationSyntax, SourceUnitModuleDeclarationSyntax,
         StructConstructionBodySyntax, StructDeclarationSyntax, StructFieldInitializerSyntax,
-        SyncLifecycleMemberModifiersSyntax, SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, TraitApplicationSyntax,
-        TraitBodySyntax, TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax,
-        TraitDestructorRequirementDeclarationSyntax, TraitFinalizerRequirementDeclarationSyntax, TraitModifiersSyntax,
-        TraitPredicateMemberDeclarationSyntax, TraitPredicateMemberModifiersSyntax,
-        TraitScopeEnterRequirementDeclarationSyntax, TraitScopeExitRequirementDeclarationSyntax,
-        TraitTypeMemberDeclarationSyntax, TrustBoundaryExpressionSyntax, TupleExpressionSyntax, TypeAnnotationSyntax,
-        TypeConstructorMemberDeclarationSyntax, TypeExpressionSyntax, TypeFormArgumentListSyntax,
-        TypeFormArgumentSyntax, TypeFormConstructionExpressionSyntax, TypedIdentifierSyntax, UnionDeclarationSyntax,
-        UnitExpressionSyntax, UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax,
-        WhileExpressionSyntax, WithExpressionSyntax, YieldExpressionSyntax,
+        SyncLifecycleMemberModifiersSyntax, SyntaxKind, SyntaxNode, SyntaxText, SyntaxToken, TemplateExpressionSyntax,
+        TemplateOptionsSyntax, TemplateValueSyntax, TraitApplicationSyntax, TraitBodySyntax,
+        TraitConstantMemberDeclarationSyntax, TraitDeclarationSyntax, TraitDestructorRequirementDeclarationSyntax,
+        TraitFinalizerRequirementDeclarationSyntax, TraitModifiersSyntax, TraitPredicateMemberDeclarationSyntax,
+        TraitPredicateMemberModifiersSyntax, TraitScopeEnterRequirementDeclarationSyntax,
+        TraitScopeExitRequirementDeclarationSyntax, TraitTypeMemberDeclarationSyntax, TrustBoundaryExpressionSyntax,
+        TupleExpressionSyntax, TypeAnnotationSyntax, TypeConstructorMemberDeclarationSyntax, TypeExpressionSyntax,
+        TypeFormArgumentListSyntax, TypeFormArgumentSyntax, TypeFormConstructionExpressionSyntax,
+        TypedIdentifierSyntax, UnionDeclarationSyntax, UnitExpressionSyntax,
+        UnnamedTraitImplementationDeclarationSyntax, UsingDeclarationSyntax, WhileExpressionSyntax,
+        WithExpressionSyntax, YieldExpressionSyntax,
     };
 
     #[test]
@@ -1296,6 +1297,9 @@ mod tests {
         assert_send_sync::<StructConstructionBodySyntax>();
         assert_send_sync::<StructFieldInitializerSyntax>();
         assert_send_sync::<LiteralExpressionSyntax>();
+        assert_send_sync::<TemplateExpressionSyntax>();
+        assert_send_sync::<TemplateValueSyntax>();
+        assert_send_sync::<TemplateOptionsSyntax>();
         assert_send_sync::<UnitExpressionSyntax>();
         assert_send_sync::<AbsenceExpressionSyntax>();
         assert_send_sync::<GroupedExpressionSyntax>();

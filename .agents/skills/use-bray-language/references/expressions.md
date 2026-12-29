@@ -62,6 +62,7 @@ func value_forms()
     let character: char = 'a';
     let text: string = "text";
     let empty: string = "";
+    let label = f"{number} of {real: precision = 2}";
     let done: unit = unit;
     let missing: i32? = none;
 

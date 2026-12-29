@@ -60,7 +60,9 @@ implementations.
 
 Formatting separates typed value formatting, policy options, and the destination sink. Streaming to a sink avoids an
 intermediate allocation for every value. I/O provides sink adapters, while compiler diagnostics keep their separate
-message-catalog system. Formatting preserves the order promised by the value's own contract.
+message-catalog system. A template literal keeps its fixed text and its values apart until a receiver takes them, so a
+destination such as a database query can treat values differently from text. Formatting preserves the order promised by
+the value's own contract.
 
 Hashing separates semantic contributions from the selected algorithm. Equality and hashing use compatible policies. Hash
 collections protect themselves with random hashing unless a program explicitly chooses reproducible hashing, and

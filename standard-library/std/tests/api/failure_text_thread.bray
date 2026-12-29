@@ -57,8 +57,8 @@ func thread_identities_are_printed_and_name_entries_of_a_map() -> Result<unit, s
     let mut from_identity: std.format.ByteSink = std.format.ByteSink();
     let mut from_number: std.format.ByteSink = std.format.ByteSink();
 
-    try std.format.Argument<std.thread.Id>(&identity).write_to<std.format.ByteSink>(&mut from_identity);
-    try std.format.Argument<u64>(&number).write_to<std.format.ByteSink>(&mut from_number);
+    try std.format.Argument<std.thread.Id>(identity).write_to<std.format.ByteSink>(&mut from_identity);
+    try std.format.Argument<u64>(number).write_to<std.format.ByteSink>(&mut from_number);
 
     assert(std.bytes.equals(from_identity.as_bytes(), from_number.as_bytes()));
 

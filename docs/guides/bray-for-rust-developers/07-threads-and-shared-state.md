@@ -49,8 +49,7 @@ func main() -> Result<unit, std.thread.ThreadError>
     let mut counting: std.thread.Thread<i32> = try std.thread.start<Cart, i32>(count_sacks, cart);
     let sacks: i32 = try counting.join();
 
-    std.io.print("Sacks on the cart: ");
-    std.io.print_line(sacks);
+    std.io.print_line(f"Sacks on the cart: {sacks}");
 
     return Ok(unit);
 }
@@ -120,8 +119,7 @@ let mut right: std.thread.Thread<unit> = try std.thread.start<i32, unit>(deliver
 try left.join();
 try right.join();
 
-std.io.print("Sacks delivered: ");
-std.io.print_line(delivered());
+std.io.print_line(f"Sacks delivered: {delivered()}");
 ```
 
 Run `bray run`. The new line is:
@@ -184,8 +182,7 @@ match consume hurrying.join()
 
 recount(7);
 
-std.io.print("Sacks after the repair: ");
-std.io.print_line(delivered());
+std.io.print_line(f"Sacks after the repair: {delivered()}");
 ```
 
 Run `bray run`. The new lines are:
@@ -381,8 +378,7 @@ try try await evening.join();
 
 let guard: std.sync.MutexGuard<i32> = today.lock();
 
-std.io.print("Sacks today: ");
-std.io.print_line(guard.get());
+std.io.print_line(f"Sacks today: {guard.get()}");
 ```
 
 We need an async context for this, so change the first line of `main` to:
@@ -460,8 +456,7 @@ let second: Task<Result<unit, std.thread.ThreadError>> = std.thread.run<&mut i32
 try try await first.join();
 try try await second.join();
 
-std.io.print("Sacks left: ");
-std.io.print_line(sacks_left);
+std.io.print_line(f"Sacks left: {sacks_left}");
 ```
 
 Run `bray check`. It must report E7036, because both threads want `sacks_left` for themselves at the same time. Fix it by changing only the order of the statements. When the second thread starts after the first one has given the borrow back, `bray run` adds `Sacks left: 2`. No mutex is needed, because the threads never overlap.
