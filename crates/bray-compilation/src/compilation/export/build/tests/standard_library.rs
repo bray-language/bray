@@ -1866,6 +1866,7 @@ fn standard_runtime_text_storage_has_complete_contracts() {
         include_str!("../../../../../../../standard-library/std/src/bytes/comparison.bray"),
         include_str!("../../../../../../../standard-library/std/src/bytes/buffer.bray"),
         include_str!("../../../../../../../standard-library/std/src/iteration/count.bray"),
+        include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
         include_str!("../../../../../../../standard-library/std/src/runtime/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
@@ -2703,6 +2704,8 @@ fn built_in_string_and_real_comparisons_satisfy_source_and_imported_generic_cons
         include_str!("../../../../../../../standard-library/std/src/std.bray"),
         include_str!("../../../../../../../standard-library/std/src/numeric/policy.bray"),
         include_str!("../../../../../../../standard-library/std/src/character.bray"),
+        include_str!("../../../../../../../standard-library/std/src/runtime.bray"),
+        crate::test_support::RUNTIME_TEXT_SOURCE,
         include_str!("../../../../../../../standard-library/std/src/string/text.bray"),
         r#"
             module bray.standard_library_tests.string_operations;

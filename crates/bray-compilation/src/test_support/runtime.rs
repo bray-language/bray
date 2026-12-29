@@ -53,6 +53,9 @@ internal struct OwnedText
 
 trusted internal func scalar_count(pos data: DataPointer<u8>, pos length: usize) -> usize
 {
+    _ = data;
+    _ = length;
+
     return 0;
 }
 
@@ -63,6 +66,11 @@ trusted internal func equals(
     pos right_length: usize,
 ) -> bool
 {
+    _ = left_data;
+    _ = left_length;
+    _ = right_data;
+    _ = right_length;
+
     return false;
 }
 
@@ -73,17 +81,36 @@ trusted internal func compare(
     pos right_length: usize,
 ) -> Ordering
 {
+    _ = left_data;
+    _ = left_length;
+    _ = right_data;
+    _ = right_length;
+
     return Ordering.Equal;
 }
 
 trusted internal func scalar_at(pos data: DataPointer<u8>, pos length: usize, pos index: usize) -> u32?
 {
+    _ = data;
+    _ = length;
+    _ = index;
+
     return none;
 }
 
 trusted internal func from_utf8(pos data: DataPointer<u8>, pos length: usize) -> OwnedText
 {
+    _ = data;
+    _ = length;
+
     return empty_text();
+}
+
+internal func invalid_utf8_offset(pos bytes: &[u8]) -> usize?
+{
+    _ = bytes;
+
+    return none;
 }
 
 internal func empty_text() -> OwnedText
