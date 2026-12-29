@@ -55,6 +55,8 @@ pub struct DiagnosticContractObligation {
 pub enum DiagnosticCondition {
     /// A source name or exact source expression.
     Source(crate::DiagnosticSnippet),
+    /// An exact source expression with an operator outside any brackets, which needs parentheses as an operand.
+    SourceOperation(crate::DiagnosticSnippet),
     /// A named value with its qualified source path.
     Named(Vec<crate::DiagnosticName>),
     /// A scalar literal in source notation.

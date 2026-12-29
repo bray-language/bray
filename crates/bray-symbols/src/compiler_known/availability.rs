@@ -184,6 +184,15 @@ impl AvailableCompilerKnownSymbols {
             .map(Some)
     }
 
+    /// Returns the fields that hold the start and the end of a range.
+    pub fn range_bounds(&self) -> [crate::StructFieldSymbolId; 2] {
+        ["RangeStart", "RangeEnd"].map(|name| {
+            let key = CompilerKnownDeclarationKey::try_new(name).expect("a bound of a range uses a catalog key");
+
+            self.declaration_symbol(&key).expect("a range has its catalog fields")
+        })
+    }
+
     /// Decomposes an available unary generic representation into its type argument.
     pub fn unary_representation_argument(
         &self,

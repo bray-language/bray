@@ -159,7 +159,6 @@ fn aggregate_operation(operation: &InspectionMirOperation) -> String {
         .collect::<Vec<_>>();
 
     match kind.as_str() {
-        "range" if operands.len() == 2 => format!("{}..{}", operands[0], operands[1]),
         "nullable_present" if operands.len() == 1 => format!("some({})", operands[0]),
         "repeated_array" if operands.len() == 2 => {
             format!("[{}; {}]", operands[0], operands[1])

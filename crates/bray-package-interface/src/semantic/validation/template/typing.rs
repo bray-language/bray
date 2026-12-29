@@ -519,27 +519,9 @@ pub(super) fn compact_index(raw: u32) -> Option<usize> {
     usize::try_from(raw).ok()
 }
 
-fn tuple_elements(
-    semantics: &InterfaceSemantics,
-    ty: crate::InterfaceTypeId,
-) -> Option<std::borrow::Cow<'_, [crate::InterfaceTypeId]>> {
+fn tuple_elements(semantics: &InterfaceSemantics, ty: crate::InterfaceTypeId) -> Option<&[crate::InterfaceTypeId]> {
     match unborrowed_type(semantics, ty)? {
-        InterfaceType::Tuple(elements) => Some(std::borrow::Cow::Borrowed(elements)),
-        InterfaceType::Named { substitution, .. }
-            if representation_type(semantics, Some(ty), bray_compiler_known::RepresentationRole::Range) =>
-        {
-            let substitution = semantics.substitutions.get(substitution.to_index()?)?;
-
-            let [binding] = substitution.bindings() else {
-                return None;
-            };
-
-            let crate::InterfaceGenericArgument::Type(element) = binding.argument() else {
-                return None;
-            };
-
-            Some(std::borrow::Cow::Owned(vec![element, element]))
-        }
+        InterfaceType::Tuple(elements) => Some(elements),
         _ => None,
     }
 }

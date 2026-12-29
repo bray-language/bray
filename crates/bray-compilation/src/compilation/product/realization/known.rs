@@ -2,6 +2,7 @@ use std::num::NonZeroU64;
 
 use bray_codegen::{CodegenTarget, CodegenTypeKind, CodegenTypeMapping, TargetAddressSpaceKind};
 use bray_compiler_known::RepresentationRole;
+use bray_ir::MirFieldReference;
 use bray_symbols::{GenericArgument, GenericSubstitutionId, TypeId};
 use bray_target::{TargetLayoutContract, TargetScalarKind, TargetValueLayout};
 
@@ -61,6 +62,8 @@ impl Compilation {
             }
             RepresentationRole::String => self.codegen_string_type(ty, realization).map(Some),
             RepresentationRole::Range => {
+                let bounds = self.available_compiler_known_symbols().range_bounds();
+
                 let element = self
                     .available_compiler_known_symbols()
                     .unary_representation_argument(self.semantic_value_store()?, role, ty)
@@ -68,7 +71,7 @@ impl Compilation {
 
                 self.codegen_aggregate_type(
                     ty,
-                    [(None, element), (None, element)],
+                    bounds.map(|field| (Some(MirFieldReference::Struct(field)), element)),
                     TargetLayoutContract::Default,
                     None,
                     None,

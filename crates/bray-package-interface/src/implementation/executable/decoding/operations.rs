@@ -295,7 +295,6 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             1 => Ok(MirAggregateKind::Array),
             2 => Ok(MirAggregateKind::RepeatedArray),
             3 => Ok(MirAggregateKind::NullablePresent),
-            4 => Ok(MirAggregateKind::Range),
             other => Err(unknown_tag(field, other)),
         }
     }

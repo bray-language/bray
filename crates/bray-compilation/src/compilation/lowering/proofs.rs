@@ -143,7 +143,7 @@ impl Compilation {
 
             let counting = counts.values().filter_map(|count| match count {
                 SourceCount::Remaining(remaining) => Some(remaining.callee()),
-                SourceCount::Range => None,
+                SourceCount::Range(_) => None,
             });
 
             let named = counting.chain(used.named()).collect::<Vec<_>>();
