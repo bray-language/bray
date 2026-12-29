@@ -77,6 +77,8 @@ define_diagnostic_categories! {
     CharacterLiteralNeedsTerminator,
     /// String literal terminator rule.
     StringLiteralNeedsTerminator,
+    /// Layout rule for string literals over several lines.
+    FollowMultilineStringLayout,
     /// Escape sequence spelling rule.
     EscapeMustBeKnown,
     /// Unicode escape scalar value rule.
@@ -518,6 +520,7 @@ impl DiagnosticNoteKind {
             Self::CharacterLiteralMustContainOneScalar => "character_literal_must_contain_one_scalar",
             Self::CharacterLiteralNeedsTerminator => "character_literal_needs_terminator",
             Self::StringLiteralNeedsTerminator => "string_literal_needs_terminator",
+            Self::FollowMultilineStringLayout => "follow_multiline_string_layout",
             Self::EscapeMustBeKnown => "escape_must_be_known",
             Self::UnicodeEscapeMustBeScalar => "unicode_escape_must_be_scalar",
             Self::BlockCommentNeedsTerminator => "block_comment_needs_terminator",

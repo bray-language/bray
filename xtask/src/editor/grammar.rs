@@ -227,7 +227,12 @@ impl Grammar {
                             "string.quoted.double.byte.bray",
                             &["string-escape-sequence", "byte-escape-sequence"],
                         )?,
-                        self.string("string-literal", "string.quoted.double.bray", &["string-escape-sequence"])?,
+                        self.string(
+                            "multiline-string-literal",
+                            "string.quoted.triple.bray",
+                            &["string-escape-sequence"],
+                        )?,
+                        self.string("line-string-literal", "string.quoted.double.bray", &["string-escape-sequence"])?,
                     ],
                 },
                 "characters": {

@@ -3119,3 +3119,55 @@ fn assert_valid_and_idempotent(output: &FormattedSource) {
     assert_eq!(second.text(), output.text());
     assert!(!second.changed());
 }
+
+#[test]
+fn a_string_over_several_lines_moves_with_its_statement() {
+    let source = r#"
+module app;
+
+func main()
+{
+        let text = """
+            first   
+
+              second
+            """;
+        print("""
+        only
+        """, text);
+        print(text, """
+          last
+          """);
+}
+"#;
+
+    let expected = r#"
+module app;
+
+func main()
+{
+    let text = """
+        first   
+
+          second
+        """;
+
+    print("""
+        only
+        """, text);
+
+    print(text, """
+        last
+        """);
+}
+"#;
+
+    let output = formatted_with_width(source.trim_start(), 120);
+
+    assert_eq!(output.text(), expected.trim_start());
+    assert!(!formatted_with_width(output.text(), 120).changed());
+
+    let windows = formatted_with_width(&source.trim_start().replace('\n', "\r\n"), 120);
+
+    assert_eq!(windows.text(), expected.trim_start().replace('\n', "\r\n"));
+}

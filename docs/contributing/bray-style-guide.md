@@ -231,7 +231,8 @@ func transfer<Source, Destination>(
 }
 ```
 
-The formatter keeps the tokens of a file, their order, and most of the blank lines. The rest of this section covers what
+The formatter keeps the tokens of a file, their order, and most of the blank lines. A string literal over several lines
+moves with the line that it starts on, which does not change its value. The rest of this section covers what
 it leaves to you.
 
 ### Order of declarations
@@ -269,6 +270,9 @@ Use an unqualified union variant when the expected type makes the union unambigu
 explicit path such as `Result.Ok(value)` when context does not determine the union or the qualification materially
 improves clarity. The leading-dot form remains available where its expected-type shorthand is useful, but it is not the
 default spelling when an unqualified variant is clear.
+
+Use a string literal over several lines, with three quotes, when the text itself has several lines. Keep `\n` for a
+single line break in a short text.
 
 Inside a type and its implementations, write `Self` for the type itself, as in `Self(value)` and `Self.parse(text)`. The
 code then stays right when the type gets another name or more generic parameters.

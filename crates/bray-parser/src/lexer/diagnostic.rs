@@ -6,6 +6,7 @@ use bray_diagnostics::{
     DiagnosticSuggestionKind, SeverityKind,
 };
 use bray_source::{SourceSnapshot, SourceSpan, TextRange};
+use bray_syntax::MultilineStringErrorKind;
 
 pub(super) fn misplaced_bom(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
     lexical_diagnostic(
@@ -143,7 +144,7 @@ pub(super) fn unterminated_character_literal(snapshot: &SourceSnapshot, range: T
     .with_suggestion(terminator_suggestion(snapshot, range, "'"))
 }
 
-pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
+pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: TextRange, terminator: &str) -> Diagnostic {
     lexical_diagnostic(
         snapshot,
         DiagnosticKind::LexicalUnterminatedStringLiteral,
@@ -151,7 +152,31 @@ pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: Text
         range,
     )
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::StringLiteralNeedsTerminator))
-    .with_suggestion(terminator_suggestion(snapshot, range, "\""))
+    .with_suggestion(terminator_suggestion(snapshot, range, terminator))
+}
+
+pub(super) fn multiline_string_layout(
+    snapshot: &SourceSnapshot,
+    range: TextRange,
+    problem: MultilineStringErrorKind,
+) -> Diagnostic {
+    let (kind, label) = match problem {
+        MultilineStringErrorKind::TextAfterOpeningQuotes => (
+            DiagnosticKind::LexicalTextAfterOpeningQuotes,
+            DiagnosticLabelKind::TextAfterOpeningQuotes,
+        ),
+        MultilineStringErrorKind::TextBeforeClosingQuotes => (
+            DiagnosticKind::LexicalTextBeforeClosingQuotes,
+            DiagnosticLabelKind::TextBeforeClosingQuotes,
+        ),
+        MultilineStringErrorKind::MissingIndentation => (
+            DiagnosticKind::LexicalMissingStringIndentation,
+            DiagnosticLabelKind::LineWithoutStringIndentation,
+        ),
+    };
+
+    lexical_diagnostic(snapshot, kind, label, range)
+        .with_note(DiagnosticNote::new(DiagnosticNoteKind::FollowMultilineStringLayout))
 }
 
 pub(super) fn unknown_escape(snapshot: &SourceSnapshot, range: TextRange, escaped: Option<char>) -> Diagnostic {

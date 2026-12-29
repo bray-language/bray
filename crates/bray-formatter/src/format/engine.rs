@@ -3,8 +3,8 @@ use bray_source::{
     SourceIdentity, SourceLoadError, SourceLoader, SourceOrigin, SourceSnapshot, SourceVersion, leading_utf8_bom_len,
 };
 use bray_syntax::{
-    SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken, SyntaxTrivia, SyntaxWalkControl,
-    SyntaxWalkEvent, walk_source_unit,
+    MULTILINE_STRING_QUOTES, SourceSyntaxNode, SyntaxKind, SyntaxNodeView, SyntaxText, SyntaxToken, SyntaxTrivia,
+    SyntaxWalkControl, SyntaxWalkEvent, walk_source_unit,
 };
 
 use super::block::BlockParagraphs;
@@ -334,7 +334,14 @@ impl<'configuration> Formatter<'configuration> {
             }
         }
 
-        self.writer.write(token.text());
+        if kind == SyntaxKind::StringLiteralToken
+            && token.text().starts_with(MULTILINE_STRING_QUOTES)
+            && self.configuration.is_enabled(FormatterRule::Indentation)
+        {
+            self.writer.write_multiline_string(token.text());
+        } else {
+            self.writer.write(token.text());
+        }
 
         // A group ends at its closing delimiter, so line breaks around a
         // trailing comment cannot break the group.

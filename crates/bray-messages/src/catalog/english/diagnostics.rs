@@ -1655,6 +1655,18 @@ const LEXICAL_UNTERMINATED_CHARACTER_LITERAL: &[MessageTemplatePart] =
 const LEXICAL_UNTERMINATED_STRING_LITERAL: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("unterminated string literal")];
 
+const LEXICAL_TEXT_AFTER_OPENING_QUOTES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a line break must follow the opening quotes of a string literal over several lines",
+)];
+
+const LEXICAL_TEXT_BEFORE_CLOSING_QUOTES: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the closing quotes of a string literal over several lines need a line of their own",
+)];
+
+const LEXICAL_MISSING_STRING_INDENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a line of a string literal doesn't have the indentation of the closing quotes",
+)];
+
 const LEXICAL_UNKNOWN_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("unknown escape sequence")];
 
 const LEXICAL_INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] = &[
@@ -2177,6 +2189,10 @@ const NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] = &[Messag
 
 const NOTE_STRING_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("string literals must be closed")];
+
+const NOTE_FOLLOW_MULTILINE_STRING_LAYOUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "Start the text on the line after the opening quotes, and put the closing quotes on a line of their own. Start every other line with the spaces and tabs before the closing quotes. None of this is part of the text. To write three quotes within the text, start with `\\\"`.",
+)];
 
 const NOTE_ESCAPE_MUST_BE_KNOWN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use one of the supported escape sequences",
@@ -2883,6 +2899,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::IdentifierSpellingMustBeValid
         | DiagnosticNoteKind::CharacterLiteralNeedsTerminator
         | DiagnosticNoteKind::StringLiteralNeedsTerminator
+        | DiagnosticNoteKind::FollowMultilineStringLayout
         | DiagnosticNoteKind::EscapeMustBeKnown
         | DiagnosticNoteKind::BlockCommentNeedsTerminator
         | DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi
@@ -3136,6 +3153,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
             MessageTemplate::new(LEXICAL_UNTERMINATED_CHARACTER_LITERAL)
         }
         DiagnosticKind::LexicalUnterminatedStringLiteral => MessageTemplate::new(LEXICAL_UNTERMINATED_STRING_LITERAL),
+        DiagnosticKind::LexicalTextAfterOpeningQuotes => MessageTemplate::new(LEXICAL_TEXT_AFTER_OPENING_QUOTES),
+        DiagnosticKind::LexicalTextBeforeClosingQuotes => MessageTemplate::new(LEXICAL_TEXT_BEFORE_CLOSING_QUOTES),
+        DiagnosticKind::LexicalMissingStringIndentation => MessageTemplate::new(LEXICAL_MISSING_STRING_INDENTATION),
         DiagnosticKind::LexicalUnknownEscape => MessageTemplate::new(LEXICAL_UNKNOWN_ESCAPE),
         DiagnosticKind::LexicalInvalidUnicodeEscape => MessageTemplate::new(LEXICAL_INVALID_UNICODE_ESCAPE),
         DiagnosticKind::LexicalUnterminatedBlockComment => MessageTemplate::new(LEXICAL_UNTERMINATED_BLOCK_COMMENT),
@@ -3989,6 +4009,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::CharacterLiteralMustContainOneScalar
         | DiagnosticNoteKind::CharacterLiteralNeedsTerminator
         | DiagnosticNoteKind::StringLiteralNeedsTerminator
+        | DiagnosticNoteKind::FollowMultilineStringLayout
         | DiagnosticNoteKind::EscapeMustBeKnown
         | DiagnosticNoteKind::UnicodeEscapeMustBeScalar
         | DiagnosticNoteKind::BlockCommentNeedsTerminator => lexical_note_template(kind),
@@ -4509,6 +4530,7 @@ const fn lexical_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
             MessageTemplate::new(NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR)
         }
         DiagnosticNoteKind::StringLiteralNeedsTerminator => MessageTemplate::new(NOTE_STRING_LITERAL_NEEDS_TERMINATOR),
+        DiagnosticNoteKind::FollowMultilineStringLayout => MessageTemplate::new(NOTE_FOLLOW_MULTILINE_STRING_LAYOUT),
         DiagnosticNoteKind::EscapeMustBeKnown => MessageTemplate::new(NOTE_ESCAPE_MUST_BE_KNOWN),
         DiagnosticNoteKind::UnicodeEscapeMustBeScalar => MessageTemplate::new(NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR),
         DiagnosticNoteKind::BlockCommentNeedsTerminator => MessageTemplate::new(NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR),
