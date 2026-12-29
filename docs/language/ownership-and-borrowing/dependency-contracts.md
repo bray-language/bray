@@ -102,7 +102,8 @@ the storage that a lent borrow reaches.
 The result can depend on a lent borrow only when its declared type has a place for a borrow. A borrow type is such a
 place, and so is a raw pointer. A type has a place when one of its parts does. A type that
 [ends what it contains](../targets-layout-abi-and-raw-memory/memory-field-types.md#what-the-basic-types-contain) has a
-place only when that content has one, because nobody lends memory that a value owns. A type parameter, a type-valued
+place only when that content has one, because nobody lends memory that a value owns. A trait view has a place unless it
+is [self-contained](../contracts-and-trust/static-constraints.md#self-contained-types). A type parameter, a type-valued
 trait member, and `Self` in a trait have none, whatever type a call selects for them, unless the declaration's
 `with(...)` clause equates them to a type that has one.
 
