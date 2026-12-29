@@ -2,6 +2,7 @@ module bray.standard_library_tests.present_results;
 
 using core.atomic;
 using std.task;
+using std.testing;
 
 struct Endings
 {
@@ -142,20 +143,20 @@ async func a_call_of_the_implementation_gets_the_value()
         let item: Item = await source.item();
         let later: Item = await source.item_later();
 
-        assert(item.number == 7);
-        assert(later.number == 8);
-        assert(count_of(&endings) == 0);
+        std.testing.assert_equal(&item.number, &7);
+        std.testing.assert_equal(&later.number, &8);
+        std.testing.assert_equal(&count_of(&endings), &0);
     }
 
-    assert(count_of(&endings) == 2);
+    std.testing.assert_equal(&count_of(&endings), &2);
 
     let byte: u8 = await source.byte();
     let name: string = await source.name();
     let lent: &u32 = await source.place(&place);
 
-    assert(byte == 9);
-    assert(name == "fixed");
-    assert(lent.* == 5);
+    std.testing.assert_equal(&byte, &9);
+    std.testing.assert_equal(&name, &"fixed");
+    std.testing.assert_equal(lent, &5);
 }
 
 @test
@@ -168,11 +169,11 @@ async func a_call_through_the_trait_gets_the_present_value()
         endings = &endings
     };
 
-    assert((await number_through_trait(&source)) == 7);
-    assert(count_of(&endings) == 1);
+    std.testing.assert_equal(&(await number_through_trait(&source)), &7);
+    std.testing.assert_equal(&count_of(&endings), &1);
 
-    assert((await number_through_refinement(&source)) == 7);
-    assert(count_of(&endings) == 2);
+    std.testing.assert_equal(&(await number_through_refinement(&source)), &7);
+    std.testing.assert_equal(&count_of(&endings), &2);
 }
 
 @test
@@ -186,8 +187,8 @@ async func a_call_through_a_view_gets_the_present_value()
         endings = &endings
     };
 
-    assert((await number_through_view(&source)) == 8);
-    assert(count_of(&endings) == 1);
+    std.testing.assert_equal(&(await number_through_view(&source)), &8);
+    std.testing.assert_equal(&count_of(&endings), &1);
 }
 
 @test
@@ -203,7 +204,7 @@ async func a_kept_or_started_call_gets_the_value()
     {
         let waiting: Future<u8> = source.byte();
 
-        assert((await waiting) == 9);
+        std.testing.assert_equal(&(await waiting), &9);
     }
 
     let started: Task<u8> = source.byte().start();
@@ -237,5 +238,5 @@ func a_call_that_never_runs_ends_no_value()
         let unused: Future<Item> = source.item();
     }
 
-    assert(count_of(&endings) == 0);
+    std.testing.assert_equal(&count_of(&endings), &0);
 }

@@ -11,10 +11,10 @@ func deterministic_generators_repeat_the_seeded_sequence()
     let seed: bytes<32> = [1; 32];
     let mut generator: std.random.Generator = std.random.Generator(seed = seed);
 
-    assert(generator.next_u64() == 10851025925711500946);
-    assert(generator.next_u64() == 10851025925711500946);
-    assert(generator.next_u64() == 3255307777710489645);
-    assert(generator.next_u64() == 14106333703421990591);
+    std.testing.assert_equal(&generator.next_u64(), &10851025925711500946);
+    std.testing.assert_equal(&generator.next_u64(), &10851025925711500946);
+    std.testing.assert_equal(&generator.next_u64(), &3255307777710489645);
+    std.testing.assert_equal(&generator.next_u64(), &14106333703421990591);
 }
 
 @test
@@ -31,7 +31,7 @@ func deterministic_generators_fill_bytes_in_sequence_order()
     generator.fill(&mut bytes[..]);
 
     assert(std.bytes.equals(&bytes[..], &expected[..]));
-    assert(generator.next_u64() == 14106333704176971071);
+    std.testing.assert_equal(&generator.next_u64(), &14106333704176971071);
 }
 
 @test
@@ -40,9 +40,9 @@ func all_zero_seed_uses_the_specified_nonzero_state()
     let seed: bytes<32> = [0; 32];
     let mut generator: std.random.Generator = std.random.Generator(seed = seed);
 
-    assert(generator.next_u64() == 0);
-    assert(generator.next_u64() == 16155200969329072355);
-    assert(generator.next_u64() == 16155200969329072355);
+    std.testing.assert_equal(&generator.next_u64(), &0);
+    std.testing.assert_equal(&generator.next_u64(), &16155200969329072355);
+    std.testing.assert_equal(&generator.next_u64(), &16155200969329072355);
 }
 
 @test

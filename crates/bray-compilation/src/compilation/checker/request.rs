@@ -75,6 +75,38 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
             .map_err(checker_query_error)
     }
 
+    fn fitting_implementation(
+        &self,
+        requirement: bray_symbols::ImplementationRequirementKey,
+    ) -> CheckerQueryResult<Vec<bray_symbols::GenericSubstitutionId>> {
+        let compilation = self.binding_context.compilation();
+        let cancellation = self.binding_context.cancellation();
+        let values = self.semantic_values();
+        let definition = values.trait_application_data(requirement.trait_application()).definition();
+
+        let headers = compilation
+            .implementation_header_index(definition, cancellation)
+            .map_err(checker_query_error)?;
+
+        let candidates = compilation
+            .implementation_candidate_set_result_with_cancellation(requirement, cancellation)
+            .map_err(checker_query_error)?;
+
+        let mut fitting = candidates.value().candidates().iter().filter(|candidate| {
+            headers.value().header(candidate.implementation()).is_some_and(|header| {
+                header.tuple_elements() || !matches!(values.type_data(header.subject()), TypeData::TypeParameter(_))
+            })
+        });
+
+        let (Some(candidate), None) = (fitting.next(), fitting.next()) else {
+            return Ok(Vec::new());
+        };
+
+        compilation
+            .element_substitutions(candidate.implementation().into_any(), candidate.substitution())
+            .map_err(checker_query_error)
+    }
+
     fn stated_implementation(
         &self,
         substitution: bray_symbols::GenericSubstitutionId,

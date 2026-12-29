@@ -21,7 +21,7 @@ func string_operations()
     let value: string = "Aé";
     let count: usize = value.length();
 
-    assert(count == 2);
+    std.testing.assert_equal(&count, &2);
 }
 
 @test
@@ -33,7 +33,7 @@ func string_queries_and_slices()
 
     assert(!value.is_empty());
     assert("".is_empty());
-    assert(value == equal);
+    std.testing.assert_equal(&value, &equal);
     assert(value != different);
 
     let slice: std.string.TextSlice = value.slice(start = 1, end = 2);
@@ -47,7 +47,7 @@ func string_queries_and_slices()
 
     let middle_character: char = std.testing.assert_present<char>(middle);
 
-    assert(middle_character == 'é');
+    std.testing.assert_equal(&middle_character, &'é');
 
     std.testing.assert_absent<char>(missing);
 }
@@ -68,7 +68,7 @@ func utf8_conversion_and_scalar_iteration()
     let empty_backing: bytes = b"\0";
     let empty: Result<string, std.string.Utf8Error> = string.from_utf8(&empty_backing[0..0]);
 
-    assert(bytes.length() == 3);
+    std.testing.assert_equal(&bytes.length(), &3);
 
     let expected: bytes = b"Aé";
 
@@ -77,7 +77,7 @@ func utf8_conversion_and_scalar_iteration()
     let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(decoded);
     let empty_text: string = std.testing.assert_ok<string, std.string.Utf8Error>(empty);
 
-    assert(text == value);
+    std.testing.assert_equal(&text, &value);
     assert(empty_text.is_empty());
 
     let invalid: bytes = b"\xFF";
@@ -134,10 +134,10 @@ func wide_characters_are_found_at_every_position()
 
         let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(buffer.as_slice()));
 
-        assert(text.length() == before + 23);
+        std.testing.assert_equal(&text.length(), &(before + 23));
         assert(text.slice(start = before, end = before + 3) == "é日😀");
         assert(text.slice(start = before + 3, end = before + 23) == "bbbbbbbbbbbbbbbbbbbb");
-        assert(std.testing.assert_present<char>(text.get(before + 2)) == '😀');
+        std.testing.assert_equal(&std.testing.assert_present<char>(text.get(before + 2)), &'😀');
 
         std.testing.assert_absent<char>(text.get(before + 23));
     }
@@ -149,7 +149,7 @@ func wide_characters_are_counted_in_long_texts()
     let buffer: std.bytes.Buffer = surrounded("é日😀".as_bytes(), before = 5000, after = 5000);
     let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(buffer.as_slice()));
 
-    assert(text.length() == 10003);
+    std.testing.assert_equal(&text.length(), &10003);
     assert(text.slice(start = 4999, end = 5004) == "aé日😀b");
 }
 
@@ -201,8 +201,8 @@ func the_first_and_last_character_of_each_width_are_accepted()
 
     let text: string = std.testing.assert_ok<string, std.string.Utf8Error>(string.from_utf8(value.as_bytes()));
 
-    assert(text == value);
-    assert(text.length() == 10);
+    std.testing.assert_equal(&text, &value);
+    std.testing.assert_equal(&text.length(), &10);
 }
 
 @test
@@ -218,7 +218,7 @@ func a_character_cursor_returns_every_character_once()
     {
         let character: char = std.testing.assert_present<char>(cursor(Iterator).next());
 
-        assert(character.code_point() == code_point);
+        std.testing.assert_equal(&character.code_point(), code_point);
     }
 
     std.testing.assert_absent<char>(cursor(Iterator).next());
@@ -242,7 +242,7 @@ func a_loop_goes_through_the_characters_of_a_text()
         count += 1;
     }
 
-    assert(count == 3);
+    std.testing.assert_equal(&count, &3);
 
     let mut rest: std.string.Characters = "aé€".characters();
 
@@ -258,7 +258,7 @@ func a_loop_goes_through_the_characters_of_a_text()
             last = character;
         }
 
-        assert(last == '€');
+        std.testing.assert_equal(&last, &'€');
     }
 
     count = 0;
@@ -270,8 +270,12 @@ func a_loop_goes_through_the_characters_of_a_text()
         count += 1;
     }
 
-    assert(count == 2);
-    assert(std.collection.List<char>.from("aé€".characters()) == std.collection.List<char>.from(['a', 'é', '€']));
+    std.testing.assert_equal(&count, &2);
+
+    std.testing.assert_equal(
+        &std.collection.List<char>.from("aé€".characters()),
+        &std.collection.List<char>.from(['a', 'é', '€'])
+    );
 }
 
 @test
@@ -372,7 +376,7 @@ func a_text_is_taken_apart_at_separators()
         count += 1;
     }
 
-    assert(count == expected.length());
+    std.testing.assert_equal(&count, &expected.length());
 
     let words = std.collection.List<std.string.TextSlice>.from("a--b".split("--"));
 
@@ -382,7 +386,7 @@ func a_text_is_taken_apart_at_separators()
     let (name, value) = std.testing.assert_present("größe = 1 = 2".split_first(" = "));
 
     assert(name == "größe" && value == "1 = 2");
-    assert(name.to_string() == "größe");
+    std.testing.assert_equal(&name.to_string(), &"größe");
     assert("größe".split_first('=') matches none);
 }
 
@@ -399,7 +403,7 @@ func the_lines_of_a_text_have_no_line_ends()
         count += 1;
     }
 
-    assert(count == expected.length());
+    std.testing.assert_equal(&count, &expected.length());
 }
 
 @test
@@ -425,10 +429,10 @@ func texts_find_parts_by_character()
 @test
 func every_place_of_a_text_is_replaced()
 {
-    assert("aXbXX".replace_all("X", new = "é") == "aébéé");
-    assert("aaa".replace_all("aa", new = 'b') == "ba");
-    assert("abc".replace_all('x', new = "y") == "abc");
-    assert("abc".trim().replace_all('b', new = "") == "ac");
+    std.testing.assert_equal(&"aXbXX".replace_all("X", new = "é"), &"aébéé");
+    std.testing.assert_equal(&"aaa".replace_all("aa", new = 'b'), &"ba");
+    std.testing.assert_equal(&"abc".replace_all('x', new = "y"), &"abc");
+    std.testing.assert_equal(&"abc".trim().replace_all('b', new = ""), &"ac");
 }
 
 @test
@@ -440,28 +444,26 @@ func text_slices_compare_and_hash_their_characters()
     let last: std.string.TextSlice = text.slice(start = 6, end = 7);
 
     assert(first == second && first != last && first < last);
-    assert(std.hash.stable_hash<std.string.TextSlice>(&first) == std.hash.stable_hash<std.string.TextSlice>(&second));
-    assert(std.hash.stable_hash<std.string.TextSlice>(&first) == std.hash.stable_hash<string>(&"ab"));
+
+    std.testing.assert_equal(
+        &std.hash.stable_hash<std.string.TextSlice>(&first),
+        &std.hash.stable_hash<std.string.TextSlice>(&second)
+    );
+
+    std.testing.assert_equal(&std.hash.stable_hash<std.string.TextSlice>(&first), &std.hash.stable_hash<string>(&"ab"));
 }
 
 @test
 func a_text_slice_prints_like_a_text()
 {
     let part: std.string.TextSlice = "a\"b c".slice(start = 0, end = 3);
-    let mut sink: std.format.TextSink = std.format.TextSink();
 
-    std.testing.assert_ok<unit, never>(
-        part(std.format.Format<std.format.TextSink>).format(&mut sink, &std.format.Options(width = 5))
+    std.testing.assert_equal(&std.format.to_string(&part, options = std.format.Options(width = 5)), &"  a\"b");
+
+    std.testing.assert_equal(
+        &std.format.to_string(&part, options = std.format.Options(escaping = std.format.Escaping.Quoted)),
+        &"\"a\\\"b\""
     );
-
-    std.testing.assert_ok<unit, never>(
-        part(std.format.Format<std.format.TextSink>).format(
-            &mut sink,
-            &std.format.Options(escaping = std.format.Escaping.Quoted)
-        )
-    );
-
-    assert(std.testing.assert_ok<string, std.string.Utf8Error>(sink.to_string()) == "  a\"b\"a\\\"b\"");
 }
 
 @test
@@ -496,7 +498,7 @@ func values_are_read_from_a_part_of_a_text()
         }
     }
 
-    assert(sum == 5);
+    std.testing.assert_equal(&sum, &5);
     assert(u8.parse(numbers.slice(start = 0, end = 2), radix = 16) matches Ok(0x12));
     assert(r64.parse("a=2.5".slice(start = 2, end = 5)) matches Ok(2.5));
 

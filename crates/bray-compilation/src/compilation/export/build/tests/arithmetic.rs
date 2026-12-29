@@ -331,20 +331,24 @@ fn an_integer_operation_through_its_trait_checks_its_requirement() {
 
 #[test]
 fn unsigned_types_have_no_negation_and_reals_no_remainder() {
-    let rejected = |source: &str| {
+    let is_rejected = |source: &str, expected: bray_diagnostics::DiagnosticKind| {
         compilation(source)
             .check_diagnostics()
             .iter()
-            .any(|diagnostic| diagnostic.kind() == bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate)
+            .any(|diagnostic| diagnostic.kind() == expected)
     };
 
-    assert!(rejected("module app; func negate(pos value: u32) -> u32 { return -value; }"));
+    for source in [
+        "module app; func negate(pos value: u32) -> u32 { return -value; }",
+        "module app; func rest(pos left: r64, pos right: r64) -> r64 { return left % right; }",
+    ] {
+        assert!(
+            is_rejected(source, bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate),
+            "{source}"
+        );
+    }
 
-    assert!(rejected(
-        "module app; func rest(pos left: r64, pos right: r64) -> r64 { return left % right; }"
-    ));
-
-    assert!(rejected(
+    assert!(is_rejected(
         r#"
         module app;
 
@@ -359,7 +363,8 @@ fn unsigned_types_have_no_negation_and_reals_no_remainder() {
 
             negate<u32>(value);
         }
-        "#
+        "#,
+        bray_diagnostics::DiagnosticKind::CheckingTypeLacksTrait
     ));
 }
 

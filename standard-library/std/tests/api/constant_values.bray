@@ -37,27 +37,27 @@ static GENERATOR: std.sync.Mutex<std.random.Generator> = std.sync.Mutex<std.rand
 @test
 func constants_hold_validated_time_values()
 {
-    assert(DELAY.seconds() == 1);
-    assert(DELAY.nanoseconds() == 5);
-    assert(STAMP.seconds() == 7);
-    assert(STAMP.nanoseconds() == 0);
+    std.testing.assert_equal(&DELAY.seconds(), &1);
+    std.testing.assert_equal(&DELAY.nanoseconds(), &5);
+    std.testing.assert_equal(&STAMP.seconds(), &7);
+    std.testing.assert_equal(&STAMP.nanoseconds(), &0);
 }
 
 @test
 func constants_hold_validated_calendar_values()
 {
-    assert(std.testing.assert_present<std.time.Date>(LEAP_DAY).day() == 29);
+    std.testing.assert_equal(&std.testing.assert_present<std.time.Date>(LEAP_DAY).day(), &29);
     assert(NO_LEAP_DAY matches none);
-    assert(std.testing.assert_present<std.time.TimeOfDay>(NOON).hour() == 12);
-    assert(MONTH.months() == 1);
-    assert(UTC.seconds() == 0);
-    assert(std.testing.assert_present<std.time.UtcOffset>(HOUR_EAST).seconds() == 3600);
+    std.testing.assert_equal(&std.testing.assert_present<std.time.TimeOfDay>(NOON).hour(), &12);
+    std.testing.assert_equal(&MONTH.months(), &1);
+    std.testing.assert_equal(&UTC.seconds(), &0);
+    std.testing.assert_equal(&std.testing.assert_present<std.time.UtcOffset>(HOUR_EAST).seconds(), &3600);
 }
 
 @test
 func constants_hold_options()
 {
-    assert(WIDE.width == 6);
+    std.testing.assert_equal(&WIDE.width, &6);
     assert(WIDE.precision matches none);
     assert(NEW_FILE.creation matches CreateNew);
 }
@@ -67,8 +67,8 @@ func a_static_mutex_holds_a_seeded_generator()
 {
     let mut guard: std.sync.MutexGuard<std.random.Generator> = GENERATOR.lock();
 
-    assert(guard.get_mut().next_u64() == 10851025925711500946);
-    assert(guard.get_mut().next_u64() == 10851025925711500946);
-    assert(guard.get_mut().next_u64() == 3255307777710489645);
+    std.testing.assert_equal(&guard.get_mut().next_u64(), &10851025925711500946);
+    std.testing.assert_equal(&guard.get_mut().next_u64(), &10851025925711500946);
+    std.testing.assert_equal(&guard.get_mut().next_u64(), &3255307777710489645);
     guard.keep();
 }

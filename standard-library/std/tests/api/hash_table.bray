@@ -78,13 +78,13 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink()
 
         if insert
         {
-            assert(map.replace(key, step) == expected[value]);
+            std.testing.assert_equal(&map.replace(key, step), &expected[value]);
 
             expected[value] = step;
         }
         else
         {
-            assert(map.take(&key) == expected[value]);
+            std.testing.assert_equal(&map.take(&key), &expected[value]);
 
             expected[value] = none;
         }
@@ -95,7 +95,7 @@ trusted func a_map_keeps_its_contents_while_clusters_grow_and_shrink()
         }
     }
 
-    assert(map.capacity() == 96);
+    std.testing.assert_equal(&map.capacity(), &96);
 }
 
 @test
@@ -167,7 +167,7 @@ func groups_of_chosen_keys(protected: bool) -> usize
 @test
 func keys_chosen_for_one_group_spread_in_a_protected_table()
 {
-    assert(groups_of_chosen_keys(protected = false) == 1);
+    std.testing.assert_equal(&groups_of_chosen_keys(protected = false), &1);
 
     // Random hashes would use about 62 groups.
     assert(groups_of_chosen_keys(protected = true) > 40);
@@ -189,7 +189,7 @@ func a_protected_hash_is_a_sip_hash_of_its_components()
         },
     );
 
-    assert(hash == std.numeric.truncate_to<usize>(1829514314444117529 as u64));
+    std.testing.assert_equal(&hash, &std.numeric.truncate_to<usize>(1829514314444117529 as u64));
 }
 
 func order_of(pos map: &std.collection.HashMap<u64, u64>) -> std.collection.List<u64>
@@ -222,16 +222,16 @@ func only_reproducible_maps_share_their_order()
     }
 
     assert(order_of(&first) != order_of(&second));
-    assert(order_of(&known) == order_of(&repeated));
+    std.testing.assert_equal(&order_of(&known), &order_of(&repeated));
 
-    assert(first == second);
-    assert(first == known);
-    assert(known == first);
+    std.testing.assert_equal(&first, &second);
+    std.testing.assert_equal(&first, &known);
+    std.testing.assert_equal(&known, &first);
 
     first.clear();
     first.insert(1, 2);
 
-    assert(first.get(&1, default = &0).* == 2);
+    std.testing.assert_equal(first.get(&1, default = &0), &2);
 }
 
 @test
@@ -241,12 +241,12 @@ func a_reproducible_set_finds_its_values()
 
     names.append(["one", "two", "three"]);
 
-    assert(names.length() == 3);
+    std.testing.assert_equal(&names.length(), &3);
     assert(names.contains(&"two"));
     assert(!names.contains(&"four"));
 
     names.remove(&"two");
 
     assert(!names.contains(&"two"));
-    assert(names == std.collection.HashSet<string>.from(["three", "one"]));
+    std.testing.assert_equal(&names, &std.collection.HashSet<string>.from(["three", "one"]));
 }

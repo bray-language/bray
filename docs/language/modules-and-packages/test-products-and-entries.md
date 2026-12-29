@@ -190,8 +190,12 @@ ordinary language rules.
 
 `std.testing` provides consuming state-selection helpers for results, nullable values, and run results. `assert_ok`,
 `assert_error`, `assert_present`, `assert_completed`, and `assert_panicked` return the expected payload and fail the
-test when the state differs. `assert_absent` and `assert_cancelled` require their payload-free state.
-`assert_not_completed` accepts either panic or cancellation.
+test when the state differs. The failure of `assert_ok` shows the error, so the error type has to be printable.
+`assert_absent` and `assert_cancelled` require their payload-free state. `assert_not_completed` accepts either panic or
+cancellation.
+
+`assert_equal` borrows two values of a type that can be compared and printed. When they differ, it fails the test and
+shows both. A text is shown in quotes.
 
 `std.testing.fail` evaluates its borrowed message once and ends the current test with an explicit failure at the call
 source. It requires no I/O capability and writes no stream output. Outside a test root, it panics with the owned failure

@@ -452,7 +452,7 @@ fn a_type_whose_values_cannot_all_be_ordered_gets_a_hint() {
 
         let selection = compilation
             .check_diagnostics()
-            .by_kind(DiagnosticKind::CheckingNoApplicableCandidate)
+            .errors()
             .next()
             .unwrap_or_else(|| panic!("`sort<{argument}>()` needs a total order"));
 

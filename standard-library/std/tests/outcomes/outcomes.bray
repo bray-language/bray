@@ -432,7 +432,7 @@ func explicit_failure()
 @test
 func assert_ok_rejects_an_error()
 {
-    _ = std.testing.assert_ok<unit, unit>(Error(unit));
+    _ = std.testing.assert_ok<unit, i32>(Error(7));
 }
 
 @test
@@ -621,4 +621,10 @@ func channel_close_finishes_each_panicking_element_once()
     sender.close();
     assert(core.atomic.load<u32, 1>(&RAW_BUFFER_CLEANUP_COUNT) == 3);
     panic("channel cleanup progress checked");
+}
+
+@test
+func assert_equal_shows_both_values()
+{
+    std.testing.assert_equal(&"a", &"b\n");
 }

@@ -1,15 +1,16 @@
 module bray.standard_library_tests.testing;
 
+using std.format;
 using std.testing;
 
 @test
 func testing_result_assertions_return_the_selected_payload()
 {
-    let ok: i32 = std.testing.assert_ok<i32, unit>(Ok(41));
+    let ok: i32 = std.testing.assert_ok<i32, i32>(Ok(41));
     let error: i32 = std.testing.assert_error<unit, i32>(Error(42));
 
-    assert(ok == 41);
-    assert(error == 42);
+    std.testing.assert_equal(&ok, &41);
+    std.testing.assert_equal(&error, &42);
 }
 
 @test
@@ -20,7 +21,7 @@ func testing_nullable_assertions_select_the_expected_state()
 
     std.testing.assert_absent<i32>(none);
 
-    assert(present == 43);
+    std.testing.assert_equal(&present, &43);
 }
 
 @test
@@ -28,7 +29,7 @@ func testing_completed_assertion_returns_the_selected_payload()
 {
     let completed: i32 = std.testing.assert_completed<i32>(RunResult.Completed(43));
 
-    assert(completed == 43);
+    std.testing.assert_equal(&completed, &43);
 }
 
 async func completed_payload() -> i32
@@ -43,7 +44,7 @@ async func testing_completed_assertion_transfers_an_async_owner()
 
     let value = await pending;
 
-    assert(value == 47);
+    std.testing.assert_equal(&value, &47);
 }
 
 @test
@@ -105,4 +106,14 @@ func testing_cancelled_assertions_accept_a_cancelled_run()
 {
     std.testing.assert_cancelled<unit>(RunResult.Cancelled);
     std.testing.assert_not_completed<unit>(RunResult.Cancelled);
+}
+
+@test
+func equal_values_pass()
+{
+    let numbers: [i32; 2] = [1, 2];
+
+    std.testing.assert_equal(&3, &3);
+    std.testing.assert_equal(&"text", &"text");
+    std.testing.assert_equal(&numbers, &numbers);
 }

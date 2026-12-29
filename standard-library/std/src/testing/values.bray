@@ -1,0 +1,55 @@
+module std.testing;
+
+using std.format;
+using internal std.format;
+
+/// Fails the current test when two values differ, and shows both.
+func assert_equal<T>(pos actual: &T, pos expected: &T)
+    with(T: Equatable<T>, T: std.format.Format<std.format.TextSink>)
+{
+    if actual.* == expected.*
+    {
+        return;
+    }
+
+    let options: std.format.Options = std.format.Options(escaping = std.format.Escaping.Quoted);
+
+    fail_with_text(
+        &"expected ",
+        &std.format.to_string<T>(expected, options = options),
+        &", but found ",
+        &std.format.to_string<T>(actual, options = options)
+    );
+}
+
+/// Returns the successful value. When the result is an error, fails the current test and shows the error.
+///
+/// Use `match` for an error that can't be printed.
+func assert_ok<T, E>(pos result: Result<T, E>) -> T
+    with(E: std.format.Format<std.format.TextSink>)
+    when(result matches Error(_))
+    {
+        ensures(false)
+    }
+{
+    match consume result
+    {
+        case Ok(value) { return value; }
+        case Error(error)
+        {
+            fail_with_text(&"expected Result.Ok, but the error is: ", &std.format.to_string<E>(&error), &"", &"");
+        }
+    }
+}
+
+internal func fail_with_text(pos start: &string, pos first: &string, pos middle: &string, pos second: &string) -> never
+{
+    let mut message: std.format.TextSink = std.format.TextSink();
+
+    for part in [start, first, middle, second]
+    {
+        _ = message(std.format.Sink).write(part.as_bytes());
+    }
+
+    fail(&internal std.format.written_text(&message));
+}

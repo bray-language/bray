@@ -75,7 +75,7 @@ trusted func sort_stable_orders_a_large_list()
 
     values.sort_stable();
 
-    assert(values.length() == LARGE_COUNT);
+    std.testing.assert_equal(&values.length(), &LARGE_COUNT);
     assert_ascending(values.as_slice());
 }
 
@@ -86,7 +86,7 @@ trusted func sort_unstable_orders_a_large_list()
 
     values.sort_unstable();
 
-    assert(values.length() == LARGE_COUNT);
+    std.testing.assert_equal(&values.length(), &LARGE_COUNT);
     assert_ascending(values.as_slice());
 }
 
@@ -242,7 +242,7 @@ trusted func every_sort_orders_sequences_of_every_shape()
 
             for number in 0..expected.length()
             {
-                assert(counted[number] == expected[number]);
+                std.testing.assert_equal(&counted[number], &expected[number]);
             }
         }
     }
@@ -290,8 +290,8 @@ trusted func sort_unstable_orders_large_values_of_every_shape()
 
         for index in 0..LARGE_COUNT
         {
-            assert(values[index].key == keys[index]);
-            assert(values[index].copies[29] == keys[index]);
+            std.testing.assert_equal(&values[index].key, &keys[index]);
+            std.testing.assert_equal(&values[index].copies[29], &keys[index]);
         }
     }
 }
@@ -315,7 +315,7 @@ trusted func a_part_without_steps_left_is_sorted_as_a_heap()
 
     for index in 0..LARGE_COUNT
     {
-        assert(values[index] == expected[index]);
+        std.testing.assert_equal(&values[index], &expected[index]);
     }
 }
 
@@ -331,7 +331,7 @@ trusted func sort_stable_accepts_values_without_a_size()
 
     values.sort_stable();
 
-    assert(values.length() == 100);
+    std.testing.assert_equal(&values.length(), &100);
 }
 
 /// Always comes before the value that it is compared with, so no order of them satisfies the comparison.
@@ -369,7 +369,7 @@ trusted func sort_stable_keeps_the_order_of_equal_owned_values()
         let current: &KeyedValue = &values[index];
 
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
-        assert(current.bytes.as_slice()[0] == std.numeric.truncate_to<u8>(current.position));
+        std.testing.assert_equal(&current.bytes.as_slice()[0], &std.numeric.truncate_to<u8>(current.position));
     }
 }
 
@@ -387,7 +387,7 @@ trusted func sorting_leaves_empty_and_single_element_lists_unchanged()
     values.sort_stable();
     values.sort_unstable();
 
-    assert(values.as_slice()[0] == 7);
+    std.testing.assert_equal(&values.as_slice()[0], &7);
 }
 
 /// Creates a full deque whose values continue at the start of the storage after its first half.
@@ -417,8 +417,8 @@ trusted func wrapped_deque(count: u32) -> std.collection.Deque<KeyedValue>
         values.push(keyed_value(key = state % 11, position = position));
     }
 
-    assert(values.length() == count as usize);
-    assert(values.capacity() == count as usize);
+    std.testing.assert_equal(&values.length(), &(count as usize));
+    std.testing.assert_equal(&values.capacity(), &(count as usize));
 
     return values;
 }
@@ -430,7 +430,7 @@ trusted func sort_stable_orders_a_wrapped_deque()
 
     values.sort_stable();
 
-    assert(values.length() == 64);
+    std.testing.assert_equal(&values.length(), &64);
 
     for index in 1..values.length()
     {
@@ -466,8 +466,8 @@ trusted func sort_stable_orders_a_wrapped_deque_with_room_left()
 
     values.sort_stable();
 
-    assert(values.length() == 54);
-    assert(values.capacity() == 64);
+    std.testing.assert_equal(&values.length(), &54);
+    std.testing.assert_equal(&values.capacity(), &64);
 
     for index in 1..values.length()
     {
@@ -475,7 +475,7 @@ trusted func sort_stable_orders_a_wrapped_deque_with_room_left()
         let current: &KeyedValue = &values[index];
 
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
-        assert(current.bytes.as_slice()[0] == std.numeric.truncate_to<u8>(current.position));
+        std.testing.assert_equal(&current.bytes.as_slice()[0], &std.numeric.truncate_to<u8>(current.position));
     }
 }
 
@@ -494,7 +494,7 @@ trusted func deque_search_uses_logical_positions()
     values.push(5);
     values.push(9);
 
-    assert(values.capacity() == 3);
+    std.testing.assert_equal(&values.capacity(), &3);
     assert(values.find(&5) matches ?1);
     assert(values.binary_search(&9) matches ?2);
     assert(values.binary_search(&4) matches none);
@@ -530,7 +530,7 @@ trusted func binary_search_finds_every_element_of_a_sorted_list()
         let value: u32 = values[index];
         let absent: u32 = value + 1;
 
-        assert(std.testing.assert_present<usize>(values.binary_search(&value)) == index);
+        std.testing.assert_equal(&std.testing.assert_present<usize>(values.binary_search(&value)), &index);
         assert(values.binary_search(&absent) matches none);
     }
 }
@@ -542,7 +542,7 @@ func arrays_sort_in_place()
 
     values.sort_stable();
 
-    assert(values == [-5, -1, 1, 3, 4]);
+    std.testing.assert_equal(&values, &[-5, -1, 1, 3, 4]);
     assert(values.binary_search(&3) matches ?3);
 }
 
@@ -554,7 +554,7 @@ func sorting_a_slice_leaves_the_rest_of_its_array_unchanged()
 
     middle.sort_unstable();
 
-    assert(values == [9, 1, 2, 3, 0]);
+    std.testing.assert_equal(&values, &[9, 1, 2, 3, 0]);
 }
 
 /// Words of different lengths that it can order, although no place can hold a whole word.
@@ -652,7 +652,7 @@ func sequences_of_elements_without_a_fixed_size_sort()
             words.sort_unstable();
         }
 
-        assert(starts == [14, 20, 5, 0, 9]);
+        std.testing.assert_equal(&starts, &[14, 20, 5, 0, 9]);
     }
 }
 
@@ -735,7 +735,7 @@ trusted func contradicting_comparisons_keep_every_value()
             found[value.key as usize] = true;
         }
 
-        assert(values.length() == 200);
+        std.testing.assert_equal(&values.length(), &200);
     }
 }
 
@@ -856,8 +856,8 @@ func sorting_fails(ascending: u32, stable: bool, sort: &FallibleSort) -> bool
         yield unit;
     };
 
-    assert(values.length() == 40);
-    assert(key_sum(values.as_slice()) == expected);
+    std.testing.assert_equal(&values.length(), &40);
+    std.testing.assert_equal(&key_sum(values.as_slice()), &expected);
     assert(core.atomic.load<usize, 0>(&sort.dropped) == 0);
 
     return sorted matches Error(_);
@@ -922,7 +922,7 @@ trusted func assert_steps_sort(count: usize, ones: usize)
 
     for index in 0..count
     {
-        assert((values[index] == 1) == (index >= zeros));
+        std.testing.assert_equal(&(values[index] == 1), &(index >= zeros));
     }
 }
 
@@ -945,7 +945,7 @@ impl SmallKeyedValueComparable = SmallKeyedValue(Comparable<SmallKeyedValue>)
 
 func assert_stable(pos values: &[SmallKeyedValue])
 {
-    assert(values.length() == 500);
+    std.testing.assert_equal(&values.length(), &500);
 
     for index in 1..values.length()
     {

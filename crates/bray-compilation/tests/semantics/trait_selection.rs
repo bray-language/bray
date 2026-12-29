@@ -269,7 +269,7 @@ fn trait_method_conditions_are_checked_at_calls_without_generic_arguments() {
             "trait Other {} trait Source { func show() with(Self: Other) {} }
              impl ProducerSource = Producer(Source) {}
              func main() { let producer = Producer { marker = 0 }; producer.show(); }",
-            Some(DiagnosticKind::CheckingNoApplicableCandidate),
+            Some(DiagnosticKind::CheckingTypeLacksTrait),
         ),
         // The body can call the members of the trait that the condition names.
         (
@@ -291,7 +291,7 @@ fn trait_method_conditions_are_checked_at_calls_without_generic_arguments() {
              trait Holder<T> { func show() with(T: Other) {} }
              impl ProducerHolder = Producer(Holder<Marked>) {}
              func main() { let producer = Producer { marker = 0 }; producer.show(); }",
-            Some(DiagnosticKind::CheckingNoApplicableCandidate),
+            Some(DiagnosticKind::CheckingTypeLacksTrait),
         ),
         // Generic code calls the method only where its own conditions give the method's.
         (

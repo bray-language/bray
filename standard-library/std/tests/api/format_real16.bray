@@ -13,7 +13,7 @@ func optional_real_and_complex_formatting_use_the_canonical_sink()
     let positive: c32 = 1.5 + 2.25i;
 
     assert(complex != positive);
-    assert(complex == complex);
+    std.testing.assert_equal(&complex, &complex);
 
     let mut storage: bytes<64> = [0; 64];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);

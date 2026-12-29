@@ -1,6 +1,7 @@
 module bray.standard_library_tests.rounding;
 
 using std.numeric;
+using std.testing;
 
 /// The result of every rule for one number, in the order of the rules.
 func integers_of(pos value: r64) -> [i32; 5]
@@ -31,21 +32,21 @@ func reals_of<Source>(pos value: Source) -> [r32; 5]
 @test
 func real_numbers_round_to_integers()
 {
-    assert(integers_of(3.0) == [3, 3, 3, 3, 3]);
-    assert(integers_of(2.25) == [2, 2, 2, 3, 3]);
-    assert(integers_of(2.5) == [2, 2, 2, 3, 3]);
-    assert(integers_of(3.5) == [4, 3, 3, 4, 4]);
-    assert(integers_of(2.75) == [3, 2, 2, 3, 3]);
-    assert(integers_of(-2.25) == [-2, -2, -3, -2, -3]);
-    assert(integers_of(-2.5) == [-2, -2, -3, -2, -3]);
-    assert(integers_of(-3.5) == [-4, -3, -4, -3, -4]);
-    assert(integers_of(-2.75) == [-3, -2, -3, -2, -3]);
-    assert(integers_of(0.0) == [0, 0, 0, 0, 0]);
-    assert(integers_of(5.0e-324) == [0, 0, 0, 1, 1]);
-    assert(integers_of(-5.0e-324) == [0, 0, -1, 0, -1]);
-    assert(integers_of(0.49999999999999994) == [0, 0, 0, 1, 1]);
-    assert(integers_of(2147483646.5) == [2147483646, 2147483646, 2147483646, 2147483647, 2147483647]);
-    assert(integers_of(-2147483648.0)[2] == -2147483647 - 1);
+    std.testing.assert_equal(&integers_of(3.0), &[3, 3, 3, 3, 3]);
+    std.testing.assert_equal(&integers_of(2.25), &[2, 2, 2, 3, 3]);
+    std.testing.assert_equal(&integers_of(2.5), &[2, 2, 2, 3, 3]);
+    std.testing.assert_equal(&integers_of(3.5), &[4, 3, 3, 4, 4]);
+    std.testing.assert_equal(&integers_of(2.75), &[3, 2, 2, 3, 3]);
+    std.testing.assert_equal(&integers_of(-2.25), &[-2, -2, -3, -2, -3]);
+    std.testing.assert_equal(&integers_of(-2.5), &[-2, -2, -3, -2, -3]);
+    std.testing.assert_equal(&integers_of(-3.5), &[-4, -3, -4, -3, -4]);
+    std.testing.assert_equal(&integers_of(-2.75), &[-3, -2, -3, -2, -3]);
+    std.testing.assert_equal(&integers_of(0.0), &[0, 0, 0, 0, 0]);
+    std.testing.assert_equal(&integers_of(5.0e-324), &[0, 0, 0, 1, 1]);
+    std.testing.assert_equal(&integers_of(-5.0e-324), &[0, 0, -1, 0, -1]);
+    std.testing.assert_equal(&integers_of(0.49999999999999994), &[0, 0, 0, 1, 1]);
+    std.testing.assert_equal(&integers_of(2147483646.5), &[2147483646, 2147483646, 2147483646, 2147483647, 2147483647]);
+    std.testing.assert_equal(&integers_of(-2147483648.0)[2], &(-2147483647 - 1));
 }
 
 @test
@@ -76,14 +77,14 @@ func real_numbers_round_to_real_numbers()
     let below: r32 = 0.099999994;
     let above: r32 = 0.1;
 
-    assert(reals_of(0.5) == [0.5, 0.5, 0.5, 0.5, 0.5]);
-    assert(reals_of(tenth) == [above, below, below, above, above]);
-    assert(reals_of(-tenth) == [-above, -below, -above, -below, -above]);
+    std.testing.assert_equal(&reals_of(0.5), &[0.5, 0.5, 0.5, 0.5, 0.5]);
+    std.testing.assert_equal(&reals_of(tenth), &[above, below, below, above, above]);
+    std.testing.assert_equal(&reals_of(-tenth), &[-above, -below, -above, -below, -above]);
 
     // A type that holds every value of the source rounds nothing.
     let small: r32 = 0.1;
 
-    assert(std.numeric.round_to<r64>(small, rule = AwayFromZero) == small as r64);
+    std.testing.assert_equal(&std.numeric.round_to<r64>(small, rule = AwayFromZero), &(small as r64));
 }
 
 @test
@@ -93,16 +94,16 @@ func real_numbers_outside_the_range_of_the_target_round_to_its_limits()
     let smallest: r32 = 1.0e-45;
     let infinity = largest * largest;
 
-    assert(reals_of(1.0e300) == [infinity, largest, largest, infinity, infinity]);
-    assert(reals_of(-1.0e300) == [-infinity, -largest, -infinity, -largest, -infinity]);
-    assert(reals_of(1.0e-300) == [0.0, 0.0, 0.0, smallest, smallest]);
-    assert(reals_of(-1.0e-300) == [0.0, 0.0, -smallest, 0.0, -smallest]);
+    std.testing.assert_equal(&reals_of(1.0e300), &[infinity, largest, largest, infinity, infinity]);
+    std.testing.assert_equal(&reals_of(-1.0e300), &[-infinity, -largest, -infinity, -largest, -infinity]);
+    std.testing.assert_equal(&reals_of(1.0e-300), &[0.0, 0.0, 0.0, smallest, smallest]);
+    std.testing.assert_equal(&reals_of(-1.0e-300), &[0.0, 0.0, -smallest, 0.0, -smallest]);
 
     let large: r64 = 1.0e300;
     let endless = large * large;
     let nan = endless - endless;
 
-    assert(reals_of(endless) == [infinity, infinity, infinity, infinity, infinity]);
+    std.testing.assert_equal(&reals_of(endless), &[infinity, infinity, infinity, infinity, infinity]);
     assert(std.numeric.round_to<r32>(nan) != std.numeric.round_to<r32>(nan));
     assert(std.numeric.round_to<r32>(nan, rule = TowardZero) != 0.0);
 }
@@ -113,19 +114,19 @@ func integers_round_to_real_numbers()
     let odd: i32 = 16777217;
     let next: i32 = 16777219;
 
-    assert(reals_of(odd) == [16777216.0, 16777216.0, 16777216.0, 16777218.0, 16777218.0]);
-    assert(reals_of(next) == [16777220.0, 16777218.0, 16777218.0, 16777220.0, 16777220.0]);
-    assert(reals_of(-odd) == [-16777216.0, -16777216.0, -16777218.0, -16777216.0, -16777218.0]);
-    assert(reals_of(0) == [0.0, 0.0, 0.0, 0.0, 0.0]);
+    std.testing.assert_equal(&reals_of(odd), &[16777216.0, 16777216.0, 16777216.0, 16777218.0, 16777218.0]);
+    std.testing.assert_equal(&reals_of(next), &[16777220.0, 16777218.0, 16777218.0, 16777220.0, 16777220.0]);
+    std.testing.assert_equal(&reals_of(-odd), &[-16777216.0, -16777216.0, -16777218.0, -16777216.0, -16777218.0]);
+    std.testing.assert_equal(&reals_of(0), &[0.0, 0.0, 0.0, 0.0, 0.0]);
 
     // The nearest value of a maximum is one more than the integer type can hold.
     let below: r32 = 18446742974197923840.0;
 
     let above: r32 = 18446744073709551616.0;
 
-    assert(reals_of(u64.MAX) == [above, below, below, above, above]);
+    std.testing.assert_equal(&reals_of(u64.MAX), &[above, below, below, above, above]);
 
     let half: r32 = 9223372036854775808.0;
 
-    assert(reals_of(i64.MIN) == [-half, -half, -half, -half, -half]);
+    std.testing.assert_equal(&reals_of(i64.MIN), &[-half, -half, -half, -half, -half]);
 }

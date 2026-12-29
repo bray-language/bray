@@ -799,7 +799,9 @@ impl DiagnosticKind {
             Self::CheckingIncompatibleExpressionType => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
-            Self::CheckingMissingViewImplementation | Self::CheckingUnmetViewRefinement => {
+            Self::CheckingMissingViewImplementation
+            | Self::CheckingTypeLacksTrait
+            | Self::CheckingUnmetViewRefinement => {
                 Self::quality_source(&[ExpectedType, ActualType], primary_components!(&[ExpectedType, ActualType]))
             }
             Self::CheckingUniterableSource => Self::quality_source(&[ActualType], primary_components!(&[ActualType])),

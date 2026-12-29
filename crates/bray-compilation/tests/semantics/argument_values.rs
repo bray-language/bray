@@ -239,6 +239,31 @@ fn a_generic_call_takes_an_argument_that_never_returns() {
 }
 
 #[test]
+fn the_value_of_a_call_that_decides_its_callee_is_reported_where_a_borrow_is_needed() {
+    for argument in ["Choice.Unique(1)", "maker.make(1)", "maker.make<i32>(1)"] {
+        let source = format!(
+            r#"
+                module app;
+
+                union Choice {{ Unique(pos value: i32); Other; }}
+
+                struct Maker {{ value: i32; }}
+
+                impl Maker {{ func make<T>(pos value: T) -> i32 with(disposable<T>()) {{ return 1; }} }}
+
+                func borrowed<T>(pos value: &T) {{}}
+                func caller(pos maker: &Maker) {{ borrowed({argument}); }}
+            "#
+        );
+
+        assert_eq!(
+            source_errors(&source),
+            [(DiagnosticKind::CheckingIncompatibleExpressionType, argument.to_owned())]
+        );
+    }
+}
+
+#[test]
 fn an_error_in_a_value_is_not_reported_for_the_call_too() {
     for value in [
         "known.missing",

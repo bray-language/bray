@@ -16,7 +16,7 @@ internal func wait_for_atomic_change(pos state: (&std.atomic.Atomic<u32>, &std.a
         value.wait(0, order = std.atomic.LoadOrder.Acquire);
     }
 
-    assert(value.load(order = std.atomic.LoadOrder.Acquire) == 1);
+    std.testing.assert_equal(&value.load(order = std.atomic.LoadOrder.Acquire), &1);
 }
 
 internal func publish_atomic_change(pos state: (&std.atomic.Atomic<u32>, &std.atomic.Atomic<u32>))
@@ -37,9 +37,9 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
 {
     let counter = std.atomic.Atomic<u32>(1);
 
-    assert(counter.load(order = std.atomic.LoadOrder.Relaxed) == 1);
+    std.testing.assert_equal(&counter.load(order = std.atomic.LoadOrder.Relaxed), &1);
     counter.store(2, order = std.atomic.StoreOrder.Release);
-    assert(counter.exchange(3, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) == 2);
+    std.testing.assert_equal(&counter.exchange(3, order = std.atomic.ReadModifyWriteOrder.AcquireRelease), &2);
 
     let strong = counter.compare_exchange(
         expected = 3,
@@ -47,7 +47,7 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
         order = std.atomic.CompareExchangeOrder.SequentiallyConsistentAcquire
     );
 
-    assert(strong.0 == 3);
+    std.testing.assert_equal(&strong.0, &3);
     assert(strong.1);
 
     let weak = counter.compare_exchange_weak(
@@ -56,7 +56,7 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
         order = std.atomic.CompareExchangeOrder.AcquireRelaxed
     );
 
-    assert(weak.0 == 5);
+    std.testing.assert_equal(&weak.0, &5);
 
     let previous: u32 = if weak.1
     {
@@ -67,13 +67,22 @@ func generic_atomic_wrapper_covers_the_complete_operation_surface()
         yield 5;
     };
 
-    assert(counter.load(order = std.atomic.LoadOrder.Relaxed) == previous);
-    assert(counter.fetch_add(3, order = std.atomic.ReadModifyWriteOrder.Relaxed) == previous);
-    assert(counter.fetch_sub(1, order = std.atomic.ReadModifyWriteOrder.Acquire) == previous + 3);
-    assert(counter.fetch_and(15, order = std.atomic.ReadModifyWriteOrder.Release) == previous + 2);
-    assert(counter.fetch_or(16, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) == previous + 2);
-    assert(counter.fetch_xor(3, order = std.atomic.ReadModifyWriteOrder.SequentiallyConsistent) == previous + 18);
-    assert(counter.load(order = std.atomic.LoadOrder.Relaxed) == previous + 18 ^ 3);
+    std.testing.assert_equal(&counter.load(order = std.atomic.LoadOrder.Relaxed), &previous);
+    std.testing.assert_equal(&counter.fetch_add(3, order = std.atomic.ReadModifyWriteOrder.Relaxed), &previous);
+    std.testing.assert_equal(&counter.fetch_sub(1, order = std.atomic.ReadModifyWriteOrder.Acquire), &(previous + 3));
+    std.testing.assert_equal(&counter.fetch_and(15, order = std.atomic.ReadModifyWriteOrder.Release), &(previous + 2));
+
+    std.testing.assert_equal(
+        &counter.fetch_or(16, order = std.atomic.ReadModifyWriteOrder.AcquireRelease),
+        &(previous + 2)
+    );
+
+    std.testing.assert_equal(
+        &counter.fetch_xor(3, order = std.atomic.ReadModifyWriteOrder.SequentiallyConsistent),
+        &(previous + 18)
+    );
+
+    std.testing.assert_equal(&counter.load(order = std.atomic.LoadOrder.Relaxed), &(previous + 18 ^ 3));
 
     std.atomic.fence(order = std.atomic.FenceOrder.Acquire);
     std.atomic.single_thread_fence(order = std.atomic.FenceOrder.Release);
@@ -97,12 +106,12 @@ func native_atomic_target_facts_are_explicit()
     assert(!target.atomic.U128);
     assert(target.atomic.POINTER);
 
-    assert(target.atomic.U8_ALIGNMENT == 1);
-    assert(target.atomic.U16_ALIGNMENT == 2);
-    assert(target.atomic.U32_ALIGNMENT == 4);
-    assert(target.atomic.U64_ALIGNMENT == 8);
-    assert(target.atomic.U128_ALIGNMENT == 16);
-    assert(target.atomic.POINTER_ALIGNMENT == 8);
+    std.testing.assert_equal(&target.atomic.U8_ALIGNMENT, &1);
+    std.testing.assert_equal(&target.atomic.U16_ALIGNMENT, &2);
+    std.testing.assert_equal(&target.atomic.U32_ALIGNMENT, &4);
+    std.testing.assert_equal(&target.atomic.U64_ALIGNMENT, &8);
+    std.testing.assert_equal(&target.atomic.U128_ALIGNMENT, &16);
+    std.testing.assert_equal(&target.atomic.POINTER_ALIGNMENT, &8);
 
     assert(target.atomic.U8_ALWAYS_LOCK_FREE);
     assert(target.atomic.U16_ALWAYS_LOCK_FREE);
@@ -130,16 +139,16 @@ func concurrency_model_atomic_operations_preserve_observed_values()
         order = std.atomic.CompareExchangeOrder.SequentiallyConsistentSequentiallyConsistent,
     );
 
-    assert(failed.0 == 10);
+    std.testing.assert_equal(&failed.0, &10);
     assert(!failed.1);
-    assert(value.load(order = std.atomic.LoadOrder.Acquire) == 10);
+    std.testing.assert_equal(&value.load(order = std.atomic.LoadOrder.Acquire), &10);
 
-    assert(value.fetch_add(5, order = std.atomic.ReadModifyWriteOrder.Relaxed) == 10);
-    assert(value.fetch_sub(3, order = std.atomic.ReadModifyWriteOrder.Acquire) == 15);
-    assert(value.fetch_and(14, order = std.atomic.ReadModifyWriteOrder.Release) == 12);
-    assert(value.fetch_or(16, order = std.atomic.ReadModifyWriteOrder.AcquireRelease) == 12);
-    assert(value.fetch_xor(3, order = std.atomic.ReadModifyWriteOrder.SequentiallyConsistent) == 28);
-    assert(value.load(order = std.atomic.LoadOrder.SequentiallyConsistent) == 31);
+    std.testing.assert_equal(&value.fetch_add(5, order = std.atomic.ReadModifyWriteOrder.Relaxed), &10);
+    std.testing.assert_equal(&value.fetch_sub(3, order = std.atomic.ReadModifyWriteOrder.Acquire), &15);
+    std.testing.assert_equal(&value.fetch_and(14, order = std.atomic.ReadModifyWriteOrder.Release), &12);
+    std.testing.assert_equal(&value.fetch_or(16, order = std.atomic.ReadModifyWriteOrder.AcquireRelease), &12);
+    std.testing.assert_equal(&value.fetch_xor(3, order = std.atomic.ReadModifyWriteOrder.SequentiallyConsistent), &28);
+    std.testing.assert_equal(&value.load(order = std.atomic.LoadOrder.SequentiallyConsistent), &31);
 }
 
 @test

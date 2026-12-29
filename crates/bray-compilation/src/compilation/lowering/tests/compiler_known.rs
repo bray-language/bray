@@ -473,7 +473,7 @@ fn standard_run_utilities_lower_to_current_run_operations() {
 #[test]
 fn standard_testing_failure_lowers_to_structured_failure_control() {
     let compilation = standard_text_compilation(&[
-        include_str!("../../../../../../standard-library/std/src/testing.bray"),
+        include_str!("../../../../../../standard-library/std/src/testing/outcomes.bray"),
         r#"
         module std.testing;
 

@@ -33,18 +33,18 @@ func zones_follow_their_rules_in_every_year()
     let distant: std.time.ZonedDateTime = at(eastern, "9999-07-01T12:00:00.5Z");
     let ancient: std.time.ZonedDateTime = at(eastern, "0001-07-01T12:00:00Z");
 
-    assert(eastern.name() == "America/New_York");
-    assert(eastern == zone("America/New_York"));
-    assert(eastern.database_version() == "2026c");
-    assert(summer.offset().seconds() == -14400);
+    std.testing.assert_equal(&eastern.name(), &"America/New_York");
+    std.testing.assert_equal(&eastern, &zone("America/New_York"));
+    std.testing.assert_equal(&eastern.database_version(), &"2026c");
+    std.testing.assert_equal(&summer.offset().seconds(), &-14400);
     assert(summer.is_daylight_saving());
-    assert(summer.abbreviation() == "EDT");
-    assert(summer.local() == local("2024-07-01T08:00:00"));
-    assert(winter.offset().seconds() == -18000);
+    std.testing.assert_equal(&summer.abbreviation(), &"EDT");
+    std.testing.assert_equal(&summer.local(), &local("2024-07-01T08:00:00"));
+    std.testing.assert_equal(&winter.offset().seconds(), &-18000);
     assert(!winter.is_daylight_saving());
-    assert(distant.local() == local("9999-07-01T08:00:00.5"));
-    assert(ancient.abbreviation() == "LMT");
-    assert(ancient.offset().seconds() == -17762);
+    std.testing.assert_equal(&distant.local(), &local("9999-07-01T08:00:00.5"));
+    std.testing.assert_equal(&ancient.abbreviation(), &"LMT");
+    std.testing.assert_equal(&ancient.offset().seconds(), &-17762);
     assert(eastern.at(std.time.Timestamp(i64.MAX)) matches none);
 }
 
@@ -55,10 +55,10 @@ func local_times_can_repeat_or_be_skipped()
 
     if let LocalTimeResolution.Ambiguous(earlier, later) = eastern.resolve(local("2024-11-03T01:30:00.25"))
     {
-        assert(earlier.timestamp() == std.time.Timestamp(1730611800, nanoseconds = 250000000));
-        assert(later.timestamp() == std.time.Timestamp(1730615400, nanoseconds = 250000000));
-        assert(earlier.offset().seconds() == -14400);
-        assert(later.offset().seconds() == -18000);
+        std.testing.assert_equal(&earlier.timestamp(), &std.time.Timestamp(1730611800, nanoseconds = 250000000));
+        std.testing.assert_equal(&later.timestamp(), &std.time.Timestamp(1730615400, nanoseconds = 250000000));
+        std.testing.assert_equal(&earlier.offset().seconds(), &-14400);
+        std.testing.assert_equal(&later.offset().seconds(), &-18000);
     }
     else
     {
@@ -67,8 +67,8 @@ func local_times_can_repeat_or_be_skipped()
 
     if let LocalTimeResolution.Nonexistent(before, after) = eastern.resolve(local("2024-03-10T02:30:00.25"))
     {
-        assert(before.timestamp() == std.time.Timestamp(1710053999, nanoseconds = 999999999));
-        assert(after.timestamp() == std.time.Timestamp(1710054000));
+        std.testing.assert_equal(&before.timestamp(), &std.time.Timestamp(1710053999, nanoseconds = 999999999));
+        std.testing.assert_equal(&after.timestamp(), &std.time.Timestamp(1710054000));
     }
     else
     {
@@ -77,8 +77,8 @@ func local_times_can_repeat_or_be_skipped()
 
     if let LocalTimeResolution.Ambiguous(earlier, later) = eastern.resolve(local("4424-11-03T01:30:00"))
     {
-        assert(earlier.timestamp() == std.time.Timestamp(77467296600));
-        assert(later.timestamp() == std.time.Timestamp(77467300200));
+        std.testing.assert_equal(&earlier.timestamp(), &std.time.Timestamp(77467296600));
+        std.testing.assert_equal(&later.timestamp(), &std.time.Timestamp(77467300200));
     }
     else
     {
@@ -87,8 +87,8 @@ func local_times_can_repeat_or_be_skipped()
 
     if let LocalTimeResolution.Nonexistent(before, after) = eastern.resolve(local("4424-03-10T02:30:00"))
     {
-        assert(before.timestamp() == std.time.Timestamp(77446738799, nanoseconds = 999999999));
-        assert(after.timestamp() == std.time.Timestamp(77446738800));
+        std.testing.assert_equal(&before.timestamp(), &std.time.Timestamp(77446738799, nanoseconds = 999999999));
+        std.testing.assert_equal(&after.timestamp(), &std.time.Timestamp(77446738800));
     }
     else
     {
@@ -110,7 +110,7 @@ func offset_at(pos zone: std.time.TimeZone, pos text: string) -> i32
 {
     if let LocalTimeResolution.Unique(moment) = zone.resolve(local(text))
     {
-        assert(moment.local() == local(text));
+        std.testing.assert_equal(&moment.local(), &local(text));
 
         return moment.offset().seconds();
     }
@@ -124,11 +124,11 @@ func zones_know_the_whole_calendar()
     let eastern: std.time.TimeZone = zone("America/New_York");
     let brussels: std.time.TimeZone = zone("Europe/Brussels");
 
-    assert(offset_at(eastern, "-032767-01-01T00:00:00") == -17762);
-    assert(offset_at(brussels, "-032767-01-01T00:00:10") == 1050);
-    assert(offset_at(eastern, "+032767-07-01T12:00:00") == -14400);
-    assert(offset_at(eastern, "+032767-12-31T23:59:59") == -18000);
-    assert(offset_at(brussels, "+032767-12-31T23:59:59") == 3600);
+    std.testing.assert_equal(&offset_at(eastern, "-032767-01-01T00:00:00"), &-17762);
+    std.testing.assert_equal(&offset_at(brussels, "-032767-01-01T00:00:10"), &1050);
+    std.testing.assert_equal(&offset_at(eastern, "+032767-07-01T12:00:00"), &-14400);
+    std.testing.assert_equal(&offset_at(eastern, "+032767-12-31T23:59:59"), &-18000);
+    std.testing.assert_equal(&offset_at(brussels, "+032767-12-31T23:59:59"), &3600);
 }
 
 @test
@@ -136,7 +136,10 @@ func the_hash_of_a_zone_is_the_hash_of_its_name()
 {
     let name: string = "Europe/Brussels";
 
-    assert(std.hash.stable_hash<std.time.TimeZone>(&zone("Europe/Amsterdam")) == std.hash.stable_hash<string>(&name));
+    std.testing.assert_equal(
+        &std.hash.stable_hash<std.time.TimeZone>(&zone("Europe/Amsterdam")),
+        &std.hash.stable_hash<string>(&name)
+    );
 }
 
 @test
@@ -146,5 +149,5 @@ func an_unknown_zone_is_reported()
         std.time.TimeZone.load(&"Bray/Unknown")
     );
 
-    assert(error == std.time.TimeZoneError.Unknown);
+    std.testing.assert_equal(&error, &std.time.TimeZoneError.Unknown);
 }
