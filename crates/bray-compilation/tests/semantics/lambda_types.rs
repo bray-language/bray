@@ -214,3 +214,63 @@ fn an_overload_takes_a_lambda_that_differs_only_in_its_contract() {
         )]
     );
 }
+
+#[test]
+fn a_lambda_cannot_use_the_values_of_the_function_around_it() {
+    let source = r#"
+        module app;
+
+        struct Counter
+        {
+            step: i32;
+
+            func visitor()
+            {
+                let change = lambda (pos value: &mut i32) { value.* += self.step; };
+                let mut number = 1;
+
+                change(&mut number);
+            }
+        }
+
+        func scale(pos factor: i32, pos given: i32?)
+        {
+            const FIXED: i32 = 2;
+            let local = 3;
+
+            let by_parameter = lambda (pos value: i32) -> i32 { return value * factor; };
+            let by_local = lambda (pos value: i32) -> i32 { return value * local; };
+            let by_constant = lambda (pos value: i32) -> i32 { return value * FIXED; };
+
+            if let ?inner = given
+            {
+                let nested = lambda (pos value: i32) -> i32 { let own = value; return own * inner; };
+
+                _ = nested(1);
+            }
+
+            _ = by_parameter(1) + by_local(1) + by_constant(1);
+
+            let unknown = lambda (pos value: i32) -> i32 { return value * later; };
+            let later = unknown(1);
+
+            _ = later;
+        }
+    "#;
+
+    assert_eq!(
+        source_errors(source),
+        [
+            (DiagnosticKind::BindingEnclosingValueInLambda, "self".to_owned()),
+            (DiagnosticKind::BindingEnclosingValueInLambda, "factor".to_owned()),
+            (DiagnosticKind::BindingEnclosingValueInLambda, "local".to_owned()),
+            (DiagnosticKind::BindingEnclosingValueInLambda, "inner".to_owned()),
+            (DiagnosticKind::BindingUnresolvedName, "later".to_owned()),
+        ]
+    );
+
+    bray_testing::assert_goal_state_diagnostic_kind(
+        crate::test_support::compilation(source).check_diagnostics(),
+        DiagnosticKind::BindingEnclosingValueInLambda,
+    );
+}

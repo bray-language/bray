@@ -46,7 +46,7 @@ impl ExpressionBinder {
                 binder.lookup_reference_identifier(context, path.source(), root.clone())?,
                 MemberLookupResult::NotFound
             )
-            && binder.report_runtime_value(path.source(), &root)
+            && binder.report_enclosing_value(path.source(), &root)
         {
             return self.push_error(binder, Some(syntax));
         }
@@ -621,7 +621,7 @@ impl ExpressionBinder {
         match &found {
             MemberLookupResult::Found(_) => {}
             MemberLookupResult::NotFound => {
-                if binder.report_runtime_value(syntax.source(), &token) {
+                if binder.report_enclosing_value(syntax.source(), &token) {
                     return self.push_error(binder, Some(syntax));
                 }
 
