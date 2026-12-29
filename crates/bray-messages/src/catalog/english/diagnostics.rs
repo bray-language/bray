@@ -1906,6 +1906,10 @@ const NOTE_MATCH_PAYLOAD_FIELDS_BY_NAME: &[MessageTemplatePart] = &[MessageTempl
     "write each payload field by its name, as in `Circle(radius)` or `Circle(radius = 1)`. Only fields that the union declares with `pos` can be written without a name. Leave out the other fields with `..`",
 )];
 
+const NOTE_MATCH_PRESENT_VALUE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the matched value can be `none`. Write `?` before the variant to match the value when there is one, as in `?Circle(_)`",
+)];
+
 const NOTE_PATTERN_TEST_MUST_NOT_BIND: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "replace the binding with `_`, or use `if let` or `while let` to use the matched value",
 )];
@@ -2942,6 +2946,7 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         | DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
         | DiagnosticNoteKind::MatchPayloadFieldsByName
+        | DiagnosticNoteKind::MatchPresentValue
         | DiagnosticNoteKind::EscapingStorageDependencyResolution
         | DiagnosticNoteKind::ResultBorrowRequiresDeclaration
         | DiagnosticNoteKind::StoredBorrowRequiresOwnedInput
@@ -3997,7 +4002,8 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::TargetSelectionNeedsIndirection => expression_note_template(kind),
         DiagnosticNoteKind::RefutablePatternRequiresConditionalContext
         | DiagnosticNoteKind::PatternTestMustNotBind
-        | DiagnosticNoteKind::MatchPayloadFieldsByName => pattern_note_template(kind),
+        | DiagnosticNoteKind::MatchPayloadFieldsByName
+        | DiagnosticNoteKind::MatchPresentValue => pattern_note_template(kind),
         DiagnosticNoteKind::TypeInferenceNeedsConstraint => MessageTemplate::new(NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT),
         DiagnosticNoteKind::BlockEndGivesUnit => MessageTemplate::new(NOTE_BLOCK_END_GIVES_UNIT),
         DiagnosticNoteKind::ImplementTraitOfView => MessageTemplate::new(NOTE_IMPLEMENT_TRAIT_OF_VIEW),
@@ -4234,6 +4240,7 @@ const fn pattern_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         }
         DiagnosticNoteKind::PatternTestMustNotBind => MessageTemplate::new(NOTE_PATTERN_TEST_MUST_NOT_BIND),
         DiagnosticNoteKind::MatchPayloadFieldsByName => MessageTemplate::new(NOTE_MATCH_PAYLOAD_FIELDS_BY_NAME),
+        DiagnosticNoteKind::MatchPresentValue => MessageTemplate::new(NOTE_MATCH_PRESENT_VALUE),
         _ => panic!("only a note about a pattern has a template here"),
     }
 }

@@ -2,7 +2,7 @@ use super::support::traversal::{first_expression, first_pattern_reference};
 use crate::test_support::{assert_type_representation, compilation, pattern_compilation, source_callable_body_key};
 use bray_bound_tree::{BoundExpression, BoundReferenceTarget, SemanticSelection};
 use bray_compiler_known::RepresentationRole;
-use bray_diagnostics::DiagnosticKind;
+use bray_diagnostics::{DiagnosticKind, DiagnosticNoteKind};
 
 #[test]
 fn late_typed_match_subjects_resolve_contextual_variants() {
@@ -278,6 +278,68 @@ fn patterns_introduce_bare_bindings_after_pattern_name_resolution_fails() {
     assert_type_representation(&compilation, binding.ty(), RepresentationRole::ScalarBool);
 
     assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
+}
+
+#[test]
+fn a_variant_of_a_nullable_subject_needs_the_pattern_of_a_present_value() {
+    for test in [
+        "match value { case North { return 1; } case _ { return 2; } }",
+        "match value { case .North { return 1; } case _ { return 2; } }",
+        "match value { case North | South { return 1; } case _ { return 2; } }",
+        "if let North = value { return 1; } return 2;",
+        "return if value matches North { yield 1; } else { yield 2; };",
+    ] {
+        for ty in ["Direction?", "&Direction?", "(&Direction)?", "Direction??"] {
+            let source = format!(
+                "
+                module app;
+
+                union Direction {{ North; South; }}
+
+                func turn(pos value: {ty}) -> i32 {{ {test} }}
+                "
+            );
+
+            let compilation = compilation(&source);
+            let diagnostics = compilation.check_diagnostics();
+
+            assert!(!diagnostics.is_empty(), "{source}");
+
+            for diagnostic in diagnostics.iter() {
+                assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingIncompatiblePattern, "{source}");
+
+                assert!(
+                    diagnostic
+                        .notes()
+                        .iter()
+                        .any(|note| note.kind() == DiagnosticNoteKind::MatchPresentValue),
+                    "{source}: {diagnostic:?}"
+                );
+            }
+        }
+    }
+
+    let accepted = compilation(
+        "
+        module app;
+
+        union Direction { North; South; }
+
+        func turn(pos value: Direction?) -> i32
+        {
+            return match value { case ?North { yield 1; } case ?South { yield 2; } case none { yield 3; } };
+        }
+
+        func rest(pos value: Direction?) -> bool
+        {
+            return match value { case ?_ { yield true; } case other { yield other matches none; } };
+        }
+        ",
+    );
+
+    let diagnostics = accepted.check_diagnostics();
+
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
 }
 
 #[test]

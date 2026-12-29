@@ -85,6 +85,8 @@ where
         Ok(combine_pattern_lookups(lexical, subject))
     }
 
+    /// Looks up a variant of the subject, or of the value inside a nullable subject. That variant doesn't match the
+    /// subject, but taking its name as a new binding would match every value by accident.
     fn lookup_subject_pattern_name(
         &self,
         context: PathBindingContext,
@@ -92,7 +94,7 @@ where
         name: &str,
     ) -> NameLookupResult<BoundPatternTarget> {
         let values = self.binding_context().semantic_values();
-        let subject = values.type_data(values.unborrowed_type(input_type));
+        let subject = values.type_data(values.present_type(input_type));
 
         let TypeData::Named { definition: NamedTypeSymbolId::Union(union), .. } = subject else {
             return MemberLookupResult::NotFound;
