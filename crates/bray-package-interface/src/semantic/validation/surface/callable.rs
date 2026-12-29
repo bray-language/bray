@@ -282,7 +282,7 @@ impl InterfaceSemantics {
                     has_own_arguments(self, declaration, arguments.as_ref())?
                 }
                 AccessPathRoot::External => entry.steps().is_empty(),
-                AccessPathRoot::Receiver | AccessPathRoot::Parameter(_) => false,
+                AccessPathRoot::Receiver | AccessPathRoot::Parameter(_) | AccessPathRoot::EveryStatic => false,
             };
 
             if !is_valid {
@@ -473,6 +473,15 @@ impl InterfaceSemantics {
     }
 }
 
+/// Where the access clauses of a callable have an entry.
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum EntryRole {
+    Borrows,
+    Writes,
+    IsolatedStorage,
+    IsolatedFrom,
+}
+
 /// Checks that each entry of the access clauses of a callable starts from one of its inputs, or from a static or `external`
 /// where that has a meaning.
 pub(super) fn validate_clause_roots(
@@ -482,26 +491,28 @@ pub(super) fn validate_clause_roots(
     parameters: usize,
     subject: Option<Subject>,
 ) -> Result<(), InterfaceValidationError> {
-    let entries = [clauses.borrows(), clauses.writes()];
-    let entries = entries.into_iter().flatten().flatten().map(|entry| (entry, false, false));
+    let borrows = clauses.borrows().into_iter().flatten().map(|entry| (entry, EntryRole::Borrows));
+    let writes = clauses.writes().into_iter().flatten().map(|entry| (entry, EntryRole::Writes));
 
     // An `isolated(...)` condition names storage that an input leads to. It is isolated from such storage or from
     // `external`.
     let isolated = clauses.required().iter().chain(clauses.isolated()).flat_map(|isolation| {
         [
-            (isolation.storage(), true, true),
-            (isolation.from(), true, false),
+            (isolation.storage(), EntryRole::IsolatedStorage),
+            (isolation.from(), EntryRole::IsolatedFrom),
         ]
     });
 
-    for (entry, is_isolated, is_storage) in entries.chain(isolated) {
+    for (entry, role) in borrows.chain(writes).chain(isolated) {
         let is_valid = match entry.root() {
             AccessPathRoot::Receiver => has_receiver,
             AccessPathRoot::Parameter(ordinal) => ordinal.to_index().is_some_and(|ordinal| ordinal < parameters),
             // Storage outside the program has no parts.
-            AccessPathRoot::External => !is_storage && entry.steps().is_empty(),
+            AccessPathRoot::External => role != EntryRole::IsolatedStorage && entry.steps().is_empty(),
+            AccessPathRoot::EveryStatic => role == EntryRole::Writes && entry.steps().is_empty(),
             AccessPathRoot::Static(declaration, arguments) => {
-                !is_isolated && has_own_arguments(semantics, declaration, arguments.as_ref())?
+                matches!(role, EntryRole::Borrows | EntryRole::Writes)
+                    && has_own_arguments(semantics, declaration, arguments.as_ref())?
             }
         };
 

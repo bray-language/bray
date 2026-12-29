@@ -129,8 +129,8 @@ pub use syntax::{
     UnnamedTraitImplementationDeclarationSyntaxBuilder, UsesClauseSyntax, UsesClauseSyntaxBuilder,
     UsingDeclarationSyntax, UsingDeclarationSyntaxBuilder, VariantDirectivesSyntax, VariantDirectivesSyntaxBuilder,
     WhileExpressionSyntax, WhileExpressionSyntaxBuilder, WithClauseSyntax, WithClauseSyntaxBuilder,
-    WithExpressionSyntax, WithExpressionSyntaxBuilder, WritesClauseSyntax, WritesClauseSyntaxBuilder,
-    YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
+    WithExpressionSyntax, WithExpressionSyntaxBuilder, WriteEntrySyntax, WriteEntrySyntaxBuilder, WritesClauseSyntax,
+    WritesClauseSyntaxBuilder, YieldExpressionSyntax, YieldExpressionSyntaxBuilder,
 };
 pub use text::SyntaxText;
 pub use token::{SharedTexts, SyntaxToken, SyntaxTokenPresence, SyntaxTokenView};

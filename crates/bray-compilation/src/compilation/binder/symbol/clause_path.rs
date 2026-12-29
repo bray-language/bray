@@ -316,7 +316,7 @@ fn walk(
             .parameters
             .get(usize::try_from(position.raw()).expect("a position fits"))
             .cloned(),
-        AccessPathRoot::External => None,
+        AccessPathRoot::External | AccessPathRoot::EveryStatic => None,
         AccessPathRoot::Static(symbol, arguments) => {
             // Nothing borrows a static mutably.
             way.pass(BorrowKind::Shared);

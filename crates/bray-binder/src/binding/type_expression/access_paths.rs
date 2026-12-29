@@ -4,7 +4,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticArgName, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticResult, DiagnosticSnippet, SeverityKind,
 };
-use bray_source::SourceSpan;
+use bray_source::{SourceSnapshot, SourceSpan};
 use bray_symbols::{AccessPathRoot, BorrowKind, NameAccess, SymbolOrdinal};
 use bray_syntax::{
     AccessExpressionSyntax, BorrowsClauseSyntax, CallOperationSyntax, DependencyEntrySyntax,
@@ -206,7 +206,17 @@ pub fn bind_access_path_clauses(
                     .collect(),
             );
         } else if let Some(clause) = child.cast::<WritesClauseSyntax>() {
-            writes.push(clause.access_paths().filter_map(|path| bind(path, None)).collect());
+            let entries = clause.entries();
+
+            writes.push(
+                entries
+                    .filter_map(|entry| match entry.static_keyword() {
+                        Some(token) => Some(every_static(entry.source(), &token)),
+                        // The parser reports an entry that is neither `static` nor a path.
+                        None => bind(entry.access_paths().next()?, None),
+                    })
+                    .collect(),
+            );
         } else if let Some(clause) = child.cast::<RequiresClauseSyntax>() {
             let conditions = clause.expressions();
 
@@ -236,6 +246,17 @@ pub fn bind_access_path_clauses(
         },
         diagnostics,
     )
+}
+
+/// Returns the entry that the `static` keyword of a `writes(...)` clause is.
+fn every_static(source: &SourceSnapshot, keyword: &SyntaxToken) -> ClausePath {
+    ClausePath {
+        root: ClauseRoot::Known(AccessPathRoot::EveryStatic),
+        steps: Box::default(),
+        borrow: None,
+        span: source.span(keyword.range()),
+        spelling: DiagnosticSnippet::from_source(source, keyword.range()),
+    }
 }
 
 /// Binds the calls of `isolated` among the conditions of a clause. `can_vouch` tells whether `trusted` can stand in front

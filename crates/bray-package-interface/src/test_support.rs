@@ -430,7 +430,10 @@ fn template_semantics(
                             AccessPathRoot::Parameter(SymbolOrdinal::new(0)),
                             [],
                         )])),
-                        Some(Arc::from([AccessPath::new(AccessPathRoot::External, [])])),
+                        Some(Arc::from([
+                            AccessPath::new(AccessPathRoot::EveryStatic, []),
+                            AccessPath::new(AccessPathRoot::External, []),
+                        ])),
                         [],
                         [],
                     ))

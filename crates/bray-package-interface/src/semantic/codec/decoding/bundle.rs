@@ -736,7 +736,13 @@ mod tests {
 
         assert_eq!(
             signature.callable_signatures()[0].signature().clauses().writes(),
-            Some([AccessPath::new(AccessPathRoot::External, [])].as_slice())
+            Some(
+                [
+                    AccessPath::new(AccessPathRoot::EveryStatic, []),
+                    AccessPath::new(AccessPathRoot::External, []),
+                ]
+                .as_slice()
+            )
         );
 
         assert_eq!(signature.types().len(), 3);
@@ -1043,34 +1049,36 @@ mod tests {
             ))
         );
 
-        let foreign_borrow = InterfaceCallableSignature::new(
-            signature.owner().clone(),
-            signature.signature().clone().with_clauses(AccessClauses::new(
-                Some(Arc::from([AccessPath::new(
-                    AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
+        for root in [
+            AccessPathRoot::Parameter(SymbolOrdinal::new(u32::MAX)),
+            AccessPathRoot::EveryStatic,
+        ] {
+            let invalid_borrow = InterfaceCallableSignature::new(
+                signature.owner().clone(),
+                signature.signature().clone().with_clauses(AccessClauses::new(
+                    Some(Arc::from([AccessPath::new(root, [])])),
+                    None,
                     [],
-                )])),
-                None,
-                [],
-                [],
-            )),
-        );
+                    [],
+                )),
+            );
 
-        let foreign_borrow_semantics = base.clone().with_declarations(
-            [foreign_borrow],
-            base.generic_declarations().iter().cloned(),
-            base.callable_parameter_defaults().iter().cloned(),
-            base.predicate_definitions().iter().cloned(),
-        );
+            let invalid_borrow_semantics = base.clone().with_declarations(
+                [invalid_borrow],
+                base.generic_declarations().iter().cloned(),
+                base.callable_parameter_defaults().iter().cloned(),
+                base.predicate_definitions().iter().cloned(),
+            );
 
-        assert_eq!(
-            encode_semantics(&foreign_borrow_semantics, surface, InterfaceValidationLimits::default(),),
-            Err(declaration_rule_error(
-                InterfaceSemanticRecordKind::CallableSignature,
-                bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureAccessPathRoot,
-                declaration_of(signature.owner()),
-            ))
-        );
+            assert_eq!(
+                encode_semantics(&invalid_borrow_semantics, surface, InterfaceValidationLimits::default(),),
+                Err(declaration_rule_error(
+                    InterfaceSemanticRecordKind::CallableSignature,
+                    bray_diagnostics::DiagnosticInterfaceDeclarationRule::SignatureAccessPathRoot,
+                    declaration_of(signature.owner()),
+                ))
+            );
+        }
 
         let generic = &base.generic_declarations()[0];
 

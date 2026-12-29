@@ -144,9 +144,16 @@ impl DiagnosticKind {
             Self::CheckingContractAssertionUnderTotal => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveAssertionUnderTotal))
             }
-            Self::CheckingWriteSetExceeded => {
-                Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::NameChangedStorage))
-            }
+            Self::CheckingWriteSetExceeded => Self::quality_source(
+                &[],
+                note_components!(
+                    &[],
+                    [
+                        DiagnosticNoteKind::NameChangedStorage,
+                        DiagnosticNoteKind::AllowUnlimitedCode
+                    ]
+                ),
+            ),
             Self::CheckingConstantWritesOutside => {
                 Self::quality_source(&[], note_components!(&[], DiagnosticNoteKind::RemoveOutsideWrite))
             }

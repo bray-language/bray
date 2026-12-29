@@ -569,7 +569,7 @@ pub(in crate::compilation::lowering) fn input_position(root: AccessPathRoot, fir
     match root {
         AccessPathRoot::Receiver => Some(0),
         AccessPathRoot::Parameter(position) => Some(first + position.raw()),
-        AccessPathRoot::External | AccessPathRoot::Static(..) => None,
+        AccessPathRoot::External | AccessPathRoot::Static(..) | AccessPathRoot::EveryStatic => None,
     }
 }
 
@@ -613,7 +613,10 @@ pub(super) fn declared_writes(named: Option<&[AccessPath]>, first: u32) -> Optio
     let inputs = named.iter().filter_map(|path| input_position(*path.root(), first));
 
     let external = named.iter().any(|path| *path.root() == AccessPathRoot::External);
-    let statics = named.iter().filter(|path| matches!(path.root(), AccessPathRoot::Static(..)));
+
+    let statics = named
+        .iter()
+        .filter(|path| matches!(path.root(), AccessPathRoot::Static(..) | AccessPathRoot::EveryStatic));
 
     Some(WriteSet::listed(inputs, external, statics.cloned()))
 }

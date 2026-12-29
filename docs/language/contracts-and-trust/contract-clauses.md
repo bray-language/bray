@@ -84,11 +84,11 @@ A `borrows(...)` clause lists what a call's result can depend on.
 A `writes(...)` clause lists the storage a call can change.
 [Write sets](../callables/effects-and-capabilities.md#write-sets) defines its meaning.
 
-Each entry of a `writes(...)` clause is an access path, read like the operand of a [borrow
-expression](../expressions/borrow-expressions.md). Each entry of a `borrows(...)` clause is read like an expression: an
-access path, or a borrow expression whose operand is one. The root of an entry is a parameter, `self`, a static, or
-`external`. An empty list states that nothing is reached. For example, `borrows()` states that the result depends on no
-input, and `writes()` states that the call changes no storage its caller can reach.
+Each entry of a `writes(...)` clause is `static`, which stands for every static, or an access path, read like the
+operand of a [borrow expression](../expressions/borrow-expressions.md). Each entry of a `borrows(...)` clause is read
+like an expression: an access path, or a borrow expression whose operand is one. The root of an access path is a
+parameter, `self`, a static, or `external`. An empty list states that nothing is reached. For example, `borrows()`
+states that the result depends on no input, and `writes()` states that the call changes no storage its caller can reach.
 
 ```bray
 func label(pos item: &Item, style: &Style) -> &string

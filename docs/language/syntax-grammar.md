@@ -1344,10 +1344,14 @@ borrows-clause =
     "borrows" "(" [ dependency-entry-sequence [ "," ] ] ")" ;
 
 writes-clause =
-    "writes" "(" [ access-path-sequence [ "," ] ] ")" ;
+    "writes" "(" [ write-entry-sequence [ "," ] ] ")" ;
 
-access-path-sequence =
-    access-expression { "," access-expression } ;
+write-entry-sequence =
+    write-entry { "," write-entry } ;
+
+write-entry =
+    "static"
+    | access-expression ;
 
 dependency-entry-sequence =
     dependency-entry { "," dependency-entry } ;

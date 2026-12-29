@@ -25,7 +25,9 @@ pub(super) struct EndEffects {
     pub(super) report: MirCleanupReport,
     /// Whether everything that the end runs is `confined`.
     pub(super) is_confined: bool,
-    /// Whether the end may change storage that the value doesn't own.
+    /// Whether the end may change storage that the value's borrows and raw pointers lead to.
+    pub(super) changes_borrowed: bool,
+    /// Whether the end may change storage that the value doesn't lead to, such as a static.
     pub(super) changes_outside: bool,
     /// Whether the end may release memory that the value owns.
     pub(super) releases_memory: bool,
@@ -35,6 +37,7 @@ impl EndEffects {
     const NOTHING: Self = Self {
         report: MirCleanupReport::Nothing,
         is_confined: true,
+        changes_borrowed: false,
         changes_outside: false,
         releases_memory: false,
     };
@@ -42,12 +45,14 @@ impl EndEffects {
     const DEALLOCATION: Self = Self {
         report: MirCleanupReport::Nothing,
         is_confined: false,
+        changes_borrowed: false,
         changes_outside: false,
         releases_memory: true,
     };
     const UNKNOWN: Self = Self {
         report: MirCleanupReport::Failure,
         is_confined: false,
+        changes_borrowed: true,
         changes_outside: true,
         releases_memory: true,
     };
@@ -57,9 +62,15 @@ impl EndEffects {
         Self {
             report: self.report.max(other.report),
             is_confined: self.is_confined && other.is_confined,
+            changes_borrowed: self.changes_borrowed || other.changes_borrowed,
             changes_outside: self.changes_outside || other.changes_outside,
             releases_memory: self.releases_memory || other.releases_memory,
         }
+    }
+
+    /// Whether the end may change storage that the value doesn't own.
+    pub(super) const fn changes_other_storage(self) -> bool {
+        self.changes_borrowed || self.changes_outside
     }
 
     fn keeps(self, effect: &PromisedEffect) -> bool {
@@ -69,7 +80,9 @@ impl EndEffects {
             // The capacity for an end is there since the value was made.
             PromisedEffect::Capacity => true,
             PromisedEffect::Confined => self.is_confined,
-            PromisedEffect::Writes(_) => !self.changes_outside,
+            PromisedEffect::Writes(permitted) => {
+                !self.changes_borrowed && (!self.changes_outside || permitted.includes_everything_outside())
+            }
             // An unhandled result of a finalizer leaves a report, which isn't a normal end.
             PromisedEffect::Total => self.report == MirCleanupReport::Nothing,
         }
@@ -532,20 +545,23 @@ impl Compilation {
 
         let effects = self.declared_effects(signature)?;
 
-        Ok(EndEffects {
-            changes_outside: effects.changes_outside && self.leads_outside(ty, *callable, cancellation)?,
-            ..effects
-        })
+        if !effects.changes_other_storage() {
+            return Ok(effects);
+        }
+
+        let (changes_borrowed, changes_outside) = self.lifecycle_changes(ty, *callable, cancellation)?;
+
+        Ok(EndEffects { changes_borrowed, changes_outside, ..effects })
     }
 
-    /// Whether a lifecycle call may change storage that its value doesn't own. Without borrows and raw pointers, a value
-    /// leads only to storage of its own.
-    fn leads_outside(
+    /// Returns whether a lifecycle call may change storage that the borrows and raw pointers in its value lead to, and
+    /// whether it may change storage that the value doesn't lead to.
+    fn lifecycle_changes(
         &self,
         ty: TypeId,
         callable: CallableInstanceData,
         cancellation: &CancellationToken,
-    ) -> Result<bool, FactQueryError> {
+    ) -> Result<(bool, bool), FactQueryError> {
         let definition = callable.definition();
         let declared = self.declared_write_set(definition.callable_symbol(), cancellation)?;
 
@@ -553,14 +569,14 @@ impl Compilation {
             .declares_constant_callable(definition, cancellation)?
             .then(WriteSet::mutable_inputs));
 
-        Ok(match limited {
-            Some(writes) if writes == WriteSet::nothing() => false,
-            Some(writes) if !writes.reaches_outside() => {
-                self.may_contain(ty, &mut TypeContents::borrows())?
-                    || self.may_contain(ty, &mut TypeContents::raw_pointers())?
-            }
-            _ => true,
-        })
+        // The value is the only input.
+        let changes_borrowed = limited.as_ref().is_none_or(|writes| writes.includes(0))
+            && (self.may_contain(ty, &mut TypeContents::borrows())?
+                || self.may_contain(ty, &mut TypeContents::raw_pointers())?);
+
+        let changes_outside = limited.is_none_or(|writes| writes.reaches_outside());
+
+        Ok((changes_borrowed, changes_outside))
     }
 
     /// Returns what a storage policy's operation on owned storage may do.
@@ -619,6 +635,7 @@ impl Compilation {
         Ok(EndEffects {
             report,
             is_confined: promises(ExecutionProperty::Pure) || promises(ExecutionProperty::Confined),
+            changes_borrowed: !promises(ExecutionProperty::Pure),
             changes_outside: !promises(ExecutionProperty::Pure),
             releases_memory: false,
         })

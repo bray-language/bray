@@ -102,8 +102,8 @@ ordinary callable surface.
 A call's **write set** is the storage the call can change that its caller can reach before or after the call. The
 callee's declaration states it, and callers rely on nothing else.
 
-Each entry of a `writes(...)` clause is an access path whose root is a parameter, `self`, a static, or `external`. An
-entry `p` lets the call replace any writable storage
+Each entry of a `writes(...)` clause is `static` or an access path whose root is a parameter, `self`, a static, or
+`external`. An entry `p` lets the call replace any writable storage
 [reachable](../ownership-and-borrowing/storage-and-access-paths.md#reachable-storage) from `p` with a value of its type.
 The replaced value is disposed, and its cleanup runs with the effects its own contract states. Whether a call disposes a
 value, and the cleanup duties that follow, are therefore part of its write set. No other kind of change needs its own
@@ -158,6 +158,9 @@ define. That includes operating system and device state, the storage of calls wh
 the storage of other tasks and threads, and storage the program has handed to code it can't see. A call that may touch
 any of these writes `external`. Foreign declarations and callable types without a `writes(...)` clause write `external`
 by default, like any other callable.
+
+The entry `static` stands for every static. `writes(self.count, static, external)` limits only what a call can change
+through its inputs, because a call without a clause can change every static and `external` as well.
 
 A write through a raw pointer changes storage reachable from the access path the pointer was derived from, and it is
 charged to that path. A pointer derived from a parameter's field reaches only what that field reaches, which excludes

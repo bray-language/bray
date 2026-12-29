@@ -210,6 +210,7 @@ impl Compilation {
         let (declaration, arguments) = match *entry.root() {
             AccessPathRoot::Static(declaration, arguments) => (declaration, arguments),
             AccessPathRoot::External => return self.may_contain(result, &mut TypeContents::changing_references()),
+            AccessPathRoot::EveryStatic => panic!("only a `writes(...)` clause names every static"),
             AccessPathRoot::Receiver | AccessPathRoot::Parameter(_) => return Ok(false),
         };
 

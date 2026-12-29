@@ -418,10 +418,46 @@ define_parenthesized_contract_clause_syntax! {
         open_paren_slot: "writes_clause.open_paren_token",
         comma_slot: "writes_clause.comma_token",
         close_paren_slot: "writes_clause.close_paren_token",
-        items: access_paths,
-        push_item: push_access_path,
-        item_ty: AccessExpressionSyntax,
-        item_kind: SyntaxKind::AccessExpression,
+        items: entries,
+        push_item: push_entry,
+        item_ty: WriteEntrySyntax,
+        item_kind: SyntaxKind::WriteEntry,
+    }
+}
+
+define_source_syntax_node! {
+    /// One entry of a `writes(...)` clause: `static`, or an access path.
+    pub struct WriteEntrySyntax {
+        builder: WriteEntrySyntaxBuilder,
+        kind: SyntaxKind::WriteEntry,
+        source_slot: "write_entry.source",
+        node_name: "write entry",
+        range_description: "write-entry",
+        debug_name: "WriteEntrySyntax",
+        builder_debug_name: "WriteEntrySyntaxBuilder",
+        skipped_syntax: false,
+        required_tokens: [],
+        optional_tokens: [
+            {
+                /// Returns the `static` keyword of an entry for every static.
+                static_keyword;
+                /// Appends the `static` keyword.
+                push_static_keyword;
+                kind: SyntaxKind::StaticKeyword;
+                slot: "write_entry.static_keyword";
+            }
+        ],
+        required_children: [],
+        repeated_children: [
+            {
+                /// Returns the access path. An entry for every static has none, and no entry has more than one.
+                access_paths;
+                /// Appends the access path.
+                push_access_path;
+                ty: AccessExpressionSyntax;
+                kind: SyntaxKind::AccessExpression;
+            }
+        ],
     }
 }
 
