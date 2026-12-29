@@ -44,16 +44,13 @@ impl Compilation {
     pub(in crate::compilation) fn participating_implementations(
         &self,
         cancellation: &CancellationToken,
-    ) -> Result<BTreeSet<ImplementationSymbolId>, FactQueryError> {
+    ) -> Result<
+        Arc<DiagnosticResult<<ImplementationParticipationQuery as bray_symbols::SemanticQueryContract>::Value>>,
+        FactQueryError,
+    > {
         let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
-        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
 
-        Ok(participation
-            .value()
-            .implementations()
-            .iter()
-            .map(|participant| participant.implementation())
-            .collect())
+        self.implementation_participation_with_cancellation(domain, cancellation)
     }
 
     pub(in crate::compilation) fn implementation_participation_with_cancellation(

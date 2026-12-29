@@ -142,6 +142,7 @@ pub enum ImplementationParticipationSetError {
 pub struct ImplementationParticipationSet {
     domain: ImplementationCoherenceDomainKey,
     implementations: Arc<[ParticipatingImplementation]>,
+    identities: BTreeSet<ImplementationSymbolId>,
 }
 
 impl ImplementationParticipationSet {
@@ -170,12 +171,18 @@ impl ImplementationParticipationSet {
         Ok(Self {
             domain,
             implementations: Arc::from(implementations),
+            identities,
         })
     }
 
     /// Returns the coherence domain represented by this set.
     pub const fn domain(&self) -> &ImplementationCoherenceDomainKey {
         &self.domain
+    }
+
+    /// Returns the identities of the participating implementations.
+    pub const fn identities(&self) -> &BTreeSet<ImplementationSymbolId> {
+        &self.identities
     }
 
     /// Returns participating implementations in stable semantic-key order.

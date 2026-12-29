@@ -151,7 +151,7 @@ fn requested_records(
 
     let reference = InterfaceSymbolReference::Local(owner);
     let all = |kind| owned_records(directory, &reference, kind);
-    let one = || one_owned_record(directory, &reference, kind);
+    let one = |kind| one_owned_record(directory, &reference, kind);
     let optional = |kind| optional_owned_record(directory, &reference, kind);
 
     let mut records = Vec::new();
@@ -166,14 +166,15 @@ fn requested_records(
         }
         Kind::Implementation => {
             records.extend(all(Kind::GenericConstraint).map(PendingRecord::Constraint));
-            records.push(PendingRecord::Implementation(one()?));
+            records.push(PendingRecord::GenericDeclaration(one(Kind::GenericDeclaration)?));
+            records.push(PendingRecord::Implementation(one(kind)?));
             records.extend(all(Kind::TargetProperty).map(PendingRecord::Target));
         }
         Kind::CallableSignature => {
-            records.push(PendingRecord::CallableSignature(one()?, owner));
+            records.push(PendingRecord::CallableSignature(one(kind)?, owner));
         }
         Kind::CallableContracts => {
-            records.push(PendingRecord::CallableContract(one()?, owner));
+            records.push(PendingRecord::CallableContract(one(kind)?, owner));
         }
         Kind::CallFacts => {
             records.extend(optional(kind)?.map(PendingRecord::CallFacts));
@@ -188,14 +189,14 @@ fn requested_records(
             records.extend(optional(kind)?.map(PendingRecord::GenericNeeds));
         }
         Kind::DeclaredType => {
-            records.push(PendingRecord::DeclaredType(one()?));
+            records.push(PendingRecord::DeclaredType(one(kind)?));
         }
         Kind::CallableParameterDefault => {
-            records.push(PendingRecord::CallableParameterDefault(one()?));
+            records.push(PendingRecord::CallableParameterDefault(one(kind)?));
         }
         // Validation pairs the definition of a predicate with its template.
         Kind::PredicateDefinition => {
-            records.push(PendingRecord::PredicateDefinition(one()?));
+            records.push(PendingRecord::PredicateDefinition(one(kind)?));
 
             records.extend(all(Kind::DeclarationTemplate).map(PendingRecord::DeclarationTemplate));
         }
@@ -210,8 +211,8 @@ fn requested_records(
         Kind::TargetProperty => {
             records.extend(all(kind).map(PendingRecord::Target));
         }
-        Kind::Abi => records.push(PendingRecord::Abi(one()?)),
-        Kind::Runtime => records.push(PendingRecord::Runtime(one()?)),
+        Kind::Abi => records.push(PendingRecord::Abi(one(kind)?)),
+        Kind::Runtime => records.push(PendingRecord::Runtime(one(kind)?)),
     }
 
     Ok(records)

@@ -23,15 +23,18 @@ impl super::super::Compilation {
 
         let semantic_values = self.semantic_value_store()?;
 
-        let participating = if decoded.states_choices() {
-            self.participating_implementations(cancellation)?
-        } else {
-            BTreeSet::new()
-        };
+        // Only the choices of generic instances depend on what participates.
+        let participation = decoded
+            .states_choices()
+            .then(|| self.participating_implementations(cancellation))
+            .transpose()?;
+
+        let nothing = BTreeSet::new();
+        let participating = participation.as_ref().map_or(&nothing, |set| set.value().identities());
 
         cancellation.check()?;
 
-        match decoded.intern(semantic_values, &resolver, &participating) {
+        match decoded.intern(semantic_values, &resolver, participating) {
             Ok(semantics) => Ok(DiagnosticResult::without_diagnostics(Some(semantics))),
             Err(error) => Ok(DiagnosticResult::new(None, semantic_content_diagnostics(error, input))),
         }

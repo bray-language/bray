@@ -4,10 +4,9 @@ use std::sync::Arc;
 use bray_bound_tree::CheckedTemplate;
 use bray_compiler_known::CompilerKnownDeclarationKey;
 use bray_symbols::{
-    AnySymbolId, CallableInstanceId, CheckedConstraint, ConstantTermId, ConstantValueId, GenericDeclarationTemplate,
-    GenericOwnerId, GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationInstanceId,
-    ImplementationSubject, ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError, SymbolKeyData,
-    TraitApplicationId, TypeId,
+    AnySymbolId, CallableInstanceId, ConstantTermId, ConstantValueId, GenericDeclarationTemplate, GenericOwnerId,
+    GenericSubstitutionId, GenericSubstitutionShapeError, ImplementationInstanceId, ImplementationSubject,
+    ImplementationSymbolId, SemanticValueStore, SemanticValueStoreError, SymbolKeyData, TraitApplicationId, TypeId,
 };
 
 use crate::{InterfaceSemanticRecordKind, InterfaceSemantics, InterfaceSymbolReference};
@@ -169,7 +168,7 @@ pub struct ImportedImplementation {
     pub(super) subject: ImplementationSubject,
     pub(super) trait_application: Option<TraitApplicationId>,
     pub(super) trait_conditions: Arc<[ImplementationInstanceId]>,
-    pub(super) constraints: Arc<[CheckedConstraint]>,
+    pub(super) generic: GenericDeclarationTemplate,
     pub(super) target_dependencies: Arc<[bray_symbols::TargetDependency]>,
 }
 
@@ -194,9 +193,9 @@ impl ImportedImplementation {
         &self.trait_conditions
     }
 
-    /// Returns the implementation's checked generic constraints.
-    pub fn constraints(&self) -> &[CheckedConstraint] {
-        &self.constraints
+    /// Returns the generic parameters and constraints that the implementation declares.
+    pub const fn generic(&self) -> &GenericDeclarationTemplate {
+        &self.generic
     }
 
     /// Returns the target semantics required by this implementation header.

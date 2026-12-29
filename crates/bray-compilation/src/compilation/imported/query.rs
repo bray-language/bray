@@ -1027,7 +1027,7 @@ pub(super) mod tests {
             panic!("exact implementation query must publish one header");
         };
 
-        assert_eq!(implementation.constraints().len(), 1);
+        assert_eq!(implementation.generic().constraints().len(), 1);
         assert_eq!(implementation.target_dependencies().len(), 1);
     }
 

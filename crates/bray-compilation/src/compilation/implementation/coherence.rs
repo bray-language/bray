@@ -9,10 +9,9 @@ use bray_diagnostics::{
     DiagnosticResult, DiagnosticType,
 };
 use bray_symbols::{
-    AnySymbolId, ImplementationCoherenceDomainKey, ImplementationParticipationKind, ImplementationSelectionCandidate,
-    ImplementationSymbolId, ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId,
-    ParticipatingImplementation, SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, TraitSymbolId,
-    diagnostic_symbol_kind,
+    AnySymbolId, ImplementationParticipationKind, ImplementationSelectionCandidate, ImplementationSymbolId,
+    ImportedSymbolSkeleton, MemberLookupResult, NamedTraitImplementationSymbolId, ParticipatingImplementation,
+    SemanticValueStore, SemanticValueStoreError, SymbolGraph, SymbolOrigin, TraitSymbolId, diagnostic_symbol_kind,
 };
 use bray_syntax::{ImplementationOverloadDeclarationSyntax, PathSyntax};
 
@@ -69,10 +68,7 @@ impl Compilation {
         &self,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Vec<[ImplementationSymbolId; 2]>>, FactQueryError> {
-        // The domain key independently retains the Arc-backed package identity.
-        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
-
-        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let participation = self.participating_implementations(cancellation)?;
 
         let traits = self.implemented_traits(cancellation)?;
         let values = self.semantic_value_store()?;
@@ -249,8 +245,7 @@ impl Compilation {
         candidates: &[ImplementationSelectionCandidate],
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticBag, FactQueryError> {
-        let domain = ImplementationCoherenceDomainKey::new(self.package_identity().clone());
-        let participation = self.implementation_participation_with_cancellation(domain, cancellation)?;
+        let participation = self.participating_implementations(cancellation)?;
         let index = self.implementation_header_index(definition, cancellation)?;
         let values = self.semantic_value_store()?;
         let symbols = self.symbol_graph()?;
