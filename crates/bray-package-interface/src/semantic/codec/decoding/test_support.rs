@@ -83,12 +83,10 @@ pub(super) fn record_range(payload: &[u8], table_index: usize, record_index: usi
         panic!("test record index must exist");
     }
 
-    let payload_start = directory_start + count * 8;
-    let entry = directory_start + record_index * 8;
-    let offset = read_u32(payload, entry) as usize;
-    let length = read_u32(payload, entry + 4) as usize;
+    let payload_start = directory_start + count * 4;
+    let end = |count| payload_start + end_of_first(payload, directory_start, count);
 
-    payload_start + offset..payload_start + offset + length
+    end(record_index)..end(record_index + 1)
 }
 
 pub(super) fn record_range_with_local_owner(
@@ -115,7 +113,7 @@ pub(super) fn append_record(payload: &mut Vec<u8>, table_index: usize, record: &
 
     let (count, directory_start) = table_count(payload, table.start);
 
-    let payload_start = directory_start + count * 8;
+    let payload_start = directory_start + count * 4;
     let payload_length = table.end - payload_start;
 
     let mut encoder = WireEncoder::new();
@@ -127,14 +125,8 @@ pub(super) fn append_record(payload: &mut Vec<u8>, table_index: usize, record: &
     replacement.extend_from_slice(&payload[directory_start..payload_start]);
 
     replacement.extend_from_slice(
-        &u32::try_from(payload_length)
+        &u32::try_from(payload_length + record.len())
             .unwrap_or_else(|_| panic!("test table length must fit the wire format"))
-            .to_le_bytes(),
-    );
-
-    replacement.extend_from_slice(
-        &u32::try_from(record.len())
-            .unwrap_or_else(|_| panic!("test record length must fit the wire format"))
             .to_le_bytes(),
     );
 
@@ -153,9 +145,9 @@ pub(super) fn record_directory_entry(payload: &[u8], table_index: usize, record_
         panic!("test record index must exist");
     }
 
-    let start = directory_start + record_index * 8;
+    let start = directory_start + record_index * 4;
 
-    start..start + 8
+    start..start + 4
 }
 
 fn table_range(payload: &[u8], table_index: usize) -> Range<usize> {
@@ -164,17 +156,7 @@ fn table_range(payload: &[u8], table_index: usize) -> Range<usize> {
     for current_table in 0..=table_index {
         let (count, directory_start) = table_count(payload, table_start);
 
-        let payload_start = directory_start + count * 8;
-
-        let payload_length = if count == 0 {
-            0
-        } else {
-            let last = directory_start + (count - 1) * 8;
-
-            read_u32(payload, last) as usize + read_u32(payload, last + 4) as usize
-        };
-
-        let table_end = payload_start + payload_length;
+        let table_end = directory_start + count * 4 + end_of_first(payload, directory_start, count);
 
         if current_table == table_index {
             return table_start..table_end;
@@ -195,6 +177,14 @@ fn table_count(payload: &[u8], table_start: usize) -> (usize, usize) {
         .unwrap_or_else(|_| panic!("test record framing must be complete"));
 
     (count as usize, table_start + reader.position())
+}
+
+/// Returns where the first `count` records of a table end.
+fn end_of_first(payload: &[u8], directory_start: usize, count: usize) -> usize {
+    match count {
+        0 => 0,
+        _ => read_u32(payload, directory_start + (count - 1) * 4) as usize,
+    }
 }
 
 fn read_u32(bytes: &[u8], offset: usize) -> u32 {

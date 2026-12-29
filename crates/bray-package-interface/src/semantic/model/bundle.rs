@@ -10,6 +10,7 @@ use super::{
     InterfaceTraitApplication, InterfaceTraitRefinement, InterfaceType, InterfaceTypeRepresentation,
     InterfaceTypeRequirements,
 };
+use crate::InterfaceSymbolReference;
 
 /// Complete immutable semantic record tables ready for package-interface encoding.
 #[derive(Clone, Debug, Default, Eq, Hash, PartialEq)]
@@ -320,217 +321,95 @@ impl InterfaceSemantics {
 
     /// Returns the canonical symbol-record directory.
     pub fn semantic_directory(&self) -> Arc<[InterfaceSemanticRecord]> {
-        // References retain Arc-backed external keys so directory ownership stays shallow.
-        let constraints = self
-            .constraints
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::GenericConstraint,
-                section: crate::InterfaceSectionTag::Contracts,
-                record: checked_record(index),
-            });
+        use InterfaceSemanticRecordKind as Kind;
 
-        let callable_contracts =
-            self.callable_contracts
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
-                    kind: InterfaceSemanticRecordKind::CallableContracts,
-                    section: crate::InterfaceSectionTag::Contracts,
-                    record: checked_record(index),
-                });
+        let mut entries = Vec::new();
 
-        let call_facts = self
-            .call_facts
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::CallFacts,
-                section: crate::InterfaceSectionTag::Contracts,
-                record: checked_record(index),
-            });
+        add_directory_entries(&mut entries, Kind::GenericConstraint, &self.constraints, |record| {
+            record.owner.clone()
+        });
 
-        let type_requirements =
-            self.type_requirements
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
-                    kind: InterfaceSemanticRecordKind::TypeRequirements,
-                    section: crate::InterfaceSectionTag::Contracts,
-                    record: checked_record(index),
-                });
+        add_directory_entries(&mut entries, Kind::CallableContracts, &self.callable_contracts, |record| {
+            record.owner.clone()
+        });
 
-        let trait_refinements =
-            self.trait_refinements
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
-                    kind: InterfaceSemanticRecordKind::TraitRefinement,
-                    section: crate::InterfaceSectionTag::Contracts,
-                    record: checked_record(index),
-                });
+        add_directory_entries(&mut entries, Kind::CallFacts, &self.call_facts, |record| record.owner.clone());
 
-        let generic_needs = self
-            .generic_needs
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::GenericNeeds,
-                section: crate::InterfaceSectionTag::Contracts,
-                record: checked_record(index),
-            });
+        add_directory_entries(&mut entries, Kind::TypeRequirements, &self.type_requirements, |record| {
+            record.owner.clone()
+        });
 
-        let callable_signatures =
-            self.callable_signatures
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
-                    kind: InterfaceSemanticRecordKind::CallableSignature,
-                    section: crate::InterfaceSectionTag::DeclarationSemantics,
-                    record: checked_record(index),
-                });
+        add_directory_entries(&mut entries, Kind::TraitRefinement, &self.trait_refinements, |record| {
+            record.owner.clone()
+        });
 
-        let generic_declarations =
-            self.generic_declarations
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner.clone(),
-                    kind: InterfaceSemanticRecordKind::GenericDeclaration,
-                    section: crate::InterfaceSectionTag::DeclarationSemantics,
-                    record: checked_record(index),
-                });
+        add_directory_entries(&mut entries, Kind::GenericNeeds, &self.generic_needs, |record| {
+            record.owner.clone()
+        });
 
-        let callable_parameter_defaults =
-            self.callable_parameter_defaults
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.parameter.clone(),
-                    kind: InterfaceSemanticRecordKind::CallableParameterDefault,
-                    section: crate::InterfaceSectionTag::DeclarationSemantics,
-                    record: checked_record(index),
-                });
+        add_directory_entries(&mut entries, Kind::CallableSignature, &self.callable_signatures, |record| {
+            record.owner.clone()
+        });
 
-        let predicate_definitions =
-            self.predicate_definitions
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.signature().owner(),
-                    kind: InterfaceSemanticRecordKind::PredicateDefinition,
-                    section: crate::InterfaceSectionTag::DeclarationSemantics,
-                    record: checked_record(index),
-                });
+        add_directory_entries(&mut entries, Kind::GenericDeclaration, &self.generic_declarations, |record| {
+            record.owner.clone()
+        });
 
-        let type_representations =
-            self.type_representations
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.subject(),
-                    kind: InterfaceSemanticRecordKind::TypeRepresentation,
-                    section: crate::InterfaceSectionTag::DeclarationSemantics,
-                    record: checked_record(index),
-                });
+        add_directory_entries(
+            &mut entries,
+            Kind::CallableParameterDefault,
+            &self.callable_parameter_defaults,
+            |record| record.parameter.clone(),
+        );
 
-        let declared_types = self
-            .declared_types
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::DeclaredType,
-                section: crate::InterfaceSectionTag::DeclarationSemantics,
-                record: checked_record(index),
-            });
+        add_directory_entries(&mut entries, Kind::PredicateDefinition, &self.predicate_definitions, |record| {
+            record.signature().owner()
+        });
 
-        let declaration_templates =
-            self.declaration_templates
-                .iter()
-                .enumerate()
-                .map(|(index, record)| InterfaceSemanticRecord {
-                    owner: record.owner().clone(),
-                    kind: InterfaceSemanticRecordKind::DeclarationTemplate,
-                    section: crate::InterfaceSectionTag::DeclarationTemplates,
-                    record: checked_record(index),
-                });
+        add_directory_entries(&mut entries, Kind::TypeRepresentation, &self.type_representations, |record| {
+            record.subject()
+        });
 
-        let implementations = self
-            .implementations
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.implementation.clone(),
-                kind: InterfaceSemanticRecordKind::Implementation,
-                section: crate::InterfaceSectionTag::Implementations,
-                record: checked_record(index),
-            });
+        add_directory_entries(&mut entries, Kind::DeclaredType, &self.declared_types, |record| {
+            record.owner.clone()
+        });
 
-        let targets = self
-            .target_dependencies
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::TargetProperty,
-                section: crate::InterfaceSectionTag::TargetDependencies,
-                record: checked_record(index),
-            });
+        add_directory_entries(&mut entries, Kind::DeclarationTemplate, &self.declaration_templates, |record| {
+            record.owner().clone()
+        });
 
-        let abis = self
-            .abi_dependencies
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.symbol.clone(),
-                kind: InterfaceSemanticRecordKind::Abi,
-                section: crate::InterfaceSectionTag::TargetDependencies,
-                record: checked_record(index),
-            });
+        add_directory_entries(&mut entries, Kind::Implementation, &self.implementations, |record| {
+            record.implementation.clone()
+        });
 
-        let runtime = self
-            .runtime_requirements
-            .iter()
-            .enumerate()
-            .map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::Runtime,
-                section: crate::InterfaceSectionTag::TargetDependencies,
-                record: checked_record(index),
-            });
+        add_directory_entries(&mut entries, Kind::TargetProperty, &self.target_dependencies, |record| {
+            record.owner.clone()
+        });
 
-        let mut entries: Vec<_> = constraints
-            .chain(callable_contracts)
-            .chain(call_facts)
-            .chain(type_requirements)
-            .chain(trait_refinements)
-            .chain(generic_needs)
-            .chain(callable_signatures)
-            .chain(generic_declarations)
-            .chain(callable_parameter_defaults)
-            .chain(predicate_definitions)
-            .chain(declared_types)
-            .chain(type_representations)
-            .chain(declaration_templates)
-            .chain(implementations)
-            .chain(targets)
-            .chain(abis)
-            .chain(runtime)
-            .collect();
+        add_directory_entries(&mut entries, Kind::Abi, &self.abi_dependencies, |record| record.symbol.clone());
+
+        add_directory_entries(&mut entries, Kind::Runtime, &self.runtime_requirements, |record| {
+            record.owner.clone()
+        });
 
         entries.sort();
 
         entries.into()
     }
+}
+
+fn add_directory_entries<T>(
+    entries: &mut Vec<InterfaceSemanticRecord>,
+    kind: InterfaceSemanticRecordKind,
+    records: &[T],
+    owner: impl Fn(&T) -> InterfaceSymbolReference,
+) {
+    // References retain Arc-backed external keys so directory ownership stays shallow.
+    entries.extend(records.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
+        owner: owner(record),
+        kind,
+        record: checked_record(index),
+    }));
 }
 
 fn checked_record(index: usize) -> u32 {
