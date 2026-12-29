@@ -699,7 +699,7 @@
     },
     {
       "name": "MirAggregateKind",
-      "variants": ["Tuple", "Array", "RepeatedArray", "NullablePresent", "Range"],
+      "variants": ["Tuple", "Array", "RepeatedArray", "NullablePresent"],
       "production": {
         "path": "crates/bray-codegen-llvm/src/translation/unit/construction.rs",
         "item": "UnitTranslator::translate_aggregate"
