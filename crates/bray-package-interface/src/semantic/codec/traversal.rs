@@ -692,7 +692,6 @@ mod tests {
         let static_reference = InterfaceStaticReference::closed(StaticInstanceKey::new(
             symbol(4),
             InterfaceGenericSubstitutionId::new(3),
-            [],
             bray_target::TargetIdentity::try_new("x86_64-unknown-linux-gnu").expect("the fixture names a known target"),
         ));
 

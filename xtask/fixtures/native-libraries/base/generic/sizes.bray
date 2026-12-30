@@ -1,5 +1,10 @@
 module sizes;
 
+using core.atomic.Atomic;
+using core.atomic.initialize;
+using core.atomic.load;
+using core.atomic.store;
+
 trait Measured
 {
     const SIZE: usize;
@@ -326,4 +331,25 @@ func packed_prices<T>() -> usize
     with(T: Measured)
 {
     return current_price<Packed<T>>() * 10 + current_price<Packed<Text>>();
+}
+
+static LAST_PRICE<T>: core.atomic.Atomic<usize>
+    with(T: Priced) = core.atomic.initialize<usize>(T(Priced).PRICE);
+
+// Both name the same static for `Packed<Text>`.
+func raise_price<T>() -> usize
+    with(T: Priced)
+{
+    let price: usize = core.atomic.load<usize, 0>(&LAST_PRICE<Packed<Text>>);
+
+    core.atomic.store<usize, 0>(&LAST_PRICE<T>, price + 1);
+
+    return core.atomic.load<usize, 0>(&LAST_PRICE<Packed<Text>>);
+}
+
+func last_prices() -> usize
+{
+    let raised: usize = raise_price<Packed<Text>>();
+
+    return raised * 10 + core.atomic.load<usize, 0>(&LAST_PRICE<Packed<Text>>);
 }

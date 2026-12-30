@@ -340,14 +340,6 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
 
                 self.wire.write_bytes(&target_identity.finalize());
             }
-
-            let witnesses = reference.selected_witnesses();
-
-            write_count(&mut self.wire, witnesses.len());
-
-            for witness in witnesses {
-                self.implementation(*witness)?;
-            }
         }
 
         Ok(())

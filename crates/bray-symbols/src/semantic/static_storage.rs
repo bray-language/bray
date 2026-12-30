@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use bray_base::{shared_slice, sorted_unique_shared_slice};
+use bray_base::sorted_unique_shared_slice;
 use bray_target::TargetIdentity;
 
 use crate::{
-    GenericSubstitutionId, IdMap, ImplementationInstanceId, SemanticDecoder, SemanticIds, SemanticValue,
-    SemanticVisitor, StaticSymbolId, SymbolIds, TypeExpressionTemplate,
+    GenericSubstitutionId, IdMap, SemanticDecoder, SemanticIds, SemanticValue, SemanticVisitor, StaticSymbolId,
+    SymbolIds, TypeExpressionTemplate,
 };
 
 /// The owner domain of one static declaration instance.
@@ -71,11 +71,6 @@ impl StaticReferenceSelection {
     /// Returns the exact open or closed substitution.
     pub const fn substitution(&self) -> GenericSubstitutionId {
         self.instance.substitution
-    }
-
-    /// Returns the implementation choices retained by this exact selected reference.
-    pub fn selected_witnesses(&self) -> &[ImplementationInstanceId] {
-        &self.instance.selected_witnesses
     }
 
     /// Whether these references can select the same closed instance.
@@ -188,24 +183,18 @@ impl StaticInstanceTemplate {
 pub struct StaticInstanceKey<I: SemanticIds = SymbolIds> {
     declaration: I::Symbol<StaticSymbolId>,
     substitution: I::Substitution,
-    selected_witnesses: Arc<[I::ImplementationInstance]>,
     target: TargetIdentity,
 }
 
 impl<I: SemanticIds> StaticInstanceKey<I> {
-    /// Creates an identity from its exact semantic inputs, with witnesses in requirement order.
-    pub fn new(
+    /// Creates an identity from its exact semantic inputs. The substitution also states which implementations satisfy the
+    /// constraints of the declaration.
+    pub const fn new(
         declaration: I::Symbol<StaticSymbolId>,
         substitution: I::Substitution,
-        selected_witnesses: impl IntoIterator<Item = I::ImplementationInstance>,
         target: TargetIdentity,
     ) -> Self {
-        Self {
-            declaration,
-            substitution,
-            selected_witnesses: shared_slice(selected_witnesses),
-            target,
-        }
+        Self { declaration, substitution, target }
     }
 
     /// Returns the instantiated static declaration.
@@ -223,11 +212,6 @@ impl StaticInstanceKey {
     /// Returns the exact normalized substitution.
     pub const fn substitution(&self) -> GenericSubstitutionId {
         self.substitution
-    }
-
-    /// Returns the exact selected implementations in requirement order.
-    pub fn selected_witnesses(&self) -> &[ImplementationInstanceId] {
-        &self.selected_witnesses
     }
 
     /// Returns the selected target-profile identity.

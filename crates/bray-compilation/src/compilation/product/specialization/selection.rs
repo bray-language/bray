@@ -33,30 +33,15 @@ impl Compilation {
     ) -> Result<ConcreteStaticSelection, CodegenPreparationError> {
         let declaration = reference.template().declaration();
 
-        let (substitution, witnesses) = if reference.closed_instance().is_some() {
-            (reference.substitution(), reference.selected_witnesses().to_vec())
+        let substitution = if reference.closed_instance().is_some() {
+            reference.substitution()
         } else {
-            let mut arguments = self.instance_arguments(owner, cancellation)?;
-
-            let selected_witnesses = match owner.static_instance() {
-                Some(own)
-                    if reference.selected_witnesses().is_empty() && own.template().declaration() == declaration =>
-                {
-                    own.selected_witnesses()
-                }
-                _ => reference.selected_witnesses(),
-            };
-
-            let witnesses = selected_witnesses
-                .iter()
-                .map(|witness| self.realize_codegen_witness(arguments.implementation(*witness)?))
-                .collect::<Result<_, CodegenPreparationError>>()?;
-
-            (arguments.substitution(reference.substitution())?, witnesses)
+            self.instance_arguments(owner, cancellation)?
+                .substitution(reference.substitution())?
         };
 
         let substitution = self.realize_codegen_substitution(substitution)?;
-        let instance = StaticInstanceKey::new(declaration, substitution, witnesses, reference.target().clone());
+        let instance = StaticInstanceKey::new(declaration, substitution, reference.target().clone());
         let specialization = self.codegen_specialization(substitution)?;
 
         Ok((instance, specialization))

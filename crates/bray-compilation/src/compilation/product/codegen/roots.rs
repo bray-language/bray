@@ -319,7 +319,7 @@ impl Compilation {
 
         let substitution = empty_substitution(binding_context.semantic_values(), AnySymbolId::Static(declaration))?;
 
-        let (witnesses, diagnostics) = self.static_instance_witnesses(
+        let diagnostics = self.static_instance_diagnostics(
             declaration,
             substitution,
             cancellation,
@@ -331,12 +331,8 @@ impl Compilation {
             return Err(super::super::super::CodegenPreparationError::Diagnostics(diagnostics).into());
         }
 
-        let instance = bray_symbols::StaticInstanceKey::new(
-            declaration,
-            substitution,
-            witnesses.iter().copied(),
-            target.profile().identity().clone(),
-        );
+        let instance =
+            bray_symbols::StaticInstanceKey::new(declaration, substitution, target.profile().identity().clone());
 
         let specialization = self.codegen_specialization(substitution)?;
 

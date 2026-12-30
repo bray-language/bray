@@ -754,17 +754,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
             tag @ (8 | 9) => {
                 let declaration = self.exact_symbol::<bray_symbols::StaticSymbolId>()?;
                 let substitution = self.substitution()?;
-                let witness_count = self.count(ExecutableTemplateField::WitnessCount)?;
-                let mut witnesses = self.items(witness_count)?;
-
-                for _ in 0..witness_count {
-                    witnesses.push(self.implementation()?);
-                }
 
                 let reference = bray_symbols::StaticReferenceSelection::open(bray_symbols::StaticInstanceKey::new(
                     declaration,
                     substitution,
-                    witnesses,
                     self.target.clone(),
                 ));
 
