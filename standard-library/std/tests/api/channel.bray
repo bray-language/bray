@@ -151,16 +151,14 @@ internal func queued(pos receiver: &std.channel.Receiver<i32>, sends: bool) -> u
 
     let channel = state.get();
 
-    let queue = if sends
+    return if sends
     {
-        yield &channel.send_waiters;
+        yield channel.send_waiters.entries.length();
     }
     else
     {
-        yield &channel.receive_waiters;
+        yield channel.receive_waiters.entries.length();
     };
-
-    return queue.entries.length() - queue.head;
 }
 
 @test
@@ -387,6 +385,118 @@ async func waiting_sends_continue_in_their_order()
         std.testing.assert_equal(&std.testing.assert_present<i32>(await receiver.receive()), &3);
         std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await first.join());
         std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await third.join());
+    }
+}
+
+@test
+async func waiting_receives_and_sends_pair_up_without_slots()
+{
+    let (sender, receiver) = std.channel.bounded<i32>(capacity = 0);
+    let first = receiver.receive().start();
+    let second = receiver.receive().start();
+
+    while internal waiting_receives(&receiver) < 2
+    {
+        await std.task.yield_now();
+    }
+
+    let one = sender.send(5).start();
+    let two = sender.send(7).start();
+
+    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await one.join());
+    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await two.join());
+
+    let received = std.testing.assert_present<i32>(try await first.join()) + std.testing.assert_present<i32>(
+        try await second.join()
+    );
+
+    std.testing.assert_equal(&received, &12);
+}
+
+@test
+async func a_receive_sends_the_message_of_the_first_waiting_sender()
+{
+    let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
+
+    std.testing.assert_ok<unit, std.channel.SendNowError<i32>>(sender.send_now(1));
+
+    let waiting = sender.send(2).start();
+
+    while internal waiting_sends(&receiver) < 1
+    {
+        await std.task.yield_now();
+    }
+
+    // The second message arrives without a turn of the waiting task.
+    std.testing.assert_equal(&std.testing.assert_present<i32>(receiver.try_receive()), &1);
+
+    std.testing.assert_equal(&std.testing.assert_present<i32>(receiver.try_receive()), &2);
+    std.testing.assert_equal(&(internal waiting_sends(&receiver)), &0);
+    std.testing.assert_ok<unit, std.channel.SendNowError<i32>>(sender.send_now(3));
+    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await waiting.join());
+    std.testing.assert_equal(&std.testing.assert_present<i32>(receiver.try_receive()), &3);
+}
+
+@test
+async func a_waiting_send_outlasts_the_end_of_another_sender()
+{
+    let (sender, receiver) = std.channel.bounded<i32>(capacity = 1);
+    let other = sender.duplicate();
+
+    std.testing.assert_ok<unit, std.channel.SendNowError<i32>>(sender.send_now(1));
+
+    let waiting = sender.send(2).start();
+
+    while internal waiting_sends(&receiver) < 1
+    {
+        await std.task.yield_now();
+    }
+
+    other.close();
+
+    for _ in 0..8
+    {
+        await std.task.yield_now();
+    }
+
+    std.testing.assert_equal(&std.testing.assert_present<i32>(receiver.try_receive()), &1);
+    std.testing.assert_equal(&std.testing.assert_present<i32>(await receiver.receive()), &2);
+    std.testing.assert_ok<unit, std.channel.SendError<i32>>(try await waiting.join());
+}
+
+@test
+async func waiting_sends_get_their_messages_back_when_the_receiver_ends()
+{
+    for capacity in 0 as usize..2
+    {
+        let (sender, receiver) = std.channel.bounded<i32>(capacity = capacity);
+
+        for _ in 0..capacity
+        {
+            std.testing.assert_ok<unit, std.channel.SendNowError<i32>>(sender.send_now(0));
+        }
+
+        let first = sender.send(1).start();
+        let second = sender.send(2).start();
+
+        while internal waiting_sends(&receiver) < 2
+        {
+            await std.task.yield_now();
+        }
+
+        receiver.close();
+
+        let mut expected: i32 = 1;
+
+        for result in [try await first.join(), try await second.join()]
+        {
+            match std.testing.assert_error<unit, std.channel.SendError<i32>>(result)
+            {
+                case Closed(message) { assert(message == expected); }
+            }
+
+            expected += 1;
+        }
     }
 }
 

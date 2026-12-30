@@ -15,31 +15,12 @@ internal struct ChannelState<T>
     mut storage: std.memory.SlotBuffer<T, std.collection.ring.Ring>;
     capacity: usize;
     mut receiver_open: bool;
-    mut rendezvous_ticket: usize?;
-    mut send_waiters: WaitQueue;
-    mut receive_waiters: WaitQueue;
+    // Without a free slot, a send waits with its message. Such a message is still the sender's.
+    mut send_waiters: WaitQueue<T>;
+    mut receive_waiters: WaitQueue<unit>;
 
-    // Wakes every waiting send and receive, so that each one checks the channel again.
-    trusted mut func wake_waiters()
-    {
-        self.send_waiters.wake_all();
-        self.receive_waiters.wake_all();
-    }
-
-    // Wakes the first send and the first receive that wait, after a message came or went. The others can't continue
-    // before these leave the queue. An operation that is cancelled and an end of the channel wake all of them instead.
-    trusted mut func wake_next()
-    {
-        if self.send_can_commit() || self.send_waiters.is_completed()
-        {
-            self.send_waiters.wake_head();
-        }
-
-        // Without a message, a receive can still continue when no sender is left.
-        self.receive_waiters.wake_head();
-    }
-
-    func send_can_commit() -> bool
+    // Returns whether a send without waiting senders before it can store its message.
+    func has_room() -> bool
     {
         if self.capacity == 0
         {
@@ -49,28 +30,10 @@ internal struct ChannelState<T>
         return self.storage.occupancy.count < self.capacity;
     }
 
-    func rendezvous_belongs_to(pos ticket: usize) -> bool
+    // Returns whether a receive can take a message. Without slots, it takes the one of the first waiting sender.
+    func has_message() -> bool
     {
-        return match self.rendezvous_ticket
-        {
-            case ?committed { yield committed == ticket; }
-            case none { yield false; }
-        };
-    }
-
-    trusted mut func take_committed_rendezvous(pos ticket: usize) -> T
-        requires(trusted std.channel.owner.valid(&self.instance))
-        ensures(trusted std.channel.owner.valid(&self.instance))
-    {
-        if !self.rendezvous_belongs_to(ticket)
-        {
-            panic("channel rendezvous ticket is not committed");
-        }
-
-        self.rendezvous_ticket = none;
-        self.send_waiters.pop_head();
-
-        return trusted self.take_message();
+        return self.storage.occupancy.count > 0 || !self.send_waiters.is_empty();
     }
 
     trusted mut func store_message(pos pending: &mut PendingValue<T>)
@@ -84,35 +47,40 @@ internal struct ChannelState<T>
         }
 
         internal std.collection.ring.store_back<T>(&mut self.storage, pending.take());
+        self.receive_waiters.wake_head();
     }
 
+    // Takes the first message. The first waiting sender then sends its message into the free slot.
     trusted mut func take_message() -> T
         requires(trusted std.channel.owner.valid(&self.instance))
         ensures(trusted std.channel.owner.valid(&self.instance))
     {
-        if self.storage.occupancy.count == 0
+        let message: T = if self.storage.occupancy.count == 0
         {
-            panic("channel has no message to take");
-        }
-
-        return internal std.collection.ring.take_front<T>(&mut self.storage);
-    }
-
-    trusted mut func take_received_message() -> T
-        requires(trusted std.channel.owner.valid(&self.instance))
-        ensures(trusted std.channel.owner.valid(&self.instance))
-    {
-        match self.rendezvous_ticket
-        {
-            case ?ticket
+            yield match consume self.send_waiters.complete_head()
             {
-                self.send_waiters.complete_head(ticket);
-                self.rendezvous_ticket = none;
+                case ?waiting { yield waiting; }
+                case none { panic("channel has no message to take"); }
+            };
+        }
+        else
+        {
+            yield internal std.collection.ring.take_front<T>(&mut self.storage);
+        };
+
+        if self.capacity != 0
+        {
+            match consume self.send_waiters.complete_head()
+            {
+                case ?waiting { internal std.collection.ring.store_back<T>(&mut self.storage, waiting); }
+                case none {}
             }
-            case none {}
         }
 
-        return trusted self.take_message();
+        // The next receive can only continue when the first one has left the queue.
+        self.receive_waiters.wake_head();
+
+        return message;
     }
 }
 
