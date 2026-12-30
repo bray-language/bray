@@ -141,7 +141,7 @@ impl Isolations<'_, '_> {
     fn names_changes(&self, contents: &ExecutionCondition) -> bool {
         let (base, parts) = overlay(contents);
 
-        self.way_from(base, WayBack::default()).is_some()
+        self.way_from(base, WayBack::to_everything()).is_some()
             && parts.iter().all(|(part, held)| {
                 let target = self
                     .part_type(*part, base)

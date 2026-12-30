@@ -464,9 +464,9 @@ impl<'body> TermAnalysis<'body> {
 
     /// Returns the term of a move path where a block's predecessors leave it different terms.
     ///
-    /// Where the terms differ only in parts that the body names, the rest keeps its term. Otherwise the whole gets a new
-    /// name, and the parts on which both agree keep their terms. A place that only some paths leave a value in gets a new
-    /// name too, which names that value where there is one.
+    /// Where the terms differ only in parts that aren't elements, or in elements that a path names, the rest keeps its
+    /// term. Otherwise the whole gets a new name, and the parts on which both agree keep their terms. A place that only
+    /// some paths leave a value in gets a new name too, which names that value where there is one.
     fn join_path(
         &self,
         block: MirBlockId,
@@ -501,10 +501,13 @@ impl<'body> TermAnalysis<'body> {
             .map(|part| (part, part_of(current, part), part_of(incoming, part)))
             .collect::<Vec<_>>();
 
+        // Proofs about several elements that change together find them by the name of the whole.
         let keeps_base = base == incoming_base
-            && parts
-                .iter()
-                .all(|(part, current, incoming)| current == incoming || children.contains_key(part));
+            && parts.iter().all(|(part, current, incoming)| {
+                current == incoming
+                    || children.contains_key(part)
+                    || !matches!(part, StorageProjection::ElementFromStart(_) | StorageProjection::AnyElement)
+            });
 
         let base = if keeps_base {
             base
@@ -516,7 +519,11 @@ impl<'body> TermAnalysis<'body> {
             let term = if current == incoming {
                 current
             } else if *base != joined {
-                self.join_path(block, children[&part], &current, &incoming)
+                match children.get(&part) {
+                    Some(child) => self.join_path(block, *child, &current, &incoming),
+                    // The body doesn't name the part, so what the whole is here says what the part is.
+                    None => part_of(&joined, part),
+                }
             } else {
                 // The new name of the whole already says what the part is.
                 return None;

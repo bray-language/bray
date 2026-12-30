@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
+use bray_ir::{
+    MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirStorage, MirStorageId, MirUnit,
+};
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
 use super::callees::{KnownCallees, conditions_read, over_inputs};
@@ -129,6 +131,11 @@ impl BodyTypes {
 
         for block in unit.blocks() {
             block.terminator().kind().for_each_place_effect(&mut visit);
+        }
+
+        // Only the address of a pointer to what a box owns names that part of the box.
+        for address in unit.storages().iter().filter_map(MirStorage::addresses) {
+            visit(address.storage(), address.projections(), MirPlaceEffect::Read);
         }
 
         // Only a type that requires something makes a proof look into the parts of a new value.

@@ -320,9 +320,16 @@ pub(super) struct WayBack {
     /// The type of the reference that the place itself holds. The term of the place stands for its target, which the way
     /// doesn't lead to.
     held: Option<TypeId>,
+    /// Whether the way goes on to what the references in the place lead to.
+    reaches_further: bool,
 }
 
 impl WayBack {
+    /// The way to a place and to everything that it leads to.
+    pub(super) fn to_everything() -> Self {
+        Self { reaches_further: true, ..Self::default() }
+    }
+
     /// The way to a place that holds a value of a type.
     pub(super) fn to_holder(ty: TypeId) -> Self {
         Self { held: Some(ty), ..Self::default() }
@@ -332,9 +339,9 @@ impl WayBack {
         self.steps.is_empty() && self.held == Some(ty)
     }
 
-    /// Whether the way leads through a reference, a raw pointer or a box so far.
+    /// Whether the way leads through a reference, a raw pointer or a box so far, or goes on through one after the place.
     fn leads_on(&self) -> bool {
-        self.steps.contains(&AccessPathStep::Target)
+        self.reaches_further || self.steps.contains(&AccessPathStep::Target)
     }
 
     fn leave_reference(&mut self, is_shared: bool) {

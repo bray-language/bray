@@ -674,6 +674,7 @@ const LINKED: &str = r#"
     struct Entry { mut link: &Node; }
     struct Slot { mut leaf: (&mut Leaf)?; }
     struct Row { mut leaves: [&mut Leaf; 2]; }
+    struct Boxed { mut leaves: box Leaves; }
 
     func add(pos count: &core.atomic.Atomic<usize>) writes(count)
     {
@@ -694,6 +695,9 @@ const LINKED: &str = r#"
     func replace_any(pos leaves: &mut Leaves, pos other: &mut Leaf) writes(leaves) { leaves.a = other; }
     func set_all(pos leaves: &mut Leaves) writes(leaves) { leaves.a.c = 1; leaves.b.c = 1; }
     func set_held(pos place: &mut &mut Leaf) writes(place) { place.c = 1; }
+    func set_some(pos leaves: &mut [&mut Leaf]) writes(leaves) { if leaves.length() > 0 { leaves[0].c = 1; } }
+    func replace_boxed(pos boxed: &mut Boxed, pos other: &mut Leaf) writes(boxed.leaves) { boxed.leaves.a = other; }
+    func set_boxed(pos boxed: &mut Boxed) writes(boxed.leaves.a.*) { boxed.leaves.a.c = 1; }
 
     async func wait_linked(pos node: &Node) writes(node.link.count, static, external) { add(node.link.count); }
     async func wait_value(pos node: Node) writes(node.link.count, static, external) { add(node.link.count); }
@@ -757,6 +761,17 @@ fn a_body_reaches_a_named_part_through_a_copied_or_borrowed_way() {
             set_leaf(leaves.b);
         }",
         "func f(pos slot: &mut Slot) writes(slot.leaf) { if let ?leaf = slot.leaf { set_leaf(leaf); } }",
+        "func f(pos leaves: &mut Leaves, pos other: &mut Leaf, replaces: bool) writes(leaves)
+        {
+            if replaces { replace_first(leaves, other); }
+            set_leaf(leaves.b);
+        }",
+        "func f(pos boxed: &mut Boxed) writes(boxed.leaves.a.*) { set_boxed(boxed); set_boxed(boxed); }",
+        "func f(pos boxed: &mut Boxed, pos other: &mut Leaf) writes(boxed.leaves, other)
+        {
+            replace_boxed(boxed, other);
+            set_boxed(boxed);
+        }",
     ];
 
     for body in bodies {
@@ -945,6 +960,46 @@ fn a_way_that_leads_elsewhere_reaches_no_named_part() {
                 leaves.a.c = 1;
             }",
             "leaves.a.c = 1",
+        ),
+        (
+            "func f(pos leaves: &mut Leaves, pos other: &mut Leaf, replaces: bool) writes(leaves)
+            {
+                if replaces { replace_first(leaves, other); }
+                set_leaf(leaves.a);
+            }",
+            "set_leaf(leaves.a)",
+        ),
+        (
+            "func f(pos leaves: &mut [&mut Leaf; 2], pos other: &mut Leaf) writes(leaves)
+            {
+                leaves[0] = other;
+                set_some(&mut leaves[0..2]);
+            }",
+            "set_some(&mut leaves[0..2])",
+        ),
+        (
+            "func f(pos all: &mut [Leaves; 2], pos other: &mut Leaf, index: usize) requires(index < 2) writes(all)
+            {
+                all[0].a = other;
+                set_all(&mut all[index]);
+            }",
+            "set_all(&mut all[index])",
+        ),
+        (
+            "func f(pos boxed: &mut Boxed, pos other: &mut Leaf) writes(boxed.leaves)
+            {
+                replace_boxed(boxed, other);
+                boxed.leaves.a.c = 1;
+            }",
+            "boxed.leaves.a.c = 1",
+        ),
+        (
+            "func f(pos boxed: &mut Boxed, pos other: &mut Leaf) writes(boxed.leaves)
+            {
+                replace_boxed(boxed, other);
+                set_boxed(boxed);
+            }",
+            "set_boxed(boxed)",
         ),
     ];
 
