@@ -490,100 +490,40 @@ mod tests {
     }
 
     #[test]
-    fn protected_callbacks_pack_returns_and_restore_logical_records_on_every_target() {
-        use crate::native::core::{
-            frame_operation_type, frame_progress_type, frame_state_type, invoke_function, return_frame_result,
-            return_frame_state,
-        };
-
-        use bray_codegen::CodegenSymbolKey;
-        use bray_runtime_interface::{ProtectedAsyncFrameId, ProtectedFrameOperation};
+    fn frame_operations_receive_their_progress_first_on_every_target() {
+        use crate::native::core::frame_operation_type;
+        use bray_runtime_interface::ProtectedFrameOperation;
 
         let context = Context::create();
+        let progress = context.ptr_type(inkwell::AddressSpace::default());
+        let word = context.i64_type();
 
         for native in NativeTarget::ALL {
             let target = CodegenTarget::for_native(native);
-            let module = context.create_module("frame.callbacks");
-            let builder = context.create_builder();
 
             for operation in [
                 ProtectedFrameOperation::Resume,
                 ProtectedFrameOperation::CancellationEntry,
                 ProtectedFrameOperation::TaskBroadcast,
-                ProtectedFrameOperation::StateDescription,
             ] {
-                let name = format!("{operation:?}");
+                let function = frame_operation_type(&context, &target, operation);
 
-                let function = module.add_function(&name, frame_operation_type(&context, &target, operation), None);
-
-                builder.position_at_end(context.append_basic_block(function, "entry"));
-
-                let logical = if operation == ProtectedFrameOperation::StateDescription {
-                    assert_eq!(function.get_type().get_return_type(), Some(context.i64_type().into()));
-
-                    return_frame_state(&context, &builder, 1, 2)
-                        .expect("fixture `return_frame_state` call must succeed");
-
-                    frame_state_type(&context)
-                } else {
-                    assert_eq!(function.get_type().get_return_type(), None);
-
-                    let logical = frame_progress_type(&context);
-
-                    let value = logical.const_named_struct(&[
-                        context.i32_type().const_int(1, false).into(),
-                        context.i32_type().const_int(2, false).into(),
-                        context.i64_type().const_int(3, false).into(),
-                        crate::native::panic_report_type(&context).const_zero().into(),
-                    ]);
-
-                    return_frame_result(&context, &builder, function, &target, operation, value.into())
-                        .expect("fixture `return_frame_result` call must succeed");
-
-                    logical
-                };
-
-                let caller =
-                    module.add_function(&format!("{name}.caller"), context.void_type().fn_type(&[], false), None);
-
-                builder.position_at_end(context.append_basic_block(caller, "entry"));
-
-                let key = CodegenSymbolKey::ProtectedFrame {
-                    frame: ProtectedAsyncFrameId::new([0; 32]),
-                    operation,
-                };
-
-                let mut arguments = vec![context.i64_type().const_zero().into()];
-
-                if operation == ProtectedFrameOperation::StateDescription {
-                    arguments.push(context.i32_type().const_zero().into());
-                    arguments.push(context.i32_type().const_zero().into());
-                    arguments.push(context.i64_type().const_zero().into());
-                }
-
-                let result = invoke_function(&context, &builder, &target, &key, function, &arguments, "callback")
-                    .expect("fixture `invoke_function` call must succeed")
-                    .expect("successful fixture query must contain its expected result");
-
-                assert_eq!(result.get_type(), logical.into(), "{native:?} {operation:?}");
-
-                builder.build_return(None).expect("fixture `build_return` call must succeed");
+                assert_eq!(function.get_return_type(), None, "{native:?} {operation:?}");
+                assert_eq!(function.get_param_types(), [progress.into(), word.into()]);
             }
 
             let resolution = frame_operation_type(&context, &target, ProtectedFrameOperation::LifecycleResolution);
 
-            assert_eq!(resolution.get_return_type(), None);
+            assert_eq!(resolution.get_return_type(), None, "{native:?}");
 
             assert_eq!(
                 resolution.get_param_types(),
-                [
-                    context.ptr_type(inkwell::AddressSpace::default()).into(),
-                    context.i64_type().into(),
-                    context.i32_type().into(),
-                ]
+                [progress.into(), word.into(), context.i32_type().into()]
             );
 
-            module.verify().unwrap_or_else(|error| panic!("{native:?}: {error}"));
+            let description = frame_operation_type(&context, &target, ProtectedFrameOperation::StateDescription);
+
+            assert_eq!(description.get_return_type(), Some(word.into()), "{native:?}");
         }
     }
 

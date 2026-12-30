@@ -22,25 +22,6 @@ pub(crate) fn symbol_function_type<'context>(
     }
 }
 
-pub(crate) fn indirect_result_type<'context>(
-    context: &'context Context,
-    target: &CodegenTarget,
-    key: &CodegenSymbolKey,
-) -> Option<BasicTypeEnum<'context>> {
-    match key {
-        CodegenSymbolKey::Runtime(reference) => runtime_indirect_result_type(context, target, reference.role()),
-        CodegenSymbolKey::ProtectedFrame { operation, .. } => {
-            frame_result_is_indirect(target, *operation).then(|| match operation {
-                ProtectedFrameOperation::Resume
-                | ProtectedFrameOperation::CancellationEntry
-                | ProtectedFrameOperation::TaskBroadcast => frame_progress_type(context).into(),
-                _ => unreachable!("only aggregate frame results use indirect storage"),
-            })
-        }
-        CodegenSymbolKey::Instance(_) | CodegenSymbolKey::CleanupStorage(_) | CodegenSymbolKey::FrameFactory(_) => None,
-    }
-}
-
 pub(super) fn uses_microsoft_x64_abi(target: &CodegenTarget) -> bool {
     target.machine().architecture() == TargetArchitecture::X86_64
         && target.machine().object_format() == ObjectFormat::Coff
@@ -59,40 +40,13 @@ pub(crate) fn invoke_function<'context>(
         return super::abi::invoke_runtime(context, builder, target, reference.role(), function, arguments, name);
     }
 
-    let Some(result) = indirect_result_type(context, target, key) else {
-        let value = builder
-            .build_call(function, arguments, name)
-            .map_err(CodegenFailure::backend_library)?
-            .try_as_basic_value()
-            .basic();
+    let value = builder
+        .build_call(function, arguments, name)
+        .map_err(CodegenFailure::backend_library)?
+        .try_as_basic_value()
+        .basic();
 
-        let (Some(value), CodegenSymbolKey::ProtectedFrame { operation, .. }) = (value, key) else {
-            return Ok(value);
-        };
-
-        let logical = match operation {
-            ProtectedFrameOperation::StateDescription => frame_state_type(context).into(),
-            _ => return Ok(Some(value)),
-        };
-
-        return crate::translation::reinterpret_value(context, builder, value, logical, value.get_type(), name)
-            .map(Some);
-    };
-
-    let storage = crate::translation::allocate_temporary(context, builder, result, &format!("{name}.result"))?;
-
-    let arguments = std::iter::once(storage.into())
-        .chain(arguments.iter().copied())
-        .collect::<Vec<_>>();
-
-    builder
-        .build_call(function, &arguments, name)
-        .map_err(CodegenFailure::backend_library)?;
-
-    builder
-        .build_load(result, storage, name)
-        .map(Some)
-        .map_err(CodegenFailure::backend_library)
+    Ok(value)
 }
 
 pub(crate) fn indirect_result_attribute(
@@ -124,55 +78,8 @@ pub(crate) fn runtime_indirect_result_type<'context>(
     }
 }
 
-pub(crate) fn frame_parameter_index(target: &CodegenTarget, operation: ProtectedFrameOperation, index: u32) -> u32 {
-    index + u32::from(frame_result_is_indirect(target, operation))
-}
-
-pub(crate) fn return_frame_result<'context>(
-    context: &'context Context,
-    builder: &Builder<'context>,
-    function: FunctionValue<'context>,
-    target: &CodegenTarget,
-    operation: ProtectedFrameOperation,
-    result: BasicValueEnum<'context>,
-) -> Result<(), CodegenFailure> {
-    if frame_result_is_indirect(target, operation) {
-        let destination = function
-            .get_first_param()
-            .and_then(|value| match value {
-                BasicValueEnum::PointerValue(value) => Some(value),
-                _ => None,
-            })
-            .expect("native ABI lowering requires an established mapping or value");
-
-        builder
-            .build_store(destination, result)
-            .map_err(CodegenFailure::backend_library)?;
-
-        builder.build_return(None).map_err(CodegenFailure::backend_library)?;
-    } else {
-        let physical = function
-            .get_type()
-            .get_return_type()
-            .expect("native ABI lowering requires an established mapping or value");
-
-        let result =
-            crate::translation::reinterpret_value(context, builder, result, physical, physical, "frame.result")?;
-
-        builder.build_return(Some(&result)).map_err(CodegenFailure::backend_library)?;
-    }
-
-    Ok(())
-}
-
-fn frame_result_is_indirect(_target: &CodegenTarget, operation: ProtectedFrameOperation) -> bool {
-    matches!(
-        operation,
-        ProtectedFrameOperation::Resume
-            | ProtectedFrameOperation::CancellationEntry
-            | ProtectedFrameOperation::TaskBroadcast
-    )
-}
+/// The position of the frame among the parameters of an operation that writes its progress. The progress comes first.
+pub(crate) const FRAME_PARAMETER: u32 = 1;
 
 pub(crate) fn return_frame_state(
     context: &Context,
@@ -269,10 +176,6 @@ pub(crate) fn run_result_layout_type<'context>(
 
 fn root_start_type(context: &Context) -> StructType<'_> {
     context.struct_type(&[context.i32_type().into(), context.i64_type().into()], false)
-}
-
-pub(super) fn frame_state_type(context: &Context) -> StructType<'_> {
-    context.struct_type(&[context.i32_type().into(), context.i32_type().into()], false)
 }
 
 pub(crate) fn string_view_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {

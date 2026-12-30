@@ -9,9 +9,9 @@ pub(crate) use abi::{
 };
 
 pub(crate) use core::{
-    declare_runtime_function, frame_operation_function, frame_parameter_index, frame_progress_type, identity_value,
-    indirect_result_attribute, invoke_function, panic_report_type, pointer_integer_type, return_frame_result,
-    return_frame_state, run_outcome_type, run_result_layout_type, string_view_type, symbol_function_type,
+    FRAME_PARAMETER, declare_runtime_function, frame_operation_function, frame_progress_type, identity_value,
+    indirect_result_attribute, invoke_function, panic_report_type, pointer_integer_type, return_frame_state,
+    run_outcome_type, run_result_layout_type, string_view_type, symbol_function_type,
 };
 
 pub(crate) use product::{invoke_product_control, product_observation_type};

@@ -406,8 +406,6 @@ const fn format_english_codegen_resource(resource: bray_diagnostics::DiagnosticC
         Resource::FrameStateCount => "suspension state count",
         Resource::FrameTerminalState => "final suspension state",
         Resource::FrameDescriptorFieldIndex => "suspension layout field index",
-        Resource::FrameProgressFieldIndex => "suspension progress field index",
-        Resource::HostEffectProgressKind => "host effect progress kind",
         Resource::PlaceFieldIndex => "field index",
         Resource::StaticArrayIndex => "static array index",
         Resource::StaticArrayLength => "static array length",

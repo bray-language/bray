@@ -1,38 +1,59 @@
 use super::super::core::UnitTranslator;
-use super::super::support::{int_value, llvm, native_run_outcome, native_run_state_is};
+use super::super::support::{int_value, llvm, native_run_outcome, native_run_state_is, pointer_value};
 use bray_codegen::CodegenFailure;
-use bray_runtime_abi::{NativeEntryFailure, NativeRunState};
+use bray_runtime_abi::{NativeEntryFailure, NativeFrameProgressKind, NativeRunState};
 use bray_runtime_interface::{ExecutableEntryResult, RootExecution, RuntimeAbiRole, RuntimeRoleImplementation};
 use inkwell::IntPredicate;
-use inkwell::values::BasicValueEnum;
+use inkwell::values::{BasicValueEnum, IntValue};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
-    pub(in crate::translation::unit) fn return_frame_progress(
+    /// Tells the runtime how the frame continues.
+    ///
+    /// The runtime empties the progress before it calls a frame, so only a panic and a cancellation write a report.
+    pub(in crate::translation::unit) fn write_frame_progress(
         &self,
-        progress: BasicValueEnum<'context>,
+        kind: NativeFrameProgressKind,
+        state: IntValue<'context>,
+        payload: BasicValueEnum<'context>,
     ) -> Result<(), CodegenFailure> {
-        crate::native::return_frame_result(
-            self.types.context(),
-            &self.builder,
-            self.function,
-            self.request.target(),
-            if self.frame_broadcast {
-                bray_runtime_interface::ProtectedFrameOperation::TaskBroadcast
-            } else {
-                bray_runtime_interface::ProtectedFrameOperation::Resume
-            },
-            progress,
-        )
+        let progress = self
+            .function
+            .get_first_param()
+            .and_then(pointer_value)
+            .expect("the first parameter of a frame operation is its progress");
+
+        let layout = crate::native::frame_progress_type(self.types.context());
+        let kind_value = self.types.context().i32_type().const_int(u64::from(kind.code()), false);
+
+        let payload_field = if matches!(kind, NativeFrameProgressKind::PANICKED | NativeFrameProgressKind::CANCELLED) {
+            3
+        } else {
+            2
+        };
+
+        for (field, value) in [
+            (0, kind_value.into()),
+            (1, state.into()),
+            (payload_field, payload),
+        ] {
+            let place = llvm(self.builder.build_struct_gep(layout, progress, field, "frame.progress.field"))?;
+
+            llvm(self.builder.build_store(place, value))?;
+        }
+
+        Ok(())
     }
 
     pub(in crate::translation::unit) fn return_broadcast_outcome(
         &self,
-        kind: bray_runtime_abi::NativeFrameProgressKind,
+        kind: NativeFrameProgressKind,
         payload: BasicValueEnum<'context>,
     ) -> Result<(), CodegenFailure> {
-        let progress = self.build_frame_progress(kind.code(), self.types.context().i32_type().const_zero(), payload)?;
+        self.write_frame_progress(kind, self.types.context().i32_type().const_zero(), payload)?;
 
-        self.return_frame_progress(progress.into())
+        llvm(self.builder.build_return(None))?;
+
+        Ok(())
     }
 
     pub(super) fn resolve_host_result(
