@@ -123,11 +123,17 @@ func a_reversed_list_holds_its_elements_from_the_last_to_the_first()
     {
         let mut values: std.collection.List<usize> = std.collection.List<usize>();
 
-        for value in 0..length { values.push(value); }
+        for value in 0..length
+        {
+            values.push(value);
+        }
 
         values.reverse();
 
-        for index in 0..length { assert(values[index] == length - 1 - index); }
+        for index in 0..length
+        {
+            assert(values[index] == length - 1 - index);
+        }
     }
 }
 

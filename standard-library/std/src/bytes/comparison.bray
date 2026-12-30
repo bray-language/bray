@@ -85,14 +85,9 @@ internal func short_bytes_in_order(pos bytes: &[u8], count: usize) -> u64
 internal func u32_from_big_endian(pos bytes: &[u8], index: usize) -> u64
     requires(index <= bytes.length() && bytes.length() - index >= 4)
 {
-    // Written out like this, the four bytes become a single load.
-    let mut value: u64 = bytes[index] as u64 << 24;
+    let word: u64 = internal u32_from_little_endian(bytes, index = index);
 
-    value |= bytes[index + 1] as u64 << 16;
-    value |= bytes[index + 2] as u64 << 8;
-    value |= bytes[index + 3] as u64;
-
-    return value;
+    return std.numeric.reverse_bytes<u64>(word) >> 32;
 }
 
 /// Reports whether two slices have the same bytes.
@@ -109,10 +104,7 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
 
     if count < 8
     {
-        return internal short_bytes_in_order(left, count = count) == internal short_bytes_in_order(
-            right,
-            count = count
-        );
+        return internal equal_short_bytes(left, right);
     }
 
     // The last word and the last blocks can overlap the bytes before them.
@@ -149,6 +141,37 @@ func equals(pos left: &[u8], pos right: &[u8]) -> bool
     }
 
     return internal equal_block_pairs(left, right, first = count - 2 * BLOCK_BYTES, second = count - BLOCK_BYTES);
+}
+
+/// Reports whether two slices with the same number of bytes, at most seven, have the same bytes.
+internal func equal_short_bytes(pos left: &[u8], pos right: &[u8]) -> bool
+    requires(left.length() == right.length() && left.length() < 8)
+{
+    let count: usize = left.length();
+
+    if count == 0
+    {
+        return true;
+    }
+
+    // The parts overlap when there are fewer bytes than they can hold.
+    if count >= 4
+    {
+        let first_difference: u64 = internal u32_from_little_endian(left, index = 0) ^ internal u32_from_little_endian(
+            right,
+            index = 0
+        );
+
+        let last_difference: u64 = internal u32_from_little_endian(left, index = count - 4) ^
+            internal u32_from_little_endian(right, index = count - 4);
+
+        return first_difference | last_difference == 0;
+    }
+
+    let middle: usize = count >> 1;
+    let last: usize = count - 1;
+
+    return (left[0] ^ right[0]) | (left[middle] ^ right[middle]) | (left[last] ^ right[last]) == 0;
 }
 
 /// Returns whether the blocks at `first` are equal, and also the ones at `second`.
