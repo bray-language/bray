@@ -149,6 +149,10 @@ define_diagnostic_categories! {
     NameTraitArguments,
     /// Write the name of the parameter or field in front of the argument.
     NameArgument,
+    /// The place takes a borrow of the value.
+    LendValue,
+    /// The place takes the value behind the borrow.
+    ReadBorrowedValue,
     /// A box of a trait view can store only a value that can end anywhere.
     BoxDisposableValueInView,
     /// A trait is not a type, but a view of it or a type parameter with it can stand where a type does.
@@ -556,6 +560,8 @@ impl DiagnosticNoteKind {
             Self::ImportImplementation => "import_implementation",
             Self::NameTraitArguments => "name_trait_arguments",
             Self::NameArgument => "name_argument",
+            Self::LendValue => "lend_value",
+            Self::ReadBorrowedValue => "read_borrowed_value",
             Self::IterateOverBorrowedValue => "iterate_over_borrowed_value",
             Self::StoreValueBeforeLoop => "store_value_before_loop",
             Self::MoveIterationSource => "move_iteration_source",

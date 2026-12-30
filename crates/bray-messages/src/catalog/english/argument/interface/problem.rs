@@ -354,7 +354,7 @@ pub(crate) const fn format_english_interface_symbol_kind(
         Kind::StructField => "structure field",
         Kind::UnionVariant => "union variant",
         Kind::UnionPayloadField => "union payload field",
-        Kind::TypeCallableMember => "type callable member",
+        Kind::TypeCallableMember => "member function",
         Kind::Constructor => "constructor",
         Kind::Finalizer => "finalizer",
         Kind::Destructor => "destructor",

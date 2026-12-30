@@ -1,5 +1,5 @@
 use bray_bound_tree::{BoundCallExpression, BoundExpression, CheckedExpressionTypes, SelectedCall};
-use bray_diagnostics::{DiagnosticNoteKind, DiagnosticSelectionKind};
+use bray_diagnostics::{DiagnosticNote, DiagnosticNoteKind, DiagnosticSelectionKind};
 use bray_symbols::TypeData;
 
 use super::outcome::complete;
@@ -21,7 +21,7 @@ where
     match call::select(request, types, input, candidates) {
         Ok(Some(selection)) => {
             let note = consumes_borrowed_view(request, types, input.call, &selection)
-                .then_some(DiagnosticNoteKind::ConsumeOwnedView);
+                .then(|| DiagnosticNote::new(DiagnosticNoteKind::ConsumeOwnedView));
 
             complete(request, input.expression, DiagnosticSelectionKind::Callable, selection, note)
         }
