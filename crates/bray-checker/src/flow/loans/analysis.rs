@@ -108,7 +108,15 @@ impl<'body> LoanAnalysis<'body> {
             &projections[dereference..],
         );
 
-        copied.change_sets(&mut |held| self.loans.narrow_to_reference(storage, projections, held));
+        let unnamed = self.loans.copied_from_unnamed(storage, projections);
+
+        copied.change_sets(&mut |held| {
+            self.loans.narrow_to_reference(storage, projections, held);
+
+            if let Some(unnamed) = unnamed {
+                held.insert(unnamed);
+            }
+        });
 
         copied
     }

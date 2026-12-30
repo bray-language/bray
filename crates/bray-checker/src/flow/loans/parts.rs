@@ -5,9 +5,10 @@ use bray_ir::{
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
 use hashbrown::HashMap;
 
+use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
 use super::declared::{BorrowRules, InputBorrows, PlacedPart};
-use super::model::{LoanId, LoanOrigin};
+use super::model::{Loan, LoanId, LoanOrigin};
 use super::places::{Loans, is_shared_reference};
 use super::rows::for_each_place;
 
@@ -304,12 +305,58 @@ impl Loans<'_> {
         });
 
         is_needed.then(|| {
-            let mut loans = self.with_separate_inputs(facts, |input| self.names_parts_of_value(input));
+            let mut loans = self.clone();
 
+            loans.add_unnamed_parts();
             loans.parts_lead_on = true;
 
-            loans
+            loans.with_separate_inputs(facts, |input| self.names_parts_of_value(input))
         })
+    }
+
+    /// Adds a loan for what the body copies from the parts of each lent input that the body's declaration names other parts
+    /// of. The body can put a shared borrow from there in a part that it changes, and the borrow still leads to what the
+    /// declaration doesn't name.
+    fn add_unnamed_parts(&mut self) {
+        let mut loans = self.loans.to_vec();
+
+        for (input, _, contents) in &self.inputs {
+            if let Some(contents) = contents
+                && self.parts.body.iter().any(|part| part.storage == *input && part.loan.is_some())
+            {
+                loans.push(Loan {
+                    kind: BorrowKind::Shared,
+                    ..self.loan(*contents).clone()
+                });
+            }
+        }
+
+        let added = (self.len()..loans.len()).map(LoanId::from_index).collect::<Box<[_]>>();
+        let mut came_in = DenseSet::empty(loans.len());
+
+        self.came_in
+            .iter()
+            .chain(added.iter().copied())
+            .for_each(|loan| came_in.insert(loan));
+
+        self.loans = loans.into_boxed_slice();
+        self.came_in = came_in;
+        self.unnamed = added;
+    }
+
+    /// Returns the loan of what the body copies from a part of an input that its declaration doesn't name, when code that
+    /// gets the copy can change what it leads to.
+    pub(super) fn copied_from_unnamed(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
+        let copied = self
+            .unnamed
+            .iter()
+            .copied()
+            .find(|loan| self.loan(*loan).place().storage() == storage)?;
+
+        let lies_apart = |part: &[MirProjection]| !lies_within(projections, part) && !lies_within(part, projections);
+
+        (self.parts.written(storage).all(lies_apart) && (self.rules.changes_shared)(projections.last()?.result_type()))
+            .then_some(copied)
     }
 
     /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
@@ -489,7 +536,8 @@ fn stored_borrows(unit: &MirUnit) -> HashMap<MirStorageId, Option<MirValueId>> {
 }
 
 /// Returns the place behind the borrow that an operand of a call is, as a storage and the projections into it, with the
-/// kind of the borrow and the type of the place, when the body can name it.
+/// kind of the borrow and the type of the place, when the body can name it. For an operand that isn't a borrow, that is
+/// the place of the value.
 ///
 /// A borrow that lowering makes to pass a reference on, and keeps in a temporary until the call, stands for the place it
 /// borrows. A part lies there, not behind the temporary.
@@ -510,6 +558,7 @@ fn lent_place(
         MirOperand::Value(value) => borrowed(value),
         MirOperand::Copy(place) | MirOperand::Move(place)
             if place.projections().is_empty()
+                && matches!(values.type_data(place.ty()), TypeData::Borrow { .. })
                 && unit
                     .storage(place.storage())
                     .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary) =>
@@ -524,7 +573,7 @@ fn lent_place(
 
                 Some((*kind, place.storage(), projections, *target))
             }
-            _ => None,
+            _ => Some((BorrowKind::Mutable, place.storage(), place.projections().to_vec(), place.ty())),
         },
         _ => None,
     }

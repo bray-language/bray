@@ -346,8 +346,8 @@ struct Context<'body> {
     parts: &'body HashMap<TypeId, Vec<(Part, TypeId)>>,
 }
 
-/// Returns the parts that can hold borrows of each type whose parts the body names in a place, with the rest of its parts
-/// when there can be others.
+/// Returns the parts that can hold borrows of each type whose parts the body names in a place or its declaration in an
+/// input, with the rest of its parts when there can be others.
 fn named_parts(
     unit: &MirUnit,
     values: &SemanticValueStore,
@@ -355,7 +355,7 @@ fn named_parts(
 ) -> HashMap<TypeId, Vec<(Part, TypeId)>> {
     let mut parts = HashMap::<_, Vec<_>>::new();
 
-    for_each_place(unit, |_, projections, _| {
+    let mut add = |projections: &[MirProjection]| {
         for projection in projections {
             let Some(part) = Part::of(projection, values) else {
                 continue;
@@ -368,7 +368,10 @@ fn named_parts(
                 named.push((part, ty));
             }
         }
-    });
+    };
+
+    for_each_place(unit, |_, projections, _| add(projections));
+    rules.body_parts.iter().for_each(|part| add(&part.path));
 
     for (ty, named) in &mut parts {
         // A nullable has only one part.

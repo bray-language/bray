@@ -242,6 +242,10 @@ impl Loans<'_> {
 
     /// Returns whether a loan came in with an input, whole or as a part of it.
     fn is_of_input(&self, loan: LoanId, input: MirStorageId) -> bool {
+        if self.unnamed.contains(&loan) {
+            return false;
+        }
+
         let loan = self.loan(loan);
 
         matches!(loan.origin(), LoanOrigin::Lent(_) | LoanOrigin::Contents(_)) && loan.place().storage() == input

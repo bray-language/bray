@@ -558,6 +558,97 @@ fn a_clause_that_names_a_borrow_in_an_input_covers_what_that_borrow_reaches() {
 }
 
 #[test]
+fn a_body_passes_on_what_its_clause_names() {
+    assert_exceeded(
+        r#"
+            struct Input
+            {
+                mut bytes: &mut [u8];
+                mut at: usize;
+
+                mut func advance() writes(self) { self.at += 1; }
+            }
+
+            struct Parser
+            {
+                mut input: Input;
+                mut spare: Input;
+
+                mut func next() writes(self.input) { self.input.advance(); }
+                mut func other() writes(self.input) { self.spare.advance(); }
+            }
+
+            struct Lent { mut first: &mut Cell; mut second: &mut Cell; }
+            struct Outer { mut inner: Lent; mut rest: Lent; }
+
+            func change(pos lent: &mut Lent) writes(lent.*) { lent.first.value = 1; }
+            func inner(pos outer: &mut Outer) writes(outer.inner) { change(&mut outer.inner); }
+            func rest(pos outer: &mut Outer) writes(outer.inner) { change(&mut outer.rest); }
+
+            func in_a_local(pos outer: &mut Outer) writes(outer.inner)
+            {
+                let named = &mut outer.inner;
+                let unnamed = &mut outer.rest;
+
+                named.first.value = 2;
+                unnamed.first.value = 3;
+            }
+
+            func first(pos lent: Lent) writes(lent.first.*) { lent.first.value = 4; }
+            func second(pos lent: Lent) writes(lent.second.*) { lent.second.value = 5; }
+            func passed_on(pos lent: Lent) writes(lent.first.*) { first(lent); }
+            func passed_to_another(pos lent: Lent) writes(lent.first.*) { second(lent); }
+
+            func swapped(pos lent: Lent) writes(lent.first.*)
+            {
+                let own: Lent = { first = lent.second, second = lent.first };
+
+                first(own);
+            }
+        "#,
+        &[
+            "self.spare.advance()",
+            "change(&mut outer.rest)",
+            "unnamed.first.value = 3",
+            "second(lent)",
+            "first(own)",
+        ],
+    );
+}
+
+#[test]
+fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
+    assert_exceeded(
+        r#"
+            struct Meter { mut count: &core.atomic.Atomic<usize>; mut name: &string; }
+            struct Meters { mut first: Meter; mut second: Meter; }
+
+            func reset(pos meter: &mut Meter) writes(meter.*)
+            {
+                core.atomic.store<usize, 4>(meter.count, 0);
+            }
+
+            func resets_first(pos meters: &mut Meters) writes(meters.first) { reset(&mut meters.first); }
+
+            func renamed(pos meters: &mut Meters) writes(meters.first)
+            {
+                meters.first.name = meters.second.name;
+
+                reset(&mut meters.first);
+            }
+
+            func resets_second(pos meters: &mut Meters) writes(meters.first)
+            {
+                meters.first.count = meters.second.count;
+
+                reset(&mut meters.first);
+            }
+        "#,
+        &["reset(&mut meters.first)"],
+    );
+}
+
+#[test]
 fn a_clause_that_names_a_borrow_says_nothing_about_another_one_in_its_place() {
     assert_exceeded(
         r#"

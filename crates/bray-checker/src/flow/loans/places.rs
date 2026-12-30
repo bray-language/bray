@@ -53,6 +53,8 @@ pub struct Loans<'body> {
     pub(super) parts: Parts,
     /// Whether the loan of a part of an input also stands for what the references in the part lead to.
     pub(super) parts_lead_on: bool,
+    /// The loans of what the body copies from parts of an input that its declaration doesn't name.
+    pub(super) unnamed: Box<[LoanId]>,
     /// The parts of statics that the results of operations can lead to.
     pub(super) call_statics: HashMap<MirOperationId, Box<[CallStatic]>>,
     /// What each input holds when the body starts, itself and inside.
@@ -291,6 +293,7 @@ impl<'body> Loans<'body> {
             created,
             parts,
             parts_lead_on: false,
+            unnamed: Box::default(),
             call_statics,
             inputs: inputs.into_boxed_slice(),
             statics,
@@ -447,10 +450,12 @@ impl<'body> Loans<'body> {
         }
 
         // A part behind a reference that the input holds stands for what that reference reaches too.
+        let leads_on =
+            self.parts_lead_on || reference_depth(projections) > 1 && self.parts.behind(storage, projections).is_some();
+
         if let Some(contents) = contents
+            && leads_on
             && loans.contains(*contents)
-            && (self.parts_lead_on || self.parts.behind(storage, projections).is_some())
-            && reference_depth(projections) > 1
         {
             loans.remove(*contents);
             loans.insert(part);
