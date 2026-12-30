@@ -384,6 +384,27 @@ internal func write_character_value<Destination>(
 ) -> Result<unit, Destination(Sink).Failure>
     with(Destination: Sink)
 {
+    let scalar: u32 = value.code_point();
+
+    // Most characters are ASCII. Writing a known number of bytes is a single store.
+    if scalar < 0x80 && options.width == 0 && options.escaping matches Raw
+    {
+        let content: bytes<1> = [std.numeric.truncate_to<u8>(scalar)];
+
+        return destination.write(&content[..]);
+    }
+
+    return write_character_with_options<Destination>(destination, value, options = options);
+}
+
+// Writes a character that is longer than one byte, is quoted or can need padding.
+internal func write_character_with_options<Destination>(
+    pos destination: &mut Destination,
+    pos value: char,
+    options: &Options,
+) -> Result<unit, Destination(Sink).Failure>
+    with(Destination: Sink)
+{
     let encoding: std.character.Utf8Encoding = value.to_utf8();
     let content: &[u8] = encoding.as_slice();
 

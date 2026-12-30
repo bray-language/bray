@@ -72,6 +72,18 @@ func element(pos ends: &Ends, pos id: u64) -> Element
     };
 }
 
+func filled_list(pos ends: &Ends, count: u64) -> std.collection.List<Element>
+{
+    let mut list: std.collection.List<Element> = std.collection.List<Element>();
+
+    for id in 0..count
+    {
+        list.push(element(ends, id));
+    }
+
+    return list;
+}
+
 /// Returns a deque with the elements from zero to `count`, which continue at the first slot after the last one.
 func wrapped_deque(pos ends: &Ends, count: u64) -> std.collection.Deque<Element>
 {
@@ -163,6 +175,23 @@ async func an_ordered_map_ends_each_element_once_when_a_finalizer_panics()
     _ = std.testing.assert_error<unit, PanicReport>(caught);
 
     assert_all_ended(&ends, count = 40);
+}
+
+@test
+async func a_partly_consumed_list_ends_each_element_once()
+{
+    let ends = no_ends();
+
+    let caught: Result<unit, PanicReport> = catch
+    {
+        for _ in filled_list(&ends, count = 7) {}
+
+        yield unit;
+    };
+
+    _ = std.testing.assert_error<unit, PanicReport>(caught);
+
+    assert_all_ended(&ends, count = 7);
 }
 
 @test

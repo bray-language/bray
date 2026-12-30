@@ -602,13 +602,11 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             MirTextOperationKind::FromUtf8 => 5,
             MirTextOperationKind::CharacterScalarValue => 6,
             MirTextOperationKind::CharacterFromScalarValue => 7,
-            MirTextOperationKind::CharacterUtf8Length => 8,
-            MirTextOperationKind::CharacterUtf8Byte => 9,
-            MirTextOperationKind::CharacterIsAlphabetic => 10,
-            MirTextOperationKind::CharacterIsNumeric => 11,
-            MirTextOperationKind::CharacterIsWhitespace => 12,
-            MirTextOperationKind::Release => 13,
-            MirTextOperationKind::Compare => 14,
+            MirTextOperationKind::CharacterIsAlphabetic => 8,
+            MirTextOperationKind::CharacterIsNumeric => 9,
+            MirTextOperationKind::CharacterIsWhitespace => 10,
+            MirTextOperationKind::Release => 11,
+            MirTextOperationKind::Compare => 12,
         });
     }
 

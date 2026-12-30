@@ -29,22 +29,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         )
     }
 
-    pub(super) fn character_utf8_length(
-        &mut self,
-        operation_id: MirOperationId,
-        operation: &MirTextOperation,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.invoke_character_helper(operation_id, operation, MirStandardLibraryHelper::CharacterUtf8Length)
-    }
-
-    pub(super) fn character_utf8_byte(
-        &mut self,
-        operation_id: MirOperationId,
-        operation: &MirTextOperation,
-    ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
-        self.invoke_character_helper(operation_id, operation, MirStandardLibraryHelper::CharacterUtf8Byte)
-    }
-
     pub(super) fn character_predicate(
         &mut self,
         operation_id: MirOperationId,
