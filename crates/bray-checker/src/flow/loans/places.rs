@@ -55,6 +55,9 @@ pub struct Loans<'body> {
     pub(super) parts_lead_on: bool,
     /// The loans of what the body copies from parts of an input that its declaration doesn't name.
     pub(super) unnamed: Box<[LoanId]>,
+    /// The inputs whose own storage gets another reference in the body, so that a place in it says nothing about the parts
+    /// of what the caller gave.
+    pub(super) reassigned: Box<[MirStorageId]>,
     /// The parts of statics that the results of operations can lead to.
     pub(super) call_statics: HashMap<MirOperationId, Box<[CallStatic]>>,
     /// What each input holds when the body starts, itself and inside.
@@ -294,6 +297,7 @@ impl<'body> Loans<'body> {
             parts,
             parts_lead_on: false,
             unnamed: Box::default(),
+            reassigned: Box::default(),
             call_statics,
             inputs: inputs.into_boxed_slice(),
             statics,
@@ -434,7 +438,11 @@ impl<'body> Loans<'body> {
         projections: &[MirProjection],
         loans: &mut DenseSet<LoanId>,
     ) {
-        let Some((_, part)) = self.parts.of_input(storage, projections) else {
+        let Some((_, part)) = self
+            .parts
+            .of_input(storage, projections)
+            .filter(|_| !self.reassigned.contains(&storage))
+        else {
             return;
         };
 

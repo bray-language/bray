@@ -815,6 +815,34 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
                 }
             }
 
+            func after_another(mut pos node: &Node) writes(node.link.count)
+            {
+                node = node.link;
+
+                add(node.link.count);
+            }
+
+            func every_other(mut pos node: &Node) writes(node.link.count)
+            {
+                let mut left: u32 = 3;
+
+                while left > 0
+                {
+                    add(node.link.count);
+
+                    node = node.link;
+                    left -= 1;
+                }
+            }
+
+            func through_another(pos meters: &mut Meters, mut pos node: &Node) writes(meters.first, node.link.count)
+            {
+                node = node.link;
+                meters.first.count = node.link.count;
+
+                reset(&mut meters.first);
+            }
+
             struct Log { mut at: usize; count: &core.atomic.Atomic<usize>; }
 
             func step(pos log: &mut Log) writes(log.at) { log.at += 1; }
@@ -837,6 +865,9 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
             "reset(&mut meters.first)",
             "add(following.link.count)",
             "add(current.link.count)",
+            "add(node.link.count)",
+            "add(node.link.count)",
+            "reset(&mut meters.first)",
         ],
     );
 }

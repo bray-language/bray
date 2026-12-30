@@ -11,6 +11,7 @@ use super::declared::{BorrowRules, InputBorrows, PlacedPart};
 use super::model::{Loan, LoanId, LoanOrigin};
 use super::places::{Loans, is_shared_reference};
 use super::rows::for_each_place;
+use super::state::is_behind_reference;
 
 /// A part of an input that the declaration of a call names, as a place of the body.
 #[derive(Clone, Debug)]
@@ -307,6 +308,13 @@ impl Loans<'_> {
         is_needed.then(|| {
             let mut loans = self.clone();
 
+            loans.reassigned = self
+                .replaced_inputs(facts)
+                .into_iter()
+                .filter(|(input, replaced)| !is_behind_reference(replaced) && !self.names_parts_of_value(*input))
+                .map(|(input, _)| input)
+                .collect();
+
             loans.add_unnamed_parts();
             loans.parts_lead_on = true;
 
@@ -348,17 +356,21 @@ impl Loans<'_> {
     /// that has only such parts.
     pub(super) fn unnamed_at(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
         self.unnamed_of(storage).filter(|_| {
-            self.parts
-                .written(storage)
-                .all(|part| !lies_within(projections, part) && !lies_within(part, projections))
+            self.reassigned.contains(&storage)
+                || self
+                    .parts
+                    .written(storage)
+                    .all(|part| !lies_within(projections, part) && !lies_within(part, projections))
         })
     }
 
     /// Returns the loan of what the body copies from the parts of an input that its declaration doesn't name, for a place
     /// that has such parts.
     pub(super) fn unnamed_within(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
-        self.unnamed_of(storage)
-            .filter(|_| !self.parts.written(storage).any(|part| lies_within(projections, part)))
+        self.unnamed_of(storage).filter(|_| {
+            self.reassigned.contains(&storage)
+                || !self.parts.written(storage).any(|part| lies_within(projections, part))
+        })
     }
 
     /// Adds the loans of what the body copies from the parts of inputs that its declaration doesn't name, for a copy of a
