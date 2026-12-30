@@ -186,7 +186,13 @@ impl TypeContents {
     /// Answers whether a reference in a value leads to a place for a borrow of a kind and target type, without raw
     /// pointers.
     pub(in crate::compilation::lowering) fn place_behind(kind: BorrowKind, target: TypeId) -> Self {
-        Self::behind(Self::of(Content::Place { kind, target, pointers: false }))
+        Self::behind(Self::reference_place(kind, target))
+    }
+
+    /// Answers whether a value has a place for a borrow of a kind and target type, in it or behind its mutable borrows,
+    /// without raw pointers.
+    pub(in crate::compilation::lowering) fn reference_place(kind: BorrowKind, target: TypeId) -> Self {
+        Self::of(Content::Place { kind, target, pointers: false })
     }
 
     /// Answers whether a reference in a value leads to a part whose type the body doesn't know.

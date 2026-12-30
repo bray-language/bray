@@ -208,6 +208,7 @@ impl Compilation {
         writes: Option<&WriteSet>,
         is_opaque: bool,
     ) -> Result<bool, FactQueryError> {
+        let values = self.semantic_value_store()?;
         let position_index = usize::try_from(position).expect("a position fits");
 
         // An implementation that takes more inputs than the member of its trait is an error already.
@@ -223,7 +224,7 @@ impl Compilation {
             let takes_unknown = match input.changes {
                 Changes::Whole(ty) | Changes::Behind(ty) => {
                     is_opaque
-                        && !self.semantic_value_store()?.type_is_concrete(ty)
+                        && !values.type_is_concrete(ty)
                         && self.may_contain(ty, &mut TypeContents::stored_borrows())?
                 }
                 Changes::Nothing => false,
@@ -232,7 +233,11 @@ impl Compilation {
             let has_place = match input.changes {
                 Changes::Nothing => false,
                 Changes::Whole(ty) => self.may_contain(ty, &mut TypeContents::place(kind, target))?,
-                Changes::Behind(ty) => self.may_contain(ty, &mut TypeContents::changeable_place(kind, target))?,
+                Changes::Behind(ty) => match raw_pointer_target(self, values, ty) {
+                    // A raw pointer that the callable stores there keeps nothing borrowed.
+                    Some(addressed) => self.may_contain(addressed, &mut TypeContents::reference_place(kind, target))?,
+                    None => self.may_contain(ty, &mut TypeContents::changeable_place(kind, target))?,
+                },
             };
 
             if takes_unknown || has_place {

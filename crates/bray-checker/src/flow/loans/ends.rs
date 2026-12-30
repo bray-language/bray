@@ -123,6 +123,7 @@ impl LoanAnalysis<'_> {
             stores_behind: true,
             moves_whole: false,
             closed: ClosedStorage::default(),
+            raw_target: None,
         };
 
         self.hand_over(state, [input].into_iter(), None, &[], None);
