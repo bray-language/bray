@@ -384,6 +384,8 @@ func white_space_around_a_text_is_left_out()
     assert(text.trim() == "aé b");
     assert(text.trim_start() == "aé b\u{2003}\n");
     assert(text.trim_end() == " \t\u{a0}aé b");
+    assert(" ab".trim() == "ab");
+    assert("ab\t".trim() == "ab");
     assert(" \n ".trim().is_empty());
     assert("".trim().is_empty());
 }

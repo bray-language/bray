@@ -39,7 +39,7 @@ impl SplitIterator = Split(Iterator)
 
         self.start += 1;
 
-        if let ?end = internal find_bytes(rest, separator)
+        if let ?end = internal find_separator(rest, separator)
         {
             self.start += end + separator.length() - 1;
 
