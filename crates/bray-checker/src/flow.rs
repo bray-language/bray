@@ -44,6 +44,7 @@ mod terminal;
 mod terms;
 #[cfg(test)]
 mod test_support;
+mod tested;
 mod types;
 mod unproven;
 mod unread;
