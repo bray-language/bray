@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::locator::GenerationLocator;
 use super::reader::PublishedGenerationReadError;
-use crate::ProductGenerationIdentity;
+use crate::{BuildFingerprint, ProductGenerationIdentity};
 
 pub(super) const REFERENCE_REVISION: u32 = 1;
 
@@ -15,6 +15,10 @@ pub(super) struct GenerationReference {
     pub(super) revision: u32,
     pub(super) current: GenerationReferenceEntry,
     pub(super) previous: Option<GenerationReferenceEntry>,
+    /// The fingerprint of the build that published the current generation. It is not part of the manifest, because it
+    /// covers paths and times that must not change the identity of a generation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fingerprint: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Eq, PartialEq, Serialize)]
@@ -44,7 +48,11 @@ impl GenerationReferenceEntry {
 }
 
 impl GenerationReference {
-    pub(super) fn publish(current: GenerationReferenceEntry, prior: Option<Self>) -> Self {
+    pub(super) fn publish(
+        current: GenerationReferenceEntry,
+        prior: Option<Self>,
+        fingerprint: Option<BuildFingerprint>,
+    ) -> Self {
         let previous = prior.and_then(|prior| {
             if current == prior.current {
                 prior.previous
@@ -53,7 +61,17 @@ impl GenerationReference {
             }
         });
 
-        Self { revision: REFERENCE_REVISION, current, previous }
+        Self {
+            revision: REFERENCE_REVISION,
+            current,
+            previous,
+            fingerprint: fingerprint.map(BuildFingerprint::to_hex),
+        }
+    }
+
+    /// Returns whether a build with this fingerprint published the current generation.
+    pub(super) fn has_fingerprint(&self, fingerprint: BuildFingerprint) -> bool {
+        self.fingerprint.as_deref() == Some(fingerprint.to_hex().as_str())
     }
 
     pub(super) fn read(path: &Path) -> Result<Option<Self>, PublishedGenerationReadError> {

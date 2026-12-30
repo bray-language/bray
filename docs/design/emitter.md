@@ -14,7 +14,8 @@ Artifact identity is distinct from its path. Backend workers receive logical req
 generation remains independent of filesystem publication.
 
 Emission is effectful and must observe current external state. Pure inputs such as codegen contributions and encoded
-interfaces remain reusable query results, while publication is attempted against the destination each time.
+interfaces remain reusable query results, while publication is attempted against the destination each time. A build that
+does not reach emission can still reuse the current generation, as described below.
 
 ## Contribution ownership
 
@@ -40,6 +41,11 @@ complete set.
 Rollback preserves the previous public artifacts until commit succeeds. Content-addressed generations can be reused
 after identity validation. Bounded retention keeps the current and preceding generation, using manifest-owned paths
 rather than inferring ownership from nearby files.
+
+The reference also keeps a fingerprint of the build that published the generation. The caller computes it from everything
+the build reads, before reading it. When a later build has the same fingerprint and the public artifacts are intact, the
+emitter returns their paths and the compiler stops there. The fingerprint stays outside the manifest because it covers
+paths and times, which must not change the identity of a generation.
 
 The filesystem must support the atomic operations required by this model. A destination without those capabilities fails
 explicitly. Transactional streams and memory collectors use an equivalent host commit boundary that hides partial bytes.

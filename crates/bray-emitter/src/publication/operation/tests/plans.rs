@@ -34,13 +34,14 @@ pub(super) fn filesystem_artifact_plan_for(
     product: bray_symbols::ProductIdentity,
     artifacts: impl IntoIterator<Item = (TestArtifactSpec, PathBuf)>,
 ) -> EmissionPlan {
-    filesystem_artifact_plan_with_product_and_identity(product, artifacts, None)
+    filesystem_artifact_plan_with_identities(product, artifacts, None, None)
 }
 
-pub(super) fn filesystem_artifact_plan_with_product_and_identity(
+pub(super) fn filesystem_artifact_plan_with_identities(
     product: bray_symbols::ProductIdentity,
     artifacts: impl IntoIterator<Item = (TestArtifactSpec, PathBuf)>,
     identity: Option<crate::ProductBuildIdentity>,
+    fingerprint: Option<crate::BuildFingerprint>,
 ) -> EmissionPlan {
     let artifacts: Vec<_> = artifacts.into_iter().collect();
 
@@ -73,6 +74,11 @@ pub(super) fn filesystem_artifact_plan_with_product_and_identity(
 
     let request = match identity {
         Some(identity) => request.with_build_identity(identity),
+        None => request,
+    };
+
+    let request = match fingerprint {
+        Some(fingerprint) => request.with_fingerprint(fingerprint),
         None => request,
     };
 

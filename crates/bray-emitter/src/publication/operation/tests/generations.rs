@@ -2,9 +2,8 @@ use std::path::PathBuf;
 
 use super::fixtures::{assert_complete_artifact, contribution, contribution_for, file_bytes, never_cancelled};
 use super::plans::{
-    TestArtifactSpec, filesystem_artifact_plan, filesystem_artifact_plan_for,
-    filesystem_artifact_plan_with_product_and_identity, filesystem_plan, package_interface_spec,
-    required_dependency_metadata_spec,
+    TestArtifactSpec, filesystem_artifact_plan, filesystem_artifact_plan_for, filesystem_artifact_plan_with_identities,
+    filesystem_plan, package_interface_spec, required_dependency_metadata_spec,
 };
 
 use crate::test_support::{product_identity, wait_for_lease_release};
@@ -373,6 +372,48 @@ fn retained_generations_expose_the_atomic_build_identity() {
 }
 
 #[test]
+fn unchanged_products_need_the_same_fingerprint_and_intact_public_files() {
+    let output = bray_testing::temporary_directory();
+    let public = output.path().join("application.brayd");
+    let fingerprint = crate::BuildFingerprint::new([1; 32]);
+
+    let publish = |fingerprint| {
+        let plan = filesystem_artifact_plan_with_identities(
+            product_identity(),
+            [(required_dependency_metadata_spec(), public.clone())],
+            None,
+            fingerprint,
+        );
+
+        let outcome = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"metadata", None)]);
+
+        assert_complete_artifact(&outcome, b"metadata");
+
+        outcome
+            .generation()
+            .unwrap_or_else(|| panic!("managed generation must exist"))
+            .identity()
+    };
+
+    let files = |fingerprint| crate::unchanged_product_files(output.path(), &product_identity(), fingerprint);
+
+    assert_eq!(files(fingerprint), Ok(None));
+
+    let generation = publish(Some(fingerprint));
+
+    assert_eq!(files(fingerprint), Ok(Some(vec![public.clone()])));
+    assert_eq!(files(crate::BuildFingerprint::new([2; 32])), Ok(None));
+
+    std::fs::write(&public, b"modified").expect("public fixture file must be written");
+
+    assert!(files(fingerprint).is_err());
+
+    // The fingerprint covers paths and times, so it must not reach the content identity.
+    assert_eq!(publish(None), generation);
+    assert_eq!(files(fingerprint), Ok(None));
+}
+
+#[test]
 fn replacement_removes_public_artifacts_absent_from_the_new_generation() {
     let output = bray_testing::temporary_directory();
 
@@ -411,5 +452,5 @@ fn filesystem_artifact_plan_with_identity(
     artifacts: impl IntoIterator<Item = (TestArtifactSpec, PathBuf)>,
     identity: crate::ProductBuildIdentity,
 ) -> EmissionPlan {
-    filesystem_artifact_plan_with_product_and_identity(product_identity(), artifacts, Some(identity))
+    filesystem_artifact_plan_with_identities(product_identity(), artifacts, Some(identity), None)
 }

@@ -5,6 +5,7 @@ mod diagnostic;
 mod execute;
 mod output;
 mod runtime;
+mod unchanged;
 
 pub use build::{BuildPhase, run_build_request};
 pub use execute::{DriverRunResult, run, run_result};

@@ -121,6 +121,14 @@ Bray applies retention automatically without project configuration. Each output 
 distinct generation of a product. Publishing identical content again does not replace the previous distinct generation.
 Other history and abandoned staging become eligible for cleanup after their readers and writers release ownership.
 
+A build whose inputs are the same as those of the current generation leaves it in place and compiles nothing. The inputs
+are the sources, the package interfaces, the options, the environment of the linker, and the installed toolchain. Bray
+compares the contents of sources and interfaces, and the names, lengths and modification times of toolchain files. It
+compiles again when a public output was changed or removed, when the last build reported a warning, and when a profile,
+an inspection or a linker map is requested. A product that links a `static` or `dynamic` native library is always
+compiled again, because the linker finds such a library by its name. An update of the operating system's own libraries
+does not start a new build.
+
 Each reusable test generation records a complete build identity covering exact source inputs and project configuration,
 the compiler executable, toolchain, standard library, runtime, catalog protocol, and runner protocol. A no-build test
 command recomputes that identity, selects the current matching generation, validates its host and catalog, and pins the

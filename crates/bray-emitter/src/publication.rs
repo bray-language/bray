@@ -9,7 +9,7 @@ mod staging;
 
 pub use generation::{
     PublishedArtifact, PublishedGenerationReadError, PublishedProductReadGuard, RetainedProductGeneration,
-    lock_published_product, resolve_published_artifact, retain_published_generation,
+    lock_published_product, resolve_published_artifact, retain_published_generation, unchanged_product_files,
 };
 
 pub use publisher::{ArtifactPublisher, PublicationValidator};

@@ -18,6 +18,7 @@ use bray_tooling::{OutputFormat, exit_code_from_diagnostics, load_llvm_compilati
 
 use super::execute::{DriverRunResult, compilation_request, driver_result_from_compilation};
 use super::runtime::{join_runtime_resolution, spawn_runtime_resolution};
+use super::unchanged::{build_fingerprint, product_destination, stands_for_later_builds, unchanged_files};
 use crate::command::{DriverBackend, DriverOptions, DriverProductConfiguration, DriverRuntimeSelection};
 
 /// Stages an orchestrator can report while building one product.
@@ -74,6 +75,13 @@ pub fn run_build_request(
             return DriverRunResult::new(exit_code, diagnostics, output_format);
         }
     };
+
+    let fingerprint = build_fingerprint(options, &configuration, request.source_input_digest(), linked);
+
+    if let Some(files) = fingerprint.and_then(|fingerprint| unchanged_files(&configuration, &product, fingerprint)) {
+        return DriverRunResult::new(ExitCode::SUCCESS, DiagnosticBag::new(), output_format)
+            .with_published_artifacts(files);
+    }
 
     let runtime =
         requires_generation.then(|| spawn_runtime_resolution(configuration.runtime(), &selected_target, product_kind));
@@ -223,6 +231,13 @@ pub fn run_build_request(
         &configuration,
         native.as_ref().and_then(|native| native.executable_host().cloned()),
     );
+
+    let request = match fingerprint {
+        Some(fingerprint) if stands_for_later_builds(&compilation, native.as_deref()) => {
+            request.with_fingerprint(fingerprint)
+        }
+        _ => request,
+    };
 
     let mut inputs = ProductEmissionInputs::new(&target_outputs);
 
@@ -429,17 +444,12 @@ fn emission_request(
         RequestedArtifact::new(ArtifactKind::from(artifact.target_output_kind()), ArtifactRequirement::Optional)
     });
 
-    let destination = configuration.managed_output_directory().map_or_else(
-        || bray_emitter::ManagedFilesystemDestination::at_root(configuration.output_root()),
-        |directory| bray_emitter::ManagedFilesystemDestination::new(configuration.output_root(), directory.clone()),
-    );
-
     let request = EmissionRequest::try_new(
         product,
         product_kind,
         executable_host,
         selected.profile().identity().clone(),
-        RequestedArtifactDestination::FilesystemDirectory(destination),
+        RequestedArtifactDestination::FilesystemDirectory(product_destination(configuration)),
         required.chain(inspections),
         ReplacementPolicy::ReplaceExisting,
     )

@@ -126,7 +126,11 @@ pub(in crate::publication) fn publish_managed_generation(
 
     let committed = commit_public_projections(root, projections, cancellation)?;
 
-    let reference = GenerationReference::publish(GenerationReferenceEntry::new(locator, identity), prior_reference);
+    let reference = GenerationReference::publish(
+        GenerationReferenceEntry::new(locator, identity),
+        prior_reference,
+        plan.request().fingerprint(),
+    );
 
     let reference_bytes = serde_json::to_vec(&reference).expect("generation references serialize to JSON");
 

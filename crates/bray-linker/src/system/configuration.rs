@@ -160,7 +160,7 @@ impl SystemLinkerConfiguration {
 }
 
 /// Validated destination for one explicitly requested linker map.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct SystemLinkerMapOutput(PathBuf);
 
 impl SystemLinkerMapOutput {

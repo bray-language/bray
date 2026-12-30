@@ -15,7 +15,7 @@ use bray_tooling::CommandLineText;
 use clap::{Args, ValueEnum};
 
 /// One compiled dependency interface selected by a compiler invocation.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct DriverDependencyInterface {
     package: PackageIdentity,
     product: InterfaceProductIdentity,
@@ -60,6 +60,10 @@ impl DriverDependencyInterface {
         &self.path
     }
 
+    pub(crate) fn implementation_path(&self) -> Option<&Path> {
+        self.implementation_path.as_deref()
+    }
+
     pub(crate) fn input(&self) -> bray_compilation::DependencyInterfaceInput {
         let mut input = bray_compilation::DependencyInterfaceInput::from_artifact(
             self.package.clone(),
@@ -77,7 +81,7 @@ impl DriverDependencyInterface {
 }
 
 /// Exact package product and dependency context for one compiler invocation.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct DriverCompilationConfiguration {
     product: ProductIdentity,
     source_package: PackageIdentity,

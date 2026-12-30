@@ -30,7 +30,8 @@ pub struct NativeProductPlan {
 }
 
 impl NativeProductPlan {
-    pub(in crate::compilation) fn native_links(&self) -> &[bray_symbols::NativeLinkRequirement] {
+    /// Returns the native libraries that the product and its packages link by name.
+    pub fn native_links(&self) -> &[bray_symbols::NativeLinkRequirement] {
         &self.native_links
     }
 

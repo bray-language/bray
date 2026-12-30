@@ -24,8 +24,8 @@ pub use artifact::{
 pub use bray_runtime_interface::ExecutableHostContract;
 pub use bray_symbols::{ProductIdentity, ProductKind};
 pub use build_identity::{
-    BuildInputDigestError, ProductBuildIdentity, ProductBuildIdentityPart, build_input_path_digest, path_digest,
-    toolchain_path_digest,
+    BuildFingerprint, BuildInputDigestError, ProductBuildIdentity, ProductBuildIdentityPart, build_input_path_digest,
+    path_digest, path_stamp, toolchain_path_digest,
 };
 pub use generation::{ProductGenerationIdentity, PublishedProductGeneration};
 pub use link::{
@@ -40,7 +40,7 @@ pub use plan::{
 pub use publication::{ArtifactPublisher, PublicationValidator};
 pub use publication::{
     PublishedArtifact, PublishedGenerationReadError, PublishedProductReadGuard, RetainedProductGeneration,
-    lock_published_product, resolve_published_artifact, retain_published_generation,
+    lock_published_product, resolve_published_artifact, retain_published_generation, unchanged_product_files,
 };
 pub use request::{
     EmissionRequest, EmissionRequestBuildError, ManagedFilesystemDestination, ManagedOutputDirectory,
