@@ -892,6 +892,7 @@ mod tests {
         // how `u32` and `Sum` have what `Shown` takes.
         for (own, shown) in [
             ("U: Named", "U: Named"),
+            ("U: Named", "D: Target<U>, U: Named"),
             ("U: Copyable, Self: Named", "D: Target<U>, U: Copyable"),
         ] {
             let library = format!(

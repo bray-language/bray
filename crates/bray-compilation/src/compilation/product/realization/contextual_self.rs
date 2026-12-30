@@ -149,11 +149,17 @@ impl Compilation {
 
         let mut contextual_self = contextual_self_substitution(values, context, subject, choices.iter().cloned())?;
 
-        // A type that names `Self` in the trait can need the implementation of the trait itself.
+        // A type that names `Self` in the trait can need the implementation of the trait itself. The implementation knows
+        // everything about its trait, also what the conditions on the parameters take.
         let mut pending = Vec::from_iter(self.trait_self_constraint(contextual_owner(context), cancellation)?);
+        let is_of_context = context == SelfTypeContext::Trait(application.definition());
+
+        if is_of_context {
+            pending.iter_mut().for_each(|(_, required)| *required = implemented);
+        }
 
         if let Some(member) = member {
-            for (_, required) in &mut pending {
+            for (_, required) in pending.iter_mut().filter(|_| !is_of_context) {
                 let application = values
                     .substitute_trait_application(required.trait_application(), member)
                     .map_err(FactQueryError::SemanticValueStore)?;
