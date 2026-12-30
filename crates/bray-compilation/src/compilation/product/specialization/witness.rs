@@ -795,6 +795,98 @@ mod tests {
     }
 
     #[test]
+    fn a_member_of_a_trait_hands_over_the_implementation_that_it_asks_of_a_value() {
+        // `write` asks for `Shown<Self>`, and only the library knows how `Pair` and `Sum` have what that takes.
+        let library = r#"
+            module templates;
+
+            trait Target
+            {
+                mut func put(pos value: u32);
+
+                mut func write<Value>(pos value: &Value)
+                    with(Value: Shown<Self>)
+                {
+                    value.show(&mut self);
+                }
+            }
+
+            trait Shown<Destination>
+                with(Destination: Target)
+            {
+                func show(pos to: &mut Destination);
+            }
+
+            internal struct Sum
+            {
+                mut total: u32;
+            }
+
+            impl SumTarget = Sum(Target)
+            {
+                mut func put(pos value: u32)
+                {
+                    self.total += value;
+                }
+            }
+
+            internal struct Pair<A>
+            {
+                first: A;
+            }
+
+            impl NumberShown = u32(Shown<Destination>)
+                with(Destination: Target)
+            {
+                func show(pos to: &mut Destination)
+                {
+                    to.put(self);
+                }
+            }
+
+            impl PairShown = Pair<A>(Shown<Destination>)
+                with(Destination: Target, A: Shown<Destination>)
+            {
+                func show(pos to: &mut Destination)
+                {
+                    self.first.show(to);
+                }
+            }
+
+            func count() -> u32
+            {
+                let mut sum: Sum = { total = 0 };
+                let pair: Pair<u32> = { first = 3 };
+
+                sum.write(&pair);
+
+                return sum.total;
+            }
+        "#;
+
+        let consumer = imported_consumer(
+            library,
+            r#"
+                module app;
+
+                using example.dependency.templates.count;
+
+                func main()
+                {
+                    _ = example.dependency.templates.count();
+                }
+            "#,
+        );
+
+        for configuration in [
+            crate::BuildConfiguration::Development,
+            crate::BuildConfiguration::Release,
+        ] {
+            reachability_for_compilation(&consumer, configuration.codegen_options());
+        }
+    }
+
+    #[test]
     fn an_implementation_with_an_open_condition_is_stated_for_other_packages() {
         // `PartEnding` applies in `HolderEnding` only because `S` has the condition that it needs. The consumer
         // doesn't import it, so the library has to say that it is the one.

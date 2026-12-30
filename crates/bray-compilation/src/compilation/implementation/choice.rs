@@ -10,7 +10,8 @@ use bray_symbols::{
     GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
     GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData, ImplementationInstanceId,
     ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId,
-    SatisfiedConstraint, SelfTypeContext, SemanticReference, SymbolQueryRequest, TypeData, TypeId,
+    SatisfiedConstraint, SelfTypeContext, SemanticReference, SymbolQueryRequest, TraitApplicationData, TypeData,
+    TypeId,
 };
 
 use super::super::Compilation;
@@ -279,9 +280,52 @@ impl Compilation {
             {
                 return Ok(Some(ConstraintReference::new(declaration, satisfying.position)));
             }
+
+            if let Some((constraint, own)) = self.trait_self_constraint(declaration, cancellation)?
+                && own == requirement
+            {
+                return Ok(Some(constraint));
+            }
         }
 
         Ok(None)
+    }
+
+    /// Returns what a trait itself says about its `Self`, that it implements the trait. It counts as a constraint after
+    /// those that the trait states. Other declarations have none.
+    pub(in crate::compilation) fn trait_self_constraint(
+        &self,
+        declaration: GenericOwnerId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(ConstraintReference, ImplementationRequirementKey)>, FactQueryError> {
+        let Some(context @ SelfTypeContext::Trait(definition)) = SelfTypeContext::try_new(declaration.symbol()) else {
+            return Ok(None);
+        };
+
+        let values = self.semantic_value_store()?;
+
+        let template = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
+            .map_err(binding_query_error)?;
+
+        let identity = identity_substitution(values, declaration, template.value().parameters())?;
+
+        let application = values
+            .intern_trait_application(TraitApplicationData::new(definition, identity))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let subject = values
+            .intern_type(TypeData::ContextualSelf(context))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let stated = self.constraint_requirements(declaration, identity, cancellation)?.value().len();
+        let position = u32::try_from(stated).expect("the constraints of a declaration fit their positions");
+
+        Ok(Some((
+            ConstraintReference::new(declaration, position),
+            ImplementationRequirementKey::new(subject, application),
+        )))
     }
 
     /// Returns what declarations promise about generic parameters.

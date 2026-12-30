@@ -137,26 +137,33 @@ impl Compilation {
         let values = self.semantic_value_store()?;
         let mut contextual_self = contextual_self_substitution(values, context, subject, [])?;
 
-        let Some(member) = member else {
-            return Ok(contextual_self);
-        };
+        // A type that names `Self` in the trait can need the implementation of the trait itself.
+        let mut pending = Vec::from_iter(self.trait_self_constraint(contextual_owner(context), cancellation)?);
 
-        let declarations = BTreeSet::from([
-            contextual_owner(context),
-            values.generic_substitution_data(member).owner(),
-        ]);
+        if let Some(member) = member {
+            for (_, required) in &mut pending {
+                let application = values
+                    .substitute_trait_application(required.trait_application(), member)
+                    .map_err(FactQueryError::SemanticValueStore)?;
 
-        let mut pending = Vec::new();
+                *required = ImplementationRequirementKey::new(required.subject(), application);
+            }
 
-        for declaration in declarations {
-            for requirement in self.constraint_requirements(declaration, member, cancellation)?.value() {
-                if declaration == contextual_owner(context)
-                    || self.is_about_trait_self(requirement.constraint, cancellation)?
-                {
-                    pending.push((
-                        ConstraintReference::new(declaration, requirement.position),
-                        requirement.required,
-                    ));
+            let declarations = BTreeSet::from([
+                contextual_owner(context),
+                values.generic_substitution_data(member).owner(),
+            ]);
+
+            for declaration in declarations {
+                for requirement in self.constraint_requirements(declaration, member, cancellation)?.value() {
+                    if declaration == contextual_owner(context)
+                        || self.is_about_trait_self(requirement.constraint, cancellation)?
+                    {
+                        pending.push((
+                            ConstraintReference::new(declaration, requirement.position),
+                            requirement.required,
+                        ));
+                    }
                 }
             }
         }
