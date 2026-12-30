@@ -157,7 +157,7 @@ fn audit_explicit_source(
         "assert_ok_rejects_an_error" | "assert_equal_shows_both_values" => (
             LIBRARY_PRODUCT,
             "std/src/testing/values.bray",
-            "&internal std.format.written_text(&message)",
+            r#"&f"{start}{first}{middle}{second}".to_string()"#,
         ),
         _ => (LIBRARY_PRODUCT, "std/src/testing/outcomes.bray", literal.as_str()),
     };
