@@ -366,7 +366,7 @@ struct HashMap<Key, Value>
 struct HashMapReadCursor<Key, Value>
 {
     internal map: &HashMap<Key, Value>;
-    internal mut index: usize = 0;
+    internal mut buckets: HashTableCursor;
     internal mut left: usize;
 }
 
@@ -384,9 +384,7 @@ impl HashMapReadCursorIterator = HashMapReadCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = hash_table_next<MapItem<Key, Value>>(&self.map.table, from = self.index)?;
-
-        self.index = index + 1;
+        let index: usize = self.buckets.next<MapItem<Key, Value>>(&self.map.table)?;
 
         let item: &MapItem<Key, Value> = hash_table_item<MapItem<Key, Value>>(&self.map.table, index = index);
 
@@ -408,6 +406,7 @@ impl HashMapReadIterable = &HashMap<Key, Value>(Iterable)
         return
         {
             map = self,
+            buckets = {},
             left = left,
         };
     }
@@ -417,7 +416,7 @@ impl HashMapReadIterable = &HashMap<Key, Value>(Iterable)
 struct HashMapWriteCursor<Key, Value>
 {
     internal mut map: &mut HashMap<Key, Value>;
-    internal mut index: usize = 0;
+    internal mut buckets: HashTableCursor;
     internal mut left: usize;
 }
 
@@ -434,9 +433,7 @@ impl HashMapWriteCursorIterator = HashMapWriteCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = hash_table_next<MapItem<Key, Value>>(&self.map.table, from = self.index)?;
-
-        self.index = index + 1;
+        let index: usize = self.buckets.next<MapItem<Key, Value>>(&self.map.table)?;
 
         let item: &mut MapItem<Key, Value> = hash_table_item_mut<MapItem<Key, Value>>(
             &mut self.map.table,
@@ -461,6 +458,7 @@ impl HashMapWriteIterable = &mut HashMap<Key, Value>(Iterable)
         return
         {
             map = self,
+            buckets = {},
             left = left,
         };
     }
@@ -470,7 +468,7 @@ impl HashMapWriteIterable = &mut HashMap<Key, Value>(Iterable)
 struct HashMapMoveCursor<Key, Value>
 {
     internal mut map: HashMap<Key, Value>;
-    internal mut index: usize = 0;
+    internal mut buckets: HashTableCursor;
     internal mut left: usize;
 }
 
@@ -488,9 +486,7 @@ impl HashMapMoveCursorIterator = HashMapMoveCursor<Key, Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = hash_table_next<MapItem<Key, Value>>(&self.map.table, from = self.index)?;
-
-        self.index = index + 1;
+        let index: usize = self.buckets.next<MapItem<Key, Value>>(&self.map.table)?;
 
         let item: MapItem<Key, Value> = hash_table_take<MapItem<Key, Value>>(&mut self.map.table, index = index);
 
@@ -514,6 +510,7 @@ impl HashMapMoveIterable = HashMap<Key, Value>(Iterable)
         return
         {
             map = self,
+            buckets = {},
             left = left,
         };
     }

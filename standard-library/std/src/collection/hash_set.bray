@@ -305,7 +305,7 @@ struct HashSet<Value>
 struct HashSetReadCursor<Value>
 {
     internal set: &HashSet<Value>;
-    internal mut index: usize = 0;
+    internal mut buckets: HashTableCursor;
     internal mut left: usize;
 }
 
@@ -323,9 +323,7 @@ impl HashSetReadCursorIterator = HashSetReadCursor<Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = hash_table_next<SetItem<Value>>(&self.set.table, from = self.index)?;
-
-        self.index = index + 1;
+        let index: usize = self.buckets.next<SetItem<Value>>(&self.set.table)?;
 
         let item: &SetItem<Value> = hash_table_item<SetItem<Value>>(&self.set.table, index = index);
 
@@ -349,6 +347,7 @@ impl HashSetReadIterable = &HashSet<Value>(Iterable)
         return
         {
             set = self,
+            buckets = {},
             left = left,
         };
     }
@@ -358,7 +357,7 @@ impl HashSetReadIterable = &HashSet<Value>(Iterable)
 struct HashSetMoveCursor<Value>
 {
     internal mut set: HashSet<Value>;
-    internal mut index: usize = 0;
+    internal mut buckets: HashTableCursor;
     internal mut left: usize;
 }
 
@@ -376,9 +375,7 @@ impl HashSetMoveCursorIterator = HashSetMoveCursor<Value>(Iterator)
 
         self.left -= 1;
 
-        let index: usize = hash_table_next<SetItem<Value>>(&self.set.table, from = self.index)?;
-
-        self.index = index + 1;
+        let index: usize = self.buckets.next<SetItem<Value>>(&self.set.table)?;
 
         let item: SetItem<Value> = hash_table_take<SetItem<Value>>(&mut self.set.table, index = index);
 
@@ -402,6 +399,7 @@ impl HashSetMoveIterable = HashSet<Value>(Iterable)
         return
         {
             set = self,
+            buckets = {},
             left = left,
         };
     }

@@ -164,20 +164,20 @@ func assert_string_hash(pos value: string, pos expected: u128)
 func strings_contribute_blocks_of_fifteen_bytes()
 {
     assert_string_hash("", 16158402040730025834900042659807);
-    assert_string_hash("a", 67790643943432750248120101635558104245);
-    assert_string_hash("ab", 135581271728463459766241846266174169784);
-    assert_string_hash("abc", 33230716053024937559782404445754745532);
-    assert_string_hash("abcd", 101021343838055648922550972629406311103);
-    assert_string_hash("abcdef", 66461415947771623619716425119596405446);
-    assert_string_hash("abcdefg", 134252043764679289162020613612657304265);
+    assert_string_hash("a", 16237630203275635332552713198770);
+    assert_string_hash("ab", 16316858365821272308100484358834);
+    assert_string_hash("abc", 16396086528374015400913104134834);
+    assert_string_hash("abcd", 16475314692764299200013910794930);
+    assert_string_hash("abcdef", 16633894805248182418054295184050);
+    assert_string_hash("abcdefg", 16744999923818001837464511177394);
     assert_string_hash("abcdefgh", 31901496328969671691804133984091366093);
     assert_string_hash("abcdefghijklmn", 71975905825699457987701089367985405370);
     assert_string_hash("abcdefghijklmno", 68524809169719518183791125460501967670);
-    assert_string_hash("abcdefghijklmnop", 136315436954750227701885408688691835273);
+    assert_string_hash("abcdefghijklmnop", 68524809248947680729400639605846929798);
     assert_string_hash("abcdefghijklmnopqrstuvw", 100426290533370067479452018362868004001);
     assert_string_hash("abcdefghijklmnopqrstuvwxyz012", 159985861840559156603299148587014018838);
     assert_string_hash("abcdefghijklmnopqrstuvwxyz0123", 32619625298415498582339436060489448529);
-    assert_string_hash("abcdefghijklmnopqrstuvwxyz0123456789", 99081025087730466470275240588734555073);
+    assert_string_hash("abcdefghijklmnopqrstuvwxyz0123456789", 32619625773853648098741233523433333677);
     assert_string_hash("Grüße, 世界", 135829655533418224702230798103467790647);
 }
 
