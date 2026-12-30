@@ -25,6 +25,8 @@ pub(super) type CheckerQueryResult<T> = bray_checker::CheckerQueryResult<T, Fact
 pub(in crate::compilation) struct CompilationCheckerContext<'compilation> {
     pub(super) binding_context: CompilationBindingContext<'compilation>,
     pub(super) implementation_witnesses: Arc<[ImplementationInstanceId]>,
+    /// What the implementation states whose type member is looked at. It comes first, and only for that member.
+    stated_implementations: Vec<ImplementationInstanceId>,
     pub(super) type_equalities: DiagnosticResult<Vec<(TypeId, TypeId)>>,
     /// The unit that the context is for, whose surroundings say something about generic parameters.
     pub(super) unit: Option<BoundUnitKey>,
@@ -37,6 +39,7 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         Self {
             binding_context,
             implementation_witnesses: Arc::from([]),
+            stated_implementations: Vec::new(),
             type_equalities: DiagnosticResult::new(Vec::new(), DiagnosticBag::new()),
             unit: None,
             known_constraints: OnceLock::new(),
@@ -50,6 +53,22 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         self.implementation_witnesses = witnesses.into_iter().collect::<Vec<_>>().into();
 
         self
+    }
+
+    /// Returns a context for a type that an implementation gives for a type member. The type can name what the constraints
+    /// of the implementation promise, and only the implementation states how this is satisfied. The current package can't
+    /// always select the same, because another package may use it only inside, and another argument can state something else.
+    pub(super) fn for_member_of(&self, implementation: ImplementationInstanceId) -> Result<Self, FactQueryError> {
+        let mut context = Self::new(self.binding_context);
+
+        context.implementation_witnesses = Arc::clone(&self.implementation_witnesses);
+
+        context.stated_implementations = self
+            .binding_context
+            .compilation()
+            .stated_implementations(implementation, self.binding_context.cancellation())?;
+
+        Ok(context)
     }
 
     pub(in crate::compilation) fn with_type_constraints(
@@ -101,32 +120,24 @@ impl<'compilation> CompilationCheckerContext<'compilation> {
         requirement: ImplementationRequirementKey,
         witnesses: &[ImplementationInstanceId],
     ) -> CheckerQueryResult<Option<ImplementationInstanceId>> {
-        let selected = crate::compilation::implementation::matching_implementation_witness(
-            &self.binding_context,
-            requirement,
+        for known in [
             witnesses,
-        )
-        .map_err(checker_query_error)?;
-
-        if selected.is_some() {
-            return Ok(selected);
-        }
-
-        let selected = crate::compilation::implementation::matching_implementation_witness(
-            &self.binding_context,
-            requirement,
+            &self.stated_implementations,
             &self.implementation_witnesses,
-        )
-        .map_err(checker_query_error)?;
+        ] {
+            let selected = crate::compilation::implementation::matching_implementation_witness(
+                &self.binding_context,
+                requirement,
+                known,
+            )
+            .map_err(checker_query_error)?;
 
-        if selected.is_some() {
-            return Ok(selected);
+            if selected.is_some() {
+                return Ok(selected);
+            }
         }
 
-        self.binding_context
-            .compilation()
-            .implementation_stated_by(&self.implementation_witnesses, requirement, self.binding_context.cancellation())
-            .map_err(checker_query_error)
+        Ok(None)
     }
 
     pub(super) fn statically_establishes_copyability(

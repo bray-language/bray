@@ -563,14 +563,14 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
                 (instance, diagnostics)
             };
 
-        let instance = self.semantic_values().implementation_instance_data(instance);
+        let data = self.semantic_values().implementation_instance_data(instance);
 
         let fulfillments =
-            implementation_fulfillments(&self.binding_context, instance.definition()).map_err(checker_query_error)?;
+            implementation_fulfillments(&self.binding_context, data.definition()).map_err(checker_query_error)?;
 
         let resolved = selected_type_valued_member(
             &self.binding_context,
-            instance.substitution(),
+            data.substitution(),
             fulfillments.types,
             member,
             &mut diagnostics,
@@ -578,11 +578,29 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
         .map_err(checker_query_error)?;
 
         let ty = match resolved {
-            TypeValuedMemberResolution::Resolved(ty) => Some(ty),
-            TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => None,
+            TypeValuedMemberResolution::Resolved(ty) => ty,
+            TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => {
+                return Ok(DiagnosticResult::new(None, diagnostics));
+            }
         };
 
-        Ok(DiagnosticResult::new(ty, diagnostics))
+        let states_nothing = self
+            .semantic_values()
+            .generic_substitution_data(data.substitution())
+            .choices()
+            .is_empty();
+
+        if states_nothing || self.semantic_values().type_is_normal(ty) {
+            return Ok(DiagnosticResult::new(Some(ty), diagnostics));
+        }
+
+        let context = self.for_member_of(instance).map_err(checker_query_error)?;
+        let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
+        let ty = normalizer.normalize_type(ty)?;
+
+        diagnostics.add_range(normalizer.take_diagnostics());
+
+        Ok(DiagnosticResult::new(Some(ty), diagnostics))
     }
 
     fn storage_declaration_type(

@@ -13,7 +13,7 @@ use bray_codegen::{CodegenGenericArgument, CodegenOptions, CodegenSpecialization
 use bray_ir::{MirOperationKind, MirTerminatorKind, MirUnitKey};
 use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_runtime_interface::PlatformServiceRole;
-use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign, ProductIdentity};
+use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign, ProductIdentity, TypeData};
 use bray_target::NativeTarget;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -1307,4 +1307,92 @@ fn a_type_member_uses_what_its_implementation_states() {
 
         assert!(!realize_codegen_mappings(&consumer, &reachability).is_empty());
     }
+}
+
+#[test]
+fn a_type_member_leaves_out_what_another_argument_states() {
+    // `Keep<Text>` states the implementation of the library. The one of the program holds for its own `Text`.
+    let library = r#"
+        module templates;
+
+        trait Sink { type Failure; }
+
+        trait Receiver { type Failure; }
+
+        struct Text {}
+
+        struct Keep<S>
+            with(S: Sink)
+        {
+            inner: S;
+        }
+
+        impl TextSink = Text(Sink) { type Failure = u32; }
+
+        impl KeepSink = Keep<S>(Sink)
+            with(S: Sink)
+        {
+            type Failure = S(Sink).Failure;
+        }
+
+        impl Any = S(Receiver)
+            with(S: Sink)
+        {
+            type Failure = S(Sink).Failure;
+        }
+
+        func keep() -> Keep<Text> { return { inner = {} }; }
+
+        func first<A, B>(pos a: &A, pos b: &B, pos failure: A(Receiver).Failure) -> A(Receiver).Failure
+            with(A: Receiver, B: Sink)
+        {
+            _ = a;
+            _ = b;
+
+            return failure;
+        }
+    "#;
+
+    let consumer = imported_consumer(
+        library,
+        r#"
+        module app;
+
+        using example.dependency.templates.Any;
+        using example.dependency.templates.KeepSink;
+        using example.dependency.templates.Sink;
+        using example.dependency.templates.Text;
+        using example.dependency.templates.first;
+        using example.dependency.templates.keep;
+
+        impl OwnSink = example.dependency.templates.Text(example.dependency.templates.Sink) { type Failure = u64; }
+
+        func main()
+        {
+            let text: example.dependency.templates.Text = {};
+            let kept = example.dependency.templates.keep();
+            let failure: u64 = 3;
+
+            _ = example.dependency.templates.first(&text, &kept, failure);
+        }
+        "#,
+    );
+
+    let reachability =
+        reachability_for_compilation(&consumer, crate::BuildConfiguration::Development.codegen_options());
+
+    let values = consumer.semantic_value_store().expect("semantic values");
+    let mut sizes = Vec::new();
+
+    for mappings in realize_codegen_mappings(&consumer, &reachability) {
+        for mapping in mappings.instance_types() {
+            if let TypeData::TypeValuedMemberProjection { .. } = values.type_data(mapping.template()) {
+                let concrete = mappings.ty(mapping.concrete()).expect("a mapped type");
+
+                sizes.push(concrete.layout().expect("a sized type").size());
+            }
+        }
+    }
+
+    assert_eq!(sizes, [8]);
 }

@@ -439,52 +439,28 @@ impl Compilation {
         Ok(None)
     }
 
-    /// Returns the implementation that known ones state for a requirement of their constraints, or of the constraints of
-    /// what they state. This package can't always select it, because it may belong to another package that uses it only
-    /// inside.
-    pub(in crate::compilation) fn implementation_stated_by(
+    /// Returns the implementations that an implementation states for its own constraints.
+    pub(in crate::compilation) fn stated_implementations(
         &self,
-        known: &[ImplementationInstanceId],
-        requirement: ImplementationRequirementKey,
+        implementation: ImplementationInstanceId,
         cancellation: &CancellationToken,
-    ) -> Result<Option<ImplementationInstanceId>, FactQueryError> {
+    ) -> Result<Vec<ImplementationInstanceId>, FactQueryError> {
         let values = self.semantic_value_store()?;
-        let mut pending = known.to_vec();
-        let mut visited = hashbrown::HashSet::new();
+        let substitution = values.implementation_instance_data(implementation).substitution();
+        let data = values.generic_substitution_data(substitution);
 
-        while let Some(known) = pending.pop() {
-            if !visited.insert(known) {
-                continue;
-            }
-
-            let substitution = values.implementation_instance_data(known).substitution();
-            let data = values.generic_substitution_data(substitution);
-
-            if data.choices().is_empty() {
-                continue;
-            }
-
-            if let Some(stated) = self.stated_requirement_implementation(substitution, requirement, cancellation)? {
-                return Ok(Some(stated));
-            }
-
-            for constraint in self.constraint_requirements(data.owner(), substitution, cancellation)?.value() {
-                let reference = ConstraintReference::new(data.owner(), constraint.position);
-
-                if let Some(ConstraintChoice::Implementation { implementation, nested, .. }) = data.choice(&reference)
-                    && !nested.is_empty()
-                {
-                    pending.push(self.stated_implementation_instance(
-                        *implementation,
-                        nested,
-                        constraint.required,
-                        cancellation,
-                    )?);
+        self.constraint_requirements(data.owner(), substitution, cancellation)?
+            .value()
+            .iter()
+            .filter_map(|constraint| {
+                match data.choice(&ConstraintReference::new(data.owner(), constraint.position))? {
+                    ConstraintChoice::Implementation { implementation, nested, .. } => Some(
+                        self.stated_implementation_instance(*implementation, nested, constraint.required, cancellation),
+                    ),
+                    ConstraintChoice::Constraint { .. } => None,
                 }
-            }
-        }
-
-        Ok(None)
+            })
+            .collect()
     }
 
     /// Returns the implementation that a generic instance states for a requirement of its constraints, or the one that
