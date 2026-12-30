@@ -5,7 +5,7 @@ use super::support::{int_value, integer_constant, llvm, pointer_value};
 use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenSymbolKey, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirBlockId, MirOperand, MirOperationKind, MirPatternPredicate, MirTerminatorKind, MirValueOrigin};
 use inkwell::builder::Builder;
-use inkwell::values::{BasicValueEnum, IntValue, PointerValue, StructValue};
+use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 use inkwell::{FloatPredicate, IntPredicate};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
@@ -265,9 +265,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 )?
             };
 
-            let progress = self.build_frame_progress(progress_kind.code(), state, payload.into())?;
+            self.write_frame_progress(progress_kind, state, payload.into())?;
 
-            self.return_frame_progress(progress.into())?;
+            llvm(self.builder.build_return(None))?;
 
             return Ok(());
         }
@@ -281,47 +281,6 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .expect("checked MIR control translation requires an established mapping or value");
 
         self.return_machine_value(outcome)
-    }
-
-    pub(super) fn build_frame_progress(
-        &self,
-        kind: u32,
-        state: IntValue<'context>,
-        payload: BasicValueEnum<'context>,
-    ) -> Result<StructValue<'context>, CodegenFailure> {
-        let mut progress = crate::native::frame_progress_type(self.types.context()).const_zero();
-
-        let fields: [BasicValueEnum<'context>; 2] = [
-            self.types.context().i32_type().const_int(u64::from(kind), false).into(),
-            state.into(),
-        ];
-
-        for (index, field) in fields.into_iter().enumerate() {
-            progress = llvm(self.builder.build_insert_value(
-                progress,
-                field,
-                crate::conversion::resource_limit(
-                    index,
-                    bray_diagnostics::DiagnosticCodegenResource::FrameProgressFieldIndex,
-                )?,
-                "frame.progress.field",
-            ))?
-            .into_struct_value();
-        }
-
-        let payload_index = if kind == bray_runtime_abi::NativeFrameProgressKind::PANICKED.code()
-            || kind == bray_runtime_abi::NativeFrameProgressKind::CANCELLED.code()
-        {
-            3
-        } else {
-            2
-        };
-
-        Ok(llvm(
-            self.builder
-                .build_insert_value(progress, payload, payload_index, "frame.progress.payload"),
-        )?
-        .into_struct_value())
     }
 
     pub(super) fn runtime_function_pointer(
@@ -526,12 +485,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     self.types.context().i64_type().const_zero().into(),
                 )?;
             } else {
-                let progress = self
-                    .frame_progress
-                    .take()
-                    .expect("source frame return retains its terminal progress");
-
-                self.return_frame_progress(progress)?;
+                // The end of the task has written the progress.
+                llvm(self.builder.build_return(None))?;
             }
 
             return Ok(());

@@ -2,6 +2,7 @@ use crate::translation::unit::core::UnitTranslator;
 use crate::translation::unit::support::{int_value, llvm};
 use bray_codegen::CodegenFailure;
 use bray_ir::MirHostOperation;
+use bray_runtime_abi::NativeFrameProgressKind;
 use bray_runtime_interface::{RootExecution, RuntimeRoleImplementation};
 use inkwell::IntPredicate;
 use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
@@ -489,25 +490,21 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     "frame.completion.handle",
                 ))?;
 
-                (1, payload.into())
+                (NativeFrameProgressKind::COMPLETED, payload.into())
             }
-            bray_ir::MirTaskTerminalState::Cancelled(report) => (2, self.operand(report)?),
-            bray_ir::MirTaskTerminalState::Panicked(value) => (3, self.operand(value)?),
+            bray_ir::MirTaskTerminalState::Cancelled(report) => {
+                (NativeFrameProgressKind::CANCELLED, self.operand(report)?)
+            }
+            bray_ir::MirTaskTerminalState::Panicked(value) => (NativeFrameProgressKind::PANICKED, self.operand(value)?),
         };
 
-        let progress = self.build_frame_progress(
-            crate::conversion::resource_limit(
-                kind,
-                bray_diagnostics::DiagnosticCodegenResource::HostEffectProgressKind,
-            )?,
-            self.types
-                .context()
-                .i32_type()
-                .const_int(u64::from(completion_state.map_or(0, |state| state.raw())), false),
-            payload,
-        )?;
+        let state = self
+            .types
+            .context()
+            .i32_type()
+            .const_int(u64::from(completion_state.map_or(0, |state| state.raw())), false);
 
-        self.frame_progress = Some(progress.into());
+        self.write_frame_progress(kind, state, payload)?;
 
         Ok(())
     }
