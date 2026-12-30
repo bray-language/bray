@@ -1,10 +1,75 @@
 use bray_codegen::CodegenFailure;
+use inkwell::FloatPredicate;
 use inkwell::values::{BasicValueEnum, FloatValue};
 
 use super::core::UnitTranslator;
 use super::support::{extract_value, insert_value, llvm};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
+    /// Raises a real number to a power.
+    ///
+    /// The runtime rounds the exact result once. So does one instruction where the exponent is two or a half. NaN has to
+    /// be the one that the runtime returns.
+    pub(super) fn real_power(
+        &mut self,
+        base: FloatValue<'context>,
+        exponent: FloatValue<'context>,
+    ) -> Result<FloatValue<'context>, CodegenFailure> {
+        let float = base.get_type();
+
+        let (power, is_number) = match exponent.get_constant() {
+            Some((2.0, false)) => {
+                let square = llvm(self.builder.build_float_mul(base, base, "power.square"))?;
+
+                let ordered = llvm(
+                    self.builder
+                        .build_float_compare(FloatPredicate::ORD, base, base, "power.ordered"),
+                )?;
+
+                (square, ordered)
+            }
+            // LLVM calls a function of the platform for the square root of an `r128`.
+            Some((0.5, false)) if float.get_bit_width() <= 64 => {
+                let magnitude = self.float_intrinsic("llvm.fabs", base)?;
+                let root = self.float_intrinsic("llvm.sqrt", magnitude)?;
+
+                // Infinity is the root of negative infinity, and zero is the root of negative zero.
+                let positive = llvm(self.builder.build_float_compare(
+                    FloatPredicate::OGE,
+                    base,
+                    float.const_zero(),
+                    "power.positive",
+                ))?;
+
+                let infinite = llvm(self.builder.build_float_compare(
+                    FloatPredicate::OEQ,
+                    base,
+                    float.const_float(f64::NEG_INFINITY),
+                    "power.infinite",
+                ))?;
+
+                (root, llvm(self.builder.build_or(positive, infinite, "power.rooted"))?)
+            }
+            _ => {
+                let [power] =
+                    self.numeric_arithmetic(bray_runtime_interface::RuntimeAbiRole::RealPower, [base], [exponent])?;
+
+                return Ok(power);
+            }
+        };
+
+        let nan = float.const_float(f64::NAN);
+
+        llvm(self.builder.build_select(is_number, power, nan, "power")).map(BasicValueEnum::into_float_value)
+    }
+
+    fn float_intrinsic(&self, name: &str, value: FloatValue<'context>) -> Result<FloatValue<'context>, CodegenFailure> {
+        let function = self.intrinsic(name, value.get_type().into());
+        let result = llvm(self.builder.build_call(function, &[value.into()], "real"))?;
+
+        Ok(result.try_as_basic_value().unwrap_basic().into_float_value())
+    }
+
     pub(super) fn numeric_arithmetic<const COMPONENTS: usize>(
         &mut self,
         role: bray_runtime_interface::RuntimeAbiRole,

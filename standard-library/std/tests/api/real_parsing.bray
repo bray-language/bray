@@ -72,6 +72,17 @@ func short_and_long_texts_of_a_number_have_the_same_value()
     std.testing.assert_equal(&bits(parsed("9007199254740991e23")), &bits(parsed("9007199254740991000e20")));
 }
 
+// The second text of each number has too many digits for one multiplication or division.
+@test
+func short_and_long_texts_of_a_single_number_have_the_same_value()
+{
+    std.testing.assert_equal(&parsed_single("0.1"), &parsed_single("0.1000000000000000000"));
+    std.testing.assert_equal(&parsed_single("-2.675"), &parsed_single("-2.675000000000000000"));
+    std.testing.assert_equal(&parsed_single("16777215e-10"), &parsed_single("167772150e-11"));
+    std.testing.assert_equal(&parsed_single("16777216e10"), &parsed_single("1677721600e8"));
+    std.testing.assert_equal(&parsed_single("16777215e11"), &parsed_single("167772150e10"));
+}
+
 // 64 bits hold 19 digits. A text with more takes another path, wherever its point is.
 @test
 func a_point_can_be_anywhere_between_many_digits()

@@ -73,9 +73,18 @@ internal func read_real_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32,
 
     if FRACTION_BITS == 52
     {
-        if let ?value = short_real64(&numeral)
+        if let ?value = short_real(&numeral, coefficient_limit = 1 << 53, exponent_limit = 22)
         {
             return Ok(sign | real64_bits(&value));
+        }
+    }
+
+    if FRACTION_BITS == 23
+    {
+        // `r64` has more than twice the digits of `r32`, so rounding the value again gives the closest one.
+        if let ?value = short_real(&numeral, coefficient_limit = 1 << 24, exponent_limit = 10)
+        {
+            return Ok(sign | real32_bits(&std.numeric.round_to<r32>(value)));
         }
     }
 
@@ -200,8 +209,9 @@ internal func position_after_zeroes(pos bytes: &[u8], start: usize) -> usize
     return position;
 }
 
-/// Appends the digits from a position on to a number, and returns it with the position after them. Digits that don't fit
-/// 64 bits make the number wrong.
+/// Appends the digits from a position on to a number, and returns it with the position after them.
+///
+/// Digits that don't fit 64 bits make the number wrong.
 internal func append_digits(pos number: u64, pos bytes: &[u8], start: usize) -> (u64, usize)
 {
     let mut word: u64 = number;
@@ -450,13 +460,14 @@ internal const EXACT_REAL_64_POWERS: [r64; 23] = [
     1e22,
 ];
 
-/// Returns the value of a number if both its digits and the power of ten are exact in `r64`.
+/// Returns the value of a number if a format holds both its digits and the power of ten exactly.
 ///
 /// Only one multiplication or division rounds then, and it rounds to the closest value. Most numbers in texts are this
 /// short.
-internal func short_real64(pos numeral: &RealNumeral) -> r64?
+internal func short_real(pos numeral: &RealNumeral, coefficient_limit: u128, exponent_limit: i64) -> r64?
 {
-    if !numeral.complete || numeral.coefficient > 1 << 53 || numeral.exponent > 22 || numeral.exponent < -22
+    if !numeral.complete || numeral.coefficient > coefficient_limit || numeral.exponent > exponent_limit ||
+        numeral.exponent < -exponent_limit
     {
         return none;
     }
