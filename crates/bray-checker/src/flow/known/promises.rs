@@ -12,6 +12,7 @@ use num_bigint::BigInt;
 
 use super::cycles::CycleSearch;
 use super::find::{BodyPremises, Fact, KnownFacts};
+use super::isolation::Isolations;
 use super::memory::MemoryOrigins;
 use super::operations::StartedCall;
 use super::paths::not;
@@ -25,6 +26,13 @@ use crate::flow::promises::{
 };
 use crate::flow::terms::{TermsAt, calculates_exactly};
 use crate::{ExecutionCondition, ExecutionConditionKind};
+
+/// What only some breaches need, found once for all of them.
+#[derive(Default)]
+struct Origins<'find, 'body> {
+    memory: OnceCell<MemoryOrigins<'find, 'body>>,
+    places: OnceCell<Isolations<'find, 'body>>,
+}
 
 /// Conditions that show a promise together. Each group is enough on its own.
 type Alternatives = Vec<Vec<ExecutionCondition>>;
@@ -49,7 +57,7 @@ impl<'body> BodyPremises<'body> {
     ) -> Result<Vec<BrokenPromise>, SemanticValueStoreError> {
         let inputs = self.inputs.iter().map(|input| input.entry.clone()).collect::<Vec<_>>();
         let mut open = Vec::new();
-        let origins = OnceCell::new();
+        let origins = Origins::default();
 
         for breach in breaches {
             let alternatives = self.alternatives(breach)?;
@@ -209,20 +217,36 @@ impl<'body> BodyPremises<'body> {
     }
 
     /// Whether the facts show that a breach doesn't happen while its promise holds.
-    fn keeps<'find>(
-        &'find self,
-        known: &KnownFacts,
-        origins: &OnceCell<MemoryOrigins<'find, 'body>>,
-        open: &mut Open<'_>,
-    ) -> bool {
+    fn keeps<'find>(&'find self, known: &KnownFacts, origins: &Origins<'find, 'body>, open: &mut Open<'_>) -> bool {
         let Some(mut facts) = self.at_with_entry(known, open.breach.location, &open.entry) else {
             return true;
         };
 
-        if let (Excuse::InWriteSet, PromisedEffect::Writes(permitted), BodyLocation::Operation(id)) =
-            (&open.breach.excuse, &open.breach.effect, open.breach.location)
-        {
-            return origins.get_or_init(|| MemoryOrigins::find(self)).stays_within(permitted, id);
+        if let PromisedEffect::Writes(permitted) = &open.breach.effect {
+            // The other places that the location changes lie in memory that raw pointers lead to.
+            let stays_in_memory = |location| match location {
+                BodyLocation::Operation(id) => origins
+                    .memory
+                    .get_or_init(|| MemoryOrigins::find(self))
+                    .stays_within(permitted, id),
+                BodyLocation::Terminator(_) => true,
+            };
+
+            let location = open.breach.location;
+
+            match &open.breach.excuse {
+                Excuse::InWriteSet => return stays_in_memory(location),
+                Excuse::InWrittenParts(changed) => {
+                    let places = origins.places.get_or_init(|| Isolations::new(self, None));
+
+                    if changed.iter().all(|place| places.stays_in_written_parts(location, place))
+                        && stays_in_memory(location)
+                    {
+                        return true;
+                    }
+                }
+                _ => {}
+            }
         }
 
         if let Excuse::Ends(cycle) = &open.breach.excuse {
@@ -246,7 +270,7 @@ impl<'body> BodyPremises<'body> {
         if !is_kept {
             open.element = match open.breach.excuse {
                 Excuse::InRange => self.missing_element(open.breach.location, &mut facts),
-                Excuse::Unreached => self.checked_element(open.breach.location),
+                Excuse::Unreached | Excuse::InWrittenParts(_) => self.checked_element(open.breach.location),
                 _ => None,
             };
         }
@@ -294,7 +318,7 @@ impl<'body> BodyPremises<'body> {
 
         // A place that control doesn't reach has no condition of its own. It isn't reached when the branch that leads to
         // it isn't taken.
-        if open.breach.excuse == Excuse::Unreached {
+        if matches!(open.breach.excuse, Excuse::Unreached | Excuse::InWrittenParts(_)) {
             goals.extend(self.nearest_branch(self.facts.block(open.breach.location)).into_iter().map(
                 |(condition, holds)| {
                     if holds {
@@ -341,7 +365,7 @@ impl<'body> BodyPremises<'body> {
     /// Returns what would show that the location of a breach keeps the limit, other than that control never gets there.
     fn alternatives(&self, breach: &Breach) -> Result<Alternatives, SemanticValueStoreError> {
         match &breach.excuse {
-            Excuse::Unreached | Excuse::InWriteSet | Excuse::Ends(_) => Ok(Vec::new()),
+            Excuse::Unreached | Excuse::InWriteSet | Excuse::InWrittenParts(_) | Excuse::Ends(_) => Ok(Vec::new()),
             Excuse::Promised(entries) => self
                 .terms
                 .at(breach.location, |terms| self.promised(breach.location, entries, terms)),

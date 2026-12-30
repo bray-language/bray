@@ -409,6 +409,21 @@ pub struct DefaultBorrow {
     pub lender: u32,
 }
 
+impl<'body> BorrowRules<'body> {
+    /// Returns the ways to the parts of inputs that the declarations of the body and of its calls name, when the body's
+    /// own one limits what the body changes to parts.
+    pub(in crate::flow) fn written_projections(&self) -> impl Iterator<Item = &'body MirProjection> {
+        let is_limited = self.body_parts.iter().any(|part| part.written);
+        let calls = self.call_parts.iter().flat_map(|(_, parts)| parts);
+
+        self.body_parts
+            .iter()
+            .chain(calls)
+            .filter(move |_| is_limited)
+            .flat_map(|part| &part.path)
+    }
+}
+
 impl BorrowRules<'static> {
     /// The rules for a body that does nothing, so that nobody asks about its types and callees.
     pub const EMPTY_BODY: Self = Self {

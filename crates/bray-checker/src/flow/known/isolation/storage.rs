@@ -40,7 +40,7 @@ impl NamedStorage {
 /// So the storage itself needs a name in the body, and has to be storage that nothing without a loan can point into:
 /// storage of the body, or what an exclusive borrow of an input leads to. Otherwise only the body's own declaration and
 /// the calls that it makes can say it.
-pub(super) struct Isolations<'a, 'body> {
+pub(in crate::flow::known) struct Isolations<'a, 'body> {
     pub(super) premises: &'a BodyPremises<'body>,
     /// The terms that name storage.
     pub(super) names: BodyTerms<'body>,
@@ -53,7 +53,7 @@ pub(super) struct Isolations<'a, 'body> {
 }
 
 impl<'a, 'body> Isolations<'a, 'body> {
-    pub(super) fn new(premises: &'a BodyPremises<'body>, paths: Option<&'a EntryPaths>) -> Self {
+    pub(in crate::flow::known) fn new(premises: &'a BodyPremises<'body>, paths: Option<&'a EntryPaths>) -> Self {
         Self {
             premises,
             names: premises.terms.of_storage(premises.groups.types()),
@@ -107,12 +107,19 @@ impl<'a, 'body> Isolations<'a, 'body> {
     /// Returns the way to the target of an operand from the storage of the body where it starts, when `name` is the term
     /// that names the target.
     pub(super) fn named_storage(&self, operand: &MirOperand, name: &ExecutionCondition) -> Option<NamedStorage> {
-        let mut name = overlay(name).0;
         let mut way = WayBack::default();
 
         if self.loans().is_raw_pointer(self.type_of(operand)) {
             way.leave_reference();
         }
+
+        self.way_from(name, way)
+    }
+
+    /// Returns the way to a place from the storage of the body where it starts, when `name` is the term that names the
+    /// place and `way` has the steps after it.
+    pub(super) fn way_from(&self, name: &ExecutionCondition, mut way: WayBack) -> Option<NamedStorage> {
+        let mut name = overlay(name).0;
 
         loop {
             name = match name.kind() {
@@ -247,7 +254,7 @@ impl<'a, 'body> Isolations<'a, 'body> {
 
 /// The way from a place back to the storage of the body where it starts.
 #[derive(Default)]
-struct WayBack {
+pub(super) struct WayBack {
     /// The steps so far, from the last one to the first one.
     steps: Vec<AccessPathStep>,
     /// How many of them come after the last reference or raw pointer on the way.
@@ -279,16 +286,20 @@ impl WayBack {
     }
 }
 
-/// Returns the types of the parts that a body selects, by the type that has each part.
+/// Returns the types of the parts that a body selects or that clauses name, by the type that has each part.
 fn selected_parts(premises: &BodyPremises<'_>) -> HashMap<(TypeId, StorageProjection), TypeId> {
     let mut parts = HashMap::new();
 
-    let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
-        for projection in projections {
-            if let Some(part) = typed_component(projection.kind()) {
-                parts.insert((projection.source_type(), part), projection.result_type());
-            }
+    let mut add = |projection: &MirProjection| {
+        if let Some(part) = typed_component(projection.kind()) {
+            parts.insert((projection.source_type(), part), projection.result_type());
         }
+    };
+
+    premises.terms.loans().rules.written_projections().for_each(&mut add);
+
+    let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
+        projections.iter().for_each(&mut add);
     };
 
     for block in premises.facts.order() {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use bray_bound_tree::StorageAccessId;
 use bray_declarations::SyntaxAnchor;
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
-use bray_ir::{MirBlockId, MirOperationId, MirPatternPredicate, MirPlace, MirProjection};
+use bray_ir::{MirBlockId, MirOperand, MirOperationId, MirPatternPredicate, MirPlace, MirProjection};
 use bray_symbols::{CallFacts, ConstantTermId, ExecutionProperty};
 
 use crate::flow::dataflow::BodyLocation;
@@ -167,10 +167,23 @@ pub(in crate::flow) enum Excuse {
     Ended(Vec<(MirPlace, EndingGuard)>),
     /// The raw memory that the operation there changes is in the write set.
     InWriteSet,
+    /// The places that the location changes are in parts of the inputs that the body's declaration names.
+    InWrittenParts(Vec<ChangedPlace>),
     /// The operands there are in the range that the operation is defined for.
     InRange,
     /// The cycle that starts there ends.
     Ends(Cycle),
+}
+
+/// A place that a body changes behind a value, itself or through code that it gives the value to.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(in crate::flow) struct ChangedPlace {
+    /// Where the body gives the value away. An awaited call gets its values before it runs.
+    pub(in crate::flow) at: BodyLocation,
+    /// The value. A reference leads to its target.
+    pub(in crate::flow) given: MirOperand,
+    /// The way from the value or its target to the place. The code can also change everything that the place leads to.
+    pub(in crate::flow) path: Box<[MirProjection]>,
 }
 
 /// Blocks that control can go around in, with where each leads inside the cycle.

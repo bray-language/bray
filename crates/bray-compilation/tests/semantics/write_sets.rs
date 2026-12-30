@@ -664,6 +664,205 @@ fn a_body_passes_on_what_its_clause_names() {
     );
 }
 
+const LINKED: &str = r#"
+    struct Node { count: &core.atomic.Atomic<usize>; link: &Node; }
+    struct Leaf { mut c: usize; }
+    struct Tree { mut leaf: Leaf; mut size: usize; }
+    struct TreeHolder { mut link: &mut Tree; }
+    struct Leaves { mut a: &mut Leaf; mut b: &mut Leaf; }
+    struct Outer { mut leaves: Leaves; }
+    struct Entry { mut link: &Node; }
+
+    func add(pos count: &core.atomic.Atomic<usize>) writes(count)
+    {
+        _ = core.atomic.fetch_add<usize, 0>(count, 1);
+    }
+
+    func add_own(pos node: &Node) writes(node.count) { add(node.count); }
+    func add_linked(pos node: &Node) writes(node.link.count) { add(node.link.count); }
+    func add_in_value(pos node: Node) writes(node.link.count) { add(node.link.count); }
+    func add_in_entry(pos entry: &mut Entry) writes(entry.link.count) { add(entry.link.count); }
+    func set_link(pos entry: &mut Entry, pos other: &Node) writes(entry.link) { entry.link = other; }
+    func put_first(pos leaves: &mut Leaves) writes(leaves.a.c) { leaves.a.c = 1; }
+    func set_leaf(pos leaf: &mut Leaf) writes(leaf) { leaf.c = 3; }
+
+    async func wait_linked(pos node: &Node) writes(node.link.count, static, external) { add(node.link.count); }
+    async func wait_value(pos node: Node) writes(node.link.count, static, external) { add(node.link.count); }
+
+    async func wait_leaf(pos node: Node, pos leaf: &mut Leaf) writes(node.link.count, leaf.c, static, external)
+    {
+        add(node.link.count);
+        leaf.c = 1;
+    }
+
+    async func wait_entry(pos entry: &mut Entry) writes(entry.link, static, external) { add(entry.link.count); }
+"#;
+
+fn linked(body: &str) -> String {
+    format!("{LINKED}{body}")
+}
+
+#[test]
+fn a_body_reaches_a_named_part_through_a_copied_or_borrowed_way() {
+    let bodies = [
+        "func f(pos node: &Node) writes(node.link.count) { add_linked(node); add_linked(node); }",
+        "func f(pos node: &Node) writes(node.link.count) { let next = node.link; add(next.count); }",
+        "func f(pos node: &Node) writes(node.link.count) { let copied = node; add(copied.link.count); }",
+        "func f(pos node: &Node) writes(node.link.count)
+        {
+            let next = node.link;
+
+            _ = core.atomic.fetch_add<usize, 0>(next.count, 1);
+        }",
+        "func f(mut pos node: &Node) writes(node.count) { add(node.count); node = node.link; }",
+        "func f(mut pos tree: &mut Tree, other: &mut Tree) writes(tree.size) { tree.size = 1; tree = other; }",
+        "func f(pos holder: &mut TreeHolder) writes(holder.link.leaf.c) { let leaf = &mut holder.link.leaf; leaf.c = 1; }",
+        "func f(pos outer: &mut Outer) writes(outer.leaves.a.c) { let leaves = &mut outer.leaves; put_first(leaves); }",
+        "func f(pos node: Node) writes(node.link.count) { add_in_value(node); }",
+    ];
+
+    for body in bodies {
+        assert_eq!(errors(&linked(body)), [], "{body}");
+    }
+}
+
+#[test]
+fn a_way_that_leads_elsewhere_reaches_no_named_part() {
+    let bodies = [
+        (
+            "func f(pos node: &Node) writes(node.link.count) { let next = node.link; add(next.link.count); }",
+            "add(next.link.count)",
+        ),
+        (
+            "func f(pos node: &Node) writes(node.link.count) { add_own(node); }",
+            "add_own(node)",
+        ),
+        (
+            "func f(pos node: &Node) writes(node.link.count) { add_linked(node.link); }",
+            "add_linked(node.link)",
+        ),
+        (
+            "func f(mut pos node: &Node) writes(node.count) { node = node.link; add(node.count); }",
+            "add(node.count)",
+        ),
+        (
+            "func f(mut pos node: &Node) writes(node.count)
+            {
+                let mut left: u32 = 3;
+
+                while left > 0
+                {
+                    add(node.count);
+
+                    node = node.link;
+                    left -= 1;
+                }
+            }",
+            "add(node.count)",
+        ),
+        (
+            "func f(pos node: &Node, other: &Node, picks: bool) writes(node.link.count)
+            {
+                let mut next = node.link;
+
+                if picks { next = other; }
+
+                add(next.count);
+            }",
+            "add(next.count)",
+        ),
+        (
+            "func f(pos node: Node, other: &Node) writes(node.link.count)
+            {
+                add_in_value(Node { count = node.count, link = other });
+            }",
+            "add_in_value(Node { count = node.count, link = other })",
+        ),
+        (
+            "func f(pos entry: &mut Entry, other: &Node) writes(entry.link)
+            {
+                set_link(entry, other);
+                add_in_entry(entry);
+            }",
+            "add_in_entry(entry)",
+        ),
+        (
+            "func f(pos entry: &mut Entry, other: &Node) writes(entry.link)
+            {
+                let link = &mut entry.link;
+
+                link.* = other;
+                add_in_entry(entry);
+            }",
+            "add_in_entry(entry)",
+        ),
+        (
+            "func f(pos outer: &mut Outer) writes(outer.leaves.a.c) { let leaves = &mut outer.leaves; leaves.b.c = 1; }",
+            "leaves.b.c = 1",
+        ),
+        (
+            "func f(pos tree: &mut Tree) writes(tree.leaf.c) { let leaf = &mut tree.leaf; set_leaf(leaf); }",
+            "set_leaf(leaf)",
+        ),
+    ];
+
+    for (body, exceeding) in bodies {
+        assert_exceeded(&linked(body), &[exceeding]);
+    }
+}
+
+#[test]
+fn a_body_awaits_code_that_changes_only_what_its_clause_names() {
+    let accepted = [
+        "async func f(pos node: &Node) writes(node.link.count, static, external) { await wait_linked(node); }",
+        "async func f(pos node: Node) writes(node.link.count, static, external) { await wait_value(node); }",
+        "async func f(pos node: Node) writes(node.link.count, static, external)
+        {
+            let mut leaf = Leaf { c = 0 };
+
+            await wait_leaf(node, &mut leaf);
+        }",
+    ];
+
+    for body in accepted {
+        assert_eq!(errors(&linked(body)), [], "{body}");
+    }
+
+    let exceeding = [
+        (
+            "async func f(pos node: &Node) writes(node.link.count, static, external) { await wait_linked(node.link); }",
+            "await wait_linked(node.link)",
+        ),
+        (
+            "async func f(pos node: Node, other: &Node) writes(node.link.count, static, external)
+            {
+                await wait_value(Node { count = node.count, link = other });
+            }",
+            "await wait_value(Node { count = node.count, link = other })",
+        ),
+        (
+            "async func f(pos node: Node, pos leaf: &mut Leaf) writes(node.link.count, static, external)
+            {
+                await wait_leaf(node, leaf);
+            }",
+            "await wait_leaf(node, leaf)",
+        ),
+        (
+            "async func f(pos entry: &mut Entry, other: &Node) writes(entry.link, static, external)
+            {
+                entry.link = other;
+
+                await wait_entry(entry);
+            }",
+            "await wait_entry(entry)",
+        ),
+    ];
+
+    for (body, exceeding) in exceeding {
+        assert_exceeded(&linked(body), &[exceeding]);
+    }
+}
+
 #[test]
 fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
     assert_exceeded(

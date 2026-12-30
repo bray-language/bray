@@ -8,6 +8,7 @@ use super::super::dataflow::{ForwardResults, solve_forward};
 use super::super::dense::DenseIndex;
 use super::super::facts::BodyFacts;
 use super::super::initialization::{InitializationAnalysis, InitializationState};
+use super::super::parts::typed_component;
 use super::super::writes::WriteSet;
 use super::analysis::LoanAnalysis;
 use super::declared::BorrowRules;
@@ -144,12 +145,18 @@ impl<'body> BodyLoans<'body> {
         Self::new(unit, facts, values, self.loans.rules)
     }
 
-    /// Returns the parts below borrowed places that writes through shared borrows can change. The body doesn't name them
-    /// itself.
-    pub fn shared_change_parts(&self) -> BTreeSet<StorageProjection> {
+    /// Returns the parts that the body doesn't name itself, but that it or its calls can change: those below borrowed
+    /// places that writes through shared borrows change, and those that declarations name when the body's own one does.
+    pub fn changed_parts(&self) -> BTreeSet<StorageProjection> {
         (0..self.loans.loans.len())
             .filter_map(|index| self.loans.shared_changes(LoanId::from_index(index)).1)
             .flat_map(|paths| paths.iter().flat_map(|path| path.iter().copied()).collect::<Vec<_>>())
+            .chain(
+                self.loans
+                    .rules
+                    .written_projections()
+                    .filter_map(|projection| typed_component(projection.kind())),
+            )
             .collect()
     }
 

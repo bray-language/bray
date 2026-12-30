@@ -1,5 +1,8 @@
 use bray_bound_tree::CheckedMemoryOperationKind;
-use bray_ir::{MirFieldReference, MirMemoryOperation, MirOperand, MirOperationKind, MirProjection, MirProjectionKind};
+use bray_ir::{
+    MirAsyncOperation, MirFieldReference, MirMemoryOperation, MirOperand, MirOperationKind, MirProjection,
+    MirProjectionKind,
+};
 use bray_symbols::{AccessPath, AccessPathRoot, AccessPathStep, StaticReferenceSelection, TypeId};
 
 /// The storage that some code may change, besides the storage that it creates.
@@ -164,7 +167,7 @@ impl WriteSet {
         mut visit: impl FnMut(&MirOperand, Option<u32>),
     ) {
         match operation {
-            MirOperationKind::Call(call) => {
+            MirOperationKind::Call(call) | MirOperationKind::Async(MirAsyncOperation::CreateFrame { call, .. }) => {
                 for argument in call.arguments() {
                     let position = call.input_position(argument);
 

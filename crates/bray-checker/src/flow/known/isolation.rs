@@ -5,5 +5,7 @@ mod changes;
 mod evidence;
 mod promises;
 mod storage;
+mod writes;
 
 pub use calls::UnprovenIsolation;
+pub(super) use storage::Isolations;
