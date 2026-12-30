@@ -5,16 +5,14 @@ use std::path::Path;
 
 use sha2::{Digest as _, Sha256};
 
-/// Computes the SHA-256 digest of one file without loading it into memory.
-pub fn sha256_file(path: &Path) -> io::Result<[u8; 32]> {
-    let file = fs::File::open(path)?;
-
-    sha256_reader(file)
+/// Computes the SHA-256 digest of bytes in memory.
+pub fn sha256(bytes: &[u8]) -> [u8; 32] {
+    Sha256::digest(bytes).into()
 }
 
-/// Computes the SHA-256 digest of one byte stream without loading it into memory.
-pub fn sha256_reader(reader: impl Read) -> io::Result<[u8; 32]> {
-    let mut reader = Sha256Reader::new(reader);
+/// Computes the SHA-256 digest of one file without loading it into memory.
+pub fn sha256_file(path: &Path) -> io::Result<[u8; 32]> {
+    let mut reader = Sha256Reader::new(fs::File::open(path)?);
     let mut buffer = [0; 64 * 1024];
 
     loop {

@@ -283,9 +283,7 @@ fn package_opaque_archive(
     let bytes = std::fs::read(path)
         .map_err(|error| ProductEmissionErrorKind::NativeRead { path: path.to_path_buf(), kind: error.kind() })?;
 
-    let digest = NativeContentDigest::new(
-        bray_base::sha256_reader(bytes.as_slice()).expect("hashing archive memory cannot fail"),
-    );
+    let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
     let member_units = members
         .iter()
@@ -738,9 +736,7 @@ mod tests {
         for (ordinal, mappings) in native.mappings().iter().enumerate() {
             let bytes: Arc<[u8]> = Arc::from(format!("object {ordinal}").into_bytes());
 
-            let digest = NativeContentDigest::new(
-                bray_base::sha256_reader(bytes.as_ref()).expect("hashing bytes in memory cannot fail"),
-            );
+            let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
             digests.insert(mappings.unit().clone(), digest);
             payloads.push((digest.bytes(), bytes));

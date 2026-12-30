@@ -953,8 +953,7 @@ mod tests {
     fn native_index(directory: &std::path::Path) -> bray_native_artifact::ValidatedNativeArtifact {
         let bytes = b"test runtime native unit";
 
-        let digest =
-            RuntimeArtifactDigest::new(bray_base::sha256_reader(&bytes[..]).expect("in-memory bytes must hash"));
+        let digest = RuntimeArtifactDigest::new(bray_base::sha256(bytes));
 
         let symbol = NativeSymbolContract::required_name(
             NonEmptySharedStr::try_new(MAIN_THREAD_LANE_STARTUP_SYMBOL).expect("startup symbol must be nonempty"),
@@ -983,8 +982,7 @@ mod tests {
 
         let encoded = index.encode().expect("test index must encode");
 
-        let index_digest =
-            RuntimeArtifactDigest::new(bray_base::sha256_reader(&encoded[..]).expect("in-memory index must hash"));
+        let index_digest = RuntimeArtifactDigest::new(bray_base::sha256(&encoded));
 
         let native = directory.join("native");
 

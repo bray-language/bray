@@ -76,8 +76,7 @@ pub(crate) fn publish(
     )
     .map_err(|error| format!("foreign implementation encoding failed: {error:?}"))?;
 
-    let archive_digest =
-        NativeContentDigest::new(bray_base::sha256_reader(archive).expect("hashing memory cannot fail"));
+    let archive_digest = NativeContentDigest::new(bray_base::sha256(archive));
 
     let unit = NativeUnit::new(
         archive_digest,

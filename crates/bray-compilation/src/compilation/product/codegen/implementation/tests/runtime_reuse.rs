@@ -97,7 +97,7 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
 
         let bytes = index.encode().expect("role provider index must encode");
 
-        let digest = NativeContentDigest::new(bray_base::sha256_reader(bytes.as_slice()).expect("index must hash"));
+        let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
         let imported = NativeArtifactIndex::import(
             &bytes,
@@ -436,9 +436,7 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
 
         let bytes = index.encode().expect("fixture artifact must encode");
 
-        let digest = NativeContentDigest::new(
-            bray_base::sha256_reader(bytes.as_slice()).expect("fixture contents must have a complete SHA-256 digest"),
-        );
+        let digest = NativeContentDigest::new(bray_base::sha256(&bytes));
 
         let imported = NativeArtifactIndex::import(
             &bytes,

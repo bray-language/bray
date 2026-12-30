@@ -109,7 +109,7 @@ pub(crate) fn native_unit(
     }
 
     let bytes = content.bytes();
-    let digest = bray_base::sha256_reader(bytes).expect("hashing immutable memory cannot fail");
+    let digest = bray_base::sha256(bytes);
 
     let summary = scan_object_unit_summary(bytes)
         .unwrap_or_else(|error| panic!("final compiler-produced object must be readable: {error}"));

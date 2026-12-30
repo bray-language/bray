@@ -296,8 +296,7 @@ pub(super) fn decode_entry_payload(
     }
 
     if entry.kind == Some(ImplementationPayloadKind::NativeUnit) {
-        let actual =
-            bray_base::sha256_reader(decoded.as_ref()).expect("reading in-memory native unit bytes cannot fail");
+        let actual = bray_base::sha256(&decoded);
 
         if actual != entry.discriminator {
             return Err(InterfaceValidationError::NativeUnitDigestMismatch { expected: entry.discriminator, actual });
