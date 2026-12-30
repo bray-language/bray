@@ -52,6 +52,11 @@ impl<'body> BodyLoans<'body> {
         }
     }
 
+    /// Solves the loans of a body again after some of its copies became moves.
+    pub fn with_facts(&self, unit: &'body MirUnit, facts: &'body BodyFacts, values: &'body SemanticValueStore) -> Self {
+        Self::new(unit, facts, values, self.loans.rules)
+    }
+
     /// Returns the parts below borrowed places that writes through shared borrows can change. The body doesn't name them
     /// itself.
     pub fn shared_change_parts(&self) -> BTreeSet<StorageProjection> {

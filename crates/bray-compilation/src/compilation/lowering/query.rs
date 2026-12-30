@@ -8,7 +8,7 @@ use bray_lowering::{CompileTimeUnit, LoweredUnit, LoweringError, LoweringInput, 
 use bray_symbols::{AnyLocalSymbolId, AnySymbolId, StaticInstanceTemplateId};
 
 use super::super::Compilation;
-use super::elaboration::{CheckedBody, PlannedCleanup};
+use super::elaboration::{BodyAnalysis, CheckedBody, PlannedCleanup};
 use super::proofs::BodyProofs;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::fact::{CancellationToken, CompilationFactKey, FactQueryError, QueryPriority};
@@ -93,7 +93,7 @@ impl Compilation {
         Ok(match CompileTimeUnit::try_new(key.clone()) {
             Some(unit) => DiagnosticResult::new(true, self.condition_errors(&unit, cancellation)?),
             None => {
-                let (body, diagnostics) = self.checked_body(key, cancellation, |_, _| Ok(()))?;
+                let (body, diagnostics) = self.checked_body(key, cancellation, |_, _, _| Ok(()))?;
 
                 DiagnosticResult::new(body.is_some(), diagnostics)
             }
@@ -105,7 +105,7 @@ impl Compilation {
         &self,
         key: &BoundUnitKey,
         cancellation: &CancellationToken,
-        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+        derive: impl FnOnce(&BodyAnalysis<'_>, &BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
     ) -> Result<(Option<CheckedBody<T>>, DiagnosticBag), FactQueryError> {
         let (mir, diagnostics) = match self.body_before_check(key, cancellation)? {
             Ok(lowered) => lowered,
@@ -115,11 +115,12 @@ impl Compilation {
         let storage = self.storage_plan_with_cancellation(key.clone(), cancellation)?;
         let mut unread = DiagnosticBag::new();
 
-        let checked = self.check_lowered_body(mir, key, storage.value(), cancellation, |proofs, cleanup| {
-            unread = self.unread_store_warnings(key, proofs.ownership, cancellation)?;
+        let checked =
+            self.check_lowered_body(mir, key, storage.value(), cancellation, |analysis, proofs, cleanup| {
+                unread = self.unread_store_warnings(key, proofs.ownership, cancellation)?;
 
-            derive(proofs, cleanup)
-        })?;
+                derive(analysis, proofs, cleanup)
+            })?;
 
         Ok(match checked {
             Ok(body) => (Some(body), diagnostics.merged(&unread)),
@@ -142,7 +143,9 @@ impl Compilation {
             ));
         }
 
-        let (body, diagnostics) = self.checked_body(key, cancellation, Self::decide_elaboration)?;
+        let (body, diagnostics) = self.checked_body(key, cancellation, |analysis, proofs, cleanup| {
+            self.decide_elaboration(key, analysis, proofs, cleanup, cancellation)
+        })?;
 
         let Some(body) = body else {
             return Ok(DiagnosticResult::new(None, diagnostics));

@@ -523,7 +523,7 @@ impl Compilation {
     }
 
     /// Whether a body belongs to a declaration or a lambda with the `trusted` modifier.
-    fn is_trusted_body(&self, key: &BoundUnitKey) -> Result<bool, FactQueryError> {
+    pub(super) fn is_trusted_body(&self, key: &BoundUnitKey) -> Result<bool, FactQueryError> {
         if !matches!(key.kind(), BoundUnitKind::CallableBody | BoundUnitKind::AnonymousCallable) {
             return Ok(false);
         }

@@ -34,7 +34,8 @@ pub use input::{
 pub use lowering::{
     EndCall, EndCalls, EndedPart, LoweringError, TypeEndCalls, add_reached_storage, elaborate_cleanup, enter_directly,
     expose_end_calls, lay_out_receiver_record, lower_empty_body, lower_execution_requirements, lower_unit,
-    prune_cleanup, record_assumed_targets, record_call_behaviors, record_decided_checks, record_raw_accesses,
+    prune_cleanup, record_assumed_targets, record_call_behaviors, record_decided_checks, record_moved_copies,
+    record_raw_accesses,
 };
 pub use predicate::{PredicateLoweringContext, PredicateViewEntry, lower_predicate};
 pub use realization::{

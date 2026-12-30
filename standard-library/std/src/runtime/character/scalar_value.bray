@@ -66,18 +66,36 @@ trusted internal func utf8_byte(pos value: u32, pos index: usize) -> u8
     return std.numeric.truncate_to<u8>(0x80 | value >> shift & 0x3f);
 }
 
+// Most text is ASCII. The answer for it needs no table, and the comparisons are cheap enough to go into the caller.
 trusted internal func is_alphabetic(pos value: u32) -> bool
 {
+    if value < 0x80
+    {
+        let lower: u32 = value | 0x20;
+
+        return lower >= 'a'.code_point() && lower <= 'z'.code_point();
+    }
+
     return alphabetic(value);
 }
 
 trusted internal func is_numeric(pos value: u32) -> bool
 {
+    if value < 0x80
+    {
+        return value >= '0'.code_point() && value <= '9'.code_point();
+    }
+
     return numeric(value);
 }
 
 trusted internal func is_whitespace(pos value: u32) -> bool
 {
+    if value < 0x80
+    {
+        return value == ' '.code_point() || value >= '\t'.code_point() && value <= '\r'.code_point();
+    }
+
     return whitespace(value);
 }
 
