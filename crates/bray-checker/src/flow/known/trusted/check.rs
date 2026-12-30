@@ -14,15 +14,15 @@ impl BodyPremises<'_> {
     /// requirements of the types of values that the body changes that no evidence establishes.
     ///
     /// Evidence comes from the body's own `requires`, from what its calls promise and from what the types of the values
-    /// that it names require. Only evidence proves a trusted
-    /// condition, and it ends where an operation can change what it speaks of or where the value that carries it is
-    /// gone. An acknowledgement doesn't establish anything, so it makes no difference here.
-    pub(in crate::flow) fn unproven_trusted_clauses(
-        &self,
-        known: &KnownFacts,
+    /// that it names require. Only evidence proves a trusted condition, and it ends where an operation can change what it
+    /// speaks of or where the value that carries it is gone. An acknowledgement doesn't establish anything, so it makes
+    /// no difference here.
+    pub(in crate::flow) fn unproven_trusted_clauses<'known>(
+        &'known self,
+        known: impl FnOnce() -> Result<&'known KnownFacts, SemanticValueStoreError>,
     ) -> Result<UnprovenClauses, SemanticValueStoreError> {
         let owners = self.terms.of_owners();
-        let mut conditions = TrustedConditions::find(self, known, &owners)?;
+        let mut conditions = TrustedConditions::find(self, &owners)?;
         let calls = conditions.goals.len();
 
         let promises = (0..)
@@ -36,14 +36,14 @@ impl BodyPremises<'_> {
 
             conditions.goals.extend(completions.goals(&conditions, &required)?);
 
-            conditions.vouched = completions.vouched(&conditions, &owners, self.clauses.vouched)?;
+            conditions.vouched = completions.vouched(&conditions, self.clauses.vouched)?;
         }
 
         let promised = conditions.goals.len();
-        let values = conditions.add_value_goals(&owners)?;
+        let values = conditions.add_value_goals()?;
 
         let before_kept = conditions.goals.len();
-        let kept = conditions.add_kept_goals(&owners)?;
+        let kept = conditions.add_kept_goals()?;
 
         let stored = conditions.stored_in_own_memory()?;
 
@@ -52,7 +52,7 @@ impl BodyPremises<'_> {
             return Ok(UnprovenClauses { values: stored, ..UnprovenClauses::default() });
         }
 
-        conditions.rely_on_types()?;
+        conditions.rely_on(known()?)?;
 
         let (found, assumptions, unproven) = conditions.prove_goals();
 
@@ -73,7 +73,7 @@ impl BodyPremises<'_> {
         let flow = found.flow(&conditions, &assumptions);
 
         let mut clauses = UnprovenClauses {
-            transferred_witnesses: conditions.transferred_witnesses(&found, &flow, &owners),
+            transferred_witnesses: conditions.transferred_witnesses(&found, &flow),
             values: stored,
             ..UnprovenClauses::default()
         };
@@ -84,7 +84,7 @@ impl BodyPremises<'_> {
         for (number, part) in reported {
             let goal = &conditions.goals[number];
 
-            let ends = flow.evidence_ends(&found, goal, &owners);
+            let ends = flow.evidence_ends(&found, goal);
 
             if let Some(position) = number.checked_sub(before_kept).map(|kept_goal| kept[kept_goal]) {
                 let last = ends.last().copied().unwrap_or(goal.location);
@@ -145,7 +145,7 @@ impl BodyPremises<'_> {
         // What says nothing new can still name a better place where a value has to satisfy its type.
         for (number, goal) in conditions.numbered(&unproven).filter(|(number, _)| *number < before_kept) {
             if let Some(value) = number.checked_sub(promised).map(|value| &values[value]) {
-                let ends = flow.evidence_ends(&found, goal, &owners);
+                let ends = flow.evidence_ends(&found, goal);
 
                 self.unproven_value(value, Some(ends), is_shown)?.adds_to(&mut clauses.values);
             }

@@ -13,9 +13,9 @@ impl BodyPremises<'_> {
     /// Whether trusted evidence that holds before `location` applies `predicate` to the values in `places`, such as
     /// `part_of` saying that a value was a part of another. The body establishes the evidence somewhere, as a whole or
     /// as a part of a condition such as one that holds only after some result, and it must still hold at `location`.
-    pub(in crate::flow) fn vouches(
-        &self,
-        known: &KnownFacts,
+    pub(in crate::flow) fn vouches<'known>(
+        &'known self,
+        known: impl FnOnce() -> Result<&'known KnownFacts, SemanticValueStoreError>,
         vouched: &[ExecutionCondition],
         location: BodyLocation,
         predicate: PredicateDefinitionSymbolId,
@@ -39,7 +39,7 @@ impl BodyPremises<'_> {
             return Ok(false);
         }
 
-        let mut conditions = TrustedConditions::find(self, known, &owners)?;
+        let mut conditions = TrustedConditions::find(self, &owners)?;
         let first = conditions.goals.len();
 
         conditions.goals.extend(candidates.into_iter().map(|condition| Goal {
@@ -50,7 +50,7 @@ impl BodyPremises<'_> {
             assumed: None,
         }));
 
-        conditions.rely_on_types()?;
+        conditions.rely_on(known()?)?;
 
         let (_, _, unproven) = conditions.prove_goals();
 
@@ -58,15 +58,12 @@ impl BodyPremises<'_> {
     }
 
     /// Returns each trusted predicate that evidence applies to values, anywhere in the body.
-    pub(in crate::flow) fn vouched(
-        &self,
-        known: &KnownFacts,
-    ) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
+    pub(in crate::flow) fn vouched(&self) -> Result<Vec<ExecutionCondition>, SemanticValueStoreError> {
         let owners = self.terms.of_owners();
         let mut vouched = Vec::new();
         let mut seen = HashSet::new();
 
-        let (conditions, _) = TrustedConditions::collect(self, known, &owners)?;
+        let conditions = TrustedConditions::find(self, &owners)?;
 
         for evidence in &conditions.evidence {
             visit_parts(&evidence.condition, &mut |part| {

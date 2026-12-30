@@ -213,12 +213,12 @@ impl TrustedConditions<'_, '_> {
             return false;
         }
 
-        let mut facts = self.premises.at(&self.known, BodyLocation::Operation(call));
+        let mut facts = self.premises.at(self.known(), BodyLocation::Operation(call));
 
         if is_result {
             let block = self.premises.facts.block(BodyLocation::Operation(call));
 
-            self.known.blocks[block_index(block)]
+            self.known().blocks[block_index(block)]
                 .operations
                 .iter()
                 .filter(|operation| operation.operation == call)

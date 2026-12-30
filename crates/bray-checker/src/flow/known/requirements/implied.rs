@@ -279,9 +279,14 @@ impl BodyPremises<'_> {
         is_kept
     }
 
+    /// Whether the body states what a type requires of its values.
+    pub(in crate::flow) fn states_type_requirement(&self) -> bool {
+        matches!(self.unit.key(), MirUnitKey::Bound(key) if key.is_type_requirement())
+    }
+
     /// Whether a term is the value that the body itself is a requirement on. The body can't rely on what it states.
     pub(in crate::flow::known) fn is_own_value(&self, value: &ExecutionCondition) -> bool {
-        matches!(self.unit.key(), MirUnitKey::Bound(key) if key.is_type_requirement())
+        self.states_type_requirement()
             && matches!(
                 value.kind(),
                 ExecutionConditionKind::BodyValue(BodyValueName::Entry(_) | BodyValueName::Unused(_), _)

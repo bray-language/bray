@@ -16,7 +16,7 @@ use crate::flow::dataflow::BodyLocation;
 use crate::flow::dense::DenseIndex;
 use crate::flow::needs::{handed_on, moved_part, moves_a_part};
 use crate::flow::parts::pattern_component;
-use crate::flow::terms::{BodyTerms, BodyValueName};
+use crate::flow::terms::BodyValueName;
 use crate::flow::unproven::TransferredWitness;
 use crate::{ExecutionCondition, ExecutionConditionKind};
 
@@ -39,7 +39,6 @@ impl TrustedConditions<'_, '_> {
         &self,
         found: &FoundEvidence,
         flow: &EvidenceFlow<'_, '_>,
-        owners: &BodyTerms<'_>,
     ) -> Vec<TransferredWitness> {
         let unit = self.premises.unit;
         let mut transferred = Vec::new();
@@ -81,7 +80,7 @@ impl TrustedConditions<'_, '_> {
 
             let mut standing = standing.into_iter();
 
-            owners.visit_block(*block, |location, terms| {
+            self.owners.visit_block(*block, |location, terms| {
                 let standing = standing.next().expect("both visits go through the same locations");
 
                 let Some(standing) = standing else {
@@ -178,7 +177,8 @@ impl TrustedConditions<'_, '_> {
                         && let Some(reference) = reference_to(place)
                         && is_opaque(&terms.place(place))
                     {
-                        let reached = owners
+                        let reached = self
+                            .owners
                             .reached_at(location, &MirOperand::Copy(reference))
                             .iter()
                             .map(|reached| terms.place(reached))
@@ -258,7 +258,7 @@ impl TrustedConditions<'_, '_> {
             }
 
             // Evidence that holds on this path whatever its trusted parts say carries nothing here.
-            let mut facts = self.premises.at(&self.known, location);
+            let mut facts = self.premises.at(self.known(), location);
 
             let is_vacuous = [false, true]
                 .into_iter()
@@ -312,7 +312,7 @@ impl TrustedConditions<'_, '_> {
                 return None;
             }
 
-            let mut facts = self.premises.at(&self.known, location);
+            let mut facts = self.premises.at(self.known(), location);
 
             let is_vacuous = [false, true]
                 .into_iter()
