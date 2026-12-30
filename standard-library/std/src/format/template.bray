@@ -192,7 +192,7 @@ impl SinkTemplateReceiver = Destination(TemplateReceiver)
 
     mut func text(pos text: &string) -> Result<unit, Destination(Sink).Failure>
     {
-        return self.write(text.as_bytes());
+        return self.write_text(text);
     }
 }
 

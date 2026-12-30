@@ -28,9 +28,7 @@ trusted func assert_real_format_parts<Value>(
     let mut storage: bytes<1024> = [0; 1024];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
-    std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.Argument<&Value>(value, options = options).write_to<std.format.FixedSink>(&mut sink)
-    );
+    std.testing.assert_ok<unit, std.format.FixedSinkError>(sink.write_value(value, options = options));
 
     let length: usize = sink.finish();
 
@@ -242,9 +240,7 @@ trusted func huge_real_precision_and_width_use_bulk_sink_operations()
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        std.format.Argument<r64>(value, options = std.format.Options(precision = 1000000)).write_to<
-            std.format.CountingSink
-        >(&mut sink)
+        sink.write_value(&value, options = std.format.Options(precision = 1000000))
     );
 
     std.testing.assert_equal(&sink.length(), &1000002);
@@ -254,9 +250,7 @@ trusted func huge_real_precision_and_width_use_bulk_sink_operations()
     let maximum: usize = ~0;
 
     std.testing.assert_ok<unit, std.format.CountingSinkError>(
-        std.format.Argument<c128>(complex, options = std.format.Options(width = maximum)).write_to<
-            std.format.CountingSink
-        >(&mut wide)
+        wide.write_value(&complex, options = std.format.Options(width = maximum))
     );
 
     std.testing.assert_equal(&wide.length(), &maximum);
@@ -268,10 +262,10 @@ trusted func unrepresentable_real_output_preserves_typed_counting_failure()
     let value: r64 = 1.5;
     let mut sink: std.format.CountingSink = std.format.CountingSink();
 
-    let result: Result<unit, std.format.CountingSinkError> = std.format.Argument<r64>(
-        value,
+    let result: Result<unit, std.format.CountingSinkError> = sink.write_value(
+        &value,
         options = std.format.Options(precision = ~0)
-    ).write_to<std.format.CountingSink>(&mut sink);
+    );
 
     assert(
         std.testing.assert_error<unit, std.format.CountingSinkError>(result) matches
@@ -289,9 +283,7 @@ trusted func fixed_real_capacity_failure_preserves_existing_output()
     let mut storage: bytes<3> = [170; 3];
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
-    let result: Result<unit, std.format.FixedSinkError> = std.format.Argument<r64>(value).write_to<
-        std.format.FixedSink
-    >(&mut sink);
+    let result: Result<unit, std.format.FixedSinkError> = sink.write_value(&value);
 
     assert(
         std.testing.assert_error<unit, std.format.FixedSinkError>(result) matches
@@ -347,9 +339,7 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         limit = 6
     };
 
-    let result: Result<unit, RealFormatFailure> = std.format.Argument<c128>(complex).write_to<PartialRealSink>(
-        &mut sink
-    );
+    let result: Result<unit, RealFormatFailure> = sink.write_value(&complex);
 
     match consume std.testing.assert_error<unit, RealFormatFailure>(result)
     {
@@ -367,10 +357,10 @@ trusted func real_and_complex_partial_output_keeps_the_original_failure()
         limit = 6
     };
 
-    let second: Result<unit, RealFormatFailure> = std.format.Argument<r64>(
-        real,
+    let second: Result<unit, RealFormatFailure> = repeated.write_value(
+        &real,
         options = std.format.Options(precision = 1000)
-    ).write_to<PartialRealSink>(&mut repeated);
+    );
 
     match consume std.testing.assert_error<unit, RealFormatFailure>(second)
     {
@@ -495,9 +485,7 @@ trusted func real_precision_reaches_the_last_digit_of_the_extreme_values()
     let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
 
     std.testing.assert_ok<unit, std.format.FixedSinkError>(
-        std.format.Argument<r64>(minimum, options = std.format.Options(precision = 1074)).write_to<
-            std.format.FixedSink
-        >(&mut sink)
+        sink.write_value(&minimum, options = std.format.Options(precision = 1074))
     );
 
     std.testing.assert_equal(&sink.finish(), &1076);

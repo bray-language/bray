@@ -44,12 +44,5 @@ func assert_ok<T, E>(pos result: Result<T, E>) -> T
 
 internal func fail_with_text(pos start: &string, pos first: &string, pos middle: &string, pos second: &string) -> never
 {
-    let mut message: std.format.TextSink = std.format.TextSink();
-
-    for part in [start, first, middle, second]
-    {
-        _ = message(std.format.Sink).write(part.as_bytes());
-    }
-
-    fail(&internal std.format.written_text(&message));
+    fail(&f"{start}{first}{middle}{second}".to_string());
 }

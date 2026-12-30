@@ -218,26 +218,22 @@ impl OptionsHashable = Options(std.hash.Hashable<Hasher>)
 internal func options_text(pos value: &Options) -> ByteSink
 {
     let mut text: ByteSink = ByteSink();
-    let plain: Options = Options();
 
-    _ = text.write(radix_text(&value.radix).as_bytes());
+    _ = text.write_text(&radix_text(&value.radix));
 
     if let ?precision = value.precision
     {
-        _ = text.write(", precision ".as_bytes());
-        _ = precision(Format<ByteSink>).format(&mut text, &plain);
+        _ = text.write_value(&f", precision {precision}");
     }
 
     if value.width != 0
     {
-        _ = text.write(", width ".as_bytes());
-        _ = value.width(Format<ByteSink>).format(&mut text, &plain);
+        _ = text.write_value(&f", width {value.width}");
     }
 
     for part in [alignment_text(&value.alignment), sign_text(&value.sign), escaping_text(&value.escaping)]
     {
-        _ = text.write(", ".as_bytes());
-        _ = text.write(part.as_bytes());
+        _ = text.write_value(&f", {part}");
     }
 
     return text;

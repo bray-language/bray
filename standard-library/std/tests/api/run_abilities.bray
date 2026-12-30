@@ -81,9 +81,9 @@ func the_part_in_a_barrier_is_printed() -> Result<unit, std.memory.MemoryLayoutE
 
     let options: std.format.Options = std.format.Options(width = 9);
 
-    try std.format.Argument<std.sync.BarrierWait>(leader).write_to<std.format.ByteSink>(&mut sink);
+    try sink.write_value(&leader);
 
-    try std.format.Argument<std.sync.BarrierWait>(follower, options = options).write_to<std.format.ByteSink>(&mut sink);
+    try sink.write_value(&follower, options = options);
 
     assert(std.bytes.equals(sink.as_bytes(), &b"leader follower"[..]));
 

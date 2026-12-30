@@ -34,9 +34,9 @@ func write_numbers(pos destination: &mut [u8]) -> Result<usize, std.format.Fixed
     let mut sink: std.format.FixedSink = std.format.FixedSink(destination);
     let precision: std.format.Options = std.format.Options(precision = 2);
 
-    try std.format.Argument<r64>(real, options = precision).write_to<std.format.FixedSink>(&mut sink);
+    try sink.write_value(&real, options = precision);
 
-    try std.format.Argument<c128>(complex).write_to<std.format.FixedSink>(&mut sink);
+    try sink.write_value(&complex);
 
     return Ok(sink.finish());
 }

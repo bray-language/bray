@@ -442,7 +442,7 @@ func buffers_compare_and_hash_their_bytes()
 
     let mut sink: std.format.ByteSink = std.format.ByteSink();
 
-    _ = short(std.format.Format<std.format.ByteSink>).format(&mut sink, &std.format.Options());
+    _ = sink.write_value(&short);
 
     std.testing.assert_equal(sink.as_bytes(), "[97, 98]".as_bytes());
 }

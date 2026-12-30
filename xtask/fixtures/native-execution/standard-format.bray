@@ -51,8 +51,8 @@ func main()
     let character: char = '\u{3bb}';
     let escaped_character: char = '\n';
 
-    try Argument<&string>(&greeting).write_to<ByteSink>(&mut sink);
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&greeting);
+    try sink.write_value(&separator);
 
     let centered: Options = Options(
         radix = Decimal,
@@ -63,10 +63,10 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<bool>(truth, options = centered).write_to<ByteSink>(&mut sink);
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
-    try Argument<i32>(decimal).write_to<ByteSink>(&mut sink);
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&truth, options = centered);
+    try sink.write_value(&separator);
+    try sink.write_value(&decimal);
+    try sink.write_value(&separator);
 
     let binary_options: Options = Options(
         radix = Binary,
@@ -77,8 +77,8 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<u8>(binary, options = binary_options).write_to<ByteSink>(&mut sink);
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&binary, options = binary_options);
+    try sink.write_value(&separator);
 
     let octal_options: Options = Options(
         radix = Octal,
@@ -89,8 +89,8 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<u8>(octal, options = octal_options).write_to<ByteSink>(&mut sink);
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&octal, options = octal_options);
+    try sink.write_value(&separator);
 
     let lowercase_options: Options = Options(
         radix = HexadecimalLowercase,
@@ -101,9 +101,9 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<u8>(hexadecimal_lowercase, options = lowercase_options).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&hexadecimal_lowercase, options = lowercase_options);
 
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&separator);
 
     let uppercase_options: Options = Options(
         radix = HexadecimalUppercase,
@@ -114,9 +114,9 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<u32>(hexadecimal_uppercase, options = uppercase_options).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&hexadecimal_uppercase, options = uppercase_options);
 
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&separator);
 
     let negative_options: Options = Options(
         radix = Binary,
@@ -127,9 +127,9 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<i32>(negative, options = negative_options).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&negative, options = negative_options);
 
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&separator);
 
     let spaced_options: Options = Options(
         radix = Decimal,
@@ -140,8 +140,8 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<u8>(spaced, options = spaced_options).write_to<ByteSink>(&mut sink);
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&spaced, options = spaced_options);
+    try sink.write_value(&separator);
 
     let aligned_options: Options = Options(
         radix = Decimal,
@@ -152,9 +152,9 @@ func main()
         escaping = Raw,
     );
 
-    try Argument<&string>(&aligned, options = aligned_options).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&aligned, options = aligned_options);
 
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&separator);
 
     let escaped_text_options: Options = Options(
         radix = Decimal,
@@ -165,11 +165,11 @@ func main()
         escaping = Quoted,
     );
 
-    try Argument<&string>(&escaped, options = escaped_text_options).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&escaped, options = escaped_text_options);
 
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
-    try Argument<char>(character).write_to<ByteSink>(&mut sink);
-    try Argument<&string>(&separator).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&separator);
+    try sink.write_value(&character);
+    try sink.write_value(&separator);
 
     let escaped_character_options: Options = Options(
         radix = Decimal,
@@ -180,7 +180,7 @@ func main()
         escaping = Quoted,
     );
 
-    try Argument<char>(escaped_character, options = escaped_character_options).write_to<ByteSink>(&mut sink);
+    try sink.write_value(&escaped_character, options = escaped_character_options);
 
     let formatted: &[u8] = sink.as_bytes();
 
