@@ -29,7 +29,7 @@ mod semantic_context;
 mod service;
 mod storage;
 pub use storage::{
-    ArgumentChange, MisalignedBorrow, argument_change_diagnostics, escaping_borrow_diagnostics,
+    ArgumentChange, MisalignedBorrow, UnfinishedCause, argument_change_diagnostics, escaping_borrow_diagnostics,
     hidden_callable_store_diagnostics, incomplete_end_diagnostics, kept_value_diagnostics,
     misaligned_borrow_diagnostics, mutual_borrow_diagnostics, projected_storage_type, rejected_access_diagnostics,
     terminal_breach_diagnostics, unfinished_end_diagnostics, unrestored_move_diagnostics,

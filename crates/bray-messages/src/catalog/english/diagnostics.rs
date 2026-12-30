@@ -2084,6 +2084,14 @@ const NOTE_RESOLVE_FINALIZATION: &[MessageTemplatePart] = &[MessageTemplatePart:
     "Finish the value before this point with an operation that consumes it, such as `close()`, and handle its error, or move the value to another owner.",
 )];
 
+const NOTE_CALL_FINISHING_METHOD: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("Call "),
+    MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
+    MessageTemplatePart::Text(
+        " on the value before this point. After that call, its end can't return an error. You can also move the value to another owner.",
+    ),
+];
+
 const NOTE_REQUIRE_DISPOSABLE_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Generic code can also accept only types whose values can end anywhere. For a type parameter `T`, add `with(disposable<T>())`.",
 )];
@@ -3929,6 +3937,7 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         DiagnosticNoteKind::PublicDependencyRequired => MessageTemplate::new(NOTE_PUBLIC_DEPENDENCY_REQUIRED),
         DiagnosticNoteKind::RequireDisposableType => MessageTemplate::new(NOTE_REQUIRE_DISPOSABLE_TYPE),
         DiagnosticNoteKind::ResolveFinalization => MessageTemplate::new(NOTE_RESOLVE_FINALIZATION),
+        DiagnosticNoteKind::CallFinishingMethod => MessageTemplate::new(NOTE_CALL_FINISHING_METHOD),
         DiagnosticNoteKind::ReturnRequiredResult => MessageTemplate::new(NOTE_RETURN_REQUIRED_RESULT),
         DiagnosticNoteKind::AddElseBody => MessageTemplate::new(NOTE_ADD_ELSE_BODY),
         DiagnosticNoteKind::ParenthesizeComparison
