@@ -181,11 +181,6 @@ impl Lowerer<'_> {
         matches!(selection.target(), BoundCallableTarget::TraitView { .. })
     }
 
-    /// Whether a call takes the value out of the box of a trait view.
-    pub(in crate::lowering::expression) fn consumes_trait_view(&self, selection: &SelectedCall) -> bool {
-        self.is_trait_view_call(selection) && selection.receiver().is_some_and(|receiver| receiver.mode().consumes())
-    }
-
     /// Reads the function of a call from the table of a trait view. `returned` is the type that the function returns
     /// where the declaration that the call follows says another one.
     #[expect(
@@ -374,7 +369,7 @@ impl Lowerer<'_> {
                 .expect("view default slot fits its checked table"),
         );
 
-        let consumes = self.consumes_trait_view(selection);
+        let consumes = selection.consumes_trait_view();
 
         // A provider only looks at the receiver, so a value that the method consumes later stays in its box.
         let view = if consumes {

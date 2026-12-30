@@ -203,6 +203,12 @@ impl SelectedCall {
         !matches!(self.target(), BoundCallableTarget::Predicate(_))
     }
 
+    /// Whether the call takes the value out of the box of a trait view, whose storage stays behind in the input.
+    pub fn consumes_trait_view(&self) -> bool {
+        matches!(self.target(), BoundCallableTarget::TraitView { .. })
+            && self.receiver().is_some_and(|receiver| receiver.mode().consumes())
+    }
+
     /// Returns the exact selected callable target and result behavior.
     pub const fn resolution(&self) -> &BoundResolvedCall {
         &self.resolution

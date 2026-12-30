@@ -85,6 +85,7 @@ impl Lowerer<'_> {
                 .consumed_receiver
                 .is_some_and(|receiver| self.storages.get(&receiver) == Some(&destination.storage()));
 
+        let value = self.unstored_operand(block, value);
         let phases = self.input_cleanup_phases(destination.ty());
 
         let Some(phases) = phases.filter(|_| !receiver) else {

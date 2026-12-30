@@ -103,6 +103,8 @@ pub(super) struct Lowerer<'unit> {
     pub(super) storages: BTreeMap<StorageIdentityId, MirStorageId>,
     // Cleanup guards can reserve temporary storage before its producer has been evaluated.
     pub(super) initialized_temporaries: BTreeSet<StorageIdentityId>,
+    /// The slot that the newest stored expression value went into.
+    pub(super) last_slot: Option<StorageIdentityId>,
     pub(super) guard_bindings: Vec<BTreeMap<StorageIdentityId, MirPlace>>,
     pub(super) parameter_positions: BTreeMap<StorageIdentityId, u32>,
     /// Whether the guards of each asserted postcondition entry held at entry, in entry order.
@@ -188,6 +190,7 @@ impl<'unit> Lowerer<'unit> {
             builder,
             storages: BTreeMap::new(),
             initialized_temporaries: BTreeSet::new(),
+            last_slot: None,
             guard_bindings: Vec::new(),
             parameter_positions,
             postcondition_guards: Vec::new(),
