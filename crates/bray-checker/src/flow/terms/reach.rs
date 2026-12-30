@@ -151,7 +151,17 @@ impl Reach {
         let others = unit
             .operations_with_ids()
             .filter(runs_code)
-            .map(|(id, operation)| (id, other_code(unit, loans, &futures, operation.kind())))
+            .map(|(id, operation)| {
+                let writes = match loans.rules.defaults.get(&id) {
+                    // A default value states no write set. One that is `confined` changes only what its inputs lead to.
+                    Some(facts) if facts.keeps(ExecutionProperty::Confined) => {
+                        WriteSet::listed(0..facts.inputs(), false, [])
+                    }
+                    _ => other_code(unit, loans, &futures, operation.kind()),
+                };
+
+                (id, writes)
+            })
             .filter(|(_, writes)| !writes.is_nothing())
             .collect::<HashMap<_, _>>();
 

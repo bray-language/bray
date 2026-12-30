@@ -19,7 +19,7 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirBlockId, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind,
+    MirBlockId, MirCall, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind,
     MirProjection, MirUnit,
 };
 use bray_lowering::EndCalls;
@@ -31,7 +31,7 @@ use bray_symbols::{
 use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::callees::{declared_instance, declared_operation};
+use super::callees::{called, declared_instance, declared_operation};
 use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
 use super::end_calls::hidden_ends;
 use super::ended::may_need_cleanup;
@@ -265,8 +265,15 @@ impl Compilation {
         let types = self.body_borrow_types(&body, part_types, names_external, key, scope, cancellation)?;
         let kept = self.kept_fields(&body, &types, cancellation)?;
 
-        let mut pointers =
-            self.written_pointers(&mir, &callee, &declared, isolated.iter().chain(viewed.values()).copied())?;
+        // A default value can have a write set too, although it declares none.
+        let default_inputs = defaults
+            .keys()
+            .filter_map(|id| called(mir.operation(*id)?.kind()))
+            .flat_map(MirCall::arguments)
+            .filter_map(|argument| mir.operand_type(argument.value()));
+
+        let given = isolated.iter().chain(viewed.values()).copied().chain(default_inputs);
+        let mut pointers = self.written_pointers(&mir, &callee, &declared, given)?;
 
         let default_borrows = match own {
             Some(own) => self.default_borrows(own, cancellation)?,

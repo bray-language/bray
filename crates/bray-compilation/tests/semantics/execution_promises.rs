@@ -136,6 +136,14 @@ fn a_pure_body_changes_nothing_through_a_borrow_inside_an_input() {
 
             func omits(pos number: &mut u32) -> i32 executes(pure) { return bump(number); }
             func gives(pos number: &mut u32) -> i32 executes(pure) { return bump(number, count = 1); }
+            func names(pos number: &mut u32) writes(number) { _ = bump(number); }
+
+            func changes_own() -> i32 executes(pure)
+            {
+                let mut number: u32 = 1;
+
+                return bump(&mut number);
+            }
 
             const func change(pos holder: &mut Holder) -> u32 { holder.number.* = 8; return 1; }
             const func read(pos holder: &Holder) -> u32 { return holder.number.*; }
