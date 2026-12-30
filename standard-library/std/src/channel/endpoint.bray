@@ -56,6 +56,8 @@ struct Sender<T>
     }
 
     /// Sends a message, and waits until the channel has room for it.
+    ///
+    /// A receiver can already have taken the message when a send that waits is cancelled.
     async func send(pos value: T) -> Result<unit, SendError<T>>
     {
         // Most messages find room, so that they need no place in the queue.
