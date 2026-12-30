@@ -292,3 +292,43 @@ fn the_conditional_promises_of_a_trait_member_use_the_constants_of_its_receiver(
         assert_eq!(kinds, expected, "{count}");
     }
 }
+
+#[test]
+fn a_default_value_uses_the_constants_of_the_receiver() {
+    for (other, promised, expected) in [
+        ("O", "O(Size).N", &[][..]),
+        ("O", "N", &[DiagnosticKind::CheckingPostconditionNotProven]),
+        ("Nine", "Nine(Size).N", &[]),
+        ("Nine", "N", &[DiagnosticKind::CheckingPostconditionNotProven]),
+    ] {
+        let source = format!(
+            "module app;
+
+            trait Size
+            {{
+                const N: usize;
+
+                func plain(count: usize = N) -> usize
+                    ensures(result == count)
+                {{
+                    return count;
+                }}
+
+                func of<O>(pos other: &{other}) -> usize
+                    with(O: Size)
+                    ensures(result == {promised})
+                {{
+                    return other.plain();
+                }}
+            }}
+
+            struct Nine {{}}
+
+            impl NineSize = Nine(Size) {{ const N: usize = 9; }}"
+        );
+
+        let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+        assert_eq!(kinds, expected, "{other} {promised}");
+    }
+}

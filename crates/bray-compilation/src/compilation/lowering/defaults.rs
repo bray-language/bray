@@ -13,7 +13,7 @@ use bray_ir::{
 };
 use bray_symbols::{
     AccessClauses, AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId,
-    TypeData, TypeId,
+    ImplementationRequirementKey, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -281,7 +281,7 @@ impl Compilation {
     }
 
     /// Returns the default value that a call evaluates for an omitted argument or field, with the substitution of the
-    /// declaration that owns it. A call through a trait view reads the default from the view's table, where the slots of
+    /// declaration that owns it. For a member of a trait, it says what `Self` stands for. A call through a trait view reads the default from the view's table, where the slots of
     /// the parameters of the declarations that its calls follow come after those of the members, in declaration order.
     pub(super) fn evaluated_default(
         &self,
@@ -294,7 +294,16 @@ impl Compilation {
         let callee = match call.target() {
             MirCallTarget::DefaultValue { owner, provider } => {
                 let substitution = match owner {
-                    MirDefaultOwner::Callable(selection) => selection.reference().instance().substitution(),
+                    MirDefaultOwner::Callable(selection) => {
+                        let substitution = selection.reference().instance().substitution();
+
+                        match selection.trait_dispatch() {
+                            Some(dispatch) => constants
+                                .with_requirement_self(substitution, dispatch)
+                                .map_err(FactQueryError::SemanticValueStore)?,
+                            None => substitution,
+                        }
+                    }
                     MirDefaultOwner::Type { ty, .. } => match constants.type_data(*ty) {
                         TypeData::Named { substitution, .. } => *substitution,
                         other => panic!("only a named type has fields with defaults: {other:?}"),
@@ -335,7 +344,14 @@ impl Compilation {
 
             let application = constants.trait_application_data(method.application);
 
-            return Ok(Some((provider.into(), application.substitution())));
+            let substitution = constants
+                .with_requirement_self(
+                    application.substitution(),
+                    ImplementationRequirementKey::new(view, method.application),
+                )
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            return Ok(Some((provider.into(), substitution)));
         }
 
         panic!("slot {slot} belongs to the table of {view:?}");
