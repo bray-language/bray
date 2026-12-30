@@ -175,12 +175,9 @@ func keys_chosen_for_one_group_spread_in_a_protected_table()
     assert(groups_of_chosen_keys(protected = true) > 40);
 }
 
-@test
-func a_protected_hash_is_a_sip_hash_of_its_components()
+func protected_hash(pos component: u128) -> usize
 {
-    let component: u128 = 7 << 64 | 5;
-
-    let hash: usize = internal std.collection.hash_key<u128>(
+    return internal std.collection.hash_key<u128>(
         &component,
         secret =
         {
@@ -188,8 +185,18 @@ func a_protected_hash_is_a_sip_hash_of_its_components()
             high = 0x0f0e0d0c0b0a0908,
         },
     );
+}
 
-    std.testing.assert_equal(&hash, &std.numeric.truncate_to<usize>(1829514314444117529 as u64));
+@test
+func a_protected_hash_is_a_sip_hash_of_its_components()
+{
+    let narrow: usize = std.numeric.truncate_to<usize>(16420422780248148448 as u64);
+    let wide: usize = std.numeric.truncate_to<usize>(1053265731791802365 as u64);
+
+    // A component that fits into one word contributes only that word.
+    std.testing.assert_equal(&protected_hash(5), &narrow);
+
+    std.testing.assert_equal(&protected_hash(7 << 64 | 5), &wide);
 }
 
 func order_of(pos map: &std.collection.HashMap<u64, u64>) -> std.collection.List<u64>
