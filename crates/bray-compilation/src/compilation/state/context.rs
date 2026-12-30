@@ -133,6 +133,7 @@ pub(in crate::compilation) struct CompilationState {
     pub(in crate::compilation) borrowed_inputs: FactCellMap<CallableSymbolId, Arc<bray_checker::flow::DeclaredInputs>>,
     pub(in crate::compilation) codegen_lifecycle_needs:
         Mutex<BTreeMap<TypeId, crate::compilation::product::CodegenLifecycleNeeds>>,
+    pub(in crate::compilation) codegen_selections: crate::compilation::product::KeptSelections,
     pub(in crate::compilation) type_associated_implementation_index:
         FactCell<crate::compilation::type_surface::InherentImplementationAssociationIndex>,
     pub(in crate::compilation) implemented_traits:
