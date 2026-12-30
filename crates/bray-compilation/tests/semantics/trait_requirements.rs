@@ -299,3 +299,21 @@ fn a_requirement_about_self_holds_for_the_implementing_type_in_bodies_and_calls(
 
     assert_eq!(errors(declarations), []);
 }
+
+#[test]
+fn a_type_parameter_has_the_methods_of_an_implementation_that_its_constraints_allow() {
+    let source = |constraints: &str| {
+        format!(
+            "trait Named {{ func number() -> usize; }}
+            impl AnyNamed = T(Named) with(T: Copyable, integer<T>()) {{ func number() -> usize {{ return 7; }} }}
+            func through_value<T>(pos value: T) -> usize with({constraints}) {{ return value.number(); }}
+            func through_borrow<T>(pos value: &T) -> usize with({constraints}) {{ return value.number(); }}"
+        )
+    };
+
+    assert_eq!(errors(&source("T: Copyable, integer<T>()")), []);
+
+    let missing = errors(&source("T: Copyable"));
+
+    assert_eq!(missing.iter().map(|(_, line)| *line).collect::<Vec<_>>(), [3, 4], "{missing:?}");
+}
