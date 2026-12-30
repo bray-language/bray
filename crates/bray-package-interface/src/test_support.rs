@@ -209,6 +209,30 @@ pub fn implementation_configuration() -> crate::PackageImplementationConfigurati
     crate::PackageImplementationConfiguration::for_mir_target(&target, None, panic_abi)
 }
 
+/// Connects every symbol to its container, in the order of the symbols.
+pub(crate) fn containment_relationships(keys: &BTreeSet<ExternalSymbolKey>) -> Vec<ExportRelationshipInput> {
+    let mut ordinals = BTreeMap::new();
+
+    keys.iter()
+        .filter_map(|key| {
+            let owner = key.owner()?;
+
+            let kind = SymbolRelationshipKind::ALL
+                .into_iter()
+                .filter(|kind| *kind != SymbolRelationshipKind::OverloadArm)
+                .find(|kind| kind.supports(owner.kind(), key.kind()))
+                .unwrap_or_else(|| panic!("a {:?} cannot contain a {:?}", owner.kind(), key.kind()));
+
+            let next = ordinals.entry((owner, kind)).or_insert(0_u32);
+            let ordinal = *next;
+
+            *next += 1;
+
+            Some(ExportRelationshipInput::new(kind, owner.clone(), key.clone(), ordinal))
+        })
+        .collect()
+}
+
 pub(crate) fn identity_surface(
     package: PackageIdentity,
     product: InterfaceProductIdentity,
@@ -217,63 +241,7 @@ pub(crate) fn identity_surface(
 ) -> PackageInterfaceSurface {
     let (keys, records) = public_symbol_records(&package, symbols);
 
-    let mut relationship_ordinals = BTreeMap::new();
-
-    let relationships = keys.iter().filter_map(move |key| {
-        let owner = key.owner()?;
-
-        let kind = match (owner.kind(), key.kind()) {
-            (SymbolKind::Package, SymbolKind::Module) => SymbolRelationshipKind::PackageModule,
-            (
-                SymbolKind::Module,
-                SymbolKind::Function
-                | SymbolKind::Struct
-                | SymbolKind::Union
-                | SymbolKind::Trait
-                | SymbolKind::InherentImplementation
-                | SymbolKind::NamedTraitImplementation
-                | SymbolKind::Constant
-                | SymbolKind::Predicate,
-            ) => SymbolRelationshipKind::ModuleMember,
-            (SymbolKind::Struct, SymbolKind::StructField) => SymbolRelationshipKind::StructField,
-            (SymbolKind::Union, SymbolKind::UnionVariant) => SymbolRelationshipKind::UnionVariant,
-            (SymbolKind::UnionVariant, SymbolKind::UnionPayloadField) => SymbolRelationshipKind::UnionPayloadField,
-            (SymbolKind::Struct | SymbolKind::Union, member)
-                if SymbolRelationshipKind::TypeMember.supports(owner.kind(), member) =>
-            {
-                SymbolRelationshipKind::TypeMember
-            }
-            (SymbolKind::Trait, member) if SymbolRelationshipKind::TraitMember.supports(owner.kind(), member) => {
-                SymbolRelationshipKind::TraitMember
-            }
-            (SymbolKind::InherentImplementation, member)
-                if SymbolRelationshipKind::ImplementationMember.supports(owner.kind(), member) =>
-            {
-                SymbolRelationshipKind::ImplementationMember
-            }
-            (SymbolKind::NamedTraitImplementation, SymbolKind::TraitPredicateFulfillment) => {
-                SymbolRelationshipKind::ImplementationFulfillment
-            }
-            (declaration, parameter) if SymbolRelationshipKind::GenericParameter.supports(declaration, parameter) => {
-                SymbolRelationshipKind::GenericParameter
-            }
-            (SymbolKind::Function, SymbolKind::CallableParameter) => SymbolRelationshipKind::CallableParameter,
-            (SymbolKind::CallableParameter, SymbolKind::CallableParameterDefaultProvider) => {
-                SymbolRelationshipKind::DefaultProvider
-            }
-            pair => panic!("unsupported test symbol relationship: {pair:?}"),
-        };
-
-        let next_ordinal = relationship_ordinals.entry((owner.clone(), kind)).or_insert(0_u32);
-
-        let ordinal = *next_ordinal;
-
-        *next_ordinal = next_ordinal
-            .checked_add(1)
-            .unwrap_or_else(|| panic!("test relationship ordinal must fit the wire format"));
-
-        Some(ExportRelationshipInput::new(kind, owner.clone(), key.clone(), ordinal))
-    });
+    let relationships = containment_relationships(&keys);
 
     let identity = PackageInterfaceIdentity::try_new(
         package,
