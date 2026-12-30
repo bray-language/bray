@@ -388,3 +388,114 @@ fn none_adds_no_error_when_the_type_of_its_place_has_one() {
 
     assert_eq!(Vec::from_iter(errors), [DiagnosticKind::BindingUnresolvedName]);
 }
+
+/// The help shows an expression that the compiler then accepts.
+#[test]
+fn a_missing_borrow_or_target_is_shown_in_the_help() {
+    let declarations = r#"
+        module app;
+
+        @copy struct Point { x: usize; }
+        struct Holder { mut point: Point; }
+
+        func made() -> Holder { return Holder { point = Point { x = 1 } }; }
+        func hold(pos holder: &Holder) {}
+        func change(pos holder: &mut Holder) {}
+        func take(pos point: Point) {}
+        func count(pos items: &[usize]) {}
+        func show<T>(pos value: &T) {}
+        func show_items<T>(pos items: &[T]) {}
+        func either_point(pos point: &Point) {}
+        func either_holder(pos holder: &Holder) {}
+        overload either = { either_point, either_holder }
+
+        impl Holder(Equatable<Holder>)
+        {
+            func equals(pos rhs: &Holder) -> bool { return self.point.x == rhs.point.x; }
+        }
+
+        impl Point(Add<Point>)
+        {
+            type Output = Point;
+            func add(pos rhs: &Point) -> Point { return { x = self.x + rhs.x }; }
+        }
+    "#;
+
+    for (statement, value, suggestion) in [
+        ("let other: &Holder = VALUE;", "holder", "&holder"),
+        ("hold(VALUE);", "holder", "&holder"),
+        ("hold(VALUE);", "made()", "&made()"),
+        ("hold(VALUE);", "boxed", "&boxed.*"),
+        ("change(VALUE);", "holder", "&mut holder"),
+        ("change(VALUE);", "boxed", "&mut boxed.*"),
+        ("take(VALUE);", "borrowed", "borrowed.*"),
+        ("let other: Point = VALUE;", "borrowed", "borrowed.*"),
+        ("count(VALUE);", "numbers", "&numbers[..]"),
+        ("show(VALUE);", "holder.point", "&holder.point"),
+        ("show(VALUE);", "numbers[0]", "&numbers[0]"),
+        ("show_items(VALUE);", "numbers", "&numbers[..]"),
+        ("either(VALUE);", "holder", "&holder"),
+        ("_ = VALUE == holder;", "lent", "lent.*"),
+        ("_ = holder == VALUE;", "lent", "lent.*"),
+        ("_ = holder.point + VALUE;", "borrowed", "borrowed.*"),
+        ("_ = VALUE + VALUE;", "borrowed", "borrowed.*"),
+    ] {
+        let source = |value: &str| {
+            format!(
+                "{declarations}
+                func test(pos borrowed: &Point, pos lent: &Holder)
+                {{
+                    let numbers: [usize; 2] = [1, 2];
+                    let mut holder = made();
+                    let mut boxed: box Holder = box(made());
+                    {}
+                }}",
+                statement.replace("VALUE", value)
+            )
+        };
+
+        let wrong = compilation(&source(value));
+        let diagnostics = wrong.check_diagnostics();
+        let errors = diagnostics.errors().collect::<Vec<_>>();
+
+        let [error] = errors.as_slice() else {
+            panic!("{statement} with {value} must have one error: {errors:?}");
+        };
+
+        let rendered = DiagnosticRenderer::english().render(error);
+
+        assert!(
+            rendered
+                .notes()
+                .iter()
+                .any(|note| note.message().starts_with(&format!("Write `{suggestion}` to "))),
+            "{statement} with {value}: {rendered:?}"
+        );
+
+        let corrected = compilation(&source(suggestion));
+
+        assert!(
+            !corrected.check_diagnostics().has_errors(),
+            "{statement} with {suggestion}: {:?}",
+            corrected.check_diagnostics()
+        );
+    }
+}
+
+#[test]
+fn no_borrow_is_suggested_where_it_does_not_help() {
+    for source in [
+        // The value would leave its owner.
+        "module app; struct Owned { value: box bool; } func take(pos value: &Owned) -> Owned { return value; }",
+        "module app; func other(pos value: usize) -> &bool { return value; }",
+        // The help would need parentheses.
+        "module app; func sum(pos left: usize, pos right: usize) -> &usize { return left + right; }",
+    ] {
+        let compilation = compilation(source);
+        let diagnostics = compilation.check_diagnostics();
+        let error = diagnostics.errors().next().expect("the function has an error");
+
+        assert_eq!(error.kind(), DiagnosticKind::CheckingIncompatibleExpressionType, "{source}");
+        assert!(error.notes().is_empty(), "{source}: {error:?}");
+    }
+}

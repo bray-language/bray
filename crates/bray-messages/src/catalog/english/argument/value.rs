@@ -50,7 +50,7 @@ use super::target::{
     format_english_target_control_problem, format_english_target_control_requirement, format_english_target_dependency,
     format_english_target_predicate_value_kind, format_english_target_value,
 };
-use bray_diagnostics::DiagnosticArgValue;
+use bray_diagnostics::{DiagnosticArgValue, DiagnosticBorrowKind, DiagnosticValuePart};
 
 pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
     match value {
@@ -188,6 +188,21 @@ pub(crate) fn format_value(value: &DiagnosticArgValue) -> String {
         DiagnosticArgValue::StorageAccess(access) => format_english_storage_access(access),
         DiagnosticArgValue::PatternCoverage(coverage) => format_english_pattern_coverage(coverage),
         DiagnosticArgValue::NamedArgument { name, value } => format!("`{name} = {value}`"),
+        DiagnosticArgValue::BorrowExpression(expression) => {
+            let borrow = match expression.borrow {
+                Some(DiagnosticBorrowKind::Shared) => "&",
+                Some(DiagnosticBorrowKind::Mutable) => "&mut ",
+                None => "",
+            };
+
+            let part = match expression.part {
+                DiagnosticValuePart::Whole => "",
+                DiagnosticValuePart::Target => ".*",
+                DiagnosticValuePart::Elements => "[..]",
+            };
+
+            format!("`{borrow}{}{part}`", expression.value)
+        }
         DiagnosticArgValue::PatternUnreachability(reason) => format_english_pattern_unreachability(*reason).to_owned(),
     }
 }

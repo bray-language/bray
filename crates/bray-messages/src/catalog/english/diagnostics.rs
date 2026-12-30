@@ -3764,6 +3764,7 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
     }
 }
 
+// rust-style: allow(function-too-large, reason = "the locale note catalog is intentionally one exhaustive flat mapping")
 pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
     match kind {
         DiagnosticNoteKind::SourceFileMustBeReadable
@@ -3949,7 +3950,9 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::RemoveUncheckableAssertion => promise_note_template(kind),
         DiagnosticNoteKind::StatePortableCondition => MessageTemplate::new(NOTE_STATE_PORTABLE_CONDITION),
         DiagnosticNoteKind::StateConditionWithoutCycle => MessageTemplate::new(NOTE_STATE_CONDITION_WITHOUT_CYCLE),
-        DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
+        DiagnosticNoteKind::NameArgument | DiagnosticNoteKind::LendValue | DiagnosticNoteKind::ReadBorrowedValue => {
+            argument_note_template(kind)
+        }
         DiagnosticNoteKind::DeclareTrustedCapability => MessageTemplate::new(NOTE_DECLARE_TRUSTED_CAPABILITY),
         DiagnosticNoteKind::AddTrustBoundary => MessageTemplate::new(NOTE_ADD_TRUST_BOUNDARY),
         DiagnosticNoteKind::RemoveTrustBoundary => MessageTemplate::new(NOTE_REMOVE_TRUST_BOUNDARY),
@@ -4012,6 +4015,24 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
         | DiagnosticNoteKind::DeclareCopyDirective
         | DiagnosticNoteKind::ImplementConversion
         | DiagnosticNoteKind::UseBuiltInImplementation => implementation_note_template(kind),
+    }
+}
+
+/// Returns the notes about how an argument or another value is written for its place.
+const fn argument_note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
+    match kind {
+        DiagnosticNoteKind::LendValue => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::BorrowExpression),
+            MessageTemplatePart::Text(" to lend the value."),
+        ]),
+        DiagnosticNoteKind::ReadBorrowedValue => MessageTemplate::new(&[
+            MessageTemplatePart::Text("Write "),
+            MessageTemplatePart::Arg(DiagnosticArgName::BorrowExpression),
+            MessageTemplatePart::Text(" to use the value behind the borrow."),
+        ]),
+        DiagnosticNoteKind::NameArgument => MessageTemplate::new(NOTE_NAME_ARGUMENT),
+        _ => panic!("only a note about how a value is written has a template here"),
     }
 }
 

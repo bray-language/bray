@@ -7,19 +7,19 @@ use bray_diagnostics::{
 
 use super::candidate::{diagnostic_candidate, selection_candidate_locations};
 use super::rejection::{diagnostic_rejection, failure_candidates};
-use crate::diagnostic::{expression_snippet, expression_span};
+use crate::diagnostic::{borrow_note, expression_snippet, expression_span};
 use crate::typing::selection::{
     CandidateSelection, SelectionCallableArgumentRejection, SelectionCandidateRejectionReason,
     SelectionConstructionInputRejection, SelectionFailure, SelectionRejectedCandidate,
 };
-use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView};
 
 pub(super) fn complete<C, T>(
     request: CheckerUnitView<'_, C>,
     expression: BoundExpressionId,
     kind: DiagnosticSelectionKind,
     selection: CandidateSelection<T>,
-    note: Option<DiagnosticNoteKind>,
+    note: Option<DiagnosticNote>,
 ) -> CheckerOutcome<CandidateSelection<T>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
@@ -136,6 +136,12 @@ where
                 location,
             ));
         }
+
+        match rejected_argument_note(request, expression, rejections) {
+            Ok(Some(note)) => diagnostic = diagnostic.with_note(note),
+            Ok(None) => {}
+            Err(error) => return CheckerOutcome::from_query_error(error),
+        }
     }
 
     match failure {
@@ -143,13 +149,48 @@ where
             diagnostic = diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::SelectionMustBeDisambiguated));
         }
         SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) if let Some(note) = note => {
-            diagnostic = diagnostic.with_note(DiagnosticNote::new(note));
+            diagnostic = diagnostic.with_note(note);
         }
         SelectionFailure::Inaccessible { .. } => {}
         SelectionFailure::Unavailable | SelectionFailure::Incompatible(_) | SelectionFailure::Recovered => {}
     }
 
     CheckerOutcome::complete(selection, DiagnosticBag::single(diagnostic))
+}
+
+/// Shows how to write the argument of a call that a candidate would take with a borrow or a `.*`.
+fn rejected_argument_note<C>(
+    request: CheckerUnitView<'_, C>,
+    expression: BoundExpressionId,
+    rejections: &[SelectionRejectedCandidate],
+) -> CheckerQueryResult<Option<DiagnosticNote>, C::UpstreamError>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let Some(BoundExpression::Call(call)) = request.view().expression(expression) else {
+        return Ok(None);
+    };
+
+    for rejection in rejections {
+        let SelectionCandidateRejectionReason::CallableArgument(SelectionCallableArgumentRejection::Type {
+            ordinal,
+            expected,
+            actual,
+            ..
+        }) = rejection.reason()
+        else {
+            continue;
+        };
+
+        let ordinal = usize::try_from(*ordinal).expect("an argument has a position in memory");
+        let argument = call.arguments()[ordinal].expression();
+
+        if let Some(note) = borrow_note(request, argument, *actual, *expected)? {
+            return Ok(Some(note));
+        }
+    }
+
+    Ok(None)
 }
 
 /// Reports the first argument without a name when the only candidate takes that argument only by name.

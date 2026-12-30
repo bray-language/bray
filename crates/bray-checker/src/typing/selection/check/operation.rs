@@ -3,18 +3,20 @@ use bray_bound_tree::{
 };
 use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticNote,
-    DiagnosticNoteKind, DiagnosticSelectionKind, SeverityKind,
+    DiagnosticNoteKind, DiagnosticSelectionKind, DiagnosticValuePart, SeverityKind,
 };
 use bray_symbols::TypeData;
 
 use super::outcome::complete;
-use crate::diagnostic::{diagnostic_type, expression_span};
+use crate::diagnostic::{diagnostic_type, expression_span, rewritten_value_note};
 use crate::representation::type_representation;
 use crate::typing::selection::{
     CandidateSelection, IterationSourceSelectionRequest, OperationSelectionRequest, SelectionFailure, iteration,
     operation,
 };
-use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use crate::{
+    CheckerOutcome, CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView, type_is_copyable,
+};
 
 pub(crate) fn select_operation<C>(
     request: CheckerUnitView<'_, C>,
@@ -43,10 +45,9 @@ where
     }
 
     let note = if matches!(selection, CandidateSelection::Failed(_)) {
-        match failed_comparison_note(request, types, expression) {
-            CheckerOutcome::Complete(result) => *result.value(),
-            CheckerOutcome::Cancelled => return CheckerOutcome::Cancelled,
-            CheckerOutcome::UpstreamFailure(error) => return CheckerOutcome::UpstreamFailure(error),
+        match failed_operator_note(request, types, expression) {
+            Ok(note) => note,
+            Err(error) => return CheckerOutcome::from_query_error(error),
         }
     } else {
         None
@@ -103,24 +104,26 @@ where
     }))
 }
 
-/// Returns the hint for a comparison that found no implementation, or nothing for any other failed operation.
+/// Returns the hint for a binary operator that found no implementation, or nothing for any other failed operation.
+///
+/// An operator of a declared type takes values of that type, so an operand that is a borrow of it needs a `.*`.
 ///
 /// A trait view or a callable on the left has no equality or order. A nullable value on the left of a plain value of its
 /// contents, as in `first == other` for `first: Version?` and `other: Version`, adapts the plain value to `Version?`
 /// only through a copy, so the hint suggests comparing the present value when the type can't be copied.
-fn failed_comparison_note<C>(
+fn failed_operator_note<C>(
     request: CheckerUnitView<'_, C>,
     types: &CheckedExpressionTypes,
     expression: BoundExpressionId,
-) -> CheckerOutcome<Option<DiagnosticNoteKind>, C::UpstreamError>
+) -> CheckerQueryResult<Option<DiagnosticNote>, C::UpstreamError>
 where
     C: CheckerRequestContext + ?Sized,
 {
     let Some(BoundExpression::Binary(binary)) = request.view().expression(expression) else {
-        return CheckerOutcome::without_diagnostics(None);
+        return Ok(None);
     };
 
-    if !matches!(
+    let is_comparison = matches!(
         binary.operator(),
         BoundOperator::Equal
             | BoundOperator::NotEqual
@@ -128,9 +131,7 @@ where
             | BoundOperator::LessEqual
             | BoundOperator::Greater
             | BoundOperator::GreaterEqual
-    ) {
-        return CheckerOutcome::without_diagnostics(None);
-    }
+    );
 
     let operand_type = |operand| {
         types
@@ -139,34 +140,51 @@ where
             .map(|result| result.ty())
     };
 
-    let [left, right] = *binary.operands() else {
+    let [left_operand, right_operand] = *binary.operands() else {
         panic!("binary expression {expression:?} has two operands");
     };
 
-    let (Some(left), Some(right)) = (operand_type(left), operand_type(right)) else {
-        return CheckerOutcome::without_diagnostics(None);
+    let (Some(left), Some(right)) = (operand_type(left_operand), operand_type(right_operand)) else {
+        return Ok(None);
     };
 
     let values = request.semantic_values();
+
+    for (operand, ty, other) in [(left_operand, left, right), (right_operand, right, left)] {
+        let TypeData::Borrow { target, .. } = values.type_data(ty) else {
+            continue;
+        };
+
+        // A comparison also takes two borrows.
+        let expected = if is_comparison {
+            other
+        } else {
+            values.unborrowed_type(other)
+        };
+
+        if *target == expected {
+            return Ok(rewritten_value_note(request, operand, None, DiagnosticValuePart::Target));
+        }
+    }
+
+    if !is_comparison {
+        return Ok(None);
+    }
 
     if matches!(
         values.type_data(values.unborrowed_type(left)),
         TypeData::TraitView(_) | TypeData::Callable(_)
     ) {
-        return CheckerOutcome::without_diagnostics(Some(DiagnosticNoteKind::CompareWhatViewOrCallableGives));
+        return Ok(Some(DiagnosticNote::new(DiagnosticNoteKind::CompareWhatViewOrCallableGives)));
     }
 
     if values.type_data(left) != &TypeData::Nullable(right) {
-        return CheckerOutcome::without_diagnostics(None);
+        return Ok(None);
     }
 
-    match crate::type_is_copyable(request, right) {
-        CheckerOutcome::Complete(copyable) => {
-            CheckerOutcome::without_diagnostics((!*copyable.value()).then_some(DiagnosticNoteKind::ComparePresentValue))
-        }
-        CheckerOutcome::Cancelled => CheckerOutcome::Cancelled,
-        CheckerOutcome::UpstreamFailure(error) => CheckerOutcome::UpstreamFailure(error),
-    }
+    let is_copyable = *type_is_copyable(request, right).into_query_result()?.value();
+
+    Ok((!is_copyable).then(|| DiagnosticNote::new(DiagnosticNoteKind::ComparePresentValue)))
 }
 
 pub(crate) fn select_iteration_source<C>(

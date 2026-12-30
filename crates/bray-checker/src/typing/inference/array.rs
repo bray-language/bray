@@ -12,7 +12,7 @@ use bray_symbols::{ConstantTermData, ConstantTermId, IntegerConstant, TargetSize
 use crate::constant::{integer_to_usize, normalize_integer_literal};
 use crate::diagnostic::expression_span;
 use crate::representation::{representation_type, type_representation};
-use crate::{CheckerOutcome, CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
 
 use super::diagnostic_type;
 
@@ -32,13 +32,9 @@ where
         return Ok(());
     };
 
-    let result = match crate::storage::type_is_copyable(request, *element) {
-        CheckerOutcome::Complete(result) => result,
-        CheckerOutcome::Cancelled => return Err(CheckerQueryError::Cancelled),
-        CheckerOutcome::UpstreamFailure(error) => return Err(CheckerQueryError::Upstream(error)),
-    };
-
-    let (copyable, owned) = result.into_parts();
+    let (copyable, owned) = crate::storage::type_is_copyable(request, *element)
+        .into_query_result()?
+        .into_parts();
 
     diagnostics.extend(owned);
 

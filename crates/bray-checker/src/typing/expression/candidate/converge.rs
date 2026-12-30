@@ -7,7 +7,7 @@ use bray_diagnostics::{
     Diagnostic, DiagnosticArg, DiagnosticBag, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
     DiagnosticNote, DiagnosticNoteKind, DiagnosticType, SeverityKind,
 };
-use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData};
+use bray_symbols::{CallableSignatureQuery, GenericConstraintsQuery, GenericTypeConstraintsQuery, TypeData, TypeId};
 
 use super::super::built_in_operator::{self};
 use super::super::generic_inference::InferenceFailure;
@@ -569,16 +569,58 @@ where
         CandidateRejection::GenericArguments(InferenceFailure::Unmatched { argument, parameter, actual }) => {
             let span = crate::diagnostic::expression_span(request, argument);
 
-            Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
+            let mismatch = Diagnostic::new(DiagnosticKind::CheckingIncompatibleExpressionType, SeverityKind::Error)
                 .with_primary_span(span)
                 .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatibleExpressionType, span))
                 .with_arg(DiagnosticArg::expected_type(crate::diagnostic_type(
                     request.context(),
                     parameter,
                 )?))
-                .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), actual)?))
+                .with_arg(DiagnosticArg::actual_type(crate::diagnostic_type(request.context(), actual)?));
+
+            let expected = lent_parameter_type(request, parameter, actual);
+
+            match crate::diagnostic::borrow_note(request, argument, actual, expected)? {
+                Some(note) => mismatch.with_note(note),
+                None => mismatch,
+            }
         }
     })
+}
+
+/// Returns the type of a parameter for an argument that it would take as a borrow. A parameter `&T` or `&List<T>` still
+/// names its generic parameters.
+fn lent_parameter_type<C>(request: CheckerUnitView<'_, C>, parameter: TypeId, actual: TypeId) -> TypeId
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    let values = request.semantic_values();
+
+    let TypeData::Borrow { kind, target } = values.type_data(parameter) else {
+        return parameter;
+    };
+
+    let intern = |data| {
+        values
+            .intern_type(data)
+            .unwrap_or_else(|error| panic!("the borrow of a checked type must be a type: {error:?}"))
+    };
+
+    let target = match (values.type_data(*target), values.type_data(actual)) {
+        (_, TypeData::Borrow { .. }) => return parameter,
+        (TypeData::TypeParameter(_), _) => actual,
+        (TypeData::Slice(item), TypeData::Array { element, .. })
+            if matches!(values.type_data(*item), TypeData::TypeParameter(_)) =>
+        {
+            intern(TypeData::Slice(*element))
+        }
+        (TypeData::Named { definition, .. }, TypeData::Named { definition: other, .. }) if definition == other => {
+            actual
+        }
+        _ => return parameter,
+    };
+
+    intern(TypeData::Borrow { kind: *kind, target })
 }
 
 pub(super) fn select_prepared_call<C>(

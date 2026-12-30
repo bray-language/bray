@@ -3,9 +3,10 @@ use bray_bound_tree::{
 };
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{
-    Diagnostic, DiagnosticArg, DiagnosticCondition, DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel,
-    DiagnosticLabelKind, DiagnosticName, DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind,
-    DiagnosticRelatedLocation, DiagnosticRelatedLocationKind, DiagnosticType, DiagnosticTypeArgument, SeverityKind,
+    Diagnostic, DiagnosticArg, DiagnosticBorrowExpression, DiagnosticBorrowKind, DiagnosticCondition,
+    DiagnosticExpressionCategory, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, DiagnosticName,
+    DiagnosticNamedType, DiagnosticNote, DiagnosticNoteKind, DiagnosticRelatedLocation, DiagnosticRelatedLocationKind,
+    DiagnosticType, DiagnosticTypeArgument, DiagnosticValuePart, SeverityKind,
 };
 use bray_source::SourceSpan;
 use bray_symbols::{
@@ -15,7 +16,7 @@ use bray_symbols::{
 };
 use bray_syntax::SyntaxKind;
 
-use crate::{CheckerQueryError, CheckerRequestContext, CheckerUnitView};
+use crate::{CheckerQueryError, CheckerQueryResult, CheckerRequestContext, CheckerUnitView, type_is_copyable};
 
 pub(crate) const fn expression_category(expression: &BoundExpression) -> DiagnosticExpressionCategory {
     match expression {
@@ -219,6 +220,94 @@ pub(crate) fn expression_snippet<C: CheckerRequestContext + ?Sized>(
     };
 
     request.source(expression.origin().source_anchor()).snippet()
+}
+
+/// Shows how to write a value so that its place gets the expected type, when only a borrow or a `.*` is missing.
+pub(crate) fn borrow_note<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    value: BoundExpressionId,
+    actual: TypeId,
+    expected: TypeId,
+) -> CheckerQueryResult<Option<DiagnosticNote>, C::UpstreamError> {
+    let values = request.semantic_values();
+
+    let (borrow, part) = match (values.type_data(actual), values.type_data(expected)) {
+        (TypeData::Borrow { target, .. }, _) if *target == expected => {
+            if !*type_is_copyable(request, expected).into_query_result()?.value() {
+                return Ok(None);
+            }
+
+            (None, DiagnosticValuePart::Target)
+        }
+        // An assignment to a place that holds a borrow can also mean the value behind it, so there is no one way.
+        (_, TypeData::Borrow { .. }) if is_assigned(request, value) => return Ok(None),
+        (data, TypeData::Borrow { kind, target }) => {
+            let part = match (data, values.type_data(*target)) {
+                _ if *target == actual => DiagnosticValuePart::Whole,
+                (TypeData::OwnedIndirection { target: content, .. }, _) if content == target => {
+                    DiagnosticValuePart::Target
+                }
+                (TypeData::Array { element, .. }, TypeData::Slice(item)) if element == item => {
+                    DiagnosticValuePart::Elements
+                }
+                _ => return Ok(None),
+            };
+
+            (Some(diagnostic_borrow_kind(*kind)), part)
+        }
+        _ => return Ok(None),
+    };
+
+    Ok(rewritten_value_note(request, value, borrow, part))
+}
+
+fn is_assigned<C: CheckerRequestContext + ?Sized>(request: CheckerUnitView<'_, C>, value: BoundExpressionId) -> bool {
+    request
+        .view()
+        .expressions_in(request.outermost_node())
+        .any(|(_, expression)| {
+            matches!(expression, BoundExpression::Assignment(assignment) if assignment.operands().last() == Some(&value))
+        })
+}
+
+/// Shows a value with a borrow or a selected part, or returns nothing where the source would also need parentheses.
+pub(crate) fn rewritten_value_note<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    value: BoundExpressionId,
+    borrow: Option<DiagnosticBorrowKind>,
+    part: DiagnosticValuePart,
+) -> Option<DiagnosticNote> {
+    let is_single_term = match request.view().expression(value)? {
+        BoundExpression::Name(_)
+        | BoundExpression::PatternReference(_)
+        | BoundExpression::Literal(_)
+        | BoundExpression::MemberAccess(_)
+        | BoundExpression::Call(_) => true,
+        BoundExpression::Structured(expression) => matches!(
+            expression.kind(),
+            BoundStructuredExpressionKind::ElementIndex
+                | BoundStructuredExpressionKind::Tuple
+                | BoundStructuredExpressionKind::Array
+        ),
+        _ => false,
+    };
+
+    if !is_single_term {
+        return None;
+    }
+
+    let kind = match borrow {
+        Some(_) => DiagnosticNoteKind::LendValue,
+        None => DiagnosticNoteKind::ReadBorrowedValue,
+    };
+
+    let expression = DiagnosticBorrowExpression {
+        borrow,
+        value: expression_snippet(request, value),
+        part,
+    };
+
+    Some(DiagnosticNote::new(kind).with_arg(DiagnosticArg::borrow_expression(expression)))
 }
 
 /// Shows an expression of a condition as its source spells it.
