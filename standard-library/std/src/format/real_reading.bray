@@ -71,6 +71,14 @@ internal func read_real_bits<const FRACTION_BITS: u32, const EXPONENT_BITS: u32,
 
     try read_real_numeral<(FRACTION_BITS < 64)>(&mut numeral, bytes);
 
+    if FRACTION_BITS == 52
+    {
+        if let ?value = short_real64(&numeral)
+        {
+            return Ok(sign | real64_bits(&value));
+        }
+    }
+
     let magnitude: u128 = round_real_numeral<FRACTION_BITS, EXPONENT_BITS, WORDS>(bytes, numeral = &numeral);
 
     if magnitude >= infinity
@@ -115,15 +123,48 @@ internal func read_real_numeral<const NATIVE: bool>(
 {
     let count: usize = bytes.length();
     let start: usize = numeral.start;
-    let mut position: usize = read_real_digits<NATIVE>(numeral, bytes, start = start, is_fraction = false);
+    let mut first: usize = position_after_zeroes(bytes, start = start);
+    let (mut word, mut position): (u64, usize) = append_digits(0, bytes, start = first);
+    let mut digits: usize = position - first;
     let mut has_digits: bool = position > start;
+    let mut fraction: usize = position;
 
     if position < count && bytes[position] == b"."[0]
     {
-        let fraction: usize = position + 1;
+        fraction = position + 1;
 
-        position = read_real_digits<NATIVE>(numeral, bytes, start = fraction, is_fraction = true);
+        let mut next: usize = fraction;
+
+        if digits == 0
+        {
+            next = position_after_zeroes(bytes, start = fraction);
+            first = next;
+        }
+
+        let (longer, end): (u64, usize) = append_digits(word, bytes, start = next);
+
+        word = longer;
+        position = end;
+        digits += end - next;
         has_digits = has_digits || position > fraction;
+    }
+
+    if digits <= NATIVE_REAL_DIGITS
+    {
+        numeral.coefficient = word as u128;
+        numeral.digits = digits;
+        numeral.exponent = -std.numeric.truncate_to<i64>(position - fraction);
+        numeral.start = first;
+    }
+    else
+    {
+        // The word can't hold so many digits. This is rare enough to read them again.
+        let end: usize = read_real_digits<NATIVE>(numeral, bytes, start = start, is_fraction = false);
+
+        if end < position
+        {
+            _ = read_real_digits<NATIVE>(numeral, bytes, start = fraction, is_fraction = true);
+        }
     }
 
     if position == count
@@ -147,7 +188,42 @@ internal func read_real_numeral<const NATIVE: bool>(
     return Ok(unit);
 }
 
-/// Adds the digits before or after the point to a number, and returns the position after them.
+internal func position_after_zeroes(pos bytes: &[u8], start: usize) -> usize
+{
+    let mut position: usize = start;
+
+    while position < bytes.length() && bytes[position] == b"0"[0]
+    {
+        position += 1;
+    }
+
+    return position;
+}
+
+/// Appends the digits from a position on to a number, and returns it with the position after them. Digits that don't fit
+/// 64 bits make the number wrong.
+internal func append_digits(pos number: u64, pos bytes: &[u8], start: usize) -> (u64, usize)
+{
+    let mut word: u64 = number;
+    let mut position: usize = start;
+
+    while position < bytes.length()
+    {
+        let digit: u8 = std.numeric.wrapping_subtract(bytes[position], b"0"[0]);
+
+        if digit > 9
+        {
+            break;
+        }
+
+        word = std.numeric.wrapping_add(std.numeric.wrapping_multiply(word, 10 as u64), digit as u64);
+        position += 1;
+    }
+
+    return (word, position);
+}
+
+/// Adds the digits before or after the point to a number that has many, and returns the position after them.
 internal func read_real_digits<const NATIVE: bool>(
     pos numeral: &mut RealNumeral,
     pos bytes: &[u8],
@@ -160,11 +236,7 @@ internal func read_real_digits<const NATIVE: bool>(
 
     if numeral.digits == 0
     {
-        while position < count && bytes[position] == b"0"[0]
-        {
-            position += 1;
-        }
-
+        position = position_after_zeroes(bytes, start = position);
         numeral.start = position;
     }
 
@@ -172,22 +244,13 @@ internal func read_real_digits<const NATIVE: bool>(
 
     if numeral.digits < NATIVE_REAL_DIGITS
     {
-        let mut word: u64 = std.numeric.truncate_to<u64>(numeral.coefficient);
+        let (word, end): (u64, usize) = append_digits(
+            std.numeric.truncate_to<u64>(numeral.coefficient),
+            &bytes[..lesser(count, position + NATIVE_REAL_DIGITS - numeral.digits)],
+            start = position
+        );
 
-        // So many digits always fit, so nothing has to check that.
-        for byte in bytes[position..lesser(count, position + NATIVE_REAL_DIGITS - numeral.digits)]
-        {
-            let digit: u8 = std.numeric.wrapping_subtract(byte.*, b"0"[0]);
-
-            if digit > 9
-            {
-                break;
-            }
-
-            word = std.numeric.wrapping_add(std.numeric.wrapping_multiply(word, 10 as u64), digit as u64);
-            next += 1;
-        }
-
+        next = end;
         numeral.coefficient = word as u128;
         numeral.digits += next - position;
     }
@@ -290,14 +353,6 @@ internal func round_real_numeral<const FRACTION_BITS: u32, const EXPONENT_BITS: 
         yield (-4966, 4933);
     };
 
-    if FRACTION_BITS == 52
-    {
-        if let ?value = exact_real64_quotient(numeral)
-        {
-            return real64_bits(&value);
-        }
-    }
-
     if numeral.coefficient == 0 || magnitude < smallest
     {
         return 0;
@@ -395,19 +450,27 @@ internal const EXACT_REAL_64_POWERS: [r64; 23] = [
     1e22,
 ];
 
-/// Returns the value of a number with a point if both its digits and the power of ten are exact in `r64`.
+/// Returns the value of a number if both its digits and the power of ten are exact in `r64`.
 ///
-/// Only the division rounds then, and it rounds to the closest value. Most numbers in texts are this short.
-internal func exact_real64_quotient(pos numeral: &RealNumeral) -> r64?
+/// Only one multiplication or division rounds then, and it rounds to the closest value. Most numbers in texts are this
+/// short.
+internal func short_real64(pos numeral: &RealNumeral) -> r64?
 {
-    if !numeral.complete || numeral.coefficient > 1 << 53 || numeral.exponent > 0 || numeral.exponent < -22
+    if !numeral.complete || numeral.coefficient > 1 << 53 || numeral.exponent > 22 || numeral.exponent < -22
     {
         return none;
     }
 
     let digits: i64 = std.numeric.truncate_to<i64>(numeral.coefficient);
 
-    return std.numeric.round_to<r64>(digits) / EXACT_REAL_64_POWERS[std.numeric.truncate_to<usize>(-numeral.exponent)];
+    let value: r64 = std.numeric.round_to<r64>(digits);
+
+    if numeral.exponent > 0
+    {
+        return value * EXACT_REAL_64_POWERS[std.numeric.truncate_to<usize>(numeral.exponent)];
+    }
+
+    return value / EXACT_REAL_64_POWERS[std.numeric.truncate_to<usize>(-numeral.exponent)];
 }
 
 /// A number as `scaled * 2^scale`, where `scaled` has 127 bits. One bit stays free, so that a number just below a power

@@ -71,19 +71,17 @@ impl SkipIterator = Skip<I, E>(Iterator)
             borrows(self)
         }
     {
-        while self.remaining > 0
+        if self.remaining > 0
         {
-            let item: E? = self.source(Iterator).next();
+            let count: usize = self.remaining;
 
-            match consume item
+            self.remaining = 0;
+
+            for _ in 0..count
             {
-                case ?_ { self.remaining -= 1; }
-                case none
-                {
-                    self.remaining = 0;
+                let skipped: E? = self.source(Iterator).next();
 
-                    return none;
-                }
+                _ = skipped?;
             }
         }
 
