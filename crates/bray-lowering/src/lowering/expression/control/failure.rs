@@ -318,6 +318,16 @@ impl Lowerer<'_> {
         cause: MirPanicCause,
         report_type: TypeId,
     ) -> Result<MirOperand, LoweringError> {
+        let cause = match cause {
+            MirPanicCause::Message(message) => MirPanicCause::Message(self.reported_message(current, message)),
+            MirPanicCause::Assertion(message) => {
+                MirPanicCause::Assertion(message.map(|message| self.reported_message(current, message)))
+            }
+            MirPanicCause::ExplicitTestFailure(message) => {
+                MirPanicCause::ExplicitTestFailure(self.reported_message(current, message))
+            }
+        };
+
         let commit = self.builder.push_operation(
             current,
             Self::retained_source(source),
@@ -331,6 +341,32 @@ impl Lowerer<'_> {
                 value = exit.into()
             )
         }))
+    }
+
+    /// Returns how a report reads its message. The report copies the text, so the temporary of a computed message keeps it
+    /// until the scope ends.
+    fn reported_message(&mut self, block: MirBlockId, message: MirOperand) -> MirOperand {
+        let MirOperand::Move(place) = &message else {
+            assert!(
+                !matches!(message, MirOperand::Value(_)),
+                "a computed panic message has a temporary that ends it: {message:?}"
+            );
+
+            return message;
+        };
+
+        let stored = self.builder.last_initialization(block, place.storage());
+
+        // A literal needs no temporary, because nothing has to end it.
+        if matches!(stored, Some(MirOperand::Constant { .. })) {
+            return self.unstored_operand(block, message);
+        }
+
+        let MirOperand::Move(place) = message else {
+            unreachable!("the message is a temporary");
+        };
+
+        MirOperand::Copy(place)
     }
 
     pub(in crate::lowering) fn finish_panic_to_active_catch(

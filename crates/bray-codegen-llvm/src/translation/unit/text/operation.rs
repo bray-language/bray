@@ -2,7 +2,7 @@ use bray_codegen::{CodegenFailure, CodegenTypeBehavior, CodegenTypeKind};
 use bray_ir::{MirOperationId, MirStandardLibraryHelper, MirTextOperation, MirTextOperationKind};
 use inkwell::AtomicOrdering;
 use inkwell::IntPredicate;
-use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
+use inkwell::values::{BasicValue, BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
 use super::super::support::llvm;
@@ -132,6 +132,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let release = self.types.context().append_basic_block(self.function, "string.release");
 
+        let leave = self.types.context().append_basic_block(self.function, "string.leave");
+
         let deallocate = self.types.context().append_basic_block(self.function, "string.deallocate");
 
         let done = self.types.context().append_basic_block(self.function, "string.released");
@@ -144,6 +146,26 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let integer = self.pointer_integer_type();
         let one = integer.const_int(1, false);
+
+        // Only an owner can add another one. While this value is the only owner, a load is enough, and it costs a small part
+        // of what the decrement does.
+        let owners = llvm(self.builder.build_load(integer, owner, "string.owners"))?;
+
+        owners
+            .as_instruction_value()
+            .expect("a load is an instruction")
+            .set_atomic_ordering(AtomicOrdering::Acquire)
+            .expect("an integer of the size of a pointer loads atomically");
+
+        let only =
+            llvm(
+                self.builder
+                    .build_int_compare(IntPredicate::EQ, owners.into_int_value(), one, "string.only_owner"),
+            )?;
+
+        llvm(self.builder.build_conditional_branch(only, deallocate, leave))?;
+
+        self.builder.position_at_end(leave);
 
         let previous = llvm(self.builder.build_atomicrmw(
             inkwell::AtomicRMWBinOp::Sub,

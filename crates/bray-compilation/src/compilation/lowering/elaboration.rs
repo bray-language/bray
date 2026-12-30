@@ -32,6 +32,7 @@ use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
 use super::callees::{called, declared_instance, declared_operation};
+use super::cleanup::MovedCopies;
 use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
 use super::end_calls::hidden_ends;
 use super::ended::may_need_cleanup;
@@ -76,6 +77,8 @@ pub(super) type PlannedCleanup = Option<(MirCleanupPlan, MirCleanupScalars)>;
 pub(super) struct Elaboration {
     /// The asserted checks that the body proves or refutes.
     checks: BTreeMap<MirBlockId, bool>,
+    /// The places whose last copy takes the value itself, with the operations that make the copies.
+    moved_copies: MovedCopies,
     cleanup: PlannedCleanup,
     /// Whether the decisions use the size limit, which depends on the width of a pointer.
     reads_pointer_width: bool,
@@ -92,7 +95,7 @@ impl Compilation {
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+        derive: impl FnOnce(&BodyAnalysis<'_>, &BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
     ) -> Result<Result<CheckedBody<T>, DiagnosticBag>, FactQueryError> {
         let unchecked = mir.clone();
         let mir = self.with_limited_calls(mir, key, BodyScope::default(), cancellation)?;
@@ -134,9 +137,15 @@ impl Compilation {
 
     /// Decides what the code of a body leaves out and how its values end.
     pub(super) fn decide_elaboration(
+        &self,
+        key: &BoundUnitKey,
+        analysis: &BodyAnalysis<'_>,
         proofs: &BodyProofs<'_>,
         cleanup: PlannedCleanup,
+        cancellation: &CancellationToken,
     ) -> Result<Elaboration, FactQueryError> {
+        let (moved_copies, cleanup) = self.with_moved_copies(key, analysis, proofs, cleanup, cancellation)?;
+
         let checks = proofs
             .obligations
             .decided_checks()
@@ -145,6 +154,7 @@ impl Compilation {
 
         Ok(Elaboration {
             checks,
+            moved_copies,
             cleanup,
             reads_pointer_width: proofs.reads_pointer_width,
             requiring: proofs.own_clauses.requiring_declarations(),
@@ -161,7 +171,14 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<(MirUnit, TargetInputs), FactQueryError> {
         let CheckedBody { mir, derived, layouts } = body;
-        let Elaboration { checks, cleanup, reads_pointer_width, requiring } = derived;
+
+        let Elaboration {
+            checks,
+            moved_copies,
+            cleanup,
+            reads_pointer_width,
+            requiring,
+        } = derived;
 
         let mut targets = self
             .assumed_targets(&mir, key, reads_pointer_width, cancellation)?
@@ -171,6 +188,7 @@ impl Compilation {
             targets = targets.union(&self.declared_targets(declaration, cancellation)?);
         }
 
+        let mir = bray_lowering::record_moved_copies(mir, &moved_copies);
         let mir = bray_lowering::record_decided_checks(mir, &checks);
 
         let mir = match cleanup {
@@ -385,7 +403,7 @@ impl Compilation {
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+        derive: impl FnOnce(&BodyAnalysis<'_>, &BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
     ) -> Result<Result<T, DiagnosticBag>, FactQueryError> {
         // A condition only looks at values. What reads them owns none of them.
         if !key.kind().states_conditions() {
@@ -404,7 +422,7 @@ impl Compilation {
         key: &BoundUnitKey,
         storage: &StoragePlan,
         cancellation: &CancellationToken,
-        derive: impl FnOnce(&BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
+        derive: impl FnOnce(&BodyAnalysis<'_>, &BodyProofs<'_>, PlannedCleanup) -> Result<T, FactQueryError>,
     ) -> Result<Result<T, DiagnosticBag>, FactQueryError> {
         let BodyAnalysis { mir, own, facts, .. } = *analysis;
         let BodyProofs { own_clauses, obligations, ownership, ended, .. } = *proofs;
@@ -551,7 +569,7 @@ impl Compilation {
             return Ok(Err(errors));
         }
 
-        derive(proofs, cleanup).map(Ok)
+        derive(analysis, proofs, cleanup).map(Ok)
     }
 
     /// Returns the errors for what the calls of a body require and its own declaration promises, when the body doesn't

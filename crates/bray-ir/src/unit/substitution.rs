@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use crate::{MirBlockId, MirOperand, MirOperationKind, MirPlace, MirStorageId, MirTerminatorKind, MirValueId};
@@ -35,6 +36,68 @@ impl MirLocalIdMapping for Substitution<'_> {
         } else {
             remap_operand_ids(operand, self);
         }
+    }
+}
+
+/// Turns the last copy of each place that an operation makes into a move.
+struct MovedCopies<'a> {
+    places: &'a [MirPlace],
+    /// How many copies of each place are still to come.
+    remaining: Vec<Cell<usize>>,
+}
+
+impl MirLocalIdMapping for MovedCopies<'_> {
+    fn block(&self, old: MirBlockId) -> MirBlockId {
+        old
+    }
+
+    fn storage(&self, old: MirStorageId) -> MirStorageId {
+        old
+    }
+
+    fn value(&self, old: MirValueId) -> MirValueId {
+        old
+    }
+
+    fn remap_operand(&self, operand: &mut MirOperand) {
+        let MirOperand::Copy(place) = operand else {
+            return;
+        };
+
+        let Some(index) = self.places.iter().position(|moved| moved == place) else {
+            return;
+        };
+
+        let remaining = self.remaining[index].get() - 1;
+
+        self.remaining[index].set(remaining);
+
+        if remaining == 0 {
+            // The mapping sees the operand by reference, so the place can't leave it.
+            *operand = MirOperand::Move(place.clone());
+        }
+    }
+}
+
+impl MirOperationKind {
+    /// Makes the last copy of each of these places take the value itself.
+    pub(super) fn move_last_copies(&mut self, places: &[MirPlace]) {
+        let remaining = places
+            .iter()
+            .map(|place| {
+                let mut copies = 0;
+
+                self.for_each_operand(|operand| {
+                    copies += usize::from(matches!(operand, MirOperand::Copy(copied) if copied == place));
+                });
+
+                assert!(copies > 0, "the operation copies {place:?}: {self:?}");
+
+                Cell::new(copies)
+            })
+            .collect();
+
+        remap_operation(self, &MovedCopies { places, remaining });
     }
 }
 

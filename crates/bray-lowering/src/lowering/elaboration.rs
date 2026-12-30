@@ -61,6 +61,11 @@ pub fn record_decided_checks(unit: MirUnit, results: &BTreeMap<MirBlockId, bool>
     unit.with_decided_checks(MirConstructionCapability::obtain(), results)
 }
 
+/// Makes the last copy of a place in each of these operations take the value itself.
+pub fn record_moved_copies(unit: MirUnit, copies: &BTreeMap<MirOperationId, Vec<MirPlace>>) -> MirUnit {
+    unit.with_moved_copies(MirConstructionCapability::obtain(), copies)
+}
+
 /// Replaces the cleanup candidates of a lowered body with the value ends of a cleanup plan. `storage` is the storage plan
 /// the body was lowered with.
 ///

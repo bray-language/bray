@@ -1,12 +1,15 @@
 trusted module std.format;
 
+// Most texts of one value or line fit, so their bytes never move to a larger allocation.
+internal const FIRST_TEXT_CAPACITY: usize = 64;
+
 /// Returns the text of a value.
 ///
 /// Panics when the `Format` implementation of the value writes bytes that aren't valid UTF-8.
 func to_string<T>(pos value: &T, options: Options = Options()) -> string
     with(T: Format<TextSink>)
 {
-    let mut sink: TextSink = TextSink();
+    let mut sink: TextSink = TextSink(capacity = FIRST_TEXT_CAPACITY);
 
     _ = value(Format<TextSink>).format(&mut sink, &options);
 

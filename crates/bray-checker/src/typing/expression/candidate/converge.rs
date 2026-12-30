@@ -26,6 +26,7 @@ use super::materialize::{dependency_progress, materialize_call_candidates, takes
 use super::missing_implementation::missing_implementation_error;
 use super::prepare::{PreparedCall, SelectedExpressions};
 use super::receiver::{is_qualifier, receiver_capability};
+use super::rounds::CallRounds;
 use super::uncallable::uncallable_diagnostic;
 use super::view::formed_views;
 
@@ -41,6 +42,8 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
+    let mut rounds = CallRounds::new(request, prepared.calls.len());
+
     loop {
         if session.propagate().is_cancelled() {
             return Ok(SessionProgress::Cancelled);
@@ -55,7 +58,11 @@ where
 
         built_in_operator::apply_operand_expectations(request, &types, prepared.built_in_operators(), session);
 
-        if add_candidate_expectations(request, &types, prepared, session)?.is_cancelled() {
+        rounds.start(&types, &prepared.calls, session);
+
+        let calls = CallRounds::take(&mut rounds.expecting, &prepared.calls);
+
+        if add_candidate_expectations(request, &types, &prepared.member_targets, calls, session)?.is_cancelled() {
             return Ok(SessionProgress::Cancelled);
         }
 
@@ -63,7 +70,9 @@ where
             continue;
         }
 
-        if apply_selected_call_evidence(request, &types, prepared, session)?.is_cancelled() {
+        let calls = CallRounds::take(&mut rounds.selecting, &prepared.calls);
+
+        if apply_selected_call_evidence(request, &types, &prepared.member_targets, calls, session)?.is_cancelled() {
             return Ok(SessionProgress::Cancelled);
         }
 
@@ -73,10 +82,11 @@ where
     }
 }
 
-fn apply_selected_call_evidence<C>(
+fn apply_selected_call_evidence<'prepared, C>(
     request: CheckerUnitView<'_, C>,
     types: &bray_bound_tree::CheckedExpressionTypes,
-    prepared: &SelectedExpressions<'_>,
+    member_targets: &BTreeMap<BoundExpressionId, bray_bound_tree::MemberTarget>,
+    calls: impl IntoIterator<Item = &'prepared PreparedCall>,
     session: &mut ExpressionTypeSession<'_, C>,
 ) -> Result<SessionProgress<()>, CheckerQueryError<C::UpstreamError>>
 where
@@ -86,7 +96,7 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    for prepared_call in &prepared.calls {
+    for prepared_call in calls {
         if request.is_cancelled() {
             return Ok(SessionProgress::Cancelled);
         }
@@ -95,7 +105,7 @@ where
             request,
             types,
             prepared_call,
-            &prepared.member_targets,
+            member_targets,
             session.is_final(prepared_call.expression),
         ))? {
             SessionProgress::Complete(materialized) => materialized,
@@ -112,7 +122,7 @@ where
             request,
             types,
             prepared_call,
-            &prepared.member_targets,
+            member_targets,
             candidates,
             session.is_final(prepared_call.expression),
         );

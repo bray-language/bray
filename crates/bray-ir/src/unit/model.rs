@@ -557,6 +557,26 @@ impl MirUnit {
         self
     }
 
+    /// Makes the last copy of a place in each of these operations take the value itself.
+    pub fn with_moved_copies(
+        mut self,
+        _capability: bray_mir_construction::MirConstructionCapability,
+        copies: &std::collections::BTreeMap<MirOperationId, Vec<crate::MirPlace>>,
+    ) -> Self {
+        let operations = Arc::make_mut(&mut self.operations);
+
+        for (id, places) in copies {
+            let operation = id
+                .to_index()
+                .and_then(|index| operations.get_mut(index))
+                .unwrap_or_else(|| panic!("{id:?} is an operation of {:?}", self.key));
+
+            operation.kind.move_last_copies(places);
+        }
+
+        self
+    }
+
     /// Returns the entry block.
     pub const fn entry(&self) -> MirBlockId {
         self.entry

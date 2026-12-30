@@ -426,7 +426,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         message: &bray_ir::MirOperand,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let message_type = self.operand_type(message);
-        let message = self.operand(message)?;
+
+        // The report copies the bytes, so it needs no reference to the memory of the string.
+        let message = self.observed_operand(message)?;
 
         let (pointer, length, _) = self.string_view_parts(message, message_type)?;
 
