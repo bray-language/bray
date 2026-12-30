@@ -1,8 +1,8 @@
 use bray_ir::{
-    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
-    MirStorageId, MirStorageKind, MirUnit, MirValueId,
+    MirFieldReference, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection,
+    MirProjectionKind, MirStorageId, MirStorageKind, MirUnit, MirValueId,
 };
-use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
+use bray_symbols::{AccessPathStep, BorrowKind, SemanticValueStore, TypeData, TypeId};
 use hashbrown::HashMap;
 
 use super::super::dense::{DenseIndex, DenseSet};
@@ -414,35 +414,26 @@ impl Loans<'_> {
         }
     }
 
-    /// Returns whether a call changes only parts of an input that the body got by value, when the declarations of the call
-    /// and of the body name those parts and the body hands them on as they came in. `replaced` has the places in the
-    /// inputs that can get another value.
-    pub(in crate::flow) fn changes_named_parts_of_value(
-        &self,
-        replaced: &[(MirStorageId, Vec<MirProjection>)],
-        operation: MirOperationId,
-        position: u32,
-    ) -> bool {
-        let Some(parts) = self.parts.of_call(operation, position) else {
-            return false;
-        };
+    /// Whether the body's declaration names parts of an input.
+    pub(in crate::flow) fn names_parts(&self, input: MirStorageId) -> bool {
+        self.parts.body.iter().any(|part| part.storage == input)
+    }
 
-        parts.iter().filter(|part| part.written).all(|part| {
-            let (storage, projections) = moved_from(self.unit, &part.place);
-
-            if !self.names_parts_of_value(storage) {
-                return false;
-            }
-
-            let is_replaced = || {
-                replaced.iter().any(|(input, replaced)| {
-                    *input == storage && (lies_within(&projections, replaced) || lies_within(replaced, &projections))
+    /// Returns whether the body's declaration names a part of an input that the body can change and that has the place at
+    /// the end of a way from the input's storage.
+    pub(in crate::flow) fn changes_way(&self, storage: MirStorageId, way: &[AccessPathStep]) -> bool {
+        self.parts.written(storage).any(|part| {
+            part.len() <= way.len()
+                && part.iter().zip(way).all(|(projection, step)| match (projection.kind(), step) {
+                    (MirProjectionKind::Field(MirFieldReference::Struct(field)), AccessPathStep::Field(selected)) => {
+                        field == selected
+                    }
+                    (MirProjectionKind::TupleField(position), AccessPathStep::TupleElement(selected)) => {
+                        *position == selected.raw()
+                    }
+                    (MirProjectionKind::Dereference, AccessPathStep::Target) => true,
+                    _ => false,
                 })
-            };
-
-            self.named_part(replaced, storage, &projections)
-                .is_some_and(|named| named.is_written && named.is_original)
-                && !(self.leads_further(&part.place) && is_replaced())
         })
     }
 
@@ -589,49 +580,6 @@ fn lies_within(place: &[MirProjection], around: &[MirProjection]) -> bool {
 /// Returns the type of a part whose input leads to a value of type `ty`.
 fn part_type(part: &PlacedPart, ty: bray_symbols::TypeId) -> bray_symbols::TypeId {
     part.path.last().map_or(ty, MirProjection::result_type)
-}
-
-/// Returns the storage and the projections of a place in the storage that its value came from, when lowering keeps that
-/// value in a temporary that nothing else changes.
-fn moved_from(unit: &MirUnit, place: &MirPlace) -> (MirStorageId, Vec<MirProjection>) {
-    let own = || (place.storage(), place.projections().to_vec());
-
-    let is_temporary = unit
-        .storage(place.storage())
-        .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary);
-
-    if !is_temporary {
-        return own();
-    }
-
-    let source = unit.operations().iter().find_map(|operation| match operation.kind() {
-        MirOperationKind::Store {
-            destination,
-            value: MirOperand::Copy(source) | MirOperand::Move(source),
-            ..
-        } if destination.storage() == place.storage() && destination.projections().is_empty() => Some(source),
-        _ => None,
-    });
-
-    let mut changes = 0;
-
-    for_each_place(unit, |storage, _, effect| {
-        let keeps_value = matches!(
-            effect,
-            MirPlaceEffect::Read
-                | MirPlaceEffect::Measure
-                | MirPlaceEffect::Move
-                | MirPlaceEffect::End
-                | MirPlaceEffect::Borrow(BorrowKind::Shared)
-        );
-
-        changes += usize::from(storage == place.storage() && !keeps_value);
-    });
-
-    match source {
-        Some(source) if changes == 1 => (source.storage(), [source.projections(), place.projections()].concat()),
-        _ => own(),
-    }
 }
 
 /// Returns the borrow value that lowering stores in each temporary that it stores exactly once, as a whole.

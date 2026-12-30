@@ -220,7 +220,7 @@ pub(in crate::flow) fn observed_tasks(unit: &MirUnit) -> HashMap<MirOperationId,
 }
 
 /// The operations that make the frames of a body, found through the values and storages that hold each frame.
-struct FrameCalls<'unit> {
+pub(in crate::flow) struct FrameCalls<'unit> {
     /// The operation that makes each frame value, and the call that the frame makes.
     made: HashMap<MirValueId, (MirOperationId, &'unit MirCall)>,
     /// The frame that each started task runs.
@@ -232,7 +232,7 @@ struct FrameCalls<'unit> {
 }
 
 impl<'unit> FrameCalls<'unit> {
-    fn new(unit: &'unit MirUnit) -> Self {
+    pub(in crate::flow) fn new(unit: &'unit MirUnit) -> Self {
         let mut made = HashMap::new();
         let mut started = HashMap::new();
         let mut stored = HashMap::<_, Vec<_>>::new();
@@ -297,7 +297,7 @@ impl<'unit> FrameCalls<'unit> {
     }
 
     /// Returns the operation that made a frame and its call, when only that operation can have made it.
-    fn of(&self, frame: &MirOperand) -> Option<(MirOperationId, &'unit MirCall)> {
+    pub(in crate::flow) fn of(&self, frame: &MirOperand) -> Option<(MirOperationId, &'unit MirCall)> {
         self.made.get(&self.value_of(frame)?).copied()
     }
 

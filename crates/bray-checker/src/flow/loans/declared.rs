@@ -409,6 +409,23 @@ pub struct DefaultBorrow {
     pub lender: u32,
 }
 
+impl<'body> BorrowRules<'body> {
+    /// Returns what a call can change, by the declaration of its callee.
+    pub(in crate::flow) fn call_writes(&self, call: &MirOperationKind) -> WriteSet {
+        (self.declared)(call)
+            .and_then(|declared| declared.writes.clone())
+            .unwrap_or_else(WriteSet::anything)
+    }
+
+    /// Returns the ways to the parts of inputs that the declarations of the body and of its calls name. The body itself
+    /// may not name such a part, and a proof has to know that it changed.
+    pub(in crate::flow) fn named_projections(&self) -> impl Iterator<Item = &'body MirProjection> {
+        let calls = self.call_parts.iter().flat_map(|(_, parts)| parts);
+
+        self.body_parts.iter().chain(calls).flat_map(|part| &part.path)
+    }
+}
+
 impl BorrowRules<'static> {
     /// The rules for a body that does nothing, so that nobody asks about its types and callees.
     pub const EMPTY_BODY: Self = Self {

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use bray_bound_tree::{CheckedMemoryOperationKind, StorageProjection};
 use bray_ir::{
     MirAsyncOperation, MirBlockId, MirOperand, MirOperation, MirOperationId, MirOperationKind, MirPlace,
-    MirPlaceEffect, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirValueOrigin,
+    MirPlaceEffect, MirProjectionKind, MirStorage, MirStorageId, MirStorageKind, MirTerminatorKind, MirValueOrigin,
 };
 use bray_symbols::{BorrowKind, TypeData, TypeId};
 
@@ -675,7 +675,23 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
     /// Returns the origins of the raw memory that a call can change through what it gets, also through pointers that lie in
     /// memory. The loans tell what the call changes through a borrow itself.
     fn given_to_call(&self, id: MirOperationId, call: &MirOperationKind, terms: &TermsAt<'_>) -> Origins {
-        let writes = self.premises.terms.other_code(id);
+        // An awaited frame can change what the call that made it got.
+        if let Some(call) = self.awaited_by(id, call) {
+            let given = self.given.get(&call).cloned().unwrap_or_default();
+
+            return self.with_held(&self.held, given, terms);
+        }
+
+        let created;
+
+        let writes = if matches!(call, MirOperationKind::Async(MirAsyncOperation::CreateFrame { .. })) {
+            created = self.premises.terms.loans().rules.call_writes(call);
+
+            &created
+        } else {
+            self.premises.terms.other_code(id)
+        };
+
         let mut given = Origins::new();
 
         if matches!(call, MirOperationKind::Memory(_)) {
@@ -693,6 +709,31 @@ impl<'find, 'body> MemoryOrigins<'find, 'body> {
         });
 
         self.with_held(&self.held, given, terms)
+    }
+
+    /// Returns the operation that made the frame which an operation starts to await, when only that operation can have
+    /// made it.
+    fn awaited_by(&self, id: MirOperationId, operation: &MirOperationKind) -> Option<MirOperationId> {
+        if !matches!(
+            operation,
+            MirOperationKind::Async(MirAsyncOperation::ComposeAwaitedFrame { .. })
+        ) {
+            return None;
+        }
+
+        let block = self.premises.facts.block(BodyLocation::Operation(id));
+
+        let block = self
+            .premises
+            .unit
+            .block(block)
+            .expect("an operation lies in a block of its body");
+
+        let MirTerminatorKind::Suspend { resume, .. } = block.terminator().kind() else {
+            return None;
+        };
+
+        self.premises.awaited.get(&resume.target()).copied()
     }
 
     /// Whether the raw memory that an operation changes belongs to the body or to what a write set has.

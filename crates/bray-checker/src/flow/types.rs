@@ -3,7 +3,9 @@ use std::sync::Arc;
 
 use bray_bound_tree::StorageProjection;
 use bray_compiler_known::RepresentationRole;
-use bray_ir::{MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirStorageId, MirUnit};
+use bray_ir::{
+    MirOperand, MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirStorage, MirStorageId, MirUnit,
+};
 use bray_symbols::{CallableInstanceData, PredicateInstanceData, TypeData, TypeId};
 
 use super::callees::{KnownCallees, conditions_read, over_inputs};
@@ -63,15 +65,15 @@ pub(super) struct TrustedTypes {
 
 impl BodyTypes {
     /// Returns the types of the values in a body and in the conditions that its proofs read, also in what `callees` says
-    /// about the `const` functions that those call. `shared_changes` are the parts that writes through shared borrows can
-    /// change, which the body doesn't name itself. `contained` are more parts that proofs have to know.
+    /// about the `const` functions that those call. `changed` are parts that code can change and that the body doesn't name
+    /// itself. `contained` are more parts that proofs have to know.
     pub fn new<'a, C: CheckerRequestContext + ?Sized>(
         context: &C,
         unit: &MirUnit,
         own: &BodyClauses<'_>,
         predicates: impl IntoIterator<Item = &'a PredicateCondition>,
         callees: &KnownCallees,
-        shared_changes: BTreeSet<StorageProjection>,
+        changed: BTreeSet<StorageProjection>,
         contained: &ContainedParts,
     ) -> CheckerQueryResult<Self, C::UpstreamError> {
         let values = context.semantic_values();
@@ -114,7 +116,7 @@ impl BodyTypes {
             _ => None,
         });
 
-        let mut parts = matched.chain(shared_changes).collect::<BTreeSet<_>>();
+        let mut parts = matched.chain(changed).collect::<BTreeSet<_>>();
 
         let mut visit = |_: MirStorageId, projections: &[MirProjection], _: MirPlaceEffect| {
             for projection in projections {
@@ -129,6 +131,11 @@ impl BodyTypes {
 
         for block in unit.blocks() {
             block.terminator().kind().for_each_place_effect(&mut visit);
+        }
+
+        // Only the address of a pointer to what a box owns names that part of the box.
+        for address in unit.storages().iter().filter_map(MirStorage::addresses) {
+            visit(address.storage(), address.projections(), MirPlaceEffect::Read);
         }
 
         // Only a type that requires something makes a proof look into the parts of a new value.

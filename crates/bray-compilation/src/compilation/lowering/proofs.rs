@@ -236,7 +236,7 @@ impl Compilation {
                 &clauses,
                 predicates.values(),
                 &callees,
-                loans.shared_change_parts(),
+                loans.changed_parts(),
                 &contained,
             )?;
 

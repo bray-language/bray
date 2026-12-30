@@ -495,18 +495,27 @@ fn passes_change(
 }
 
 /// Finds where each of these loans is first stored outside the body.
+///
+/// A callee stores nothing in what the same borrow leads to. In a loop, more borrows can seem to lead there than when the
+/// solver first found the store, so that no operation seems to store the loan anymore. Then the first location counts
+/// that has it outside.
 fn first_stores(
     ownership: &BodyOwnership<'_>,
     analysis: &LoanAnalysis<'_>,
     stored: &[LoanId],
 ) -> BTreeMap<LoanId, BodyLocation> {
     let mut found = BTreeMap::new();
+    let mut outside = BTreeMap::new();
 
     for block in ownership.facts.order() {
         ownership
             .loans
             .held
             .replay(analysis, ownership.unit, *block, |location, state| {
+                for loan in stored.iter().filter(|loan| state.stored_outside().contains(**loan)) {
+                    outside.entry(*loan).or_insert(location);
+                }
+
                 let BodyLocation::Operation(id) = location else {
                     return;
                 };
@@ -521,7 +530,9 @@ fn first_stores(
             });
     }
 
-    assert_eq!(found.len(), stored.len(), "only an operation stores a borrow");
+    for (loan, location) in outside {
+        found.entry(loan).or_insert(location);
+    }
 
     found
 }

@@ -1,10 +1,15 @@
 //! What in a body could change storage outside a write set.
 
+use std::cell::OnceCell;
+
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
-use bray_ir::{MirMemoryOperation, MirOperationId, MirOperationKind, MirProjection, MirStorageId, MirTerminatorKind};
+use bray_ir::{
+    MirAsyncOperation, MirMemoryOperation, MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection,
+    MirProjectionKind, MirStorageId, MirTerminatorKind,
+};
 use bray_symbols::{BorrowKind, TypeData};
 
-use super::model::{Breach, Excuse, PromisedEffect};
+use super::model::{Breach, ChangedPlace, Excuse, PromisedEffect};
 use super::reach::terminator;
 use super::scan::PromiseScan;
 use crate::flow::dataflow::{BodyLocation, solve_forward};
@@ -12,6 +17,7 @@ use crate::flow::dense::DenseSet;
 use crate::flow::loans::{
     Loan, LoanAnalysis, LoanId, LoanOrigin, LoanState, Loans, is_behind_reference, reference_depth,
 };
+use crate::flow::suspension::FrameCalls;
 use crate::flow::terms::{changes, stops_the_body};
 use crate::flow::writes::{WriteSet, changed_operands};
 use crate::memory::execution::{StorageEffect, storage_effect};
@@ -39,6 +45,7 @@ impl PromiseScan<'_> {
             loans,
             analysis: LoanAnalysis::new(unit, facts, loans),
             replaced: loans.replaced_inputs(facts),
+            frames: OnceCell::new(),
         };
 
         let effect = PromisedEffect::Writes(permitted.clone());
@@ -51,10 +58,17 @@ impl PromiseScan<'_> {
 
                 let mut access = |storage, projections: &[MirProjection], effect| {
                     // Nothing changes a static in place, so reading one observes a constant.
-                    if changes(effect)
-                        && (self.is_shared_storage(storage) || !scan.permits_change(state, storage, projections))
-                    {
+                    if !changes(effect) {
+                        return;
+                    }
+
+                    if self.is_shared_storage(storage) {
                         add(Cause::InputMutation, Excuse::Unreached);
+                    } else if !scan.permits_change(state, storage, projections) {
+                        add(
+                            Cause::InputMutation,
+                            Excuse::InWrittenParts(vec![changed_behind(location, storage, projections)]),
+                        );
                     }
                 };
 
@@ -94,6 +108,25 @@ impl PromiseScan<'_> {
     }
 }
 
+/// Returns a place that the body itself changes, from the last reference on the way to it on.
+fn changed_behind(at: BodyLocation, storage: MirStorageId, projections: &[MirProjection]) -> ChangedPlace {
+    let reference = projections
+        .iter()
+        .rposition(|projection| *projection.kind() == MirProjectionKind::Dereference)
+        .expect("a body can change its own storage");
+
+    let (way, path) = projections.split_at(reference);
+
+    let place = MirPlace::new(storage, way.iter().cloned(), path[0].source_type());
+
+    ChangedPlace {
+        at,
+        given: MirOperand::Copy(place),
+        path: path[1..].into(),
+        reaches_further: false,
+    }
+}
+
 /// The search for what a body changes outside one write set.
 struct WriteScan<'scan> {
     scan: &'scan PromiseScan<'scan>,
@@ -102,6 +135,7 @@ struct WriteScan<'scan> {
     analysis: LoanAnalysis<'scan>,
     /// The places in the inputs that can get another value while the body runs.
     replaced: Vec<(MirStorageId, Vec<MirProjection>)>,
+    frames: OnceCell<FrameCalls<'scan>>,
 }
 
 impl WriteScan<'_> {
@@ -119,7 +153,7 @@ impl WriteScan<'_> {
             return None;
         }
 
-        let is_permitted = match kind {
+        let unnamed = match kind {
             MirOperationKind::Memory(memory) => {
                 if storage_effect(memory.kind()) == StorageEffect::None {
                     return None;
@@ -129,7 +163,7 @@ impl WriteScan<'_> {
                     return Some((Cause::Unproven, Excuse::Unreached));
                 }
 
-                self.permits_memory(memory, state)
+                self.unnamed_in_memory(id, memory, state)
             }
             _ if !permitted.includes_outside(writes) => {
                 let (_, excuse) = scan.operation(id, kind, &PromisedEffect::Writes(permitted.clone()))?;
@@ -144,29 +178,21 @@ impl WriteScan<'_> {
                 return Some((cause, excuse));
             }
             _ => {
-                let mut given = DenseSet::empty(loans.len());
+                let mut unnamed = Vec::new();
 
                 let changes_shared = |ty| writes.passes_shared_borrows() && (loans.rules.changes_shared)(ty);
 
                 // What a default value gets are the arguments themselves, through borrows that nothing declares.
                 let is_default = loans.rules.defaults.contains_key(&id);
 
-                writes.for_each_operand(kind, |operand, position| {
-                    // Nothing changes behind a shared borrow, whatever lies there.
-                    let only_reads = !is_default
-                        && loans.given_type(scan.unit, operand).is_some_and(|ty| {
-                            matches!(
-                                loans.values().type_data(ty),
-                                TypeData::Borrow { kind: BorrowKind::Shared, target } if !changes_shared(*target)
-                            )
-                        });
+                let is_changing = |loan: &Loan| loan.kind() == BorrowKind::Mutable || changes_shared(loan.place().ty());
 
-                    if only_reads
-                        || position
-                            .is_some_and(|position| loans.changes_named_parts_of_value(&self.replaced, id, position))
-                    {
+                writes.for_each_operand(kind, |operand, position| {
+                    if !is_default && self.only_reads(writes, operand) {
                         return;
                     }
+
+                    let mut given = DenseSet::empty(loans.len());
 
                     // A call whose declaration names parts of an input changes only those.
                     if !position
@@ -174,52 +200,155 @@ impl WriteScan<'_> {
                     {
                         self.analysis.add_operand_loans(state, operand, &mut given);
                     }
+
+                    if is_default {
+                        let mut held = DenseSet::empty(loans.len());
+
+                        for argument in given.iter().collect::<Vec<_>>() {
+                            state.referent_loans(loans, argument, &mut held);
+                            given.union_with(&held);
+                        }
+                    }
+
+                    if !self.permits_through(state, &given, true, is_changing) {
+                        unnamed.extend(match self.awaited_call(kind) {
+                            Some(call) => self.changed_by_awaited(call),
+                            None => self.changed_through(id, operand, position),
+                        });
+                    }
                 });
 
-                if is_default {
-                    let mut held = DenseSet::empty(loans.len());
-
-                    for argument in given.iter().collect::<Vec<_>>() {
-                        state.referent_loans(loans, argument, &mut held);
-                        given.union_with(&held);
-                    }
+                if is_default && !unnamed.is_empty() {
+                    return Some((Cause::InputMutation, Excuse::Unreached));
                 }
 
-                self.permits_through(state, &given, true, |loan| {
-                    loan.kind() == BorrowKind::Mutable || changes_shared(loan.place().ty())
-                })
+                unnamed
             }
         };
 
         // The loans don't tell which memory a raw pointer leads to.
-        let excuse = if is_permitted {
+        let excuse = if unnamed.is_empty() {
             Excuse::InWriteSet
         } else {
-            Excuse::Unreached
+            Excuse::InWrittenParts(unnamed)
         };
 
         Some((Cause::InputMutation, excuse))
     }
 
-    /// Whether the write set has everything that a memory operation changes.
-    fn permits_memory(&self, memory: &MirMemoryOperation, state: &LoanState) -> bool {
-        changed_operands(memory).all(|(operand, ty)| {
-            let TypeData::Borrow { kind, .. } = self.loans.values().type_data(ty) else {
-                return true;
-            };
+    /// Whether code with a write set only looks at what an operand leads to. Nothing changes behind a shared borrow,
+    /// whatever lies there.
+    fn only_reads(&self, writes: &WriteSet, operand: &MirOperand) -> bool {
+        let changes_shared = |ty| writes.passes_shared_borrows() && (self.loans.rules.changes_shared)(ty);
 
-            let mut given = DenseSet::empty(self.loans.len());
-
-            self.analysis.add_operand_loans(state, operand, &mut given);
-
-            match kind {
-                BorrowKind::Mutable => {
-                    self.permits_through(state, &given, true, |loan| loan.kind() == BorrowKind::Mutable)
-                }
-                // An atomic operation changes what a shared borrow leads to.
-                BorrowKind::Shared => self.permits_through(state, &given, false, |_| true),
-            }
+        self.loans.given_type(self.scan.unit, operand).is_some_and(|ty| {
+            matches!(
+                self.loans.values().type_data(ty),
+                TypeData::Borrow { kind: BorrowKind::Shared, target } if !changes_shared(*target)
+            )
         })
+    }
+
+    /// Returns the operation that made the frame which an operation starts to await, when only that operation can have
+    /// made it.
+    fn awaited_call(&self, kind: &MirOperationKind) -> Option<MirOperationId> {
+        let MirOperationKind::Async(MirAsyncOperation::ComposeAwaitedFrame { frame, .. }) = kind else {
+            return None;
+        };
+
+        self.frames
+            .get_or_init(|| FrameCalls::new(self.scan.unit))
+            .of(frame)
+            .map(|(call, _)| call)
+    }
+
+    /// Returns the places that an awaited call changes through its arguments.
+    fn changed_by_awaited(&self, call: MirOperationId) -> Vec<ChangedPlace> {
+        let kind = self.scan.unit.operation(call).expect("a frame is made by its body").kind();
+
+        let writes = self.loans.rules.call_writes(kind);
+
+        let mut changed = Vec::new();
+
+        writes.for_each_operand(kind, |operand, position| {
+            if !self.only_reads(&writes, operand) {
+                changed.extend(self.changed_through(call, operand, position));
+            }
+        });
+
+        changed
+    }
+
+    /// Returns the places that a call changes through an operand: the parts that its declaration names when it names
+    /// some, and otherwise all that the operand leads to.
+    fn changed_through(&self, call: MirOperationId, operand: &MirOperand, position: Option<u32>) -> Vec<ChangedPlace> {
+        let at = BodyLocation::Operation(call);
+
+        let parts = self
+            .loans
+            .rules
+            .call_parts
+            .iter()
+            .find(|(operation, _)| *operation == call)
+            .map_or(&[][..], |(_, parts)| parts);
+
+        let mut named = parts.iter().filter(|part| Some(part.position) == position).peekable();
+
+        if named.peek().is_none() {
+            return vec![ChangedPlace {
+                at,
+                given: operand.clone(),
+                path: Box::default(),
+                reaches_further: true,
+            }];
+        }
+
+        named
+            .filter(|part| part.written)
+            .map(|part| ChangedPlace {
+                at,
+                given: operand.clone(),
+                path: part.path.clone(),
+                reaches_further: true,
+            })
+            .collect()
+    }
+
+    /// Returns the places that a memory operation changes through borrows and that the loans don't show in the write set.
+    fn unnamed_in_memory(
+        &self,
+        id: MirOperationId,
+        memory: &MirMemoryOperation,
+        state: &LoanState,
+    ) -> Vec<ChangedPlace> {
+        changed_operands(memory)
+            .filter(|(operand, ty)| {
+                let TypeData::Borrow { kind, .. } = self.loans.values().type_data(*ty) else {
+                    return false;
+                };
+
+                let mut given = DenseSet::empty(self.loans.len());
+
+                self.analysis.add_operand_loans(state, operand, &mut given);
+
+                !match kind {
+                    BorrowKind::Mutable => {
+                        self.permits_through(state, &given, true, |loan| loan.kind() == BorrowKind::Mutable)
+                    }
+                    // An atomic operation changes what a shared borrow leads to.
+                    BorrowKind::Shared => self.permits_through(state, &given, false, |_| true),
+                }
+            })
+            .map(|(operand, ty)| ChangedPlace {
+                at: BodyLocation::Operation(id),
+                given: operand.clone(),
+                path: Box::default(),
+                reaches_further: matches!(
+                    self.loans.values().type_data(ty),
+                    TypeData::Borrow { kind: BorrowKind::Mutable, .. }
+                ),
+            })
+            .collect()
     }
 
     /// Whether the write set has the storage that a change of a place changes, when it lies behind a reference.
