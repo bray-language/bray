@@ -338,6 +338,16 @@ impl LoanState {
         self.place(loans, storage, before_reference(projections)).flat()
     }
 
+    /// Returns the loans that the first reference on the way to a place may hold, without what they lead to.
+    pub(in crate::flow) fn reference_loans(
+        &self,
+        loans: &Loans<'_>,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> DenseSet<LoanId> {
+        self.reference(loans, storage, projections).own
+    }
+
     /// Returns what the storage that a loan borrows may hold, or what the first reference on the way to it may.
     pub(super) fn borrowed(&self, loans: &Loans<'_>, loan: LoanId) -> Held {
         let Some(place) = loans.reached_rows(loan) else {

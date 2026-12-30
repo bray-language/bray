@@ -311,7 +311,24 @@ impl<'body> PromiseScan<'body> {
                 let loans = &self.loans.loans;
                 let mut given = DenseSet::empty(loans.len());
 
+                // What a default value gets are the arguments themselves, through borrows that nothing declares.
+                let has_signature = matches!(kind, MirOperationKind::Call(call) if call.phase_behaviors().is_some());
+
                 writes.for_each_operand(kind, |operand, position| {
+                    // Nothing changes behind a shared borrow, whatever lies there.
+                    let only_reads = has_signature
+                        && loans.given_type(self.unit, operand).is_some_and(|ty| {
+                            matches!(
+                                loans.values().type_data(ty),
+                                TypeData::Borrow { kind: BorrowKind::Shared, target }
+                                    if !(writes.passes_shared_borrows() && (loans.rules.changes_shared)(*target))
+                            )
+                        });
+
+                    if only_reads {
+                        return;
+                    }
+
                     // A call whose declaration names parts of an input changes only those.
                     if !position.is_some_and(|position| analysis.add_written_parts(state, id, position, &mut given)) {
                         analysis.add_operand_loans(state, operand, &mut given);
@@ -532,10 +549,6 @@ impl<'body> PromiseScan<'body> {
             return changed;
         }
 
-        let mut held = DenseSet::empty(loans.len());
-
-        state.add_storage_loans(loans, storage, &mut held);
-
         if reference_depth(&projections) > 1 {
             // A change behind a part that the declaration names changes only that part.
             if let Some(part) = loans.part_behind(storage, &projections) {
@@ -544,8 +557,14 @@ impl<'body> PromiseScan<'body> {
                 return changed;
             }
 
+            let mut held = DenseSet::empty(loans.len());
+
+            state.add_storage_loans(loans, storage, &mut held);
+
             return state.mutable(loans, &held);
         }
+
+        let mut held = state.reference_loans(loans, storage, &projections);
 
         // A change of a part of an input that the declaration names changes only that part.
         loans.narrow_to_part(storage, &projections, &mut held);

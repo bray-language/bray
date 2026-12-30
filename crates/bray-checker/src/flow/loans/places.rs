@@ -157,8 +157,9 @@ impl<'body> Loans<'body> {
                 LoanId::from_index(loans.len() - 1)
             };
 
-            let kind_of_contents = |leads_to_borrows| {
-                if leads_to_borrows {
+            // What an input leads to can change through a mutable borrow in it, also where no borrow can be stored.
+            let kind_of_contents = |can_change| {
+                if can_change {
                     BorrowKind::Mutable
                 } else {
                     BorrowKind::Shared
@@ -178,14 +179,17 @@ impl<'body> Loans<'body> {
                         let leads_to_borrows = *kind == BorrowKind::Mutable && (rules.leads_to_borrows)(*target)
                             || (rules.guards_borrows)(*target);
 
-                        input(contents, kind_of_contents(leads_to_borrows), leads_to_borrows)
+                        let can_change =
+                            leads_to_borrows || *kind == BorrowKind::Mutable && (rules.changes_targets)(*target);
+
+                        input(contents, kind_of_contents(can_change), leads_to_borrows)
                     });
 
                     (id, lent, inside)
                 }
                 _ => {
                     let leads_to_borrows = (rules.leads_to_borrows)(ty);
-                    let kind = kind_of_contents(leads_to_borrows);
+                    let kind = kind_of_contents(leads_to_borrows || (rules.changes_targets)(ty));
 
                     if let Some(target) = (rules.raw_pointer_target)(ty) {
                         let own = input(LoanOrigin::Pointer(position), kind, leads_to_borrows);

@@ -286,6 +286,7 @@ impl Compilation {
             carries_references: &|ty| types.references.known(ty),
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
+            changes_targets: &|ty| types.mutable.known(ty),
             stores_behind_target: &|ty| match constants.type_data(ty) {
                 TypeData::Borrow { target, .. } => types.stored.known(*target),
                 _ => true,

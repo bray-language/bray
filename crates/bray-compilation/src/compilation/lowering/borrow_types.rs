@@ -24,6 +24,8 @@ pub(super) struct BodyBorrowTypes {
     pub(super) named: TypeContents,
     /// Which types of inputs let code store a borrow in what they lead to.
     pub(super) stored: TypeContents,
+    /// Which types can contain a mutable borrow.
+    pub(super) mutable: TypeContents,
     /// Which types let code that gets a value store a borrow that the body can name in what the value leads to.
     pub(super) stored_named: TypeContents,
     /// Which types let code that gets a value store a borrow in what the value leads to, whatever the types are that the
@@ -64,6 +66,7 @@ impl Compilation {
         let mut references = TypeContents::references().with_premises(&premises);
         let mut named = TypeContents::places();
         let mut stored = TypeContents::stored_borrows().with_premises(&premises);
+        let mut mutable = TypeContents::mutable_borrows().with_premises(&premises);
         let mut stored_named = TypeContents::stored_places();
         let mut several = HashSet::new();
         let mut deeper = TypeContents::deeper_stores().with_premises(&premises);
@@ -93,6 +96,7 @@ impl Compilation {
             self.may_contain(ty, &mut references)?;
             self.may_contain(ty, &mut named)?;
             self.may_contain(ty, &mut stored)?;
+            self.may_contain(ty, &mut mutable)?;
             self.may_contain(ty, &mut stored_named)?;
             self.may_contain(ty, &mut deeper)?;
             self.may_contain(ty, &mut guarded)?;
@@ -115,6 +119,7 @@ impl Compilation {
                 self.may_contain(*target, &mut references)?;
                 self.may_contain(*target, &mut named)?;
                 self.may_contain(*target, &mut stored)?;
+                self.may_contain(*target, &mut mutable)?;
                 self.may_contain(*target, &mut stored_named)?;
                 self.may_contain(*target, &mut deeper)?;
                 self.may_contain(*target, &mut guarded)?;
@@ -155,6 +160,7 @@ impl Compilation {
             references,
             named,
             stored,
+            mutable,
             stored_named,
             stored_known,
             several,
