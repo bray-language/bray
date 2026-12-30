@@ -508,7 +508,7 @@ impl<'body> Obligations<'body> {
 
         let known = self
             .premises
-            .find_with_merges(&blocks, base, std::slice::from_ref(goal), bounds)?;
+            .find_with_merges(&blocks, base, std::slice::from_ref(goal), bounds, None)?;
 
         Ok(self.premises.prove(&mut self.premises.at(&known, location), goal))
     }
@@ -801,7 +801,7 @@ mod tests {
 
             let known = obligations
                 .premises
-                .find_with_merges(facts.order(), known, &goals, false)
+                .find_with_merges(facts.order(), known, &goals, false, None)
                 .expect("test conditions decode");
 
             let learned = obligations.premises.groups.learned_facts();
@@ -813,6 +813,70 @@ mod tests {
         }
 
         assert_eq!(learned_facts(16), learned_facts(2));
+    }
+
+    #[test]
+    fn a_search_ends_when_nothing_that_a_loop_keeps_can_decide_what_is_wanted() {
+        // The loop counts from the first parameter up to the second one.
+        let mut body = Body::new();
+
+        let [first, end, other] = [0, 1, 2].map(|ordinal| body.storage(MirStorageKind::Parameter(ordinal)));
+
+        let count = body.storage(MirStorageKind::Local);
+
+        let [entry, start, round, done] = std::array::from_fn(|_| body.block());
+
+        let one = body.constant(1);
+
+        body.store(entry, &count, MirOperand::Copy(first.clone()));
+        body.end(entry, goto(start));
+
+        let is_before_end = body.binary(
+            start,
+            MirBinaryOperator::LessThan,
+            MirOperand::Copy(count.clone()),
+            MirOperand::Copy(end),
+        );
+
+        body.end(start, branch_on(is_before_end, round, done));
+
+        let next = body.binary(round, MirBinaryOperator::Add, MirOperand::Copy(count.clone()), one);
+
+        body.store(round, &count, MirOperand::Value(next));
+        body.end(round, goto(start));
+        body.end(done, RETURN);
+
+        let ty = body.ty;
+
+        let (unit, constants) = body.finish_with_constants(entry);
+
+        let facts = BodyFacts::new(&unit);
+        let loans = BodyLoans::new(&unit, &facts, &constants, rules(&|_| false));
+        let terms = BodyTerms::new(&unit, &facts, &constants, &loans, NO_CONDITIONS);
+        let types = integers_up_to(ty, 1023);
+
+        let obligations = Obligations::new(&unit, &facts, &terms, &constants, NO_CLAUSES, types, &NO_CALLEES);
+        let premises = &obligations.premises;
+        let at = BodyLocation::Terminator(done);
+
+        let [first, other, count] = [first, other, count].map(|place| terms.operand_at(at, &MirOperand::Copy(place)));
+
+        let counted = ExecutionCondition::operation(BoundOperator::GreaterEqual, vec![count, first.clone()]);
+        let unrelated = ExecutionCondition::operation(BoundOperator::GreaterEqual, vec![other, first]);
+
+        let is_found = |wanted: &ExecutionCondition| {
+            let known = obligations.known().expect("test conditions decode").clone();
+            let goals = [counted.clone(), unrelated.clone()];
+
+            let known = premises
+                .find_with_merges(facts.order(), known, &goals, true, Some(&[(at, wanted)]))
+                .expect("test conditions decode");
+
+            premises.prove(&mut premises.at(&known, at), &counted)
+        };
+
+        assert!(is_found(&counted));
+        assert!(!is_found(&unrelated));
     }
 
     #[test]

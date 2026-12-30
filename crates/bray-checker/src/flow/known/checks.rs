@@ -61,7 +61,12 @@ impl BodyPremises<'_> {
         if !goals.is_empty() && self.facts.order().iter().any(|block| self.starts_loop(*block)) {
             let blocks = self.leading_to_checks(&open);
 
-            let known = self.find_with_merges(&blocks, known.into_owned(), &goals, true)?;
+            let wanted = open
+                .iter()
+                .map(|(check, condition)| (BodyLocation::Terminator(*check), condition))
+                .collect::<Vec<_>>();
+
+            let known = self.find_with_merges(&blocks, known.into_owned(), &goals, true, Some(&wanted))?;
 
             remaining(&mut open, &known);
         }

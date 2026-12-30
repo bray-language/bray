@@ -294,6 +294,21 @@ fn a_run_of_sums_compares_each_pair_a_few_times() {
 }
 
 #[test]
+fn a_fact_answers_a_question_about_itself() {
+    let cache = super::FactGroups::new(types());
+    let known = is(LessEqual, &value(LARGE), &value(LARGE + 1));
+    let unclear = is(LessEqual, &value(LARGE), &Condition::new(K::Unknown));
+
+    let facts = super::Facts::new(&[(known.clone(), false), (unclear.clone(), true)]);
+
+    assert_eq!(facts.decide(&known, &cache), Some(false));
+    assert_eq!(cache.learned_facts(), 0);
+
+    // Two unknown values can differ, even where the conditions look the same.
+    assert_eq!(facts.decide(&unclear, &cache), None);
+}
+
+#[test]
 fn a_growing_chain_of_facts_is_learned_once() {
     const LENGTH: usize = 9;
 
