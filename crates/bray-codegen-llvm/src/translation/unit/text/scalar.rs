@@ -1,7 +1,7 @@
-use bray_codegen::{CodegenFailure, CodegenResultMapping};
+use bray_codegen::{CodegenFailure, CodegenResultMapping, CodegenTypeKind};
 use bray_ir::{MirHelperReference, MirOperationId, MirStandardLibraryHelper, MirTextOperation};
 use inkwell::IntPredicate;
-use inkwell::values::BasicValueEnum;
+use inkwell::values::{BasicValueEnum, IntValue, PointerValue};
 
 use super::super::core::UnitTranslator;
 use super::super::support::{llvm, next_helper, pointer_value};
@@ -37,7 +37,7 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         Ok(empty.into())
     }
 
-    /// Compares two strings with `helper`, which returns whether they are equal or how they are ordered.
+    /// Compares the bytes of two strings, arrays or slices with `helper`, which returns whether they are equal or how they are ordered.
     pub(super) fn text_comparison(
         &mut self,
         operation_id: MirOperationId,
@@ -50,9 +50,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR text translation violated an established compiler contract");
         };
 
-        let (left_data, left_length, _) = self.string_view_parts(*left, *left_type)?;
+        let (left_data, left_length) = self.compared_bytes(*left, *left_type)?;
 
-        let (right_data, right_length, _) = self.string_view_parts(*right, *right_type)?;
+        let (right_data, right_length) = self.compared_bytes(*right, *right_type)?;
 
         self.invoke_text_helper(
             operation_id,
@@ -64,6 +64,48 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 right_length.into(),
             ],
         )
+    }
+
+    /// Returns the start and the number of the bytes that a string or a borrowed string, array or slice has.
+    fn compared_bytes(
+        &mut self,
+        value: BasicValueEnum<'context>,
+        ty: bray_symbols::TypeId,
+    ) -> Result<(PointerValue<'context>, IntValue<'context>), CodegenFailure> {
+        let kind = |ty| self.type_mapping(ty).expect("a compared value has a mapping").kind();
+
+        let (data, length, element) = match kind(ty) {
+            CodegenTypeKind::Pointer { target, .. }
+                if let CodegenTypeKind::Array { element, length } = kind(*target) =>
+            {
+                let length = self.pointer_integer_type().const_int(*length, false);
+
+                (
+                    pointer_value(value).expect("the borrow of an array is its address"),
+                    length,
+                    *element,
+                )
+            }
+            CodegenTypeKind::Aggregate(fields)
+                if let [data, _] = &**fields
+                    && let CodegenTypeKind::Pointer { target, .. } = kind(data.ty()) =>
+            {
+                let element = *target;
+
+                let (data, length) = self.slice_parts_value(value, ty)?;
+
+                (data, length, element)
+            }
+            _ => {
+                let (data, length, _) = self.string_view_parts(value, ty)?;
+
+                return Ok((data, length));
+            }
+        };
+
+        let size = length.get_type().const_int(self.mapped_type_size(element), false);
+
+        Ok((data, llvm(self.builder.build_int_nuw_mul(length, size, "compared.bytes"))?))
     }
 
     pub(super) fn text_scalar_at(

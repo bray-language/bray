@@ -1,6 +1,25 @@
-use super::fixtures::compilation;
 use bray_compiler_known::ImplementationHook;
 use bray_ir::MirUnitKey;
+
+/// Loads a program together with the parts of the standard library that comparisons call.
+fn compilation(program: &str) -> crate::Compilation {
+    let target = crate::SelectedTarget::baseline();
+
+    let request = crate::CompilationRequest::with_options(
+        crate::test_support::package_identity(),
+        vec![crate::test_support::source_input(program, 0)],
+        crate::CompilationOptions::new(
+            crate::WorkerBudget::serial(),
+            bray_symbols::ProductKind::Library,
+            target.clone(),
+        ),
+    )
+    .with_dependency_interfaces([crate::test_support::runtime_standard_library_dependency(
+        &target,
+    )]);
+
+    crate::Compilation::load(request)
+}
 
 #[test]
 fn type_forms_compare_through_their_parts() {
@@ -89,22 +108,7 @@ fn boxes_compare_their_contents() {
         }
     "#;
 
-    let target = crate::SelectedTarget::baseline();
-
-    let request = crate::CompilationRequest::with_options(
-        crate::test_support::package_identity(),
-        vec![crate::test_support::source_input(program, 0)],
-        crate::CompilationOptions::new(
-            crate::WorkerBudget::serial(),
-            bray_symbols::ProductKind::Library,
-            target.clone(),
-        ),
-    )
-    .with_dependency_interfaces([crate::test_support::runtime_standard_library_dependency(
-        &target,
-    )]);
-
-    let compilation = crate::Compilation::load(request);
+    let compilation = compilation(program);
 
     assert!(
         compilation.check_diagnostics().is_empty(),
