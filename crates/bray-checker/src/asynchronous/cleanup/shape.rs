@@ -189,17 +189,12 @@ where
                         panic!("selected custom indexing retains its structured source");
                     };
 
-                    if let Some(bounds) = source.slice_bounds() {
-                        let bound = bounds
-                            .lower()
-                            .or(bounds.upper())
-                            .expect("checked custom slice has a bound supplying its type");
+                    if source.slice_bounds().is_some() {
+                        let values = self.request.semantic_values();
 
-                        let bound_type = types.expression(bound).expect("checked slice bound retains its type").ty();
+                        let bound_type = target.custom_selector(values).expect("a slice contract has a bound type");
 
-                        let nullable = self
-                            .request
-                            .semantic_values()
+                        let nullable = values
                             .intern_type(bray_symbols::TypeData::Nullable(bound_type))
                             .expect("checked slice bound admits its nullable input type");
 

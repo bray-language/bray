@@ -683,8 +683,12 @@ pub(crate) fn is_contextual_variant<C>(request: CheckerUnitView<'_, C>, expressi
 where
     C: CheckerRequestContext + ?Sized,
 {
+    if request.names_unqualified_variant(expression) {
+        return true;
+    }
+
     match request.view().expression(expression) {
-        Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_)) => true,
+        Some(BoundExpression::LeadingDotVariant(_)) => true,
         Some(BoundExpression::Call(call)) => matches!(
             request.view().expression(call.callee()),
             Some(BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_))

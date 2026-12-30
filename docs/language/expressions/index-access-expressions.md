@@ -244,6 +244,8 @@ A numeric literal in the selector matches every contract whose `Selector` or `Bo
 to](literal-expressions.md#literal-adaptation), as it matches a [parameter](arguments.md#argument-type-matching) in a
 call. If one contract remains, the literal gets its selector type.
 
+`items[..]` has no boundary that names a `Bound`, so it matches every slice contract of the subject.
+
 The result type of the index access expression does not select the indexing contract.
 
 Ambiguous indexing contract selection is rejected.

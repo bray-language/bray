@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bray_bound_tree::{
-    AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpressionId, BoundUnit, BoundUnitRoot, BoundUnitView,
+    AnyBoundNodeId, BoundBlockId, BoundCallableBodyId, BoundExpression, BoundExpressionId, BoundUnit, BoundUnitRoot,
+    BoundUnitView, BoundUnresolvedReferenceKind,
 };
 use bray_symbols::{
     AvailableCompilerKnownSymbols, CallableSymbolId, SemanticValueStore, SymbolGraph, SymbolQueryContract,
@@ -12,7 +13,7 @@ use bray_target::TargetProfile;
 
 use crate::{
     CheckerQueryResult, CheckerRequestContext, CheckerSemanticQueryProvider, CheckerSource,
-    ImplementationHookResolution, SemanticUnitContext,
+    ImplementationHookResolution, SemanticUnitContext, VariableTypes,
 };
 
 /// A read-only view of one bound unit for focused checker services.
@@ -25,6 +26,7 @@ where
     context: &'view C,
     source_snapshot: Option<&'view bray_source::SourceSnapshot>,
     part: Option<BoundExpressionId>,
+    variables: Option<&'view VariableTypes>,
 }
 
 impl<C> Clone for CheckerUnitView<'_, C>
@@ -87,6 +89,35 @@ where
             context,
             source_snapshot: None,
             part: None,
+            variables: None,
+        }
+    }
+
+    /// Adds the types that the variables of the unit have so far.
+    pub fn with_variables(mut self, variables: &'view VariableTypes) -> Self {
+        self.variables = Some(variables);
+
+        self
+    }
+
+    pub(crate) const fn variables(self) -> Option<&'view VariableTypes> {
+        self.variables
+    }
+
+    /// Whether an expression is a name that no declaration has, so that it can only be a variant of the expected union.
+    /// Inside `case First { … }`, `First` is one once the type of the matched value makes the pattern a variant.
+    pub fn names_unqualified_variant(self, expression: BoundExpressionId) -> bool {
+        match self.view().expression(expression) {
+            Some(BoundExpression::UnqualifiedVariant(_)) => true,
+            Some(BoundExpression::PatternReference(reference)) => {
+                reference.unresolved_kind() == BoundUnresolvedReferenceKind::NotFound
+                    && !self.view().is_callee(expression)
+                    && self
+                        .variables
+                        .and_then(|variables| variables.pattern(reference.pattern()))
+                        .is_some_and(|pattern| pattern.target().is_some() && !pattern.is_recovered())
+            }
+            _ => false,
         }
     }
 

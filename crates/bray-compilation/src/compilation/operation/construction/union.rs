@@ -53,6 +53,11 @@ impl<'unit> ContextualVariant<'unit> {
                 origin: variant.origin(),
                 has_leading_dot: false,
             }),
+            BoundExpression::PatternReference(reference) => Some(Self {
+                name: reference.name(),
+                origin: reference.origin(),
+                has_leading_dot: false,
+            }),
             BoundExpression::Call(call)
                 if !matches!(view.expression(call.callee()), Some(BoundExpression::Call(_))) =>
             {

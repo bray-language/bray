@@ -43,11 +43,11 @@ pub struct VariableTypes {
 }
 
 impl VariableTypes {
-    pub(super) fn variable(&self, variable: LocalBindingSymbolId) -> Option<PatternBindingTypeEntry> {
+    pub(crate) fn variable(&self, variable: LocalBindingSymbolId) -> Option<PatternBindingTypeEntry> {
         self.variables.get(&variable).copied()
     }
 
-    pub(super) fn pattern(&self, pattern: BoundPatternId) -> Option<PatternCheckEntry> {
+    pub(crate) fn pattern(&self, pattern: BoundPatternId) -> Option<PatternCheckEntry> {
         self.patterns.get(&pattern).copied()
     }
 }

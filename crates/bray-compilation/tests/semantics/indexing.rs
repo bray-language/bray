@@ -341,38 +341,6 @@ func mutate(pos input: Value)
 }
 
 #[test]
-fn custom_slice_without_a_bound_type_reports_selection_failure() {
-    let application = compilation(
-        r#"
-        module app;
-        struct Values
-        {
-            value: i32;
-        }
-        impl Values(SliceIndex<i32>)
-        {
-            type Output = i32;
-            func slice(pos start: i32?, pos end: i32?) -> &i32
-            {
-                return &self.value;
-            }
-        }
-        func caller(pos value: &Values)
-        {
-            _ = value[..];
-        }
-        "#,
-    );
-
-    let diagnostics = application.check_diagnostics();
-
-    bray_testing::assert_goal_state_diagnostic_kind(
-        diagnostics,
-        bray_diagnostics::DiagnosticKind::CheckingNoApplicableCandidate,
-    );
-}
-
-#[test]
 fn a_built_in_index_of_another_integer_type_is_an_error() {
     for body in [
         "let values: [u32; 2] = [3, 4]; let at = 1; _ = values[at];",
@@ -451,6 +419,7 @@ fn a_literal_index_that_fits_several_contracts_is_ambiguous() {
     for (index, is_ambiguous) in [
         ("values[3]", true),
         ("values[1..3]", true),
+        ("values[..]", true),
         ("values[at]", false),
         ("values[at..3]", false),
         ("values[..at]", false),
@@ -467,7 +436,7 @@ fn a_literal_index_that_fits_several_contracts_is_ambiguous() {
 fn a_literal_bound_gets_the_bound_type_of_the_contract() {
     let declarations = indexed(&[], &["usize"]);
 
-    for index in ["1..3", "1..", "..3", "at..3", "1..at"] {
+    for index in ["1..3", "1..", "..3", "at..3", "1..at", ".."] {
         let source = format!(
             "{declarations} func read(pos values: &Values, pos at: usize) -> i32 {{ return values[{index}]; }}"
         );
@@ -537,4 +506,46 @@ fn a_literal_index_gets_the_selector_type_of_a_constraint() {
         source_errors(source),
         [(DiagnosticKind::CheckingAmbiguousCandidate, "values[3]".to_owned())]
     );
+}
+
+#[test]
+fn an_index_without_bounds_selects_the_only_slice_contract() {
+    let generic = "module app;
+        struct Values<T> { value: T; }
+        impl Values<T>(SliceIndex<Bound>) with(disposable<Bound>())
+        {
+            type Output = T;
+            func slice(pos start: Bound?, pos end: Bound?) -> &T { return &self.value; }
+        }
+        func read(pos values: &Values<i32>) { _ = values[..]; }";
+
+    let mutable = "module app;
+        struct Values<T> { mut value: T; }
+        impl Shared = Values<T>(SliceIndex<usize>)
+        {
+            type Output = T;
+            func slice(pos start: usize?, pos end: usize?) -> &T { return &self.value; }
+        }
+        impl Mutable = Values<T>(MutableSliceIndex<usize>)
+        {
+            type Output = T;
+            mut func slice(pos start: usize?, pos end: usize?) -> &mut T { return &mut self.value; }
+        }
+        func read<T>(pos values: &Values<T>) -> &T { return &values[..]; }
+        func change(pos values: &mut Values<i32>) { let value = &mut values[..]; value.* = 1; }";
+
+    let stated = "module app;
+        func read<T>(pos values: &T) with(T: SliceIndex<usize>) { _ = &values[..]; }
+        func either<T>(pos values: &T) with(T: SliceIndex<usize>) with(T: SliceIndex<u8>) { _ = &values[..]; }";
+
+    for (source, expected) in [
+        // Nothing says which bound type the contract gets.
+        (generic, Some(DiagnosticKind::CheckingNoApplicableCandidate)),
+        (mutable, None),
+        (stated, Some(DiagnosticKind::CheckingAmbiguousCandidate)),
+    ] {
+        let expected = expected.map(|kind| (kind, "values[..]".to_owned()));
+
+        assert_eq!(source_errors(source), Vec::from_iter(expected), "{source}");
+    }
 }

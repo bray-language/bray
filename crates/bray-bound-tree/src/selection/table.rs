@@ -543,6 +543,7 @@ fn construction_matches(construction: &crate::SelectedConstruction, expression: 
                 ConstructionTarget::UnionVariant(_),
                 BoundExpression::LeadingDotVariant(_)
                     | BoundExpression::UnqualifiedVariant(_)
+                    | BoundExpression::PatternReference(_)
                     | BoundExpression::MemberAccess(_)
                     | BoundExpression::Call(_),
             )

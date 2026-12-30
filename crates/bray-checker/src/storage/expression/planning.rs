@@ -50,7 +50,9 @@ where
                 self.temporary_access(id)
             }
             BoundExpression::Name(name) => self.reference_access(id, name.target())?,
-            BoundExpression::PatternReference(reference) => {
+            BoundExpression::PatternReference(reference)
+                if !matches!(self.selections.expression(id), Some(SemanticSelection::Operation(_))) =>
+            {
                 let target = match self.selections.expression(id) {
                     Some(SemanticSelection::Reference(target)) => *target,
                     Some(_) | None => BoundReferenceTarget::Local(reference.binding().into()),
