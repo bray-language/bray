@@ -119,7 +119,7 @@ trusted internal func reserve_blocks(
         return Error(bray.runtime.bootstrap.pool.growth.Request.Storage(bytes));
     }
 
-    let region = match consume std.memory.replace<(std.memory.RawBuffer<u8>?)>(&mut prepared.bytes, none)
+    let region = match consume std.memory.take<std.memory.RawBuffer<u8>>(&mut prepared.bytes)
     {
         case ?buffer { yield buffer; }
         case none { return trusted core.target.abort(); }

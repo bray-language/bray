@@ -1,9 +1,16 @@
 trusted module std.collection;
 
-/// Reaches and exchanges the elements of a slice.
+using std.memory;
+
+/// Reaches, exchanges and reverses the elements of a slice.
+///
+/// `get` takes no default here, because a trait can't have two functions with one name.
 trait SliceElements
 {
     type Element;
+
+    /// Reports whether the slice has no elements.
+    func is_empty() -> bool;
 
     /// Returns the first element, or `none` for an empty slice.
     func first() -> (&Element)?;
@@ -17,15 +24,34 @@ trait SliceElements
     /// Returns the element at `index` for a change, or `none` when no element has that index.
     mut func get_mut(pos index: usize) -> (&mut Element)?;
 
+    /// Returns the first element for a change, or `none` for an empty slice.
+    mut func first_mut() -> (&mut Element)?;
+
+    /// Returns the last element for a change, or `none` for an empty slice.
+    mut func last_mut() -> (&mut Element)?;
+
+    /// Stores `value` at `index` and returns the element that was there.
+    ///
+    /// Panics when no element has that index.
+    mut func replace(pos index: usize, pos value: Element) -> Element;
+
     /// Exchanges two elements.
     ///
     /// Panics when no element has one of the indexes.
     mut func swap(pos left: usize, pos right: usize);
+
+    /// Reverses the order of the elements in place.
+    mut func reverse();
 }
 
 impl SliceElementAccess = [T](SliceElements)
 {
     type Element = T;
+
+    func is_empty() -> bool
+    {
+        return self.length() == 0;
+    }
 
     func first() -> (&T)?
     {
@@ -34,7 +60,7 @@ impl SliceElementAccess = [T](SliceElements)
 
     func last() -> (&T)?
     {
-        if self.length() == 0
+        if self.is_empty()
         {
             return none;
         }
@@ -62,8 +88,40 @@ impl SliceElementAccess = [T](SliceElements)
         return &mut self[index];
     }
 
+    mut func first_mut() -> (&mut T)?
+    {
+        return self.get_mut(0);
+    }
+
+    mut func last_mut() -> (&mut T)?
+    {
+        if self.is_empty()
+        {
+            return none;
+        }
+
+        let last: usize = self.length() - 1;
+
+        return &mut self[last];
+    }
+
+    mut func replace(pos index: usize, pos value: T) -> T
+    {
+        return std.memory.replace<T>(&mut self[index], value);
+    }
+
     mut func swap(pos left: usize, pos right: usize)
     {
         internal std.memory.swap_elements<T>(&mut self, left = left, right = right);
+    }
+
+    mut func reverse()
+    {
+        let length: usize = self.length();
+
+        for left in 0..length / 2
+        {
+            self.swap(left, length - 1 - left);
+        }
     }
 }

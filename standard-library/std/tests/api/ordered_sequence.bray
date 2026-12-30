@@ -189,7 +189,7 @@ func occurrences(pos values: &[u32]) -> std.collection.List<u32>
 
     for value in values.*
     {
-        counts.as_slice_mut()[value.* as usize] += 1;
+        counts[value.* as usize] += 1;
     }
 
     return counts;
@@ -309,7 +309,7 @@ trusted func a_part_without_steps_left_is_sorted_as_a_heap()
         steps = 0
     );
 
-    let part: &mut [u32] = &mut expected.as_slice_mut()[100..900];
+    let part: &mut [u32] = &mut expected[100..900];
 
     part.sort_stable();
 
@@ -369,7 +369,7 @@ trusted func sort_stable_keeps_the_order_of_equal_owned_values()
         let current: &KeyedValue = &values[index];
 
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
-        std.testing.assert_equal(&current.bytes.as_slice()[0], &std.numeric.truncate_to<u8>(current.position));
+        std.testing.assert_equal(&current.bytes[0], &std.numeric.truncate_to<u8>(current.position));
     }
 }
 
@@ -387,7 +387,7 @@ trusted func sorting_leaves_empty_and_single_element_lists_unchanged()
     values.sort_stable();
     values.sort_unstable();
 
-    std.testing.assert_equal(&values.as_slice()[0], &7);
+    std.testing.assert_equal(&values[0], &7);
 }
 
 /// Creates a full deque whose values continue at the start of the storage after its first half.
@@ -475,7 +475,7 @@ trusted func sort_stable_orders_a_wrapped_deque_with_room_left()
         let current: &KeyedValue = &values[index];
 
         assert(previous.key < current.key || previous.key == current.key && previous.position < current.position);
-        std.testing.assert_equal(&current.bytes.as_slice()[0], &std.numeric.truncate_to<u8>(current.position));
+        std.testing.assert_equal(&current.bytes[0], &std.numeric.truncate_to<u8>(current.position));
     }
 }
 

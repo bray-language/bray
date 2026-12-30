@@ -34,13 +34,13 @@ internal struct Command
 
     func identity() -> &[u8]
     {
-        return &self.payload.as_slice()[IDENTITY_START..IDENTITY_END];
+        return &self.payload[IDENTITY_START..IDENTITY_END];
     }
 
     /// The type of the error that the test can return. It is empty for a test that returns none.
     func error_type() -> &[u8]
     {
-        return &self.payload.as_slice()[self.error_type_start..self.error_type_end];
+        return &self.payload[self.error_type_start..self.error_type_end];
     }
 }
 

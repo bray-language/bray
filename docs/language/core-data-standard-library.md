@@ -71,9 +71,10 @@ Every slice of bytes has `find`, `contains`, `starts_with`, `ends_with`, `split`
 part is a `u8` or a slice of bytes, and positions count bytes. The other rules are the ones for
 [texts](#text-and-characters). The trait `std.bytes.ByteSearch` holds these functions.
 
-Every slice has `first`, `last`, `get`, `get_mut` and `swap` through the trait `std.collection.SliceElements`. The first
-four return `none` for an element that doesn't exist. `swap` exchanges the elements at two indexes and panics when one of
-them is out of range.
+Every slice has the functions of a list that keep its length, through the trait `std.collection.SliceElements`. `first`,
+`last`, `get`, `first_mut`, `last_mut` and `get_mut` return `none` for an element that doesn't exist. `get` takes no
+default. `replace` and `swap` panic when an index is out of range. `reverse` turns the order of the elements around, and
+`is_empty` says whether there are none.
 
 Every collection is created with `from` and extended with `append`. Both take each value that a `for` loop can go
 through and whose cursor implements [`FiniteIterator`](types/implementations.md#finite-iteration). They keep the values
@@ -85,11 +86,12 @@ and return `none` when it doesn't exist. `get` takes a `default` that it returns
 `last_mut` and `get_mut` borrow an element for changes. `push` and `pop` work at the end, `push_first` and `pop_first` at
 the start of a deque. A `pop` of an empty collection returns `none`.
 
-The `insert`, `replace`, `remove`, `take` and `swap` of a list and the `replace` and `swap` of a deque take indexes and
-panic when one is out of range. `insert` accepts each index up to the length. `replace` and `take` return the element
-that was there before. Truncation drops the removed elements from the last to the first. Shared, mutable and consuming
-iteration give borrows, mutable borrows and owned values in order. A consuming cursor drops the elements that it hasn't
-given before it releases the storage.
+The `insert`, `replace`, `remove`, `take` and `swap` of a list or a deque take indexes and panic when one is out of range.
+`insert` accepts each index up to the length. `replace` and `take` return the element that was there before. `insert`,
+`remove` and `take` keep the order of the other elements. A list moves the elements after the index, and a deque moves
+the elements on the side that has fewer of them. Truncation drops the removed elements from the last to the first.
+Shared, mutable and consuming iteration give borrows, mutable borrows and owned values in order. A consuming cursor drops
+the elements that it hasn't given before it releases the storage.
 
 A `Deque<T>` keeps its order when the elements wrap around the end of its storage. Access by index takes constant time.
 `Stack<T>` wraps a list and gives the value that was added last. `Queue<T>` wraps a deque and gives the value that was
@@ -136,7 +138,8 @@ every run of a program. Only keys that the program trusts belong in it.
 
 Ordered collections require a consistent, transitive total key ordering. They iterate in ascending order unless reverse
 traversal is explicit. Range bounds distinguish inclusion and exclusion. Lookup, insertion, and removal are logarithmic,
-including for already sorted input.
+including for already sorted input. `first` and `last` borrow the entry with the smallest or the largest key, and
+`pop_first` and `pop` remove it. They return `none` for an empty collection.
 
 Two hash collections are equal when they have the same keys, and maps also need an equal value for each key. A hash
 collection has no order, so it supports neither `<` nor hashing. Two ordered collections compare their elements or

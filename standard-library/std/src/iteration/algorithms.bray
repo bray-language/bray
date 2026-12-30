@@ -1,6 +1,8 @@
 module std.iteration;
 
-/// Provides derived operations for every iterator.
+/// Reads or limits what an iterator gives.
+///
+/// An iterator holds no elements. So `first` and `take` move it forward, and don't mean the same as on a collection.
 trait IteratorOperations
 {
     /// The type of the elements.

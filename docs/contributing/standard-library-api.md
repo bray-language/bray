@@ -50,7 +50,11 @@ stack has no `push_first`, for example.
 - `get_mut` takes no default, because a change to a temporary value would be lost.
 
 Everything else that is read by position or key also has `get`, such as slices, program arguments and environment
-variables.
+variables. A slice gets its functions from a trait, which can't have two functions with one name, so its `get` takes no
+default.
+
+An iterator has no elements to remove, so its functions say what the loop goes through. `first()` gives the next element,
+`take(count = n)` stops after `n` elements, and `skip(count = n)` leaves out the first `n`.
 
 ## Abilities of every type
 

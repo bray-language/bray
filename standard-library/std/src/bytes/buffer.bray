@@ -248,6 +248,12 @@ struct Buffer
         );
     }
 
+    /// Reduces the capacity to the number of bytes.
+    trusted mut func shrink_to_fit()
+    {
+        internal std.memory.shrink_raw_buffer<u8>(&mut self.storage);
+    }
+
     /// Changes the length to `new_length` and gives every added byte the value `fill`.
     trusted mut func resize(new_length: usize, fill: u8 = 0)
     {
@@ -264,7 +270,7 @@ struct Buffer
     }
 
     /// Removes bytes from the end until at most `new_length` are left.
-    trusted mut func truncate(new_length: usize) -> unit
+    trusted mut func truncate(new_length: usize)
         uses(unchecked_init)
     {
         let current_length: usize = std.memory.initialized_count<u8>(&self.storage);
@@ -276,7 +282,7 @@ struct Buffer
     }
 
     /// Removes every byte and keeps the allocation.
-    mut func clear() -> unit
+    mut func clear()
     {
         self.truncate(new_length = 0);
     }

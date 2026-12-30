@@ -364,10 +364,7 @@ trusted internal func take_message_storage(pos handle: usize) -> std.memory.RawB
     {
         let entry: &mut ReportRecord = record(pool, handle = handle);
 
-        let previous: std.memory.RawBuffer<u8>? = std.memory.replace<(std.memory.RawBuffer<u8>?)>(
-            &mut entry.message,
-            none
-        );
+        let previous: std.memory.RawBuffer<u8>? = std.memory.take<std.memory.RawBuffer<u8>>(&mut entry.message);
 
         if previous matches none
         {
