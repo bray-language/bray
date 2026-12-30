@@ -4,23 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bray_diagnostics::DiagnosticExecutionProofFailure as Cause;
 use bray_ir::{
-    MirAsyncOperation, MirBinaryOperator, MirBlockId, MirCall, MirCallTarget, MirCleanupReport, MirMemoryOperation,
-    MirOperationId, MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind,
+    MirAsyncOperation, MirBinaryOperator, MirBlockId, MirCall, MirCallTarget, MirCleanupReport, MirOperationId,
+    MirOperationKind, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind,
     MirTerminatorKind, MirTextOperationKind, MirUnit, possible_routes,
 };
-use bray_symbols::{BorrowKind, CallFacts, ExecutionProperty, TypeData};
+use bray_symbols::{CallFacts, ExecutionProperty};
 
 use super::model::{Breach, CalledCode, Excuse, ExecutionPromise, PromisedEffect, PromisedEntries};
-use super::reach::{start, taken_routes, terminator};
+use super::reach::{start, taken_routes};
 use crate::flow::dataflow::BodyLocation;
-use crate::flow::dense::DenseSet;
 use crate::flow::facts::BodyFacts;
-use crate::flow::loans::{
-    BodyLoans, LoanAnalysis, LoanId, LoanOrigin, LoanState, is_behind_reference, reference_depth,
-};
-use crate::flow::terms::{BodyTerms, calculates_exactly, calls_constant, changes, stops_the_body};
-use crate::flow::writes::{WriteSet, changed_operands};
-use crate::memory::execution::{StorageEffect, storage_effect};
+use crate::flow::loans::BodyLoans;
+use crate::flow::terms::{BodyTerms, calculates_exactly, calls_constant, stops_the_body};
 
 /// Finds what could break the execution promises of a body.
 pub struct PromiseScan<'body> {
@@ -211,195 +206,6 @@ impl<'body> PromiseScan<'body> {
         }
     }
 
-    /// Finds what could change storage outside a write set.
-    fn writes(&self, permitted: &WriteSet, found: &mut Vec<Breach>) {
-        let Self { unit, facts, loans, .. } = *self;
-        let analysis = LoanAnalysis::new(unit, facts, &loans.loans);
-        let effect = PromisedEffect::Writes(permitted.clone());
-
-        for block in self.reached_blocks(&effect) {
-            loans.held.replay(&analysis, unit, block, |location, state| {
-                let mut add = |cause, excuse| {
-                    found.push(Breach { location, effect: effect.clone(), cause, excuse });
-                };
-
-                let mut access = |storage, projections: &[MirProjection], effect| {
-                    // Nothing changes a static in place, so reading one observes a constant.
-                    if changes(effect)
-                        && (self.is_shared_storage(storage)
-                            || !self.permits_all(permitted, &self.changed_through(state, storage, projections)))
-                    {
-                        add(Cause::InputMutation, Excuse::Unreached);
-                    }
-                };
-
-                match location {
-                    BodyLocation::Operation(id) => {
-                        let kind = unit.operation(id).expect("a block lists operations of its body").kind();
-
-                        // The cleanup plan says which of the candidates end a value.
-                        if matches!(kind, MirOperationKind::Cleanup { .. }) {
-                            return;
-                        }
-
-                        kind.for_each_place_effect(&mut access);
-
-                        if let Some((cause, excuse)) = self.changes_beyond(permitted, id, kind, state, &analysis) {
-                            add(cause, excuse);
-                        }
-                    }
-                    BodyLocation::Terminator(block) => {
-                        let kind = terminator(unit, block);
-
-                        kind.for_each_place_effect(&mut access);
-                        kind.for_each_successor_edge(|successor| successor.for_each_place_effect(&mut access));
-
-                        // Other tasks run during a suspension. What the awaited code can change follows from the
-                        // operations that give it storage.
-                        let is_covered = matches!(kind, MirTerminatorKind::Suspend { .. })
-                            && permitted.includes_everything_outside();
-
-                        if stops_the_body(kind) && !is_covered {
-                            add(Cause::MissingEvidence, Excuse::Unreached);
-                        }
-                    }
-                }
-            });
-        }
-    }
-
-    /// Returns how the code that an operation runs could change storage outside a write set.
-    fn changes_beyond(
-        &self,
-        permitted: &WriteSet,
-        id: MirOperationId,
-        kind: &MirOperationKind,
-        state: &LoanState,
-        analysis: &LoanAnalysis<'_>,
-    ) -> Option<(Cause, Excuse)> {
-        let writes = self.terms.other_code(id);
-
-        if writes.is_nothing() {
-            return None;
-        }
-
-        let changed = match kind {
-            MirOperationKind::Memory(memory) => {
-                if storage_effect(memory.kind()) == StorageEffect::None {
-                    return None;
-                }
-
-                if memory.kind().runs_outside_code() {
-                    return Some((Cause::Unproven, Excuse::Unreached));
-                }
-
-                self.changed_by_memory(memory, state, analysis)
-            }
-            _ if !permitted.includes_outside(writes) => {
-                let (_, excuse) = self.operation(id, kind, &PromisedEffect::Writes(permitted.clone()))?;
-
-                // Code with a clause of its own names what it changes.
-                let cause = if writes.is_unlimited() {
-                    Cause::MissingEvidence
-                } else {
-                    Cause::InputMutation
-                };
-
-                return Some((cause, excuse));
-            }
-            _ => {
-                let loans = &self.loans.loans;
-                let mut given = DenseSet::empty(loans.len());
-
-                // What a default value gets are the arguments themselves, through borrows that nothing declares.
-                let has_signature = matches!(kind, MirOperationKind::Call(call) if call.phase_behaviors().is_some());
-
-                writes.for_each_operand(kind, |operand, position| {
-                    // Nothing changes behind a shared borrow, whatever lies there.
-                    let only_reads = has_signature
-                        && loans.given_type(self.unit, operand).is_some_and(|ty| {
-                            matches!(
-                                loans.values().type_data(ty),
-                                TypeData::Borrow { kind: BorrowKind::Shared, target }
-                                    if !(writes.passes_shared_borrows() && (loans.rules.changes_shared)(*target))
-                            )
-                        });
-
-                    if only_reads {
-                        return;
-                    }
-
-                    // A call whose declaration names parts of an input changes only those.
-                    if !position.is_some_and(|position| analysis.add_written_parts(state, id, position, &mut given)) {
-                        analysis.add_operand_loans(state, operand, &mut given);
-                    }
-                });
-
-                state.written(loans, &given, writes.passes_shared_borrows())
-            }
-        };
-
-        if !self.permits_all(permitted, &changed) {
-            return Some((Cause::InputMutation, Excuse::Unreached));
-        }
-
-        // The loans don't tell which memory a raw pointer leads to.
-        Some((Cause::InputMutation, Excuse::InWriteSet))
-    }
-
-    /// Returns the loans through which a memory operation changes storage.
-    fn changed_by_memory(
-        &self,
-        memory: &MirMemoryOperation,
-        state: &LoanState,
-        analysis: &LoanAnalysis<'_>,
-    ) -> DenseSet<LoanId> {
-        let loans = &self.loans.loans;
-        let mut changed = DenseSet::empty(loans.len());
-
-        for (operand, ty) in changed_operands(memory) {
-            let TypeData::Borrow { kind, .. } = loans.values().type_data(ty) else {
-                continue;
-            };
-
-            let mut given = DenseSet::empty(loans.len());
-
-            analysis.add_operand_loans(state, operand, &mut given);
-
-            // An atomic operation changes what a shared borrow leads to.
-            changed.union_with(&match kind {
-                BorrowKind::Mutable => state.mutable(loans, &given),
-                BorrowKind::Shared => given,
-            });
-        }
-
-        changed
-    }
-
-    /// Whether a write set has everything outside the body that some loans borrow.
-    fn permits_all(&self, permitted: &WriteSet, changed: &DenseSet<LoanId>) -> bool {
-        let loans = &self.loans.loans;
-
-        changed
-            .iter()
-            .filter(|loan| loans.is_outside(*loan))
-            .all(|loan| match loans.loan(loan).origin() {
-                // A declaration that names parts of an input lets the body change only those.
-                LoanOrigin::Lent(position) | LoanOrigin::Contents(position) | LoanOrigin::Pointer(position) => {
-                    loans.changes_part(loan).unwrap_or_else(|| permitted.includes(position))
-                }
-                LoanOrigin::Outside { .. } => permitted.includes_external(),
-                LoanOrigin::Borrow(_) | LoanOrigin::Default(_) | LoanOrigin::Static => {
-                    let place = loans.loan(loan).place();
-
-                    self.unit
-                        .storage(place.storage())
-                        .and_then(|storage| storage.kind().static_reference())
-                        .is_some_and(|reference| permitted.includes_static(reference, place.projections()))
-                }
-            })
-    }
-
     /// Returns how an operation could break a limit by what it runs.
     pub(super) fn operation(
         &self,
@@ -530,68 +336,6 @@ impl<'body> PromiseScan<'body> {
                 .kind(),
             MirStorageKind::Static(_) | MirStorageKind::NativeStatic(_)
         )
-    }
-
-    /// Returns the loans through which a change of a place changes storage, when it lies behind a reference.
-    fn changed_through(
-        &self,
-        state: &LoanState,
-        storage: MirStorageId,
-        projections: &[MirProjection],
-    ) -> DenseSet<LoanId> {
-        let Self { facts, loans, .. } = *self;
-        let loans = &loans.loans;
-        let mut changed = DenseSet::empty(loans.len());
-
-        let (storage, projections) = facts.move_paths().named(storage, projections);
-
-        if !is_behind_reference(&projections) {
-            return changed;
-        }
-
-        if reference_depth(&projections) > 1 {
-            // A change behind a part that the declaration names changes only that part.
-            if let Some(part) = loans.part_behind(storage, &projections) {
-                changed.insert(part);
-
-                return changed;
-            }
-
-            let mut held = DenseSet::empty(loans.len());
-
-            state.add_storage_loans(loans, storage, &mut held);
-
-            return state.mutable(loans, &held);
-        }
-
-        let mut held = state.reference_loans(loans, storage, &projections);
-
-        // A change of a part of an input that the declaration names changes only that part.
-        loans.narrow_to_part(storage, &projections, &mut held);
-
-        // The change reaches what the reference itself borrows, not what that storage leads to.
-        let mut pending = held.iter().collect::<Vec<_>>();
-        let mut seen = held;
-
-        while let Some(loan) = pending.pop() {
-            let data = loans.loan(loan);
-
-            if data.kind() != BorrowKind::Mutable {
-                continue;
-            }
-
-            changed.insert(loan);
-
-            if !loans.is_outside(loan) && data.is_behind_reference() {
-                let mut behind = DenseSet::empty(loans.len());
-
-                state.referent_loans(loans, loan, &mut behind);
-                pending.extend(behind.iter().filter(|loan: &LoanId| !seen.contains(*loan)));
-                seen.union_with(&behind);
-            }
-        }
-
-        changed
     }
 }
 

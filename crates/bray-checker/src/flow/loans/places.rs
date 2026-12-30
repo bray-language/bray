@@ -50,7 +50,9 @@ pub struct Loans<'body> {
     leaves_out_pointers: bool,
     created: HashMap<MirValueId, LoanId>,
     /// The parts of inputs that the declarations of the body and its calls name.
-    parts: Parts,
+    pub(super) parts: Parts,
+    /// Whether the loan of a part of an input also stands for what the references in the part lead to.
+    pub(super) parts_lead_on: bool,
     /// The parts of statics that the results of operations can lead to.
     pub(super) call_statics: HashMap<MirOperationId, Box<[CallStatic]>>,
     /// What each input holds when the body starts, itself and inside.
@@ -288,6 +290,7 @@ impl<'body> Loans<'body> {
             leaves_out_pointers: false,
             created,
             parts,
+            parts_lead_on: false,
             call_statics,
             inputs: inputs.into_boxed_slice(),
             statics,
@@ -446,7 +449,7 @@ impl<'body> Loans<'body> {
         // A part behind a reference that the input holds stands for what that reference reaches too.
         if let Some(contents) = contents
             && loans.contains(*contents)
-            && self.parts.behind(storage, projections).is_some()
+            && (self.parts_lead_on || self.parts.behind(storage, projections).is_some())
             && reference_depth(projections) > 1
         {
             loans.remove(*contents);
@@ -478,20 +481,6 @@ impl<'body> Loans<'body> {
                 }
             }
         }
-    }
-
-    /// Returns the loan of the narrowest part of a body's input that a place lies within, when the body's declaration
-    /// names a part behind every reference on the way to the place.
-    pub(in crate::flow) fn part_behind(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
-        self.parts.behind(storage, projections).map(|(_, loan)| loan)
-    }
-
-    /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
-    /// the input.
-    pub(in crate::flow) fn changes_part(&self, loan: LoanId) -> Option<bool> {
-        self.parts
-            .of_body_loan(loan, self.loan(loan).origin())
-            .map(|(_, written)| written)
     }
 
     /// Returns the loans that an input can hold because the default of its parameter made them.
@@ -713,7 +702,7 @@ impl<'body> Loans<'body> {
 
     /// Whether a place can lead to what the first reference on the way to it holds. A part of the storage behind that
     /// reference doesn't when its type can't hold a borrow, because the borrows are in the parts around it.
-    pub(super) fn leads_further(&self, place: &MirPlace) -> bool {
+    pub(in crate::flow) fn leads_further(&self, place: &MirPlace) -> bool {
         self.carries_borrows(place.ty()) || reference_depth(place.projections()) > 1
     }
 

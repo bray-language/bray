@@ -262,10 +262,14 @@ fn an_atomic_operation_changes_its_storage() {
             func named(pos count: &core.atomic.Atomic<usize>) writes(count) { core.atomic.fetch_add<usize, 0>(count, 1); }
             func reads(pos count: &core.atomic.Atomic<usize>) -> usize writes() { return core.atomic.load<usize, 0>(count); }
             func unnamed(pos count: &core.atomic.Atomic<usize>) writes() { core.atomic.store<usize, 0>(count, 3); }
+            struct Counter { hits: core.atomic.Atomic<usize>; }
+
+            func field(pos counter: &mut Counter) writes() { core.atomic.store<usize, 0>(&counter.hits, 5); }
             func shared() writes() { core.atomic.store<usize, 0>(&COUNT, 4); }
         "#,
         &[
             "core.atomic.store<usize, 0>(count, 3)",
+            "core.atomic.store<usize, 0>(&counter.hits, 5)",
             "core.atomic.store<usize, 0>(&COUNT, 4)",
         ],
     );
@@ -499,6 +503,115 @@ fn a_body_changes_only_the_fields_that_its_clause_names() {
             "second.value = 1",
             "sets(&mut pair.second)",
             "anything_in(pair)",
+        ],
+    );
+}
+
+#[test]
+fn a_clause_that_names_a_borrow_in_an_input_covers_what_that_borrow_reaches() {
+    assert_exceeded(
+        r#"
+            struct Lent { mut first: &mut Cell; mut second: &mut Cell; }
+
+            func first(pos lent: &mut Lent) writes(lent.first) { lent.first.value = 1; sets(lent.first); }
+            func second(pos lent: &mut Lent) writes(lent.first) { lent.second.value = 2; }
+
+            func first_of_value(pos lent: Lent) writes(lent.first) { lent.first.value = 3; sets(lent.first); }
+            func target_of_value(pos lent: Lent) writes(lent.first.*) { lent.first.value = 4; }
+            func second_of_value(pos lent: Lent) writes(lent.first) { lent.second.value = 5; }
+            func second_target(pos lent: Lent) writes(lent.first.*) { sets(lent.second); }
+            func deeper(pos lent: Lent) writes(lent.first.value) { sets(lent.first); }
+            func in_tuple(pos lent: (&mut Cell, &mut Cell)) writes(lent.0) { lent.0.value = 6; lent.1.value = 7; }
+
+            func moved(pos lent: Lent) writes(lent.first)
+            {
+                let own = lent;
+
+                own.first.value = 8;
+            }
+
+            func taken(pos lent: Lent) writes(lent.first)
+            {
+                let away = lent.second;
+
+                away.value = 9;
+            }
+
+            func change_first(pos lent: &mut Lent) writes(lent.first.*) { lent.first.value = 10; }
+
+            func after_a_call(pos lent: &mut Lent) writes(lent.first.*)
+            {
+                change_first(lent);
+
+                lent.first.value = 11;
+            }
+        "#,
+        &[
+            "lent.second.value = 2",
+            "lent.second.value = 5",
+            "sets(lent.second)",
+            "sets(lent.first)",
+            "lent.1.value = 7",
+            "away.value = 9",
+        ],
+    );
+}
+
+#[test]
+fn a_clause_that_names_a_borrow_says_nothing_about_another_one_in_its_place() {
+    assert_exceeded(
+        r#"
+            struct Lent { mut first: &mut Cell; mut second: &mut Cell; }
+
+            func behind(pos lent: &mut Lent, pos other: &mut Cell) writes(lent.first, lent.first.*)
+            {
+                lent.first.value = 1;
+                lent.first = other;
+                lent.first.value = 2;
+            }
+
+            func in_value(pos lent: Lent, pos other: &mut Cell) writes(lent.first)
+            {
+                let mut own = lent;
+
+                own.first = other;
+                own.first.value = 3;
+            }
+
+            func swapped(pos lent: Lent) writes(lent.first)
+            {
+                let mut own = lent;
+
+                own.first = own.second;
+                own.first.value = 4;
+            }
+
+            struct Slot { mut cell: &mut Cell; }
+            struct Slots { mut first: &mut Slot; mut second: &mut Cell; }
+
+            func linked(pos slots: Slots) writes(slots.first)
+            {
+                slots.first.cell = slots.second;
+                slots.first.cell.value = 5;
+            }
+
+            func change(pos slot: &mut Slot) writes(slot) { slot.cell.value = 6; }
+
+            func linked_for_a_call(pos slots: Slots) writes(slots.first)
+            {
+                change(slots.first);
+
+                slots.first.cell = slots.second;
+
+                change(slots.first);
+            }
+        "#,
+        &[
+            "lent.first.value = 2",
+            "own.first.value = 3",
+            "own.first.value = 4",
+            "slots.first.cell.value = 5",
+            "change(slots.first)",
         ],
     );
 }

@@ -538,12 +538,7 @@ impl LoanState {
 
     /// Returns the loans that code can write through when it gets what holds the loans in `held`, as `writable` does, also
     /// those that the body got.
-    pub(in crate::flow) fn written(
-        &self,
-        loans: &Loans<'_>,
-        held: &DenseSet<LoanId>,
-        passes_shared: bool,
-    ) -> DenseSet<LoanId> {
+    fn written(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>, passes_shared: bool) -> DenseSet<LoanId> {
         self.reachable(loans, held, |loan| {
             loan.kind() == BorrowKind::Mutable || passes_shared && (loans.rules.changes_shared)(loan.place().ty())
         })

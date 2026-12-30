@@ -346,8 +346,22 @@ impl Compilation {
         let mut parts = Vec::new();
 
         for ((position, root), own) in (0..).zip(receiver.into_iter().chain(parameters)).zip(&own_reach) {
+            let whole = |entry: &&[AccessPathStep]| entry.is_empty();
+            let written_entries = entries(written_paths.as_deref(), root);
+
             let Some((lent, _)) = own.lent else {
                 inputs.push(InputBorrows::Owned);
+
+                // The clause limits what the body changes through the borrows in the value.
+                if !written_entries.iter().any(whole) {
+                    parts.extend(written_entries.iter().map(|path| InputPart {
+                        position,
+                        path: Arc::from(*path),
+                        kept: false,
+                        shared: false,
+                        written: true,
+                    }));
+                }
 
                 continue;
             };
@@ -365,8 +379,6 @@ impl Compilation {
                 Vec::new()
             };
 
-            let written_entries = entries(written_paths.as_deref(), root);
-
             // Only a mutable borrow that the call is lent can be kept as a shared one.
             let mutably_kept = |path: &[AccessPathStep]| {
                 lent == BorrowKind::Shared
@@ -378,8 +390,6 @@ impl Compilation {
                         })
                     })
             };
-
-            let whole = |entry: &&[AccessPathStep]| entry.is_empty();
 
             if kept_entries.iter().all(|entry| whole(entry) && mutably_kept(entry)) && written_entries.iter().all(whole)
             {
@@ -477,8 +487,8 @@ impl Compilation {
         Ok(declared_writes(written_paths.as_deref(), first))
     }
 
-    /// Returns the types that calls with a declared write set or a required isolation get, and the types `isolated` of the
-    /// inputs that the body's own declaration isolates, with whether they lead to raw memory.
+    /// Returns the types that calls with a declared write set or a required isolation get, and the types `others`, with
+    /// whether they lead to raw memory.
     pub(in crate::compilation::lowering) fn written_pointers(
         &self,
         mir: &MirUnit,

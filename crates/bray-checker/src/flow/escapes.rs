@@ -426,7 +426,13 @@ fn first_unseen_stores(
 ) -> Result<BTreeMap<LoanId, (BorrowExit, BodyLocation)>, SemanticValueStoreError> {
     let BodyOwnership { unit, facts, loans, .. } = ownership;
 
-    let loans = loans.loans.with_separate_inputs(facts);
+    // Nobody sees what a destructor does with the parts of its value, so they stay together.
+    let loans = loans.loans.with_separate_inputs(facts, |input| {
+        let kind = unit.storage(input).expect("an input belongs to its body").kind();
+
+        !matches!(kind, MirStorageKind::BorrowedParameter(_))
+    });
+
     let analysis = LoanAnalysis::new(unit, facts, &loans);
     let held = solve_forward(unit, facts, &analysis);
     let mut stores = Vec::new();
