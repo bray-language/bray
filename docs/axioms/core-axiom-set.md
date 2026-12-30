@@ -74,3 +74,9 @@
     propagation forwards panic and cancellation without exceptions, cleanup failures are reported when they happen,
     parallelism uses domain-typed library budgets, and low-level runtime machinery belongs to a role-contracted trusted
     product substrate.
+
+13. **Access is open, and dependence on internals is explicit.**
+
+    Encapsulation in Bray tells what a package promises. It does not lock anything away. A declaration is either public
+    or internal, and other packages can reach both. Code that uses an internal declaration of another package
+    acknowledges it in source.
