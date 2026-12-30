@@ -136,12 +136,15 @@ fn link_time_optimization_follows(request: CodegenRequest<'_>) -> bool {
 /// Inlines calls from the innermost functions to the outermost, and simplifies each function before its callers see it.
 ///
 /// Simplifying the branches between the other steps joins the two conditions that signed additions check after an overflow.
+///
+/// Dead stores stay, because both the pipeline of a library and the linker remove them later. Removing them here as well
+/// takes a tenth of the time of a release build and hardly makes the functions smaller.
 macro_rules! inlining {
     () => {
         concat!(
             "inferattrs,",
             "cgscc(inline,function-attrs,function(",
-            "simplifycfg,sroa,early-cse<memssa>,simplifycfg,instcombine<no-verify-fixpoint>,dse,simplifycfg",
+            "simplifycfg,sroa,early-cse<memssa>,simplifycfg,instcombine<no-verify-fixpoint>,simplifycfg",
             "))",
         )
     };

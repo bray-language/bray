@@ -993,7 +993,7 @@ mod tests {
 
     #[test]
     fn link_policy_adjustment_preserves_cross_artifact_optimization() {
-        let optimization = LinkTimeOptimizationPolicy::ThinLto { jobs: NonZeroUsize::MIN };
+        let optimization = LinkTimeOptimizationPolicy::ThinLto { jobs: NonZeroUsize::MIN, report: true };
 
         let policy = product_link_inputs().policy.with_optimization(optimization);
 
