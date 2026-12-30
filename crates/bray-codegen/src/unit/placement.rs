@@ -23,7 +23,12 @@ pub(super) fn unit_placements(
     graph: &PartitionGraph<'_>,
     memberships: &[Vec<usize>],
 ) -> Vec<Vec<(usize, CodegenPlacement)>> {
-    let copies: Vec<_> = memberships.iter().map(|members| copied_definitions(graph, members)).collect();
+    let small = small_definitions(graph);
+
+    let copies: Vec<_> = memberships
+        .iter()
+        .map(|members| copied_definitions(graph, &small, members))
+        .collect();
 
     // The unit whose definitions are the only ones that refer to a definition.
     let mut users = vec![Users::None; graph.instances.len()];
@@ -62,10 +67,26 @@ pub(super) fn unit_placements(
         .collect()
 }
 
+/// Returns for each definition whether every unit that calls it may get its own copy.
+fn small_definitions(graph: &PartitionGraph<'_>) -> Vec<bool> {
+    let bound = graph.policy.copied_path_bound();
+
+    graph
+        .instances
+        .iter()
+        .enumerate()
+        .map(|(definition, instance)| {
+            bound.units() > 0
+                && may_be_copied(graph, definition)
+                && CodegenWork::of_expected_path(instance.mir()) <= bound
+        })
+        .collect()
+}
+
 /// Selects the small definitions that a unit calls and that it gets its own copy of.
 ///
 /// The nearest ones come first, until all of them together reach the bound of the policy.
-fn copied_definitions(graph: &PartitionGraph<'_>, members: &[usize]) -> Vec<usize> {
+fn copied_definitions(graph: &PartitionGraph<'_>, small: &[bool], members: &[usize]) -> Vec<usize> {
     let own = members
         .iter()
         .fold(CodegenWork::new(0), |work, &member| work.saturating_add(graph.work[member]));
@@ -81,11 +102,7 @@ fn copied_definitions(graph: &PartitionGraph<'_>, members: &[usize]) -> Vec<usiz
         for &(_, callee) in callers.iter().flat_map(|&caller| &graph.dependencies[caller]) {
             let work = graph.work[callee];
 
-            if work > graph.policy.copied_definition_bound()
-                || work.units() > remaining
-                || !may_be_copied(graph, callee)
-                || !present.insert(callee)
-            {
+            if !small[callee] || work.units() > remaining || !present.insert(callee) {
                 continue;
             }
 
@@ -157,6 +174,11 @@ impl Users {
 mod tests {
     use std::collections::BTreeMap;
 
+    use bray_ir::{
+        MirBlockKind, MirCallReportEdge, MirEdge, MirOperand, MirPlace, MirRuntimeReference, MirSourceAnchor,
+        MirStorageKind, MirTerminatorKind, MirUnit, MirUnitBuilder, MirUnitKind,
+    };
+    use bray_runtime_interface::RuntimeAbiRole;
     use bray_symbols::PackageIdentity;
     use bray_testing::test_mir_unit_with_declaration;
 
@@ -165,6 +187,7 @@ mod tests {
     use crate::{
         CodegenDefinitionVisibility, CodegenInstance, CodegenInstanceDependency, CodegenInstanceKey, CodegenLinkage,
         CodegenPartitionCompatibility, CodegenPartitionPolicy, CodegenPlacement, CodegenReachabilityBuilder,
+        CodegenWork,
     };
 
     const OPTIMIZED: CodegenPartitionPolicy = CodegenPartitionPolicy::NATIVE_OPTIMIZED;
@@ -279,9 +302,91 @@ mod tests {
         }
     }
 
-    fn instance(ordinal: u32, callees: &[&CodegenInstance]) -> CodegenInstance {
-        let mir = test_mir_unit_with_declaration(ordinal, ordinal);
+    #[test]
+    fn functions_are_copied_although_they_clean_up_a_lot_after_a_failed_call() {
+        let callee = instance_of(call_with_long_cleanup(), &[]);
 
+        assert!(CodegenWork::of_body(callee.mir()) > OPTIMIZED.copied_path_bound());
+
+        // A unit only gets copies of up to half its own work.
+        let callers: [_; 20] = std::array::from_fn(|index| instance(index as u32 + 2, &[&callee]));
+        let roots = callers.each_ref();
+        let units = placements(OPTIMIZED, CodegenLinkage::LinkOnce, &roots, &[&roots, &[&callee]]);
+
+        assert_eq!(units[0][callee.key()], CodegenPlacement::Copy);
+    }
+
+    /// Returns a body that returns when its call succeeds, and otherwise runs many blocks before it forwards the panic.
+    fn call_with_long_cleanup() -> MirUnit {
+        let bound = bray_testing::test_bound_unit(1);
+        let source = MirSourceAnchor::from(bound.key().source());
+        let target = bray_testing::test_mir_target();
+        let runtime = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, target.runtime_abi());
+        let ty = bray_testing::test_mir_type();
+
+        let mut builder = MirUnitBuilder::for_bound(
+            bray_mir_construction::MirConstructionCapability::obtain(),
+            bound.identity(),
+            MirUnitKind::Synchronous,
+            target,
+        );
+
+        let [entry, completed, panicked, cancelled] = std::array::from_fn(|_| {
+            builder
+                .push_block(source.clone(), MirBlockKind::Ordinary)
+                .expect("the fixture's blocks fit")
+        });
+
+        let storage = builder
+            .push_storage(source.clone(), MirStorageKind::Temporary, ty)
+            .expect("the fixture's storage fits");
+
+        let report = MirPlace::new(storage, [], ty);
+        let failed = |block| MirCallReportEdge::new(MirEdge::new(block, []), report.clone());
+
+        builder.set_terminator(
+            entry,
+            source.clone(),
+            MirTerminatorKind::CheckCallOutcome {
+                completed: MirEdge::new(completed, []),
+                panicked: failed(panicked),
+                cancelled: failed(cancelled),
+                returned_input: None,
+            },
+        );
+
+        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Return { value: None });
+
+        builder.set_terminator(
+            cancelled,
+            source.clone(),
+            MirTerminatorKind::PropagateCancellation { report: MirOperand::Move(report.clone()), runtime },
+        );
+
+        let last = (0..10).fold(panicked, |block, _| {
+            let next = builder
+                .push_block(source.clone(), MirBlockKind::Ordinary)
+                .expect("the fixture's blocks fit");
+
+            builder.set_terminator(block, source.clone(), MirTerminatorKind::Goto(MirEdge::new(next, [])));
+
+            next
+        });
+
+        builder.set_terminator(
+            last,
+            source,
+            MirTerminatorKind::PropagatePanic { report: MirOperand::Move(report.clone()), runtime },
+        );
+
+        builder.finish(entry)
+    }
+
+    fn instance(ordinal: u32, callees: &[&CodegenInstance]) -> CodegenInstance {
+        instance_of(test_mir_unit_with_declaration(ordinal, ordinal), callees)
+    }
+
+    fn instance_of(mir: MirUnit, callees: &[&CodegenInstance]) -> CodegenInstance {
         CodegenInstance::try_new(
             CodegenInstanceKey::non_generic(&mir),
             mir,

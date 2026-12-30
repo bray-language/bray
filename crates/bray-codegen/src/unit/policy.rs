@@ -1,4 +1,6 @@
-use bray_ir::{MirOperationKind, MirUnit};
+use std::collections::BTreeSet;
+
+use bray_ir::{MirBlock, MirOperationKind, MirUnit};
 use bray_symbols::PackageIdentity;
 
 use crate::{CodegenInstance, CodegenLinkage};
@@ -24,27 +26,61 @@ impl CodegenWork {
     pub fn of_body(mir: &MirUnit) -> Self {
         let mut work = Self::new(16);
 
-        work = add_count(work, mir.blocks().len(), 8);
         work = add_count(work, mir.storages().len(), 2);
         work = add_count(work, mir.values().len(), 1);
 
-        for operation in mir.operations() {
-            work = work.saturating_add(Self::new(operation_weight(operation.kind())));
-        }
-
         for block in mir.blocks() {
-            let mut successors = 0_u64;
+            work = work.saturating_add(Self::of_block(mir, block));
 
             block
                 .terminator()
                 .kind()
-                .for_each_successor(|_| successors = successors.saturating_add(1));
-
-            work = work.saturating_add(Self::new(2_u64.saturating_add(successors)));
+                .for_each_successor(|_| work = work.saturating_add(Self::new(1)));
         }
 
         if mir.frame_descriptor().is_some() {
             work = work.saturating_add(Self::new(32));
+        }
+
+        work
+    }
+
+    /// Estimates the work of the blocks that a body runs when nothing fails and nothing is cancelled.
+    ///
+    /// A function that owns a value also contains the cleanup for each call that can fail. That says little about how
+    /// much its callers gain from inlining it.
+    pub(super) fn of_expected_path(mir: &MirUnit) -> Self {
+        let mut work = Self::new(16);
+        let mut expected = BTreeSet::new();
+        let mut pending = vec![mir.entry()];
+
+        while let Some(id) = pending.pop() {
+            if !expected.insert(id) {
+                continue;
+            }
+
+            let block = mir.block(id).expect("a MIR edge leads to a block of its unit");
+
+            work = work.saturating_add(Self::of_block(mir, block));
+            work = add_count(work, block.parameters().len() + block.operations().len(), 1);
+
+            block.terminator().kind().for_each_expected_successor(|successor| {
+                work = work.saturating_add(Self::new(1));
+                pending.push(successor);
+            });
+        }
+
+        work
+    }
+
+    /// Estimates the work of a block without its edges.
+    fn of_block(mir: &MirUnit, block: &MirBlock) -> Self {
+        let mut work = Self::new(10);
+
+        for &operation in block.operations() {
+            let operation = mir.operation(operation).expect("a MIR block lists operations of its unit");
+
+            work = work.saturating_add(Self::new(operation_weight(operation.kind())));
         }
 
         work
@@ -150,7 +186,7 @@ pub struct CodegenPartitionPolicy {
     target_work: CodegenWork,
     upper_bound: CodegenWork,
     call_group_bound: CodegenWork,
-    copied_definition_bound: CodegenWork,
+    copied_path_bound: CodegenWork,
     least_copied_work: CodegenWork,
 }
 
@@ -167,15 +203,15 @@ impl CodegenPartitionPolicy {
         target_work: CodegenWork::new(4_096),
         upper_bound: CodegenWork::new(8_192),
         call_group_bound: CodegenWork::new(8_192),
-        copied_definition_bound: CodegenWork::new(0),
+        copied_path_bound: CodegenWork::new(0),
         least_copied_work: CodegenWork::new(0),
     };
 
     /// Policy for native compilation that the backend optimizes. It copies small functions into units that call them.
     pub const NATIVE_OPTIMIZED: Self = Self {
         identity: 3,
-        revision: 2,
-        copied_definition_bound: CodegenWork::new(160),
+        revision: 3,
+        copied_path_bound: CodegenWork::new(100),
         ..Self::NATIVE_BALANCED
     };
 
@@ -189,7 +225,7 @@ impl CodegenPartitionPolicy {
         upper_bound: CodegenWork::new(256),
         // Whoever needs a caller needs the functions that only it calls, so these may exceed the unit bound.
         call_group_bound: CodegenWork::new(4_096),
-        copied_definition_bound: CodegenWork::new(0),
+        copied_path_bound: CodegenWork::new(0),
         least_copied_work: CodegenWork::new(0),
     };
 
@@ -197,7 +233,7 @@ impl CodegenPartitionPolicy {
     ///
     /// The units are small and a product can link them as they are, so nothing else inlines the calls between them.
     pub const OPTIMIZED_LIBRARY_PUBLICATION: Self = Self {
-        copied_definition_bound: CodegenWork::new(2_048),
+        copied_path_bound: CodegenWork::new(1_000),
         least_copied_work: CodegenWork::new(16_384),
         ..Self::NATIVE_LIBRARY_PUBLICATION
     };
@@ -234,7 +270,7 @@ impl CodegenPartitionPolicy {
             target_work,
             upper_bound,
             call_group_bound: upper_bound,
-            copied_definition_bound: CodegenWork::new(0),
+            copied_path_bound: CodegenWork::new(0),
             least_copied_work: CodegenWork::new(0),
         })
     }
@@ -274,9 +310,9 @@ impl CodegenPartitionPolicy {
         self.call_group_bound
     }
 
-    /// Returns the most work of a definition that every calling unit may get a copy of.
-    pub(super) const fn copied_definition_bound(self) -> CodegenWork {
-        self.copied_definition_bound
+    /// Returns the most work on the expected path of a definition that every calling unit may get a copy of.
+    pub(super) const fn copied_path_bound(self) -> CodegenWork {
+        self.copied_path_bound
     }
 
     /// Returns the most work that all copied definitions together may add to a unit with work of its own.

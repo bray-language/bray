@@ -223,6 +223,17 @@ impl MirTerminatorKind {
         }
     }
 
+    /// Visits the successors that run when nothing fails and nothing is cancelled.
+    pub fn for_each_expected_successor(&self, mut visit: impl FnMut(MirBlockId)) {
+        match self {
+            Self::Suspend { resume, .. } => visit(resume.target()),
+            Self::ForwardRunResult { edges, .. } => visit(edges.completed().target()),
+            Self::CheckCallOutcome { completed, .. } => visit(completed.target()),
+            Self::Panic { .. } | Self::CancelCurrentRun { .. } => {}
+            _ => self.for_each_successor(visit),
+        }
+    }
+
     /// Visits every control-flow successor in deterministic operand order.
     pub fn for_each_successor(&self, mut visit: impl FnMut(MirBlockId)) {
         self.for_each_successor_edge(|successor| visit(successor.target()));
@@ -321,6 +332,22 @@ mod tests {
         let observed = effects(|visit| store.for_each_place_effect(|storage, _, effect| visit(storage, effect)));
 
         assert_eq!(observed, [(1, MirPlaceEffect::Move), (0, MirPlaceEffect::Initialize)]);
+    }
+
+    #[test]
+    fn a_checked_call_is_expected_to_complete() {
+        let terminator = MirTerminatorKind::CheckCallOutcome {
+            completed: MirEdge::new(block(1), []),
+            panicked: MirCallReportEdge::new(MirEdge::new(block(2), []), place(1)),
+            cancelled: MirCallReportEdge::new(MirEdge::new(block(3), []), place(2)),
+            returned_input: None,
+        };
+
+        let mut expected = Vec::new();
+
+        terminator.for_each_expected_successor(|successor| expected.push(successor.slot()));
+
+        assert_eq!(expected, [1]);
     }
 
     #[test]

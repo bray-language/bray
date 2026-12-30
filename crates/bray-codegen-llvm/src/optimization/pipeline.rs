@@ -1,8 +1,10 @@
 use std::collections::{HashMap, HashSet};
+use std::ffi::CString;
 
 use bray_codegen::{CodegenFailure, CodegenOptions, CodegenRequest, LinkableArtifactKind, SizePreference};
 use bray_symbols::ProductKind;
 use inkwell::GlobalVisibility;
+use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::context::Context;
 use inkwell::module::{Linkage, Module};
 use inkwell::values::{CallSiteValue, FunctionValue, InstructionValue};
@@ -77,6 +79,12 @@ fn optimize_for_speed<'context>(
         function.as_global_value().set_visibility(GlobalVisibility::Hidden);
     }
 
+    let answers = if link_time_optimization_follows(request) {
+        leave_answers_to_linker(context, module)
+    } else {
+        HashSet::new()
+    };
+
     machine.run_passes(module, INLINING)?;
     settle_outcomes(context, module, request.target(), request.mappings())?;
     access_whole_bytes(module)?;
@@ -107,7 +115,61 @@ fn optimize_for_speed<'context>(
     share_failures(context, module, request.target())?;
     keep_statements(module, request.mappings());
 
-    machine.run_passes(module, FAILURE_SEPARATION)
+    machine.run_passes(module, FAILURE_SEPARATION)?;
+
+    for function in module.get_functions().filter(|function| answers.contains(function.get_name())) {
+        function.remove_enum_attribute(AttributeLoc::Function, Attribute::get_named_enum_kind_id(NO_INLINING));
+    }
+
+    Ok(())
+}
+
+const NO_INLINING: &str = "noinline";
+
+/// Keeps a function that reads borrowed values to answer a question as it is while it calls another unit.
+///
+/// Such a function can compare one field, and another one only if the first is equal. The processor often can't predict
+/// that jump. LLVM replaces it with a selection where it knows that both fields are safe to read, which a borrow
+/// promises. LLVM forgets the promise when it inlines the function. So the linker first has to add the comparison from
+/// the other unit.
+///
+/// The functions are returned by name, because LLVM removes copies that it no longer needs.
+fn leave_answers_to_linker<'context>(context: &'context Context, module: &Module<'context>) -> HashSet<CString> {
+    let no_inlining = Attribute::get_named_enum_kind_id(NO_INLINING);
+
+    module
+        .get_functions()
+        .filter(|function| function.get_enum_attribute(AttributeLoc::Function, no_inlining).is_none())
+        .filter(|function| answers_about_borrows(*function) && instructions(*function).any(calls_other_unit))
+        .map(|function| {
+            function.add_attribute(AttributeLoc::Function, context.create_enum_attribute(no_inlining, 0));
+
+            function.get_name().to_owned()
+        })
+        .collect()
+}
+
+fn answers_about_borrows(function: FunctionValue<'_>) -> bool {
+    let [borrowed, read_only] = ["dereferenceable", "readonly"].map(Attribute::get_named_enum_kind_id);
+
+    let result = function.get_type().get_return_type();
+
+    let has = |parameter, attribute| function.get_enum_attribute(AttributeLoc::Param(parameter), attribute).is_some();
+
+    let mut borrows = (0..function.count_params())
+        .filter(|&parameter| has(parameter, borrowed))
+        .peekable();
+
+    result.is_some_and(|result| result.is_int_type() && result.into_int_type().get_bit_width() == 1)
+        && borrows.peek().is_some()
+        && borrows.all(|parameter| has(parameter, read_only))
+}
+
+fn calls_other_unit(instruction: InstructionValue<'_>) -> bool {
+    CallSiteValue::try_from(instruction)
+        .ok()
+        .and_then(CallSiteValue::get_called_fn_value)
+        .is_some_and(|callee| callee.count_basic_blocks() == 0 && callee.get_intrinsic_id() == 0)
 }
 
 pub(super) fn instructions<'context>(
@@ -190,6 +252,8 @@ const fn optimization_pipeline(options: CodegenOptions, link_time_optimization: 
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
+
     use bray_codegen::{CodegenOptions, CodegenTarget, DebugInformationMode, OptimizationLevel, SizePreference};
     use bray_target::NativeTarget;
     use inkwell::context::Context;
@@ -197,7 +261,9 @@ mod tests {
     use inkwell::module::{Linkage, Module};
     use inkwell::values::CallSiteValue;
 
-    use super::{LINK_TIME_PREPARATION, instructions, optimization_pipeline, optimize_for_speed};
+    use super::{
+        LINK_TIME_PREPARATION, instructions, leave_answers_to_linker, optimization_pipeline, optimize_for_speed,
+    };
     use crate::machine::LlvmTargetMachine;
 
     #[test]
@@ -265,6 +331,43 @@ mod tests {
 
         assert!(module.get_function("copy0").is_none(), "its only caller holds the body");
         assert_eq!(module.get_functions().count(), 100);
+    }
+
+    #[test]
+    fn a_comparison_of_borrows_waits_for_the_part_from_another_unit() {
+        let context = Context::create();
+
+        let fixture = |borrow: &str, body: &str| {
+            format!(
+                "declare i8 @other(ptr, ptr)
+
+                define internal i1 @is_less({borrow} %left, {borrow} %right) {{
+                    {body}
+                }}
+
+                define i1 @caller(ptr %left, ptr %right) {{
+                    %result = call i1 @is_less(ptr %left, ptr %right)
+                    ret i1 %result
+                }}"
+            )
+        };
+
+        let waiting = "%order = call i8 @other(ptr %left, ptr %right)
+            %result = icmp eq i8 %order, 2
+            ret i1 %result";
+
+        let complete = "%first = load i64, ptr %left
+            %second = load i64, ptr %right
+            %result = icmp ult i64 %first, %second
+            ret i1 %result";
+
+        let read = "ptr readonly dereferenceable(16)";
+        let written = "ptr dereferenceable(16)";
+        let waits = |borrow, body| leave_answers_to_linker(&context, &module(&context, &fixture(borrow, body)));
+
+        assert_eq!(waits(read, waiting), HashSet::from([c"is_less".to_owned()]));
+        assert_eq!(waits(read, complete), HashSet::new());
+        assert_eq!(waits(written, waiting), HashSet::new());
     }
 
     #[test]
@@ -377,8 +480,7 @@ mod tests {
     }
 
     fn optimized<'context>(context: &'context Context, ir: &str) -> Module<'context> {
-        let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "fixture");
-        let module = context.create_module_from_ir(buffer).expect("fixture IR is valid");
+        let module = module(context, ir);
         let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
         let machine = LlvmTargetMachine::create(&target).expect("native target is supported");
 
@@ -391,6 +493,12 @@ mod tests {
             .expect("the fixture optimizes");
 
         module
+    }
+
+    fn module<'context>(context: &'context Context, ir: &str) -> Module<'context> {
+        let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "fixture");
+
+        context.create_module_from_ir(buffer).expect("fixture IR is valid")
     }
 
     const fn options(optimization: OptimizationLevel, size_preference: SizePreference) -> CodegenOptions {
