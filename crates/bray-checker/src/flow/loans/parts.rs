@@ -361,28 +361,59 @@ impl Loans<'_> {
             .filter(|_| !self.parts.written(storage).any(|part| lies_within(projections, part)))
     }
 
-    /// Adds the loans of what the body copies from the parts of inputs that its declaration doesn't name, when it copies a
-    /// place behind a reference that holds the loans in `held`. `projections` start at the dereference.
-    pub(super) fn add_unnamed_behind(
+    /// Tells the parts of the inputs apart in what the body copies from a place behind a reference, as `narrow_to_part` and
+    /// `unnamed_at` do for a place in an input itself. The reference holds the loans in `held`, `projections` start at the
+    /// dereference, and `copied` has what the copy may hold.
+    pub(super) fn narrow_behind(
         &self,
         held: &DenseSet<LoanId>,
         projections: &[MirProjection],
-        into: &mut DenseSet<LoanId>,
+        copied: &mut DenseSet<LoanId>,
     ) {
-        if self.unnamed.is_empty() {
+        if !self.parts_lead_on {
             return;
         }
 
+        let mut unnamed = Vec::new();
+        let mut named = Vec::new();
+
         for place in held.iter().map(|loan| self.loan(loan).place()) {
-            // A reference to a part of what a loan borrows can lead to any of its parts.
-            let unnamed = if place.ty() == projections[0].result_type() {
-                self.unnamed_at(place.storage(), &[place.projections(), &projections[1..]].concat())
+            // The loan of a whole input has the place of the reference itself. A reference to a part of what a loan borrows
+            // can lead to any of its parts.
+            let rest = if place.ty() == projections[0].result_type() {
+                Some(&projections[1..])
             } else {
-                self.unnamed_within(place.storage(), place.projections())
+                (place.ty() == projections[0].source_type()).then_some(projections)
             };
 
-            unnamed.into_iter().for_each(|unnamed| into.insert(unnamed));
+            let (path, part) = match rest {
+                Some(rest) => {
+                    let path = [place.projections(), rest].concat();
+
+                    unnamed.extend(self.unnamed_at(place.storage(), &path));
+
+                    let part = self.parts.of_input(place.storage(), &path);
+
+                    (path, part)
+                }
+                None => {
+                    unnamed.extend(self.unnamed_within(place.storage(), place.projections()));
+
+                    (Vec::new(), None)
+                }
+            };
+
+            named.push((place.storage(), path, part));
         }
+
+        // Only when each way leads to the same part does nothing else come from the input.
+        if let Some((storage, path, Some(part))) = named.first()
+            && named.iter().all(|(_, _, other)| *other == Some(*part))
+        {
+            self.narrow_to_part(*storage, path, copied);
+        }
+
+        unnamed.into_iter().for_each(|unnamed| copied.insert(unnamed));
     }
 
     fn unnamed_of(&self, storage: MirStorageId) -> Option<LoanId> {

@@ -743,6 +743,38 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
                 reset(&mut meters.first);
             }
 
+            struct Counts { hits: &core.atomic.Atomic<usize>; misses: &core.atomic.Atomic<usize>; }
+
+            struct Cache
+            {
+                counts: Counts;
+                mut size: usize;
+
+                func hit() writes(self.counts) { add(self.counts.hits); }
+                func grow() writes(self.size) { add(self.counts.hits); }
+            }
+
+            func add(pos count: &core.atomic.Atomic<usize>) writes(count)
+            {
+                _ = core.atomic.fetch_add<usize, 0>(count, 1);
+            }
+
+            func hit(pos counts: &Counts) writes(counts.hits) { add(counts.hits); }
+            func hit_directly(pos counts: &mut Counts) writes(counts.hits)
+            {
+                _ = core.atomic.fetch_add<usize, 0>(counts.hits, 1);
+            }
+
+            func hit_through_a_local(pos counts: &Counts) writes(counts.hits)
+            {
+                let own = counts;
+                let hits = own.hits;
+
+                add(hits);
+            }
+
+            func missed(pos counts: &Counts) writes(counts.hits) { add(counts.misses); }
+
             struct Log { mut at: usize; count: &core.atomic.Atomic<usize>; }
 
             func step(pos log: &mut Log) writes(log.at) { log.at += 1; }
@@ -753,7 +785,15 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
                 step(log);
             }
         "#,
-        &["reset(&mut meters.first)"; 5],
+        &[
+            "reset(&mut meters.first)",
+            "reset(&mut meters.first)",
+            "reset(&mut meters.first)",
+            "reset(&mut meters.first)",
+            "reset(&mut meters.first)",
+            "add(self.counts.hits)",
+            "add(counts.misses)",
+        ],
     );
 }
 

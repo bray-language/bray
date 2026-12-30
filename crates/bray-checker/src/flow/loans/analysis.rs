@@ -113,6 +113,10 @@ impl<'body> LoanAnalysis<'body> {
         copied.change_sets(&mut |held| {
             self.loans.narrow_to_reference(storage, projections, held);
 
+            if self.loans.parts_lead_on {
+                self.loans.narrow_to_part(storage, projections, held);
+            }
+
             if let Some(unnamed) = unnamed {
                 held.insert(unnamed);
             }
@@ -127,7 +131,7 @@ impl<'body> LoanAnalysis<'body> {
         self.copy_from_borrowed(state, held, projections).unwrap_or_else(|| {
             let mut reached = state.reached_through(self.loans, held);
 
-            self.loans.add_unnamed_behind(&held.own, projections, &mut reached);
+            self.loans.narrow_behind(&held.own, projections, &mut reached);
 
             Held::anywhere(reached).into()
         })
