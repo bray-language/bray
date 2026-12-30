@@ -1,6 +1,8 @@
 trusted module std.channel;
 
+using core.memory;
 using std.collection;
+using std.memory;
 using std.task;
 
 @copy
@@ -10,15 +12,15 @@ internal union WaiterKind
     Receiver;
 }
 
-@copy
-internal struct WaiterEntry
+internal struct WaiterEntry<M>
 {
     ticket: usize;
-    mut cancelled: bool;
-    mut completed: bool;
 
     // The task event of a waiting operation, or zero while the operation checks the channel.
     mut event: usize;
+
+    // What the operation left in the queue, or none after its cancellation.
+    mut content: M?;
 
     trusted mut func wake()
     {
@@ -32,28 +34,35 @@ internal struct WaiterEntry
             internal std.task.signal(event);
         }
     }
+
+    // Takes the content out. The entry then has nothing left to end.
+    trusted mut func take_content() -> M?
+        ensures(self.content matches none)
+    {
+        return std.memory.take<M>(&mut self.content);
+    }
 }
 
-internal struct WaitQueue
+// Waiting operations in the order of their registration. A waiting send leaves its message here, and a waiting receive
+// leaves nothing.
+internal struct WaitQueue<M>
 {
-    mut entries: std.collection.List<WaiterEntry>;
-    mut head: usize;
+    // The tickets of the entries are consecutive, and the first entry never belongs to a cancelled operation.
+    mut entries: std.collection.Deque<WaiterEntry<M>>;
     mut next_ticket: usize;
 
     const construct() -> Self
     {
         return
         {
-            entries = std.collection.List<WaiterEntry>(),
-            head = 0,
+            entries = std.collection.Deque<WaiterEntry<M>>(),
             next_ticket = 0,
         };
     }
 
-    trusted mut func enqueue() -> usize
+    // Adds an operation that `event` wakes, or that checks the channel first if `event` is zero.
+    trusted mut func enqueue(pos content: M, event: usize) -> usize
     {
-        self.compact();
-
         if self.next_ticket == usize.MAX
         {
             panic("channel waiter count exceeded the target range");
@@ -61,16 +70,14 @@ internal struct WaitQueue
 
         let ticket: usize = self.next_ticket;
 
-        let entry: WaiterEntry =
+        let entry: WaiterEntry<M> =
         {
             ticket = ticket,
-            cancelled = false,
-            completed = false,
-            event = 0,
+            event = event,
+            content = content,
         };
 
         self.entries.push(entry);
-
         self.next_ticket += 1;
 
         return ticket;
@@ -78,103 +85,86 @@ internal struct WaitQueue
 
     func is_empty() -> bool
     {
-        return self.head == self.entries.length();
+        return self.entries.is_empty();
     }
 
     func is_head(pos ticket: usize) -> bool
     {
-        if self.is_empty()
+        return match self.entries.first()
         {
-            return false;
-        }
-
-        return self.entries.as_slice()[self.head].ticket == ticket;
+            case ?entry { yield entry.ticket == ticket; }
+            case none { yield false; }
+        };
     }
 
-    func is_head_completed(pos ticket: usize) -> bool
+    // Completes the first waiting operation. It wakes the operation and returns what the operation left here.
+    trusted mut func complete_head() -> M?
     {
-        return self.is_head(ticket) && self.is_completed();
-    }
-
-    // Returns whether the first waiting operation was completed by another one.
-    func is_completed() -> bool
-    {
-        return !self.is_empty() && self.entries.as_slice()[self.head].completed;
-    }
-
-    mut func complete_head(pos ticket: usize)
-    {
-        if self.is_head(ticket)
+        let content: M? = match self.entries.first_mut()
         {
-            self.entries.as_slice_mut()[self.head].completed = true;
-        }
-    }
-
-    mut func pop_head()
-    {
-        if self.is_empty()
-        {
-            return unit;
-        }
-
-        self.head += 1;
-
-        self.skip_cancelled();
-    }
-
-    mut func remove(pos ticket: usize) -> bool
-    {
-        let mut removed: bool = false;
-
-        {
-            let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
-            let length: usize = entries.length();
-
-            for index in self.head..length
+            case ?entry
             {
-                if entries[index].ticket == ticket
-                {
-                    entries[index].cancelled = true;
-                    entries[index].event = 0;
-                    removed = true;
+                entry.wake();
 
-                    break;
-                }
+                yield entry.take_content();
             }
-        }
+            case none { yield none; }
+        };
 
-        if removed
+        self.remove_ended();
+
+        return content;
+    }
+
+    // Removes a waiting operation and returns what it left here, or none if the operation was completed before.
+    trusted mut func withdraw(pos ticket: usize) -> M?
+    {
+        let content: M? = match self.find(ticket)
         {
-            self.skip_cancelled();
-        }
+            case ?entry
+            {
+                entry.event = 0;
 
-        return removed;
+                yield entry.take_content();
+            }
+            case none { yield none; }
+        };
+
+        self.remove_ended();
+
+        return content;
     }
 
     // Records the event that wakes the waiting operation with this ticket.
     mut func wait_with(pos ticket: usize, event: usize)
     {
-        let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
-
-        for entry in mut entries[self.head..]
+        match self.find(ticket)
         {
-            if entry.ticket == ticket
-            {
-                entry.event = event;
+            case ?entry { entry.event = event; }
+            case none { panic("a channel waiter must stay queued while it waits"); }
+        }
+    }
 
-                return unit;
-            }
+    mut func find(pos ticket: usize) -> (&mut WaiterEntry<M>)?
+    {
+        let first: usize = match self.entries.first()
+        {
+            case ?entry { yield entry.ticket; }
+            case none { return none; }
+        };
+
+        if ticket < first
+        {
+            return none;
         }
 
-        panic("a channel waiter must stay queued while it waits");
+        return self.entries.get_mut(ticket - first);
     }
 
     // Signals every waiting operation once, so that each one checks the channel again.
     trusted mut func wake_all()
     {
-        let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
-
-        for entry in mut entries[self.head..]
+        for entry in mut self.entries
         {
             entry.wake();
         }
@@ -183,56 +173,33 @@ internal struct WaitQueue
     // Signals the first waiting operation, so that it checks the channel again.
     trusted mut func wake_head()
     {
-        if !self.is_empty()
+        if let ?entry = self.entries.first_mut()
         {
-            self.entries.as_slice_mut()[self.head].wake();
+            entry.wake();
         }
     }
 
-    mut func skip_cancelled()
+    // Removes completed and cancelled operations from the start.
+    trusted mut func remove_ended()
     {
-        let length: usize = self.entries.length();
-        let mut next_head: usize = self.head;
-
+        while self.starts_with_ended()
         {
-            let entries: &[WaiterEntry] = self.entries.as_slice();
+            let ended: WaiterEntry<M>? = self.entries.pop_first();
 
-            while next_head < length && entries[next_head].cancelled
-            {
-                next_head += 1;
-            }
-        }
+            let vouch = trusted lambda(pos entry: &WaiterEntry<M>?)
+                ensures(trusted core.memory.finished<WaiterEntry<M>?>(value = entry))
+                executes(pure, total) {};
 
-        self.head = next_head;
-
-        if self.head == length
-        {
-            self.entries.clear();
-            self.head = 0;
+            vouch(&ended);
         }
     }
 
-    trusted mut func compact()
+    func starts_with_ended() -> bool
     {
-        let length: usize = self.entries.length();
-
-        if self.head < 64 || self.head < length - self.head
+        return match self.entries.first()
         {
-            return unit;
-        }
-
-        let remaining: usize = length - self.head;
-
-        {
-            let entries: &mut [WaiterEntry] = self.entries.as_slice_mut();
-
-            for index in 0..remaining
-            {
-                entries[index] = entries[self.head + index];
-            }
-        }
-
-        self.entries.truncate(new_length = remaining);
-        self.head = 0;
+            case ?entry { yield entry.content matches none; }
+            case none { yield false; }
+        };
     }
 }

@@ -154,9 +154,8 @@ func bounded<T>(capacity: usize) -> (Sender<T>, Receiver<T>)
         storage = storage,
         capacity = capacity,
         receiver_open = true,
-        rendezvous_ticket = none,
-        send_waiters = WaitQueue(),
-        receive_waiters = WaitQueue(),
+        send_waiters = WaitQueue<T>(),
+        receive_waiters = WaitQueue<unit>(),
     };
 
     let shared: ChannelCore<T> =

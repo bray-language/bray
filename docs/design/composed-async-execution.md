@@ -78,11 +78,16 @@ of a task wakes other threads only if one of them waits for that task or for a f
 A failed start for a blocked worker rolls back and leaves the pool open, because the blocked worker continues when its
 operation ends. A failed start for the first demand closes worker admission, because movable tasks would have no thread.
 
-Async operations suspend their task rather than block its thread. A channel operation that can finish at once never
-enters a queue. Any other one records a task event with its queued waiter. A message that comes or goes signals the
-first waiter of each queue that can continue, and a waiter that leaves its queue signals the next one. The end of a
-channel or of a waiting operation signals every waiter, so that each one checks again. Standard-library operations that
-wait for the operating system or another thread announce the blocking call themselves, so calling code needs no clause.
+Async operations suspend their task rather than block its thread. Standard-library operations that wait for the
+operating system or another thread announce the blocking call themselves, so calling code needs no clause.
+
+A channel operation that can finish at once never enters a queue. Any other one records a task event with its queued
+waiter. A waiting send leaves its message in the queue. The receive that frees a slot moves the first of these messages
+into it, or takes the message itself when the channel has no slots, and then signals the sender. A sender thus needs no
+turn before its message is sent, and the queue empties as fast as the receiver works. A waiting receive takes its
+message itself. An arriving message signals only the first one, and a receive that leaves the queue signals the next.
+The end of the receiver signals every waiting send, which takes its message back. The end of the last sender signals the
+first waiting receive.
 
 ## Host roots and reentry
 

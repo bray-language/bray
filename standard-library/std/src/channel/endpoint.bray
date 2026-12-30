@@ -56,6 +56,8 @@ struct Sender<T>
     }
 
     /// Sends a message, and waits until the channel has room for it.
+    ///
+    /// A receiver can already have taken the message when a send that waits is cancelled.
     async func send(pos value: T) -> Result<unit, SendError<T>>
     {
         // Most messages find room, so that they need no place in the queue.
@@ -67,7 +69,7 @@ struct Sender<T>
         };
     }
 
-    // Waits in the queue of the senders until the channel has room for the message.
+    // Waits in the queue of the senders until a receive makes room for the message or takes it.
     internal async func wait_to_send(pos value: T) -> Result<unit, SendError<T>>
     {
         let owner: &std.channel.owner.Owner<T> = &self.owner;
@@ -79,112 +81,59 @@ struct Sender<T>
         authorize(&owner.instance);
 
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(owner);
-        let mut pending: PendingValue<T> = PendingValue<T>(value);
 
         // The event ends after the registration, which takes it out of the queue first.
-        let mut event: std.task.TaskEvent? = none;
+        let event: std.task.TaskEvent = internal std.task.event();
 
-        let mut registration: WaitRegistration<T> = trusted internal register_waiter<T>(shared, WaiterKind.Sender);
-
-        while true
+        let mut registration: WaitRegistration<T> =
         {
-            let waiting: bool =
+            let mut pending: PendingValue<T> = PendingValue<T>(value);
+            let mut state = shared.state.lock();
+            let channel: &mut ChannelState<T> = state.get_mut();
+
+            let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
+                ensures(trusted std.channel.owner.valid(marker))
+                executes(pure, total) {};
+
+            authorize_state(&channel.instance);
+
+            if !channel.receiver_open
             {
-                let mut state = shared.state.lock();
-                let channel: &mut ChannelState<T> = state.get_mut();
-
-                let authorize_state = trusted lambda(pos marker: &std.channel.owner.Marker)
-                    ensures(trusted std.channel.owner.valid(marker))
-                    executes(pure, total) {};
-
-                authorize_state(&channel.instance);
-
-                if !channel.receiver_open
-                {
-                    let closed_message: T = if channel.rendezvous_belongs_to(registration.ticket)
-                    {
-                        yield trusted channel.take_committed_rendezvous(registration.ticket);
-                    }
-                    else
-                    {
-                        _ = channel.send_waiters.remove(registration.ticket);
-
-                        yield pending.take();
-                    };
-
-                    registration.complete();
-
-                    let closed_failure: SendError<T> = .Closed(closed_message);
-
-                    channel.wake_waiters();
-
-                    return Error(closed_failure);
-                }
-
-                if channel.capacity == 0 && channel.send_waiters.is_head_completed(registration.ticket)
-                {
-                    // A receiver completes a rendezvous only after an earlier pass stored the message.
-                    assert(pending.storage.is_absent(), "a completed rendezvous left its message pending");
-
-                    channel.send_waiters.pop_head();
-                    registration.complete();
-
-                    channel.wake_next();
-
-                    return Ok(unit);
-                }
-
-                if channel.send_waiters.is_head(registration.ticket) && channel.send_can_commit()
-                {
-                    trusted channel.store_message(&mut pending);
-
-                    if channel.capacity == 0
-                    {
-                        channel.rendezvous_ticket = registration.ticket;
-                    }
-                    else
-                    {
-                        channel.send_waiters.pop_head();
-                        registration.complete();
-
-                        channel.wake_next();
-
-                        return Ok(unit);
-                    }
-
-                    channel.wake_next();
-                }
-
-                let mut recorded: bool = false;
-
-                if let ?prepared = event
-                {
-                    channel.send_waiters.wait_with(registration.ticket, event = prepared.value);
-                    recorded = true;
-                }
-
-                yield recorded;
-            };
-
-            if waiting
-            {
-                if let ?prepared = event
-                {
-                    await trusted internal wait_for_change<T>(shared, &prepared);
-                }
-
-                event = none;
+                return Error(.Closed(pending.take()));
             }
-            else
+
+            // A receive can have made room in the meantime. Without slots, only a receive takes the message.
+            if channel.capacity != 0 && channel.send_waiters.is_empty() && channel.has_room()
             {
-                event = internal std.task.event();
+                trusted channel.store_message(&mut pending);
+
+                return Ok(unit);
             }
-        }
 
-        let unreachable_message: T = pending.take();
-        let unreachable_failure: SendError<T> = .Closed(unreachable_message);
+            let ticket: usize = channel.send_waiters.enqueue(pending.take(), event = event.value);
 
-        return Error(unreachable_failure);
+            // Without slots, a waiting receive can take the message right away.
+            channel.receive_waiters.wake_head();
+
+            yield trusted internal registered<T>(shared, ticket = ticket, kind = WaiterKind.Sender);
+        };
+
+        // Only a receive that took the message and the end of the receiver signal the event.
+        await internal std.task.wait(&event);
+
+        let unsent: T? = trusted internal withdraw_waiter<T>(
+            shared,
+            ticket = registration.ticket,
+            kind = WaiterKind.Sender
+        );
+
+        registration.complete();
+
+        return match consume unsent
+        {
+            case ?message { yield Error(.Closed(message)); }
+            case none { yield Ok(unit); }
+        };
     }
 
     /// Sends a message if the channel has room for it right now.
@@ -223,7 +172,7 @@ struct Sender<T>
 
         let may_store: bool = channel.capacity != 0 || hands_over;
 
-        if !may_store || !channel.send_waiters.is_empty() || !channel.send_can_commit()
+        if !may_store || !channel.send_waiters.is_empty() || !channel.has_room()
         {
             let full_failure: SendNowError<T> = .Full(pending.take());
 
@@ -231,7 +180,6 @@ struct Sender<T>
         }
 
         trusted channel.store_message(&mut pending);
-        channel.wake_next();
 
         return Ok(unit);
     }
@@ -316,9 +264,9 @@ struct Receiver<T>
         let shared: &ChannelCore<T> = trusted internal channel_core<T>(owner);
 
         // The event ends after the registration, which takes it out of the queue first.
-        let mut event: std.task.TaskEvent? = none;
+        let mut event: std.task.TaskEvent? = internal std.task.event();
 
-        let mut registration: WaitRegistration<T> = trusted internal register_waiter<T>(shared, WaiterKind.Receiver);
+        let mut registration: WaitRegistration<T> = trusted internal register_receive<T>(shared);
 
         while true
         {
@@ -333,24 +281,22 @@ struct Receiver<T>
 
                 authorize_state(&channel.instance);
 
-                if channel.receive_waiters.is_head(registration.ticket) && channel.storage.occupancy.count > 0
+                if channel.receive_waiters.is_head(registration.ticket) && channel.has_message()
                 {
                     registration.complete();
-                    channel.receive_waiters.pop_head();
 
-                    let message: T = trusted channel.take_received_message();
+                    _ = channel.receive_waiters.withdraw(registration.ticket);
 
-                    channel.wake_next();
-
-                    return message;
+                    return trusted channel.take_message();
                 }
 
                 if channel.receive_waiters.is_head(registration.ticket) && internal all_senders_closed<T>(shared)
                 {
-                    channel.receive_waiters.pop_head();
                     registration.complete();
 
-                    channel.wake_waiters();
+                    _ = channel.receive_waiters.withdraw(registration.ticket);
+
+                    channel.receive_waiters.wake_head();
 
                     return none;
                 }
@@ -370,7 +316,7 @@ struct Receiver<T>
             {
                 if let ?prepared = event
                 {
-                    await trusted internal wait_for_change<T>(shared, &prepared);
+                    await internal std.task.wait(&prepared);
                 }
 
                 event = none;
@@ -403,16 +349,12 @@ struct Receiver<T>
 
         authorize_state(&channel.instance);
 
-        if !channel.receive_waiters.is_empty() || channel.storage.occupancy.count == 0
+        if !channel.receive_waiters.is_empty() || !channel.has_message()
         {
             return none;
         }
 
-        let message: T = trusted channel.take_received_message();
-
-        channel.wake_next();
-
-        return message;
+        return trusted channel.take_message();
     }
 
     /// Returns whether no message can come anymore, because all senders ended and every message was received.
