@@ -89,7 +89,7 @@ impl Compilation {
             return self
                 .codegen_trait_self(
                     context,
-                    requirement.subject(),
+                    requirement,
                     instance.substitution(),
                     instance.implementation_witnesses(),
                     cancellation,
@@ -123,19 +123,31 @@ impl Compilation {
         contextual_self_substitution(values, context, subject, []).map(Some)
     }
 
-    /// Returns the substitution that replaces the `Self` of a trait by the type that implements it. `member` has the
-    /// generic arguments of the trait and of the member that is used, and `available` has the implementations that the
-    /// code of the member knows.
+    /// Returns the substitution that replaces the `Self` of a trait by the type that implements it. `implemented` is what
+    /// the implementation is for, `member` has the generic arguments of the trait and of the member that is used, and
+    /// `available` has the implementations that the code of the member knows.
     pub(in crate::compilation::product) fn codegen_trait_self(
         &self,
         context: SelfTypeContext,
-        subject: TypeId,
+        implemented: ImplementationRequirementKey,
         member: Option<GenericSubstitutionId>,
         available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<GenericSubstitutionId, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
-        let mut contextual_self = contextual_self_substitution(values, context, subject, [])?;
+        let subject = implemented.subject();
+        let application = values.trait_application_data(implemented.trait_application());
+
+        // The implementation already says what satisfies the conditions about the parameters of its trait.
+        let mut choices = values
+            .generic_substitution_data(application.substitution())
+            .choices()
+            .iter()
+            .filter(|choice| choice.constraint().declaration() == contextual_owner(context))
+            .cloned()
+            .collect::<Vec<_>>();
+
+        let mut contextual_self = contextual_self_substitution(values, context, subject, choices.iter().cloned())?;
 
         // A type that names `Self` in the trait can need the implementation of the trait itself.
         let mut pending = Vec::from_iter(self.trait_self_constraint(contextual_owner(context), cancellation)?);
@@ -168,7 +180,7 @@ impl Compilation {
             }
         }
 
-        let mut choices = Vec::new();
+        pending.retain(|(constraint, _)| choices.iter().all(|choice| choice.constraint() != constraint));
 
         // A condition can name a type that another condition is about, so a new choice can complete the others.
         loop {

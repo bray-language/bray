@@ -118,7 +118,7 @@ impl Compilation {
 
             let contextual_self = self.codegen_trait_self(
                 SelfTypeContext::Trait(definition),
-                requirement.subject(),
+                requirement,
                 Some(substitution),
                 &available,
                 cancellation,
@@ -883,6 +883,81 @@ mod tests {
             crate::BuildConfiguration::Release,
         ] {
             reachability_for_compilation(&consumer, configuration.codegen_options());
+        }
+    }
+
+    #[test]
+    fn a_type_with_the_self_and_a_parameter_of_a_trait_keeps_what_both_implement() {
+        // `Target` counts the condition about `Copyable`, which no implementation satisfies, and only the library knows
+        // how `u32` and `Sum` have what `Shown` takes.
+        for (own, shown) in [
+            ("U: Named", "U: Named"),
+            ("U: Copyable, Self: Named", "D: Target<U>, U: Copyable"),
+        ] {
+            let library = format!(
+                r#"
+                    module templates;
+
+                    trait Named {{ func name() -> u32; }}
+
+                    trait Target<U>
+                        with({own})
+                    {{
+                        mut func write<Value>(pos value: &Value)
+                            with(Value: Shown<Self, U>)
+                        {{
+                            value.show(&mut self);
+                        }}
+                    }}
+
+                    trait Shown<D, U>
+                        with({shown})
+                    {{
+                        func show(pos to: &mut D);
+                    }}
+
+                    internal struct Sum {{ mut total: u32; }}
+                    internal struct Item {{ number: u32; }}
+
+                    impl NumberNamed = u32(Named) {{ func name() -> u32 {{ return 5; }} }}
+                    impl SumNamed = Sum(Named) {{ func name() -> u32 {{ return 6; }} }}
+                    impl SumTarget = Sum(Target<u32>) {{}}
+
+                    impl ItemShown = Item(Shown<D, U>)
+                        with({shown})
+                    {{
+                        func show(pos to: &mut D) {{ _ = to; }}
+                    }}
+
+                    func count()
+                    {{
+                        let mut sum: Sum = {{ total = 0 }};
+
+                        sum.write(&Item {{ number = 3 }});
+                    }}
+                "#
+            );
+
+            let consumer = imported_consumer(
+                &library,
+                r#"
+                    module app;
+
+                    using example.dependency.templates.count;
+
+                    func main()
+                    {
+                        example.dependency.templates.count();
+                    }
+                "#,
+            );
+
+            for configuration in [
+                crate::BuildConfiguration::Development,
+                crate::BuildConfiguration::Release,
+            ] {
+                reachability_for_compilation(&consumer, configuration.codegen_options());
+            }
         }
     }
 

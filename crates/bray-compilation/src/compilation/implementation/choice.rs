@@ -291,8 +291,8 @@ impl Compilation {
         Ok(None)
     }
 
-    /// Returns what a trait itself says about its `Self`, that it implements the trait. It counts as a constraint after
-    /// those that the trait states. Other declarations have none.
+    /// Returns what a trait itself says about its `Self`, that it implements the trait. It has the last position, which no
+    /// constraint that the trait states can have. Other declarations have none.
     pub(in crate::compilation) fn trait_self_constraint(
         &self,
         declaration: GenericOwnerId,
@@ -319,11 +319,8 @@ impl Compilation {
             .intern_type(TypeData::ContextualSelf(context))
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let stated = self.constraint_requirements(declaration, identity, cancellation)?.value().len();
-        let position = u32::try_from(stated).expect("the constraints of a declaration fit their positions");
-
         Ok(Some((
-            ConstraintReference::new(declaration, position),
+            ConstraintReference::new(declaration, u32::MAX),
             ImplementationRequirementKey::new(subject, application),
         )))
     }
