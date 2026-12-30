@@ -119,7 +119,7 @@ impl CodegenMappings {
         &self.types
     }
 
-    /// Returns instance-local substitutions in canonical instance and template order.
+    /// Returns instance-local substitutions in canonical template and instance order.
     pub fn instance_types(&self) -> &[CodegenInstanceTypeMapping] {
         &self.instance_types
     }
@@ -213,11 +213,11 @@ impl CodegenMappings {
 
     /// Returns the demanded mapping for a type as interpreted by one concrete MIR instance.
     pub fn instance_ty(&self, instance: &CodegenInstanceKey, ty: TypeId) -> Option<&CodegenTypeMapping> {
-        let key = (instance, ty);
+        let key = (ty, instance);
 
         let concrete = self
             .instance_types
-            .binary_search_by(|mapping| (mapping.instance(), mapping.template()).cmp(&key))
+            .binary_search_by(|mapping| (mapping.template(), mapping.instance()).cmp(&key))
             .ok()
             .and_then(|index| self.instance_types.get(index))
             .map(CodegenInstanceTypeMapping::concrete)

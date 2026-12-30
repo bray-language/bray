@@ -1,12 +1,13 @@
 //! Removes checks for failures that can't have happened.
 
+use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use bray_codegen::{CodegenFailure, CodegenMappings, CodegenTarget};
 use inkwell::IntPredicate;
 use inkwell::attributes::{Attribute, AttributeLoc};
 use inkwell::basic_block::BasicBlock;
-use inkwell::context::Context;
+use inkwell::context::{Context, ContextRef};
 use inkwell::llvm_sys::core::LLVMGetSwitchCaseValue;
 use inkwell::module::Module;
 use inkwell::types::BasicTypeEnum;
@@ -16,7 +17,6 @@ use inkwell::values::{
 };
 
 use super::arm::{Branch, branch, called_function, int_operand, operand};
-use super::choice::Predecessors;
 use crate::native::run_outcome_type;
 use crate::translation::{assume_empty_outcome, functions_with_outcome};
 
@@ -39,17 +39,30 @@ pub(super) fn settle_outcomes<'context>(
 ) -> Result<(), CodegenFailure> {
     let outcome_type = run_outcome_type(context, target).into();
 
+    let received = functions_with_outcome(module, mappings).collect::<HashMap<_, _>>();
+
     for function in module.get_functions() {
-        for outcome in local_outcomes(function, outcome_type) {
-            if let Some(states) = OutcomeStates::of(function, outcome, State::Unknown) {
-                states.replace_known_loads();
+        let Some(entry) = function.get_first_basic_block() else {
+            continue;
+        };
+
+        let blocks = OnceCell::new();
+        let blocks = || blocks.get_or_init(|| Blocks::starting_at(entry));
+
+        for outcome in local_outcomes(entry, outcome_type) {
+            let Some(accesses) = accesses(outcome) else {
+                continue;
+            };
+
+            if accesses.values().any(|access| access.loads()) {
+                OutcomeStates::of(blocks(), &accesses, State::Unknown).replace_known_loads();
             }
         }
-    }
 
-    for (function, outcome) in functions_with_outcome(module, mappings) {
-        if function.count_basic_blocks() > 0 {
-            settle_outcome(module, function, outcome)?;
+        if let Some(outcome) = received.get(&function)
+            && let Some(accesses) = accesses(*outcome)
+        {
+            settle_received(module, blocks(), *outcome, &accesses)?;
         }
     }
 
@@ -88,20 +101,19 @@ fn share_outcome(function: FunctionValue<'_>) {
     }
 }
 
-fn settle_outcome<'context>(
+/// Settles the outcome that a function receives from its caller, which is empty when the function starts.
+fn settle_received<'context>(
     module: &Module<'context>,
-    function: FunctionValue<'context>,
+    blocks: &Blocks<'context>,
     outcome: PointerValue<'context>,
+    accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
 ) -> Result<(), CodegenFailure> {
-    let empty = State::Is(module.get_context().i32_type().const_zero());
-
-    let Some(states) = OutcomeStates::of(function, outcome, empty) else {
-        return Ok(());
-    };
+    let context = module.get_context();
+    let states = OutcomeStates::of(blocks, accesses, State::empty(&context));
 
     states.replace_known_loads();
 
-    let builder = module.get_context().create_builder();
+    let builder = context.create_builder();
 
     for block in states.last_empty_blocks() {
         builder.position_before(&terminator(block));
@@ -113,13 +125,11 @@ fn settle_outcome<'context>(
 
 /// Returns the outcomes that a function has storage of its own for.
 fn local_outcomes<'context>(
-    function: FunctionValue<'context>,
+    entry: BasicBlock<'context>,
     outcome_type: BasicTypeEnum<'context>,
 ) -> Vec<PointerValue<'context>> {
-    function
-        .get_first_basic_block()
-        .into_iter()
-        .flat_map(|entry| entry.get_instructions())
+    entry
+        .get_instructions()
         .filter(|instruction| {
             instruction.get_opcode() == InstructionOpcode::Alloca
                 && instruction.get_allocated_type() == Ok(outcome_type)
@@ -138,6 +148,12 @@ enum Access<'context> {
     CanFill,
 }
 
+impl Access<'_> {
+    fn loads(self) -> bool {
+        matches!(self, Self::Reads | Self::States)
+    }
+}
+
 /// What is known about the state of an outcome at one point of a function.
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum State<'context> {
@@ -147,6 +163,10 @@ enum State<'context> {
 }
 
 impl<'context> State<'context> {
+    fn empty(context: &ContextRef<'context>) -> Self {
+        Self::Is(context.i32_type().const_zero())
+    }
+
     fn after(self, instruction: InstructionValue<'context>, access: Access<'context>, empty: Self) -> Self {
         match (access, self) {
             (Access::States, _) => empty,
@@ -175,8 +195,8 @@ impl<'context> State<'context> {
 /// Returns the instructions that access the state, or `None` if the function doesn't only use the outcome directly.
 fn accesses<'context>(
     outcome: PointerValue<'context>,
-    empty: IntValue<'context>,
 ) -> Option<HashMap<InstructionValue<'context>, Access<'context>>> {
+    let empty = outcome.get_type().get_context().i32_type().const_zero();
     let mut accesses = HashMap::new();
     let mut pending = vec![(outcome, Some(0))];
 
@@ -219,132 +239,180 @@ fn accesses<'context>(
     Some(accesses)
 }
 
-/// What is known about the state of an outcome throughout a function.
-struct OutcomeStates<'context> {
-    function: FunctionValue<'context>,
-    empty: State<'context>,
-    /// The instructions that access the state, in the order in which their block runs them.
-    accesses: HashMap<BasicBlock<'context>, Vec<(InstructionValue<'context>, Access<'context>)>>,
-    predecessors: Predecessors<'context>,
-    /// What is known at the start of each block that the function can reach.
-    starts: HashMap<BasicBlock<'context>, State<'context>>,
+/// The blocks that a function can reach. Each has a position after the blocks that lead to it unless a loop does.
+struct Blocks<'context> {
+    order: Vec<BasicBlock<'context>>,
+    positions: HashMap<BasicBlock<'context>, usize>,
+    /// The positions of the blocks that can run after each block, once for each branch.
+    successors: Vec<Vec<usize>>,
+    /// The blocks that lead to each block, with the index of the branch among their successors.
+    predecessors: Vec<Vec<(usize, usize)>>,
 }
 
-impl<'context> OutcomeStates<'context> {
-    /// Follows the outcome from its state at the start of the function. Returns `None` if the function doesn't only use
-    /// it directly.
-    fn of(function: FunctionValue<'context>, outcome: PointerValue<'context>, start: State<'context>) -> Option<Self> {
-        let entry = function.get_first_basic_block().expect("the function has a body");
-        let zero = function.get_type().get_context().i32_type().const_zero();
+impl<'context> Blocks<'context> {
+    fn starting_at(entry: BasicBlock<'context>) -> Self {
+        let order = in_execution_order(entry);
+        let positions = order.iter().copied().zip(0..).collect::<HashMap<_, _>>();
 
+        let successors = order
+            .iter()
+            .map(|block| successors(*block).map(|successor| positions[&successor]).collect())
+            .collect::<Vec<Vec<_>>>();
+
+        let mut predecessors = vec![Vec::new(); order.len()];
+
+        for (position, successors) in successors.iter().enumerate() {
+            for (branch, successor) in successors.iter().enumerate() {
+                predecessors[*successor].push((position, branch));
+            }
+        }
+
+        Self { order, positions, successors, predecessors }
+    }
+}
+
+/// What is known about the state of an outcome throughout a function.
+struct OutcomeStates<'blocks, 'context> {
+    blocks: &'blocks Blocks<'context>,
+    empty: State<'context>,
+    /// The instructions that access the state, by the position of their block and in the order in which it runs them.
+    accesses: HashMap<usize, Vec<(InstructionValue<'context>, Access<'context>)>>,
+    /// What is known in each block, by its position. Only a block that wasn't followed yet has no entry.
+    known: Vec<Option<BlockStates<'context>>>,
+}
+
+/// What is known about the state of an outcome in one block.
+struct BlockStates<'context> {
+    start: State<'context>,
+    end: State<'context>,
+    /// What is known when the block continues with each of its successors.
+    continued: Vec<State<'context>>,
+}
+
+impl<'blocks, 'context> OutcomeStates<'blocks, 'context> {
+    /// Follows the outcome from its state at the start of the function.
+    fn of(
+        blocks: &'blocks Blocks<'context>,
+        accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
+        start: State<'context>,
+    ) -> Self {
         let mut states = Self {
-            function,
-            empty: State::Is(zero),
-            accesses: in_blocks(&accesses(outcome, zero)?),
-            predecessors: Predecessors::of(function),
-            starts: HashMap::from([(entry, start)]),
+            blocks,
+            empty: State::empty(&blocks.order[0].get_context()),
+            accesses: in_blocks(accesses, blocks),
+            known: blocks.order.iter().map(|_| None).collect(),
         };
 
-        let order = in_execution_order(entry);
-
-        let positions = order
-            .iter()
-            .zip(0..)
-            .map(|(block, position)| (*block, position))
-            .collect::<HashMap<_, usize>>();
+        states.known[0] = Some(states.following(0, start));
 
         let mut pending = BTreeSet::from([0]);
 
         // A block runs after the blocks before it unless a loop repeats it, so most states are final when they are used.
         while let Some(position) = pending.pop_first() {
-            for successor in successors(order[position]) {
-                if states.update(successor) {
-                    pending.insert(positions[&successor]);
+            for successor in &blocks.successors[position] {
+                if states.update(*successor) {
+                    pending.insert(*successor);
                 }
             }
         }
 
-        Some(states)
+        states
     }
 
-    /// Finds out again what is known at the start of a block, and returns whether that has changed.
-    fn update(&mut self, block: BasicBlock<'context>) -> bool {
-        let known = self.starts.get(&block).copied();
-        let state = self.joined(block);
+    /// Finds out again what is known in a block, and returns whether that has changed.
+    fn update(&mut self, position: usize) -> bool {
+        let known = self.known[position].as_ref().map(|known| known.start);
+        let state = self.joined(position);
 
         // Only a loop can change what several paths have in common. It then has to get less, so that this ends.
         let state = match known {
             Some(known)
                 if known != state
                     && state.certainty() >= known.certainty()
-                    && self.predecessors.leading_to(block).len() > 1 =>
+                    && self.blocks.predecessors[position].len() > 1 =>
             {
                 State::Unknown
             }
             _ => state,
         };
 
-        self.starts.insert(block, state);
+        if known == Some(state) {
+            return false;
+        }
 
-        known != Some(state)
+        self.known[position] = Some(self.following(position, state));
+
+        true
     }
 
     /// Returns what is known after all blocks that continue with a block.
-    fn joined(&self, block: BasicBlock<'context>) -> State<'context> {
-        let mut states = self
-            .predecessors
-            .leading_to(block)
+    fn joined(&self, position: usize) -> State<'context> {
+        let mut states = self.blocks.predecessors[position]
             .iter()
-            .filter(|before| self.starts.contains_key(before))
-            .flat_map(|before| self.continued(*before).filter(|(successor, _)| *successor == block))
-            .map(|(_, state)| state);
+            .filter_map(|(before, branch)| Some(self.known[*before].as_ref()?.continued[*branch]));
 
         let first = states.next().expect("a block that runs has a block before it");
 
-        if states.all(|state| state == first) && !is_merged_in(first, block) {
+        if states.all(|state| state == first) && !is_merged_in(first, self.blocks.order[position]) {
             first
         } else {
-            self.merged(block)
+            self.merged(position)
         }
     }
 
     /// Returns the value that merges the states of all blocks that continue with a block.
-    fn merged(&self, block: BasicBlock<'context>) -> State<'context> {
-        block
+    fn merged(&self, position: usize) -> State<'context> {
+        self.blocks.order[position]
             .get_instructions()
             .map_while(|instruction| PhiValue::try_from(instruction).ok())
             .find(|phi| {
-                phi.get_incomings()
-                    .filter(|(_, before)| self.starts.contains_key(before))
-                    .all(|(value, before)| {
-                        // LLVM can also merge the loaded value where its test tells which constant it is.
-                        self.end(before).is(value)
-                            || self
-                                .continued(before)
-                                .filter(|(successor, _)| *successor == block)
-                                .all(|(_, state)| state.is(value))
-                    })
+                phi.get_incomings().all(|(value, before)| {
+                    let before = self.blocks.positions.get(&before).copied();
+
+                    let Some((before, known)) = before.and_then(|before| Some((before, self.known[before].as_ref()?)))
+                    else {
+                        return true;
+                    };
+
+                    // LLVM can also merge the loaded value where its test tells which constant it is.
+                    known.end.is(value)
+                        || self.blocks.successors[before]
+                            .iter()
+                            .zip(&known.continued)
+                            .filter(|(successor, _)| **successor == position)
+                            .all(|(_, state)| state.is(value))
+                })
             })
             .map_or(State::Unknown, |phi| State::Is(phi.as_basic_value().into_int_value()))
     }
 
-    /// Returns the blocks that can run after a block, with what is known at their start.
-    fn continued(&self, block: BasicBlock<'context>) -> impl Iterator<Item = (BasicBlock<'context>, State<'context>)> {
-        let end = self.end(block);
+    /// Returns what is known in a block that starts with a state.
+    fn following(&self, position: usize, start: State<'context>) -> BlockStates<'context> {
+        let end = self
+            .accesses
+            .get(&position)
+            .into_iter()
+            .flatten()
+            .fold(start, |state, (instruction, access)| {
+                state.after(*instruction, *access, self.empty)
+            });
 
         let tested = match end {
-            State::Is(state) => tested_states(block, state),
+            State::Is(state) => tested_states(self.blocks.order[position], state),
             State::Unknown => Vec::new(),
         };
 
-        successors(block).map(move |successor| {
-            let state = tested
-                .iter()
-                .find(|(tested, _)| *tested == successor)
-                .map_or(end, |(_, state)| State::Is(*state));
+        let continued = self.blocks.successors[position]
+            .iter()
+            .map(|successor| {
+                tested
+                    .iter()
+                    .find(|(tested, _)| *tested == self.blocks.order[*successor])
+                    .map_or(end, |(_, state)| State::Is(*state))
+            })
+            .collect();
 
-            (successor, state)
-        })
+        BlockStates { start, end, continued }
     }
 
     /// Puts the constants in place of the loads that always give them.
@@ -362,10 +430,8 @@ impl<'context> OutcomeStates<'context> {
     fn settled_loads(&self) -> Vec<(InstructionValue<'context>, IntValue<'context>)> {
         let mut loads = Vec::new();
 
-        for (block, accesses) in &self.accesses {
-            let Some(mut state) = self.starts.get(block).copied() else {
-                continue;
-            };
+        for (position, accesses) in &self.accesses {
+            let mut state = self.known_in(*position).start;
 
             for (instruction, access) in accesses {
                 let known = match access {
@@ -391,25 +457,25 @@ impl<'context> OutcomeStates<'context> {
     ///
     /// They have the order of the function, so that the same source always gives the same code.
     fn last_empty_blocks(&self) -> impl Iterator<Item = BasicBlock<'context>> {
-        self.function.get_basic_block_iter().filter(|block| {
-            if !self.starts.contains_key(block) || self.end(*block) != self.empty {
+        let function = self.blocks.order[0].get_parent().expect("the block belongs to a function");
+
+        function.get_basic_block_iter().filter(move |block| {
+            let Some(position) = self.blocks.positions.get(block).copied() else {
                 return false;
-            }
+            };
 
-            let mut successors = successors(*block).peekable();
+            let successors = &self.blocks.successors[position];
 
-            successors.peek().is_none() || successors.any(|successor| self.starts[&successor] != self.empty)
+            self.known_in(position).end == self.empty
+                && (successors.is_empty()
+                    || successors.iter().any(|successor| self.known_in(*successor).start != self.empty))
         })
     }
 
-    fn end(&self, block: BasicBlock<'context>) -> State<'context> {
-        self.accesses
-            .get(&block)
-            .into_iter()
-            .flatten()
-            .fold(self.starts[&block], |state, (instruction, access)| {
-                state.after(*instruction, *access, self.empty)
-            })
+    fn known_in(&self, position: usize) -> &BlockStates<'context> {
+        self.known[position]
+            .as_ref()
+            .expect("every block that the function can reach was followed")
     }
 }
 
@@ -435,22 +501,25 @@ fn in_execution_order(entry: BasicBlock<'_>) -> Vec<BasicBlock<'_>> {
     order
 }
 
-/// Sorts accesses by the block that they belong to.
+/// Sorts accesses by the position of the block that they belong to. The function can't reach the blocks without one.
 fn in_blocks<'context>(
     accesses: &HashMap<InstructionValue<'context>, Access<'context>>,
-) -> HashMap<BasicBlock<'context>, Vec<(InstructionValue<'context>, Access<'context>)>> {
+    blocks: &Blocks<'context>,
+) -> HashMap<usize, Vec<(InstructionValue<'context>, Access<'context>)>> {
     accesses
         .keys()
         .map(|instruction| instruction.get_parent().expect("an instruction of a function has a block"))
         .collect::<HashSet<_>>()
         .into_iter()
-        .map(|block| {
+        .filter_map(|block| {
+            let position = *blocks.positions.get(&block)?;
+
             let accesses = block
                 .get_instructions()
                 .filter_map(|instruction| Some((instruction, *accesses.get(&instruction)?)))
                 .collect();
 
-            (block, accesses)
+            Some((position, accesses))
         })
         .collect()
 }
@@ -640,7 +709,7 @@ pub(super) fn user(address_use: BasicValueUse<'_>) -> Option<InstructionValue<'_
 
 #[cfg(test)]
 mod tests {
-    use super::{OutcomeStates, State, local_outcomes, settle_outcome, share_outcome};
+    use super::{Blocks, OutcomeStates, State, accesses, local_outcomes, settle_received, share_outcome};
     use crate::optimization::fixture;
 
     const STATEMENT: [&str; 3] = [
@@ -852,13 +921,15 @@ mod tests {
             |module| {
                 let function = module.get_function("finishes").expect("the fixture defines the function");
 
-                let [outcome] = local_outcomes(function, module.get_context().i32_type().into())[..] else {
+                let entry = function.get_first_basic_block().expect("the function has a body");
+
+                let [outcome] = local_outcomes(entry, module.get_context().i32_type().into())[..] else {
                     panic!("the function has storage for one outcome");
                 };
 
-                OutcomeStates::of(function, outcome, State::Unknown)
-                    .expect("the function only uses the outcome directly")
-                    .replace_known_loads();
+                let accesses = accesses(outcome).expect("the function only uses the outcome directly");
+
+                OutcomeStates::of(&Blocks::starting_at(entry), &accesses, State::Unknown).replace_known_loads();
 
                 Ok(())
             },
@@ -953,7 +1024,13 @@ mod tests {
                 .expect("the function receives an outcome")
                 .into_pointer_value();
 
-            settle_outcome(module, function, outcome)
+            let Some(accesses) = accesses(outcome) else {
+                return Ok(());
+            };
+
+            let entry = function.get_first_basic_block().expect("the function has a body");
+
+            settle_received(module, &Blocks::starting_at(entry), outcome, &accesses)
         })
         .join("\n")
     }
