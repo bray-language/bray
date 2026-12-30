@@ -161,7 +161,10 @@ impl WriteScan<'_> {
                             )
                         });
 
-                    if only_reads {
+                    if only_reads
+                        || position
+                            .is_some_and(|position| loans.changes_named_parts_of_value(&self.replaced, id, position))
+                    {
                         return;
                     }
 

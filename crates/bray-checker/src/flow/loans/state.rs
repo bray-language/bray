@@ -363,6 +363,17 @@ impl LoanState {
             } else {
                 loans.narrow_to_reference(place.storage(), place.projections(), held);
             }
+
+            if loans.parts_lead_on {
+                loans.narrow_to_part(place.storage(), place.projections(), held);
+            }
+
+            loans.leave_out_unchanged(place.ty(), held);
+        }
+
+        if let Some(unnamed) = loans.unnamed_at(place.storage(), place.projections()) {
+            held.inside.insert(unnamed);
+            loans.leave_out_unchanged(place.ty(), &mut held.inside);
         }
 
         held

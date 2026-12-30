@@ -108,7 +108,7 @@ impl<'body> LoanAnalysis<'body> {
             &projections[dereference..],
         );
 
-        let unnamed = self.loans.copied_from_unnamed(storage, projections);
+        let unnamed = self.loans.unnamed_at(storage, projections);
 
         copied.change_sets(&mut |held| {
             self.loans.narrow_to_reference(storage, projections, held);
@@ -124,8 +124,13 @@ impl<'body> LoanAnalysis<'body> {
     /// Returns the loans that a copy of a place behind a reference may hold. `held` is what the reference holds, and
     /// `projections` start at the dereference.
     fn copy_behind(&self, state: &LoanState, held: &Held, projections: &[MirProjection]) -> HeldValue {
-        self.copy_from_borrowed(state, held, projections)
-            .unwrap_or_else(|| Held::anywhere(state.reached_through(self.loans, held)).into())
+        self.copy_from_borrowed(state, held, projections).unwrap_or_else(|| {
+            let mut reached = state.reached_through(self.loans, held);
+
+            self.loans.add_unnamed_behind(&held.own, projections, &mut reached);
+
+            Held::anywhere(reached).into()
+        })
     }
 
     /// Returns the loans that a copy of a place behind a reference may hold, when the reference can lead only to places
@@ -176,7 +181,7 @@ impl<'body> LoanAnalysis<'body> {
 
     /// Returns the loans that an operand's value may hold.
     pub(super) fn operand_value(&self, state: &LoanState, operand: &MirOperand) -> HeldValue {
-        match operand {
+        let mut value = match operand {
             MirOperand::Value(value) => self
                 .loans
                 .rows
@@ -195,7 +200,15 @@ impl<'body> LoanAnalysis<'body> {
             | MirOperand::Constant { .. }
             | MirOperand::ConstantTerm { .. }
             | MirOperand::Immediate { .. } => HeldValue::nothing(self.loans),
+        };
+
+        if !self.loans.unnamed.is_empty()
+            && let Some(ty) = self.loans.given_type(self.unit, operand)
+        {
+            value.change_sets(&mut |held| self.loans.leave_out_unchanged(ty, held));
         }
+
+        value
     }
 
     /// Adds the loans an operand's value may hold.

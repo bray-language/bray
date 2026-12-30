@@ -594,6 +594,50 @@ fn a_body_passes_on_what_its_clause_names() {
                 unnamed.first.value = 3;
             }
 
+            func only_first(pos lent: &mut Lent) writes(lent.first.*) { lent.first.value = 1; }
+            func change_cell(pos cell: &mut Cell) writes(cell) { cell.value = 1; }
+
+            func parts_of_a_local(pos outer: &mut Outer) writes(outer.inner)
+            {
+                let named = &mut outer.inner;
+
+                change_cell(named.first);
+                only_first(named);
+
+                let cell = &mut named.first.*;
+
+                cell.value = 1;
+
+                let unnamed = &mut outer.rest;
+
+                change_cell(unnamed.first);
+            }
+
+            struct Links { mut left: &mut Lent; mut right: &mut Lent; }
+
+            func behind_left(pos links: Links) writes(links.left.first.*) { links.left.first.value = 1; }
+            func behind_right(pos links: Links) writes(links.right.first.*) { links.right.first.value = 1; }
+            func behind_a_borrow(pos links: Links) writes(links.left.first.*) { behind_left(links); }
+            func behind_another(pos links: Links) writes(links.left.first.*) { behind_right(links); }
+
+            func behind_a_swapped(pos links: Links) writes(links.left.first.*)
+            {
+                let own: Links = { left = links.right, right = links.left };
+
+                behind_left(own);
+            }
+
+            func behind_a_replaced(pos links: Links, pos cell: &mut Cell)
+                writes(links.left.first, links.left.first.*)
+            {
+                links.left.first = cell;
+
+                behind_left(links);
+            }
+
+            func reference_behind(pos links: Links) writes(links.left.first) { links.left.first.value = 1; }
+            func reference_passed_on(pos links: Links) writes(links.left.first) { reference_behind(links); }
+
             func first(pos lent: Lent) writes(lent.first.*) { lent.first.value = 4; }
             func second(pos lent: Lent) writes(lent.second.*) { lent.second.value = 5; }
             func passed_on(pos lent: Lent) writes(lent.first.*) { first(lent); }
@@ -610,6 +654,10 @@ fn a_body_passes_on_what_its_clause_names() {
             "self.spare.advance()",
             "change(&mut outer.rest)",
             "unnamed.first.value = 3",
+            "change_cell(unnamed.first)",
+            "behind_right(links)",
+            "behind_left(own)",
+            "behind_left(links)",
             "second(lent)",
             "first(own)",
         ],
@@ -643,8 +691,69 @@ fn a_named_part_leaves_out_what_a_shared_borrow_from_another_part_leads_to() {
 
                 reset(&mut meters.first);
             }
+
+            func through_a_local(pos meters: &mut Meters) writes(meters.first)
+            {
+                let other = &meters.second;
+
+                meters.first.count = other.count;
+
+                reset(&mut meters.first);
+            }
+
+            func through_the_whole(pos meters: &mut Meters) writes(meters.first)
+            {
+                let whole = &meters.*;
+
+                meters.first.count = whole.second.count;
+
+                reset(&mut meters.first);
+            }
+
+            const func count(pos meter: &Meter) -> &core.atomic.Atomic<usize> borrows(meter.count.*)
+            {
+                return meter.count;
+            }
+
+            func through_a_result(pos meters: &mut Meters) writes(meters.first)
+            {
+                meters.first.count = count(&meters.second);
+
+                reset(&mut meters.first);
+            }
+
+            func take_second(pos meters: &mut Meters) writes(meters.first.count)
+            {
+                meters.first.count = meters.second.count;
+            }
+
+            func through_a_call(pos meters: &mut Meters) writes(meters.first)
+            {
+                take_second(meters);
+
+                reset(&mut meters.first);
+            }
+
+            func renamed_from_a_local(pos meters: &mut Meters) writes(meters.first)
+            {
+                let other = &meters.second;
+
+                meters.first.name = other.name;
+
+                reset(&mut meters.first);
+            }
+
+            struct Log { mut at: usize; count: &core.atomic.Atomic<usize>; }
+
+            func step(pos log: &mut Log) writes(log.at) { log.at += 1; }
+
+            func steps(pos log: &mut Log) writes(log.at)
+            {
+                step(log);
+                step(log);
+            }
         "#,
-        &["reset(&mut meters.first)"],
+        &["reset(&mut meters.first)"; 5],
     );
 }
 

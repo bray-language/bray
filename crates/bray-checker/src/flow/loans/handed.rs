@@ -113,12 +113,25 @@ impl LoanAnalysis<'_> {
             inputs: Vec::new(),
         };
 
+        // What the code can put from one part of an input into another.
+        let mut copied = Vec::new();
+
         for input in inputs {
             let HandedInput { operand, position, borrows, .. } = input;
             let value = self.operand_value(state, operand);
             let held = value.clone().flat();
 
             let mut passed_on = self.reached_through_value(state, operand, &held);
+
+            // The code can also copy what lies in parts that the declaration of the body doesn't name.
+            let unnamed = held
+                .own
+                .iter()
+                .map(|loan| self.loans.loan(loan).place())
+                .filter_map(|place| self.loans.unnamed_within(place.storage(), place.projections()))
+                .collect::<Vec<_>>();
+
+            unnamed.iter().for_each(|unnamed| passed_on.insert(*unnamed));
 
             // What the references in the result lead to through this input.
             let leads_to_result = match (input.stored, borrows) {
@@ -266,6 +279,12 @@ impl LoanAnalysis<'_> {
                 .map(|parts| parts.iter().filter(|part| part.written).collect::<Vec<_>>())
                 .filter(|written| !written.is_empty());
 
+            copied.extend(
+                changed
+                    .iter()
+                    .flat_map(|loan| unnamed.iter().map(move |unnamed| (loan, *unnamed))),
+            );
+
             given.inputs.push(HandedOver {
                 position,
                 own,
@@ -286,6 +305,14 @@ impl LoanAnalysis<'_> {
         }
 
         state.store_by_callee(self.loans, &given.inputs, isolated);
+
+        for (target, unnamed) in copied {
+            let mut held = self.nothing().own;
+
+            held.insert(unnamed);
+            state.hold_in_borrowed(self.loans, target, &Held::anywhere(held));
+        }
+
         given.result.union_with(&given.result_leads_to);
 
         given

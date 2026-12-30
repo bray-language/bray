@@ -2,7 +2,7 @@ use bray_ir::{
     MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
     MirStorageId, MirStorageKind, MirUnit, MirValueId,
 };
-use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
+use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 use hashbrown::HashMap;
 
 use super::super::dense::{DenseIndex, DenseSet};
@@ -344,19 +344,92 @@ impl Loans<'_> {
         self.unnamed = added;
     }
 
-    /// Returns the loan of what the body copies from a part of an input that its declaration doesn't name, when code that
-    /// gets the copy can change what it leads to.
-    pub(super) fn copied_from_unnamed(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
-        let copied = self
-            .unnamed
+    /// Returns the loan of what the body copies from the parts of an input that its declaration doesn't name, for a place
+    /// that has only such parts.
+    pub(super) fn unnamed_at(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
+        self.unnamed_of(storage).filter(|_| {
+            self.parts
+                .written(storage)
+                .all(|part| !lies_within(projections, part) && !lies_within(part, projections))
+        })
+    }
+
+    /// Returns the loan of what the body copies from the parts of an input that its declaration doesn't name, for a place
+    /// that has such parts.
+    pub(super) fn unnamed_within(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
+        self.unnamed_of(storage)
+            .filter(|_| !self.parts.written(storage).any(|part| lies_within(projections, part)))
+    }
+
+    /// Adds the loans of what the body copies from the parts of inputs that its declaration doesn't name, when it copies a
+    /// place behind a reference that holds the loans in `held`. `projections` start at the dereference.
+    pub(super) fn add_unnamed_behind(
+        &self,
+        held: &DenseSet<LoanId>,
+        projections: &[MirProjection],
+        into: &mut DenseSet<LoanId>,
+    ) {
+        if self.unnamed.is_empty() {
+            return;
+        }
+
+        for place in held.iter().map(|loan| self.loan(loan).place()) {
+            // A reference to a part of what a loan borrows can lead to any of its parts.
+            let unnamed = if place.ty() == projections[0].result_type() {
+                self.unnamed_at(place.storage(), &[place.projections(), &projections[1..]].concat())
+            } else {
+                self.unnamed_within(place.storage(), place.projections())
+            };
+
+            unnamed.into_iter().for_each(|unnamed| into.insert(unnamed));
+        }
+    }
+
+    fn unnamed_of(&self, storage: MirStorageId) -> Option<LoanId> {
+        self.unnamed
             .iter()
             .copied()
-            .find(|loan| self.loan(*loan).place().storage() == storage)?;
+            .find(|loan| self.loan(*loan).place().storage() == storage)
+    }
 
-        let lies_apart = |part: &[MirProjection]| !lies_within(projections, part) && !lies_within(part, projections);
+    /// Leaves out what the body copied from parts that its declaration doesn't name, when code that gets a value of this
+    /// type can't change anything through a shared borrow. The set is what such a value holds or leads to.
+    pub(super) fn leave_out_unchanged(&self, ty: TypeId, loans: &mut DenseSet<LoanId>) {
+        if !self.unnamed.is_empty() && !(self.rules.changes_shared)(ty) {
+            self.unnamed.iter().for_each(|loan| loans.remove(*loan));
+        }
+    }
 
-        (self.parts.written(storage).all(lies_apart) && (self.rules.changes_shared)(projections.last()?.result_type()))
-            .then_some(copied)
+    /// Returns whether a call changes only parts of an input that the body got by value, when the declarations of the call
+    /// and of the body name those parts and the body hands them on as they came in. `replaced` has the places in the
+    /// inputs that can get another value.
+    pub(in crate::flow) fn changes_named_parts_of_value(
+        &self,
+        replaced: &[(MirStorageId, Vec<MirProjection>)],
+        operation: MirOperationId,
+        position: u32,
+    ) -> bool {
+        let Some(parts) = self.parts.of_call(operation, position) else {
+            return false;
+        };
+
+        parts.iter().filter(|part| part.written).all(|part| {
+            let (storage, projections) = moved_from(self.unit, &part.place);
+
+            if !self.names_parts_of_value(storage) {
+                return false;
+            }
+
+            let is_replaced = || {
+                replaced.iter().any(|(input, replaced)| {
+                    *input == storage && (lies_within(&projections, replaced) || lies_within(replaced, &projections))
+                })
+            };
+
+            self.named_part(replaced, storage, &projections)
+                .is_some_and(|named| named.is_written && named.is_original)
+                && !(self.leads_further(&part.place) && is_replaced())
+        })
     }
 
     /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
@@ -502,6 +575,49 @@ fn lies_within(place: &[MirProjection], around: &[MirProjection]) -> bool {
 /// Returns the type of a part whose input leads to a value of type `ty`.
 fn part_type(part: &PlacedPart, ty: bray_symbols::TypeId) -> bray_symbols::TypeId {
     part.path.last().map_or(ty, MirProjection::result_type)
+}
+
+/// Returns the storage and the projections of a place in the storage that its value came from, when lowering keeps that
+/// value in a temporary that nothing else changes.
+fn moved_from(unit: &MirUnit, place: &MirPlace) -> (MirStorageId, Vec<MirProjection>) {
+    let own = || (place.storage(), place.projections().to_vec());
+
+    let is_temporary = unit
+        .storage(place.storage())
+        .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary);
+
+    if !is_temporary {
+        return own();
+    }
+
+    let source = unit.operations().iter().find_map(|operation| match operation.kind() {
+        MirOperationKind::Store {
+            destination,
+            value: MirOperand::Copy(source) | MirOperand::Move(source),
+            ..
+        } if destination.storage() == place.storage() && destination.projections().is_empty() => Some(source),
+        _ => None,
+    });
+
+    let mut changes = 0;
+
+    for_each_place(unit, |storage, _, effect| {
+        let keeps_value = matches!(
+            effect,
+            MirPlaceEffect::Read
+                | MirPlaceEffect::Measure
+                | MirPlaceEffect::Move
+                | MirPlaceEffect::End
+                | MirPlaceEffect::Borrow(BorrowKind::Shared)
+        );
+
+        changes += usize::from(storage == place.storage() && !keeps_value);
+    });
+
+    match source {
+        Some(source) if changes == 1 => (source.storage(), [source.projections(), place.projections()].concat()),
+        _ => own(),
+    }
 }
 
 /// Returns the borrow value that lowering stores in each temporary that it stores exactly once, as a whole.
