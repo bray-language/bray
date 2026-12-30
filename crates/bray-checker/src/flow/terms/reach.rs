@@ -135,15 +135,10 @@ impl Reach {
         let analysis = LoanAnalysis::new(unit, facts, loans);
         let futures = made_futures(unit, loans);
 
-        let runs_code = |(id, operation): &(MirOperationId, &MirOperation)| {
-            let is_pure_default = evaluates_default(operation.kind())
-                && loans
-                    .rules
-                    .defaults
-                    .get(id)
-                    .is_some_and(|facts| facts.keeps(ExecutionProperty::Pure));
+        let runs_code = |(id, _): &(MirOperationId, &MirOperation)| {
+            let default = loans.rules.defaults.get(id);
 
-            !is_pure_default && !loans.empty_ends.values.contains(id)
+            !default.is_some_and(|facts| facts.keeps(ExecutionProperty::Pure)) && !loans.empty_ends.values.contains(id)
         };
 
         let ambient = unit
@@ -156,7 +151,17 @@ impl Reach {
         let others = unit
             .operations_with_ids()
             .filter(runs_code)
-            .map(|(id, operation)| (id, other_code(unit, loans, &futures, operation.kind())))
+            .map(|(id, operation)| {
+                let writes = match loans.rules.defaults.get(&id) {
+                    // A default value states no write set. One that is `confined` changes only what its inputs lead to.
+                    Some(facts) if facts.keeps(ExecutionProperty::Confined) => {
+                        WriteSet::listed(0..facts.inputs(), false, [])
+                    }
+                    _ => other_code(unit, loans, &futures, operation.kind()),
+                };
+
+                (id, writes)
+            })
             .filter(|(_, writes)| !writes.is_nothing())
             .collect::<HashMap<_, _>>();
 
@@ -194,9 +199,9 @@ impl Reach {
                             let mut given =
                                 GivenLoans::new(loans, writes.passes_shared_borrows(), writes.reaches_outside());
 
-                            if evaluates_default(operation)
-                                && loans.rules.defaults.get(&id).is_none_or(CallFacts::changes_inputs)
-                            {
+                            // A default value borrows the inputs before it to look at them, but it can write through a
+                            // mutable reference in one, as if it held the input itself.
+                            if loans.rules.defaults.get(&id).is_some_and(CallFacts::changes_inputs) {
                                 let reached = given.with(None);
 
                                 analysis.add_operation_loans(state, operation, reached);
@@ -588,12 +593,6 @@ fn leads_to_pointers(unit: &MirUnit, loans: &Loans<'_>, operation: MirOperationI
     }
 
     leads
-}
-
-/// Whether an operation evaluates a default value. It borrows the inputs before it to look at them, but the default can
-/// write through a mutable reference in one, as if it held the input itself.
-pub(in crate::flow) fn evaluates_default(operation: &MirOperationKind) -> bool {
-    matches!(operation, MirOperationKind::Call(call) if matches!(call.target(), MirCallTarget::DefaultValue { .. }))
 }
 
 /// Whether a call runs a `const` function.

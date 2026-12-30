@@ -4,7 +4,7 @@ use bray_base::shared_slice;
 use bray_symbols::{
     CallableContractTemplate, CallableDefinitionId, CallableParameterDefaultProviderSymbolId,
     CallableParameterSymbolId, CallableSignatureTemplate, GenericArgumentTemplate, GenericDeclarationTemplate,
-    SatisfiedConstraint, SymbolKey, UnevaluatedDefaultTemplate,
+    GenericSubstitutionData, SatisfiedConstraint, SelfTypeContext, SymbolKey, TypeId, UnevaluatedDefaultTemplate,
 };
 
 /// One declaration parameter and its unevaluated default surface.
@@ -56,6 +56,7 @@ struct CallableDeclarationTemplateData {
     generic: GenericDeclarationTemplate,
     generic_arguments: Arc<[GenericArgumentTemplate]>,
     inherited_choices: Arc<[SatisfiedConstraint]>,
+    inherited_self: Option<(SelfTypeContext, TypeId)>,
     defaults: Arc<[CallableParameterDefaultTemplate]>,
 }
 
@@ -78,6 +79,7 @@ impl CallableDeclarationTemplate {
                 generic,
                 generic_arguments: shared_slice(generic_arguments),
                 inherited_choices: Arc::new([]),
+                inherited_self: None,
                 defaults: Arc::new([]),
             }),
         }
@@ -90,15 +92,18 @@ impl CallableDeclarationTemplate {
         self
     }
 
-    /// Supplies what satisfies the trait constraints of the type that contains the declaration, where the receiver
-    /// states it.
-    pub fn with_inherited_choices(mut self, choices: &[SatisfiedConstraint]) -> Self {
-        if choices.is_empty() {
+    /// Supplies what the receiver states about the declaration that contains this one: what satisfies its trait
+    /// constraints, and the type that a trait's `Self` stands for.
+    pub fn with_inherited(mut self, inherited: &GenericSubstitutionData) -> Self {
+        if inherited.choices().is_empty() && inherited.contextual_self().is_none() {
             return self;
         }
 
+        let data = Arc::make_mut(&mut self.data);
+
         // The nested choices are shared.
-        Arc::make_mut(&mut self.data).inherited_choices = shared_slice(choices.iter().cloned());
+        data.inherited_choices = shared_slice(inherited.choices().iter().cloned());
+        data.inherited_self = inherited.contextual_self();
 
         self
     }
@@ -137,6 +142,11 @@ impl CallableDeclarationTemplate {
     /// states it.
     pub fn inherited_choices(&self) -> &[SatisfiedConstraint] {
         &self.data.inherited_choices
+    }
+
+    /// Returns the type that the `Self` of the trait that declares the callable stands for.
+    pub fn inherited_self(&self) -> Option<(SelfTypeContext, TypeId)> {
+        self.data.inherited_self
     }
 
     /// Returns parameter defaults in declaration order.

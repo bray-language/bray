@@ -42,33 +42,22 @@ internal func render_failure(
 ) -> Result<usize, FixedSinkError>
 {
     let mut sink: FixedSink = FixedSink(storage);
-    let options: Options = default_options();
 
-    try sink.write(description.as_bytes());
+    try sink.write_text(&description);
 
     if let ?text = cause
     {
-        try sink.write(": ".as_bytes());
-        try sink.write(text.as_bytes());
+        try sink.write_value(&f": {text}");
     }
 
     if let ?position = offset
     {
-        try sink.write(" at byte ".as_bytes());
-
-        try write_native_integer<FixedSink>(
-            &mut sink,
-            magnitude = position as u64,
-            negative = false,
-            options = &options
-        );
+        try sink.write_value(&f" at byte {position}");
     }
 
     if let ?number = code
     {
-        try sink.write(" (error ".as_bytes());
-        try write_signed_native_integer<FixedSink>(&mut sink, number, options = &options);
-        try sink.write(")".as_bytes());
+        try sink.write_value(&f" (error {number})");
     }
 
     return Ok(sink.finish());

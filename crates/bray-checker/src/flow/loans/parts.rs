@@ -1,14 +1,17 @@
 use bray_ir::{
-    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirProjection, MirProjectionKind, MirStorageId,
-    MirStorageKind, MirUnit, MirValueId,
+    MirOperand, MirOperationId, MirOperationKind, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind,
+    MirStorageId, MirStorageKind, MirUnit, MirValueId,
 };
-use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
+use bray_symbols::{BorrowKind, SemanticValueStore, TypeData, TypeId};
 use hashbrown::HashMap;
 
+use super::super::dense::{DenseIndex, DenseSet};
 use super::super::facts::BodyFacts;
-use super::declared::{BorrowRules, PlacedPart};
-use super::model::{LoanId, LoanOrigin};
-use super::places::is_shared_reference;
+use super::declared::{BorrowRules, InputBorrows, PlacedPart};
+use super::model::{Loan, LoanId, LoanOrigin};
+use super::places::{Loans, is_shared_reference};
+use super::rows::for_each_place;
+use super::state::is_behind_reference;
 
 /// A part of an input that the declaration of a call names, as a place of the body.
 #[derive(Clone, Debug)]
@@ -34,11 +37,22 @@ struct BodyPart {
     storage: MirStorageId,
     /// The part, behind the input's borrow.
     projections: Box<[MirProjection]>,
-    loan: LoanId,
+    /// The loan of the part, unless the input comes by value. The declaration can only say what the body changes there.
+    loan: Option<LoanId>,
     kept: bool,
     /// Whether the body's result may keep only a shared borrow of the part.
     shared: bool,
     written: bool,
+}
+
+/// What the body's declaration says about a place behind the references in an input.
+#[derive(Clone, Copy, Debug)]
+pub(in crate::flow) struct NamedPart {
+    /// Whether the body can change what the input leads to there.
+    pub(in crate::flow) is_written: bool,
+    /// Whether the references on the way lead where they led when the body started. Otherwise the body may have put
+    /// others in their place that don't come from the input.
+    pub(in crate::flow) is_original: bool,
 }
 
 /// The parts of inputs that declarations name, those of the calls of a body and those of the body's own inputs.
@@ -143,6 +157,10 @@ impl Parts {
                     })
                     .expect("lowering places only the parts of inputs that the body has storage for");
 
+                let is_lent = rules
+                    .body
+                    .is_none_or(|declared| matches!(declared.input(part.position), InputBorrows::Lent { .. }));
+
                 let (kind, mut projections, ty) = match values.type_data(input.ty()) {
                     TypeData::Borrow { kind, target } => (
                         *kind,
@@ -164,7 +182,7 @@ impl Parts {
                     position: part.position,
                     storage,
                     projections: projections.into(),
-                    loan: borrow(LoanOrigin::Lent(part.position), place, kind),
+                    loan: is_lent.then(|| borrow(LoanOrigin::Lent(part.position), place, kind)),
                     kept: part.kept,
                     shared: part.shared,
                     written: part.written,
@@ -198,14 +216,14 @@ impl Parts {
                         .all(|(part, projection)| part.kind() == projection.kind())
             })
             .max_by_key(|part| part.projections.len())
-            .map(|part| (part.position, part.loan))
+            .and_then(|part| Some((part.position, part.loan?)))
     }
 
     /// Returns whether the body's result may keep only a shared borrow of a place, because the narrowest part of a body's
     /// input that it lies within says so.
     pub(super) fn keeps_shared(&self, storage: MirStorageId, projections: &[MirProjection]) -> bool {
         self.of_input(storage, projections)
-            .and_then(|(_, loan)| self.body.iter().find(|part| part.loan == loan))
+            .and_then(|(_, loan)| self.body.iter().find(|part| part.loan == Some(loan)))
             .is_some_and(|part| part.shared)
     }
 
@@ -222,7 +240,7 @@ impl Parts {
         self.of_input(storage, projections).filter(|(_, loan)| {
             self.body
                 .iter()
-                .find(|part| part.loan == *loan)
+                .find(|part| part.loan == Some(*loan))
                 .is_some_and(|part| references(&part.projections) == references(projections))
         })
     }
@@ -233,14 +251,22 @@ impl Parts {
         self.body
             .iter()
             .filter(move |part| part.storage == storage)
-            .map(|part| (part.loan, part.kept))
+            .filter_map(|part| Some((part.loan?, part.kept)))
+    }
+
+    /// Returns the parts of a body's input that the body's declaration lets it change, from the storage of the input on.
+    fn written(&self, storage: MirStorageId) -> impl Iterator<Item = &[MirProjection]> {
+        self.body
+            .iter()
+            .filter(move |part| part.storage == storage && part.written)
+            .map(|part| &*part.projections)
     }
 
     /// Returns whether the body's result can keep a loan of an input, and whether the body can change what it borrows,
     /// when the body's declaration names parts of the input. A loan of the whole input counts as the part with an empty
     /// path.
     pub(super) fn of_body_loan(&self, loan: LoanId, origin: LoanOrigin) -> Option<(bool, bool)> {
-        if let Some(part) = self.body.iter().find(|part| part.loan == loan) {
+        if let Some(part) = self.body.iter().find(|part| part.loan == Some(loan)) {
             return Some((part.kept, part.written));
         }
 
@@ -263,9 +289,349 @@ impl Parts {
     }
 }
 
+impl Loans<'_> {
+    /// Whether the body's declaration names parts of an input that comes by value.
+    pub(in crate::flow) fn names_parts_of_value(&self, input: MirStorageId) -> bool {
+        self.parts.body.iter().any(|part| part.storage == input && part.loan.is_none())
+    }
+
+    /// Returns the loans that tell which parts of the inputs the body changes, when the body's declaration names parts and
+    /// these loans don't tell it. An entry for a part has everything that the references in the part lead to, and the parts
+    /// of an input that comes by value have loans of their own.
+    pub(in crate::flow) fn for_writes(&self, facts: &BodyFacts) -> Option<Self> {
+        let reassigned = self
+            .replaced_inputs(facts)
+            .into_iter()
+            .filter(|(input, replaced)| !is_behind_reference(replaced) && !self.names_parts_of_value(*input))
+            .map(|(input, _)| input)
+            .collect::<Box<[_]>>();
+
+        let is_needed = !reassigned.is_empty()
+            || self.parts.body.iter().any(|part| {
+                let ty = part.projections.last().map(MirProjection::result_type);
+
+                part.loan.is_none() || part.written && ty.is_some_and(|ty| self.carries_borrows(ty))
+            });
+
+        is_needed.then(|| {
+            let mut loans = self.clone();
+
+            loans.reassigned = reassigned;
+            loans.add_unnamed_parts();
+            loans.parts_lead_on = true;
+
+            loans.with_separate_inputs(facts, |input| self.names_parts_of_value(input))
+        })
+    }
+
+    /// Adds a loan for what the body copies from the parts of each lent input that the body's declaration names other parts
+    /// of. The body can put a shared borrow from there in a part that it changes, and the borrow still leads to what the
+    /// declaration doesn't name.
+    fn add_unnamed_parts(&mut self) {
+        let mut loans = self.loans.to_vec();
+
+        for (input, _, contents) in &self.inputs {
+            if let Some(contents) = contents
+                && self.parts.body.iter().any(|part| part.storage == *input && part.loan.is_some())
+            {
+                loans.push(Loan {
+                    kind: BorrowKind::Shared,
+                    ..self.loan(*contents).clone()
+                });
+            }
+        }
+
+        let added = (self.len()..loans.len()).map(LoanId::from_index).collect::<Box<[_]>>();
+        let mut came_in = DenseSet::empty(loans.len());
+
+        self.came_in
+            .iter()
+            .chain(added.iter().copied())
+            .for_each(|loan| came_in.insert(loan));
+
+        self.loans = loans.into_boxed_slice();
+        self.came_in = came_in;
+        self.unnamed = added;
+    }
+
+    /// Returns the loan of what the body copies from the parts of an input that its declaration doesn't name, for a place
+    /// that has only such parts.
+    pub(super) fn unnamed_at(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
+        self.unnamed_of(storage).filter(|_| {
+            self.reassigned.contains(&storage)
+                || self
+                    .parts
+                    .written(storage)
+                    .all(|part| !lies_within(projections, part) && !lies_within(part, projections))
+        })
+    }
+
+    /// Returns the loan of what the body copies from the parts of an input that its declaration doesn't name, for a place
+    /// that has such parts.
+    pub(super) fn unnamed_within(&self, storage: MirStorageId, projections: &[MirProjection]) -> Option<LoanId> {
+        self.unnamed_of(storage).filter(|_| {
+            self.reassigned.contains(&storage)
+                || !self.parts.written(storage).any(|part| lies_within(projections, part))
+        })
+    }
+
+    /// Adds the loans of what the body copies from the parts of inputs that its declaration doesn't name, for a copy of a
+    /// place behind a reference in `storage`. The reference holds the loans in `held`, and `copied` has what the copy may
+    /// hold.
+    ///
+    /// A reference in other storage than the input can lead anywhere behind what its loans borrow, whatever its type is.
+    pub(super) fn add_unnamed_behind(
+        &self,
+        storage: MirStorageId,
+        held: &DenseSet<LoanId>,
+        copied: &mut DenseSet<LoanId>,
+    ) {
+        if self.unnamed.is_empty() {
+            return;
+        }
+
+        for loan in held.iter().filter(|loan| !self.came_in_with(*loan, storage)) {
+            let place = self.loan(loan).place();
+
+            if let Some(unnamed) = self.unnamed_within(place.storage(), place.projections()) {
+                copied.insert(unnamed);
+            }
+        }
+    }
+
+    fn unnamed_of(&self, storage: MirStorageId) -> Option<LoanId> {
+        self.unnamed
+            .iter()
+            .copied()
+            .find(|loan| self.loan(*loan).place().storage() == storage)
+    }
+
+    /// Leaves out what the body copied from parts that its declaration doesn't name, when code that gets a value of this
+    /// type can't change anything through a shared borrow. The set is what such a value holds or leads to.
+    pub(super) fn leave_out_unchanged(&self, ty: TypeId, loans: &mut DenseSet<LoanId>) {
+        if !self.unnamed.is_empty() && !(self.rules.changes_shared)(ty) {
+            self.unnamed.iter().for_each(|loan| loans.remove(*loan));
+        }
+    }
+
+    /// Returns whether a call changes only parts of an input that the body got by value, when the declarations of the call
+    /// and of the body name those parts and the body hands them on as they came in. `replaced` has the places in the
+    /// inputs that can get another value.
+    pub(in crate::flow) fn changes_named_parts_of_value(
+        &self,
+        replaced: &[(MirStorageId, Vec<MirProjection>)],
+        operation: MirOperationId,
+        position: u32,
+    ) -> bool {
+        let Some(parts) = self.parts.of_call(operation, position) else {
+            return false;
+        };
+
+        parts.iter().filter(|part| part.written).all(|part| {
+            let (storage, projections) = moved_from(self.unit, &part.place);
+
+            if !self.names_parts_of_value(storage) {
+                return false;
+            }
+
+            let is_replaced = || {
+                replaced.iter().any(|(input, replaced)| {
+                    *input == storage && (lies_within(&projections, replaced) || lies_within(replaced, &projections))
+                })
+            };
+
+            self.named_part(replaced, storage, &projections)
+                .is_some_and(|named| named.is_written && named.is_original)
+                && !(self.leads_further(&part.place) && is_replaced())
+        })
+    }
+
+    /// Returns whether the body can change what a loan of an input borrows, when the body's declaration names parts of
+    /// the input.
+    pub(in crate::flow) fn changes_part(&self, id: LoanId) -> Option<bool> {
+        let loan = self.loan(id);
+        let place = loan.place();
+
+        if !self.names_parts_of_value(place.storage()) {
+            return self.parts.of_body_loan(id, loan.origin()).map(|(_, written)| written);
+        }
+
+        // The loan of a part stands for what the references in it lead to, not for the part itself.
+        let is_written = self.parts.written(place.storage()).any(|part| {
+            let part = match part.split_last() {
+                Some((last, before)) if *last.kind() == MirProjectionKind::Dereference => before,
+                _ => part,
+            };
+
+            lies_within(place.projections(), part)
+        });
+
+        Some(is_written)
+    }
+
+    /// Returns the places in the inputs that the body gives another value or lends to code that can do that, when its
+    /// declaration names parts of the inputs.
+    pub(in crate::flow) fn replaced_inputs(&self, facts: &BodyFacts) -> Vec<(MirStorageId, Vec<MirProjection>)> {
+        let mut replaced = Vec::new();
+
+        if self.parts.body.is_empty() {
+            return replaced;
+        }
+
+        for_each_place(self.unit, |storage, projections, effect| {
+            let (storage, projections) = facts.move_paths().named(storage, projections);
+
+            if !self.parts.body.iter().any(|part| part.storage == storage) {
+                return;
+            }
+
+            let keeps_value = match effect {
+                MirPlaceEffect::Read | MirPlaceEffect::Measure | MirPlaceEffect::Move | MirPlaceEffect::End => true,
+                MirPlaceEffect::Borrow(BorrowKind::Shared) => {
+                    let ty = projections.last().map_or_else(
+                        || self.unit.storage(storage).expect("a place belongs to its body").ty(),
+                        MirProjection::result_type,
+                    );
+
+                    !(self.rules.guards_borrows)(ty)
+                }
+                _ => false,
+            };
+
+            if !keeps_value {
+                replaced.push((storage, projections.into_owned()));
+            }
+        });
+
+        replaced
+    }
+
+    /// Returns what the body's declaration says about a place behind the references in an input, when it names parts of the
+    /// input. `replaced` has the places in the inputs that can get another value.
+    ///
+    /// Returns nothing when a reference on the way may lead to a part of the input that the declaration doesn't name.
+    pub(in crate::flow) fn named_part(
+        &self,
+        replaced: &[(MirStorageId, Vec<MirProjection>)],
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> Option<NamedPart> {
+        if !self.parts.body.iter().any(|part| part.storage == storage) {
+            return None;
+        }
+
+        let mut is_original = true;
+        let is_dereference = |projection: &MirProjection| *projection.kind() == MirProjectionKind::Dereference;
+
+        for (end, projection) in projections.iter().enumerate() {
+            if !is_dereference(projection) {
+                continue;
+            }
+
+            let TypeData::Borrow { kind: BorrowKind::Mutable, .. } = self.values.type_data(projection.source_type())
+            else {
+                return None;
+            };
+
+            let way = &projections[..end];
+
+            let is_replaced = replaced
+                .iter()
+                .any(|(input, replaced)| *input == storage && lies_within(way, replaced));
+
+            if !is_replaced {
+                continue;
+            }
+
+            // The body can take borrows from everywhere in its own value.
+            if !way.iter().any(is_dereference) || self.names_parts_of_value(storage) {
+                return None;
+            }
+
+            // The body can replace a reference behind a borrow only where the entries let it. What it takes from elsewhere
+            // behind that borrow to put it there is also in the entries.
+            is_original &= !self.parts.written(storage).any(|part| lies_within(way, part));
+        }
+
+        Some(NamedPart {
+            is_written: self.parts.written(storage).any(|part| lies_within(projections, part)),
+            is_original,
+        })
+    }
+}
+
+/// Whether a place lies within another place of the same storage. Any two elements count as the same, because the
+/// projections don't tell them apart.
+fn lies_within(place: &[MirProjection], around: &[MirProjection]) -> bool {
+    let is_element = |kind: &MirProjectionKind| {
+        matches!(
+            kind,
+            MirProjectionKind::Index(_) | MirProjectionKind::ElementFromStart(_) | MirProjectionKind::ElementFromEnd(_)
+        )
+    };
+
+    // An element of a range is an element of the whole.
+    let steps = |projections| {
+        <[MirProjection]>::iter(projections)
+            .map(MirProjection::kind)
+            .filter(|kind| !matches!(kind, MirProjectionKind::Slice { .. }))
+    };
+
+    let mut place = steps(place);
+
+    steps(around).all(|around| {
+        place
+            .next()
+            .is_some_and(|step| step == around || is_element(step) && is_element(around))
+    })
+}
+
 /// Returns the type of a part whose input leads to a value of type `ty`.
 fn part_type(part: &PlacedPart, ty: bray_symbols::TypeId) -> bray_symbols::TypeId {
     part.path.last().map_or(ty, MirProjection::result_type)
+}
+
+/// Returns the storage and the projections of a place in the storage that its value came from, when lowering keeps that
+/// value in a temporary that nothing else changes.
+fn moved_from(unit: &MirUnit, place: &MirPlace) -> (MirStorageId, Vec<MirProjection>) {
+    let own = || (place.storage(), place.projections().to_vec());
+
+    let is_temporary = unit
+        .storage(place.storage())
+        .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary);
+
+    if !is_temporary {
+        return own();
+    }
+
+    let source = unit.operations().iter().find_map(|operation| match operation.kind() {
+        MirOperationKind::Store {
+            destination,
+            value: MirOperand::Copy(source) | MirOperand::Move(source),
+            ..
+        } if destination.storage() == place.storage() && destination.projections().is_empty() => Some(source),
+        _ => None,
+    });
+
+    let mut changes = 0;
+
+    for_each_place(unit, |storage, _, effect| {
+        let keeps_value = matches!(
+            effect,
+            MirPlaceEffect::Read
+                | MirPlaceEffect::Measure
+                | MirPlaceEffect::Move
+                | MirPlaceEffect::End
+                | MirPlaceEffect::Borrow(BorrowKind::Shared)
+        );
+
+        changes += usize::from(storage == place.storage() && !keeps_value);
+    });
+
+    match source {
+        Some(source) if changes == 1 => (source.storage(), [source.projections(), place.projections()].concat()),
+        _ => own(),
+    }
 }
 
 /// Returns the borrow value that lowering stores in each temporary that it stores exactly once, as a whole.
@@ -300,7 +666,8 @@ fn stored_borrows(unit: &MirUnit) -> HashMap<MirStorageId, Option<MirValueId>> {
 }
 
 /// Returns the place behind the borrow that an operand of a call is, as a storage and the projections into it, with the
-/// kind of the borrow and the type of the place, when the body can name it.
+/// kind of the borrow and the type of the place, when the body can name it. For an operand that isn't a borrow, that is
+/// the place of the value.
 ///
 /// A borrow that lowering makes to pass a reference on, and keeps in a temporary until the call, stands for the place it
 /// borrows. A part lies there, not behind the temporary.
@@ -321,6 +688,7 @@ fn lent_place(
         MirOperand::Value(value) => borrowed(value),
         MirOperand::Copy(place) | MirOperand::Move(place)
             if place.projections().is_empty()
+                && matches!(values.type_data(place.ty()), TypeData::Borrow { .. })
                 && unit
                     .storage(place.storage())
                     .is_some_and(|storage| *storage.kind() == MirStorageKind::Temporary) =>
@@ -335,7 +703,7 @@ fn lent_place(
 
                 Some((*kind, place.storage(), projections, *target))
             }
-            _ => None,
+            _ => Some((BorrowKind::Mutable, place.storage(), place.projections().to_vec(), place.ty())),
         },
         _ => None,
     }

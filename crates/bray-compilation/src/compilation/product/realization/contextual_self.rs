@@ -89,7 +89,7 @@ impl Compilation {
             return self
                 .codegen_trait_self(
                     context,
-                    requirement.subject(),
+                    requirement,
                     instance.substitution(),
                     instance.implementation_witnesses(),
                     cancellation,
@@ -123,45 +123,70 @@ impl Compilation {
         contextual_self_substitution(values, context, subject, []).map(Some)
     }
 
-    /// Returns the substitution that replaces the `Self` of a trait by the type that implements it. `member` has the
-    /// generic arguments of the trait and of the member that is used, and `available` has the implementations that the
-    /// code of the member knows.
+    /// Returns the substitution that replaces the `Self` of a trait by the type that implements it. `implemented` is what
+    /// the implementation is for, `member` has the generic arguments of the trait and of the member that is used, and
+    /// `available` has the implementations that the code of the member knows.
     pub(in crate::compilation::product) fn codegen_trait_self(
         &self,
         context: SelfTypeContext,
-        subject: TypeId,
+        implemented: ImplementationRequirementKey,
         member: Option<GenericSubstitutionId>,
         available: &[ImplementationInstanceId],
         cancellation: &CancellationToken,
     ) -> Result<GenericSubstitutionId, CodegenPreparationError> {
         let values = self.semantic_value_store()?;
-        let mut contextual_self = contextual_self_substitution(values, context, subject, [])?;
+        let subject = implemented.subject();
+        let application = values.trait_application_data(implemented.trait_application());
 
-        let Some(member) = member else {
-            return Ok(contextual_self);
-        };
+        // The implementation already says what satisfies the conditions about the parameters of its trait.
+        let mut choices = values
+            .generic_substitution_data(application.substitution())
+            .choices()
+            .iter()
+            .filter(|choice| choice.constraint().declaration() == contextual_owner(context))
+            .cloned()
+            .collect::<Vec<_>>();
 
-        let declarations = BTreeSet::from([
-            contextual_owner(context),
-            values.generic_substitution_data(member).owner(),
-        ]);
+        let mut contextual_self = contextual_self_substitution(values, context, subject, choices.iter().cloned())?;
 
-        let mut pending = Vec::new();
+        // A type that names `Self` in the trait can need the implementation of the trait itself. The implementation knows
+        // everything about its trait, also what the conditions on the parameters take.
+        let mut pending = Vec::from_iter(self.trait_self_constraint(contextual_owner(context), cancellation)?);
+        let is_of_context = context == SelfTypeContext::Trait(application.definition());
 
-        for declaration in declarations {
-            for requirement in self.constraint_requirements(declaration, member, cancellation)?.value() {
-                if declaration == contextual_owner(context)
-                    || self.is_about_trait_self(requirement.constraint, cancellation)?
-                {
-                    pending.push((
-                        ConstraintReference::new(declaration, requirement.position),
-                        requirement.required,
-                    ));
+        if is_of_context {
+            pending.iter_mut().for_each(|(_, required)| *required = implemented);
+        }
+
+        if let Some(member) = member {
+            for (_, required) in pending.iter_mut().filter(|_| !is_of_context) {
+                let application = values
+                    .substitute_trait_application(required.trait_application(), member)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                *required = ImplementationRequirementKey::new(required.subject(), application);
+            }
+
+            let declarations = BTreeSet::from([
+                contextual_owner(context),
+                values.generic_substitution_data(member).owner(),
+            ]);
+
+            for declaration in declarations {
+                for requirement in self.constraint_requirements(declaration, member, cancellation)?.value() {
+                    if declaration == contextual_owner(context)
+                        || self.is_about_trait_self(requirement.constraint, cancellation)?
+                    {
+                        pending.push((
+                            ConstraintReference::new(declaration, requirement.position),
+                            requirement.required,
+                        ));
+                    }
                 }
             }
         }
 
-        let mut choices = Vec::new();
+        pending.retain(|(constraint, _)| choices.iter().all(|choice| choice.constraint() != constraint));
 
         // A condition can name a type that another condition is about, so a new choice can complete the others.
         loop {

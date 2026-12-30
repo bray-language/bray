@@ -3,6 +3,7 @@ use bray_diagnostics::{
     DiagnosticNoteKind, SeverityKind,
 };
 
+use super::support::fixtures::source_errors;
 use super::test_support::compilation;
 
 const DECLARATIONS: &str = r#"
@@ -116,6 +117,94 @@ fn a_pure_body_changes_nothing_that_others_can_see() {
             ("pure", "run()"),
         ],
     );
+}
+
+#[test]
+fn a_pure_body_changes_nothing_through_a_borrow_inside_an_input() {
+    assert_broken(
+        r#"
+            struct Holder { number: &mut u32; }
+
+            func in_struct(pos holder: Holder) executes(pure) { holder.number.* = 4; }
+            func behind(pos holder: &mut Holder) executes(pure) { holder.number.* = 5; }
+            func in_nullable(pos number: (&mut u32)?) executes(pure) { if let ?found = number { found.* = 6; } }
+
+            func bump(pos number: &mut u32, count: i32 = { number.* = 7; yield 1; }) -> i32 executes(pure)
+            {
+                return count;
+            }
+
+            func omits(pos number: &mut u32) -> i32 executes(pure) { return bump(number); }
+            func gives(pos number: &mut u32) -> i32 executes(pure) { return bump(number, count = 1); }
+            func names(pos number: &mut u32) writes(number) { _ = bump(number); }
+
+            func changes_own() -> i32 executes(pure)
+            {
+                let mut number: u32 = 1;
+
+                return bump(&mut number);
+            }
+
+            const func change(pos holder: &mut Holder) -> u32 { holder.number.* = 8; return 1; }
+            const func read(pos holder: &Holder) -> u32 { return holder.number.*; }
+
+            func calls(pos holder: Holder) -> u32 executes(pure)
+            {
+                let mut own: Holder = holder;
+
+                return change(&mut own);
+            }
+
+            func lends(pos holder: Holder) -> u32 executes(pure) { return read(&holder); }
+            func reads(pos holder: Holder) -> u32 executes(pure) { return holder.number.*; }
+            func returns(pos holder: Holder) -> Holder executes(pure) { return holder; }
+        "#,
+        &[
+            ("pure", "holder.number.* = 4"),
+            ("pure", "holder.number.* = 5"),
+            ("pure", "found.* = 6"),
+            ("pure", "bump(number)"),
+            ("pure", "change(&mut own)"),
+        ],
+    );
+}
+
+#[test]
+fn a_default_value_changes_what_an_earlier_argument_leads_to() {
+    let callers = [
+        ("", "bump(&mut number)"),
+        ("pos tool: &view Tool", "tool.bump(&mut number)"),
+    ];
+
+    for (input, call) in callers {
+        for expected in [1, 5] {
+            let source = format!(
+                "module app;
+
+                func bump(pos number: &mut u32, count: i32 = {{ number.* = 7; yield 1; }}) -> i32 {{ return count; }}
+
+                trait Tool
+                {{
+                    func bump(pos number: &mut u32, count: i32 = {{ number.* = 7; yield 1; }}) -> i32
+                        executes(pure);
+                }}
+
+                func shown({input}) -> u32
+                    ensures(result == {expected})
+                {{
+                    let mut number: u32 = 1;
+
+                    _ = {call};
+
+                    return number;
+                }}"
+            );
+
+            let kinds = source_errors(&source).into_iter().map(|(kind, _)| kind).collect::<Vec<_>>();
+
+            assert_eq!(kinds, [DiagnosticKind::CheckingPostconditionNotProven], "{call}: {expected}");
+        }
+    }
 }
 
 #[test]

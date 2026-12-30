@@ -1,7 +1,4 @@
-use bray_ir::{
-    MirFieldReference, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirStorageKind,
-    MirUnit,
-};
+use bray_ir::{MirFieldReference, MirPlace, MirPlaceEffect, MirProjection, MirProjectionKind, MirStorageId, MirUnit};
 use bray_symbols::{BorrowKind, SemanticValueStore, TypeData};
 
 use super::super::dense::{DenseIndex, DenseSet};
@@ -60,10 +57,14 @@ impl Rows {
 impl Loans<'_> {
     /// Returns these loans for an analysis in which each part of an owned input that the body names, and the rest of its
     /// parts, have loans of their own for the borrows that came in with them. That tells apart what two parts of one
-    /// input lead to.
+    /// input lead to. `separates` chooses the inputs.
     ///
     /// In an input whose borrows the callers of the body may not see, the references behind a borrow have such loans too.
-    pub(in crate::flow) fn with_separate_inputs(&self, facts: &BodyFacts) -> Self {
+    pub(in crate::flow) fn with_separate_inputs(
+        &self,
+        facts: &BodyFacts,
+        separates: impl Fn(MirStorageId) -> bool,
+    ) -> Self {
         let mut loans = self.loans.to_vec();
         let mut separate = Vec::new();
 
@@ -74,13 +75,7 @@ impl Loans<'_> {
         for (storage, contents, _) in &self.inputs {
             let whole = self.loan(*contents);
 
-            // Nobody sees what a destructor does with the parts of its value, so they stay together.
-            let is_kept_by_caller = self
-                .unit
-                .storage(*storage)
-                .is_some_and(|data| matches!(data.kind(), MirStorageKind::BorrowedParameter(_)));
-
-            if is_kept_by_caller || !matches!(whole.origin(), LoanOrigin::Contents(_)) {
+            if !separates(*storage) || !matches!(whole.origin(), LoanOrigin::Contents(_)) {
                 continue;
             }
 
@@ -247,9 +242,19 @@ impl Loans<'_> {
 
     /// Returns whether a loan came in with an input, whole or as a part of it.
     fn is_of_input(&self, loan: LoanId, input: MirStorageId) -> bool {
+        if self.unnamed.contains(&loan) {
+            return false;
+        }
+
         let loan = self.loan(loan);
 
         matches!(loan.origin(), LoanOrigin::Lent(_) | LoanOrigin::Contents(_)) && loan.place().storage() == input
+    }
+
+    /// Returns whether a loan stands for something that came in with an input, also through a raw pointer.
+    pub(in crate::flow) fn came_in_with(&self, loan: LoanId, input: MirStorageId) -> bool {
+        self.is_of_input(loan, input)
+            || matches!(self.loan(loan).origin(), LoanOrigin::Pointer(_)) && self.loan(loan).place().storage() == input
     }
 
     /// Returns whether a loan stands for a whole input that has more loans.

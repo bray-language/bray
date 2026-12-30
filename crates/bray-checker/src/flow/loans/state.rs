@@ -338,6 +338,16 @@ impl LoanState {
         self.place(loans, storage, before_reference(projections)).flat()
     }
 
+    /// Returns the loans that the first reference on the way to a place may hold, without what they lead to.
+    pub(in crate::flow) fn reference_loans(
+        &self,
+        loans: &Loans<'_>,
+        storage: MirStorageId,
+        projections: &[MirProjection],
+    ) -> DenseSet<LoanId> {
+        self.reference(loans, storage, projections).own
+    }
+
     /// Returns what the storage that a loan borrows may hold, or what the first reference on the way to it may.
     pub(super) fn borrowed(&self, loans: &Loans<'_>, loan: LoanId) -> Held {
         let Some(place) = loans.reached_rows(loan) else {
@@ -353,6 +363,17 @@ impl LoanState {
             } else {
                 loans.narrow_to_reference(place.storage(), place.projections(), held);
             }
+
+            if loans.parts_lead_on {
+                loans.narrow_to_part(place.storage(), place.projections(), held);
+            }
+
+            loans.leave_out_unchanged(place.ty(), held);
+        }
+
+        if let Some(unnamed) = loans.unnamed_at(place.storage(), place.projections()) {
+            held.inside.insert(unnamed);
+            loans.leave_out_unchanged(place.ty(), &mut held.inside);
         }
 
         held
@@ -528,12 +549,7 @@ impl LoanState {
 
     /// Returns the loans that code can write through when it gets what holds the loans in `held`, as `writable` does, also
     /// those that the body got.
-    pub(in crate::flow) fn written(
-        &self,
-        loans: &Loans<'_>,
-        held: &DenseSet<LoanId>,
-        passes_shared: bool,
-    ) -> DenseSet<LoanId> {
+    fn written(&self, loans: &Loans<'_>, held: &DenseSet<LoanId>, passes_shared: bool) -> DenseSet<LoanId> {
         self.reachable(loans, held, |loan| {
             loan.kind() == BorrowKind::Mutable || passes_shared && (loans.rules.changes_shared)(loan.place().ty())
         })

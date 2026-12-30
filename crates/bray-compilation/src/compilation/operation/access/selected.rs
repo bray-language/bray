@@ -292,7 +292,10 @@ impl Compilation {
         let uses_trait_default = selected.uses_trait_default();
         let selected = selected.instance();
 
-        let callable = self.resolved_callable_instance_member(binding_context, selected, diagnostics)?;
+        let trait_receiver = uses_trait_default.then_some(requirement);
+
+        let callable =
+            self.resolved_callable_instance_member(binding_context, selected, trait_receiver, diagnostics)?;
 
         let Some(mut callable) = callable else {
             return Ok(None);
@@ -300,10 +303,7 @@ impl Compilation {
 
         let inherited_substitution = if uses_trait_default {
             values
-                .with_requirement_self(
-                    application_data.substitution(),
-                    ImplementationRequirementKey::new(subject_type, application),
-                )
+                .with_requirement_self(application_data.substitution(), requirement)
                 .map_err(FactQueryError::SemanticValueStore)?
         } else {
             implementation.substitution()

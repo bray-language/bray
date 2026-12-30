@@ -167,10 +167,10 @@ func main()
 
     for _ in 0..256
     {
-        try std.format.Argument<string>(literal).write_to<std.format.ByteSink>(&mut sink);
+        try sink.write_value(&literal);
     }
 
-    try std.format.Argument<string>(long, options = quoted).write_to<std.format.ByteSink>(&mut sink);
+    try sink.write_value(&long, options = quoted);
 
     assert(sink.as_bytes().length() > 0);
 }
@@ -201,7 +201,7 @@ func main()
     {
         let formatted: u32 = value;
 
-        try std.format.Argument<u32>(formatted).write_to<std.format.ByteSink>(&mut sink);
+        try sink.write_value(&formatted);
 
         value += 1;
     }
@@ -247,7 +247,7 @@ func main()
             escaping = std.format.Escaping.Raw,
         );
 
-        try std.format.Argument<u32>(value, options = options).write_to<std.format.ByteSink>(&mut sink);
+        try sink.write_value(&value, options = options);
         formatted += 1;
     }
 
@@ -363,7 +363,7 @@ func main()
 
         while formatted < 1024
         {
-            match consume std.format.Argument<u32>(value).write_to<std.io.FormattingSink<ValidatingWriter>>(&mut sink)
+            match consume sink.write_value(&value)
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }
@@ -842,7 +842,7 @@ mod tests {
 
         assert!(workload.source.contains("std.io.FormattingSink<ValidatingWriter>"));
 
-        assert!(workload.source.contains(".write_to<"));
+        assert!(workload.source.contains(".write_value("));
         assert!(workload.source.contains("source[index] != 52"));
         assert_eq!(storage.allocation_count, 0);
         assert_eq!(storage.allocated_bytes, 0);

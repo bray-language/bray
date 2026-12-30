@@ -113,6 +113,23 @@ pub(in crate::compilation) fn selected_type_valued_member(
     member: TraitTypeMemberSymbolId,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<TypeValuedMemberResolution, FactQueryError> {
+    match fulfilled_member_type(binding_context, fulfillments, member, diagnostics)? {
+        TypeValuedMemberResolution::Resolved(ty) => binding_context
+            .semantic_values()
+            .substitute_type(ty, substitution)
+            .map(TypeValuedMemberResolution::Resolved)
+            .map_err(FactQueryError::SemanticValueStore),
+        unresolved => Ok(unresolved),
+    }
+}
+
+/// Returns the type that an implementation gives for a type member of the trait, with its generic parameters still open.
+pub(in crate::compilation) fn fulfilled_member_type(
+    binding_context: &CompilationBindingContext<'_>,
+    fulfillments: &[TraitTypeFulfillmentSymbolId],
+    member: TraitTypeMemberSymbolId,
+    diagnostics: &mut DiagnosticBag,
+) -> Result<TypeValuedMemberResolution, FactQueryError> {
     let Some(fulfillment) = selected_type_fulfillment(binding_context, fulfillments, member)? else {
         return Ok(TypeValuedMemberResolution::Invalid);
     };
@@ -122,22 +139,18 @@ pub(in crate::compilation) fn selected_type_valued_member(
         unresolved => return Ok(unresolved),
     };
 
-    let values = binding_context.semantic_values();
-
     if binding_context
         .compilation()
         .type_member_names_itself(binding_context, fulfillment, ty)?
     {
-        return values
+        return binding_context
+            .semantic_values()
             .intern_type(TypeData::Error)
             .map(TypeValuedMemberResolution::Resolved)
             .map_err(FactQueryError::SemanticValueStore);
     }
 
-    values
-        .substitute_type(ty, substitution)
-        .map(TypeValuedMemberResolution::Resolved)
-        .map_err(FactQueryError::SemanticValueStore)
+    Ok(TypeValuedMemberResolution::Resolved(ty))
 }
 
 /// Returns the declaration in an implementation that gives a type member of the trait its type.

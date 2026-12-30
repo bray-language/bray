@@ -11,12 +11,13 @@ use bray_diagnostics::{
 use bray_symbols::{
     AnySymbolId, CallableDefinitionId, CallableInstanceData, CallableParameterDefaultProviderSymbolId,
     CallableParameterDefaultTemplateQuery, CallableParameterSymbolId, CallableSignature,
-    GenericDeclarationTemplateQuery, GenericOwnerId, SymbolName, SymbolQueryRequest,
+    GenericDeclarationTemplateQuery, GenericOwnerId, ImplementationRequirementKey, SymbolName, SymbolQueryRequest,
 };
 use bray_syntax::GenericArgumentSyntax;
 
 use crate::compilation::Compilation;
 use crate::compilation::binder::{CompilationBindingContext, binding_query_error, type_scope};
+use crate::compilation::checker::CompilationCheckerContext;
 use crate::compilation::generic_constraint::KnownConditions;
 use crate::compilation::substitution::substitution_for_owner;
 use crate::compilation::{SemanticDataKind, SemanticQueryViolation, SemanticSymbolCategory};
@@ -145,7 +146,7 @@ impl Compilation {
         let binding_context = site.binding_context;
 
         let callable =
-            self.resolve_callable_signature(binding_context, member, [receiver_substitution], diagnostics)?;
+            self.resolve_callable_signature(binding_context, member, [receiver_substitution], None, diagnostics)?;
 
         let Some(mut callable) = callable else {
             return Ok(None);
@@ -291,6 +292,7 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         member: AnySymbolId,
         substitutions: impl IntoIterator<Item = bray_symbols::GenericSubstitutionId>,
+        receiver: Option<ImplementationRequirementKey>,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<ResolvedCallableMember>, FactQueryError> {
         let definition = CallableDefinitionId::try_new(member).ok_or_else(|| {
@@ -308,18 +310,48 @@ impl Compilation {
         self.resolved_callable_instance_member(
             binding_context,
             CallableInstanceData::new(definition, substitution),
+            receiver,
             diagnostics,
         )
     }
 
+    /// Returns the signature of an instance, with what its declaration promises. `receiver` says what the `Self` of the
+    /// trait that declares the member stands for in the conditions of these promises. The types keep `Self`.
     pub(super) fn resolved_callable_instance_member(
         &self,
         binding_context: &CompilationBindingContext<'_>,
         instance: CallableInstanceData,
+        receiver: Option<ImplementationRequirementKey>,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<ResolvedCallableMember>, FactQueryError> {
-        Ok(self
-            .resolve_callable_instance_signature(binding_context, instance, &KnownConditions::default(), diagnostics)?
-            .map(|signature| ResolvedCallableMember { signature, instance, template: None }))
+        let checker = CompilationCheckerContext::new(*binding_context);
+
+        let Some(signature) =
+            self.resolve_callable_signature_types(binding_context, instance, &checker, diagnostics)?
+        else {
+            return Ok(None);
+        };
+
+        let promising = match receiver {
+            Some(receiver) => {
+                let substitution = binding_context
+                    .semantic_values()
+                    .with_requirement_self(instance.substitution(), receiver)
+                    .map_err(FactQueryError::SemanticValueStore)?;
+
+                CallableInstanceData::new(instance.definition(), substitution)
+            }
+            None => instance,
+        };
+
+        let signature = self.with_declared_promises(
+            binding_context,
+            signature,
+            promising,
+            &KnownConditions::default(),
+            diagnostics,
+        )?;
+
+        Ok(Some(ResolvedCallableMember { signature, instance, template: None }))
     }
 }

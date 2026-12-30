@@ -22,7 +22,7 @@ pub(in crate::compilation) use coherence::has_overlap;
 pub(in crate::compilation) use conformance::{FulfilledMember, entry_checked_requirements, inherited_contract_clauses};
 pub(in crate::compilation) use dispatch::witness_callable;
 pub(super) use fulfillment::{
-    TypeValuedMemberResolution, callable_instance, fulfilled_callable, fulfilled_type,
+    TypeValuedMemberResolution, callable_instance, fulfilled_callable, fulfilled_member_type, fulfilled_type,
     implementation_callable_instance, implementation_constant_instance, implementation_fulfillments,
     implementation_instance_requirement, implementation_requirement, instantiate_fulfillment,
     instantiate_implementation_member, matching_implementation_witness, own_implementation_instance, selected_callable,

@@ -7,10 +7,11 @@ use bray_binder::{BindingQueryContext, SymbolQueryProvider};
 use bray_diagnostics::DiagnosticResult;
 use bray_symbols::{
     AnySymbolId, CheckedConstraintKind, ConstantTermData, ConstraintChoice, ConstraintReference, ConstraintSubject,
-    GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId, GenericParameterSymbolId,
-    GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData, ImplementationInstanceId,
-    ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId, NamedTypeSymbolId,
-    SatisfiedConstraint, SelfTypeContext, SemanticReference, SymbolQueryRequest, TypeData, TypeId,
+    GenericArgument, GenericConstraintsQuery, GenericDeclarationTemplateQuery, GenericOwnerId,
+    GenericParameterSymbolId, GenericSubstitutionId, ImplementationCoherenceQuery, ImplementationInstanceData,
+    ImplementationInstanceId, ImplementationRequirementKey, ImplementationSelection, ImplementationSymbolId,
+    NamedTypeSymbolId, SatisfiedConstraint, SelfTypeContext, SemanticReference, SemanticValueStore, SymbolQueryRequest,
+    TraitApplicationData, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -18,6 +19,35 @@ use super::super::substitution::identity_substitution;
 use crate::compilation::binder::{binding_query_error, imported_implementation};
 use crate::compilation::generic_constraint::implementation_header_constraints;
 use crate::fact::{CancellationToken, FactQueryError};
+
+/// Returns whether two requirements are the same, or can be once their type members and constants are resolved.
+fn may_be_equal(
+    values: &SemanticValueStore,
+    first: ImplementationRequirementKey,
+    second: ImplementationRequirementKey,
+) -> bool {
+    if first == second {
+        return true;
+    }
+
+    let [first_application, second_application] =
+        [first, second].map(|requirement| values.trait_application_data(requirement.trait_application()));
+
+    let is_resolved = |requirement: ImplementationRequirementKey, application: &TraitApplicationData| {
+        values.type_is_normal(requirement.subject())
+            && values
+                .generic_substitution_data(application.substitution())
+                .bindings()
+                .iter()
+                .all(|binding| match binding.argument() {
+                    GenericArgument::Type(ty) => values.type_is_normal(ty),
+                    GenericArgument::Constant(_) => false,
+                })
+    };
+
+    first_application.definition() == second_application.definition()
+        && !(is_resolved(first, first_application) && is_resolved(second, second_application))
+}
 
 impl Compilation {
     /// Returns the declarations whose trait constraints a generic instance satisfies: its own one, and the type or the
@@ -279,9 +309,49 @@ impl Compilation {
             {
                 return Ok(Some(ConstraintReference::new(declaration, satisfying.position)));
             }
+
+            if let Some((constraint, own)) = self.trait_self_constraint(declaration, cancellation)?
+                && own == requirement
+            {
+                return Ok(Some(constraint));
+            }
         }
 
         Ok(None)
+    }
+
+    /// Returns what a trait itself says about its `Self`, that it implements the trait. It has the last position, which no
+    /// constraint that the trait states can have. Other declarations have none.
+    pub(in crate::compilation) fn trait_self_constraint(
+        &self,
+        declaration: GenericOwnerId,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<(ConstraintReference, ImplementationRequirementKey)>, FactQueryError> {
+        let Some(context @ SelfTypeContext::Trait(definition)) = SelfTypeContext::try_new(declaration.symbol()) else {
+            return Ok(None);
+        };
+
+        let values = self.semantic_value_store()?;
+
+        let template = self
+            .binding_context(cancellation)?
+            .resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(declaration))
+            .map_err(binding_query_error)?;
+
+        let identity = identity_substitution(values, declaration, template.value().parameters())?;
+
+        let application = values
+            .intern_trait_application(TraitApplicationData::new(definition, identity))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        let subject = values
+            .intern_type(TypeData::ContextualSelf(context))
+            .map_err(FactQueryError::SemanticValueStore)?;
+
+        Ok(Some((
+            ConstraintReference::new(declaration, u32::MAX),
+            ImplementationRequirementKey::new(subject, application),
+        )))
     }
 
     /// Returns what declarations promise about generic parameters.
@@ -396,6 +466,44 @@ impl Compilation {
         }
 
         Ok(None)
+    }
+
+    /// Returns the constraints of an implementation, in terms of its own generic parameters, with the implementations that
+    /// it states for them. Constraints that can ask for the same requirement and don't state the same are left out, because
+    /// the code of the implementation can't tell them apart, and its types have to agree with its code.
+    pub(in crate::compilation) fn stated_implementations(
+        &self,
+        implementation: ImplementationInstanceId,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<(ImplementationRequirementKey, ImplementationInstanceId)>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let substitution = values.implementation_instance_data(implementation).substitution();
+        let data = values.generic_substitution_data(substitution);
+        let constraints = self.constraint_requirements(data.owner(), substitution, cancellation)?;
+        let choice_of = |position| data.choice(&ConstraintReference::new(data.owner(), position));
+
+        let mut stated = Vec::new();
+
+        for constraint in constraints.value() {
+            let choice = choice_of(constraint.position);
+
+            let Some(ConstraintChoice::Implementation { implementation, nested, .. }) = choice else {
+                continue;
+            };
+
+            let is_ambiguous = constraints.value().iter().any(|other| {
+                choice_of(other.position) != choice && may_be_equal(values, other.required, constraint.required)
+            });
+
+            if !is_ambiguous {
+                let instance =
+                    self.stated_implementation_instance(*implementation, nested, constraint.required, cancellation)?;
+
+                stated.push((constraint.constraint, instance));
+            }
+        }
+
+        Ok(stated)
     }
 
     /// Returns the implementation that a generic instance states for a requirement of its constraints, or the one that

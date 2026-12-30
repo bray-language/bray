@@ -5,6 +5,7 @@ mod endings;
 mod model;
 mod reach;
 mod scan;
+mod writes;
 
 pub use endings::EndingRule;
 pub use model::{

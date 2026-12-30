@@ -212,7 +212,7 @@ where
 
     // With several candidates, the reason of one of them doesn't say what is wrong with the call.
     let is_only_candidate =
-        templates.len() == 1 && arms.is_empty() && candidates.is_empty() && prepared.values.is_empty();
+        templates.len() == 1 && arms.is_empty() && candidates.is_empty() && (from_member || prepared.values.is_empty());
 
     let arguments = resolve_candidate_arguments(request, templates, &mut diagnostics)?;
 

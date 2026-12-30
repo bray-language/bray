@@ -20,9 +20,7 @@ use super::context::{
     CheckerQueryResult, CompilationCheckerContext, checker_binder_error, checker_query_error, checker_source,
 };
 use crate::compilation::generic_constraint::KnownConditions;
-use crate::compilation::implementation::{
-    TypeValuedMemberResolution, has_overlap, implementation_fulfillments, selected_type_valued_member,
-};
+use crate::compilation::implementation::has_overlap;
 use crate::fact::FactQueryError;
 
 impl CheckerRequestContext for CompilationCheckerContext<'_> {
@@ -525,62 +523,52 @@ impl CheckerRequestContext for CompilationCheckerContext<'_> {
     ) -> CheckerQueryResult<DiagnosticResult<Option<TypeId>>> {
         let requirement = ImplementationRequirementKey::new(subject, application);
 
-        let (instance, mut diagnostics) =
-            if let Some(instance) = self.matching_implementation_witness(requirement, &[])? {
-                (instance, bray_diagnostics::DiagnosticBag::new())
-            } else {
-                let selection = self
+        let witness = match &self.stated_implementations {
+            Some(stated) => match stated.iter().find(|(constraint, _)| *constraint == requirement) {
+                Some((_, instance)) => Some(*instance),
+                None => return Ok(DiagnosticResult::new(None, bray_diagnostics::DiagnosticBag::new())),
+            },
+            None => self.matching_implementation_witness(requirement, &[])?,
+        };
+
+        let (instance, mut diagnostics) = if let Some(instance) = witness {
+            (instance, bray_diagnostics::DiagnosticBag::new())
+        } else {
+            let selection = self
+                .binding_context
+                .compilation()
+                .implementation_selection_result_with_cancellation(requirement, self.binding_context.cancellation())
+                .map_err(checker_query_error)?;
+
+            let diagnostics = selection.diagnostics().clone();
+
+            let instance = match selection.value() {
+                ImplementationSelection::Selected(instance) => Some(*instance),
+                // The conditions of an implementation for an open type can follow from what is known here.
+                _ => self
                     .binding_context
                     .compilation()
-                    .implementation_selection_result_with_cancellation(requirement, self.binding_context.cancellation())
-                    .map_err(checker_query_error)?;
-
-                let diagnostics = selection.diagnostics().clone();
-
-                let instance = match selection.value() {
-                    ImplementationSelection::Selected(instance) => Some(*instance),
-                    // The conditions of an implementation for an open type can follow from what is known here.
-                    _ => self
-                        .binding_context
-                        .compilation()
-                        .selected_implementation(
-                            requirement,
-                            self.known_constraints()?,
-                            self.binding_context.cancellation(),
-                        )
-                        .map_err(checker_query_error)?,
-                };
-
-                let Some(instance) = instance else {
-                    let error = has_overlap(&diagnostics)
-                        .then(|| self.semantic_values().intern_type(TypeData::Error))
-                        .transpose()
-                        .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
-
-                    return Ok(DiagnosticResult::new(error, diagnostics));
-                };
-
-                (instance, diagnostics)
+                    .selected_implementation(
+                        requirement,
+                        self.known_constraints()?,
+                        self.binding_context.cancellation(),
+                    )
+                    .map_err(checker_query_error)?,
             };
 
-        let instance = self.semantic_values().implementation_instance_data(instance);
+            let Some(instance) = instance else {
+                let error = has_overlap(&diagnostics)
+                    .then(|| self.semantic_values().intern_type(TypeData::Error))
+                    .transpose()
+                    .map_err(|error| checker_query_error(FactQueryError::SemanticValueStore(error)))?;
 
-        let fulfillments =
-            implementation_fulfillments(&self.binding_context, instance.definition()).map_err(checker_query_error)?;
+                return Ok(DiagnosticResult::new(error, diagnostics));
+            };
 
-        let resolved = selected_type_valued_member(
-            &self.binding_context,
-            instance.substitution(),
-            fulfillments.types,
-            member,
-            &mut diagnostics,
-        )
-        .map_err(checker_query_error)?;
-
-        let ty = match resolved {
-            TypeValuedMemberResolution::Resolved(ty) => Some(ty),
-            TypeValuedMemberResolution::Invalid | TypeValuedMemberResolution::Deferred => None,
+            (instance, diagnostics)
         };
+
+        let ty = self.member_type_of(instance, member, &mut diagnostics)?;
 
         Ok(DiagnosticResult::new(ty, diagnostics))
     }

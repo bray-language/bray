@@ -19,19 +19,17 @@ use bray_checker::{
 use bray_compiler_known::RepresentationRole;
 use bray_diagnostics::{DiagnosticBag, DiagnosticOwnedInputChange};
 use bray_ir::{
-    MirBlockId, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind, MirProjection,
-    MirUnit,
+    MirBlockId, MirCall, MirCallTarget, MirCleanupPlan, MirCleanupScalars, MirOperationId, MirOperationKind,
+    MirProjection, MirUnit,
 };
 use bray_lowering::EndCalls;
-use bray_source::{SourceSpan, TextRange};
 use bray_symbols::{
-    AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, SymbolGraph,
-    TargetInputs, TypeData, TypeId,
+    AnySymbolId, CallFacts, CallableSymbolId, NamedTypeSymbolId, SemanticValueStore, StructSymbolId, TargetInputs,
+    TypeData, TypeId,
 };
-use bray_syntax::{SyntaxKind, SyntaxWalkControl, walk_direct_child_nodes};
 
 use super::super::Compilation;
-use super::callees::{declared_instance, declared_operation};
+use super::callees::{called, declared_instance, declared_operation};
 use super::cleanup::MovedCopies;
 use super::declared_inputs::{Callee, CalleeSource, called_value, indirect_callee, raw_pointer_target};
 use super::end_calls::hidden_ends;
@@ -216,7 +214,18 @@ impl Compilation {
         let constants = self.semantic_value_store()?;
         let own = self.body_callable(key)?;
 
-        let called_values = self.called_values(&mir);
+        let defaults = self.default_values(&mir, key, cancellation)?;
+        let mut called_values = self.called_values(&mir);
+
+        // What is known about a default value says more than the type of the function in the table of a trait view.
+        for id in defaults.keys() {
+            let operation = mir.operation(*id).expect("a default value is evaluated by the body");
+
+            if let Some(value) = indirect_callee(operation.kind()) {
+                called_values.remove(value);
+            }
+        }
+
         let viewed_methods = self.viewed_methods(&mir, cancellation)?;
         let dividing = self.dividing_callees(&mir, cancellation)?;
 
@@ -247,8 +256,6 @@ impl Compilation {
         let (call_parts, body_parts) =
             self.placed_parts(&mir, own_inputs.as_deref(), &callee, &declared, cancellation)?;
 
-        let defaults = self.default_values(&mir, key, cancellation)?;
-
         let (body, reached) = self.with_reached_storage(&mir, &callee, &declared, &defaults, cancellation)?;
 
         let isolated = self.isolating_inputs(own_inputs.as_deref(), key, cancellation)?;
@@ -274,8 +281,15 @@ impl Compilation {
         let types = self.body_borrow_types(&body, part_types, names_external, key, scope, cancellation)?;
         let kept = self.kept_fields(&body, &types, cancellation)?;
 
-        let mut pointers =
-            self.written_pointers(&mir, &callee, &declared, isolated.iter().chain(viewed.values()).copied())?;
+        // A default value can have a write set too, although it declares none.
+        let default_inputs = defaults
+            .keys()
+            .filter_map(|id| called(mir.operation(*id)?.kind()))
+            .flat_map(MirCall::arguments)
+            .filter_map(|argument| mir.operand_type(argument.value()));
+
+        let given = isolated.iter().chain(viewed.values()).copied().chain(default_inputs);
+        let mut pointers = self.written_pointers(&mir, &callee, &declared, given)?;
 
         let default_borrows = match own {
             Some(own) => self.default_borrows(own, cancellation)?,
@@ -304,6 +318,7 @@ impl Compilation {
             carries_references: &|ty| types.references.known(ty),
             names_borrows: &|ty| types.named.known(ty),
             leads_to_borrows: &|ty| types.stored.known(ty),
+            changes_targets: &|ty| types.mutable.known(ty),
             stores_behind_target: &|ty| match constants.type_data(ty) {
                 TypeData::Borrow { target, .. } => types.stored.known(*target),
                 _ => true,
@@ -744,40 +759,6 @@ impl Compilation {
                 .type_representation(values, ty)
                 .is_some_and(is_plain),
         }
-    }
-
-    /// Returns where a declaration states the input at a position. `self` has no source of its own, so the part of the
-    /// declaration up to its parameters stands for it.
-    pub(super) fn input_span(
-        &self,
-        symbols: &SymbolGraph,
-        callable: CallableSymbolId,
-        position: u32,
-    ) -> Option<SourceSpan> {
-        let (parameters, receiver) = symbols.callable_parameters_and_receiver(callable)?;
-
-        let position = usize::try_from(position).expect("positions fit in usize");
-
-        let Some(position) = position.checked_sub(usize::from(receiver.is_some())) else {
-            let declaration = symbols.declaration_syntax_anchor(callable.into_any())?;
-            let mut header = None;
-
-            let root = declaration.find_node(|anchor| self.syntax(anchor))?;
-
-            walk_direct_child_nodes(&root, |child| {
-                if child.kind() == SyntaxKind::ParameterList {
-                    header = Some(root.source().span(TextRange::new(root.range().start(), child.range().end())));
-                }
-
-                SyntaxWalkControl::SkipChildren
-            });
-
-            return header;
-        };
-
-        let parameter = symbols.declaration_syntax_anchor((*parameters.get(position)?).into())?;
-
-        Some(parameter.span())
     }
 }
 

@@ -28,7 +28,7 @@ pub(super) use indices::indices_by_location;
 pub(super) use named::{NamePoint, NamedValue, value_name};
 pub use names::BodyValueName;
 pub(super) use names::{absent, constant_term, value_id};
-pub(super) use reach::{calls_constant, changes, evaluates_default, is_constant_callable, stops_the_body};
+pub(super) use reach::{calls_constant, changes, is_constant_callable, stops_the_body};
 pub use solved::BodyTerms;
 pub(super) use solved::{ArgumentTerm, MetEdge, TermsAt};
 pub(super) use written::blocks_of_single_writes;

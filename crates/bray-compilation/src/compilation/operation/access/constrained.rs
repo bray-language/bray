@@ -338,8 +338,13 @@ impl Compilation {
         let requirement = ImplementationRequirementKey::new(subject_type, application);
         let application = binding_context.semantic_values().trait_application_data(application);
 
-        let callable =
-            self.resolve_callable_signature(binding_context, member.into(), [application.substitution()], diagnostics)?;
+        let callable = self.resolve_callable_signature(
+            binding_context,
+            member.into(),
+            [application.substitution()],
+            Some(requirement),
+            diagnostics,
+        )?;
 
         let Some(mut callable) = callable else {
             return Ok(None);

@@ -11,7 +11,7 @@ use super::memory::MemoryOrigins;
 use super::origins::{Extent, Origin, Origins};
 use super::pointed::PointedMemory;
 use crate::flow::loans::is_behind_reference;
-use crate::flow::terms::{TermsAt, evaluates_default};
+use crate::flow::terms::TermsAt;
 
 /// What an operation does to raw memory.
 pub(super) struct MemoryChange {
@@ -145,11 +145,15 @@ impl MemoryOrigins<'_, '_> {
 
         let outside = writes.reaches_outside() && !is_memory;
 
+        // A default value borrows the inputs before it to look at them, but it can write through a mutable reference in
+        // one, as if it held the input itself.
+        let is_default = self.premises.callees.default_value(id).is_some();
+
         let through = |lent: &[&MirOperand]| {
             self.of_uses(
                 kind,
                 |operand| {
-                    if evaluates_default(kind) {
+                    if is_default {
                         self.of_term(&terms.observed(operand))
                     } else if lent.contains(&operand) {
                         self.of_values(operand, terms)

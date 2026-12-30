@@ -291,6 +291,9 @@ pub struct BorrowRules<'body> {
     pub names_borrows: &'body dyn Fn(TypeId) -> bool,
     /// Whether code that gets a value of an input's type can store a borrow in what the value leads to.
     pub leads_to_borrows: &'body dyn Fn(TypeId) -> bool,
+    /// Whether a value of an input's type has a mutable borrow, so that code that gets the value can change what it leads
+    /// to, whatever can be stored there.
+    pub changes_targets: &'body dyn Fn(TypeId) -> bool,
     /// Whether code that gets a borrow of a type can store a borrow in more than the borrow's target, because the target
     /// leads to other storage that the code can change. Always true for a type that isn't a borrow.
     pub stores_behind_target: &'body dyn Fn(TypeId) -> bool,
@@ -413,6 +416,7 @@ impl BorrowRules<'static> {
         carries_references: &|_| false,
         names_borrows: &|_| false,
         leads_to_borrows: &|_| false,
+        changes_targets: &|_| false,
         stores_behind_target: &|_| false,
         stores_named: &|_| false,
         stores_known: &|_| false,

@@ -423,7 +423,7 @@ impl Compilation {
         let application = context.semantic_values().trait_application_data(application);
 
         let Some(callable) =
-            self.resolve_callable_signature(context, member.into(), [application.substitution()], diagnostics)?
+            self.resolve_callable_signature(context, member.into(), [application.substitution()], None, diagnostics)?
         else {
             return Ok(None);
         };

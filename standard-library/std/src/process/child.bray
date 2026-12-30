@@ -187,19 +187,14 @@ impl ExitStatusFormat = ExitStatus(std.format.Format<Destination>)
     {
         let (number, by_itself) = exit_status_parts(&self);
 
-        let label: string = if by_itself
+        let text: string = if by_itself
         {
-            yield "exit code ";
+            yield f"exit code {number}".to_string();
         }
         else
         {
-            yield "ended by the system with code ";
+            yield f"ended by the system with code {number}".to_string();
         };
-
-        let mut text: std.format.ByteSink = std.format.ByteSink();
-
-        _ = text.write(label.as_bytes());
-        _ = number(std.format.Format<std.format.ByteSink>).format(&mut text, &std.format.Options());
 
         return internal std.format.write_aligned<Destination>(destination, text.as_bytes(), options = options);
     }

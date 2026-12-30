@@ -251,10 +251,50 @@ where
         return Ok(None);
     };
 
-    let signature = match resolve_signature(request, template.signature(), substitution, diagnostics)? {
+    // The types and the conditions of a trait's function can name the `Self` that stands for the type it is called on. It
+    // is replaced together with the parameters, because an argument can name the `Self` of the caller.
+    let stated = match template.inherited_self() {
+        Some((context, subject)) => values
+            .intern_generic_substitution(
+                values
+                    .generic_substitution_data(substitution)
+                    .clone()
+                    .with_contextual_self(context, subject),
+            )
+            .expect("the arguments of a trait's function intern with its receiver type"),
+        None => substitution,
+    };
+
+    let signature = match resolve_signature(request, template.signature(), stated, diagnostics)? {
         TemplateResolution::Resolved(signature) => signature,
         TemplateResolution::Unsupported => return Ok(Some(TemplateResolution::Unsupported)),
     };
+
+    let callable_owner = GenericOwnerId::try_new(template.definition().symbol())
+        .unwrap_or_else(|| panic!("resolve_declaration_candidate_with_arguments requires generic callable owner"));
+
+    let instance_with = |substitution| {
+        let substitution = if callable_owner == template.generic().owner() {
+            substitution
+        } else {
+            values.inherit_generic_substitution(substitution, callable_owner).unwrap_or_else(|error| {
+                panic!(
+                    "resolve_declaration_candidate_with_arguments must satisfy its checked construction contract: {error:?}"
+                )
+            })
+        };
+
+        CallableInstanceData::new(template.definition(), substitution)
+    };
+
+    let instance = instance_with(substitution);
+
+    let (signature, promise_diagnostics) = request
+        .context()
+        .with_declared_promises(signature, instance_with(stated))?
+        .into_parts();
+
+    diagnostics.add_range(promise_diagnostics);
 
     let callable_type = values.type_data(signature.callable_type());
 
@@ -263,25 +303,6 @@ where
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in resolve_declaration_candidate_with_arguments"
         );
     };
-
-    let callable_owner = GenericOwnerId::try_new(template.definition().symbol())
-        .unwrap_or_else(|| panic!("resolve_declaration_candidate_with_arguments requires generic callable owner"));
-
-    let callable_substitution = if callable_owner == template.generic().owner() {
-        substitution
-    } else {
-        values.inherit_generic_substitution(substitution, callable_owner).unwrap_or_else(|error| {
-            panic!(
-                "resolve_declaration_candidate_with_arguments must satisfy its checked construction contract: {error:?}"
-            )
-        })
-    };
-
-    let instance = CallableInstanceData::new(template.definition(), callable_substitution);
-
-    let (signature, promise_diagnostics) = request.context().with_declared_promises(signature, instance)?.into_parts();
-
-    diagnostics.add_range(promise_diagnostics);
 
     let result = call_result(request, callable_type, signature.result());
 

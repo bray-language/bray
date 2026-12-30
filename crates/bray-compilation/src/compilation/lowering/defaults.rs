@@ -13,7 +13,7 @@ use bray_ir::{
 };
 use bray_symbols::{
     AccessClauses, AnySymbolId, BorrowKind, CallFacts, CallableConstness, CallableSymbolId, GenericSubstitutionId,
-    TypeData, TypeId,
+    ImplementationRequirementKey, TypeData, TypeId,
 };
 
 use super::super::Compilation;
@@ -61,7 +61,7 @@ impl Compilation {
 
     /// Returns what is known about the value of each argument and field that a body leaves to a default. A default value
     /// can depend on itself through the arguments that its calls omit, so its body doesn't look into the defaults that
-    /// lead back to it.
+    /// lead back to it. Every such value has facts, which say nothing about it when nothing is known.
     pub(super) fn default_values(
         &self,
         mir: &MirUnit,
@@ -86,32 +86,32 @@ impl Compilation {
                 continue;
             };
 
+            let unknown = || CallFacts::new([], call.arguments().len(), true);
+
             if let Some(own) = own
                 && self.default_leads_to(provider, own, cancellation)?
             {
                 // Its body says nothing about its value then. The default of a `const` function's parameter still keeps
                 // what `const` promises, and the recursion check reports a cycle that doesn't end.
-                if let Some(called) = self.declared_unit_key(provider, BoundUnitKind::RuntimeDefault)?
+                let facts = if let Some(called) = self.declared_unit_key(provider, BoundUnitKind::RuntimeDefault)?
                     && self.unit_requires_constant_evaluation(&called, cancellation)?
                 {
-                    let inputs = self.default_inputs(&called, cancellation)?.len();
-
-                    let facts = CallFacts::new([], inputs, true)
+                    unknown()
                         .with_properties(CallableConstness::Constant.execution_properties().iter().copied())
                         .with_capacity_need(
                             self.holds_owner_with_capacity(call.result().completion_type(), cancellation)?,
                         )
-                        .with_constness(true);
+                        .with_constness(true)
+                } else {
+                    unknown()
+                };
 
-                    defaults.insert(id, facts);
-                }
+                defaults.insert(id, facts);
 
                 continue;
             }
 
-            let Some(facts) = self.known_call_facts(provider, cancellation)? else {
-                continue;
-            };
+            let facts = self.known_call_facts(provider, cancellation)?.unwrap_or_else(unknown);
 
             let facts = facts
                 .map_conditions(|condition| constants.substitute_constant_term(condition, substitution))
@@ -281,7 +281,7 @@ impl Compilation {
     }
 
     /// Returns the default value that a call evaluates for an omitted argument or field, with the substitution of the
-    /// declaration that owns it. A call through a trait view reads the default from the view's table, where the slots of
+    /// declaration that owns it. For a member of a trait, it says what `Self` stands for. A call through a trait view reads the default from the view's table, where the slots of
     /// the parameters of the declarations that its calls follow come after those of the members, in declaration order.
     pub(super) fn evaluated_default(
         &self,
@@ -294,7 +294,16 @@ impl Compilation {
         let callee = match call.target() {
             MirCallTarget::DefaultValue { owner, provider } => {
                 let substitution = match owner {
-                    MirDefaultOwner::Callable(selection) => selection.reference().instance().substitution(),
+                    MirDefaultOwner::Callable(selection) => {
+                        let substitution = selection.reference().instance().substitution();
+
+                        match selection.trait_dispatch() {
+                            Some(dispatch) => constants
+                                .with_requirement_self(substitution, dispatch)
+                                .map_err(FactQueryError::SemanticValueStore)?,
+                            None => substitution,
+                        }
+                    }
                     MirDefaultOwner::Type { ty, .. } => match constants.type_data(*ty) {
                         TypeData::Named { substitution, .. } => *substitution,
                         other => panic!("only a named type has fields with defaults: {other:?}"),
@@ -335,7 +344,14 @@ impl Compilation {
 
             let application = constants.trait_application_data(method.application);
 
-            return Ok(Some((provider.into(), application.substitution())));
+            let substitution = constants
+                .with_requirement_self(
+                    application.substitution(),
+                    ImplementationRequirementKey::new(view, method.application),
+                )
+                .map_err(FactQueryError::SemanticValueStore)?;
+
+            return Ok(Some((provider.into(), substitution)));
         }
 
         panic!("slot {slot} belongs to the table of {view:?}");

@@ -203,6 +203,7 @@ pub(in crate::compilation) fn constrained_storage_callable(
         binding_context,
         member.into(),
         [application.substitution()],
+        Some(requirement),
         &mut diagnostics,
     )?
     else {

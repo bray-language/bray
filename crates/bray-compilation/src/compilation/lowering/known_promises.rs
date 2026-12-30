@@ -79,8 +79,8 @@ impl Compilation {
             return Ok(stated);
         };
 
-        let held = self.holding_contracts(callee.instance, known, cancellation)?;
-        let met = self.holding_contracts(callee.instance, &KnownConditions::default(), cancellation)?;
+        let held = self.holding_contracts(callee, known, cancellation)?;
+        let met = self.holding_contracts(callee, &KnownConditions::default(), cancellation)?;
 
         if held.len() == met.len() {
             return Ok(stated);
@@ -90,8 +90,7 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         // The check of the call reported what is wrong with its signature.
-        let signature =
-            self.resolve_callable_instance_signature(&context, callee.instance, known, &mut DiagnosticBag::new())?;
+        let signature = self.resolve_callable_instance_signature(&context, callee, known, &mut DiagnosticBag::new())?;
 
         let Some(signature) = signature else {
             return Ok(stated);
@@ -103,22 +102,8 @@ impl Compilation {
 
         let promised = callable.phase_behaviors().body();
 
-        let guarantees = promised
-            .predicate_guarantees()
-            .iter()
-            .map(|guarantee| {
-                let condition = guarantee
-                    .condition()
-                    .map(|condition| callee.condition_for_its_receiver(values, condition))
-                    .transpose()?;
-
-                Ok(guarantee.with_condition(condition, guarantee.domain()))
-            })
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(FactQueryError::SemanticValueStore)?;
-
         let promise = CallableExecutionPromise::new([], promised.execution_properties().iter().copied())
-            .with_guarantees(guarantees);
+            .with_guarantees(promised.predicate_guarantees().iter().cloned());
 
         Ok(stated.with_promise(promise))
     }

@@ -20,6 +20,11 @@ trait Sink
     type Failure;
 
     mut func write(pos source: &[u8]) -> Result<unit, Failure>;
+
+    mut func write_text(pos text: &string) -> Result<unit, Failure>
+    {
+        return self.write(text.as_bytes());
+    }
 }
 
 struct TextSink {}

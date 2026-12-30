@@ -19,6 +19,19 @@ trait Sink
     /// Writes one contiguous byte slice.
     mut func write(pos source: &[u8]) -> Result<unit, Failure>;
 
+    /// Writes a text.
+    mut func write_text(pos text: &string) -> Result<unit, Failure>
+    {
+        return self.write(text.as_bytes());
+    }
+
+    /// Writes a value the way its `Format` implementation describes.
+    mut func write_value<Value>(pos value: &Value, options: Options = Options()) -> Result<unit, Failure>
+        with(Value: Format<Self>)
+    {
+        return value.format(&mut self, &options);
+    }
+
     /// Writes one byte repeatedly without requiring a caller-owned temporary buffer.
     mut func write_repeated(value: u8, count: usize) -> Result<unit, Failure>
     {

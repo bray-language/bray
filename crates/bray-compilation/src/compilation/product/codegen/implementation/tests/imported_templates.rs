@@ -6,13 +6,14 @@ use super::support::dependencies::{
 use super::support::mappings::realize_codegen_mappings;
 use crate::compilation::CodegenPreparationError;
 use crate::compilation::product::codegen::NativeProductPlanningError;
+use crate::compilation::product::codegen::test_support::{imported_consumer, reachability_for_compilation};
 use crate::compilation::product::specialization::ConcreteCodegenReachability;
 use crate::{CancellationToken, Compilation, DependencyInterfaceInput, ImportedSemanticRecordKey, SelectedTarget};
 use bray_codegen::{CodegenGenericArgument, CodegenOptions, CodegenSpecialization, OptimizationLevel};
 use bray_ir::{MirOperationKind, MirTerminatorKind, MirUnitKey};
 use bray_package_interface::{ImportedSemanticRecord, InterfaceSemanticRecordKind};
 use bray_runtime_interface::PlatformServiceRole;
-use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign, ProductIdentity};
+use bray_symbols::{ConstantValueKind, IntegerConstant, IntegerSign, ProductIdentity, TypeData};
 use bray_target::NativeTarget;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -1234,4 +1235,237 @@ fn imported_generic_destructors_retain_their_receiver_continuations() {
         destructor.mir().cleanup_continuation().is_none(),
         "native body excludes the externally resumed receiver tail"
     );
+}
+
+#[test]
+fn a_type_member_uses_what_its_implementation_states() {
+    // `Any` gives the failure of a receiver through the `Sink` that only the library knows for `Text`.
+    let library = r#"
+        module templates;
+
+        internal trait Sink
+        {
+            type Failure;
+
+            func put() -> Result<unit, Failure>;
+        }
+
+        internal trait Receiver
+        {
+            type Failure;
+
+            func take() -> Result<unit, Failure>;
+        }
+
+        internal struct Text {}
+
+        impl TextSink = Text(Sink)
+        {
+            type Failure = u32;
+
+            func put() -> Result<unit, u32>
+            {
+                return Ok(unit);
+            }
+        }
+
+        impl Any = S(Receiver)
+            with(S: Sink)
+        {
+            type Failure = S(Sink).Failure;
+
+            func take() -> Result<unit, S(Sink).Failure>
+            {
+                return self.put();
+            }
+        }
+
+        internal func send<R>(pos receiver: &R) -> Result<unit, R(Receiver).Failure>
+            with(R: Receiver)
+        {
+            return receiver.take();
+        }
+
+        func run()
+        {
+            let text: Text = {};
+
+            _ = send(&text);
+        }
+    "#;
+
+    let consumer = imported_consumer(
+        library,
+        "module app; using example.dependency.templates.run; func main() { example.dependency.templates.run(); }",
+    );
+
+    for configuration in [
+        crate::BuildConfiguration::Development,
+        crate::BuildConfiguration::ObservedRelease,
+    ] {
+        let reachability = reachability_for_compilation(&consumer, configuration.codegen_options());
+
+        assert!(!realize_codegen_mappings(&consumer, &reachability).is_empty());
+    }
+}
+
+#[test]
+fn a_type_member_leaves_out_what_another_argument_states() {
+    // `Keep<Text>` states the implementation of the library. The one of the program holds for its own `Text`.
+    let library = r#"
+        module templates;
+
+        trait Sink { type Failure; }
+
+        trait Receiver { type Failure; }
+
+        struct Text {}
+
+        struct Keep<S>
+            with(S: Sink)
+        {
+            inner: S;
+        }
+
+        impl TextSink = Text(Sink) { type Failure = u32; }
+
+        impl KeepSink = Keep<S>(Sink)
+            with(S: Sink)
+        {
+            type Failure = S(Sink).Failure;
+        }
+
+        impl Any = S(Receiver)
+            with(S: Sink)
+        {
+            type Failure = S(Sink).Failure;
+        }
+
+        func keep() -> Keep<Text> { return { inner = {} }; }
+
+        func first<A, B>(pos a: &A, pos b: &B, pos failure: A(Receiver).Failure) -> A(Receiver).Failure
+            with(A: Receiver, B: Sink)
+        {
+            _ = a;
+            _ = b;
+
+            return failure;
+        }
+    "#;
+
+    let consumer = imported_consumer(
+        library,
+        r#"
+        module app;
+
+        using example.dependency.templates.Any;
+        using example.dependency.templates.KeepSink;
+        using example.dependency.templates.Sink;
+        using example.dependency.templates.Text;
+        using example.dependency.templates.first;
+        using example.dependency.templates.keep;
+
+        impl OwnSink = example.dependency.templates.Text(example.dependency.templates.Sink) { type Failure = u64; }
+
+        func main()
+        {
+            let text: example.dependency.templates.Text = {};
+            let kept = example.dependency.templates.keep();
+            let failure: u64 = 3;
+
+            _ = example.dependency.templates.first(&text, &kept, failure);
+        }
+        "#,
+    );
+
+    assert_eq!(type_member_sizes(&consumer), [8]);
+}
+
+#[test]
+fn a_type_member_uses_what_its_own_constraint_states() {
+    // Both elements are a `Text`. The first has the implementation of the program, the second that of the library.
+    let library = r#"
+        module templates;
+
+        trait Sink { type Failure; }
+
+        trait First { type Failure; }
+
+        struct Text {}
+
+        struct Both<A, B>
+            with(A: Sink, B: Sink)
+        {
+            a: A;
+            b: B;
+        }
+
+        impl TextSink = Text(Sink) { type Failure = u32; }
+
+        impl BothFirst = Both<A, B>(First)
+            with(A: Sink, B: Sink)
+        {
+            type Failure = A(Sink).Failure;
+        }
+
+        func both<A>(pos a: A) -> Both<A, Text>
+            with(A: Sink)
+        {
+            return { a = a, b = {} };
+        }
+
+        func first<P>(pos both: &P, pos failure: P(First).Failure) -> P(First).Failure
+            with(P: First)
+        {
+            _ = both;
+
+            return failure;
+        }
+    "#;
+
+    let consumer = imported_consumer(
+        library,
+        r#"
+        module app;
+
+        using example.dependency.templates.BothFirst;
+        using example.dependency.templates.Sink;
+        using example.dependency.templates.Text;
+        using example.dependency.templates.both;
+        using example.dependency.templates.first;
+
+        impl OwnSink = example.dependency.templates.Text(example.dependency.templates.Sink) { type Failure = u64; }
+
+        func main()
+        {
+            let text: example.dependency.templates.Text = {};
+            let both = example.dependency.templates.both(text);
+            let failure: u64 = 3;
+
+            _ = example.dependency.templates.first(&both, failure);
+        }
+        "#,
+    );
+
+    assert_eq!(type_member_sizes(&consumer), [8]);
+}
+
+/// Returns the sizes that the type members in the generic code of a program have.
+fn type_member_sizes(consumer: &Compilation) -> Vec<u64> {
+    let reachability = reachability_for_compilation(consumer, crate::BuildConfiguration::Development.codegen_options());
+
+    let values = consumer.semantic_value_store().expect("semantic values");
+    let mut sizes = Vec::new();
+
+    for mappings in realize_codegen_mappings(consumer, &reachability) {
+        for mapping in mappings.instance_types() {
+            if let TypeData::TypeValuedMemberProjection { .. } = values.type_data(mapping.template()) {
+                let concrete = mappings.ty(mapping.concrete()).expect("a mapped type");
+
+                sizes.push(concrete.layout().expect("a sized type").size());
+            }
+        }
+    }
+
+    sizes
 }

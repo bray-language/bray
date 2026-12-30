@@ -25,7 +25,7 @@ func main()
         let mut sink: std.format.FixedSink = std.format.FixedSink(&mut storage[..]);
         let value: r64 = index as r64 + 0.125;
 
-        match consume std.format.Argument<r64>(value, options = std.format.Options()).write_to<std.format.FixedSink>(&mut sink)
+        match consume sink.write_value(&value, options = std.format.Options())
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
@@ -71,7 +71,7 @@ func main()
         let value: r64 = 0.1;
         let precision: usize = if index % 2 == 0 { yield 40; } else { yield 80; };
 
-        match consume std.format.Argument<r64>(value, options = std.format.Options(precision = precision)).write_to<std.format.FixedSink>(&mut sink)
+        match consume sink.write_value(&value, options = std.format.Options(precision = precision))
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
@@ -114,7 +114,7 @@ func main()
 
     while index < 1024
     {
-        match consume std.format.Argument<r64>(value, options = std.format.Options(precision = 3, width = 1000000)).write_to<std.format.CountingSink>(&mut sink)
+        match consume sink.write_value(&value, options = std.format.Options(precision = 3, width = 1000000))
         {
             case Ok(_) {}
             case Error(_) { assert(false); }
@@ -157,7 +157,7 @@ func main()
     {
         let value: r64 = index as r64 + 0.125;
 
-        try std.format.Argument<r64>(value).write_to<std.format.ByteSink>(&mut sink);
+        try sink.write_value(&value);
         index += 1;
     }
 
@@ -232,7 +232,7 @@ func main()
 
         while index < 1024
         {
-            match consume std.format.Argument<c128>(value, options = std.format.Options(precision = 2)).write_to<std.io.FormattingSink<ValidatingWriter>>(&mut sink)
+            match consume sink.write_value(&value, options = std.format.Options(precision = 2))
             {
                 case Ok(_) {}
                 case Error(_) { assert(false); }
